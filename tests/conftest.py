@@ -24,6 +24,12 @@ from typing import TypeVar
 
 import pytest
 
+# CLI output is the same plain text on every machine. On GitHub Actions (``GITHUB_ACTIONS``) Typer forces
+# Rich to colour its output, which splits an error such as "--weight must be" with escape codes, so a test
+# passing locally fails in CI. Typer reads this when it is imported, so it is set before any test imports
+# the CLI; xdist workers inherit it.
+os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
+
 T = TypeVar("T")
 
 
