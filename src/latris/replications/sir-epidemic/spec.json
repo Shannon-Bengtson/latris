@@ -1,6 +1,6 @@
 {
  "model_type": "sd",
- "context": {"background": "The Kermack and McKendrick (1927) epidemic model with constant rates, the SIR model: susceptible people are infected by contact with infectious ones and later recover with immunity. With a basic reproduction number of 2 the epidemic's final size and its peak follow from a conserved quantity of the equations, so the simulation can be checked against exact values."},
+ "context": {"background": "The Kermack and McKendrick (1927) epidemic model with constant rates (their equations 29), now called the SIR model: susceptible people are infected by contact with infectious ones and later recover with immunity. With a basic reproduction number of 2 the epidemic's final size and its peak follow from a conserved quantity of the equations, so the simulation can be checked against exact values."},
  "factors": [
   {"label": "Susceptible"}, {"label": "Infectious"}, {"label": "Recovered"},
   {"label": "Infection"}, {"label": "Recovery"}, {"label": "Contact rate"}, {"label": "Recovery rate"}, {"label": "Population"}
@@ -16,7 +16,7 @@
   {"from": "Recovery rate", "to": "Recovery", "polarity": "+", "sources": ["kermack1927"]}
  ],
  "sources": [
-  {"key": "kermack1927", "title": "A contribution to the mathematical theory of epidemics", "authors": ["Kermack, W. O.", "McKendrick, A. G."], "year": 1927, "doi": "10.1098/rspa.1927.0118"}
+  {"key": "kermack1927", "title": "A contribution to the mathematical theory of epidemics", "authors": ["Kermack, W. O.", "McKendrick, A. G."], "year": 1927, "container": "Proceedings of the Royal Society of London, Series A, 115(772), 700-721", "doi": "10.1098/rspa.1927.0118"}
  ],
  "sd": {
   "settings": {"time_units": "day", "initial_time": 0, "final_time": 300, "dt": 0.125, "saveper": 0.125, "integration_method": "rk4"},

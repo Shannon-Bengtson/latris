@@ -4,79 +4,218 @@ model_type: bn
 question: How likely is each disease for a patient with shortness of breath who has been to Asia?
 summary: >-
   Lauritzen and Spiegelhalter's eight-node diagnostic network, the standard first test of exact Bayesian
-  network inference. Latris must give the published tables' marginal probabilities and, after a visit to
-  Asia and dyspnoea are observed, the updated chances of tuberculosis, lung cancer and bronchitis.
+  network inference. The paper works the example through by hand and prints the probabilities at each stage;
+  Latris must give every one of them from the paper's Table 1.
 source:
   citation: >-
     Lauritzen, S. L. & Spiegelhalter, D. J. (1988). Local computations with probabilities on graphical
     structures and their application to expert systems. Journal of the Royal Statistical Society, Series B,
-    50(2), 157–224.
-  doi: 10.1111/j.2517-6161.1988.tb01721.x
+    50(2), 157-224.
+  url: http://www.jstor.org/stable/2345762
 checks:
-- id: prior-tuberculosis
-  claim: P(tuberculosis), no evidence
+- id: fig5-tuberculosis
+  claim: "P(tuberculosis), no evidence"
   measure: {kind: bn_probability, analysis: 0, node: Tuberculosis, state: "yes"}
-  expected: 0.0104
-  abs_tol: 1.0e-9
-  basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: prior-lung-cancer
-  claim: P(lung cancer), no evidence
+  expected: 0.01
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 5 (p. 168)."
+  checked: ai
+- id: fig5-lung-cancer
+  claim: "P(lung cancer), no evidence"
   measure: {kind: bn_probability, analysis: 0, node: Lung cancer, state: "yes"}
   expected: 0.055
-  abs_tol: 1.0e-9
-  basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: prior-bronchitis
-  claim: P(bronchitis), no evidence
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 5 (p. 168)."
+  checked: ai
+- id: fig5-bronchitis
+  claim: "P(bronchitis), no evidence"
   measure: {kind: bn_probability, analysis: 0, node: Bronchitis, state: "yes"}
   expected: 0.45
-  abs_tol: 1.0e-9
-  basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: prior-either
-  claim: P(tuberculosis or cancer), no evidence
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 5 (p. 168)."
+  checked: ai
+- id: fig5-tuberculosis-or-cancer
+  claim: "P(tuberculosis or cancer), no evidence"
   measure: {kind: bn_probability, analysis: 0, node: Tuberculosis or cancer, state: "yes"}
-  expected: 0.064828
-  abs_tol: 1.0e-9
-  basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: prior-xray
-  claim: P(positive X-ray), no evidence
+  expected: 0.065
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 5 (p. 168)."
+  checked: ai
+- id: fig5-positive-x-ray
+  claim: "P(positive X-ray), no evidence"
   measure: {kind: bn_probability, analysis: 0, node: Positive X-ray, state: "yes"}
-  expected: 0.11029004
-  abs_tol: 1.0e-9
-  basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: prior-dyspnoea
-  claim: P(dyspnoea), no evidence
+  expected: 0.11
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 5 (p. 168)."
+  checked: ai
+- id: fig5-dyspnoea
+  claim: "P(dyspnoea), no evidence"
   measure: {kind: bn_probability, analysis: 0, node: Dyspnoea, state: "yes"}
-  expected: 0.4359706
-  abs_tol: 1.0e-9
-  basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: posterior-tuberculosis
-  claim: P(tuberculosis | visit to Asia, dyspnoea)
+  expected: 0.436
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 5 (p. 168)."
+  checked: ai
+- id: fig6-tuberculosis
+  claim: "P(tuberculosis | visit to Asia, dyspnoea)"
+  measure: {kind: bn_probability, analysis: 1, node: Tuberculosis, state: "yes"}
+  expected: 0.088
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 6 (p. 170)."
+  checked: ai
+- id: fig6-lung-cancer
+  claim: "P(lung cancer | visit to Asia, dyspnoea)"
+  measure: {kind: bn_probability, analysis: 1, node: Lung cancer, state: "yes"}
+  expected: 0.1
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 6 (p. 170)."
+  checked: ai
+- id: fig6-bronchitis
+  claim: "P(bronchitis | visit to Asia, dyspnoea)"
+  measure: {kind: bn_probability, analysis: 1, node: Bronchitis, state: "yes"}
+  expected: 0.812
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 6 (p. 170)."
+  checked: ai
+- id: fig6-smoking
+  claim: "P(smoker | visit to Asia, dyspnoea)"
+  measure: {kind: bn_probability, analysis: 1, node: Smoking, state: "yes"}
+  expected: 0.626
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 6 (p. 170)."
+  checked: ai
+- id: fig6-tuberculosis-or-cancer
+  claim: "P(tuberculosis or cancer | visit to Asia, dyspnoea)"
+  measure: {kind: bn_probability, analysis: 1, node: Tuberculosis or cancer, state: "yes"}
+  expected: 0.182
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 6 (p. 170)."
+  checked: ai
+- id: fig6-positive-x-ray
+  claim: "P(positive X-ray | visit to Asia, dyspnoea)"
+  measure: {kind: bn_probability, analysis: 1, node: Positive X-ray, state: "yes"}
+  expected: 0.22
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 6 (p. 170)."
+  checked: ai
+- id: fig7-lung-cancer
+  claim: "P(lung cancer | visit to Asia, dyspnoea, tuberculosis ruled out)"
+  measure: {kind: bn_probability, analysis: 2, node: Lung cancer, state: "yes"}
+  expected: 0.104
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 7 (p. 172)."
+  checked: ai
+- id: fig7-tuberculosis-or-cancer
+  claim: "P(tuberculosis or cancer | visit to Asia, dyspnoea, tuberculosis ruled out)"
+  measure: {kind: bn_probability, analysis: 2, node: Tuberculosis or cancer, state: "yes"}
+  expected: 0.104
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 7 (p. 172)."
+  checked: ai
+- id: fig7-bronchitis
+  claim: "P(bronchitis | visit to Asia, dyspnoea, tuberculosis ruled out)"
+  measure: {kind: bn_probability, analysis: 2, node: Bronchitis, state: "yes"}
+  expected: 0.84
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 7 (p. 172)."
+  checked: ai
+- id: fig7-smoking
+  claim: "P(smoker | visit to Asia, dyspnoea, tuberculosis ruled out)"
+  measure: {kind: bn_probability, analysis: 2, node: Smoking, state: "yes"}
+  expected: 0.636
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 7 (p. 172)."
+  checked: ai
+- id: fig7-positive-x-ray
+  claim: "P(positive X-ray | visit to Asia, dyspnoea, tuberculosis ruled out)"
+  measure: {kind: bn_probability, analysis: 2, node: Positive X-ray, state: "yes"}
+  expected: 0.147
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 7 (p. 172)."
+  checked: ai
+- id: fig8-tuberculosis
+  claim: "P(tuberculosis | visit to Asia, dyspnoea, negative X-ray, non-smoker)"
+  measure: {kind: bn_probability, analysis: 3, node: Tuberculosis, state: "yes"}
+  expected: 0.003
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 8 (p. 175)."
+  checked: ai
+- id: fig8-lung-cancer
+  claim: "P(lung cancer | visit to Asia, dyspnoea, negative X-ray, non-smoker)"
+  measure: {kind: bn_probability, analysis: 3, node: Lung cancer, state: "yes"}
+  expected: 0.0005
+  abs_tol: 0.0001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 8 (p. 175)."
+  checked: ai
+- id: fig8-bronchitis
+  claim: "P(bronchitis | visit to Asia, dyspnoea, negative X-ray, non-smoker)"
+  measure: {kind: bn_probability, analysis: 3, node: Bronchitis, state: "yes"}
+  expected: 0.773
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 8 (p. 175)."
+  checked: ai
+- id: fig8-tuberculosis-or-cancer
+  claim: "P(tuberculosis or cancer | visit to Asia, dyspnoea, negative X-ray, non-smoker)"
+  measure: {kind: bn_probability, analysis: 3, node: Tuberculosis or cancer, state: "yes"}
+  expected: 0.003
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), Fig. 8 (p. 175)."
+  checked: ai
+- id: text-bronchitis
+  claim: "P(bronchitis | visit to Asia, dyspnoea, negative X-ray)"
+  measure: {kind: bn_probability, analysis: 4, node: Bronchitis, state: "yes"}
+  expected: 0.863
+  abs_tol: 0.001
+  basis: published
+  where: "Lauritzen & Spiegelhalter (1988), the text of §5.6 (p. 175)."
+  checked: ai
+- id: exact-tuberculosis
+  claim: "P(tuberculosis | visit to Asia, dyspnoea), to full precision"
   measure: {kind: bn_probability, analysis: 1, node: Tuberculosis, state: "yes"}
   expected: 0.0877509649829219
   abs_tol: 1.0e-9
   basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: posterior-lung-cancer
-  claim: P(lung cancer | visit to Asia, dyspnoea)
+  where: "Exact enumeration of all 256 joint states of the paper's Table 1 (p. 165)."
+  checked: ai
+- id: exact-lung-cancer
+  claim: "P(lung cancer | visit to Asia, dyspnoea), to full precision"
   measure: {kind: bn_probability, analysis: 1, node: Lung cancer, state: "yes"}
   expected: 0.0995251450945544
   abs_tol: 1.0e-9
   basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
-- id: posterior-bronchitis
-  claim: P(bronchitis | visit to Asia, dyspnoea)
+  where: "Exact enumeration of all 256 joint states of the paper's Table 1 (p. 165)."
+  checked: ai
+- id: exact-bronchitis
+  claim: "P(bronchitis | visit to Asia, dyspnoea), to full precision"
   measure: {kind: bn_probability, analysis: 1, node: Bronchitis, state: "yes"}
   expected: 0.8114020715892366
   abs_tol: 1.0e-9
   basis: exact
-  where: Exact enumeration of all 256 joint states of the published tables.
+  where: "Exact enumeration of all 256 joint states of the paper's Table 1 (p. 165)."
+  checked: ai
 notes:
-- The tables are the ones used throughout the literature for this network; the paper presents them in its text.
-- "Expected values are exact calculations from those tables, not numbers read from the paper's figures; the
-  test suite repeats the enumeration without Latris."
+- The probability tables are the paper's Table 1 (p. 165) and the links its Fig. 2 (p. 164).
+- "The paper prints three decimals, from a hand calculation carried at four (its Table 3). Two printed values,
+  P(bronchitis | visit to Asia, dyspnoea) = .812 and P(positive X-ray | ..., tuberculosis ruled out) = .147,
+  are .811 and .146 when calculated exactly; the published checks allow one in the third decimal."
+- An AI compared each expected value with a copy of the paper; no person has yet.

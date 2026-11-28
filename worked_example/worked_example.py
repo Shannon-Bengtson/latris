@@ -2633,13 +2633,14 @@ def build_example(ex: WorkedExample) -> None:
     ex.section(
         "Replications",
         "Textbook models rebuilt in Latris, each with the results it must reproduce: the Asia network's "
-        "probabilities, the Bass and SIR models' exact solutions, Pearl's back-door sets and Senge's "
-        "archetype loops. `replicate check` builds each into a temporary project, runs its analyses and "
-        "compares; every expected value says where it comes from (published, closed form or exact). "
+        "published probabilities, Bass's predicted peak, the SIR threshold, Pearl's back-door sets and "
+        "Senge's archetype loops. `replicate check` builds each into a temporary project, runs its analyses "
+        "and compares; every expected value says where it comes from (published, closed form or exact) "
+        "and who has compared it with the original. "
         "These run outside a project.",
     )
     ex.run(["replicate", "list"])
-    ex.run(["replicate", "check", "pearl-backdoor", "sir-epidemic"])
+    ex.run(["replicate", "check", "pearl-backdoor", "bass-diffusion"])
     ex.note("`replicate build` makes one a project of your own, analyses already run, to inspect or report on.")
     os.chdir(ex.root.parent)
     ex.run(["replicate", "build", "asia", "asia-replication"])

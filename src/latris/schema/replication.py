@@ -4,8 +4,9 @@ Each replication is a folder in ``latris/replications/``: ``spec.json`` (a build
 --spec`` reads it) and ``replication.yaml`` (this model). ``latris replicate check`` builds the model,
 runs its analyses and compares what Latris computes with each check's expected value.
 
-A check says where its expected value comes from (``basis``) and whether a person has compared it with the
-original (``checked``): Latris's own rule that evidence stays unverified until someone reads the source.
+A check says where its expected value comes from (``basis``) and who has compared it with the original
+(``checked``): Latris's own rule that evidence stays unverified until someone reads the source, and that
+an AI's reading is recorded as an AI's.
 """
 
 from __future__ import annotations
@@ -22,6 +23,10 @@ from latris.schema._base import SchemaModel
 #   exact       — an exact calculation from the published inputs, done independently of Latris
 #                 (``where`` says how; the test suite repeats it)
 ReplicationBasis = Literal["published", "closed_form", "exact"]
+
+# Who compared the expected value (or the formula, or the inputs of the exact calculation) with the original:
+# nobody yet, an AI reading the source, or a person.
+ReplicationChecked = Literal["no", "ai", "person"]
 
 
 class ReplicationSource(SchemaModel):
@@ -67,6 +72,15 @@ class SdPeak(_OnAnalysis):
     scenario: str = "baseline"
 
 
+class SdValueAtPeak(_OnAnalysis):
+    """A variable's value at the time another variable peaks, in a ``simulate`` result."""
+
+    kind: Literal["sd_value_at_peak"]
+    variable: str
+    at_peak_of: str
+    scenario: str = "baseline"
+
+
 class DagAdjustmentValid(_Measure):
     """Whether ``adjust_for`` satisfies the back-door criterion for exposure → outcome (true / false)."""
 
@@ -92,7 +106,7 @@ class LoopCount(_Measure):
 
 
 ReplicationMeasure = Annotated[
-    BnProbability | SdValue | SdPeak | DagAdjustmentValid | DagAdjustmentSets | LoopCount,
+    BnProbability | SdValue | SdPeak | SdValueAtPeak | DagAdjustmentValid | DagAdjustmentSets | LoopCount,
     Field(discriminator="kind"),
 ]
 
@@ -109,7 +123,7 @@ class ReplicationCheck(SchemaModel):
     rel_tol: float = 0.0
     basis: ReplicationBasis
     where: str  # the table, figure or page; the formula; or how the exact value was calculated
-    checked: bool = False  # a person compared ``expected`` with the original
+    checked: ReplicationChecked = "no"
 
 
 class Replication(SchemaModel):

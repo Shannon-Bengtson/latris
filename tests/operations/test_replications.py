@@ -90,6 +90,12 @@ def test_interpolate_and_peak() -> None:
         ops._interpolate(times, series, 11)
 
 
+def test_value_at_peak(git_identity: tuple[str, str]) -> None:
+    report = ops.check_replication("sir-epidemic")
+    at_peak = next(o for o in report.outcomes if o.id == "threshold-at-peak")
+    assert at_peak.passed and at_peak.actual == pytest.approx(500_000, rel=5e-3)
+
+
 def test_agrees() -> None:
     base = _check("bass-diffusion", "peak-rate")
     assert ops._agrees(base, base.expected * (1 + 5e-5))
@@ -130,7 +136,9 @@ def test_asia_by_enumeration() -> None:
         evidence = analyses[c.measure.analysis]["evidence"]
         given = [(w, p) for w, p in joint if all(w[k] == v for k, v in evidence.items())]
         value = sum(p for w, p in given if w[c.measure.node] == c.measure.state) / sum(p for _, p in given)
-        assert value == pytest.approx(c.expected, abs=1e-12), c.id
+        # A published value is the paper's three decimals; an exact one must agree to rounding error.
+        assert value == pytest.approx(c.expected, abs=c.abs_tol if c.basis == "published" else 1e-12), c.id
+    assert sum(c.basis == "published" for c in REPS["asia"].checks) == 22
 
 
 def _constants(rep_id: str) -> dict[str, float]:
@@ -138,9 +146,10 @@ def _constants(rep_id: str) -> dict[str, float]:
     return {v["node"]: v["value"] for v in sd["constants"] + sd["stocks"]}
 
 
-def test_bass_closed_form() -> None:
+def test_bass_closed_form_and_table_2() -> None:
     k = _constants("bass-diffusion")
     p, q, m = k["Innovation coefficient"], k["Imitation coefficient"], k["Market size"]
+    assert (p, q, m) == (0.017206, 0.35688, 15_092_000)  # Bass (1969), Table 1, clothes dryers
 
     def adopters(t: float) -> float:
         e = math.exp(-(p + q) * t)
@@ -148,8 +157,12 @@ def test_bass_closed_form() -> None:
 
     for t in (5, 10, 20):
         assert _check("bass-diffusion", f"adopters-year-{t}").expected == pytest.approx(adopters(t), rel=1e-12)
-    assert _check("bass-diffusion", "peak-time").expected == pytest.approx(math.log(q / p) / (p + q), rel=1e-12)
-    assert _check("bass-diffusion", "peak-rate").expected == pytest.approx(m * (p + q) ** 2 / (4 * q), rel=1e-12)
+    t_peak, s_peak = math.log(q / p) / (p + q), m * (p + q) ** 2 / (4 * q)
+    assert _check("bass-diffusion", "peak-time").expected == pytest.approx(t_peak, rel=1e-12)
+    assert _check("bass-diffusion", "peak-rate").expected == pytest.approx(s_peak, rel=1e-12)
+    # Table 2 prints the same two formulas to one decimal (peak sales in millions).
+    assert round(t_peak, 1) == _check("bass-diffusion", "table2-peak-time").expected == 8.1
+    assert round(s_peak / 1e6, 1) == _check("bass-diffusion", "table2-peak-sales").expected / 1e6 == 1.5
 
 
 def test_sir_closed_form() -> None:
@@ -163,6 +176,8 @@ def test_sir_closed_form() -> None:
     assert _check("sir-epidemic", "final-size").expected == pytest.approx(n * (1 - s_inf), rel=1e-9)
     i_max = i0 + s0 - (1 + math.log(r0 * s0)) / r0
     assert _check("sir-epidemic", "peak-prevalence").expected == pytest.approx(n * i_max, rel=1e-12)
+    # Kermack & McKendrick's threshold: infections peak when the susceptible fall to l/κ, here N/R₀.
+    assert _check("sir-epidemic", "threshold-at-peak").expected == n / r0
 
 
 def _digraph(rep_id: str) -> nx.DiGraph:
@@ -185,10 +200,10 @@ def test_pearl_by_exhaustive_search() -> None:
     for c in REPS["pearl-backdoor"].checks:
         if c.measure.kind == "dag_adjustment_valid":
             assert _backdoor(g, c.measure.exposure, c.measure.outcome, set(c.measure.adjust_for)) is c.expected, c.id
-    candidates = sorted(set(g) - {"X", "Y"} - nx.descendants(g, "X"))
+    candidates = sorted(set(g) - {"Xi", "Xj"} - nx.descendants(g, "Xi"))
     valid = [
         set(z) for size in range(len(candidates) + 1)
-        for z in itertools.combinations(candidates, size) if _backdoor(g, "X", "Y", set(z))
+        for z in itertools.combinations(candidates, size) if _backdoor(g, "Xi", "Xj", set(z))
     ]
     minimal = sorted(sorted(z) for z in valid if not any(other < z for other in valid))
     assert _check("pearl-backdoor", "minimal-sets").expected == minimal

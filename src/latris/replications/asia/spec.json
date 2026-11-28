@@ -2,9 +2,14 @@
  "model_type": "bn",
  "context": {"background": "The 'Asia' (chest clinic) network of Lauritzen and Spiegelhalter (1988): a fictitious diagnostic example used to teach exact inference in Bayesian networks. Shortness of breath (dyspnoea) may come from tuberculosis, lung cancer or bronchitis; a recent visit to Asia raises the chance of tuberculosis, smoking that of cancer and bronchitis; an X-ray doesn't tell tuberculosis from cancer."},
  "factors": [
-  {"label": "Visit to Asia"}, {"label": "Smoking"}, {"label": "Tuberculosis"}, {"label": "Lung cancer"},
-  {"label": "Bronchitis"}, {"label": "Tuberculosis or cancer", "description": "A logical OR of the two: either disease present."},
-  {"label": "Positive X-ray"}, {"label": "Dyspnoea"}
+  {"label": "Visit to Asia"},
+  {"label": "Smoking"},
+  {"label": "Tuberculosis"},
+  {"label": "Lung cancer"},
+  {"label": "Bronchitis"},
+  {"label": "Tuberculosis or cancer", "description": "A logical OR of the two: either disease present."},
+  {"label": "Positive X-ray"},
+  {"label": "Dyspnoea"}
  ],
  "links": [
   {"from": "Visit to Asia", "to": "Tuberculosis", "polarity": "+", "sources": ["lauritzen1988"]},
@@ -17,15 +22,18 @@
   {"from": "Bronchitis", "to": "Dyspnoea", "polarity": "+", "sources": ["lauritzen1988"]}
  ],
  "sources": [
-  {"key": "lauritzen1988", "title": "Local computations with probabilities on graphical structures and their application to expert systems",
-   "authors": ["Lauritzen, S. L.", "Spiegelhalter, D. J."], "year": 1988, "doi": "10.1111/j.2517-6161.1988.tb01721.x"}
+  {"key": "lauritzen1988", "title": "Local computations with probabilities on graphical structures and their application to expert systems", "authors": ["Lauritzen, S. L.", "Spiegelhalter, D. J."], "year": 1988, "url": "http://www.jstor.org/stable/2345762", "container": "Journal of the Royal Statistical Society, Series B, 50(2), 157-224"}
  ],
  "bn": {
   "states": [
-   {"node": "Visit to Asia", "states": ["yes", "no"]}, {"node": "Smoking", "states": ["yes", "no"]},
-   {"node": "Tuberculosis", "states": ["yes", "no"]}, {"node": "Lung cancer", "states": ["yes", "no"]},
-   {"node": "Bronchitis", "states": ["yes", "no"]}, {"node": "Tuberculosis or cancer", "states": ["yes", "no"]},
-   {"node": "Positive X-ray", "states": ["yes", "no"]}, {"node": "Dyspnoea", "states": ["yes", "no"]}
+   {"node": "Visit to Asia", "states": ["yes", "no"]},
+   {"node": "Smoking", "states": ["yes", "no"]},
+   {"node": "Tuberculosis", "states": ["yes", "no"]},
+   {"node": "Lung cancer", "states": ["yes", "no"]},
+   {"node": "Bronchitis", "states": ["yes", "no"]},
+   {"node": "Tuberculosis or cancer", "states": ["yes", "no"]},
+   {"node": "Positive X-ray", "states": ["yes", "no"]},
+   {"node": "Dyspnoea", "states": ["yes", "no"]}
   ],
   "tables": [
    {"node": "Visit to Asia", "probabilities": [0.01, 0.99], "source": "lauritzen1988"},
@@ -40,6 +48,9 @@
  },
  "analyses": [
   {"kind": "bn_query", "evidence": {}, "query": ["Tuberculosis", "Lung cancer", "Bronchitis", "Tuberculosis or cancer", "Positive X-ray", "Dyspnoea"]},
-  {"kind": "bn_query", "evidence": {"Visit to Asia": "yes", "Dyspnoea": "yes"}, "query": ["Tuberculosis", "Lung cancer", "Bronchitis"]}
+  {"kind": "bn_query", "evidence": {"Visit to Asia": "yes", "Dyspnoea": "yes"}, "query": ["Tuberculosis", "Lung cancer", "Bronchitis", "Smoking", "Tuberculosis or cancer", "Positive X-ray"]},
+  {"kind": "bn_query", "evidence": {"Visit to Asia": "yes", "Dyspnoea": "yes", "Tuberculosis": "no"}, "query": ["Lung cancer", "Tuberculosis or cancer", "Bronchitis", "Smoking", "Positive X-ray"]},
+  {"kind": "bn_query", "evidence": {"Visit to Asia": "yes", "Dyspnoea": "yes", "Positive X-ray": "no", "Smoking": "no"}, "query": ["Tuberculosis", "Lung cancer", "Bronchitis", "Tuberculosis or cancer"]},
+  {"kind": "bn_query", "evidence": {"Visit to Asia": "yes", "Dyspnoea": "yes", "Positive X-ray": "no"}, "query": ["Bronchitis"]}
  ]
 }

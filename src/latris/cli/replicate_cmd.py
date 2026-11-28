@@ -27,10 +27,17 @@ def _value(value: object) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, float):
-        return f"{value:.6g}"
+        return f"{value:,.0f}" if abs(value) >= 10_000 else f"{value:.6g}"
     if isinstance(value, list):
         return "; ".join("{" + ", ".join(s) + "}" for s in value)
     return str(value)
+
+
+def _checked_line(checked: list[str]) -> str:
+    """Who has compared the expected values with the original."""
+    by = {who: checked.count(who) for who in ("person", "ai", "no") if who in checked}
+    words = {"person": "by a person", "ai": "by an AI", "no": "by nobody yet"}
+    return "Expected values compared with the original: " + ", ".join(f"{n} {words[w]}" for w, n in by.items())
 
 
 @app.command("list")
@@ -87,6 +94,7 @@ def check_cmd(
                 )
             console.print(table)
             console.print(f"{mark}  {rep.source}", highlight=False)
+            console.print(_checked_line([o.checked for o in rep.outcomes]), markup=False, highlight=False)
             if rep.root:
                 console.print(f"Built at {rep.root}", markup=False, highlight=False)
             console.print()

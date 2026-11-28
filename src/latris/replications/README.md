@@ -10,5 +10,5 @@ values; `latris replicate build <id> <folder>` gives you the project to inspect.
 check, and recomputes each `exact` and `closed_form` value independently of Latris.
 
 A check's `basis` says where its expected value comes from (`published`, `closed_form` or `exact`), and
-`checked` whether a person has compared it with the original. Add a model: a new folder here, then the
+`checked` who has compared it with the original (`no`, `ai` or `person`). Add a model: a new folder here, then the
 independent recomputation of its values in `tests/operations/test_replications.py`.

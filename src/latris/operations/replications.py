@@ -27,6 +27,7 @@ from latris.schema.replication import (
     ReplicationCheck,
     SdPeak,
     SdValue,
+    SdValueAtPeak,
 )
 
 REPLICATIONS_DIR = Path(__file__).resolve().parent.parent / "replications"
@@ -41,7 +42,7 @@ class CheckOutcome:
     passed: bool
     basis: str
     where: str
-    checked: bool
+    checked: str  # who compared the expected value with the original: no | ai | person
 
 
 @dataclass
@@ -172,6 +173,10 @@ class _Reader:
             times, series = self._series(m.analysis, m.variable, m.scenario)
             t_peak, v_peak = _peak(times, series)
             return t_peak if m.kind == "sd_peak_time" else v_peak
+        if isinstance(m, SdValueAtPeak):
+            times, of = self._series(m.analysis, m.at_peak_of, m.scenario)
+            _, series = self._series(m.analysis, m.variable, m.scenario)
+            return _interpolate(times, series, _peak(times, of)[0])
         if isinstance(m, DagAdjustmentValid):
             return self._adjustment_valid(m)
         if isinstance(m, DagAdjustmentSets):

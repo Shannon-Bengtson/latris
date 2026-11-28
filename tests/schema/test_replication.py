@@ -47,6 +47,14 @@ def test_agrees_with_its_spec(folder: Path) -> None:
     assert rep.source.citation and all(c.where for c in rep.checks)
 
 
+def test_checked_says_who(tmp_path: Path) -> None:
+    rep = load_model(Replication, REPLICATIONS_DIR / "asia" / "replication.yaml")
+    assert {c.checked for c in rep.checks} <= {"no", "ai", "person"}
+    assert rep.checks[0].model_copy(update={"checked": "no"}).checked == "no"
+    with pytest.raises(ValueError):
+        type(rep.checks[0]).model_validate({**rep.checks[0].model_dump(), "checked": True})
+
+
 def test_rejects_unknown_fields() -> None:
     with pytest.raises(ValueError):
         Replication.model_validate({

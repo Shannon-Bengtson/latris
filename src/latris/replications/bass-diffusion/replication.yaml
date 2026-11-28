@@ -1,50 +1,75 @@
 id: bass-diffusion
 title: Bass diffusion of a new product
 model_type: sd
-question: How fast does a new product spread through its market?
+question: When do sales of a new consumer durable peak, and how high?
 summary: >-
-  The Bass (1969) diffusion model as a stock-and-flow simulation, with the average innovation and imitation
-  coefficients from Sultan, Farley and Lehmann's meta-analysis. The model has an exact solution, so Latris's
-  simulated adoption curve, its peak and the time of the peak can each be checked against a formula.
+  The Bass (1969) diffusion model as a stock-and-flow simulation, with the parameters Bass estimated for
+  clothes dryers. Latris must reproduce the peak his Table 2 predicts for them, and follow the model's exact
+  solution along the whole adoption curve.
 source:
   citation: >-
-    Bass, F. M. (1969). A new product growth for model consumer durables. Management Science, 15(5), 215–227.
-  doi: 10.1287/mnsc.15.5.215
+    Bass, F. M. (1969). A new product growth for model consumer durables. Management Science, 15(5), 215-227.
+  url: http://www.jstor.org/stable/2628128
 checks:
-- id: adopters-year-5
-  claim: Adopters after 5 years
-  measure: {kind: sd_value, analysis: 0, variable: Adopters, time: 5}
-  expected: 331198.6424913736
-  rel_tol: 1.0e-4
-  basis: closed_form
-  where: "N(t) = M (1 − e^(−(p+q)t)) / (1 + (q/p) e^(−(p+q)t)), with p = 0.03, q = 0.38, M = 1,000,000."
-- id: adopters-year-10
-  claim: Adopters after 10 years
-  measure: {kind: sd_value, analysis: 0, variable: Adopters, time: 10}
-  expected: 812803.2212213462
-  rel_tol: 1.0e-4
-  basis: closed_form
-  where: "N(t) = M (1 − e^(−(p+q)t)) / (1 + (q/p) e^(−(p+q)t)), with p = 0.03, q = 0.38, M = 1,000,000."
-- id: adopters-year-20
-  claim: Adopters after 20 years
-  measure: {kind: sd_value, analysis: 0, variable: Adopters, time: 20}
-  expected: 996259.4145024163
-  rel_tol: 1.0e-4
-  basis: closed_form
-  where: "N(t) = M (1 − e^(−(p+q)t)) / (1 + (q/p) e^(−(p+q)t)), with p = 0.03, q = 0.38, M = 1,000,000."
-- id: peak-time
-  claim: When adoptions peak (years)
+- id: table2-peak-time
+  claim: Predicted time of peak sales (years)
   measure: {kind: sd_peak_time, analysis: 0, variable: Adoption}
-  expected: 6.192619197703112
+  expected: 8.1
+  abs_tol: 0.05
+  basis: published
+  where: "Bass (1969), Table 2 (p. 219), clothes dryers: T* = 8.1."
+  checked: ai
+- id: table2-peak-sales
+  claim: Predicted sales a year at the peak (units)
+  measure: {kind: sd_peak_value, analysis: 0, variable: Adoption}
+  expected: 1500000.0
+  abs_tol: 50000.0
+  basis: published
+  where: "Bass (1969), Table 2 (p. 219), clothes dryers: S(T*) = 1.5 million."
+  checked: ai
+- id: adopters-year-5
+  claim: Cumulative buyers after 5 years
+  measure: {kind: sd_value, analysis: 0, variable: Adopters, time: 5}
+  expected: 3043088.595178719
+  rel_tol: 1.0e-4
+  basis: closed_form
+  where: "Bass (1969), p. 218: F(T) = (1 − e^(−(p+q)T)) / ((q/p) e^(−(p+q)T) + 1), cumulative sales = m F(T); p, q and m from Table 1 (clothes dryers)."
+  checked: ai
+- id: adopters-year-10
+  claim: Cumulative buyers after 10 years
+  measure: {kind: sd_value, analysis: 0, variable: Adopters, time: 10}
+  expected: 9873391.37136474
+  rel_tol: 1.0e-4
+  basis: closed_form
+  where: "Bass (1969), p. 218: F(T) = (1 − e^(−(p+q)T)) / ((q/p) e^(−(p+q)T) + 1), cumulative sales = m F(T); p, q and m from Table 1 (clothes dryers)."
+  checked: ai
+- id: adopters-year-20
+  claim: Cumulative buyers after 20 years
+  measure: {kind: sd_value, analysis: 0, variable: Adopters, time: 20}
+  expected: 14909306.13674248
+  rel_tol: 1.0e-4
+  basis: closed_form
+  where: "Bass (1969), p. 218: F(T) = (1 − e^(−(p+q)T)) / ((q/p) e^(−(p+q)T) + 1), cumulative sales = m F(T); p, q and m from Table 1 (clothes dryers)."
+  checked: ai
+- id: peak-time
+  claim: Time of peak sales, by the formula (years)
+  measure: {kind: sd_peak_time, analysis: 0, variable: Adoption}
+  expected: 8.105466204618331
   abs_tol: 0.01
   basis: closed_form
-  where: "t* = ln(q/p) / (p + q)."
+  where: "Bass (1969), p. 218: T* = (1/(p+q)) ln(q/p)."
+  checked: ai
 - id: peak-rate
-  claim: Adoptions a year at the peak
+  claim: Sales a year at the peak, by the formula (units)
   measure: {kind: sd_peak_value, analysis: 0, variable: Adoption}
-  expected: 110592.10526315791
+  expected: 1479474.572542894
   rel_tol: 1.0e-4
   basis: closed_form
-  where: "dN/dt at t* = M (p + q)² / (4q)."
+  where: "Bass (1969), p. 218: S(T*) = m (p+q)² / 4q."
+  checked: ai
 notes:
-- The coefficients are the meta-analysis means, not those of any one product, so there is no observed series to compare with.
+- "Table 1 (p. 218) gives clothes dryers m = 15,092 thousand, p = .017206, q = .35688."
+- "Table 2 prints one decimal. For some other products in it the printed peak differs from the formula by one
+  in the last digit (Bass calculated by hand); clothes dryers were chosen because both values round cleanly."
+- The model is continuous in time; Bass fitted a yearly, discrete version to the sales data, which is not replicated here.
+- An AI compared each expected value and formula with a copy of the paper; no person has yet.

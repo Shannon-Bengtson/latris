@@ -96,7 +96,8 @@ diffusion, the SIR epidemic, Pearl's back-door example, Senge's archetypes)
 rebuilt from a build spec, with the results each must reproduce. `check`
 builds each into a temporary project, runs its analyses and prints expected
 against computed values, with where each expected value comes from
-(`published`, `closed_form` or `exact`); it exits 1 if any differs. `--keep`
+(`published`, `closed_form` or `exact`) and who has compared it with the original
+(nobody, an AI or a person); it exits 1 if any differs. `--keep`
 keeps the projects; `build` makes one to inspect. `--json` works for all three.
 
 ## Project

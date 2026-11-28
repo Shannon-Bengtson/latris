@@ -6,20 +6,25 @@ summary: >-
   Two of the system archetypes from The Fifth Discipline, drawn as causal loop diagrams. Each archetype is
   defined by its loops, so Latris must find every loop and classify it as reinforcing or balancing.
 source:
-  citation: "Senge, P. M. (1990). The Fifth Discipline: The Art and Practice of the Learning Organization. Doubleday."
+  citation: "Senge, P. M. (2006). The Fifth Discipline: The Art and Practice of the Learning Organization (rev. ed.; first published 1990). Doubleday/Currency. ISBN 978-0-385-51725-6."
 checks:
 - id: reinforcing-loops
-  claim: Reinforcing loops (growth in limits to growth; the side effect in fixes that fail)
+  claim: Reinforcing loops (growth in limits to growth; the unintended consequences in fixes that fail)
   measure: {kind: loop_count, polarity: R}
   expected: 2
   basis: published
-  where: "Senge (1990), Appendix 2: each archetype has one reinforcing loop."
+  where: "Senge (2006), Appendix 2, the structure diagrams of Limits to Growth and Fixes That Fail: one reinforcing loop each."
+  checked: ai
 - id: balancing-loops
-  claim: Balancing loops (the limit in limits to growth; the fix in fixes that fail)
+  claim: Balancing loops (the slowing action in limits to growth; the fix in fixes that fail)
   measure: {kind: loop_count, polarity: B}
   expected: 2
   basis: published
-  where: "Senge (1990), Appendix 2: each archetype has one balancing loop."
+  where: "Senge (2006), Appendix 2, the structure diagrams of Limits to Growth and Fixes That Fail: one balancing loop each."
+  checked: ai
 notes:
-- The book has no DOI. The two archetypes are separate maps in one project, so the counts are summed.
+- "Factor names are Senge's. He marks each loop as reinforcing (a snowball) or balancing (a balance) and prints no
+  sign on the links; the + and − on each link here are our reading of his text, chosen to give those loops."
+- The two archetypes are separate maps in one project, so the counts are summed.
 - Delays (the fix's side effect is slow) are not part of the check; Latris records loop structure and polarity.
+- An AI compared the diagrams with a copy of the book; no person has yet.
