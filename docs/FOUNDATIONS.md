@@ -568,6 +568,18 @@ XMILE/Vensim import is no longer excluded — it joined the roadmap on
 2026-11-25 (see [ROADMAP.md](engineering/ROADMAP.md)); it had never been an
 inspectability objection. See the capability manifest for the living list.
 
+## Replications: checked against the literature
+
+Each engine is also checked against textbook models with known results:
+`latris replicate check` rebuilds them (`src/latris/replications/`) and
+compares what Latris computes with the expected values, each marked as
+published, closed form or exact, and with who has compared it with the
+original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
+1988 print), Bass diffusion (the peak in Bass 1969, Table 2), the SIR epidemic
+(Kermack & McKendrick 1927: the threshold, final size and peak), Pearl's (2009)
+back-door example and two of Senge's (1990) system archetypes. The test suite
+runs them all and recomputes every value without Latris.
+
 ## Machine-readable source of truth
 
 The report's **Methods and foundations** section and the capability manifest's

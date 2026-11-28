@@ -1,0 +1,22 @@
+{
+ "model_type": "cld",
+ "context": {"background": "Two of Senge's system archetypes (The Fifth Discipline, Appendix 2) as causal loop diagrams. Limits to growth: a reinforcing growth loop that drives a balancing loop as it runs into a constraint. Fixes that fail: a balancing fix for a problem whose side effect, after a delay, makes the problem worse again."},
+ "factors": [
+  {"label": "Growing action"}, {"label": "Condition"}, {"label": "Slowing action"}, {"label": "Limiting condition"},
+  {"label": "Problem"}, {"label": "Fix"}, {"label": "Unintended consequences"}
+ ],
+ "links": [
+  {"from": "Growing action", "to": "Condition", "polarity": "+", "sources": ["senge1990"]},
+  {"from": "Condition", "to": "Growing action", "polarity": "+", "sources": ["senge1990"]},
+  {"from": "Condition", "to": "Slowing action", "polarity": "+", "sources": ["senge1990"]},
+  {"from": "Slowing action", "to": "Condition", "polarity": "-", "sources": ["senge1990"]},
+  {"from": "Limiting condition", "to": "Slowing action", "polarity": "+", "sources": ["senge1990"]},
+  {"from": "Problem", "to": "Fix", "polarity": "+", "sources": ["senge1990"]},
+  {"from": "Fix", "to": "Problem", "polarity": "-", "sources": ["senge1990"]},
+  {"from": "Fix", "to": "Unintended consequences", "polarity": "+", "sources": ["senge1990"]},
+  {"from": "Unintended consequences", "to": "Problem", "polarity": "+", "sources": ["senge1990"]}
+ ],
+ "sources": [
+  {"key": "senge1990", "title": "The Fifth Discipline: The Art and Practice of the Learning Organization", "authors": ["Senge, P. M."], "year": 2006, "container": "Revised edition (first published 1990). Doubleday/Currency. ISBN 978-0-385-51725-6"}
+ ]
+}

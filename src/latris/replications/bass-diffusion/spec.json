@@ -1,0 +1,50 @@
+{
+ "model_type": "sd",
+ "context": {"background": "The Bass (1969) model of how a new consumer durable spreads through a market: some people buy on their own (innovation, coefficient p), others because earlier buyers have (imitation, coefficient q). Parameters are the ones Bass estimated for clothes dryers (1948-1961) in his Table 1; his Table 2 gives the peak the model predicts for them."},
+ "factors": [
+  {"label": "Potential adopters"},
+  {"label": "Adopters"},
+  {"label": "Adoption"},
+  {"label": "Innovation coefficient"},
+  {"label": "Imitation coefficient"},
+  {"label": "Market size"}
+ ],
+ "links": [
+  {"from": "Potential adopters", "to": "Adoption", "kind": "flow"},
+  {"from": "Adoption", "to": "Adopters", "kind": "flow"},
+  {"from": "Innovation coefficient", "to": "Adoption", "polarity": "+", "sources": ["bass1969"]},
+  {"from": "Imitation coefficient", "to": "Adoption", "polarity": "+", "sources": ["bass1969"]},
+  {"from": "Adopters", "to": "Adoption", "polarity": "+", "reason": "Word of mouth: more adopters, more imitation.", "sources": ["bass1969"]},
+  {"from": "Potential adopters", "to": "Adoption", "polarity": "+", "reason": "Fewer people left to adopt, fewer adoptions.", "sources": ["bass1969"]},
+  {"from": "Market size", "to": "Adoption", "polarity": "-", "sources": ["bass1969"]}
+ ],
+ "sources": [
+  {"key": "bass1969", "title": "A new product growth for model consumer durables", "authors": ["Bass, F. M."], "year": 1969, "container": "Management Science, 15(5), 215-227", "url": "http://www.jstor.org/stable/2628128"}
+ ],
+ "sd": {
+  "settings": {"time_units": "year", "initial_time": 0, "final_time": 30, "dt": 0.0625, "saveper": 0.0625, "integration_method": "rk4"},
+  "roles": [
+   {"node": "Potential adopters", "role": "stock"},
+   {"node": "Adopters", "role": "stock"},
+   {"node": "Adoption", "role": "flow"},
+   {"node": "Innovation coefficient", "role": "constant"},
+   {"node": "Imitation coefficient", "role": "constant"},
+   {"node": "Market size", "role": "constant"}
+  ],
+  "stocks": [
+   {"node": "Potential adopters", "value": 15092000, "units": "unit", "non_negative": true, "source": "bass1969"},
+   {"node": "Adopters", "value": 0, "units": "unit", "non_negative": true}
+  ],
+  "constants": [
+   {"node": "Innovation coefficient", "value": 0.017206, "units": "1/year", "source": "bass1969"},
+   {"node": "Imitation coefficient", "value": 0.35688, "units": "1/year", "source": "bass1969"},
+   {"node": "Market size", "value": 15092000, "units": "unit", "source": "bass1969"}
+  ],
+  "equations": [
+   {"node": "Adoption", "expression": "(innovation_coefficient + imitation_coefficient * adopters / market_size) * potential_adopters", "units": "unit/year", "source": "bass1969"}
+  ]
+ },
+ "analyses": [
+  {"kind": "simulate", "settings": {"initial_time": 0, "final_time": 30, "dt": 0.0625, "saveper": 0.0625, "method": "rk4", "time_units": "year"}}
+ ]
+}
