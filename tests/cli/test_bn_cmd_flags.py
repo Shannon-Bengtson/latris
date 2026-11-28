@@ -6,6 +6,7 @@ A three-node network: Rain → Wet ← Sprinkler.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -34,10 +35,13 @@ def _json(*args: str):
 
 
 def _fails(*args: str) -> str:
+    """The error text, as words: on GitHub Actions typer renders it in a coloured, wrapped Rich panel."""
     result = runner.invoke(app, ["bn", *args])
     assert result.exit_code != 0, result.output
     assert result.exception is None or isinstance(result.exception, SystemExit), result.exception
-    return result.output.lower()
+    text = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    text = re.sub(r"[│╭╮╰╯─]", " ", text)
+    return " ".join(text.split()).lower()
 
 
 @pytest.fixture
