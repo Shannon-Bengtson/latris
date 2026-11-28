@@ -98,15 +98,27 @@ class DagAdjustmentSets(_Measure):
     outcome: str
 
 
+class DagDSeparated(_Measure):
+    """Whether ``given`` d-separates ``x`` from ``y`` in the causal graph (true / false)."""
+
+    kind: Literal["dag_d_separated"]
+    x: list[str] = Field(min_length=1)
+    y: list[str] = Field(min_length=1)
+    given: list[str] = Field(default_factory=list)
+
+
 class LoopCount(_Measure):
-    """How many feedback loops the map has of one polarity (``R`` reinforcing, ``B`` balancing)."""
+    """How many feedback loops the map has of one polarity (``R`` reinforcing, ``B`` balancing); with
+    ``component_of``, only the loops in the part of the map connected to that factor."""
 
     kind: Literal["loop_count"]
     polarity: Literal["R", "B"]
+    component_of: str | None = None
 
 
 ReplicationMeasure = Annotated[
-    BnProbability | SdValue | SdPeak | SdValueAtPeak | DagAdjustmentValid | DagAdjustmentSets | LoopCount,
+    BnProbability | SdValue | SdPeak | SdValueAtPeak
+    | DagAdjustmentValid | DagAdjustmentSets | DagDSeparated | LoopCount,
     Field(discriminator="kind"),
 ]
 

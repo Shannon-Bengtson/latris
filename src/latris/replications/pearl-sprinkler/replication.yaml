@@ -1,0 +1,43 @@
+id: pearl-sprinkler
+title: Pearl's sprinkler network
+model_type: dag
+question: When are rain and the sprinkler independent?
+summary: >-
+  The five-variable network Pearl uses to introduce d-separation. Latris must agree with each independence he
+  reads off it: the season separates rain from the sprinkler, a slippery pavement makes them dependent again,
+  and the wet pavement shields slipperiness from everything before it.
+source:
+  citation: "Pearl, J. (2009). Causality: Models, Reasoning, and Inference (2nd ed.), §1.2. Cambridge University Press. ISBN 978-0-521-89560-6."
+checks:
+- id: season-separates
+  claim: "Rain and sprinkler are d-separated by the season"
+  measure: {kind: dag_d_separated, x: [Rain], y: [Sprinkler], given: [Season]}
+  expected: true
+  basis: published
+  where: "Pearl (2009), §1.2.3, p. 17: X = {X2} and Y = {X3} are d-separated by Z = {X1}."
+  checked: ai
+- id: slippery-connects
+  claim: "but not by the season and a slippery pavement"
+  measure: {kind: dag_d_separated, x: [Rain], y: [Sprinkler], given: [Season, Slippery]}
+  expected: false
+  basis: published
+  where: "Pearl (2009), §1.2.3, p. 17: X and Y are not d-separated by Z' = {X1, X5}."
+  checked: ai
+- id: wet-connects
+  claim: "nor by the season and a wet pavement"
+  measure: {kind: dag_d_separated, x: [Rain], y: [Sprinkler], given: [Season, Wet]}
+  expected: false
+  basis: published
+  where: "Pearl (2009), §1.2.3, p. 17: finding that the pavement is wet or slippery renders X2 and X3 dependent."
+  checked: ai
+- id: wet-shields-slippery
+  claim: "Knowing the pavement is wet makes slipperiness independent of season, rain and sprinkler"
+  measure: {kind: dag_d_separated, x: [Slippery], y: [Season, Rain, Sprinkler], given: [Wet]}
+  expected: true
+  basis: published
+  where: "Pearl (2009), p. 15: knowing X4 renders X5 independent of {X1, X2, X3}."
+  checked: ai
+notes:
+- "The links are those of Figure 1.2 (p. 15). Pearl draws it as a Bayesian network; only its structure is checked
+  here, as a DAG, because the book gives no probabilities for it."
+- An AI compared the diagram and each claim with a copy of the book; no person has yet.

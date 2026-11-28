@@ -53,11 +53,12 @@ def test_unknown_replication() -> None:
 
 def test_a_wrong_expectation_fails(monkeypatch: pytest.MonkeyPatch, git_identity: tuple[str, str]) -> None:
     rep = REPS["system-archetypes"]
-    wrong = rep.model_copy(update={"checks": [rep.checks[0].model_copy(update={"expected": 3.0})]})
+    check = rep.checks[0]
+    wrong = rep.model_copy(update={"checks": [check.model_copy(update={"expected": check.expected + 3})]})
     monkeypatch.setattr(ops, "get_replication", lambda _id: wrong)
     report = ops.check_replication("system-archetypes")
     assert not report.passed
-    assert report.outcomes[0].actual == 2.0
+    assert report.outcomes[0].actual == check.expected
 
 
 def test_a_failed_analysis_refuses(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, git_identity: tuple[str, str]) -> None:
@@ -110,35 +111,72 @@ def test_agrees() -> None:
 # ── Expected values, recomputed without Latris ───────────────────────────────
 
 
-def test_asia_by_enumeration() -> None:
-    """Enumerate the joint distribution the spec's tables define and compare with every BN check."""
-    spec = _spec("asia")["bn"]
+def _bn_joint(rep_id: str, interventions: dict[str, str] | None = None) -> list[tuple[dict[str, str], float]]:
+    """Every joint state of the spec's network and its probability. An intervention sets a factor and drops
+    its own table (graph surgery: its parents no longer matter)."""
+    spec = _spec(rep_id)["bn"]
     states = {s["node"]: s["states"] for s in spec["states"]}
     tables = {t["node"]: t for t in spec["tables"]}
+    done = interventions or {}
     nodes = list(states)
     joint: list[tuple[dict[str, str], float]] = []
     for combo in itertools.product(*(states[n] for n in nodes)):
         world = dict(zip(nodes, combo, strict=True))
+        if any(world[k] != v for k, v in done.items()):
+            continue
         p = 1.0
         for n in nodes:
+            if n in done:
+                continue
             t = tables[n]
-            parents = t.get("parents", [])
             # Rows run over the parents' states, first parent slowest; each row lists the node's states.
             row = 0
-            for parent in parents:
+            for parent in t.get("parents", []):
                 row = row * len(states[parent]) + states[parent].index(world[parent])
             p *= t["probabilities"][row * len(states[n]) + states[n].index(world[n])]
         joint.append((world, p))
     assert sum(p for _, p in joint) == pytest.approx(1.0)
+    return joint
 
-    analyses = _spec("asia")["analyses"]
+
+def _bn_check_value(rep_id: str, c: ReplicationCheck) -> float:
+    analysis = _spec(rep_id)["analyses"][c.measure.analysis]
+    joint = _bn_joint(rep_id, analysis.get("interventions"))
+    evidence = analysis.get("evidence", {})
+    given = [(w, p) for w, p in joint if all(w[k] == v for k, v in evidence.items())]
+    return sum(p for w, p in given if w[c.measure.node] == c.measure.state) / sum(p for _, p in given)
+
+
+def test_asia_by_enumeration() -> None:
+    """Enumerate the joint distribution the spec's tables define and compare with every BN check."""
     for c in REPS["asia"].checks:
-        evidence = analyses[c.measure.analysis]["evidence"]
-        given = [(w, p) for w, p in joint if all(w[k] == v for k, v in evidence.items())]
-        value = sum(p for w, p in given if w[c.measure.node] == c.measure.state) / sum(p for _, p in given)
         # A published value is the paper's three decimals; an exact one must agree to rounding error.
-        assert value == pytest.approx(c.expected, abs=c.abs_tol if c.basis == "published" else 1e-12), c.id
+        tol = c.abs_tol if c.basis == "published" else 1e-12
+        assert _bn_check_value("asia", c) == pytest.approx(c.expected, abs=tol), c.id
     assert sum(c.basis == "published" for c in REPS["asia"].checks) == 22
+
+
+def test_front_door_by_formula_and_surgery() -> None:
+    """Pearl's front-door formula (3.29) on Table 3.1, and graph surgery on the spec's network, give each check."""
+    # Table 3.1: P(x, z) and P(cancer | x, z), x = smoker, z = tar.
+    p_xz = {(0, 0): 0.475, (1, 0): 0.025, (0, 1): 0.025, (1, 1): 0.475}
+    cancer = {(0, 0): 0.10, (1, 0): 0.90, (0, 1): 0.05, (1, 1): 0.85}
+    p_x = {x: p_xz[(x, 0)] + p_xz[(x, 1)] for x in (0, 1)}
+    p_z_x = {(z, x): p_xz[(x, z)] / p_x[x] for x in (0, 1) for z in (0, 1)}
+
+    def front_door(x: int) -> float:
+        return sum(p_z_x[(z, x)] * sum(cancer[(xx, z)] * p_x[xx] for xx in (0, 1)) for z in (0, 1))
+
+    assert front_door(1) == pytest.approx(_check("pearl-front-door", "do-smoke").expected, abs=1e-12)
+    assert front_door(0) == pytest.approx(_check("pearl-front-door", "do-not-smoke").expected, abs=1e-12)
+    for c in REPS["pearl-front-door"].checks:
+        assert _bn_check_value("pearl-front-door", c) == pytest.approx(c.expected, abs=1e-12), c.id
+    # The network reproduces Table 3.1's group sizes too.
+    joint = _bn_joint("pearl-front-door")
+    for (x, z), share in p_xz.items():
+        smoker, tar = ("yes" if x else "no"), ("yes" if z else "no")
+        got = sum(p for w, p in joint if w["Smoking"] == smoker and w["Tar deposits"] == tar)
+        assert got == pytest.approx(share, abs=1e-12)
 
 
 def _constants(rep_id: str) -> dict[str, float]:
@@ -209,20 +247,34 @@ def test_pearl_by_exhaustive_search() -> None:
     assert _check("pearl-backdoor", "minimal-sets").expected == minimal
 
 
+def test_sprinkler_by_networkx() -> None:
+    g = _digraph("pearl-sprinkler")
+    for c in REPS["pearl-sprinkler"].checks:
+        got = nx.is_d_separator(g, set(c.measure.x), set(c.measure.y), set(c.measure.given))
+        assert got is c.expected, c.id
+
+
 def test_archetype_loops_by_networkx() -> None:
     spec = _spec("system-archetypes")
     sign = {(link["from"], link["to"]): link["polarity"] for link in spec["links"]}
-    counts = {"R": 0, "B": 0}
-    for cycle in nx.simple_cycles(_digraph("system-archetypes")):
-        negatives = sum(sign[(a, b)] == "-" for a, b in zip(cycle, cycle[1:] + cycle[:1], strict=True))
-        counts["B" if negatives % 2 else "R"] += 1
+    g = _digraph("system-archetypes")
+    components = list(nx.weakly_connected_components(g))
+    assert len(components) == 9  # one per archetype
     for c in REPS["system-archetypes"].checks:
+        part = next(comp for comp in components if c.measure.component_of in comp)
+        counts = {"R": 0, "B": 0}
+        for cycle in nx.simple_cycles(g.subgraph(part)):
+            negatives = sum(sign[(a, b)] == "-" for a, b in zip(cycle, cycle[1:] + cycle[:1], strict=True))
+            counts["B" if negatives % 2 else "R"] += 1
         assert counts[c.measure.polarity] == c.expected, c.id
 
 
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
-    assert set(REPS) == {"asia", "bass-diffusion", "pearl-backdoor", "sir-epidemic", "system-archetypes"}
+    assert set(REPS) == {
+        "asia", "bass-diffusion", "pearl-backdoor", "pearl-front-door", "pearl-sprinkler", "sir-epidemic",
+        "system-archetypes",
+    }
 
 
 def test_listing_is_schema_models() -> None:

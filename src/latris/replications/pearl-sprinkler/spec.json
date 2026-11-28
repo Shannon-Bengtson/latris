@@ -1,0 +1,21 @@
+{
+ "model_type": "dag",
+ "context": {"background": "Pearl's (2009) introductory network: the season of the year, whether rain falls, whether the sprinkler is on, whether the pavement is wet, and whether it is slippery. He uses it to explain d-separation: knowing the season makes rain and the sprinkler independent, but learning the pavement is slippery makes them dependent again."},
+ "factors": [
+  {"label": "Season", "description": "X1"},
+  {"label": "Rain", "description": "X2"},
+  {"label": "Sprinkler", "description": "X3"},
+  {"label": "Wet", "description": "X4: the pavement is wet."},
+  {"label": "Slippery", "description": "X5: the pavement is slippery."}
+ ],
+ "links": [
+  {"from": "Season", "to": "Rain", "sources": ["pearl2009"]},
+  {"from": "Season", "to": "Sprinkler", "sources": ["pearl2009"]},
+  {"from": "Rain", "to": "Wet", "sources": ["pearl2009"]},
+  {"from": "Sprinkler", "to": "Wet", "sources": ["pearl2009"]},
+  {"from": "Wet", "to": "Slippery", "sources": ["pearl2009"]}
+ ],
+ "sources": [
+  {"key": "pearl2009", "title": "Causality: Models, Reasoning, and Inference (2nd ed.)", "authors": ["Pearl, J."], "year": 2009, "container": "Cambridge University Press. ISBN 978-0-521-89560-6"}
+ ]
+}

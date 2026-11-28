@@ -22,6 +22,7 @@ from latris.schema.replication import (
     BnProbability,
     DagAdjustmentSets,
     DagAdjustmentValid,
+    DagDSeparated,
     LoopCount,
     Replication,
     ReplicationCheck,
@@ -181,10 +182,10 @@ class _Reader:
             return self._adjustment_valid(m)
         if isinstance(m, DagAdjustmentSets):
             return self._adjustment_sets(m)
+        if isinstance(m, DagDSeparated):
+            return self._d_separated(m)
         if isinstance(m, LoopCount):
-            from latris.operations.analysis import analyse_loops
-
-            return float(sum(1 for loop in analyse_loops(root=self.root) if loop.classification == m.polarity))
+            return self._loop_count(m)
         raise AssertionError(f"unhandled measure {m!r}")  # pragma: no cover — the union is closed
 
     def _payload(self, index: int) -> dict[str, Any]:
@@ -241,6 +242,32 @@ class _Reader:
             return False
         cut = [e for e in edges if e.from_id != exposure]
         return bool(ga.d_separation(cut, {exposure}, {outcome}, set(adjust)))
+
+    def _d_separated(self, m: DagDSeparated) -> bool:
+        from latris.operations import graph_analysis as ga
+
+        labels, edges = self._graph()
+        x = self._ids(labels, *m.x)
+        y = self._ids(labels, *m.y)
+        z = self._ids(labels, *m.given)
+        return bool(ga.d_separation(edges, set(x), set(y), set(z)))
+
+    def _loop_count(self, m: LoopCount) -> float:
+        from latris.operations import graph_analysis as ga
+        from latris.operations.analysis import analyse_loops
+        from latris.repo.project import require_project
+        from latris.schema import Substrate
+
+        loops = [loop for loop in analyse_loops(root=self.root) if loop.classification == m.polarity]
+        if m.component_of is not None:
+            substrate = load_model(Substrate, require_project(self.root).conceptual_yaml)
+            labels = {e.id: e.label for e in substrate.entities}
+            [anchor] = self._ids(labels, m.component_of)
+            component = next(
+                c for c in ga.weakly_connected_components(list(labels), substrate.edges) if anchor in c
+            )
+            loops = [loop for loop in loops if set(loop.node_ids) <= component]
+        return float(len(loops))
 
     def _adjustment_sets(self, m: DagAdjustmentSets) -> list[list[str]]:
         from latris.operations import graph_analysis as ga

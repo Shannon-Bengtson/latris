@@ -1,0 +1,109 @@
+id: pearl-front-door
+title: Pearl's front-door example (smoking and the genotype theory)
+model_type: bn
+question: Would smoking raise or lower the risk of lung cancer, if a hidden genotype might cause both?
+summary: >-
+  Pearl's worked example of the front-door criterion. Table 3.1's hypothetical data are built into a
+  network with a hidden genotype; Latris must reproduce the table, then, by intervening on smoking, give the
+  effects Pearl calculates with the front-door formula: cancer in 45.25% of people made to smoke and 49.75% of
+  people kept from it.
+source:
+  citation: "Pearl, J. (2009). Causality: Models, Reasoning, and Inference (2nd ed.), §3.3.3. Cambridge University Press. ISBN 978-0-521-89560-6."
+checks:
+- id: do-smoke
+  claim: "P(cancer | do(smoking))"
+  measure: {kind: bn_probability, analysis: 0, node: Lung cancer, state: "yes"}
+  expected: 0.4525
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), equation (3.30), p. 84."
+  checked: ai
+- id: do-not-smoke
+  claim: "P(cancer | do(no smoking))"
+  measure: {kind: bn_probability, analysis: 1, node: Lung cancer, state: "yes"}
+  expected: 0.4975
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), equation (3.30), p. 84."
+  checked: ai
+- id: table-non-smokers-no-tar
+  claim: "P(cancer | non-smokers, no tar)"
+  measure: {kind: bn_probability, analysis: 2, node: Lung cancer, state: "yes"}
+  expected: 0.1
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), Table 3.1 (p. 84)."
+  checked: ai
+- id: table-smokers-no-tar
+  claim: "P(cancer | smokers, no tar)"
+  measure: {kind: bn_probability, analysis: 3, node: Lung cancer, state: "yes"}
+  expected: 0.9
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), Table 3.1 (p. 84)."
+  checked: ai
+- id: table-non-smokers-tar
+  claim: "P(cancer | non-smokers, tar)"
+  measure: {kind: bn_probability, analysis: 4, node: Lung cancer, state: "yes"}
+  expected: 0.05
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), Table 3.1 (p. 84)."
+  checked: ai
+- id: table-smokers-tar
+  claim: "P(cancer | smokers, tar)"
+  measure: {kind: bn_probability, analysis: 5, node: Lung cancer, state: "yes"}
+  expected: 0.85
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), Table 3.1 (p. 84)."
+  checked: ai
+- id: tar-in-smokers
+  claim: "P(tar | smoker)"
+  measure: {kind: bn_probability, analysis: 6, node: Tar deposits, state: "yes"}
+  expected: 0.95
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), p. 83: 95% of smokers have developed high levels of tar."
+  checked: ai
+- id: tar-in-non-smokers
+  claim: "P(tar | non-smoker)"
+  measure: {kind: bn_probability, analysis: 7, node: Tar deposits, state: "yes"}
+  expected: 0.05
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), p. 83: 5% of nonsmokers have developed high levels of tar."
+  checked: ai
+- id: cancer-with-tar
+  claim: "P(cancer | tar)"
+  measure: {kind: bn_probability, analysis: 8, node: Lung cancer, state: "yes"}
+  expected: 0.81
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), p. 83: 81% of subjects with tar deposits have developed lung cancer."
+  checked: ai
+- id: cancer-without-tar
+  claim: "P(cancer | no tar)"
+  measure: {kind: bn_probability, analysis: 9, node: Lung cancer, state: "yes"}
+  expected: 0.14
+  abs_tol: 1e-09
+  basis: published
+  where: "Pearl (2009), p. 83: compared to only 14% among those with no tar deposits."
+  checked: ai
+- id: observed-smokers
+  claim: "P(cancer | smoker), as observed"
+  measure: {kind: bn_probability, analysis: 6, node: Lung cancer, state: "yes"}
+  expected: 0.8525
+  abs_tol: 1e-09
+  basis: exact
+  where: "From Table 3.1: .95 × .85 + .05 × .90."
+  checked: ai
+notes:
+- "The diagram is Figure 3.5 (p. 81): X → Z → Y with a hidden U → X and U → Y. Table 3.1 and the diagram don't fix
+  the hidden genotype; here it decides who smokes (P(genotype) = .5, smoking = genotype). By Theorem 3.3.4 any
+  choice consistent with both gives the same effect of intervening, which is what this replication checks."
+- "Pearl calculates the effect with the front-door formula (3.29) on the observed data; Latris gets it by
+  intervening in the network (graph surgery). The two must agree, and the test suite repeats the formula."
+- "The contrast between observing smoking (85.25% get cancer) and intervening on it (45.25%) is the point of
+  the example: the table was crafted to support the genotype theory."
+- An AI compared the data and each value with a copy of the book; no person has yet.

@@ -13,7 +13,9 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Bass diffusion** (system dynamics, Bass 1969): the peak Bass's Table 2 predicts for clothes dryers, and the adoption curve against the model's exact solution.
 - **SIR epidemic** (system dynamics, Kermack & McKendrick 1927): the threshold at which the epidemic turns, and its final size and peak from the paper's relation.
 - **Pearl's back-door example** (DAG, Pearl 2009): which adjustment sets are sufficient, and every minimal one.
-- **Senge's system archetypes** (causal loop diagram, Senge 1990, rev. 2006): limits to growth and fixes that fail, each loop found and classified.
+- **Pearl's front-door example** (Bayesian network, Pearl 2009): whether smoking causes cancer when a hidden genotype might drive both; intervening on smoking must give Pearl's 45.25% and 49.75%.
+- **Pearl's sprinkler network** (DAG, Pearl 2009): the independences he reads off it with d-separation.
+- **Senge's system archetypes** (causal loop diagram, Senge 1990, rev. 2006): all nine, each loop found and classified as his diagrams mark it.
 
 ## Running them
 
