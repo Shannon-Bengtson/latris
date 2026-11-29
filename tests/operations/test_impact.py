@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -179,3 +180,191 @@ def test_build_spec_report_share_link_cli_and_route(project):
     assert r.exit_code == 0, r.output
     assert "Difference-in-differences" in r.output and "caution" in r.output
 
+
+
+# ── Count outcomes, impact models and seasonality (Bernal, Cummins & Gasparrini 2017) ─────────────────────────
+
+RATE_RATIO = 0.85  # true step in the rate at the start
+
+
+def _counts(seed=7, overdispersed=False, seasonal=False, n_pre=36, n_post=24) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    k = np.arange(n_pre + n_post)
+    population = 100_000 + 150 * k + rng.normal(0, 300, len(k))
+    season = 0.15 * np.sin(2 * np.pi * k / 12) if seasonal else 0.0
+    rate = np.exp(np.log(0.004) + 0.002 * k + np.log(RATE_RATIO) * (k >= n_pre) + season)
+    mu = rate * population
+    counts = rng.negative_binomial(5, 5 / (5 + mu)) if overdispersed else rng.poisson(mu)
+    return pd.DataFrame({"month": k + 1, "admissions": counts, "population": population.round(1)})
+
+
+@pytest.fixture
+def counts(project, tmp_path):
+    for name, df in (("counts", _counts()), ("noisy", _counts(overdispersed=True)),
+                     ("seasonal", _counts(seasonal=True))):
+        csv = tmp_path / f"{name}.csv"
+        df.to_csv(csv, index=False)
+        upload_dataset(csv, name=name, root=project)
+    return project
+
+
+def _its(root, dataset, **kw):
+    return impact.estimate("Attendance", dataset, time="month", at=37, column="admissions", root=root, **kw)
+
+
+def test_poisson_recovers_rate_ratio_with_offset(counts):
+    p = _its(counts, "counts", family="poisson", offset="population", impact_model="level")
+    assert p["scale"] == "ratio" and p["family"] == "poisson" and p["offset"] == "population"
+    assert p["effect"]["ci_low"] < RATE_RATIO < p["effect"]["ci_high"]
+    assert p["effect"] == p["level_change"]  # with a step only, the effect is the step
+    assert p["slope_change"] is None and p["pre_trend"]["ci_low"] < math.exp(0.002) < p["pre_trend"]["ci_high"]
+    assert not any("vary more" in w for w in p["warnings"])
+    assert p["se_type"] == "Poisson maximum likelihood"
+    assert p["relative"] == pytest.approx(p["effect"]["estimate"] - 1)
+    last = p["series"][-1]  # the counterfactual is the fitted count without the step
+    assert last["fitted"] / last["counterfactual"] == pytest.approx(p["effect"]["estimate"])
+    assert "a rate ratio of" in impact.describe(p) and "Poisson with offset population" in impact.describe(p)
+    assert [name for name, _ in impact.its_rows(p)] == [
+        "Trend before (ratio per period)", "Step at the start (ratio)", "Effect by the last period (rate ratio)"]
+    assert any("log of the rate" in a for a in p["assumptions"])
+    assert any("a step at the start, with no change of slope" in a for a in p["assumptions"])
+
+
+def test_overdispersion_warns_and_quasi_poisson_widens(counts):
+    plain = _its(counts, "noisy", family="poisson", offset="population", impact_model="level")
+    quasi = _its(counts, "noisy", family="quasi_poisson", offset="population", impact_model="level")
+    assert any("vary more than a Poisson model allows" in w for w in plain["warnings"])
+    assert not any("vary more" in w for w in quasi["warnings"])
+    assert quasi["effect"]["estimate"] == pytest.approx(plain["effect"]["estimate"])
+    d = quasi["fit"]["dispersion"]
+    assert d > 1.5 and quasi["effect"]["se"] == pytest.approx(plain["effect"]["se"] * math.sqrt(d))
+    assert quasi["effect"]["ci_low"] < RATE_RATIO < quasi["effect"]["ci_high"]
+    assert "quasi-Poisson" in quasi["se_type"]
+
+
+def test_seasonal_terms_absorb_seasonality(counts):
+    without = _its(counts, "seasonal", family="quasi_poisson", offset="population", impact_model="level")
+    with_ = _its(counts, "seasonal", family="quasi_poisson", offset="population", impact_model="level",
+                 seasons=1, period=12)
+    assert with_["fit"]["dispersion"] < without["fit"]["dispersion"]
+    assert with_["effect"]["ci_low"] < RATE_RATIO < with_["effect"]["ci_high"]
+    assert any("1 sine-cosine pair(s) over a period of 12" in a for a in with_["assumptions"])
+    assert any("no seasonal terms" in a for a in without["assumptions"])
+    # The counterfactual keeps the seasons: only the intervention's terms are removed.
+    s = with_["series"]
+    assert all(r["fitted"] == pytest.approx(r["counterfactual"]) for r in s if not r["post"])
+
+
+def test_linear_impact_models_and_seasons(project):
+    level = impact.estimate("Attendance", "monthly", time="month", at="2024-01-01", column="attendance_rate",
+                            impact_model="level", root=project)
+    slope = impact.estimate("Attendance", "monthly", time="month", at="2024-01-01", column="attendance_rate",
+                            impact_model="slope", root=project)
+    assert level["slope_change"] is None and level["effect"]["estimate"] == pytest.approx(
+        level["level_change"]["estimate"])
+    assert slope["level_change"] is None
+    assert slope["effect"]["estimate"] == pytest.approx(slope["slope_change"]["estimate"] * 23)
+    assert level["scale"] == "difference" and "Step at the start" in dict(impact.its_rows(level))
+    seasonal = impact.estimate("Attendance", "monthly", time="month", at="2024-01-01", column="attendance_rate",
+                               seasons=2, period=12, root=project)
+    assert seasonal["seasons"] == 2 and seasonal["se_type"].startswith("GLS with AR(1) errors")
+
+
+def test_default_is_unchanged(project):
+    p = impact.estimate("Attendance", "monthly", time="month", at="2024-01-01", column="attendance_rate",
+                        root=project)
+    assert (p["family"], p["impact_model"], p["seasons"], p["offset"]) == ("linear", "level_and_slope", 0, None)
+    assert p["level_change"] and p["slope_change"] and p["scale"] == "difference"
+    assert p["assumptions"][:3] == list(impact.ITS_ASSUMPTIONS[:3])
+
+
+def test_count_and_season_refusals(counts):
+    for kw, match in (
+        ({"family": "negative_binomial"}, "family"),
+        ({"impact_model": "lagged"}, "impact model"),
+        ({"offset": "population"}, "an offset is for a count model"),
+        ({"family": "poisson", "offset": "nope"}, "no column 'nope'"),
+        ({"family": "poisson", "offset": "month", "seasons": 1}, "seasonal terms need a period"),
+        ({"seasons": 7, "period": 12}, "no more than period / 2"),
+    ):
+        with pytest.raises(impact.ImpactError, match=match):
+            _its(counts, "counts", **kw)
+    with pytest.raises(impact.ImpactError, match="linear model only"):
+        impact.estimate("Attendance", "panel", time="year", at=2021, group="arm", treated=["mentoring"],
+                        family="poisson", root=counts)
+    bad = _counts()
+    bad.loc[3, "population"] = 0
+    bad.loc[5, "admissions"] = -1
+    csv = counts / "bad.csv"
+    bad.to_csv(csv, index=False)
+    upload_dataset(csv, name="bad", root=counts)
+    with pytest.raises(impact.ImpactError, match="positive numbers"):
+        _its(counts, "bad", family="poisson", offset="population")
+    with pytest.raises(impact.ImpactError, match="negative values"):
+        _its(counts, "bad", family="poisson")
+
+
+def test_count_models_record_as_their_own_analysis(counts):
+    from latris.operations.analysis_results import report_results
+
+    impact.record(_its(counts, "counts"), root=counts)
+    impact.record(_its(counts, "counts", family="poisson", offset="population"), root=counts)
+    impact.record(_its(counts, "counts", family="poisson", offset="population"), root=counts)  # a rerun replaces
+    shown = [r for r in report_results(root=counts) if r.run.result_kind == "toc-impact"]
+    assert len(shown) == 2
+    keys = sorted(r.run.analysis_key for r in shown)
+    assert keys[0].endswith("|its")  # the default model keeps the key it always had
+    assert '"family": "poisson"' in keys[1]
+
+
+def test_count_model_spec_report_and_cli(counts):
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.exporters.markdown import render
+    from latris.operations.formalisms import for_analysis
+    from latris.repo.layout import ProjectPaths
+    from latris.schema.build_spec import make_analysis
+
+    a = make_analysis(kind="toc_impact", outcome="Attendance", dataset="seasonal", time="month", at=37,
+                      columns={"Attendance": "admissions"}, family="quasi_poisson", offset="population",
+                      impact_model="level", seasons=1, period=12)
+    assert for_analysis("toc_impact").run(a, counts)
+    md = render(ProjectPaths(counts), model_type="theory_of_change", ai=False)
+    assert "Step at the start (ratio)" in md and "rate ratio" in md and "expected count" in md
+    (run,) = [r for r in __import__("latris.operations.analysis_results", fromlist=["x"]).report_results(
+        root=counts) if r.run.result_kind == "toc-impact"]
+    back = for_analysis("toc_impact").definition(run.payload)
+    assert (back.family, back.offset, back.impact_model, back.seasons, back.period) == (
+        "quasi_poisson", "population", "level", 1, 12)
+    assert make_analysis(kind="toc_impact", outcome="A", dataset="d", time="t", at=1).family is None
+    with pytest.raises(ValueError):
+        make_analysis(kind="toc_impact", outcome="A", dataset="d", time="t", at=1, family="gamma")
+
+    r = CliRunner().invoke(app, ["toc", "impact", "Attendance", "--dataset", "noisy", "--time", "month",
+                                 "--at", "37", "--column", "admissions", "--family", "poisson", "--offset",
+                                 "population", "--impact-model", "level", "--no-record"])
+    assert r.exit_code == 0, r.output
+    assert "rate ratio" in r.output and "Step at the start (ratio)" in r.output and "vary more" in r.output
+    assert "Change of slope" not in r.output
+
+
+def test_quasi_poisson_keeps_coverage_where_poisson_loses_it():
+    def frame(seed: int) -> pd.DataFrame:
+        d = _counts(seed, overdispersed=True)
+        f = pd.DataFrame({"t": d["month"].astype(float), "y": d["admissions"].astype(float),
+                          "off": d["population"]})
+        f.attrs["at"] = 37.0
+        return f
+
+    def covered(family: str) -> float:
+        hits = 0
+        for seed in range(200):
+            e = impact._its(frame(seed), [], family=family, impact_model="level")["effect"]
+            hits += e["ci_low"] < RATE_RATIO < e["ci_high"]
+        return hits / 200
+
+    # The counts are negative binomial (variance grows with the mean squared, not in proportion, as quasi-Poisson
+    # assumes), so quasi-Poisson falls a little short of 95%: 90.5% here. Plain Poisson covers 18.5%.
+    assert covered("quasi_poisson") >= 0.88
+    assert covered("poisson") < 0.5

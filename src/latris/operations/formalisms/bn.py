@@ -531,10 +531,35 @@ def _check(block, known, outcome: str | None) -> list[str]:
         + [("bn noisy-or", n.node) for n in block.noisy_or]
         + [("bn noisy-or cause", c.parent) for n in block.noisy_or for c in n.causes]
         + [("bn uncertainty", u.node) for u in block.uncertainty]
+        + [("bn learn", n) for lr in block.learn for n in lr.nodes]
         + [("bn scenario", n) for sc in block.scenarios
            for n in [*sc.observe, *sc.soft, *sc.likelihood, *sc.set]]
     )
     return [f"{where}: no factor named {n!r}" for where, n in names if not known(n)]
+
+
+def _apply_learn(steps, root: Path) -> int:
+    """Learn tables from data, in order. A dataset the project doesn't have, or one that doesn't fit the network,
+    raises, and the build changes nothing."""
+    from latris.operations import bn_learn
+    from latris.operations.datasets import get_dataset
+
+    n = 0
+    for lr in steps:
+        try:
+            get_dataset(lr.dataset, root=root)
+        except (LookupError, ValueError) as exc:
+            raise ValueError(f"bn learn: no dataset named {lr.dataset!r} in this project; add it first "
+                             f"(latris data add FILE --name {lr.dataset}), then build") from exc
+        try:
+            proposal = bn_learn.learn_cpts(lr.dataset, nodes=lr.nodes or None, estimator=lr.estimator,
+                                           prior=lr.prior, equivalent_sample_size=lr.equivalent_sample_size,
+                                           root=root)
+            bn_learn.apply_learned(proposal, root=root)
+        except ValueError as exc:
+            raise ValueError(f"bn learn from {lr.dataset!r}: {exc}") from exc
+        n += len(proposal.affected_ids)
+    return n
 
 
 def _apply(block, verified_by: str, root: Path) -> int:
@@ -554,6 +579,7 @@ def _apply(block, verified_by: str, root: Path) -> int:
                             active=no.active, origin=no.origin or origin, source_id=no.source,
                             root=root)  # type: ignore[arg-type]
         n += 1
+    n += _apply_learn(block.learn, root)
     from latris.operations import uncertainty
 
     for u in block.uncertainty:
@@ -762,6 +788,10 @@ _CHAT_OPS = (
     ChatOp("formalise.values", 'set_noisy_or', ('noisy_or',),
         'A Noisy-OR table for an effect with independent binary causes: one probability per cause '
         '(the chance it alone produces the active state) plus a leak, instead of a full table.'),
+    ChatOp("formalise.values", 'learn_probability_tables', ('learn',),
+        'Learn probability tables from a registered dataset whose columns are named like the factors: '
+        'maximum likelihood (mle) or Bayesian (BDeu or K2 prior); rows a person elicited or verified are '
+        'kept, and nodes limits which tables are written.'),
     ChatOp("formalise.ranges", 'set_table_uncertainty', ('uncertainty',),
         'How well a probability table (or one row) is known, as worth about n observations; '
         'monte_carlo_bn and compare_bn_options sample it.'),

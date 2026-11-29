@@ -1131,6 +1131,10 @@ def build_example(ex: WorkedExample) -> None:
         "experts above, so learning preserves them and fills the rest from data."
     )
     ex.run(["bn", "learn", "monitoring", "--estimator", "mle", "--yes"])
+    ex.note("A build spec can learn too: `\"bn\": {\"learn\": [{\"dataset\": \"monitoring\", \"estimator\": \"mle\"}]}` "
+            "learns the tables after the spec's states and tables, with the same protection for elicited rows. "
+            "The dataset must be registered first; if it is missing or doesn't fit the network, the build changes "
+            "nothing. The ALARM replication below uses it.")
 
     # ── 7.8 BN canonical models (Noisy-OR) ────────────────────────────
     ex.section(
@@ -1835,6 +1839,20 @@ def build_example(ex: WorkedExample) -> None:
             "Monthly attendance (synthetic)."])
     ex.run(["toc", "impact", "School attendance", "--dataset", "registers", "--time", "month",
             "--at", "2024-01-01", "--column", "attendance_pct"])
+    ex.note("When the outcome is a count, model it as one (Bernal, Cummins & Gasparrini 2017). Here, unauthorised "
+            "absences each month (synthetic; the other side of attendance, so a fall is good), with pupils on roll as the offset so the outcome is a rate, a step "
+            "at the start decided in advance, and two seasonal sine-cosine pairs for the school year. "
+            "Quasi-Poisson allows for counts that vary more than Poisson counts do; the effect is a rate ratio.")
+    _roll = 640 + 2 * _k + _rng.normal(0, 4, 36)
+    _rate = _np.exp(_np.log(0.09) + 0.004 * _k + _np.log(0.8) * (_k >= 24) + 0.25 * _np.cos(2 * _np.pi * _k / 12))
+    _absences = Path(tempfile.gettempdir()) / "latris_demo_absences.csv"
+    _pd.DataFrame({"month": _months, "absences": _rng.poisson(_rate * _roll), "on_roll": _roll.round()}).to_csv(
+        _absences, index=False)
+    ex.run(["data", "add", str(_absences), "--name", "absences", "--description",
+            "Monthly unauthorised absences and pupils on roll (synthetic)."])
+    ex.run(["toc", "impact", "School attendance", "--dataset", "absences", "--time", "month", "--at", "2024-01-01",
+            "--column", "absences", "--family", "quasi_poisson", "--offset", "on_roll", "--impact-model", "level",
+            "--seasons", "2", "--period", "12"])
     ex.note("With a comparison group the design is difference-in-differences. Two schools, one mentored, "
             "observed for three years before and after: the estimate comes with cautions — two groups are too "
             "few to cluster the errors, and the pre-period trends are checked for divergence.")
@@ -2641,6 +2659,10 @@ def build_example(ex: WorkedExample) -> None:
     )
     ex.run(["replicate", "list"])
     ex.run(["replicate", "check", "pearl-backdoor", "bass-diffusion"])
+    ex.note("Some replications ship their data. `alarm-learning` learns every probability table of the 37-node "
+            "ALARM network from 20,000 cases, with a build spec's `bn.learn` step, and must recover the "
+            "network's own probabilities to within sampling error.")
+    ex.run(["replicate", "check", "alarm-learning"])
     ex.note("`replicate build` makes one a project of your own, analyses already run, to inspect or report on.")
     os.chdir(ex.root.parent)
     ex.run(["replicate", "build", "asia", "asia-replication"])

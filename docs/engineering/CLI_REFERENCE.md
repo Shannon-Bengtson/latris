@@ -125,7 +125,9 @@ recorded as proposed), `challenges` (argument, target), `interpretation`
 and an optional `model_type` — as **one commit**. Links and citations refer to
 factors by label and to sources by key, from the spec or already in the
 project. The whole spec is checked first and nothing changes if anything
-fails to resolve. Field names match the hosted MCP server's
+fails to resolve; a step that can only fail while it is applied (`bn.learn`
+from a dataset that doesn't fit the network) rolls the build back, files it
+created included. Field names match the hosted MCP server's
 `apply_changes` operations. See `src/latris/schema/build_spec.py`.
 
 ## Substrate: Nodes And Edges
@@ -386,7 +388,7 @@ latris bn set-noisy-or <node> -c "Cause=yes:0.6" [--leak 0.02] [--active yes]   
 latris bn set-weighted <node> --base 0.02,0.98 -w "Parent=state:3" ... [--toward STATE] [--origin] [--source]
                                                # a table from a base distribution and a weight (in logits) per parent state
 latris bn remove-states <node>                 # take a factor out of the network (its states and table go; it stays in the loop map)
-latris bn learn <dataset>                      # learn parameters from data (provenance-protecting merge)
+latris bn learn <dataset>                      # learn parameters from data (provenance-protecting merge); in a spec: bn.learn
 latris bn state-spaces                         # list defined state spaces
 latris bn cpts                                 # list defined CPTs
 latris bn check                                # validate state-space / CPT completeness
@@ -471,6 +473,8 @@ latris toc test "From -> To" <name> --if-true <P(E|holds)> --if-false <P(E|doesn
                [--description …] [--source ID] [--verified] [--notes …] [--remove]     # add / update / remove a test
 latris toc trace [--no-record]                 # posterior per link, pathway confidence, most informative next test
 latris toc impact <outcome> --dataset D --time COL --at T [--column C] [--no-record]   # interrupted time series
+                 [--impact-model level_and_slope|level|slope] [--family linear|poisson|quasi_poisson]
+                 [--offset COL] [--seasons N --period P]   # form of the effect; counts as a rate ratio; seasonality
 latris toc impact <outcome> --dataset D --time COL --at T --group COL --treated V…     # difference-in-differences
 ```
 

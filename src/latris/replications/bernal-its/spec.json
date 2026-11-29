@@ -1,0 +1,93 @@
+{
+ "model_type": "theory_of_change",
+ "context": {
+  "background": "The worked example of Bernal, Cummins and Gasparrini's tutorial on interrupted time series: monthly hospital admissions for acute coronary events (ACEs) in Sicily, 2002-2006, before and after the smoking ban in public places that took effect in January 2005 (Barone-Adesi et al. 2011). Passive smoking's acute cardiovascular risks are thought to disappear quickly, so the impact model, chosen in advance, is a level change with no lag. Admissions are counts, modelled as Poisson with the age-standardised population as the offset."
+ },
+ "factors": [
+  {
+   "label": "Smoking ban in public places"
+  },
+  {
+   "label": "Admissions for acute coronary events"
+  }
+ ],
+ "links": [
+  {
+   "from": "Smoking ban in public places",
+   "to": "Admissions for acute coronary events",
+   "polarity": "-",
+   "sources": [
+    "bernal2017"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "bernal2017",
+   "title": "Interrupted time series regression for the evaluation of public health interventions: a tutorial",
+   "authors": [
+    "Bernal, J. L.",
+    "Cummins, S.",
+    "Gasparrini, A."
+   ],
+   "year": 2017,
+   "container": "International Journal of Epidemiology, 46(1), 348-355",
+   "doi": "10.1093/ije/dyw098"
+  }
+ ],
+ "toc": {
+  "levels": [
+   {
+    "node": "Smoking ban in public places",
+    "level": "activity"
+   },
+   {
+    "node": "Admissions for acute coronary events",
+    "level": "impact"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "toc_impact",
+   "outcome": "Admissions for acute coronary events",
+   "dataset": "sicily",
+   "time": "time",
+   "at": 37,
+   "columns": {
+    "Admissions for acute coronary events": "aces"
+   },
+   "offset": "stdpop",
+   "impact_model": "level",
+   "family": "poisson"
+  },
+  {
+   "kind": "toc_impact",
+   "outcome": "Admissions for acute coronary events",
+   "dataset": "sicily",
+   "time": "time",
+   "at": 37,
+   "columns": {
+    "Admissions for acute coronary events": "aces"
+   },
+   "offset": "stdpop",
+   "impact_model": "level",
+   "family": "quasi_poisson"
+  },
+  {
+   "kind": "toc_impact",
+   "outcome": "Admissions for acute coronary events",
+   "dataset": "sicily",
+   "time": "time",
+   "at": 37,
+   "columns": {
+    "Admissions for acute coronary events": "aces"
+   },
+   "offset": "stdpop",
+   "impact_model": "level",
+   "family": "quasi_poisson",
+   "seasons": 2,
+   "period": 12
+  }
+ ]
+}

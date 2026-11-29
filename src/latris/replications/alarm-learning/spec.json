@@ -1,0 +1,781 @@
+{
+ "model_type": "bn",
+ "context": {
+  "background": "ALARM, A Logical Alarm Reduction Mechanism (Beinlich, Suermondt, Chavez & Cooper 1989): a 37-node network for monitoring patients in intensive care, and the standard benchmark for learning Bayesian networks from data. Here the structure and the states are the published network's, and every probability table is learned from 20,000 cases drawn from it. Learning is the test: maximum likelihood must recover the network's own probabilities to within sampling error."
+ },
+ "factors": [
+  {
+   "label": "ANAPHYLAXIS"
+  },
+  {
+   "label": "ARTCO2"
+  },
+  {
+   "label": "BP"
+  },
+  {
+   "label": "CATECHOL"
+  },
+  {
+   "label": "CO"
+  },
+  {
+   "label": "CVP"
+  },
+  {
+   "label": "DISCONNECT"
+  },
+  {
+   "label": "ERRCAUTER"
+  },
+  {
+   "label": "ERRLOWOUTPUT"
+  },
+  {
+   "label": "EXPCO2"
+  },
+  {
+   "label": "FIO2"
+  },
+  {
+   "label": "HISTORY"
+  },
+  {
+   "label": "HR"
+  },
+  {
+   "label": "HRBP"
+  },
+  {
+   "label": "HREKG"
+  },
+  {
+   "label": "HRSAT"
+  },
+  {
+   "label": "HYPOVOLEMIA"
+  },
+  {
+   "label": "INSUFFANESTH"
+  },
+  {
+   "label": "INTUBATION"
+  },
+  {
+   "label": "KINKEDTUBE"
+  },
+  {
+   "label": "LVEDVOLUME"
+  },
+  {
+   "label": "LVFAILURE"
+  },
+  {
+   "label": "MINVOL"
+  },
+  {
+   "label": "MINVOLSET"
+  },
+  {
+   "label": "PAP"
+  },
+  {
+   "label": "PCWP"
+  },
+  {
+   "label": "PRESS"
+  },
+  {
+   "label": "PULMEMBOLUS"
+  },
+  {
+   "label": "PVSAT"
+  },
+  {
+   "label": "SAO2"
+  },
+  {
+   "label": "SHUNT"
+  },
+  {
+   "label": "STROKEVOLUME"
+  },
+  {
+   "label": "TPR"
+  },
+  {
+   "label": "VENTALV"
+  },
+  {
+   "label": "VENTLUNG"
+  },
+  {
+   "label": "VENTMACH"
+  },
+  {
+   "label": "VENTTUBE"
+  }
+ ],
+ "links": [
+  {
+   "from": "VENTALV",
+   "to": "ARTCO2",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "CO",
+   "to": "BP",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "TPR",
+   "to": "BP",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "ARTCO2",
+   "to": "CATECHOL",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "INSUFFANESTH",
+   "to": "CATECHOL",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "SAO2",
+   "to": "CATECHOL",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "TPR",
+   "to": "CATECHOL",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "HR",
+   "to": "CO",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "STROKEVOLUME",
+   "to": "CO",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "LVEDVOLUME",
+   "to": "CVP",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "ARTCO2",
+   "to": "EXPCO2",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "VENTLUNG",
+   "to": "EXPCO2",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "LVFAILURE",
+   "to": "HISTORY",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "CATECHOL",
+   "to": "HR",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "ERRLOWOUTPUT",
+   "to": "HRBP",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "HR",
+   "to": "HRBP",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "ERRCAUTER",
+   "to": "HREKG",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "HR",
+   "to": "HREKG",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "ERRCAUTER",
+   "to": "HRSAT",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "HR",
+   "to": "HRSAT",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "HYPOVOLEMIA",
+   "to": "LVEDVOLUME",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "LVFAILURE",
+   "to": "LVEDVOLUME",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "INTUBATION",
+   "to": "MINVOL",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "VENTLUNG",
+   "to": "MINVOL",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "PULMEMBOLUS",
+   "to": "PAP",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "LVEDVOLUME",
+   "to": "PCWP",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "INTUBATION",
+   "to": "PRESS",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "KINKEDTUBE",
+   "to": "PRESS",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "VENTTUBE",
+   "to": "PRESS",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "FIO2",
+   "to": "PVSAT",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "VENTALV",
+   "to": "PVSAT",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "PVSAT",
+   "to": "SAO2",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "SHUNT",
+   "to": "SAO2",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "INTUBATION",
+   "to": "SHUNT",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "PULMEMBOLUS",
+   "to": "SHUNT",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "HYPOVOLEMIA",
+   "to": "STROKEVOLUME",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "LVFAILURE",
+   "to": "STROKEVOLUME",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "ANAPHYLAXIS",
+   "to": "TPR",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "INTUBATION",
+   "to": "VENTALV",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "VENTLUNG",
+   "to": "VENTALV",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "INTUBATION",
+   "to": "VENTLUNG",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "KINKEDTUBE",
+   "to": "VENTLUNG",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "VENTTUBE",
+   "to": "VENTLUNG",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "MINVOLSET",
+   "to": "VENTMACH",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "DISCONNECT",
+   "to": "VENTTUBE",
+   "sources": [
+    "beinlich1989"
+   ]
+  },
+  {
+   "from": "VENTMACH",
+   "to": "VENTTUBE",
+   "sources": [
+    "beinlich1989"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "beinlich1989",
+   "title": "The ALARM monitoring system: a case study with two probabilistic inference techniques for belief networks",
+   "authors": [
+    "Beinlich, I. A.",
+    "Suermondt, H. J.",
+    "Chavez, R. M.",
+    "Cooper, G. F."
+   ],
+   "year": 1989,
+   "container": "Proceedings of the Second European Conference on Artificial Intelligence in Medicine, 247-256"
+  }
+ ],
+ "bn": {
+  "states": [
+   {
+    "node": "ANAPHYLAXIS",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "ARTCO2",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "BP",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "CATECHOL",
+    "states": [
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "CO",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "CVP",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "DISCONNECT",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "ERRCAUTER",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "ERRLOWOUTPUT",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "EXPCO2",
+    "states": [
+     "ZERO",
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "FIO2",
+    "states": [
+     "LOW",
+     "NORMAL"
+    ]
+   },
+   {
+    "node": "HISTORY",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "HR",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "HRBP",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "HREKG",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "HRSAT",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "HYPOVOLEMIA",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "INSUFFANESTH",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "INTUBATION",
+    "states": [
+     "NORMAL",
+     "ESOPHAGEAL",
+     "ONESIDED"
+    ]
+   },
+   {
+    "node": "KINKEDTUBE",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "LVEDVOLUME",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "LVFAILURE",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "MINVOL",
+    "states": [
+     "ZERO",
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "MINVOLSET",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "PAP",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "PCWP",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "PRESS",
+    "states": [
+     "ZERO",
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "PULMEMBOLUS",
+    "states": [
+     "TRUE",
+     "FALSE"
+    ]
+   },
+   {
+    "node": "PVSAT",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "SAO2",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "SHUNT",
+    "states": [
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "STROKEVOLUME",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "TPR",
+    "states": [
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "VENTALV",
+    "states": [
+     "ZERO",
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "VENTLUNG",
+    "states": [
+     "ZERO",
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "VENTMACH",
+    "states": [
+     "ZERO",
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   },
+   {
+    "node": "VENTTUBE",
+    "states": [
+     "ZERO",
+     "LOW",
+     "NORMAL",
+     "HIGH"
+    ]
+   }
+  ],
+  "learn": [
+   {
+    "dataset": "alarm",
+    "estimator": "mle"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "bn_query"
+  },
+  {
+   "kind": "bn_query",
+   "evidence": {
+    "VENTALV": "ZERO"
+   },
+   "query": [
+    "ARTCO2"
+   ]
+  },
+  {
+   "kind": "bn_query",
+   "evidence": {
+    "HYPOVOLEMIA": "TRUE",
+    "LVFAILURE": "FALSE"
+   },
+   "query": [
+    "LVEDVOLUME"
+   ]
+  }
+ ]
+}

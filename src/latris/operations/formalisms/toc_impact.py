@@ -15,18 +15,16 @@ from latris.operations.formalisms import Analysis, ChatTool, ResultKind, registe
 
 def _render(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
-    from latris.operations.impact import describe
+    from latris.operations.impact import describe, its_rows
 
     e = p["effect"]
     out = [md.esc(describe(p)) + ".", ""]
     if p["method"] == "its":
         rows = [[name, md.fmt(c["estimate"]), f"{md.fmt(c['ci_low'])} – {md.fmt(c['ci_high'])}", md.fmt(c["p"])]
-                for name, c in (("Trend before (per period)", p["pre_trend"]),
-                                ("Step at the start", p["level_change"]),
-                                ("Change of slope (per period)", p["slope_change"]),
-                                ("Effect by the last period", e))]
+                for name, c in its_rows(p)]
         out += md.table(["", "Estimate", "95% CI", "p"], rows)
-        out += [f"Projected without the intervention, {p['outcome']} would have been {md.fmt(p['counterfactual_end'])} "
+        what = "expected count" if p.get("scale") == "ratio" else p["outcome"]
+        out += [f"Projected without the intervention, the {what} would have been {md.fmt(p['counterfactual_end'])} "
                 f"at the last period. Standard errors: {p['se_type']}.", ""]
     else:
         m = p["means"]
@@ -58,7 +56,8 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
 
     e = p["effect"]
     out["answer_to_question"].append(describe(p) + ".")
-    if e["ci_low"] <= 0 <= e["ci_high"]:
+    none = 1.0 if p.get("scale") == "ratio" else 0.0  # no change: a ratio of 1, a difference of 0
+    if e["ci_low"] <= none <= e["ci_high"]:
         out["confidence_assessment"].append(
             f"The 95% interval for the impact on {p['outcome']} includes no change."
         )
@@ -77,17 +76,22 @@ def _run(a, root: Path) -> str:
     if not (a.outcome and a.dataset and a.time and a.at is not None):
         raise ValueError("an impact estimate needs outcome, dataset, time and at")
     payload = impact.estimate(a.outcome, a.dataset, time=a.time, at=a.at, group=a.group,
-                              treated=a.treated or None, column=a.columns.get(a.outcome), root=root)
+                              treated=a.treated or None, column=a.columns.get(a.outcome),
+                              family=a.family or "linear", impact_model=a.impact_model or "level_and_slope",
+                              offset=a.offset, seasons=a.seasons or 0, period=a.period, root=root)
     return impact.record(payload, root=root)[1]
 
 
 def _definition(p: dict[str, Any]):
+    from latris.operations.impact import _options
     from latris.schema.build_spec import make_analysis
 
+    defaults = _options({})
+    model = {k: v for k, v in _options(p).items() if v != defaults[k]}  # only what differs from the defaults
     return make_analysis(
         kind="toc_impact", outcome=p["outcome"], dataset=p["dataset"]["name"], time=p["time"], at=p["at"],
         group=p["group"], treated=p["treated"],
-        columns={p["outcome"]: p["column"]} if p["column"] != p["outcome"] else {},
+        columns={p["outcome"]: p["column"]} if p["column"] != p["outcome"] else {}, **model,
     )
 
 
@@ -100,9 +104,10 @@ def _fingerprint(paths) -> list[Path]:
 # How a chat assistant runs each analysis (latris-app generates the tool from the manifest).
 _TOOLS = {
     'toc-impact': ('estimate_impact',
-        'Impact on an outcome from a registered dataset: interrupted time series, or '
-        'difference-in-differences with group and treated, with validity cautions. Needs a dataset '
-        '(latris data add).'),
+        'Impact on an outcome from a registered dataset: interrupted time series (linear, or Poisson / '
+        'quasi-Poisson for counts with an offset; a step, a change of slope or both; optional seasonal '
+        'terms), or difference-in-differences with group and treated, with validity cautions. Needs a '
+        'dataset (latris data add).'),
 }
 
 register_analysis(Analysis(

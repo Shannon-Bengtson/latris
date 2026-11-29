@@ -25,7 +25,6 @@ src/latris/cli/markov_cmd.py 3
 src/latris/cli/mcda_cmd.py 1
 src/latris/cli/ref_cmd.py 1
 src/latris/cli/sd_cmd.py 4
-src/latris/cli/toc_cmd.py 2
 src/latris/diff/semantic.py 4
 src/latris/exporters/_format.py 1
 src/latris/exporters/markdown.py 1
