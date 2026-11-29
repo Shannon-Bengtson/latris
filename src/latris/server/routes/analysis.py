@@ -111,13 +111,13 @@ def adjustment_sets_route(
     outcome_id: str = Query(...),
 ) -> dict[str, Any]:
     """Find valid adjustment sets via the backdoor criterion."""
-    search = analysis_ops.analyse_adjustment_sets(exposure_id, outcome_id, root)
+    search = analysis_ops.analyse_adjustment_search(exposure_id, outcome_id, root)
     return {
         "exposure_id": exposure_id,
         "outcome_id": outcome_id,
         "adjustment_sets": [sorted(s) for s in search.sets],
         "count": len(search.sets),
-        # False when the search stopped at its limit: larger minimal sets than ``searched_to`` may exist.
+        # False when the search stopped at its size or check limit: a larger minimal set may exist.
         "complete": search.complete,
         "searched_to": search.searched_to,
     }

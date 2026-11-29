@@ -68,8 +68,7 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         ),
         limits=(
             "Identification: says what must be adjusted for, not how big the effect is (that is the separate "
-            "effect estimate); no counterfactuals; the search for minimal adjustment sets stops, and says so, after "
-            "100,000 candidate sets."
+            "effect estimate); no counterfactuals; minimal adjustment sets are enumerated only up to size 3."
         ),
     ),
     Foundation(

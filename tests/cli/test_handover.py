@@ -166,9 +166,11 @@ def test_context_and_extracts_from_a_spec_reach_the_report(tmp_path: Path, git_i
     assert "**Prepared for:** The food bank's board" in md
     assert "**Background.** The food bank lost a third" in md
     assert "Rostering changes pushed people out." in md
-    # Context travels in `latris link`; extracts stay out of it.
+    # Context travels in `latris link`, and so do extracts, so the copy can re-verify carried checks (#55).
     _, spec = export_spec(root=root)
-    assert spec.context.audience == "The food bank's board" and spec.sources[0].extract is None
+    assert spec.context.audience == "The food bank's board"
+    assert spec.sources[0].extract == ref.source_snapshot.extract
+    assert spec.sources[0].extract_url == "https://example.org/lee"
 
     with pytest.raises(ValueError, match="extract needs"):
         build_ops.build_from_spec(build_ops.load_spec("sources:\n  - {key: x, title: X, extract: text}\n"),

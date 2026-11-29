@@ -150,3 +150,18 @@ too; work on a branch and open a pull request.
 the app repo pins it, latris-examples bumps
 `requirements.txt` (the gallery rebuilds), and latris-site reruns its
 `tools/build.py` commands (changelog, `llms.txt`, generated model-type pages).
+Publish opens these itself: its last job, `follow-ups`, waits until PyPI
+serves the version, then sends each sibling a `latris-released`
+`repository_dispatch` with the version and the release notes, and each
+sibling's `latris-release.yml` opens a pull request on branch
+`latris-<version>`. Nothing merges by itself; merging stays the founder's
+call. A failed dispatch turns the job red and is listed in the run summary;
+rerun that job, or run the sibling's Latris release workflow by hand
+(`gh workflow run latris-release.yml -R Shannon-Bengtson/<repo> -f
+version=X`). Setup, once: the `SIBLING_DISPATCH_TOKEN` secret here, a
+fine-grained token with Contents read/write on the three sibling repos, and
+in each sibling, Settings → Actions → "Allow GitHub Actions to create and
+approve pull requests". Pull requests opened with a workflow's own token
+don't start CI there, so the app repo's workflow uses its optional
+`RELEASE_PR_TOKEN` secret when it's set; otherwise run its CI on the branch
+by hand.

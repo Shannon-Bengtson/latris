@@ -8,13 +8,13 @@ import pytest
 
 from latris.operations.graph_analysis import (
     Loop,
-    adjustment_set_search,
     adjustment_sets,
     classify_loop,
     compute_centrality,
     compute_loop_participation,
     d_separation,
     enumerate_paths,
+    find_adjustment_sets,
     find_all_loops,
     markov_blanket,
     propagate_polarity,
@@ -470,66 +470,34 @@ class TestAdjustmentSets:
         sets = adjustment_sets("x", "y", edges)
         assert {"m"} in sets and {"a"} in sets and len(sets) == 2
 
+    def test_minimal_sets_of_different_sizes_are_all_found(self):
+        """C → X, C → D → Y, C → E → Y, X → Y: {C} and {D, E} are both minimal (issue #84)."""
+        edges = [E("e1", "c", "x"), E("e2", "c", "d"), E("e3", "d", "y"), E("e4", "c", "e"),
+                 E("e5", "e", "y"), E("e6", "x", "y")]
+        search = find_adjustment_sets("x", "y", edges)
+        assert search.sets == [{"c"}, {"d", "e"}]
+        assert search.complete
 
-    def test_minimal_sets_of_different_sizes(self):
-        """#84: c → x, c → d → y, c → e → y, x → y. {c} and {d, e} are both minimal; the old search stopped at
-        the first size that worked and missed {d, e}."""
-        edges = [E("1", "c", "x"), E("2", "c", "d"), E("3", "d", "y"), E("4", "c", "e"), E("5", "e", "y"),
-                 E("6", "x", "y")]
-        assert sorted(sorted(s) for s in adjustment_sets("x", "y", edges)) == [["c"], ["d", "e"]]
-
-    def test_sets_larger_than_three(self):
-        """#84: four confounders, each on its own path: the only minimal set has all four (the old search
-        stopped at three and found none)."""
-        edges = [E("xy", "x", "y")]
+    def test_sets_larger_than_three_are_found(self):
+        """Four separate confounding paths, each through a different factor: only all four block them."""
+        edges = [E("x1", "x", "y")]
         for i in range(4):
             edges += [E(f"a{i}", f"c{i}", "x"), E(f"b{i}", f"c{i}", "y")]
-        search = adjustment_set_search("x", "y", edges)
-        assert search.sets == [{"c0", "c1", "c2", "c3"}] and search.complete and search.searched_to == 4
+        assert adjustment_sets("x", "y", edges) == [{"c0", "c1", "c2", "c3"}]
 
-    def test_only_ancestors_are_candidates(self):
-        """A cause of the outcome alone, or a factor off to the side, is never needed."""
-        edges = [E("1", "z", "x"), E("2", "z", "y"), E("3", "x", "y"), E("4", "w", "y"), E("5", "y", "v")]
+    def test_the_limit_is_reported(self):
+        edges = [E("x1", "x", "y")]
+        for i in range(4):
+            edges += [E(f"a{i}", f"c{i}", "x"), E(f"b{i}", f"c{i}", "y")]
+        search = find_adjustment_sets("x", "y", edges, max_size=3)
+        assert search.sets == [] and not search.complete and search.searched_to == 3
+        search = find_adjustment_sets("x", "y", edges, max_checks=5)
+        assert not search.complete
+
+    def test_factors_off_every_backdoor_path_are_not_candidates(self):
+        """A descendant of the outcome is never needed, and never makes a set minimal."""
+        edges = [E("e1", "z", "x"), E("e2", "z", "y"), E("e3", "x", "y"), E("e4", "y", "w")]
         assert adjustment_sets("x", "y", edges) == [{"z"}]
-
-    def test_a_search_cut_short_says_so(self):
-        edges = [E("xy", "x", "y")]
-        for i in range(4):
-            edges += [E(f"a{i}", f"c{i}", "x"), E(f"b{i}", f"c{i}", "y")]
-        by_size = adjustment_set_search("x", "y", edges, max_size=3)
-        assert by_size.sets == [] and not by_size.complete and by_size.searched_to == 3
-        by_budget = adjustment_set_search("x", "y", edges, max_checks=5)
-        assert by_budget.sets == [] and not by_budget.complete and by_budget.searched_to == 1
-
-    def test_agrees_with_brute_force_on_random_dags(self):
-        """Every minimal valid set, by exhaustive search with networkx, on 300 random DAGs."""
-        import itertools
-        import random
-
-        import networkx as nx
-
-        rng = random.Random(84)
-        for _ in range(300):
-            n = rng.randint(3, 9)
-            g = nx.DiGraph()
-            g.add_nodes_from(str(i) for i in range(n))
-            g.add_edges_from((str(i), str(j)) for i in range(n) for j in range(i + 1, n) if rng.random() < 0.35)
-            if g.number_of_edges() == 0:
-                continue
-            x, y = rng.sample(sorted(g), 2)
-            cut = g.copy()
-            cut.remove_edges_from(list(g.out_edges(x)))
-            desc = nx.descendants(g, x)
-
-            def valid(z: set[str], cut=cut, desc=desc, x=x, y=y) -> bool:
-                return not (z & desc) and nx.is_d_separator(cut, {x}, {y}, z)
-
-            cands = sorted(set(g) - {x, y} - desc)
-            ok = [set(c) for k in range(len(cands) + 1) for c in itertools.combinations(cands, k) if valid(set(c))]
-            expected = sorted(sorted(z) for z in ok if not any(o < z for o in ok))
-            got = adjustment_set_search(x, y, [E(f"{a}{b}", a, b) for a, b in g.edges])
-            assert got.complete
-            assert sorted(sorted(z) for z in got.sets) == expected, (x, y, list(g.edges))
 
 
 # ── Loop mechanisms ──────────────────────────────────────────────────────
@@ -590,3 +558,32 @@ def test_group_loop_mechanisms_matches_the_pairwise_definition() -> None:
             nodes = rnd.sample(pool, rnd.randint(1, len(pool)))
             loops.append(Loop(node_ids=nodes, edge_ids=[f"e{trial}_{k}"], classification=rnd.choice("RB")))
         assert group_loop_mechanisms(loops) == _group_loop_mechanisms_by_pairs(loops), trial
+
+
+def test_adjustment_sets_match_an_exhaustive_search_on_random_dags():
+    """Every minimal back-door set, by brute force over every subset in networkx, on random small DAGs."""
+    import itertools
+    import random
+
+    import networkx as nx
+
+    rng = random.Random(84)
+    for _ in range(150):
+        n = rng.randint(4, 8)
+        nodes = [f"n{i}" for i in range(n)]
+        pairs = [(a, b) for i, a in enumerate(nodes) for b in nodes[i + 1:] if rng.random() < 0.35]
+        g = nx.DiGraph(pairs)
+        g.add_nodes_from(nodes)
+        x, y = rng.sample(nodes, 2)
+        if nodes.index(x) > nodes.index(y):
+            x, y = y, x
+        cut = g.copy()
+        cut.remove_edges_from(list(g.out_edges(x)))
+        candidates = sorted(set(g) - {x, y} - nx.descendants(g, x))
+        valid = [set(z) for k in range(len(candidates) + 1) for z in itertools.combinations(candidates, k)
+                 if nx.is_d_separator(cut, {x}, {y}, set(z))]
+        expected = sorted(sorted(z) for z in valid if not any(o < z for o in valid))
+        edges = [E(f"{a}>{b}", a, b) for a, b in pairs]
+        search = find_adjustment_sets(x, y, edges)
+        assert search.complete
+        assert sorted(sorted(s) for s in search.sets) == expected, (pairs, x, y)

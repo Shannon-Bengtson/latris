@@ -8,6 +8,7 @@ data, never on file paths.
 from __future__ import annotations
 
 import hashlib
+import itertools
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -850,85 +851,97 @@ def enumerate_paths(
     return result
 
 
-# How many candidate sets the adjustment-set search may test before it stops and says so.
-ADJUSTMENT_SEARCH_CHECKS = 100_000
+#: How far the minimal-adjustment-set search goes before it stops and says so.
+ADJUSTMENT_MAX_SIZE = 10
+ADJUSTMENT_MAX_CHECKS = 50_000
 
 
 @dataclass(frozen=True)
 class AdjustmentSearch:
-    """The minimal backdoor adjustment sets for exposure → outcome, and how far the search went.
+    """Every minimal back-door adjustment set the search found, and whether it looked everywhere.
 
-    ``complete`` is False when the search stopped at its budget (``ADJUSTMENT_SEARCH_CHECKS`` tests) or at a
-    ``max_size`` it was given: ``sets`` are then the minimal sets of up to ``searched_to`` factors, and larger
-    ones may exist. ``sets`` is ``[set()]`` when no adjustment is needed and ``[]`` when none was found.
+    ``complete`` is False when the search stopped at ``max_size`` factors or ``max_checks`` tests
+    before trying every candidate set; a larger minimal set may then exist. ``searched_to`` is the
+    largest set size tried in full (None if no search was needed).
     """
 
     sets: list[set[str]]
     complete: bool
-    searched_to: int
+    searched_to: int | None
+    max_size: int
+    max_checks: int
 
 
-def adjustment_set_search(
+def _ancestors(nodes: set[str], edges: Sequence[_HasDirection]) -> set[str]:
+    parents: dict[str, list[str]] = defaultdict(list)
+    for e in edges:
+        parents[e.to_id].append(e.from_id)
+    out: set[str] = set()
+    stack = [p for n in nodes for p in parents.get(n, [])]
+    while stack:
+        n = stack.pop()
+        if n not in out:
+            out.add(n)
+            stack.extend(parents.get(n, []))
+    return out
+
+
+def find_adjustment_sets(
     exposure_id: str,
     outcome_id: str,
     edges: Sequence[_HasDirection],
     *,
-    max_size: int | None = None,
-    max_checks: int = ADJUSTMENT_SEARCH_CHECKS,
+    max_size: int = ADJUSTMENT_MAX_SIZE,
+    max_checks: int = ADJUSTMENT_MAX_CHECKS,
 ) -> AdjustmentSearch:
-    """Every minimal set satisfying the backdoor criterion (Pearl 2009, def. 3.3.1), of any size.
+    """Every minimal sufficient adjustment set for exposure → outcome, by the back-door criterion.
 
-    A set Z is valid if no member descends from the exposure and Z d-separates exposure from outcome once
-    the exposure's own out-edges are cut (graph surgery). Only ancestors of exposure and outcome in that cut
-    graph are candidates: a set that separates them still does after dropping its other members (Tian, Paz &
-    Pearl 1998, Theorem 2), so every minimal set lies among them. Sets are tried in increasing size, and supersets of a
-    set already found are skipped, so each set returned is minimal.
+    A set Z is valid if no node in Z is a descendant of the exposure and Z d-separates exposure and
+    outcome in the graph with the exposure's outgoing edges removed. It is minimal if no proper subset
+    is valid. Minimal sets can differ in size ({C} and {D, E} can both be minimal), so the search runs
+    through every size, skipping supersets of sets already found, until it runs out of candidates or
+    reaches ``max_size`` / ``max_checks``; the result says which.
+
+    Candidates are restricted to ancestors of the exposure or outcome in the manipulated graph: a
+    minimal d-separator always lies among them (Tian, Paz & Pearl 1998, Theorem 2).
     """
-    import itertools
+    manipulated = [e for e in edges if e.from_id != exposure_id]
+    if d_separation(manipulated, {exposure_id}, {outcome_id}, set()):
+        return AdjustmentSearch([set()], True, None, max_size, max_checks)
 
-    nodes = _all_nodes(edges)
-    children: dict[str, list[str]] = defaultdict(list)
-    parents: dict[str, list[str]] = defaultdict(list)
+    children_adj: dict[str, list[str]] = defaultdict(list)
     for e in edges:
-        children[e.from_id].append(e.to_id)
-    cut = [e for e in edges if e.from_id != exposure_id]
-    for e in cut:
-        parents[e.to_id].append(e.from_id)
+        children_adj[e.from_id].append(e.to_id)
+    desc_of_exposure: set[str] = set()
+    queue = list(children_adj.get(exposure_id, []))
+    while queue:
+        node = queue.pop()
+        if node not in desc_of_exposure:
+            desc_of_exposure.add(node)
+            queue.extend(children_adj.get(node, []))
 
-    def closure(start: Iterable[str], step: dict[str, list[str]]) -> set[str]:
-        seen: set[str] = set()
-        frontier = list(start)
-        while frontier:
-            n = frontier.pop()
-            for m in step.get(n, []):
-                if m not in seen:
-                    seen.add(m)
-                    frontier.append(m)
-        return seen
-
-    descendants = closure([exposure_id], children)
-    ancestors = closure([exposure_id, outcome_id], parents)
-    candidates = sorted((ancestors & nodes) - descendants - {exposure_id, outcome_id})
-
-    if d_separation(cut, {exposure_id}, {outcome_id}, set()):
-        return AdjustmentSearch(sets=[set()], complete=True, searched_to=0)
-
-    limit = len(candidates) if max_size is None else min(max_size, len(candidates))
+    candidates = sorted(
+        _ancestors({exposure_id, outcome_id}, manipulated) - desc_of_exposure - {exposure_id, outcome_id}
+    )
     found: list[set[str]] = []
     checks = 0
     searched_to = 0
-    for size in range(1, limit + 1):
+    for size in range(1, min(max_size, len(candidates)) + 1):
         for combo in itertools.combinations(candidates, size):
             z = set(combo)
-            if any(f <= z for f in found):
+            if any(m <= z for m in found):
                 continue
             checks += 1
             if checks > max_checks:
-                return AdjustmentSearch(sets=found, complete=False, searched_to=searched_to)
-            if d_separation(cut, {exposure_id}, {outcome_id}, z):
+                return AdjustmentSearch(_sorted_sets(found), False, searched_to, max_size, max_checks)
+            if d_separation(manipulated, {exposure_id}, {outcome_id}, z):
                 found.append(z)
         searched_to = size
-    return AdjustmentSearch(sets=found, complete=limit == len(candidates), searched_to=searched_to)
+    return AdjustmentSearch(_sorted_sets(found), searched_to >= len(candidates), searched_to, max_size, max_checks)
+
+
+def _sorted_sets(sets: list[set[str]]) -> list[set[str]]:
+    return sorted(sets, key=lambda s: (len(s), sorted(s)))
 
 
 def adjustment_sets(
@@ -936,9 +949,10 @@ def adjustment_sets(
     outcome_id: str,
     edges: Sequence[_HasDirection],
     *,
-    max_size: int | None = None,
+    max_size: int = ADJUSTMENT_MAX_SIZE,
 ) -> list[set[str]]:
-    """The minimal backdoor adjustment sets for exposure → outcome, of any size (``adjustment_set_search``,
-    which also says whether the search was complete). ``[set()]`` if no adjustment is needed, ``[]`` if no
-    valid set was found."""
-    return adjustment_set_search(exposure_id, outcome_id, edges, max_size=max_size).sets
+    """The minimal sufficient adjustment sets (see :func:`find_adjustment_sets`, which also says
+    whether the search was complete). ``[set()]`` if no adjustment is needed, ``[]`` if none was found."""
+    return find_adjustment_sets(exposure_id, outcome_id, edges, max_size=max_size).sets
+
+

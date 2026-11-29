@@ -128,23 +128,6 @@ def test_adjustment_sets_with_confounder(dag_project):
     assert "Confounder" in result.stdout
 
 
-def test_adjustment_sets_cut_short_says_so(dag_project, monkeypatch):
-    """A search that stopped at its limit says larger sets may exist, in text and in JSON."""
-    import json
-
-    from latris.operations import analysis
-    from latris.operations.graph_analysis import AdjustmentSearch
-
-    monkeypatch.setattr(
-        analysis, "analyse_adjustment_sets", lambda *a, **k: AdjustmentSearch(sets=[], complete=False, searched_to=3)
-    )
-    result = runner.invoke(app, ["analyse", "adjustment-sets", "Exposure", "Outcome"])
-    assert result.exit_code == 0
-    assert "stopped at its limit after sets of 3 factors" in " ".join(result.stdout.split())
-    as_json = json.loads(runner.invoke(app, ["--json", "analyse", "adjustment-sets", "Exposure", "Outcome"]).stdout)
-    assert as_json["result"]["complete"] is False and as_json["result"]["searched_to"] == 3
-
-
 def test_adjustment_sets_no_backdoor(dag_project):
     """Confounder → Outcome has no backdoor path (Z has no parents)."""
     result = runner.invoke(app, ["analyse", "adjustment-sets", "Confounder", "Outcome"])

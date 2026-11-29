@@ -324,7 +324,7 @@ latris analyse propagate <variable>
 latris analyse d-sep <x> <y> [--given <z1,z2,...>]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
-latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search hit its 100,000-set limit (--json: complete, searched_to)
+latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
 latris analyse global-sensitivity <fault_tree|bow_tie|event_tree|decision_tree|markov|sd|bn>
     [--method sobol|morris] [-n N] [--seed S] [--output R] [--variable V --metric M (SD)]
     [--variable F --state S -e "Factor=state" ... (BN)] [--no-record]

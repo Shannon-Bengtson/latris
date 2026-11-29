@@ -22,7 +22,7 @@ DAG views require directionality and acyclicity. Feedback loops that are valid i
 
 ## Structural analysis
 
-DAG analysis supports path enumeration, d-separation, Markov blankets, and adjustment-set reasoning. In the editor's Analyse pane, **Identification** takes a treatment and an outcome and lists every minimal valid adjustment set, of any size; click one to see it on the canvas. On a very large diagram the search stops after 100,000 candidate sets and says so, since bigger sets may then exist. **Effect estimate** (under Analyses) estimates the effect from a dataset.
+DAG analysis supports path enumeration, d-separation, Markov blankets, and adjustment-set reasoning. In the editor's Analyse pane, **Identification** takes a treatment and an outcome and lists every minimal adjustment set (a set with nothing it could drop and still block every backdoor path; minimal sets can differ in size, so {C} and {D, E} may both be listed). In a very large DAG the search stops at 10 factors and says so. Click one to see it on the canvas. **Effect estimate** (under Analyses) estimates the effect from a dataset.
 
 ## Estimation from data
 

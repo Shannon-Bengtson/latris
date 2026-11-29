@@ -472,6 +472,8 @@ class TestFindingsFromAdjustmentSets:
         assert f.payload["count"] == 2
 
     def test_no_sets(self):
+        incomplete = findings_from_adjustment_sets("a", "b", [["c"]], complete=False)[0]
+        assert "may also exist" in incomplete.statement and incomplete.payload["complete"] is False
         findings = findings_from_adjustment_sets("a", "b", [])
         assert "No valid adjustment set" in findings[0].statement
 
