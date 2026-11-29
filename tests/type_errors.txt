@@ -49,7 +49,6 @@ src/latris/operations/handover.py 2
 src/latris/operations/integrity.py 4
 src/latris/operations/interpret.py 5
 src/latris/operations/lineage.py 2
-src/latris/operations/markov.py 1
 src/latris/operations/mcda.py 1
 src/latris/operations/predict.py 1
 src/latris/operations/provenance.py 1

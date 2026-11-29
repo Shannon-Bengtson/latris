@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from latris.schema._base import SchemaModel
 
@@ -56,6 +56,9 @@ class MarkovSettings(_SettingsBase):
 
     ``discount_rate`` applies to costs, ``outcome_discount_rate`` to outcomes (default: the same rate).
     ``wtp`` is the willingness to pay per unit of outcome (e.g. per QALY) used for net benefit.
+    ``count_at``, without half-cycle correction: count each cycle's cohort at its start (cycles 0 to N − 1, as
+    from the first day) or at its end (cycles 1 to N, after each transition, as Briggs, Claxton & Sculpher's
+    teaching models do), discounted from that point.
     """
 
     model_type: Literal["markov"] = "markov"
@@ -64,10 +67,18 @@ class MarkovSettings(_SettingsBase):
     discount_rate: float = Field(default=0.035, ge=0, le=1)
     outcome_discount_rate: float | None = Field(default=None, ge=0, le=1)
     half_cycle_correction: bool = True
+    count_at: Literal["start", "end"] = "start"
     time_units: Literal["days", "weeks", "months", "years"] = "years"
     wtp: float | None = Field(default=None, ge=0)
     cost_units: str | None = None
     outcome_units: str | None = None
+
+    @model_validator(mode="after")
+    def _one_counting(self):  # noqa: ANN202
+        if self.half_cycle_correction and self.count_at == "end":
+            raise ValueError("half-cycle correction counts the average of each cycle's start and end; count_at "
+                             "'end' is for a model without it (turn half-cycle correction off)")
+        return self
 
 
 class BNSettings(_SettingsBase):

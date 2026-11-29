@@ -639,6 +639,8 @@ class SpecMarkovTransition(_Spec):
     link: str  # "From state -> To state" (the link must exist under links)
     probability: float = Field(ge=0.0, le=1.0)  # per cycle
     strategy: str | None = None  # this strategy only; omit for every strategy
+    from_cycle: int | None = Field(default=None, ge=1)  # only from this cycle (1 is the first) …
+    to_cycle: int | None = Field(default=None, ge=1)  # … to this one; omit both for every cycle
     notes: str | None = None
     source: str | None = None
     origin: ProvenanceOrigin | None = None
@@ -648,6 +650,8 @@ class SpecMarkovTransition(_Spec):
 class SpecMarkovReward(_Spec):
     state: str
     strategy: str | None = None
+    from_cycle: int | None = Field(default=None, ge=1)  # only in cycles from_cycle–to_cycle; omit for every cycle
+    to_cycle: int | None = Field(default=None, ge=1)
     cost: float | None = None  # per cycle
     utility: float | None = None  # per year (e.g. a quality-of-life weight)
     notes: str | None = None
@@ -668,6 +672,7 @@ class SpecMarkovSettings(_Spec):
     discount_rate: float | None = Field(default=None, ge=0, le=1)
     outcome_discount_rate: float | None = Field(default=None, ge=0, le=1)
     half_cycle_correction: bool | None = None
+    count_at: Literal["start", "end"] | None = None  # without half-cycle correction: each cycle's start or end
     wtp: float | None = Field(default=None, ge=0)
     cost_units: str | None = None
     outcome_units: str | None = None
