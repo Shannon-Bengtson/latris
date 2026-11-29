@@ -151,7 +151,7 @@ agents: read these before changing code.
 8. [`SHARE_LINK.md`](engineering/SHARE_LINK.md) — what a `latris link`
    copy carries: source checks and extracts (re-verified on import), prose
    marked stale where the copy's claims differ, and what is still dropped
-   ([#55](https://github.com/Shannon-Bengtson/latris/issues/55)).
+   ([#93](https://github.com/Shannon-Bengtson/latris/issues/93)).
 9. [`ELICITATION_REPORTS.md`](engineering/ELICITATION_REPORTS.md) — open
    issue: recorded elicitation sessions never appear in reports (the
    exporters resolve their files against the wrong folder); the fix, for
