@@ -92,12 +92,15 @@ repository. Start at the repo-root [README](../README.md).
   version (a milestone or a commit) if asked; `contract diff` says whether a
   newer version breaks a caller. Every model type that computes outputs
   from inputs — via CLI `contract` and `predict`, `/api/contract*`,
-  `/api/predict`, and Python `latris.load()` ([design](engineering/PREDICT.md); [plan for the remaining types](engineering/PREDICT_NEXT.md)).
+  `/api/predict`, and Python `latris.load()` ([design](engineering/PREDICT.md); [how the remaining types were added](engineering/PREDICT_NEXT.md)).
 - Global sensitivity analysis over the same ranges: Sobol indices (each
   input's share of a result's variance, alone and with interactions) or
   Morris screening, for the risk types, decision trees, Markov, SD and
   Bayesian-network models (a table or any set of probabilities is one
   grouped input) — via `analyse global-sensitivity` + `/api/analysis/global-sensitivity`.
+- Replications: seminal models for every kind of analysis rebuilt in
+  Latris and checked against their known results ([REPLICATIONS.md](engineering/REPLICATIONS.md))
+  — via `latris replicate list|check|build` (`src/latris/replications/`).
 
 **Isn't yet (deferred — on the architecture's path):**
 - A *general* quantitative modelling engine. System dynamics (unit-checked
@@ -144,9 +147,10 @@ agents: read these before changing code.
    command catalogue.
 7. [`ROADMAP.md`](engineering/ROADMAP.md) — which model types and
    analysis layers come next, in what order, and why.
-8. [`SHARE_LINK.md`](engineering/SHARE_LINK.md) — open issue: `latris link`
-   copies drop the evidence trail but keep prose that describes it; the
-   planned fix.
+8. [`SHARE_LINK.md`](engineering/SHARE_LINK.md) — what a `latris link`
+   copy carries: source checks and extracts (re-verified on import), prose
+   marked stale where the copy's claims differ, and what is still dropped
+   ([#93](https://github.com/Shannon-Bengtson/latris/issues/93)).
 9. [`ELICITATION_REPORTS.md`](engineering/ELICITATION_REPORTS.md) — open
    issue: recorded elicitation sessions never appear in reports (the
    exporters resolve their files against the wrong folder); the fix, for
@@ -154,14 +158,21 @@ agents: read these before changing code.
 10. [`TELEMETRY.md`](engineering/TELEMETRY.md) — what the library records
     about its use, where it goes (a local file unless upload is turned on),
     and how to switch it off.
-11. [`WORKFLOW_STRUCTURE.md`](engineering/WORKFLOW_STRUCTURE.md) — proposed:
-    one list of stages, steps and tracks that every command, analysis,
-    route and help topic declares, so reports, help and chat tools group
-    the same way.
+11. [`WORKFLOW_STRUCTURE.md`](engineering/WORKFLOW_STRUCTURE.md) — the one
+    list of stages, steps and tracks (`schema/workflow.py`) that every
+    command, analysis, route and help topic declares, so reports, help and
+    chat tools group the same way; and the rules for placing each.
 12. [`REPLICATIONS.md`](engineering/REPLICATIONS.md) — the textbook models
     Latris reproduces: how each is built and checked, which source it was
     checked against, the errors found in the sources, and the gaps in Latris
     the replications exposed.
+13. [`REPORT-SURFACE.md`](engineering/REPORT-SURFACE.md) — how models reach
+    the report: what the library's Markdown report owns, and what apps
+    built on it read (result kinds, chart markers, the surface manifest).
+14. Design notes for single features: [`PREDICT.md`](engineering/PREDICT.md)
+    (contract and predict, the public Python API),
+    [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
+    [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md).
 
 ### The worked example (`../worked_example/`)
 

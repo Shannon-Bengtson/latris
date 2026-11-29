@@ -76,8 +76,14 @@ show the underlying Git detail for users who can act on it.
 <optional body — human rationale from --message>
 
 Provenance: human-authored | ai-proposed | ai-verified
-Touched: substrate/conceptual.yaml, substrate/attributes/polarity.yaml
+Recorded-by-agent: <name>        # only when an AI agent ran the command
+Bookkeeping: derived             # only on a derived commit (a view re-projected)
+Undo-Of: <sha> | Redo-Of: <sha>  # only on an undo or a redo
 ```
+
+The trailers are written in `operations/commit.py` (and `operations/history.py`
+for undo and redo); see AI_LAYER.md → "Agents driving the CLI" and
+ARCHITECTURE.md → "Undo / redo".
 
 Examples:
 - `Added node "Price" (type: variable)`
@@ -130,10 +136,9 @@ semantic work is versioned, visual work is not, to reduce merge friction.
 
 Layout files and `reports/exports/` are skipped unless `--all` is passed.
 
-## Future: AI authorship
+## AI authorship
 
-When the LLM layer lands, every AI-originated change still commits as the
-human who approved it. The AI's role is recorded in:
+Every AI-originated change commits as the human who approved it. The AI's role is recorded in:
 
 1. `ai/interactions.jsonl` — append-only record of prompt, proposal,
    approval decision, timestamp.
@@ -145,10 +150,9 @@ No separate "AI author" in `git log` — that would lie about accountability.
 ## Remote collaboration
 
 Latris projects are git repos, so collaboration = push/pull to a shared
-remote. The Latris app routes this through the **Latris-native
-control plane** plus an **invisible Gitea** git engine (deployed at
-`https://sync.latris.app`), driven by the `sync` CLI group — not raw
-GitHub auth. The control-plane service itself is a separate,
+remote. The Latris app routes this through the **Latris
+collaboration service** (`sync.latris.app`), driven by the `sync` CLI
+group — not raw GitHub auth. The control-plane service itself is a separate,
 proprietary deployment; the open-source side ships the sync *client*
 (`src/latris/sync/`). The earlier GitHub PAT / App / OAuth options
 discussed here are superseded. The collaboration design doc and the

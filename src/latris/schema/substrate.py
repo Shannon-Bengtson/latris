@@ -148,7 +148,7 @@ class Mapping(_Base):
 
     Provenance lives in ``origin`` (``ai-proposed`` / ``human-direct`` / etc.);
     the workflow gate lives in ``maturity``. ``maturity == "approved"`` means
-    a human has blessed the mapping — see docs/design/MATURITY_LADDER.md.
+    a human has blessed the mapping — see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
 
     l2_id: str

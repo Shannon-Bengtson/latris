@@ -114,7 +114,7 @@ def test_self_loop_rejected(client: TestClient) -> None:
 
 def test_set_attribute(client: TestClient, project: Path) -> None:
     """Per-attribute mature endpoint was removed when maturity moved to
-    the parent Entity/Edge — see docs/design/MATURITY_LADDER.md."""
+    the parent Entity/Edge — see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"."""
     node_id = client.post("/api/nodes", json={"label": "Price"}).json()["result"]["id"]
 
     resp = client.put(f"/api/attributes/{node_id}/description", json={"value": "Retail price level"})

@@ -3,7 +3,7 @@
 This is the in-repo mirror of the sync control plane's authoritative
 membership table. It travels *with* the model so the project carries its own
 auditable record of who held what role. The control plane (not this file)
-drives the actual Gitea access-control; ``members.yaml`` is advisory.
+drives the actual access control; ``members.yaml`` is advisory.
 """
 
 from __future__ import annotations

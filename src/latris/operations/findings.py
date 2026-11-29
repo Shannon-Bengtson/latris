@@ -273,7 +273,7 @@ def supersede_matching(
     Adds the *new_finding_id* (if given) to each prior finding's
     ``supersedes`` pointer list. Prior findings keep their existing
     maturity — the typed pointer is the supersession signal, not a
-    status flag (see docs/design/MATURITY_LADDER.md).
+    status flag (see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder").
 
     Returns the list of findings that were marked superseded.
     """

@@ -59,7 +59,7 @@ ProvenanceVerification = Literal[
 # split the concern: who proposed it (verified_by), what they actually
 # saw (SourceAccess), whether the source backs the specific claim
 # (SupportVerdict), and where exactly (quote + QuoteLocation). See
-# docs/design/AI_INTERROGATION.md.
+# docs/engineering/AI_LAYER.md.
 
 SourceAccess = Literal[
     "title_only",  # proposer saw only title + bibkey

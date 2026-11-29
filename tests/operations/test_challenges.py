@@ -54,7 +54,7 @@ def test_open_with_attribute_records_target_attribute(project_with_edge) -> None
     Attribute-level maturity was removed when maturity moved to the
     parent Entity/Edge — the ``has_challenges`` derived badge picks
     up the contention signal at fetch time. See
-    docs/design/MATURITY_LADDER.md.
+    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
     root, _, _, edge = project_with_edge
     view_attr_ops.set_view_attribute(edge.id, "cld", "polarity", "-", root=root)

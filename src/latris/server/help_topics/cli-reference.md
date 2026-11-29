@@ -23,12 +23,12 @@ latris log
 
 ## Deeper docs
 
-Use the repository docs for implementation detail:
+`latris --help` and `latris <group> --help` give every command's flags, and `latris docs` prints the guide for agents with no network. The repository docs (github.com/Shannon-Bengtson/latris) have the implementation detail:
 
-- `docs/engineering/CLI_REFERENCE.md`
+- `docs/engineering/CLI_REFERENCE.md` — every command, by workflow stage
 - `docs/engineering/ARCHITECTURE.md`
 - `docs/engineering/SCHEMA_NOTES.md`
 - `docs/engineering/AI_LAYER.md`
-- `docs/engineering/VERSIONING.md`
-- `docs/design/DATA_AND_ANALYSIS.md`
-- `docs/design/ELICITATION.md`
+- `docs/engineering/GIT_INTEGRATION.md` — commits, versions and undo
+- `docs/engineering/PREDICT.md` — calling a model from Python
+- `docs/FOUNDATIONS.md` — the methods and their limits

@@ -296,9 +296,13 @@ URL. Opening it creates a hosted copy with a report link and the full
 figure; the person can save it to their account. Everything arriving this
 way is recorded as AI-proposed, and findings arrive unapproved.
 
-**Known issue:** the link drops source checks, quotes, extracts and
-approvals but keeps the interpretation prose, so a copy can claim checks it
-doesn't hold. See [`SHARE_LINK.md`](SHARE_LINK.md).
+Source checks (verdict and quote) and source extracts travel too, and are
+re-verified on opening: a check whose quote isn't found in the copy's text
+goes back to unchecked. Prose about the evidence shows as out of date where
+the copy's claims differ from those it was written against. A link too large
+for its source texts leaves them out and says so (`left_out` in the JSON).
+Approvals, resolved challenges and sign-offs still don't travel. See
+[`SHARE_LINK.md`](SHARE_LINK.md).
 
 The library exports Markdown and DOT. Word reports, self-contained
 HTML review packs (and importing completed ones) and story HTML are part
@@ -342,8 +346,9 @@ qualitative effects of a hypothetical increase. `d-sep` tests d-separation
 (conditional independence) given a conditioning set. `blanket` computes
 the Markov blanket (parents + children + co-parents). `paths` enumerates
 all paths between two variables with node classification
-(chain/fork/collider). `adjustment-sets` finds valid adjustment sets via
-the backdoor criterion. `estimate` fits the effect from a dataset, adjusting
+(chain/fork/collider). `adjustment-sets` lists every minimal adjustment set
+(backdoor criterion), of any size; the search stops at 10 factors or 50,000
+checks and says so (`complete` and `searched_to` in the JSON). `estimate` fits the effect from a dataset, adjusting
 for the smallest valid backdoor set the data measures (or a given set,
 checked), and records it (`dag-estimate`). Variables resolve by ID, label,
 or prefix.

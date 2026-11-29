@@ -207,6 +207,9 @@ so structured output works without tool calling.
 
 ```
 require_project()
+→ check inputs against the prompt's input schema
+      # in run_call, for every caller: a bad input is a ValueError
+      # (422 on the server, exit 2 in the CLI); "_" keys are context hints
 → load ai_config.yaml
 → resolve_model()
 → build_context("ChallengeThisConnection", inputs, paths)
@@ -218,7 +221,9 @@ require_project()
 → confirm() → [y/N]
       yes → ChallengeProposal.apply(paths)  # → open_challenge → auto-commit
             → record_interaction(adoption="approved", tokens, cost)
-       no → record_interaction(adoption="rejected", tokens, cost)
+       no → ask for an optional reason (interactive only)
+            → record_interaction(tokens, cost)
+            → set_adoption(adoption="rejected", rejection_reason)
             (no substrate mutation)
 ```
 

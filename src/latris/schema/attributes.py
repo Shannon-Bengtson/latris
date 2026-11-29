@@ -38,7 +38,7 @@ class EntryBase(_Base):
     Maturity is no longer per-attribute — it lives on the parent Entity/Edge.
     Per-cell uncertainty is still expressible via Confidence and the
     EvidenceLink audit axes. Full design in
-    docs/design/MATURITY_LADDER.md.
+    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
 
     target_id: str
@@ -206,7 +206,7 @@ class EvidenceLink(_Base):
     When target_id is None, the evidence supports the project/model as a whole.
 
     Provenance is split across four orthogonal axes (Phase 1 of the AI
-    interrogation layer, see docs/design/AI_INTERROGATION.md):
+    interrogation layer, see docs/engineering/AI_LAYER.md):
 
     - ``verified_by``: who proposed it (human or ai)
     - ``source_access``: what the proposer actually saw at proposal time
