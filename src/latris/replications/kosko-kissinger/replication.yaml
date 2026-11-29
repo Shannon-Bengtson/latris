@@ -1,0 +1,97 @@
+id: kosko-kissinger
+title: Kosko's Kissinger cognitive map
+model_type: fcm
+question: What does a rise in Islamic fundamentalism do to the strength of the Lebanese government?
+summary: >-
+  The six-concept cognitive map Kosko builds from a Kissinger article, the first example in the paper that
+  introduced fuzzy cognitive maps. Latris must read the map as Kosko's adjacency matrix does, and combine the
+  signs along its causal paths by the rule he gives: the effect of fundamentalism on the Lebanese government
+  comes out indeterminate, because its paths disagree.
+source:
+  citation: "Kosko, B. (1986). Fuzzy cognitive maps. International Journal of Man-Machine Studies, 24(1), 65-75."
+  doi: 10.1016/S0020-7373(86)80040-2
+checks:
+- id: effect-on-government
+  claim: "Effect of Islamic fundamentalism on the Lebanese government"
+  measure: {kind: effect_sign, source: Islamic fundamentalism, target: Strength of Lebanese government}
+  expected: "ambiguous"
+  basis: exact
+  where: "Kosko (1986), §5, p. 72 (Axelrod's sign rule): a path's indirect effect is negative if it has an odd number of negative edges; the total effect is negative if all indirect effects are negative, positive if all are positive, indeterminate otherwise. Paths C1-C2-C4-C6 (+), C1-C3-C5-C4-C6 (+) and C1-C3-C5-C6 (-) disagree."
+  checked: ai
+- id: effect-on-syria
+  claim: "Effect of Islamic fundamentalism on Syrian control of Lebanon"
+  measure: {kind: effect_sign, source: Islamic fundamentalism, target: Syrian control of Lebanon}
+  expected: "-"
+  basis: exact
+  where: "Kosko (1986), §5, p. 72 (Axelrod's sign rule): a path's indirect effect is negative if it has an odd number of negative edges; the total effect is negative if all indirect effects are negative, positive if all are positive, indeterminate otherwise. Both paths, C1-C2-C4 and C1-C3-C5-C4, are negative."
+  checked: ai
+- id: effect-on-plo
+  claim: "Effect of Islamic fundamentalism on PLO terrorism"
+  measure: {kind: effect_sign, source: Islamic fundamentalism, target: PLO terrorism}
+  expected: "+"
+  basis: exact
+  where: "Kosko (1986), §5, p. 72 (Axelrod's sign rule): a path's indirect effect is negative if it has an odd number of negative edges; the total effect is negative if all indirect effects are negative, positive if all are positive, indeterminate otherwise. One path, C1-C3-C5, positive."
+  checked: ai
+- id: effect-on-soviet
+  claim: "Effect of Islamic fundamentalism on Soviet imperialism"
+  measure: {kind: effect_sign, source: Islamic fundamentalism, target: Soviet imperialism}
+  expected: "-"
+  basis: exact
+  where: "Kosko (1986), §5, p. 72 (Axelrod's sign rule): a path's indirect effect is negative if it has an odd number of negative edges; the total effect is negative if all indirect effects are negative, positive if all are positive, indeterminate otherwise. One edge, negative."
+  checked: ai
+- id: plo-on-government
+  claim: "Effect of PLO terrorism on the Lebanese government"
+  measure: {kind: effect_sign, source: PLO terrorism, target: Strength of Lebanese government}
+  expected: "ambiguous"
+  basis: exact
+  where: "Kosko (1986), §5, p. 72 (Axelrod's sign rule): a path's indirect effect is negative if it has an odd number of negative edges; the total effect is negative if all indirect effects are negative, positive if all are positive, indeterminate otherwise. Paths C5-C6 (-) and C5-C4-C6 (+) disagree."
+  checked: ai
+- id: centrality-c1
+  claim: "Conceptual centrality of Islamic fundamentalism"
+  measure: {kind: centrality, node: Islamic fundamentalism}
+  expected: 2.0
+  basis: exact
+  where: "Kosko (1986), Appendix, p. 74: CEN(Ci) = IN(Ci) + OUT(Ci), the row and column sums of |E|, applied to the matrix of Fig. 2 (p. 66)."
+  checked: ai
+- id: centrality-c2
+  claim: "Conceptual centrality of Soviet imperialism"
+  measure: {kind: centrality, node: Soviet imperialism}
+  expected: 2.0
+  basis: exact
+  where: "Kosko (1986), Appendix, p. 74: CEN(Ci) = IN(Ci) + OUT(Ci), the row and column sums of |E|, applied to the matrix of Fig. 2 (p. 66)."
+  checked: ai
+- id: centrality-c3
+  claim: "Conceptual centrality of Arab radicalism"
+  measure: {kind: centrality, node: Arab radicalism}
+  expected: 2.0
+  basis: exact
+  where: "Kosko (1986), Appendix, p. 74: CEN(Ci) = IN(Ci) + OUT(Ci), the row and column sums of |E|, applied to the matrix of Fig. 2 (p. 66)."
+  checked: ai
+- id: centrality-c4
+  claim: "Conceptual centrality of Syrian control of Lebanon"
+  measure: {kind: centrality, node: Syrian control of Lebanon}
+  expected: 3.0
+  basis: exact
+  where: "Kosko (1986), Appendix, p. 74: CEN(Ci) = IN(Ci) + OUT(Ci), the row and column sums of |E|, applied to the matrix of Fig. 2 (p. 66)."
+  checked: ai
+- id: centrality-c5
+  claim: "Conceptual centrality of PLO terrorism"
+  measure: {kind: centrality, node: PLO terrorism}
+  expected: 3.0
+  basis: exact
+  where: "Kosko (1986), Appendix, p. 74: CEN(Ci) = IN(Ci) + OUT(Ci), the row and column sums of |E|, applied to the matrix of Fig. 2 (p. 66)."
+  checked: ai
+- id: centrality-c6
+  claim: "Conceptual centrality of Strength of Lebanese government"
+  measure: {kind: centrality, node: Strength of Lebanese government}
+  expected: 2.0
+  basis: exact
+  where: "Kosko (1986), Appendix, p. 74: CEN(Ci) = IN(Ci) + OUT(Ci), the row and column sums of |E|, applied to the matrix of Fig. 2 (p. 66)."
+  checked: ai
+notes:
+- "The map is Fig. 1 (p. 66) and its adjacency matrix Fig. 2; the signs and edges here are the matrix's entries."
+- "Kosko states the sign rule and the centrality definition but doesn't apply them to this map; the expected values
+  are his rules applied to it, so their basis is exact rather than published."
+- "Kosko's fuzzy causal algebra (min for a path, max across paths, §5) isn't something Latris implements, so it isn't
+  checked."
+- An AI compared the map, the matrix and each rule with a scan of the paper; no person has yet.

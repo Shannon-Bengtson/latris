@@ -273,6 +273,25 @@ def test_sir_closed_form() -> None:
     assert _check("sir-epidemic", "threshold-at-peak").expected == n / r0
 
 
+def test_lotka_volterra_closed_form() -> None:
+    k = _constants("lotka-volterra")
+    r, p, e, m = k["Prey growth rate"], k["Predation rate"], k["Conversion efficiency"], k["Predator mortality"]
+    x0, y0 = k["Prey"], k["Predators"]
+    h0 = m * math.log(x0) - e * p * x0 + r * math.log(y0) - p * y0
+    for c in REPS["lotka-volterra"].checks:
+        if c.id.startswith("conserved-"):
+            assert c.expected == pytest.approx(h0, rel=1e-12), c.id
+    assert _check("lotka-volterra", "prey-cycle-mean").expected == pytest.approx(m / (e * p), rel=1e-12)
+    assert _check("lotka-volterra", "predator-cycle-mean").expected == pytest.approx(r / p, rel=1e-12)
+
+
+def test_local_peaks() -> None:
+    times = [i * 0.1 for i in range(200)]
+    series = [math.sin(t) for t in times]
+    peaks = ops._local_peaks(times, series)
+    assert peaks[:3] == pytest.approx([math.pi / 2, 5 * math.pi / 2, 9 * math.pi / 2], abs=1e-3)
+
+
 def _digraph(rep_id: str) -> nx.DiGraph:
     g = nx.DiGraph()
     g.add_nodes_from(f["label"] for f in _spec(rep_id)["factors"])
@@ -316,6 +335,22 @@ def test_pearl_1985_blocking_by_networkx() -> None:
         assert got is c.expected, c.id
 
 
+def test_kosko_by_path_enumeration() -> None:
+    """Axelrod's sign rule as Kosko states it, over every simple path; centrality as in his Appendix."""
+    spec = _spec("kosko-kissinger")
+    sign = {(link["from"], link["to"]): link["polarity"] for link in spec["links"]}
+    g = _digraph("kosko-kissinger")
+    for c in REPS["kosko-kissinger"].checks:
+        if c.measure.kind == "effect_sign":
+            signs = {
+                "-" if sum(sign[(a, b)] == "-" for a, b in zip(path, path[1:], strict=False)) % 2 else "+"
+                for path in nx.all_simple_paths(g, c.measure.source, c.measure.target)
+            }
+            assert (signs.pop() if len(signs) == 1 else "ambiguous") == c.expected, c.id
+        else:
+            assert g.in_degree(c.measure.node) + g.out_degree(c.measure.node) == c.expected, c.id
+
+
 def test_archetype_loops_by_networkx() -> None:
     spec = _spec("system-archetypes")
     sign = {(link["from"], link["to"]): link["polarity"] for link in spec["links"]}
@@ -334,9 +369,9 @@ def test_archetype_loops_by_networkx() -> None:
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "asia", "bass-diffusion", "kn-cancer", "kn-earthquake", "pearl-1985-blocking", "pearl-1985-detectors",
-        "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door", "pearl-sprinkler", "sir-epidemic",
-        "system-archetypes",
+        "asia", "bass-diffusion", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra",
+        "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
+        "pearl-sprinkler", "sir-epidemic", "system-archetypes",
     }
 
 

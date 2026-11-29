@@ -20,12 +20,15 @@ from latris.operations.errors import NotFoundError
 from latris.repo.yaml_io import load_model
 from latris.schema.replication import (
     BnProbability,
+    Centrality,
     DagAdjustmentSets,
     DagAdjustmentValid,
     DagDSeparated,
+    EffectSign,
     LoopCount,
     Replication,
     ReplicationCheck,
+    SdCycleMean,
     SdPeak,
     SdValue,
     SdValueAtPeak,
@@ -149,6 +152,8 @@ def _agrees(check: ReplicationCheck, actual: Any) -> bool:
         return actual is expected
     if isinstance(expected, list):
         return sorted(sorted(s) for s in expected) == actual
+    if isinstance(expected, str):
+        return actual == expected
     if not isinstance(actual, (int, float)) or math.isnan(actual):
         return False
     return abs(actual - expected) <= max(check.abs_tol, check.rel_tol * abs(expected))
@@ -178,6 +183,18 @@ class _Reader:
             times, of = self._series(m.analysis, m.at_peak_of, m.scenario)
             _, series = self._series(m.analysis, m.variable, m.scenario)
             return _interpolate(times, series, _peak(times, of)[0])
+        if isinstance(m, SdCycleMean):
+            times, of = self._series(m.analysis, m.peaks_of, m.scenario)
+            _, integral = self._series(m.analysis, m.integral, m.scenario)
+            peaks = _local_peaks(times, of)
+            if len(peaks) < 2:
+                raise ValueError(f"{m.peaks_of!r} doesn't peak twice in analysis {m.analysis}")
+            t1, t2 = peaks[0], peaks[1]
+            return (_interpolate(times, integral, t2) - _interpolate(times, integral, t1)) / (t2 - t1)
+        if isinstance(m, EffectSign):
+            return self._effect_sign(m)
+        if isinstance(m, Centrality):
+            return self._centrality(m)
         if isinstance(m, DagAdjustmentValid):
             return self._adjustment_valid(m)
         if isinstance(m, DagAdjustmentSets):
@@ -269,6 +286,21 @@ class _Reader:
             loops = [loop for loop in loops if set(loop.node_ids) <= component]
         return float(len(loops))
 
+    def _effect_sign(self, m: EffectSign) -> str:
+        from latris.operations.analysis import analyse_propagation
+
+        labels, _ = self._graph()
+        source, target = self._ids(labels, m.source, m.target)
+        effects = {e.entity_id: e.effect for e in analyse_propagation(source, root=self.root)}
+        if target not in effects:
+            raise ValueError(f"{m.target!r} isn't reached from {m.source!r}")
+        return str(effects[target])
+
+    def _centrality(self, m: Centrality) -> float:
+        labels, edges = self._graph()
+        [node] = self._ids(labels, m.node)
+        return float(sum(e.from_id == node for e in edges) + sum(e.to_id == node for e in edges))
+
     def _adjustment_sets(self, m: DagAdjustmentSets) -> list[list[str]]:
         from latris.operations import graph_analysis as ga
 
@@ -306,6 +338,16 @@ def _interpolate(times: list[float], series: list[float], t: float) -> float:
     i = min(range(len(times)), key=lambda k: abs(times[k] - t))
     i = min(max(i, 1), len(times) - 2)
     return _quadratic(times[i - 1 : i + 2], series[i - 1 : i + 2], t)
+
+
+def _local_peaks(times: list[float], series: list[float]) -> list[float]:
+    """The times of a series' interior local maxima, each refined by the parabola through it and its neighbours."""
+    out: list[float] = []
+    for i in range(1, len(series) - 1):
+        if series[i - 1] < series[i] >= series[i + 1]:
+            t, _ = _peak(times[i - 1 : i + 2], series[i - 1 : i + 2])
+            out.append(t)
+    return out
 
 
 def _peak(times: list[float], series: list[float]) -> tuple[float, float]:

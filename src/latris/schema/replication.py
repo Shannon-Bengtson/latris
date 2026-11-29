@@ -81,6 +81,32 @@ class SdValueAtPeak(_OnAnalysis):
     scenario: str = "baseline"
 
 
+class SdCycleMean(_OnAnalysis):
+    """A variable's average over one full cycle, in a ``simulate`` result: the change in ``integral`` (a stock
+    that accumulates the variable) between the first two peaks of ``peaks_of``, over the time between them."""
+
+    kind: Literal["sd_cycle_mean"]
+    integral: str
+    peaks_of: str
+    scenario: str = "baseline"
+
+
+class EffectSign(_Measure):
+    """The qualitative effect of an increase in ``source`` on ``target``, combining the signs of every causal
+    path: ``+``, ``-`` or ``ambiguous``."""
+
+    kind: Literal["effect_sign"]
+    source: str
+    target: str
+
+
+class Centrality(_Measure):
+    """A factor's degree centrality: its causal links in plus its links out."""
+
+    kind: Literal["centrality"]
+    node: str
+
+
 class DagAdjustmentValid(_Measure):
     """Whether ``adjust_for`` satisfies the back-door criterion for exposure → outcome (true / false)."""
 
@@ -117,8 +143,8 @@ class LoopCount(_Measure):
 
 
 ReplicationMeasure = Annotated[
-    BnProbability | SdValue | SdPeak | SdValueAtPeak
-    | DagAdjustmentValid | DagAdjustmentSets | DagDSeparated | LoopCount,
+    BnProbability | SdValue | SdPeak | SdValueAtPeak | SdCycleMean
+    | DagAdjustmentValid | DagAdjustmentSets | DagDSeparated | LoopCount | EffectSign | Centrality,
     Field(discriminator="kind"),
 ]
 
@@ -129,7 +155,7 @@ class ReplicationCheck(SchemaModel):
     id: str
     claim: str  # what is being checked, in words: "P(tuberculosis) with no evidence"
     measure: ReplicationMeasure
-    expected: float | bool | list[list[str]]
+    expected: float | bool | list[list[str]] | str  # a string for a sign: +, - or ambiguous
     # For a number: passes when |actual − expected| ≤ max(abs_tol, rel_tol × |expected|).
     abs_tol: float = 0.0
     rel_tol: float = 0.0

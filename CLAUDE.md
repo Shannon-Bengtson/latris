@@ -26,8 +26,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   formalism"). What comes next is in
   [`docs/engineering/ROADMAP.md`](./docs/engineering/ROADMAP.md).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
-  (Asia, Bass, SIR, Pearl's examples from 1985 and 2009, Korb & Nicholson's
-  networks, Senge's archetypes) with the results
+  (Asia, Bass, SIR, Lotka-Volterra, Pearl's examples from 1985 and 2009, Korb &
+  Nicholson's networks, Kosko's cognitive map, Senge's archetypes) with the results
   each must reproduce; `latris replicate check` runs them. A new one needs a
   folder there and an independent recomputation of its expected values in
   `tests/operations/test_replications.py`.

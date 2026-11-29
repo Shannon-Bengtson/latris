@@ -12,6 +12,8 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Asia chest clinic** (Bayesian network, Lauritzen & Spiegelhalter 1988): every probability the paper prints as it works the example through, before and after evidence.
 - **Bass diffusion** (system dynamics, Bass 1969): the peak Bass's Table 2 predicts for clothes dryers, and the adoption curve against the model's exact solution.
 - **SIR epidemic** (system dynamics, Kermack & McKendrick 1927): the threshold at which the epidemic turns, and its final size and peak from the paper's relation.
+- **Lotka-Volterra predator and prey** (system dynamics, Lotka 1924 and Volterra 1926, as in Gatto 2009 and Baigent 2010): the quantity that stays constant around the cycle, and Volterra's principle that each population averages its equilibrium value over a cycle.
+- **Kosko's Kissinger cognitive map** (fuzzy cognitive map, Kosko 1986): the signs of indirect effects, including the one his rule makes indeterminate, and each concept's centrality.
 - **Pearl's back-door example** (DAG, Pearl 2009): which adjustment sets are sufficient, and every minimal one.
 - **Pearl's front-door example** (Bayesian network, Pearl 2009): whether smoking causes cancer when a hidden genotype might drive both; intervening on smoking must give Pearl's 45.25% and 49.75%.
 - **Pearl's sprinkler network** (DAG, Pearl 2009): the independences he reads off it with d-separation.
