@@ -2,7 +2,7 @@
 
 First-class representation of structured data sources that algorithms can
 consume — distinct from ``Reference`` (a citation of an external document).
-See ``docs/design/DATA_AND_ANALYSIS.md`` for the full design rationale.
+See ``docs/engineering/SCHEMA_NOTES.md → "First-class data and analysis objects"`` for the full design rationale.
 """
 
 from __future__ import annotations

@@ -92,7 +92,7 @@ A change to latris is done when:
 ```bash
 python -m pytest                                    # everything, in parallel
 python -m pytest -n0                                # serial: clean tracebacks, breakpoints
-python -m pytest tests/server/test_build_routes.py  # one file (the inner loop)
+python -m pytest tests/server/test_bn_routes.py     # one file (the inner loop)
 python -m pytest --cov --cov-report=term-missing    # with coverage (CI enforces the floor)
 python -m pytest tests/test_worked_example.py --slow  # regenerate the worked-example transcript
 python -m ruff check src tests                      # lint, as CI does

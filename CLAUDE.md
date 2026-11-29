@@ -46,7 +46,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   [docs/README.md](./docs/README.md).
 - [`scripts/`](./scripts/) — `dev-server.sh` / `dev-stop.sh` (backend
   process lifecycle for dev), `bump-version.sh` (version + tag),
-  `health_report.py` (the weekly health check; see TESTING.md → "Weekly").
+  `health_report.py` (the weekly health check; see TESTING.md → "Weekly"),
+  `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
+  track" index; the places guard checks it).
 
 ## This repo is public
 
@@ -118,6 +120,14 @@ it. Scoping a piece of work in a temporary Markdown plan is fine.
 This file, `src/latris/CLAUDE.md`, [`AGENTS.md`](./AGENTS.md) (for other agents, e.g. Kimi — it points
 here rather than repeating this) and `docs/engineering/TESTING.md` are how the next agent learns this
 repo. When a change makes one of them wrong, fix it in the same commit.
+
+## Every pull request updates the docs
+
+Claude, Kimi or any other agent: before you open a pull request, or push more
+to one, update every doc your change makes wrong, in the same pull request —
+README, `docs/` (design docs, `CLI_REFERENCE.md`, the docs index), help topics,
+`llms.txt`, and these notes. A pull request that changes behaviour without its
+docs isn't ready. If a doc is already wrong, fix that too.
 
 ## Worked example is the acceptance test
 

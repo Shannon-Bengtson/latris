@@ -17,11 +17,12 @@ Readiness checks look for the minimum material needed to move from one phase to 
 
 ## Typical blockers
 
-- Home -> Build: no modelling question defined.
+- Frame -> Build: no modelling question defined.
 - Build -> Formalise: fewer than 3 nodes, or the graph is not a single connected network (orphan nodes or separate sub-graphs). A factor that has a role in a formal type (an MCDA option, a system-dynamics stock or flow) still joins the factors on either side of it; a group made only of such factors is not counted as an orphan.
 - Formalise -> Analyse: no model type selected, a selected model is structurally incomplete (e.g. CLD without loops, DAG with a cycle), or required attributes (e.g. polarity for CLD, weights for FCM) are missing.
-- Interpret -> Communicate: no structural summary with claims.
+- Analyse -> Interpret: never blocks; yellow when nothing from the analysis has been kept yet (no recorded finding or analysis result).
+- Interpret -> Communicate: red with no structural summary with claims; yellow while the handover check still lists something to do before the model is ready to share.
 
 ## How to resolve issues
 
-Use the phase tools instead of working around the gate. Set the modelling question in the overview, add evidence anytime via the Data and References buttons, create entities and edges in Build, select and parameterise model types in Formalise, and generate prose in Interpret before using those sections in reports.
+Use the phase tools instead of working around the gate. Set the modelling question in Frame, add evidence anytime via the Data and References buttons, create entities and edges in Build, select and parameterise model types in Formalise, and generate prose in Interpret before using those sections in reports.

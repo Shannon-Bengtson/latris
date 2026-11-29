@@ -1,6 +1,6 @@
 """Maturity CLI — propose / review / approve modelling artifacts.
 
-Single chokepoint per docs/design/MATURITY_LADDER.md. ``approve``
+Single chokepoint per docs/engineering/SCHEMA_NOTES.md → "Maturity ladder". ``approve``
 atomically writes a ``Signoff`` row.
 """
 

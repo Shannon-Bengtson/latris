@@ -14,7 +14,7 @@ suite fast and decoupled from mock-response drift.
 Companion to Phase 6a (capability_example coverage sweep), which
 exercises the same prompts end-to-end against real AI to catch
 *quality* drift. Together they close the validation-coverage bullet
-in `docs/design/AI_INTERROGATION.md`.
+in `docs/engineering/AI_LAYER.md`.
 """
 
 from __future__ import annotations

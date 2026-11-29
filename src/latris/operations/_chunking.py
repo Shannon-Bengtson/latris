@@ -5,7 +5,7 @@ select top-k chunks from a fetched reference's full text against a
 specific claim. Embedding-based selection is explicitly out of scope
 for Phase 4b — keyword/BM25-lite suffices because the audit guarantee
 comes from the apply()-time verbatim check, not from chunk-selection
-quality. (See docs/design/AI_INTERROGATION.md Phase 4 notes.)
+quality. (See docs/engineering/AI_LAYER.md.)
 """
 
 from __future__ import annotations

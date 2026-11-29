@@ -19,6 +19,12 @@ to them.
 learns how this repo works. When your change makes one of them wrong — a new guard, a moved file, a
 changed rule — fix it in the same commit. If you find one already wrong, fix that too.
 
+## Every pull request updates the docs
+
+Before you open a pull request, or push more to one, update every doc your change makes wrong, in the
+same pull request (CLAUDE.md → "Every pull request updates the docs" lists them). A pull request that
+changes behaviour without its docs isn't ready.
+
 ## House rules (from CLAUDE.md, the ones most often missed)
 
 - Commit as the responsible human; record AI involvement in the `Provenance:` trailer, never as author.

@@ -191,6 +191,12 @@ findings about a removed node or link. These are history and are kept.
 | Markov starting cohort | `MarkovStartSet` | `views/parameters/markov-start.yaml` | **built** |
 | Markov settings | `MarkovSettings` | `views/parameters/markov-settings.yaml` | **built** |
 | Node state spaces | `NodeStateSpacesFile` | `views/parameters/node-state-spaces.yaml` |
+| BN scenarios | `BNScenarioSet` | `views/parameters/bn-scenarios.yaml` | **built** |
+| FCM link weights | view attribute `weight` | `views/parameters/fcm-weight.yaml` | **built** |
+| Equation-model values, formulas and scenarios | see [`EQUATION_MODEL.md`](EQUATION_MODEL.md) | `views/parameters/equation_model-{value,formula,scenarios}.yaml` | **built** |
+| Argument-map links and claims | see [`ARGUMENT_MAP.md`](ARGUMENT_MAP.md) | `views/parameters/argument_map-{link,claim}.yaml` | **built** |
+| Model contracts (inputs and outputs) | see [`PREDICT.md`](PREDICT.md) | `views/contracts/<model_type>.yaml` | **built** |
+| Model-type choices and their reasons | `ModelChoiceLog` | `provenance/model-choices.yaml` | **built** |
 
 **Parameterized views and the analysis layer.** The `views/parameters/*`
 files hold the quantification of a structure the modeller already drew —

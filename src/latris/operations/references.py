@@ -205,7 +205,7 @@ def compute_source_access(reference: Reference) -> SourceAccess:
     `landing_page_text` snapshots are deliberately NOT promoted to
     `abstract` — generic publisher landing-page copy is not the
     paper's content, and verification prompts should not treat it
-    as such. See docs/design/AI_INTERROGATION.md Phase 2.
+    as such. See docs/engineering/AI_LAYER.md.
     """
     if reference.abstract:
         return "abstract"

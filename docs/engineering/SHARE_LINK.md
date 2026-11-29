@@ -1,6 +1,6 @@
 # Share links (`latris link`): known issue and fix
 
-*Status: **partly built**, tracked in [#55](https://github.com/Shannon-Bengtson/latris/issues/55); found 2026-11-15. The goal is a
+*Status: **partly built**, source checks built in [#55](https://github.com/Shannon-Bengtson/latris/issues/55), the rest tracked in [#93](https://github.com/Shannon-Bengtson/latris/issues/93); found 2026-11-15. The goal is a
 link that is a faithful copy of the model, or one that says plainly what it
 left behind. Built (payload v2, 2026-11-29): checks and extracts travel and
 are re-verified on import (parts 1 and 2, for checks), prose is marked stale

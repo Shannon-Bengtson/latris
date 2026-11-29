@@ -1,13 +1,14 @@
 # Workflow structure: stages, steps and tracks
 
-*Proposed 2026-11-27. Built: the registry, the steps on analyses and edit
-operations (#60), and the places of every command, route and help topic
-(#63), and reports and model-type help grouped by step (#62). The rest is
-tracked in
-[#60](https://github.com/Shannon-Bengtson/latris/issues/60),
-[#61](https://github.com/Shannon-Bengtson/latris/issues/61),
-[#62](https://github.com/Shannon-Bengtson/latris/issues/62) and
-[#63](https://github.com/Shannon-Bengtson/latris/issues/63).*
+*Proposed 2026-11-27; built: the registry, the steps on analyses and edit
+operations ([#60](https://github.com/Shannon-Bengtson/latris/issues/60)), the
+values checkpoint reading them ([#61](https://github.com/Shannon-Bengtson/latris/issues/61)),
+reports and model-type help grouped by step
+([#62](https://github.com/Shannon-Bengtson/latris/issues/62)), and the places of
+every command, route and help topic
+([#63](https://github.com/Shannon-Bengtson/latris/issues/63)). The code
+(`schema/workflow.py`) is the truth now; the "Why" below describes the state
+before it.*
 
 One structure that every surface reads: the CLI, the server, reports, help,
 editors built on the server, and chat tools. Today the modelling stages are

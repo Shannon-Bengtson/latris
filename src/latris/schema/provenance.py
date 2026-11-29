@@ -112,7 +112,7 @@ class Question(_Base):
     Uses ``disposition`` rather than ``status`` so the word ``status``
     stays reserved for the unified Maturity ladder
     (``proposed | reviewed | approved``). See
-    docs/design/MATURITY_LADDER.md.
+    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
 
     id: str
