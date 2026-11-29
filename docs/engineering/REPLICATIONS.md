@@ -73,6 +73,7 @@ the original itself hasn't been read.
 |---|---|---|
 | `asia` | Bayesian network | Lauritzen & Spiegelhalter (1988): copy read; every printed probability |
 | `bass-diffusion` | System dynamics | Bass (1969): copy read; Table 2's peak |
+| `bernal-its` | Theory of change, interrupted time series | Bernal, Cummins & Gasparrini (2017): copy read (open access, CC BY 4.0); its three rate ratios. Data from its Supplementary Appendix 1 |
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5, as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
@@ -121,10 +122,11 @@ notes and `where`, and the check uses the value the source's own inputs give.
   matched.
 - [#89](https://github.com/Shannon-Bengtson/latris/issues/89): Markov runs count from cycle 0;
   Briggs counts from cycle 1.
-- [#91](https://github.com/Shannon-Bengtson/latris/issues/91): interrupted time series has only a
-  linear model, with both level and slope terms and no seasonality. So it can't reproduce the
-  Poisson model with a population offset in Bernal, Cummins & Gasparrini (2017), the tutorial it
-  cites (RR 0.894; 0.885 adjusted for season).
+- [#91](https://github.com/Shannon-Bengtson/latris/issues/91) (fixed): interrupted time series had only
+  a linear model, with both level and slope terms and no seasonality. So it couldn't reproduce
+  Bernal, Cummins & Gasparrini (2017), the tutorial it cites. It now fits Poisson and quasi-Poisson
+  models with an offset, a level-only or slope-only impact model, and Fourier seasonal terms.
+  `bernal-its` checks all three of the tutorial's results.
 - [#92](https://github.com/Shannon-Bengtson/latris/issues/92): a build spec can't learn a Bayesian
   network's tables from data, so parameter learning (ALARM) has no replication.
 - [#35](https://github.com/Shannon-Bengtson/latris/issues/35): system dynamics has no calibration to
@@ -144,4 +146,4 @@ These have no seminal replication yet.
   - SD loop dominance and uncertainty;
   - IP weighting, standardization and g-estimation (Latris estimates effects by outcome regression
     only);
-  - the ITS and parameter-learning gaps above.
+  - the parameter-learning gap above.

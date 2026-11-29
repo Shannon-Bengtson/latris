@@ -487,10 +487,18 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
 - **Impact.** `latris toc impact` estimates the change in an outcome from a
   registered dataset. Without a comparison group it is an interrupted time
   series: segmented regression (Wagner et al. 2002; Bernal, Cummins &
-  Gasparrini 2017) with a step and change of slope at the start, AR(1) errors
-  by iterated GLS (Prais & Winsten 1954) — in simulation, Newey–West errors
-  covered well under 95% on series this short — and the effect by the last period
-  against the projected pre-period trend. With one it is
+  Gasparrini 2017) with the impact model chosen in advance: a step at the
+  start, a change of slope after it, or both (their Figure 2). A linear
+  model has AR(1) errors by iterated GLS (Prais & Winsten 1954) — in
+  simulation, Newey–West errors covered well under 95% on series this short.
+  For counts, a Poisson or quasi-Poisson model with the log of the population
+  at risk as an offset gives a rate ratio; quasi-Poisson scales the errors by
+  the Pearson dispersion, and plain Poisson warns when the counts are
+  over-dispersed (Bhaskaran et al. 2013). Seasonality can be modelled with
+  Fourier terms, pairs of sine and cosine over a stated period. The effect is
+  read at the last period against the projected pre-period trend. The
+  `bernal-its` replication reproduces the tutorial's three published rate
+  ratios. With one it is
   difference-in-differences (Angrist & Pischke 2009): the interaction of group
   and period, cluster-robust by group when there are 20 or more groups
   (Bertrand, Duflo & Mullainathan 2004), after a test of whether the groups'
@@ -583,7 +591,7 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, Chancellor et al.'s (1997) HIV Markov
+principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, Chancellor et al.'s (1997) HIV Markov
 model, Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
 the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
@@ -624,6 +632,9 @@ the code it describes win, and this page is wrong.
 - Bertrand, M., Duflo, E., & Mullainathan, S. (2004). "How Much Should We
   Trust Differences-in-Differences Estimates?" *Quarterly Journal of
   Economics*, 119(1), 249–275.
+- Bhaskaran, K., Gasparrini, A., Hajat, S., Smeeth, L., & Armstrong, B.
+  (2013). "Time series regression studies in environmental epidemiology."
+  *International Journal of Epidemiology*, 42(4), 1187–1195.
 - Birnbaum, Z. W. (1969). "On the Importance of Different Components in a
   Multicomponent System." In P. R. Krishnaiah (Ed.), *Multivariate Analysis
   II*. Academic Press.

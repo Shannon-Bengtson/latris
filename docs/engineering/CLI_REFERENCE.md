@@ -466,6 +466,8 @@ latris toc test "From -> To" <name> --if-true <P(E|holds)> --if-false <P(E|doesn
                [--description …] [--source ID] [--verified] [--notes …] [--remove]     # add / update / remove a test
 latris toc trace [--no-record]                 # posterior per link, pathway confidence, most informative next test
 latris toc impact <outcome> --dataset D --time COL --at T [--column C] [--no-record]   # interrupted time series
+                 [--impact-model level_and_slope|level|slope] [--family linear|poisson|quasi_poisson]
+                 [--offset COL] [--seasons N --period P]   # form of the effect; counts as a rate ratio; seasonality
 latris toc impact <outcome> --dataset D --time COL --at T --group COL --treated V…     # difference-in-differences
 ```
 

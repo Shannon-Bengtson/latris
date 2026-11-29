@@ -621,10 +621,58 @@ def test_heuer_by_counting_inconsistencies() -> None:
     assert _check("heuer-ach", "non-diagnostic").expected == [[i for i, v in by_item.items() if len(v) == 1]]
 
 
+def test_bernal_by_iteratively_reweighted_least_squares() -> None:
+    """Bernal et al.'s three models fitted in numpy: Poisson by IRLS, the quasi-Poisson interval scaled by the
+    Pearson dispersion, Fourier terms over 12 months."""
+    import numpy as np
+    import pandas as pd
+
+    data = pd.read_csv(ops.data_files("bernal-its")[0])
+    analyses = _spec("bernal-its")["analyses"]
+    y = data["aces"].to_numpy(float)
+    log_off = np.log(data[analyses[0]["offset"]].to_numpy(float))
+    k = np.arange(len(data), dtype=float)
+    step = (data["time"] >= analyses[0]["at"]).to_numpy(float)
+
+    def fit(a: dict[str, Any]) -> tuple[float, float, float, float, float]:
+        cols = [np.ones_like(k), k, step]
+        for j in range(1, (a.get("seasons") or 0) + 1):
+            cols += [np.sin(2 * np.pi * j * k / a["period"]), np.cos(2 * np.pi * j * k / a["period"])]
+        X = np.column_stack(cols)
+        beta = np.zeros(X.shape[1])
+        beta[0] = math.log(y.mean()) - log_off.mean()
+        for _ in range(100):
+            mu = np.exp(X @ beta + log_off)
+            step_ = np.linalg.solve(X.T @ (X * mu[:, None]), X.T @ (y - mu))
+            beta += step_
+            if np.abs(step_).max() < 1e-12:
+                break
+        mu = np.exp(X @ beta + log_off)
+        dispersion = float(((y - mu) ** 2 / mu).sum() / (len(y) - X.shape[1]))
+        scale = dispersion if a["family"] == "quasi_poisson" else 1.0
+        se = math.sqrt(np.linalg.inv(X.T @ (X * mu[:, None]))[2, 2] * scale)
+        z = 1.959963984540054
+        p = math.erfc(abs(beta[2] / se) / math.sqrt(2))
+        return math.exp(beta[2]), math.exp(beta[2] - z * se), math.exp(beta[2] + z * se), p, dispersion
+
+    results = [fit(a) for a in analyses]
+    assert analyses[0]["impact_model"] == "level" and len(data) == _check("bernal-its", "months").expected
+    for c in REPS["bernal-its"].checks:
+        field = {"effect.estimate": 0, "effect.ci_low": 1, "effect.ci_high": 2, "effect.p": 3,
+                 "fit.dispersion": 4}.get(c.measure.path)
+        if field is None:
+            continue
+        mine = results[c.measure.analysis][field]
+        if c.basis == "exact":
+            assert c.expected == pytest.approx(mine, rel=1e-9), c.id
+        else:  # the published figure is what this fit gives, rounded
+            assert abs(mine - c.expected) <= max(c.abs_tol, c.rel_tol * abs(c.expected)), c.id
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "asia", "bass-diffusion", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "asia", "bass-diffusion", "bernal-its", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
         "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
         "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",

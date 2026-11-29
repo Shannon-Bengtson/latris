@@ -305,21 +305,40 @@ def impact(
         [], "--treated", help="Group value(s) that received the intervention (repeat for several)."
     ),
     column: str | None = typer.Option(None, "--column", help="The outcome's column, if not the factor's label."),
+    family: str = typer.Option(
+        "linear", "--family",
+        help="Time series: linear (a difference), or poisson / quasi_poisson for counts (a rate ratio).",
+    ),
+    impact_model: str = typer.Option(
+        "level_and_slope", "--impact-model",
+        help="Time series: the effect's form, chosen in advance: level_and_slope, level or slope.",
+    ),
+    offset: str | None = typer.Option(
+        None, "--offset", help="Time series, count model: the column of the population at risk."
+    ),
+    seasons: int = typer.Option(0, "--seasons", help="Time series: sine-cosine pairs for seasonality."),
+    period: float | None = typer.Option(
+        None, "--period", help="Time series: periods in one seasonal cycle (12 for monthly data)."
+    ),
     no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it for reports."),
 ) -> None:
     """Estimate the intervention's impact on an outcome from data.
 
     Without --group: an interrupted time series — the step and change of
-    slope at --at, and the effect by the last period against the
-    pre-period trend projected forward. With --group and --treated:
-    difference-in-differences against the comparison group, after checking
-    whether the groups were on parallel trends before. Every check that
-    fails or can't be made is listed as a caution. Recorded unless --no-record.
+    slope at --at (or one of them, with --impact-model), and the effect by
+    the last period against the pre-period trend projected forward. For
+    counts, --family poisson or quasi_poisson with --offset gives a rate
+    ratio; --seasons and --period add seasonal terms. With --group and
+    --treated: difference-in-differences against the comparison group,
+    after checking whether the groups were on parallel trends before. Every
+    check that fails or can't be made is listed as a caution. Recorded
+    unless --no-record.
     """
     from latris.operations import impact as ops
 
     payload = ops.estimate(outcome, dataset, time=time, at=at, group=group, treated=treated or None,
-                           column=column)
+                           column=column, family=family, impact_model=impact_model, offset=offset,
+                           seasons=seasons, period=period)
     sha = None
     if not no_record:
         sha, payload["run_id"] = ops.record(payload)
@@ -333,10 +352,7 @@ def impact(
         for col in ("", "Estimate", "95% CI", "p"):
             table.add_column(col)
         if payload["method"] == "its":
-            parts = (("Trend before (per period)", payload["pre_trend"]),
-                     ("Step at the start", payload["level_change"]),
-                     ("Change of slope (per period)", payload["slope_change"]),
-                     ("Effect by the last period", payload["effect"]))
+            parts = tuple(ops.its_rows(payload))
         else:
             parts = (("Difference-in-differences", payload["effect"]),)
             pt = payload["pre_trend_difference"]

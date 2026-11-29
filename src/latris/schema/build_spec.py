@@ -791,6 +791,14 @@ ANALYSIS_OPTION_DOCS: dict[str, str] = {
     "at": "The first period the intervention could affect.",
     "group": "Difference-in-differences: the column saying which group a row is in.",
     "treated": "Difference-in-differences: the group value(s) that received the intervention.",
+    "family": "Interrupted time series: linear (default; the effect is a difference), poisson or quasi_poisson "
+              "for counts (the effect is a rate ratio; quasi_poisson when they vary more than Poisson allows).",
+    "impact_model": "Interrupted time series: the form of the effect, chosen in advance: level_and_slope "
+                    "(default), level (a step only) or slope (a change of trend only).",
+    "offset": "Interrupted time series with a count model: the column of the population at risk, so the outcome "
+              "is a rate.",
+    "seasons": "Interrupted time series: pairs of sine and cosine terms for seasonality (default 0); needs period.",
+    "period": "Interrupted time series: periods in one seasonal cycle, e.g. 12 for monthly data.",
     "clamp": "Factors held at an activation (0-1) throughout, factor → value, e.g. {'Price': 1.0}: a scenario.",
     "initial": "Starting activations (0-1), factor → value; the rest start at 0.",
     "transfer_function": "sigmoid (default), tanh or step.",
@@ -823,7 +831,7 @@ ANALYSIS_OPTION_INPUTS: dict[str, str] = {
     "state": "state",  # a state of ``target``
     "evidence": "factor-states", "interventions": "factor-states",  # {factor: state}
     "soft": "factor-weights", "likelihood": "factor-weights",  # {factor: {state: number}}
-    "dataset": "dataset", "time": "column", "group": "column",  # a registered dataset; one of its columns
+    "dataset": "dataset", "time": "column", "group": "column", "offset": "column",  # a dataset; its columns
     "treated": "values",  # values of ``group``
     "columns": "column-map",  # {factor label: dataset column}
     "metric": "metric",  # final | peak | peak-time | min | mean | total | at:T
@@ -842,7 +850,9 @@ ANALYSIS_OPTION_TITLES: dict[str, str] = {
     "target": "Target", "state": "State", "max_order": "Largest cut set", "treatment": "Treatment",
     "outcome": "Outcome", "dataset": "Dataset", "adjust": "Adjust for", "columns": "Dataset columns",
     "estimator": "Estimator", "time": "Time column", "at": "Intervention starts", "group": "Group column",
-    "treated": "Treated groups", "clamp": "Hold at", "initial": "Start from",
+    "treated": "Treated groups", "family": "Model family", "impact_model": "Form of the effect",
+    "offset": "Population at risk", "seasons": "Seasonal terms", "period": "Seasonal period", "clamp": "Hold at",
+    "initial": "Start from",
     "transfer_function": "Transfer function", "lambda_steepness": "Steepness", "max_iterations": "Most steps",
     "method": "Method", "n": "Samples", "output": "Headline result",
     "input": "Input to vary", "low": "From", "high": "To", "steps": "Points",
@@ -1014,6 +1024,12 @@ class TocImpactAnalysis(_Analysis):
     group: str | None = None  # difference-in-differences: the column saying which group a row is in
     treated: list[str] = Field(default_factory=list)  # … and the group value(s) that received it
     columns: dict[str, str] = Field(default_factory=dict)  # factor label → dataset column, where names differ
+    # Interrupted time series only (Bernal, Cummins & Gasparrini 2017):
+    family: Literal["linear", "poisson", "quasi_poisson"] | None = None  # quasi_poisson for overdispersed counts
+    impact_model: Literal["level_and_slope", "level", "slope"] | None = None  # chosen before seeing the data
+    offset: str | None = None  # a count model's population at risk (a column); its log is the offset
+    seasons: int | None = Field(default=None, ge=0)  # sine-cosine pairs over ``period`` periods
+    period: float | None = Field(default=None, ge=2)  # periods in one seasonal cycle, e.g. 12 for monthly data
 
 
 class FtAnalyseAnalysis(_Analysis):

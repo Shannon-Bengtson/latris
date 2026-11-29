@@ -1835,6 +1835,20 @@ def build_example(ex: WorkedExample) -> None:
             "Monthly attendance (synthetic)."])
     ex.run(["toc", "impact", "School attendance", "--dataset", "registers", "--time", "month",
             "--at", "2024-01-01", "--column", "attendance_pct"])
+    ex.note("When the outcome is a count, model it as one (Bernal, Cummins & Gasparrini 2017). Here, unauthorised "
+            "absences each month (synthetic; the other side of attendance, so a fall is good), with pupils on roll as the offset so the outcome is a rate, a step "
+            "at the start decided in advance, and two seasonal sine-cosine pairs for the school year. "
+            "Quasi-Poisson allows for counts that vary more than Poisson counts do; the effect is a rate ratio.")
+    _roll = 640 + 2 * _k + _rng.normal(0, 4, 36)
+    _rate = _np.exp(_np.log(0.09) + 0.004 * _k + _np.log(0.8) * (_k >= 24) + 0.25 * _np.cos(2 * _np.pi * _k / 12))
+    _absences = Path(tempfile.gettempdir()) / "latris_demo_absences.csv"
+    _pd.DataFrame({"month": _months, "absences": _rng.poisson(_rate * _roll), "on_roll": _roll.round()}).to_csv(
+        _absences, index=False)
+    ex.run(["data", "add", str(_absences), "--name", "absences", "--description",
+            "Monthly unauthorised absences and pupils on roll (synthetic)."])
+    ex.run(["toc", "impact", "School attendance", "--dataset", "absences", "--time", "month", "--at", "2024-01-01",
+            "--column", "absences", "--family", "quasi_poisson", "--offset", "on_roll", "--impact-model", "level",
+            "--seasons", "2", "--period", "12"])
     ex.note("With a comparison group the design is difference-in-differences. Two schools, one mentored, "
             "observed for three years before and after: the estimate comes with cautions — two groups are too "
             "few to cluster the errors, and the pre-period trends are checked for divergence.")
