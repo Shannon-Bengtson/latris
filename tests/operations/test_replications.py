@@ -111,12 +111,20 @@ def test_agrees() -> None:
 # ── Expected values, recomputed without Latris ───────────────────────────────
 
 
-def _bn_joint(rep_id: str, interventions: dict[str, str] | None = None) -> list[tuple[dict[str, str], float]]:
+def _bn_joint(
+    rep_id: str, interventions: dict[str, str] | None = None, scenario: str | None = None
+) -> list[tuple[dict[str, str], float]]:
     """Every joint state of the spec's network and its probability. An intervention sets a factor and drops
-    its own table (graph surgery: its parents no longer matter)."""
+    its own table (graph surgery: its parents no longer matter); a scenario replaces root factors' tables."""
     spec = _spec(rep_id)["bn"]
     states = {s["node"]: s["states"] for s in spec["states"]}
-    tables = {t["node"]: t for t in spec["tables"]}
+    tables = {t["node"]: dict(t) for t in spec["tables"]}
+    if scenario is not None:
+        [scen] = [x for x in spec["scenarios"] if x["name"] == scenario]
+        for entry in scen["tables"]:  # "Node=p1,p2,..." (root factors only, in these replications)
+            node, probs = entry.split("=")
+            assert "[" not in node
+            tables[node]["probabilities"] = [float(x) for x in probs.split(",")]
     done = interventions or {}
     nodes = list(states)
     joint: list[tuple[dict[str, str], float]] = []
@@ -140,11 +148,19 @@ def _bn_joint(rep_id: str, interventions: dict[str, str] | None = None) -> list[
 
 
 def _bn_check_value(rep_id: str, c: ReplicationCheck) -> float:
+    """The check's probability by enumeration: hard evidence filters the joint states, likelihood evidence
+    weights them (virtual evidence), and the result is normalised."""
     analysis = _spec(rep_id)["analyses"][c.measure.analysis]
-    joint = _bn_joint(rep_id, analysis.get("interventions"))
+    joint = _bn_joint(rep_id, analysis.get("interventions"), analysis.get("scenario"))
     evidence = analysis.get("evidence", {})
-    given = [(w, p) for w, p in joint if all(w[k] == v for k, v in evidence.items())]
-    return sum(p for w, p in given if w[c.measure.node] == c.measure.state) / sum(p for _, p in given)
+    likelihood = analysis.get("likelihood", {})
+    weighted = []
+    for w, p in joint:
+        if all(w[k] == v for k, v in evidence.items()):
+            for node, weights in likelihood.items():
+                p *= weights[w[node]]
+            weighted.append((w, p))
+    return sum(p for w, p in weighted if w[c.measure.node] == c.measure.state) / sum(p for _, p in weighted)
 
 
 def test_asia_by_enumeration() -> None:
@@ -177,6 +193,45 @@ def test_front_door_by_formula_and_surgery() -> None:
         smoker, tar = ("yes" if x else "no"), ("yes" if z else "no")
         got = sum(p for w, p in joint if w["Smoking"] == smoker and w["Tar deposits"] == tar)
         assert got == pytest.approx(share, abs=1e-12)
+
+
+def test_korb_nicholson_cancer_by_enumeration() -> None:
+    """Every published value agrees with enumeration to the book's three decimals; the three misprints don't."""
+    rep = REPS["kn-cancer"]
+    for c in rep.checks:
+        tol = c.abs_tol if c.basis == "published" else 1e-12
+        assert _bn_check_value("kn-cancer", c) == pytest.approx(c.expected, abs=tol), c.id
+    misprinted = {c.id: c for c in rep.checks if c.basis == "exact"}
+    assert set(misprinted) == {"s50-none-cancer", "s50-predictive-xray", "s50-predictive-dyspnoea"}
+    # What the book prints for them is wrong by more than rounding.
+    printed = {"s50-none-cancer": 0.174, "s50-predictive-xray": 0.311, "s50-predictive-dyspnoea": 0.222}
+    for cid, value in printed.items():
+        assert abs(misprinted[cid].expected - value) > 0.05, cid
+    # The book's own argument: with the patient known to smoke, the smoking rate can't matter.
+    s30 = {c.id.removeprefix("s30-"): c.expected for c in rep.checks if c.id.startswith("s30-predictive")}
+    s50 = {c.id.removeprefix("s50-"): c.expected for c in rep.checks if c.id.startswith("s50-predictive")}
+    assert s30.keys() == s50.keys()
+    for k in s30:
+        assert s50[k] == pytest.approx(s30[k], abs=0.001), k
+
+
+@pytest.mark.parametrize("rep_id", ["kn-earthquake", "pearl-1985-holmes", "pearl-1985-detectors"])
+def test_bn_replications_by_enumeration(rep_id: str) -> None:
+    for c in REPS[rep_id].checks:
+        assert _bn_check_value(rep_id, c) == pytest.approx(c.expected, abs=c.abs_tol), c.id
+
+
+def test_holmes_by_pearls_arithmetic() -> None:
+    """Pearl's own steps (p. 5, pp. 14-17), done here as he does them."""
+    odds = 0.95 / 0.01 * 1e-4 / (1 - 1e-4)
+    assert odds / (1 + odds) == pytest.approx(_check("pearl-1985-holmes", "alarm-burglary").expected, abs=1e-5)
+    p_s = 0.95 * 1e-4 + 0.01 * (1 - 1e-4)
+    p_s_e = 36 * p_s / (36 * p_s + (1 - p_s))
+    assert p_s_e == pytest.approx(_check("pearl-1985-holmes", "testimony-alarm").expected, abs=5e-4)
+    assert 0.7 * p_s_e == pytest.approx(_check("pearl-1985-holmes", "daughter-calls").expected, abs=1e-3)
+    lam_h = (0.95 * 36 + 0.05, 0.01 * 36 + 0.99)  # (34.25, 1.35)
+    p_h = lam_h[0] * 1e-4 / (lam_h[0] * 1e-4 + lam_h[1] * (1 - 1e-4))
+    assert p_h == pytest.approx(_check("pearl-1985-holmes", "testimony-burglary").expected, abs=1e-5)
 
 
 def _constants(rep_id: str) -> dict[str, float]:
@@ -254,6 +309,13 @@ def test_sprinkler_by_networkx() -> None:
         assert got is c.expected, c.id
 
 
+def test_pearl_1985_blocking_by_networkx() -> None:
+    g = _digraph("pearl-1985-blocking")
+    for c in REPS["pearl-1985-blocking"].checks:
+        got = nx.is_d_separator(g, set(c.measure.x), set(c.measure.y), set(c.measure.given))
+        assert got is c.expected, c.id
+
+
 def test_archetype_loops_by_networkx() -> None:
     spec = _spec("system-archetypes")
     sign = {(link["from"], link["to"]): link["polarity"] for link in spec["links"]}
@@ -272,7 +334,8 @@ def test_archetype_loops_by_networkx() -> None:
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "asia", "bass-diffusion", "pearl-backdoor", "pearl-front-door", "pearl-sprinkler", "sir-epidemic",
+        "asia", "bass-diffusion", "kn-cancer", "kn-earthquake", "pearl-1985-blocking", "pearl-1985-detectors",
+        "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door", "pearl-sprinkler", "sir-epidemic",
         "system-archetypes",
     }
 

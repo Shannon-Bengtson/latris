@@ -576,9 +576,12 @@ compares what Latris computes with the expected values, each marked as
 published, closed form or exact, and with who has compared it with the
 original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 1988 print), Bass diffusion (the peak in Bass 1969, Table 2), the SIR epidemic
-(Kermack & McKendrick 1927: the threshold, final size and peak), three of
-Pearl's (2009) examples (the back-door and front-door criteria and d-separation
-in the sprinkler network) and all nine of Senge's (1990) system archetypes. The
+(Kermack & McKendrick 1927: the threshold, final size and peak), Pearl's
+worked examples (the back-door and front-door criteria and d-separation in
+Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
+1985 report), Korb & Nicholson's (2011) cancer and earthquake networks (every
+belief in their Table 2.2, and likelihood evidence) and all nine of Senge's
+(1990) system archetypes. The
 test suite
 runs them all and recomputes every value without Latris.
 

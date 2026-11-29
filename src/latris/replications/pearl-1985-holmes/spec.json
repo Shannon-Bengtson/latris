@@ -1,0 +1,33 @@
+{
+ "model_type": "bn",
+ "context": {"background": "Pearl's (1985) story of Mr Holmes and his burglar alarm. A burglary (rare: one in ten thousand nights) almost always sets the alarm off, and other things occasionally do. Holmes hears of the alarm from Dr Watson, a practical joker, and from Mrs Gibbons, who was tipsy; Pearl turns their testimony into likelihood ratios (9:1 and 4:1, together 36:1 for the alarm sounding) and asks how likely a burglary is, and whether Holmes's daughter, who would phone if she heard the alarm, will call."},
+ "factors": [
+  {"label": "Burglary"},
+  {"label": "Alarm sound", "description": "The alarm sensor's output (S)."},
+  {"label": "Daughter calls"}
+ ],
+ "links": [
+  {"from": "Burglary", "to": "Alarm sound", "polarity": "+", "sources": ["pearl1985"]},
+  {"from": "Alarm sound", "to": "Daughter calls", "polarity": "+", "sources": ["pearl1985"]}
+ ],
+ "sources": [
+  {"key": "pearl1985", "title": "Bayes decision methods", "authors": ["Pearl, J."], "year": 1985, "container": "Technical Report CSD-850023, Cognitive Systems Laboratory, Computer Science Department, UCLA. Written for Wiley's Encyclopedia of AI"}
+ ],
+ "bn": {
+  "states": [
+   {"node": "Burglary", "states": ["yes", "no"]},
+   {"node": "Alarm sound", "states": ["on", "off"]},
+   {"node": "Daughter calls", "states": ["yes", "no"]}
+  ],
+  "tables": [
+   {"node": "Burglary", "probabilities": [0.0001, 0.9999], "source": "pearl1985"},
+   {"node": "Alarm sound", "parents": ["Burglary"], "probabilities": [0.95, 0.05, 0.01, 0.99], "source": "pearl1985"},
+   {"node": "Daughter calls", "parents": ["Alarm sound"], "probabilities": [0.7, 0.3, 0.0, 1.0], "source": "pearl1985"}
+  ]
+ },
+ "analyses": [
+  {"kind": "bn_query", "evidence": {"Alarm sound": "on"}, "query": ["Burglary"]},
+  {"kind": "bn_query", "evidence": {}, "query": ["Alarm sound"]},
+  {"kind": "bn_query", "likelihood": {"Alarm sound": {"on": 36.0, "off": 1.0}}, "query": ["Burglary", "Alarm sound", "Daughter calls"]}
+ ]
+}

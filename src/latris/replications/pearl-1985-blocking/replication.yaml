@@ -1,0 +1,36 @@
+id: pearl-1985-blocking
+title: Pearl's blocking example (1985)
+model_type: dag
+question: Which sets make x2 and x3 independent?
+summary: >-
+  The six-variable network from Pearl's 1985 report. x2 and x3 are independent given x1, or given x1 and x4, but
+  not given x1 and x6, because x6 descends from the head-to-head node x5 and unblocks it. Latris's d-separation
+  must agree with each.
+source:
+  citation: "Pearl, J. (1985). Bayes decision methods. Technical Report CSD-850023, Cognitive Systems Laboratory, UCLA."
+checks:
+- id: given-x1
+  claim: "x2 and x3 are independent given {x1}"
+  measure: {kind: dag_d_separated, x: [x2], y: [x3], given: [x1]}
+  expected: true
+  basis: published
+  where: "Pearl (1985), p. 21, on Figure 3 (p. 20)."
+  checked: ai
+- id: given-x1-x4
+  claim: "and given {x1, x4}"
+  measure: {kind: dag_d_separated, x: [x2], y: [x3], given: [x1, x4]}
+  expected: true
+  basis: published
+  where: "Pearl (1985), p. 21, on Figure 3 (p. 20)."
+  checked: ai
+- id: given-x1-x6
+  claim: "but not given {x1, x6}: x6 descends from the head-to-head node x5"
+  measure: {kind: dag_d_separated, x: [x2], y: [x3], given: [x1, x6]}
+  expected: false
+  basis: published
+  where: "Pearl (1985), p. 21, on Figure 3 (p. 20)."
+  checked: ai
+notes:
+- "The links are those of Figure 3 (p. 20). The text on p. 21 refers to it as Figure 1, a slip: Figure 1 is the
+  three-variable Holmes diagram."
+- An AI compared the diagram and each claim with a scan of the report; no person has yet.

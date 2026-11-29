@@ -15,6 +15,8 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Pearl's back-door example** (DAG, Pearl 2009): which adjustment sets are sufficient, and every minimal one.
 - **Pearl's front-door example** (Bayesian network, Pearl 2009): whether smoking causes cancer when a hidden genotype might drive both; intervening on smoking must give Pearl's 45.25% and 49.75%.
 - **Pearl's sprinkler network** (DAG, Pearl 2009): the independences he reads off it with d-separation.
+- **Pearl's 1985 examples** (Bayesian network and DAG, Pearl 1985): Mr Holmes's burglar alarm, with testimony entered as likelihood ratios; a four-state hypothesis seen by two detectors; and which sets block a path.
+- **Korb & Nicholson's networks** (Bayesian network, Korb & Nicholson 2011): every belief in their cancer network's Table 2.2 at two smoking rates, and likelihood (virtual) evidence in the earthquake network.
 - **Senge's system archetypes** (causal loop diagram, Senge 1990, rev. 2006): all nine, each loop found and classified as his diagrams mark it.
 
 ## Running them

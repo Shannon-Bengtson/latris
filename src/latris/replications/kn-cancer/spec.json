@@ -1,0 +1,53 @@
+{
+ "model_type": "bn",
+ "context": {"background": "Korb and Nicholson's introductory lung cancer network, a modified version of the Asia problem: pollution and smoking cause cancer, which causes a positive X-ray and shortness of breath (dyspnoea). Their Table 2.2 gives the updated beliefs for five kinds of reasoning, with the population smoking rate at 30% and at 50%."},
+ "factors": [
+  {"label": "Pollution"},
+  {"label": "Smoker"},
+  {"label": "Cancer"},
+  {"label": "XRay"},
+  {"label": "Dyspnoea"}
+ ],
+ "links": [
+  {"from": "Pollution", "to": "Cancer", "polarity": "+", "sources": ["kn2011"]},
+  {"from": "Smoker", "to": "Cancer", "polarity": "+", "sources": ["kn2011"]},
+  {"from": "Cancer", "to": "XRay", "polarity": "+", "sources": ["kn2011"]},
+  {"from": "Cancer", "to": "Dyspnoea", "polarity": "+", "sources": ["kn2011"]}
+ ],
+ "sources": [
+  {"key": "kn2011", "title": "Bayesian Artificial Intelligence (2nd ed.)", "authors": ["Korb, K. B.", "Nicholson, A. E."], "year": 2011, "container": "Chapman & Hall/CRC Press"}
+ ],
+ "bn": {
+  "states": [
+   {"node": "Pollution", "states": ["low", "high"]},
+   {"node": "Smoker", "states": ["T", "F"]},
+   {"node": "Cancer", "states": ["T", "F"]},
+   {"node": "XRay", "states": ["pos", "neg"]},
+   {"node": "Dyspnoea", "states": ["T", "F"]}
+  ],
+  "tables": [
+   {"node": "Pollution", "probabilities": [0.9, 0.1], "source": "kn2011"},
+   {"node": "Smoker", "probabilities": [0.3, 0.7], "source": "kn2011"},
+   {"node": "Cancer", "parents": ["Pollution", "Smoker"], "probabilities": [0.03, 0.97, 0.001, 0.999, 0.05, 0.95, 0.02, 0.98], "source": "kn2011"},
+   {"node": "XRay", "parents": ["Cancer"], "probabilities": [0.9, 0.1, 0.2, 0.8], "source": "kn2011"},
+   {"node": "Dyspnoea", "parents": ["Cancer"], "probabilities": [0.65, 0.35, 0.3, 0.7], "source": "kn2011"}
+  ],
+  "scenarios": [
+   {"name": "Smoking rate 50%", "tables": ["Smoker=0.5,0.5"], "reason": "The second set of Table 2.2: the smoking rate rises from 30% to 50%."}
+  ]
+ },
+ "analyses": [
+  {"kind": "bn_query", "evidence": {}, "query": ["Pollution", "Smoker", "Cancer", "XRay", "Dyspnoea"]},
+  {"kind": "bn_query", "evidence": {"Dyspnoea": "T"}, "query": ["Pollution", "Smoker", "Cancer", "XRay"]},
+  {"kind": "bn_query", "evidence": {"Smoker": "T"}, "query": ["Pollution", "Cancer", "XRay", "Dyspnoea"]},
+  {"kind": "bn_query", "evidence": {"Cancer": "T"}, "query": ["Pollution", "Smoker", "XRay", "Dyspnoea"]},
+  {"kind": "bn_query", "evidence": {"Cancer": "T", "Smoker": "T"}, "query": ["Pollution", "XRay", "Dyspnoea"]},
+  {"kind": "bn_query", "evidence": {"Dyspnoea": "T", "Smoker": "T"}, "query": ["Pollution", "Cancer", "XRay"]},
+  {"kind": "bn_query", "evidence": {}, "query": ["Pollution", "Smoker", "Cancer", "XRay", "Dyspnoea"], "scenario": "Smoking rate 50%"},
+  {"kind": "bn_query", "evidence": {"Dyspnoea": "T"}, "query": ["Pollution", "Smoker", "Cancer", "XRay"], "scenario": "Smoking rate 50%"},
+  {"kind": "bn_query", "evidence": {"Smoker": "T"}, "query": ["Pollution", "Cancer", "XRay", "Dyspnoea"], "scenario": "Smoking rate 50%"},
+  {"kind": "bn_query", "evidence": {"Cancer": "T"}, "query": ["Pollution", "Smoker", "XRay", "Dyspnoea"], "scenario": "Smoking rate 50%"},
+  {"kind": "bn_query", "evidence": {"Cancer": "T", "Smoker": "T"}, "query": ["Pollution", "XRay", "Dyspnoea"], "scenario": "Smoking rate 50%"},
+  {"kind": "bn_query", "evidence": {"Dyspnoea": "T", "Smoker": "T"}, "query": ["Pollution", "Cancer", "XRay"], "scenario": "Smoking rate 50%"}
+ ]
+}

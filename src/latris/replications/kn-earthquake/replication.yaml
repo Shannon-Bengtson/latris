@@ -1,0 +1,31 @@
+id: kn-earthquake
+title: Korb and Nicholson's earthquake network (virtual evidence)
+model_type: bn
+question: What does an 80%-sure report of an earthquake do to the belief in one?
+summary: >-
+  Pearl's burglary-and-earthquake network as Korb and Nicholson give it, used to show likelihood (virtual)
+  evidence. A 4:1 likelihood for an earthquake raises its belief only to 7.5% when earthquakes are rare, but to
+  97.3% when the prior is 0.9; Latris's likelihood evidence must give both.
+source:
+  citation: "Korb, K. B. & Nicholson, A. E. (2011). Bayesian Artificial Intelligence (2nd ed.), §2.5.1 and §3.4.1. Chapman & Hall/CRC."
+checks:
+- id: virtual-evidence
+  claim: "P(earthquake) after a 4:1 report, prior 0.02"
+  measure: {kind: bn_probability, analysis: 0, node: Earthquake, state: "T"}
+  expected: 0.075
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), §3.4.1, p. 66. Bel(E = T) = 0.075."
+  checked: ai
+- id: virtual-evidence-likely
+  claim: "P(earthquake) after a 4:1 report, prior 0.9"
+  measure: {kind: bn_probability, analysis: 1, node: Earthquake, state: "T"}
+  expected: 0.973
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), §3.4.1, p. 66. Bel(E = T) = 0.973."
+  checked: ai
+notes:
+- "The network and its tables are Figure 2.6 (p. 43), from Pearl (1988). The report is entered as likelihood
+  evidence of 0.8 : 0.2 on Earthquake, as the book does with a virtual node (Figure 3.6)."
+- An AI compared each value with a copy of the book; no person has yet.
