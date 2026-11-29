@@ -1,0 +1,296 @@
+{
+ "model_type": "markov",
+ "context": {
+  "background": "Chancellor et al.'s (1997) model of zidovudine (AZT) monotherapy against AZT plus lamivudine for people with HIV, the model Briggs, Claxton and Sculpher use for their Markov exercises: four states (CD4 200-500, CD4 under 200, AIDS, death), annual cycles over 20 years, costs discounted at 6% and life years undiscounted. Combination therapy cuts each transition to a worse state by a relative risk of 0.509."
+ },
+ "factors": [
+  {
+   "label": "CD4 200-500"
+  },
+  {
+   "label": "CD4 under 200"
+  },
+  {
+   "label": "AIDS"
+  },
+  {
+   "label": "Dead"
+  },
+  {
+   "label": "Monotherapy"
+  },
+  {
+   "label": "Combination therapy"
+  }
+ ],
+ "links": [
+  {
+   "from": "CD4 200-500",
+   "to": "CD4 under 200",
+   "sources": [
+    "chancellor1997"
+   ]
+  },
+  {
+   "from": "CD4 200-500",
+   "to": "AIDS",
+   "sources": [
+    "chancellor1997"
+   ]
+  },
+  {
+   "from": "CD4 200-500",
+   "to": "Dead",
+   "sources": [
+    "chancellor1997"
+   ]
+  },
+  {
+   "from": "CD4 under 200",
+   "to": "AIDS",
+   "sources": [
+    "chancellor1997"
+   ]
+  },
+  {
+   "from": "CD4 under 200",
+   "to": "Dead",
+   "sources": [
+    "chancellor1997"
+   ]
+  },
+  {
+   "from": "AIDS",
+   "to": "Dead",
+   "sources": [
+    "chancellor1997"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "chancellor1997",
+   "title": "Modelling the cost effectiveness of lamivudine/zidovudine combination therapy in HIV infection",
+   "authors": [
+    "Chancellor, J. V.",
+    "Hill, A. M.",
+    "Sabin, C. A.",
+    "Simpson, K. N.",
+    "Youle, M."
+   ],
+   "year": 1997,
+   "container": "PharmacoEconomics, 12(1), 54-66"
+  }
+ ],
+ "markov": {
+  "elements": [
+   {
+    "node": "CD4 200-500",
+    "type": "state"
+   },
+   {
+    "node": "CD4 under 200",
+    "type": "state"
+   },
+   {
+    "node": "AIDS",
+    "type": "state"
+   },
+   {
+    "node": "Dead",
+    "type": "state"
+   },
+   {
+    "node": "Monotherapy",
+    "type": "strategy"
+   },
+   {
+    "node": "Combination therapy",
+    "type": "strategy"
+   }
+  ],
+  "settings": {
+   "cycle_length": 1.0,
+   "num_cycles": 20,
+   "time_units": "years",
+   "discount_rate": 0.06,
+   "outcome_discount_rate": 0.0,
+   "half_cycle_correction": false,
+   "wtp": 20000.0,
+   "cost_units": "£",
+   "outcome_units": "life years"
+  },
+  "transitions": [
+   {
+    "link": "CD4 200-500 -> CD4 under 200",
+    "probability": 0.202,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "CD4 200-500 -> CD4 under 200",
+    "probability": 0.102818,
+    "strategy": "Combination therapy",
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Monotherapy probability × relative risk 0.509."
+   },
+   {
+    "link": "CD4 200-500 -> AIDS",
+    "probability": 0.067,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "CD4 200-500 -> AIDS",
+    "probability": 0.034103,
+    "strategy": "Combination therapy",
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Monotherapy probability × relative risk 0.509."
+   },
+   {
+    "link": "CD4 200-500 -> Dead",
+    "probability": 0.01,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "CD4 200-500 -> Dead",
+    "probability": 0.00509,
+    "strategy": "Combination therapy",
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Monotherapy probability × relative risk 0.509."
+   },
+   {
+    "link": "CD4 under 200 -> AIDS",
+    "probability": 0.407,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "CD4 under 200 -> AIDS",
+    "probability": 0.207163,
+    "strategy": "Combination therapy",
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Monotherapy probability × relative risk 0.509."
+   },
+   {
+    "link": "CD4 under 200 -> Dead",
+    "probability": 0.012,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "CD4 under 200 -> Dead",
+    "probability": 0.006108,
+    "strategy": "Combination therapy",
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Monotherapy probability × relative risk 0.509."
+   },
+   {
+    "link": "AIDS -> Dead",
+    "probability": 0.25,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "AIDS -> Dead",
+    "probability": 0.12725,
+    "strategy": "Combination therapy",
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Monotherapy probability × relative risk 0.509."
+   }
+  ],
+  "rewards": [
+   {
+    "state": "CD4 200-500",
+    "cost": 5034,
+    "utility": 1.0,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Direct medical + community care + zidovudine."
+   },
+   {
+    "state": "CD4 200-500",
+    "strategy": "Combination therapy",
+    "cost": 7120,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Plus lamivudine."
+   },
+   {
+    "state": "CD4 under 200",
+    "cost": 5330,
+    "utility": 1.0,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Direct medical + community care + zidovudine."
+   },
+   {
+    "state": "CD4 under 200",
+    "strategy": "Combination therapy",
+    "cost": 7416,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Plus lamivudine."
+   },
+   {
+    "state": "AIDS",
+    "cost": 11285,
+    "utility": 1.0,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Direct medical + community care + zidovudine."
+   },
+   {
+    "state": "AIDS",
+    "strategy": "Combination therapy",
+    "cost": 13371,
+    "source": "chancellor1997",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Plus lamivudine."
+   },
+   {
+    "state": "Dead",
+    "cost": 0.0,
+    "utility": 0.0,
+    "origin": "human-direct",
+    "verified": false
+   }
+  ],
+  "start": [
+   {
+    "state": "CD4 200-500",
+    "proportion": 1.0
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "markov_analyse"
+  }
+ ]
+}

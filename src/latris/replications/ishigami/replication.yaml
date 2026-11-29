@@ -1,0 +1,80 @@
+id: ishigami
+title: "The Ishigami function (global sensitivity)"
+model_type: sd
+question: "How much of the output's variance does each input explain, alone and with the others?"
+summary: >-
+  The standard benchmark for global sensitivity analysis. Its Sobol indices are known exactly, and X3 matters only through its interaction with X1, so it tests that an analysis separates first-order from total effects. Latris's Sobol analysis must land on the exact indices, within the sampling error of 2,048 base samples.
+source:
+  citation: "Ishigami, T. & Homma, T. (1990). An importance quantification technique in uncertainty analysis for computer models. Proceedings of ISUMA '90, 398-403, IEEE; the analytic indices as in Saltelli, A. et al. (2008), Global Sensitivity Analysis: The Primer, Wiley."
+checks:
+- id: s1-x1
+  claim: "First-order index of X1"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].indices[input=X1].S1"}
+  expected: 0.31390519114781146
+  abs_tol: 0.03
+  basis: closed_form
+  where: "Analytic variance decomposition of the Ishigami function (a = 7, b = 0.1): V = a²/8 + bπ⁴/5 + b²π⁸/18 + 1/2, V1 = (1 + bπ⁴/5)²/2, V2 = a²/8, V13 = 8b²π⁸/225."
+  checked: no
+- id: st-x1
+  claim: "Total index of X1"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].indices[input=X1].ST"}
+  expected: 0.5575888552099592
+  abs_tol: 0.03
+  basis: closed_form
+  where: "Analytic variance decomposition of the Ishigami function (a = 7, b = 0.1): V = a²/8 + bπ⁴/5 + b²π⁸/18 + 1/2, V1 = (1 + bπ⁴/5)²/2, V2 = a²/8, V13 = 8b²π⁸/225."
+  checked: no
+- id: s1-x2
+  claim: "First-order index of X2"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].indices[input=X2].S1"}
+  expected: 0.4424111447900409
+  abs_tol: 0.03
+  basis: closed_form
+  where: "Analytic variance decomposition of the Ishigami function (a = 7, b = 0.1): V = a²/8 + bπ⁴/5 + b²π⁸/18 + 1/2, V1 = (1 + bπ⁴/5)²/2, V2 = a²/8, V13 = 8b²π⁸/225."
+  checked: no
+- id: st-x2
+  claim: "Total index of X2"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].indices[input=X2].ST"}
+  expected: 0.4424111447900409
+  abs_tol: 0.03
+  basis: closed_form
+  where: "Analytic variance decomposition of the Ishigami function (a = 7, b = 0.1): V = a²/8 + bπ⁴/5 + b²π⁸/18 + 1/2, V1 = (1 + bπ⁴/5)²/2, V2 = a²/8, V13 = 8b²π⁸/225."
+  checked: no
+- id: s1-x3
+  claim: "First-order index of X3"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].indices[input=X3].S1"}
+  expected: 0.0
+  abs_tol: 0.03
+  basis: closed_form
+  where: "Analytic variance decomposition of the Ishigami function (a = 7, b = 0.1): V = a²/8 + bπ⁴/5 + b²π⁸/18 + 1/2, V1 = (1 + bπ⁴/5)²/2, V2 = a²/8, V13 = 8b²π⁸/225."
+  checked: no
+- id: st-x3
+  claim: "Total index of X3"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].indices[input=X3].ST"}
+  expected: 0.24368366406214773
+  abs_tol: 0.03
+  basis: closed_form
+  where: "Analytic variance decomposition of the Ishigami function (a = 7, b = 0.1): V = a²/8 + bπ⁴/5 + b²π⁸/18 + 1/2, V1 = (1 + bπ⁴/5)²/2, V2 = a²/8, V13 = 8b²π⁸/225."
+  checked: no
+- id: mean
+  claim: "Mean of Y"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].mean"}
+  expected: 3.5
+  abs_tol: 0.05
+  basis: closed_form
+  where: "E[Y] = a/2."
+  checked: no
+- id: variance
+  claim: "Variance of Y"
+  measure: {kind: result_value, analysis: 0, path: "outputs[output=Ishigami Y (final value)].variance"}
+  expected: 13.844587940719254
+  rel_tol: 0.02
+  basis: closed_form
+  where: "Analytic variance decomposition of the Ishigami function (a = 7, b = 0.1): V = a²/8 + bπ⁴/5 + b²π⁸/18 + 1/2, V1 = (1 + bπ⁴/5)²/2, V2 = a²/8, V13 = 8b²π⁸/225."
+  checked: no
+notes:
+- "Sobol indices are estimated from samples (Saltelli's scheme, 2,048 base samples, seed 1234), so the checks allow
+  0.03 on each index. The run is deterministic for that seed."
+- "The function is an SD auxiliary of three constants, read at the end of a one-step run with no dynamics; the
+  holding stock exists only because a simulation needs one."
+- "NOT YET CHECKED AGAINST THE SOURCE: the function and its analytic indices are as commonly stated; compare with
+  Ishigami & Homma (1990) or Saltelli et al. (2008)."

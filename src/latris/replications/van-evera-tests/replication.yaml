@@ -1,0 +1,73 @@
+id: van-evera-tests
+title: "Van Evera's four process-tracing tests"
+model_type: theory_of_change
+question: "How much does each kind of test move belief in a causal link?"
+summary: >-
+  Van Evera's straw-in-the-wind, hoop, smoking-gun and doubly decisive tests, read as likelihood ratios as Bennett sets out. Each link starts at even odds; passing or failing its test must give the exact posterior, and each test must be classified as its type.
+source:
+  citation: "Van Evera, S. (1997). Guide to Methods for Students of Political Science. Cornell University Press (the four tests); Bennett, A. (2015). Disciplining our conjectures: systematizing process tracing with Bayesian analysis. In Bennett & Checkel (eds), Process Tracing, Cambridge University Press (the Bayesian reading)."
+checks:
+- id: type-straw-in-the-wind
+  claim: "P(E|H) = 0.6, P(E|not H) = 0.4 is a straw in the wind test"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Programme funded → Staff trained].tests[test=straw in the wind].type"}
+  expected: "straw in the wind"
+  basis: exact
+  where: "Van Evera's types by certainty P(E|H) and uniqueness 1 - P(E|not H); Latris's thresholds are certain at 0.8 or more, unique at 0.2 or less."
+  checked: no
+- id: posterior-straw-in-the-wind
+  claim: "Posterior after the straw in the wind test is passed"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Programme funded → Staff trained].posterior"}
+  expected: 0.5999999999999999
+  abs_tol: 1e-12
+  basis: exact
+  where: "Odds 1 × P(E|H)/P(E|not H) = 1.5; posterior = odds / (1 + odds)."
+  checked: no
+- id: type-hoop
+  claim: "P(E|H) = 0.95, P(E|not H) = 0.6 is a hoop test"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Staff trained → Clinics opened].tests[test=hoop].type"}
+  expected: "hoop"
+  basis: exact
+  where: "Van Evera's types by certainty P(E|H) and uniqueness 1 - P(E|not H); Latris's thresholds are certain at 0.8 or more, unique at 0.2 or less."
+  checked: no
+- id: posterior-hoop
+  claim: "Posterior after the hoop test is failed"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Staff trained → Clinics opened].posterior"}
+  expected: 0.11111111111111122
+  abs_tol: 1e-12
+  basis: exact
+  where: "Odds 1 × (1-P(E|H))/(1-P(E|not H)) = 0.125; posterior = odds / (1 + odds)."
+  checked: no
+- id: type-smoking-gun
+  claim: "P(E|H) = 0.3, P(E|not H) = 0.02 is a smoking gun test"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Clinics opened → Uptake rises].tests[test=smoking gun].type"}
+  expected: "smoking gun"
+  basis: exact
+  where: "Van Evera's types by certainty P(E|H) and uniqueness 1 - P(E|not H); Latris's thresholds are certain at 0.8 or more, unique at 0.2 or less."
+  checked: no
+- id: posterior-smoking-gun
+  claim: "Posterior after the smoking gun test is passed"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Clinics opened → Uptake rises].posterior"}
+  expected: 0.9375
+  abs_tol: 1e-12
+  basis: exact
+  where: "Odds 1 × P(E|H)/P(E|not H) = 15; posterior = odds / (1 + odds)."
+  checked: no
+- id: type-doubly-decisive
+  claim: "P(E|H) = 0.9, P(E|not H) = 0.1 is a doubly decisive test"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Uptake rises → Health improves].tests[test=doubly decisive].type"}
+  expected: "doubly decisive"
+  basis: exact
+  where: "Van Evera's types by certainty P(E|H) and uniqueness 1 - P(E|not H); Latris's thresholds are certain at 0.8 or more, unique at 0.2 or less."
+  checked: no
+- id: posterior-doubly-decisive
+  claim: "Posterior after the doubly decisive test is passed"
+  measure: {kind: result_value, analysis: 0, path: "links[link=Uptake rises → Health improves].posterior"}
+  expected: 0.9
+  abs_tol: 1e-12
+  basis: exact
+  where: "Odds 1 × P(E|H)/P(E|not H) = 9; posterior = odds / (1 + odds)."
+  checked: no
+notes:
+- "The tests' probabilities are illustrative, chosen to fall in each of Van Evera's four corners."
+- "NOT YET CHECKED AGAINST THE SOURCE: the test typology and its Bayesian reading are as commonly stated; compare
+  with Van Evera (1997) and Bennett (2015)."

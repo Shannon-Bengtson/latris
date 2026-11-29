@@ -7,6 +7,7 @@ from __future__ import annotations
 import itertools
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -375,6 +376,159 @@ def test_dagitty_examples_by_exhaustive_search() -> None:
     assert re.search(r"#84", (ops.REPLICATIONS_DIR / "dagitty-examples" / "replication.yaml").read_text())
 
 
+def test_chancellor_by_cohort_calculation() -> None:
+    """The Markov cohort, run by hand from the spec's own transitions and rewards."""
+    import numpy as np
+
+    spec = _spec("chancellor-hiv")["markov"]
+    states = [e["node"] for e in spec["elements"] if e["type"] == "state"]
+    idx = {s: i for i, s in enumerate(states)}
+    results = {}
+    for strategy in ("Monotherapy", "Combination therapy"):
+        matrix = np.zeros((len(states), len(states)))
+        for t in spec["transitions"]:
+            if t.get("strategy") in (None, strategy):
+                a, b = (x.strip() for x in t["link"].split("->"))
+                if t.get("strategy") == strategy or not any(
+                    u["link"] == t["link"] and u.get("strategy") == strategy for u in spec["transitions"]
+                ):
+                    matrix[idx[a], idx[b]] = t["probability"]
+        for i in range(len(states)):
+            matrix[i, i] = 1 - matrix[i].sum() + matrix[i, i]
+        cost = np.zeros(len(states))
+        utility = np.zeros(len(states))
+        for r in spec["rewards"]:
+            if r.get("strategy") in (None, strategy):
+                if "cost" in r and (r.get("strategy") == strategy or not any(
+                    u["state"] == r["state"] and u.get("strategy") == strategy and "cost" in u for u in spec["rewards"]
+                )):
+                    cost[idx[r["state"]]] = r["cost"]
+                if "utility" in r:
+                    utility[idx[r["state"]]] = r["utility"]
+        x = np.zeros(len(states))
+        x[idx["CD4 200-500"]] = 1.0
+        c = ly = 0.0
+        for t in range(spec["settings"]["num_cycles"]):
+            c += x @ cost / (1 + spec["settings"]["discount_rate"]) ** t
+            ly += x @ utility
+            x = x @ matrix
+        results[strategy] = (c, ly)
+    (cm, lm), (cc, lc) = results["Monotherapy"], results["Combination therapy"]
+    assert _check("chancellor-hiv", "mono-cost").expected == pytest.approx(cm, rel=1e-12)
+    assert _check("chancellor-hiv", "mono-ly").expected == pytest.approx(lm, rel=1e-12)
+    assert _check("chancellor-hiv", "comb-cost").expected == pytest.approx(cc, rel=1e-12)
+    assert _check("chancellor-hiv", "comb-ly").expected == pytest.approx(lc, rel=1e-12)
+    assert _check("chancellor-hiv", "icer").expected == pytest.approx((cc - cm) / (lc - lm), rel=1e-12)
+
+
+def test_texaco_pennzoil_by_rollback() -> None:
+    court = 0.2 * 10.3 + 0.5 * 5 + 0.3 * 0
+    assert _check("texaco-pennzoil", "ev-court").expected == pytest.approx(court)
+    assert _check("texaco-pennzoil", "ev-counteroffer").expected == pytest.approx(0.17 * 5 + 0.5 * court + 0.33 * max(3, court))
+    assert court > 3 and _check("texaco-pennzoil", "reply").expected == "Refuse"
+
+
+def _grounded(arguments: set[str], attacks: set[tuple[str, str]]) -> dict[str, str]:
+    """Dung's grounded labelling: the least fixed point, by iterating in/out from the unattacked arguments."""
+    label: dict[str, str] = {}
+    changed = True
+    while changed:
+        changed = False
+        for a in arguments - set(label):
+            attackers = {x for x, y in attacks if y == a}
+            if all(label.get(x) == "out" for x in attackers):
+                label[a], changed = "in", True
+            elif any(label.get(x) == "in" for x in attackers):
+                label[a], changed = "out", True
+    return {a: label.get(a, "undecided") for a in arguments}
+
+
+@pytest.mark.parametrize("rep_id", ["dung-grounded", "dung-nixon-diamond"])
+def test_dung_by_grounded_labelling(rep_id: str) -> None:
+    spec = _spec(rep_id)["argument_map"]
+    arguments = {e["node"] for e in spec["elements"]}
+    attacks = {tuple(x.strip() for x in ln["link"].split("->")) for ln in spec["links"] if ln["relation"] == "attacks"}
+    labels = _grounded(arguments, attacks)
+    conclusion = next(e["node"] for e in spec["elements"] if e["type"] == "conclusion")
+    supports = [ln for ln in spec["links"] if ln["relation"] == "supports"]
+    if supports:  # the conclusion rests on its one supporting premise, and is also attacked
+        premise = supports[0]["link"].split("->")[0].strip()
+        attackers = {x for x, y in attacks if y == conclusion}
+        if any(labels[x] == "in" for x in attackers):
+            labels[conclusion] = "out"
+        elif labels[premise] == "in" and all(labels[x] == "out" for x in attackers):
+            labels[conclusion] = "in"
+        else:
+            labels[conclusion] = "undecided"
+    for c in REPS[rep_id].checks:
+        m = re.search(r"claims\[claim=(.+)\]\.status", c.measure.path)
+        assert labels[m.group(1) if m else conclusion] == c.expected, c.id
+
+
+def test_pressure_tank_by_enumeration() -> None:
+    spec = _spec("nureg-pressure-tank")["ft"]
+    p = {e["node"]: e["probability"] for e in spec["probabilities"]}
+    t, k2, s, s1, k1, r = (
+        "Tank ruptures (primary)", "K2 contacts fail to open", "Pressure switch fails closed", "S1 fails closed",
+        "K1 contacts fail to open", "Timer relay fails to time out",
+    )
+    cuts = [[t], [k2], [s, s1], [s, k1], [s, r]]
+    exact = 0.0
+    for bits in itertools.product([0, 1], repeat=6):
+        world = dict(zip([t, k2, s, s1, k1, r], bits, strict=True))
+        pr = math.prod(p[e] if world[e] else 1 - p[e] for e in world)
+        if any(all(world[e] for e in c) for c in cuts):
+            exact += pr
+    assert _check("nureg-pressure-tank", "top-exact").expected == pytest.approx(exact, rel=1e-12)
+    assert _check("nureg-pressure-tank", "top-rare-event").expected == pytest.approx(
+        sum(math.prod(p[e] for e in c) for c in cuts), rel=1e-12
+    )
+    assert sorted(map(sorted, _check("nureg-pressure-tank", "minimal-cut-sets").expected)) == sorted(map(sorted, cuts))
+
+
+def test_ishigami_closed_form() -> None:
+    a, b, pi = 7.0, 0.1, math.pi
+    v = a * a / 8 + b * pi**4 / 5 + b * b * pi**8 / 18 + 0.5
+    v1, v2, v13 = 0.5 * (1 + b * pi**4 / 5) ** 2, a * a / 8, 8 * b * b * pi**8 / 225
+    exact = {"s1-x1": v1 / v, "st-x1": (v1 + v13) / v, "s1-x2": v2 / v, "st-x2": v2 / v, "s1-x3": 0.0,
+             "st-x3": v13 / v, "mean": a / 2, "variance": v}
+    for cid, value in exact.items():
+        assert _check("ishigami", cid).expected == pytest.approx(value, rel=1e-12, abs=1e-15), cid
+    # The published rounded values (Saltelli et al. 2008): S1 = 0.3139, 0.4424, 0; ST = 0.5576, 0.4424, 0.2437.
+    assert [round(exact[k], 4) for k in ("s1-x1", "s1-x2", "st-x1", "st-x3")] == [0.3139, 0.4424, 0.5576, 0.2437]
+
+
+def test_manning_closed_form() -> None:
+    values = {v["node"]: v["value"] for v in _spec("manning-channel")["equation_model"]["values"]}
+    area = values["Channel width"] * values["Flow depth"]
+    radius = area / (values["Channel width"] + 2 * values["Flow depth"])
+    velocity = radius ** (2 / 3) * math.sqrt(values["Bed slope"]) / values["Roughness"]
+    assert _check("manning-channel", "velocity").expected == pytest.approx(velocity, rel=1e-12)
+    assert _check("manning-channel", "discharge").expected == pytest.approx(velocity * area, rel=1e-12)
+
+
+def test_van_evera_by_bayes() -> None:
+    for t in _spec("van-evera-tests")["toc"]["tests"]:
+        ratio = t["p_if_true"] / t["p_if_false"] if t["found"] else (1 - t["p_if_true"]) / (1 - t["p_if_false"])
+        slug = t["name"].replace(" ", "-")
+        assert _check("van-evera-tests", f"posterior-{slug}").expected == pytest.approx(ratio / (1 + ratio), abs=1e-12)
+        certain, unique = t["p_if_true"] >= 0.8, t["p_if_false"] <= 0.2
+        kind = {(True, True): "doubly decisive", (True, False): "hoop", (False, True): "smoking gun",
+                (False, False): "straw in the wind"}[(certain, unique)]
+        assert _check("van-evera-tests", f"type-{slug}").expected == kind == t["name"]
+
+
+def test_result_value_paths() -> None:
+    payload = {"a": {"b": 2}, "rows": [{"k": "x", "v": 1}, {"k": "y", "v": 2}], "sets": [{"e": ["p"]}, {"e": ["q", "r"]}]}
+    assert ops._at_path(payload, "a.b") == 2.0
+    assert ops._at_path(payload, "rows[k=y].v") == 2.0
+    assert ops._at_path(payload, "sets[*].e") == [["p"], ["q", "r"]]
+    with pytest.raises(ValueError, match="no 'c'"):
+        ops._at_path(payload, "a.c")
+    with pytest.raises(ValueError, match="0 items"):
+        ops._at_path(payload, "rows[k=z].v")
+
+
 def test_archetype_loops_by_networkx() -> None:
     spec = _spec("system-archetypes")
     sign = {(link["from"], link["to"]): link["polarity"] for link in spec["links"]}
@@ -393,8 +547,9 @@ def test_archetype_loops_by_networkx() -> None:
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "asia", "bass-diffusion", "dagitty-examples", "kn-cancer", "kn-earthquake", "kosko-kissinger",
-        "lotka-volterra",
+        "asia", "bass-diffusion", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
+        "nureg-pressure-tank", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",
     }

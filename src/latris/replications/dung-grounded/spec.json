@@ -1,0 +1,102 @@
+{
+ "model_type": "argument_map",
+ "context": {
+  "background": "Dung's (1995) abstract argumentation, evaluated by the grounded extension: the least fixed point of his characteristic function. A chain of attacks, D attacks C, C attacks B, B attacks A: D is unattacked so it stands; it defeats C, which reinstates B; B defeats A. Every argument is taken as given, so only attacks decide."
+ },
+ "factors": [
+  {
+   "label": "A"
+  },
+  {
+   "label": "B"
+  },
+  {
+   "label": "C"
+  },
+  {
+   "label": "D"
+  }
+ ],
+ "links": [
+  {
+   "from": "B",
+   "to": "A",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "C",
+   "to": "B",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "D",
+   "to": "C",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "dung1995",
+   "title": "On the acceptability of arguments and its fundamental role in nonmonotonic reasoning, logic programming and n-person games",
+   "authors": [
+    "Dung, P. M."
+   ],
+   "year": 1995,
+   "container": "Artificial Intelligence, 77(2), 321-357"
+  }
+ ],
+ "argument_map": {
+  "elements": [
+   {
+    "node": "A",
+    "type": "conclusion"
+   },
+   {
+    "node": "B",
+    "type": "claim"
+   },
+   {
+    "node": "C",
+    "type": "claim"
+   },
+   {
+    "node": "D",
+    "type": "claim"
+   }
+  ],
+  "links": [
+   {
+    "link": "B -> A",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "C -> B",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "D -> C",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "argument_analyse"
+  }
+ ]
+}

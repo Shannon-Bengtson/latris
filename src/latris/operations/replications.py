@@ -28,6 +28,7 @@ from latris.schema.replication import (
     LoopCount,
     Replication,
     ReplicationCheck,
+    ResultValue,
     SdCycleMean,
     SdPeak,
     SdValue,
@@ -151,7 +152,9 @@ def _agrees(check: ReplicationCheck, actual: Any) -> bool:
     if isinstance(expected, bool) or isinstance(actual, bool):
         return actual is expected
     if isinstance(expected, list):
-        return sorted(sorted(s) for s in expected) == actual
+        if not isinstance(actual, list) or not all(isinstance(a, list) for a in actual):
+            return False
+        return sorted(sorted(e) for e in expected) == sorted(sorted(a) for a in actual)
     if isinstance(expected, str):
         return actual == expected
     if not isinstance(actual, (int, float)) or math.isnan(actual):
@@ -183,6 +186,8 @@ class _Reader:
             times, of = self._series(m.analysis, m.at_peak_of, m.scenario)
             _, series = self._series(m.analysis, m.variable, m.scenario)
             return _interpolate(times, series, _peak(times, of)[0])
+        if isinstance(m, ResultValue):
+            return _at_path(self._payload(m.analysis), m.path)
         if isinstance(m, SdCycleMean):
             times, of = self._series(m.analysis, m.peaks_of, m.scenario)
             _, integral = self._series(m.analysis, m.integral, m.scenario)
@@ -307,6 +312,36 @@ class _Reader:
         labels, edges = self._graph()
         exposure, outcome = self._ids(labels, m.exposure, m.outcome)
         return sorted(sorted(labels[z] for z in s) for s in ga.adjustment_sets(exposure, outcome, edges))
+
+
+def _at_path(payload: Any, path: str) -> Any:
+    """The value at ``path`` in a recorded result (see ``ResultValue``); a number comes back as a float."""
+    import re
+
+    value = payload
+    steps = path.split(".")
+    for i, step in enumerate(steps):
+        if step.endswith("[*]"):  # every item of a list: the rest of the path read from each
+            key = step[:-3]
+            if not isinstance(value, dict) or not isinstance(value.get(key), list):
+                raise ValueError(f"the result has no list {key!r} at {path!r}")
+            rest = ".".join(steps[i + 1 :])
+            return [_at_path(item, rest) if rest else item for item in value[key]]
+        m = re.fullmatch(r"([^\[\]]+)(?:\[([^=\]]+)=([^\]]*)\])?", step)
+        if m is None:
+            raise ValueError(f"can't read path step {step!r}")
+        key, field, wanted = m.groups()
+        if not isinstance(value, dict) or key not in value:
+            raise ValueError(f"the result has no {key!r} at {path!r}")
+        value = value[key]
+        if field is not None:
+            matches = [item for item in value if isinstance(item, dict) and str(item.get(field)) == wanted]
+            if len(matches) != 1:
+                raise ValueError(f"{len(matches)} items with {field} = {wanted!r} at {path!r}")
+            value = matches[0]
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return value
 
 
 def _node_id(payload: dict[str, Any], label: str) -> str:

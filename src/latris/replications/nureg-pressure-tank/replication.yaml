@@ -1,0 +1,37 @@
+id: nureg-pressure-tank
+title: "The NRC Fault Tree Handbook's pressure tank"
+model_type: fault_tree
+question: "How can the pressure tank rupture, and how likely is it?"
+summary: >-
+  The worked example of the NRC's Fault Tree Handbook (NUREG-0492): a pumped pressure tank, its pressure switch, relays and timer. Latris must find the handbook's five minimal cut sets, two single failures and three pairs, and compute the top event's probability.
+source:
+  citation: "Vesely, W. E., Goldberg, F. F., Roberts, N. H. & Haasl, D. F. (1981). Fault Tree Handbook (NUREG-0492), chapter VIII, the pressure tank example. U.S. Nuclear Regulatory Commission."
+checks:
+- id: minimal-cut-sets
+  claim: "The minimal cut sets: T, K2, and S with S1, K1 or R"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets[*].events"}
+  expected: [['Tank ruptures (primary)'], ['K2 contacts fail to open'], ['Pressure switch fails closed', 'S1 fails closed'], ['Pressure switch fails closed', 'K1 contacts fail to open'], ['Pressure switch fails closed', 'Timer relay fails to time out']]
+  basis: exact
+  where: "Boolean reduction of the tree: top = T + K2 + S·(S1 + K1 + R)."
+  checked: no
+- id: top-exact
+  claim: "Top event probability, exact"
+  measure: {kind: result_value, analysis: 0, path: "probability.exact"}
+  expected: 3.501584875003554e-05
+  rel_tol: 1e-09
+  basis: exact
+  where: "Every combination of the six basic events enumerated (2^6 states)."
+  checked: no
+- id: top-rare-event
+  claim: "Top event probability, rare-event approximation"
+  measure: {kind: result_value, analysis: 0, path: "probability.rare_event"}
+  expected: 3.5016e-05
+  rel_tol: 1e-09
+  basis: exact
+  where: "The sum of the cut sets' probabilities."
+  checked: no
+notes:
+- "NOT YET CHECKED AGAINST THE SOURCE. The tree's structure is the handbook's as commonly given (events T, K2, S,
+  S1, K1, R and the cut sets above), entered from memory; compare with chapter VIII. The basic-event probabilities
+  are illustrative, not the handbook's."
+- The expected values are exact, and the test suite repeats them without Latris.

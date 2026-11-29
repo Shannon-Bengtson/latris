@@ -1,0 +1,415 @@
+{
+ "model_type": "decision_tree",
+ "context": {
+  "background": "The Texaco-Pennzoil decision as Clemen analyses it: in 1987, after a court awarded Pennzoil $10.3 billion against Texaco, Texaco offered $2 billion to settle. Pennzoil's chairman Hugh Liedtke could accept, or counteroffer $5 billion; Texaco might accept that, refuse it (and the case goes on to a final court award), or counteroffer $3 billion, which Liedtke could accept or refuse. Values in billions of dollars."
+ },
+ "factors": [
+  {
+   "label": "Liedtke's offer"
+  },
+  {
+   "label": "Texaco's response"
+  },
+  {
+   "label": "Liedtke's reply"
+  },
+  {
+   "label": "Court (refused)"
+  },
+  {
+   "label": "Court (counteroffer refused)"
+  },
+  {
+   "label": "Accept $2bn"
+  },
+  {
+   "label": "Texaco accepts $5bn"
+  },
+  {
+   "label": "Accept $3bn"
+  },
+  {
+   "label": "Award $10.3bn (refused)"
+  },
+  {
+   "label": "Award $5bn (refused)"
+  },
+  {
+   "label": "Award nothing (refused)"
+  },
+  {
+   "label": "Award $10.3bn (counteroffer refused)"
+  },
+  {
+   "label": "Award $5bn (counteroffer refused)"
+  },
+  {
+   "label": "Award nothing (counteroffer refused)"
+  }
+ ],
+ "links": [
+  {
+   "from": "Liedtke's offer",
+   "to": "Accept $2bn",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Liedtke's offer",
+   "to": "Texaco's response",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Texaco's response",
+   "to": "Texaco accepts $5bn",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Texaco's response",
+   "to": "Court (refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Texaco's response",
+   "to": "Liedtke's reply",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Liedtke's reply",
+   "to": "Accept $3bn",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Liedtke's reply",
+   "to": "Court (counteroffer refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Court (refused)",
+   "to": "Award $10.3bn (refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Court (refused)",
+   "to": "Award $5bn (refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Court (refused)",
+   "to": "Award nothing (refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Court (counteroffer refused)",
+   "to": "Award $10.3bn (counteroffer refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Court (counteroffer refused)",
+   "to": "Award $5bn (counteroffer refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  },
+  {
+   "from": "Court (counteroffer refused)",
+   "to": "Award nothing (counteroffer refused)",
+   "kind": "conditional",
+   "sources": [
+    "clemen"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "clemen",
+   "title": "Making Hard Decisions with DecisionTools",
+   "authors": [
+    "Clemen, R. T.",
+    "Reilly, T."
+   ],
+   "year": 2014,
+   "container": "3rd ed., South-Western Cengage Learning; the Texaco-Pennzoil example (first published in Clemen's Making Hard Decisions, 1991)"
+  }
+ ],
+ "decision_tree": {
+  "objective": "maximise",
+  "units": "$bn",
+  "elements": [
+   {
+    "node": "Liedtke's offer",
+    "type": "decision"
+   },
+   {
+    "node": "Texaco's response",
+    "type": "chance"
+   },
+   {
+    "node": "Liedtke's reply",
+    "type": "decision"
+   },
+   {
+    "node": "Court (refused)",
+    "type": "chance"
+   },
+   {
+    "node": "Court (counteroffer refused)",
+    "type": "chance"
+   },
+   {
+    "node": "Accept $2bn",
+    "type": "terminal"
+   },
+   {
+    "node": "Texaco accepts $5bn",
+    "type": "terminal"
+   },
+   {
+    "node": "Accept $3bn",
+    "type": "terminal"
+   },
+   {
+    "node": "Award $10.3bn (refused)",
+    "type": "terminal"
+   },
+   {
+    "node": "Award $5bn (refused)",
+    "type": "terminal"
+   },
+   {
+    "node": "Award nothing (refused)",
+    "type": "terminal"
+   },
+   {
+    "node": "Award $10.3bn (counteroffer refused)",
+    "type": "terminal"
+   },
+   {
+    "node": "Award $5bn (counteroffer refused)",
+    "type": "terminal"
+   },
+   {
+    "node": "Award nothing (counteroffer refused)",
+    "type": "terminal"
+   }
+  ],
+  "branches": [
+   {
+    "link": "Liedtke's offer -> Accept $2bn",
+    "label": "Accept $2bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Liedtke's offer -> Texaco's response",
+    "label": "Counteroffer $5bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Texaco's response -> Texaco accepts $5bn",
+    "label": "Texaco accepts",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.17
+   },
+   {
+    "link": "Texaco's response -> Court (refused)",
+    "label": "Texaco refuses",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.5
+   },
+   {
+    "link": "Texaco's response -> Liedtke's reply",
+    "label": "Texaco counteroffers $3bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.33
+   },
+   {
+    "link": "Liedtke's reply -> Accept $3bn",
+    "label": "Accept $3bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Liedtke's reply -> Court (counteroffer refused)",
+    "label": "Refuse",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Court (refused) -> Award $10.3bn (refused)",
+    "label": "$10.3bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.2
+   },
+   {
+    "link": "Court (refused) -> Award $5bn (refused)",
+    "label": "$5bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.5
+   },
+   {
+    "link": "Court (refused) -> Award nothing (refused)",
+    "label": "Nothing",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.3
+   },
+   {
+    "link": "Court (counteroffer refused) -> Award $10.3bn (counteroffer refused)",
+    "label": "$10.3bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.2
+   },
+   {
+    "link": "Court (counteroffer refused) -> Award $5bn (counteroffer refused)",
+    "label": "$5bn",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.5
+   },
+   {
+    "link": "Court (counteroffer refused) -> Award nothing (counteroffer refused)",
+    "label": "Nothing",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false,
+    "probability": 0.3
+   }
+  ],
+  "payoffs": [
+   {
+    "node": "Accept $2bn",
+    "value": 2.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Texaco accepts $5bn",
+    "value": 5.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Accept $3bn",
+    "value": 3.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Award $10.3bn (refused)",
+    "value": 10.3,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Award $5bn (refused)",
+    "value": 5.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Award nothing (refused)",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Award $10.3bn (counteroffer refused)",
+    "value": 10.3,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Award $5bn (counteroffer refused)",
+    "value": 5.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "node": "Award nothing (counteroffer refused)",
+    "value": 0.0,
+    "source": "clemen",
+    "origin": "human-direct",
+    "verified": false
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "dt_analyse"
+  }
+ ]
+}

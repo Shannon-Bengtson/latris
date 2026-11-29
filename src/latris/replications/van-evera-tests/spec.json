@@ -1,0 +1,174 @@
+{
+ "model_type": "theory_of_change",
+ "context": {
+  "background": "Van Evera's (1997) four tests for process tracing, with the Bayesian reading Bennett (2015) gives them: a test is how likely the evidence is if a causal link holds, P(E|H), and if it doesn't, P(E|not H). Finding the evidence multiplies the odds on the link by P(E|H)/P(E|not H); looking and not finding it, by (1-P(E|H))/(1-P(E|not H)). A five-step results chain with one test of each type on its links, each link starting at even odds: a straw in the wind passed, a hoop test failed, a smoking gun found and a doubly decisive test passed."
+ },
+ "factors": [
+  {
+   "label": "Programme funded"
+  },
+  {
+   "label": "Staff trained"
+  },
+  {
+   "label": "Clinics opened"
+  },
+  {
+   "label": "Uptake rises"
+  },
+  {
+   "label": "Health improves"
+  }
+ ],
+ "links": [
+  {
+   "from": "Programme funded",
+   "to": "Staff trained",
+   "polarity": "+",
+   "sources": [
+    "bennett2015"
+   ]
+  },
+  {
+   "from": "Staff trained",
+   "to": "Clinics opened",
+   "polarity": "+",
+   "sources": [
+    "bennett2015"
+   ]
+  },
+  {
+   "from": "Clinics opened",
+   "to": "Uptake rises",
+   "polarity": "+",
+   "sources": [
+    "bennett2015"
+   ]
+  },
+  {
+   "from": "Uptake rises",
+   "to": "Health improves",
+   "polarity": "+",
+   "sources": [
+    "bennett2015"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "vanevera1997",
+   "title": "Guide to Methods for Students of Political Science",
+   "authors": [
+    "Van Evera, S."
+   ],
+   "year": 1997,
+   "container": "Cornell University Press"
+  },
+  {
+   "key": "bennett2015",
+   "title": "Disciplining our conjectures: systematizing process tracing with Bayesian analysis",
+   "authors": [
+    "Bennett, A."
+   ],
+   "year": 2015,
+   "container": "In A. Bennett & J. T. Checkel (eds), Process Tracing: From Metaphor to Analytic Tool, Cambridge University Press, 276-298"
+  }
+ ],
+ "toc": {
+  "levels": [
+   {
+    "node": "Programme funded",
+    "level": "input"
+   },
+   {
+    "node": "Staff trained",
+    "level": "activity"
+   },
+   {
+    "node": "Clinics opened",
+    "level": "output"
+   },
+   {
+    "node": "Uptake rises",
+    "level": "short_term_outcome"
+   },
+   {
+    "node": "Health improves",
+    "level": "impact"
+   }
+  ],
+  "priors": [
+   {
+    "link": "Programme funded -> Staff trained",
+    "prior": 0.5,
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Staff trained -> Clinics opened",
+    "prior": 0.5,
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Clinics opened -> Uptake rises",
+    "prior": 0.5,
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Uptake rises -> Health improves",
+    "prior": 0.5,
+    "origin": "human-direct",
+    "verified": false
+   }
+  ],
+  "tests": [
+   {
+    "link": "Programme funded -> Staff trained",
+    "name": "straw in the wind",
+    "p_if_true": 0.6,
+    "p_if_false": 0.4,
+    "found": true,
+    "source": "bennett2015",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Staff trained -> Clinics opened",
+    "name": "hoop",
+    "p_if_true": 0.95,
+    "p_if_false": 0.6,
+    "found": false,
+    "source": "bennett2015",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Clinics opened -> Uptake rises",
+    "name": "smoking gun",
+    "p_if_true": 0.3,
+    "p_if_false": 0.02,
+    "found": true,
+    "source": "bennett2015",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Uptake rises -> Health improves",
+    "name": "doubly decisive",
+    "p_if_true": 0.9,
+    "p_if_false": 0.1,
+    "found": true,
+    "source": "bennett2015",
+    "origin": "human-direct",
+    "verified": false
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "toc_trace"
+  }
+ ]
+}

@@ -1,0 +1,28 @@
+id: manning-channel
+title: "Manning's formula for open-channel flow"
+model_type: equation_model
+question: "How much water does this channel carry?"
+summary: >-
+  Manning's formula for uniform flow, the standard result of open-channel hydraulics, in SI units V = R^(2/3) S^(1/2) / n. Latris must evaluate it for a rectangular channel, with its units checked.
+source:
+  citation: "Manning, R. (1891). On the flow of water in open channels and pipes. Transactions of the Institution of Civil Engineers of Ireland, 20, 161-207; in SI units as in Chow, V. T. (1959), Open-Channel Hydraulics, McGraw-Hill."
+checks:
+- id: velocity
+  claim: "Velocity (m/s)"
+  measure: {kind: result_value, analysis: 0, path: "arms[name=Reference].values.Velocity"}
+  expected: 0.8565588727832736
+  rel_tol: 1e-09
+  basis: closed_form
+  where: "V = R^(2/3) S^(1/2) / n with R = A / P, A = 8 × 1.2 m², P = 8 + 2 × 1.2 m."
+  checked: no
+- id: discharge
+  claim: "Discharge (m³/s)"
+  measure: {kind: result_value, analysis: 0, path: "arms[name=Reference].values.Discharge"}
+  expected: 8.222965178719425
+  rel_tol: 1e-09
+  basis: closed_form
+  where: "Q = V A."
+  checked: no
+notes:
+- "The channel (8 m wide, 1.2 m deep, slope 0.001, n = 0.035) is ours, not an example from either source."
+- "NOT YET CHECKED AGAINST THE SOURCE: the formula is Manning's in its usual SI form; compare with Chow (1959)."

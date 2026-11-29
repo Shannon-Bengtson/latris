@@ -1,0 +1,246 @@
+{
+ "model_type": "fault_tree",
+ "context": {
+  "background": "The pressure-tank system of the NRC's Fault Tree Handbook (NUREG-0492, 1981), the standard worked example of fault-tree construction: a pump fills a tank under the control of a pressure switch S, relays K1 and K2, a timer relay R and a reset switch S1. The top event is a rupture of the tank after pumping starts: either the tank fails on its own, or K2's contacts fail to open, or K2 stays energised for more than the 60 seconds the tank can take because the pressure switch fails closed and the backup (S1, K1 or the timer) also fails. The probabilities are illustrative, not the handbook's."
+ },
+ "factors": [
+  {
+   "label": "Pressure tank rupture"
+  },
+  {
+   "label": "Overpressure rupture"
+  },
+  {
+   "label": "K2 energised over 60 s"
+  },
+  {
+   "label": "EMF not removed from K2"
+  },
+  {
+   "label": "Timing circuit fails"
+  },
+  {
+   "label": "Tank ruptures (primary)"
+  },
+  {
+   "label": "K2 contacts fail to open"
+  },
+  {
+   "label": "Pressure switch fails closed"
+  },
+  {
+   "label": "S1 fails closed"
+  },
+  {
+   "label": "K1 contacts fail to open"
+  },
+  {
+   "label": "Timer relay fails to time out"
+  }
+ ],
+ "links": [
+  {
+   "from": "Tank ruptures (primary)",
+   "to": "Pressure tank rupture",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "Overpressure rupture",
+   "to": "Pressure tank rupture",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "K2 contacts fail to open",
+   "to": "Overpressure rupture",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "K2 energised over 60 s",
+   "to": "Overpressure rupture",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "Pressure switch fails closed",
+   "to": "K2 energised over 60 s",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "EMF not removed from K2",
+   "to": "K2 energised over 60 s",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "S1 fails closed",
+   "to": "EMF not removed from K2",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "Timing circuit fails",
+   "to": "EMF not removed from K2",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "K1 contacts fail to open",
+   "to": "Timing circuit fails",
+   "sources": [
+    "nureg0492"
+   ]
+  },
+  {
+   "from": "Timer relay fails to time out",
+   "to": "Timing circuit fails",
+   "sources": [
+    "nureg0492"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "nureg0492",
+   "title": "Fault Tree Handbook (NUREG-0492)",
+   "authors": [
+    "Vesely, W. E.",
+    "Goldberg, F. F.",
+    "Roberts, N. H.",
+    "Haasl, D. F."
+   ],
+   "year": 1981,
+   "container": "U.S. Nuclear Regulatory Commission, Washington, DC"
+  }
+ ],
+ "ft": {
+  "events": [
+   {
+    "node": "Pressure tank rupture",
+    "type": "top_event"
+   },
+   {
+    "node": "Overpressure rupture",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "K2 energised over 60 s",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "EMF not removed from K2",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "Timing circuit fails",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "Tank ruptures (primary)",
+    "type": "basic_event"
+   },
+   {
+    "node": "K2 contacts fail to open",
+    "type": "basic_event"
+   },
+   {
+    "node": "Pressure switch fails closed",
+    "type": "basic_event"
+   },
+   {
+    "node": "S1 fails closed",
+    "type": "basic_event"
+   },
+   {
+    "node": "K1 contacts fail to open",
+    "type": "basic_event"
+   },
+   {
+    "node": "Timer relay fails to time out",
+    "type": "basic_event"
+   }
+  ],
+  "gates": [
+   {
+    "node": "Pressure tank rupture",
+    "gate": "or"
+   },
+   {
+    "node": "Overpressure rupture",
+    "gate": "or"
+   },
+   {
+    "node": "K2 energised over 60 s",
+    "gate": "and"
+   },
+   {
+    "node": "EMF not removed from K2",
+    "gate": "or"
+   },
+   {
+    "node": "Timing circuit fails",
+    "gate": "or"
+   }
+  ],
+  "probabilities": [
+   {
+    "node": "Tank ruptures (primary)",
+    "probability": 5e-06,
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Illustrative, not the handbook's."
+   },
+   {
+    "node": "K2 contacts fail to open",
+    "probability": 3e-05,
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Illustrative, not the handbook's."
+   },
+   {
+    "node": "Pressure switch fails closed",
+    "probability": 0.0001,
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Illustrative, not the handbook's."
+   },
+   {
+    "node": "S1 fails closed",
+    "probability": 3e-05,
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Illustrative, not the handbook's."
+   },
+   {
+    "node": "K1 contacts fail to open",
+    "probability": 3e-05,
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Illustrative, not the handbook's."
+   },
+   {
+    "node": "Timer relay fails to time out",
+    "probability": 0.0001,
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Illustrative, not the handbook's."
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "ft_analyse"
+  }
+ ]
+}

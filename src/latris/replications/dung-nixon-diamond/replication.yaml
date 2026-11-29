@@ -1,0 +1,54 @@
+id: dung-nixon-diamond
+title: "Dung's Nixon diamond and an odd cycle"
+model_type: argument_map
+question: "What does sceptical reasoning conclude when arguments attack each other?"
+summary: >-
+  Dung's Nixon diamond (Quaker, so a pacifist; Republican, so not) and an odd cycle of three attacks. The grounded semantics takes the sceptical view: every argument in either cycle, and a conclusion resting on one of them, stays undecided.
+source:
+  citation: "Dung, P. M. (1995). On the acceptability of arguments and its fundamental role in nonmonotonic reasoning, logic programming and n-person games. Artificial Intelligence, 77(2), 321-357."
+checks:
+- id: undecided-nixon-is-a-pacifist
+  claim: "Nixon is a pacifist: undecided"
+  measure: {kind: result_value, analysis: 0, path: "claims[claim=Nixon is a pacifist].status"}
+  expected: "undecided"
+  basis: exact
+  where: "The grounded extension (Dung 1995): the least fixed point of the characteristic function, computed from the attacks alone."
+  checked: no
+- id: undecided-nixon-is-not-a-pacifist
+  claim: "Nixon is not a pacifist: undecided"
+  measure: {kind: result_value, analysis: 0, path: "claims[claim=Nixon is not a pacifist].status"}
+  expected: "undecided"
+  basis: exact
+  where: "The grounded extension (Dung 1995): the least fixed point of the characteristic function, computed from the attacks alone."
+  checked: no
+- id: undecided-odd-a
+  claim: "Odd A: undecided"
+  measure: {kind: result_value, analysis: 0, path: "claims[claim=Odd A].status"}
+  expected: "undecided"
+  basis: exact
+  where: "The grounded extension (Dung 1995): the least fixed point of the characteristic function, computed from the attacks alone."
+  checked: no
+- id: undecided-odd-b
+  claim: "Odd B: undecided"
+  measure: {kind: result_value, analysis: 0, path: "claims[claim=Odd B].status"}
+  expected: "undecided"
+  basis: exact
+  where: "The grounded extension (Dung 1995): the least fixed point of the characteristic function, computed from the attacks alone."
+  checked: no
+- id: undecided-odd-c
+  claim: "Odd C: undecided"
+  measure: {kind: result_value, analysis: 0, path: "claims[claim=Odd C].status"}
+  expected: "undecided"
+  basis: exact
+  where: "The grounded extension (Dung 1995): the least fixed point of the characteristic function, computed from the attacks alone."
+  checked: no
+- id: conclusion
+  claim: "The conclusion, 'Nixon will refuse the draft': undecided"
+  measure: {kind: result_value, analysis: 0, path: "status"}
+  expected: "undecided"
+  basis: exact
+  where: "The grounded extension (Dung 1995): the least fixed point of the characteristic function, computed from the attacks alone."
+  checked: no
+notes:
+- "NOT YET CHECKED AGAINST THE SOURCE: the Nixon diamond is Dung's motivating example as commonly told; compare
+  with the paper."

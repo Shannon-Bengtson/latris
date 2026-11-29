@@ -93,7 +93,9 @@ the prose companion (docs/FOUNDATIONS.md, bundled in the wheel).
 `latris replicate` runs the replications that ship in the wheel
 (`src/latris/replications/`): textbook models (the Asia network, Bass
 diffusion, the SIR epidemic, Lotka-Volterra, Pearl's, Korb & Nicholson's and
-Kosko's examples, DAGitty's example DAGs, Senge's archetypes)
+Kosko's examples, DAGitty's example DAGs, Senge's archetypes, and a seminal
+example for each of Markov, decision tree, argument map, fault tree, equation
+model, process tracing and global sensitivity)
 rebuilt from a build spec, with the results each must reproduce. `check`
 builds each into a temporary project, runs its analyses and prints expected
 against computed values, with where each expected value comes from

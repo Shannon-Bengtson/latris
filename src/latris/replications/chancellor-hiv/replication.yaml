@@ -1,0 +1,58 @@
+id: chancellor-hiv
+title: "Chancellor's HIV model (zidovudine and lamivudine)"
+model_type: markov
+question: "Is adding lamivudine to zidovudine cost-effective for people with HIV?"
+summary: >-
+  The four-state HIV model of Chancellor et al. (1997), the teaching example of Briggs, Claxton and Sculpher's Decision Modelling for Health Economic Evaluation. Latris must give the discounted costs, life years and incremental cost-effectiveness ratio of monotherapy and combination therapy.
+source:
+  citation: "Chancellor, J. V., Hill, A. M., Sabin, C. A., Simpson, K. N. & Youle, M. (1997). Modelling the cost effectiveness of lamivudine/zidovudine combination therapy in HIV infection. PharmacoEconomics, 12(1), 54-66; as used in Briggs, A., Claxton, K. & Sculpher, M. (2006), Decision Modelling for Health Economic Evaluation, Oxford University Press, Exercise 2.5."
+checks:
+- id: mono-cost
+  claim: "Monotherapy: discounted cost (£)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Monotherapy].cost"}
+  expected: 49543.38042334335
+  rel_tol: 1e-09
+  basis: exact
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  checked: no
+- id: mono-ly
+  claim: "Monotherapy: life years"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Monotherapy].outcome"}
+  expected: 8.947601855611959
+  rel_tol: 1e-09
+  basis: exact
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  checked: no
+- id: comb-cost
+  claim: "Combination: discounted cost (£)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Combination therapy].cost"}
+  expected: 85721.16411388358
+  rel_tol: 1e-09
+  basis: exact
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  checked: no
+- id: comb-ly
+  claim: "Combination: life years"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Combination therapy].outcome"}
+  expected: 14.533062551929568
+  rel_tol: 1e-09
+  basis: exact
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  checked: no
+- id: icer
+  claim: "Incremental cost per life year gained (£)"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Combination therapy].icer"}
+  expected: 6477.135129496404
+  rel_tol: 1e-09
+  basis: exact
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  checked: no
+notes:
+- "NOT YET CHECKED AGAINST THE SOURCE. The transition probabilities, costs, relative risk (0.509), 6% cost discount
+  and 20-year horizon are the model's as commonly cited, entered from memory: they need comparing with Chancellor
+  et al. (1997) or Briggs et al. (2006) before the published results can be added as checks."
+- "Two known departures from the published analysis: combination therapy's effect applies for all 20 years here
+  (Chancellor applies it for the first two only; Latris's Markov models don't yet vary transitions over time, issue
+  #38); and Latris counts the starting cycle (cycles 0-19), where Briggs's spreadsheets may count cycles 1-20. The
+  published life years and ICER will differ until both are matched."
+- The expected values are exact calculations from the inputs here, repeated in the test suite without Latris.

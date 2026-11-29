@@ -583,7 +583,11 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, three of DAGitty's published example
+principle), Kosko's (1986) Kissinger cognitive map, Chancellor et al.'s (1997) HIV Markov
+model, Clemen's Texaco-Pennzoil decision tree, Dung's (1995) grounded semantics,
+the NRC Fault Tree Handbook's pressure tank, the Ishigami function (exact Sobol
+indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
+three of DAGitty's published example
 diagrams (every minimal adjustment set), Korb & Nicholson's (2011)
 cancer and earthquake networks (every
 belief in their Table 2.2, and likelihood evidence) and all nine of Senge's

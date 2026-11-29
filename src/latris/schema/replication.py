@@ -81,6 +81,15 @@ class SdValueAtPeak(_OnAnalysis):
     scenario: str = "baseline"
 
 
+class ResultValue(_OnAnalysis):
+    """Any value in a recorded result, by path: keys separated by dots, and ``key[field=value]`` to pick the
+    item of a list whose ``field`` equals ``value``, e.g. ``results[strategy=Monotherapy].cost``, and
+    ``key[*]`` to read the rest of the path from every item, e.g. ``cut_sets[*].events``."""
+
+    kind: Literal["result_value"]
+    path: str = Field(min_length=1)
+
+
 class SdCycleMean(_OnAnalysis):
     """A variable's average over one full cycle, in a ``simulate`` result: the change in ``integral`` (a stock
     that accumulates the variable) between the first two peaks of ``peaks_of``, over the time between them."""
@@ -143,7 +152,7 @@ class LoopCount(_Measure):
 
 
 ReplicationMeasure = Annotated[
-    BnProbability | SdValue | SdPeak | SdValueAtPeak | SdCycleMean
+    BnProbability | SdValue | SdPeak | SdValueAtPeak | SdCycleMean | ResultValue
     | DagAdjustmentValid | DagAdjustmentSets | DagDSeparated | LoopCount | EffectSign | Centrality,
     Field(discriminator="kind"),
 ]
