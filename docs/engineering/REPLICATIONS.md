@@ -12,7 +12,7 @@ it current: `tests/operations/test_replications.py::test_replications_doc_lists_
 fails when a replication folder is missing from the table below.
 
 They are also the library: `latris init <folder> --from <id>` (and `/api/library`, the app's
-"Start from the library") starts a project of your own from one (`operations/library.py`). The library
+New project › Start from) starts a project of your own from one (`operations/library.py`). The library
 lists every folder here, so a new replication is in it with no further change.
 
 The work started with

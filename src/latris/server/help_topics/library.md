@@ -13,7 +13,7 @@ Starting from one gives you a finished model to explore: every factor, link and 
 
 ## Starting a project from one
 
-In the app, choose **New project**, then **Start from the library**, and pick a model. The project opens with the model built.
+In the app, choose **New project**, and under **Start from** pick a model from the library (they are grouped by model type). The project is named after the model unless you give it a name, and opens with the model built.
 
 At the command line:
 
@@ -24,7 +24,7 @@ latris init sir --from sir-epidemic     # a new project holding it, analyses run
 
 `init --from` prints how many of the model's results Latris reproduced. The project's question is the model's; the project records which library model it started from and the Latris version that built it.
 
-An assistant with the Latris connector can start from one too: ask it to open a library model by name.
+An assistant with the Latris connector can start from one too: it lists the library (`list_library`) and starts a model from one, then shares its report.
 
 ## The results each model must reproduce
 
