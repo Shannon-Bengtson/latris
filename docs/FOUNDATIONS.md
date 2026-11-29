@@ -68,7 +68,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   variables or front-door estimation, and no counterfactual computation
   anywhere in the package. Minimal adjustment sets are enumerated at every
   size, among the ancestors of treatment and outcome (Tian, Paz & Pearl
-  1998); the search stops, and says so, after 100,000 candidate sets. The
+  1998, Theorem 2); the search stops, and says so, after 100,000 candidate sets. The
   search for a measured set goes to size 6. Analyses run on the
   causal-edge subgraph only.
 
@@ -764,7 +764,7 @@ the code it describes win, and this page is wrong.
   probabilistic sensitivity analysis sample: a nonparametric regression
   approach." *Medical Decision Making*, 34(3), 311–326.
 - Tian, J., Paz, A., & Pearl, J. (1998). "Finding Minimal D-separators."
-  Technical Report R-254, Cognitive Systems Laboratory, UCLA.
+  Technical Report R-254, Cognitive Systems Laboratory, UCLA, February 1998.
 - Toulmin, S. E. (1958). *The Uses of Argument*. Cambridge University Press.
 - US Nuclear Regulatory Commission (1975). *Reactor Safety Study*
   (WASH-1400, NUREG-75/014).

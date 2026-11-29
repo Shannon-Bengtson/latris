@@ -881,7 +881,7 @@ def adjustment_set_search(
     A set Z is valid if no member descends from the exposure and Z d-separates exposure from outcome once
     the exposure's own out-edges are cut (graph surgery). Only ancestors of exposure and outcome in that cut
     graph are candidates: a set that separates them still does after dropping its other members (Tian, Paz &
-    Pearl 1998), so every minimal set lies among them. Sets are tried in increasing size, and supersets of a
+    Pearl 1998, Theorem 2), so every minimal set lies among them. Sets are tried in increasing size, and supersets of a
     set already found are skipped, so each set returned is minimal.
     """
     import itertools
