@@ -80,3 +80,31 @@ def test_init_without_identity_errors(tmp_path: Path, no_git_identity, monkeypat
     assert r.exit_code == 1
     assert "identity error:" in r.output
     assert not (tmp_path / "noident").exists()
+
+
+def test_init_from_the_library(tmp_path: Path, git_identity, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    r = runner.invoke(app, ["init", "holmes", "--from", "pearl-1985-holmes"])
+    assert r.exit_code == 0, r.output
+    assert "initialised" in r.output and "reproduce the original" in r.output
+    paths = ProjectPaths(tmp_path / "holmes")
+    assert load_model(ProjectFoundation, paths.project_yaml).name == "holmes"
+    assert paths.library_origin_yaml.is_file()
+
+
+def test_init_from_the_library_json(tmp_path: Path, git_identity, monkeypatch):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    r = runner.invoke(app, ["--json", "init", "p", "--from", "pearl-backdoor"])
+    assert r.exit_code == 0, r.output
+    result = json.loads(r.output)["result"]
+    assert result["id"] == "pearl-backdoor" and result["passed"] and result["outcomes"]
+
+
+def test_init_needs_a_question_or_a_library_model(tmp_path: Path, git_identity, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert runner.invoke(app, ["init", "p"]).exit_code == 2
+    assert runner.invoke(app, ["init", "p", "--from", "asia", "-q", "Mine?"]).exit_code == 2
+    r = runner.invoke(app, ["init", "p", "--from", "nope"])
+    assert r.exit_code != 0 and not (tmp_path / "p").exists()

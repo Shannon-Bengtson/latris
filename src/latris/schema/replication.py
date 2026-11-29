@@ -186,3 +186,12 @@ class Replication(SchemaModel):
     source: ReplicationSource
     checks: list[ReplicationCheck] = Field(min_length=1)
     notes: list[str] = Field(default_factory=list)  # deviations from the original, and what isn't checked
+
+
+class LibraryOrigin(SchemaModel):
+    """The library model a project started from (``provenance/library-origin.yaml``): which one, and the
+    Latris version that built it. The project is the person's own from then on; this only says where it began."""
+
+    id: str
+    title: str
+    latris_version: str
