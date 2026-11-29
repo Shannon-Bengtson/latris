@@ -23,7 +23,7 @@ from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string, load_model_or_default
 from latris.schema import ProjectFoundation, ReferenceLibrary, Substrate
-from latris.schema.build_spec import LINK_ARROWS, BuildSpec, SpecAssumption, SpecCitation
+from latris.schema.build_spec import LINK_ARROWS, BuildSpec, SpecAssumption, SpecCheck, SpecCitation
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
 if TYPE_CHECKING:
@@ -50,11 +50,21 @@ class BuildResult:
     parameters: int = 0  # SD/BN roles, values, equations, tables, uncertainty ranges, scenarios
     analyses: list[str] = field(default_factory=list)  # run ids of the analyses replayed after building
     carried: list[str] = field(default_factory=list)  # run ids of results carried as the sender's
+    # Checks of citations a share link carried from the original model: kept, and dropped (back to
+    # unchecked) because the quote they rest on isn't in the text this build holds for the source.
+    carried_checks: int = 0
+    dropped_checks: int = 0
     outcome: str | None = None
     notes: list[str] = field(default_factory=list)  # parts that couldn't be applied, and why
     info: list[str] = field(default_factory=list)  # what applying the values tells you (formalisms' spec_info)
     missing_extras: bool = False  # an analysis couldn't run because an optional part isn't installed
     commit_sha: str = ""
+
+
+CARRIED_CHECK_NOTE = (
+    "carried over from the original model by a share link; its quote was found in the source text this copy "
+    "holds, but no one has checked it here"
+)
 
 
 def load_spec(text: str) -> BuildSpec:
@@ -293,6 +303,13 @@ def build_from_spec(
         build.records()
         if spec.interpretation:
             _apply_interpretation(spec, model_type, paths.root, result)
+    if result.carried_checks:
+        result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
+                           "each with its quote found in the source text carried with it; no one has checked "
+                           "them here")
+    if result.dropped_checks:
+        result.notes.append(f"{result.dropped_checks} source check(s) from the original model left unchecked: "
+                            "the quote each rests on isn't in the source text this copy holds")
 
     result.commit_sha = git.head_sha(paths.root)
     _run_analyses(spec, result, paths.root, run_analyses)
@@ -346,6 +363,31 @@ class _Build:
                 contradicts=against, root=self.root,
             )
             self.result.citations += 1
+            if c.check is not None:
+                self._carry_check(target, attribute, c.key, c.check)
+
+    def _carry_check(self, target: str, attribute: str, key: str, check: SpecCheck) -> None:
+        """Record a check carried from the original model, if the text here backs its quote.
+
+        Anyone can hand-craft a link, so the quote is looked up again in what this build holds for the
+        source (the extract the link carried). A ``supports`` needs a quote found there; any check whose
+        quote isn't found is dropped. What's kept is labelled as carried over, not as checked here.
+        """
+        from latris.operations._quotes import locate_quote
+        from latris.operations.evidence import set_evidence_support_verdict
+
+        reference = next((r for r in load_model_or_default(ReferenceLibrary, self.paths.references_yaml).entries
+                          if r.bibkey == key), None)
+        quote = (check.quote or "").strip() or None
+        found = quote is not None and reference is not None and locate_quote(quote, reference, self.paths) is not None
+        if (check.verdict == "supports" and not quote) or (quote and not found):
+            self.result.dropped_checks += 1
+            return
+        set_evidence_support_verdict(
+            target, attribute, key, new_verdict=check.verdict, quote=quote, root=self.root,
+            rationale=CARRIED_CHECK_NOTE,
+        )
+        self.result.carried_checks += 1
 
     def context(self) -> None:
         context = self.spec.context
@@ -546,7 +588,8 @@ def _apply_interpretation(spec: BuildSpec, model_type: str, root: Path, result: 
             result.notes.append(f"interpretation {item.section!r} not applied: {why}")
             continue
         by_ai = item.by == "ai"
-        update_prose(section.id, item.prose, source="ai" if by_ai else "human-edit", written_by_agent=by_ai, root=root)
+        update_prose(section.id, item.prose, source="ai" if by_ai else "human-edit", written_by_agent=by_ai,
+                     written_against=item.written_against or None, root=root)
         result.interpretation += 1
 
 

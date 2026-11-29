@@ -32,6 +32,10 @@ A single ai-verified or human-verified badge conflated these — an AI-suggested
 
 A source that argues against a claim goes on the same link, marked as contradicting: `latris evidence add <link> polarity <bibkey> --contradicts` (or `contradicts: [<bibkey>]` on a link in `latris build --spec`). It doesn't count toward evidence coverage. Reports list it as **against**, a "Contested links" section shows each disputed link's sources for and against (with any open challenge on it), and the confidence and open-questions claims name the disagreement. A challenge is different: it's a person disputing something, and it can stand alongside contradicting sources.
 
+## Checks in a share link
+
+A `latris link` carries each citation's check and the passage of the source it quotes. Opening the link looks each quote up again in that passage. A check whose quote is found is kept and marked as carried over from the original model, since no one has checked it in the copy. A check whose quote isn't found, or a "supports" with no quote, goes back to unchecked. Interpretation prose carries the claims it was written against. Where the copy's claims differ (fewer checked sources, say), the prose shows as out of date. Approvals, resolved challenges and sign-offs don't travel: the copy's findings arrive as proposed. To share all of it, share the project itself (`latris sync share`).
+
 ## Why this matters
 
 A defensible model needs to show which exact claim is supported and who accepted it. Broad evidence lists are weaker than targeted evidence links.

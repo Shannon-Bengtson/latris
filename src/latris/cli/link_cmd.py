@@ -41,6 +41,9 @@ def link(
             "Which link to share: this one keeps working. The report page it opens has a short address that "
             "lasts 30 days unless the model is saved; saving gives a short link that doesn't expire.[/dim]"
         )
+        for what in share.left_out:
+            console.print(f"[yellow]To fit, the link leaves out {what}; the copy shows those as unchecked. "
+                          "Share the project itself with `latris sync share` to keep them.[/yellow]")
         if share.long:
             console.print(
                 f"[yellow]The link is long ({share.chars} characters). If the chat cuts it off, "
@@ -50,7 +53,7 @@ def link(
 
     emit(
         {"url": share.url, "chars": share.chars, "factors": share.factors, "links": share.links, "long": share.long,
-         "note": WHAT_YOU_GET_WHERE["link_is_the_report"]},
+         "left_out": list(share.left_out), "note": WHAT_YOU_GET_WHERE["link_is_the_report"]},
         human=human,
     )
 

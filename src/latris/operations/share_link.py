@@ -8,13 +8,15 @@ loads the model into the Latris app as a hosted report the person can share
 and save. Nothing is sent anywhere by this command; the fragment (after
 ``#``) also isn't sent to a server when the link is merely shared.
 
-The copy carries the model, its citations, findings (as proposed), open
-challenges and interpretation prose — not the git history, and not source
-checks, quotes, extracts or approvals. Known issue: prose that describes
-those checks still travels, so a copy can claim checks it doesn't hold.
-See docs/engineering/SHARE_LINK.md for the planned fix.
+The copy carries the model, its citations with the checks made of them,
+the source extracts those checks quote, findings (as proposed), open
+challenges, and interpretation prose with the claims it was written
+against. Opening it re-verifies each carried quote (``build._carry_check``)
+and marks prose out of date where the copy's claims differ. Not carried:
+the git history, full texts, approvals, resolved challenges and sign-offs
+(docs/engineering/SHARE_LINK.md).
 
-Payload: JSON ``{"v": 1, "name", "question", "model_type", "spec"}``,
+Payload: JSON ``{"v": 2, "name", "question", "model_type", "spec"}``,
 raw-DEFLATE compressed, base64url without padding.
 """
 
@@ -53,6 +55,8 @@ from latris.schema.build_spec import (
     BuildSpec,
     SpecAssumption,
     SpecChallenge,
+    SpecCheck,
+    SpecCitation,
     SpecContext,
     SpecDecision,
     SpecFactor,
@@ -61,10 +65,12 @@ from latris.schema.build_spec import (
     SpecLink,
     SpecSource,
 )
+from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
 APP_URL_ENV = "LATRIS_APP_URL"
 DEFAULT_APP_URL = "https://app.latris.app"
-PAYLOAD_VERSION = 1
+PAYLOAD_VERSION = 2  # 2: citations carry their checks, sources their extracts, prose its claims
+_READABLE_VERSIONS = (None, 1, 2)
 # Links longer than this get unwieldy in chat; past it, suggest `latris sync share`.
 COMFORTABLE_LINK_CHARS = 30_000
 MAX_PAYLOAD_BYTES = 400_000  # decompressed; the server refuses more
@@ -90,6 +96,8 @@ class ShareLink:
     factors: int
     links: int
     long: bool  # past COMFORTABLE_LINK_CHARS
+    # What the link had to leave out to fit (MAX_PAYLOAD_BYTES), in words; empty when it carries everything.
+    left_out: tuple[str, ...] = ()
 
 
 def spec_data(spec: BuildSpec) -> dict:
@@ -136,8 +144,17 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
                for e in load_model_or_default(FloatSet, paths.view_attribute_path("fcm", "weight")).entries}
     evidence = load_model_or_default(EvidenceLinkSet, paths.evidence_links_yaml).entries
 
-    def cites(target_id: str, *, against: bool) -> list[str]:
-        return list(dict.fromkeys(e.bibkey for e in evidence if e.target_id == target_id and e.is_against == against))
+    def cites(target_id: str, *, against: bool) -> list[str | SpecCitation]:
+        """Each source cited on the target, with the check made of it (by its key alone when unchecked)."""
+        out: dict[str, str | SpecCitation] = {}
+        for e in evidence:
+            if e.target_id != target_id or e.is_against != against:
+                continue
+            if e.support_verdict != "unverified" and not isinstance(out.get(e.bibkey), SpecCitation):
+                out[e.bibkey] = SpecCitation(key=e.bibkey, check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
+            else:
+                out.setdefault(e.bibkey, e.bibkey)
+        return list(out.values())
 
     factors = [
         SpecFactor(
@@ -160,11 +177,21 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
     sources = [
         SpecSource(
             key=r.bibkey, title=r.title, authors=list(r.authors), year=r.year, container=r.container,
-            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via,
+            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via, **_extract(r),
         )
         for r in load_model_or_default(ReferenceLibrary, paths.references_yaml).entries
     ]
     return factors, links, sources
+
+
+def _extract(reference) -> dict[str, Any]:  # noqa: ANN001
+    """The passage held for a source, so the copy can look a carried check's quote up in it."""
+    snap = reference.source_snapshot
+    if snap is None or not (snap.extract or "").strip() or len(snap.extract) > SNAPSHOT_EXTRACT_MAX:
+        return {}
+    if not (snap.retrieval_url or reference.url or reference.doi):
+        return {}  # a build needs to say where an extract came from
+    return {"extract": snap.extract, "extract_url": snap.retrieval_url or None, "extract_kind": snap.kind}
 
 
 def _spec_records(paths: ProjectPaths, model_type: str, name: Callable[[str | None], str | None]
@@ -199,6 +226,7 @@ def _spec_records(paths: ProjectPaths, model_type: str, name: Callable[[str | No
         "interpretation": [
             SpecInterpretation(
                 section=s.section_type, prose=s.prose, by="human" if s.generation_state == "edited" else "ai",
+                written_against=list(s.claims_at_generation),
             )
             for s in load_interpretation(root=paths.root).sections
             if s.model_type == model_type and s.prose.strip()
@@ -284,7 +312,7 @@ def decode_payload(text: str, *, max_bytes: int = MAX_PAYLOAD_BYTES) -> LinkPayl
         data = json.loads(raw)
     except ValueError as exc:
         raise ValueError("this isn't a Latris model link") from exc
-    if not isinstance(data, dict) or data.get("v") not in (None, PAYLOAD_VERSION):
+    if not isinstance(data, dict) or data.get("v") not in _READABLE_VERSIONS:
         raise ValueError("this link was made by a newer Latris; update the app")
     return LinkPayload.model_validate(data)
 
@@ -300,9 +328,36 @@ def make_link(
         name=foundation.name or paths.root.name, question=foundation.statement,
         model_type=primary, model_types=[primary, *others] if others else [], spec=spec,
     )
+    left_out: tuple[str, ...] = ()
+    if _raw_size(payload) > MAX_PAYLOAD_BYTES:
+        # The source texts are the bulk; without them a carried check couldn't be confirmed, so both go,
+        # and the copy's prose shows as out of date wherever it relied on them.
+        payload = payload.model_copy(update={"spec": _without_extracts(spec)})
+        left_out = ("the source texts and the checks of sources made against them",)
+        if _raw_size(payload) > MAX_PAYLOAD_BYTES:
+            raise ValueError("this model is too large for a link, even without its source texts; share the "
+                             "project itself with `latris sync share`")
     base = (app_url or os.environ.get(APP_URL_ENV) or DEFAULT_APP_URL).rstrip("/")
     url = f"{base}/open#{encode_payload(payload)}"
     return ShareLink(
         url=url, chars=len(url), factors=len(spec.factors), links=len(spec.links),
-        long=len(url) > COMFORTABLE_LINK_CHARS,
+        long=len(url) > COMFORTABLE_LINK_CHARS, left_out=left_out,
     )
+
+
+def _raw_size(payload: LinkPayload) -> int:
+    return len(payload.model_dump_json(exclude_none=True, exclude_defaults=True, by_alias=True).encode("utf-8"))
+
+
+def _without_extracts(spec: BuildSpec) -> BuildSpec:
+    def bare(items: list[str | SpecCitation]) -> list[str | SpecCitation]:
+        return [c.key if isinstance(c, SpecCitation) and c.notes is None else
+                c.model_copy(update={"check": None}) if isinstance(c, SpecCitation) else c for c in items]
+
+    return spec.model_copy(update={
+        "sources": [s.model_copy(update={"extract": None, "extract_url": None}) for s in spec.sources],
+        "factors": [f.model_copy(update={"sources": bare(f.sources), "contradicts": bare(f.contradicts)})
+                    for f in spec.factors],
+        "links": [k.model_copy(update={"sources": bare(k.sources), "contradicts": bare(k.contradicts)})
+                  for k in spec.links],
+    })

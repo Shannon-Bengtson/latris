@@ -298,6 +298,7 @@ def update_prose(
     *,
     source: str = "human-edit",
     written_by_agent: bool = False,
+    written_against: list[str] | None = None,
     root: Path | None = None,
 ) -> tuple[InterpretSection, str]:
     """Update prose for a section. Appends to version history.
@@ -305,6 +306,10 @@ def update_prose(
     ``written_by_agent`` marks AI prose an agent wrote and set directly
     (``interpret set-prose --by ai``) rather than prose Latris generated, so
     the commit says "Write", not "Generate".
+
+    ``written_against`` is for prose written elsewhere (a share link's copy):
+    the claims it was written against there. Kept in place of this model's
+    claims, so the prose shows as out of date wherever they differ.
     """
     paths = require_project(root)
     store = load_interpretation(root=paths.root)
@@ -317,7 +322,7 @@ def update_prose(
     # and keep them, so a later change to the model shows the prose is out
     # of date (``InterpretSection.is_stale``), whoever wrote it.
     section.claims = extract_claims(section.section_type, section.model_type, root=paths.root)
-    section.claims_at_generation = list(section.claims)
+    section.claims_at_generation = list(written_against) if written_against else list(section.claims)
     section.generation_state = "generated" if source == "ai" else "edited"
 
     # Append to version history
