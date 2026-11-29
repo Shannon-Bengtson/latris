@@ -630,8 +630,12 @@ def findings_from_adjustment_sets(
     *,
     model_commit: str = "",
     entity_labels: dict[str, str] | None = None,
+    complete: bool = True,
 ) -> list[Finding]:
-    """Generate inference finding from adjustment set computation."""
+    """Generate inference finding from adjustment set computation.
+
+    ``complete`` is the search's own verdict (``AdjustmentSearch.complete``); when False the statement
+    says a larger minimal set may exist, rather than claiming the list is all of them."""
     labels = entity_labels or {}
     exp_label = labels.get(exposure_id, exposure_id)
     out_label = labels.get(outcome_id, outcome_id)
@@ -656,6 +660,11 @@ def findings_from_adjustment_sets(
             f"found for the causal effect of {exp_label} on {out_label}: "
             f"{'; '.join(set_strs)}."
         )
+    if not complete:
+        statement += " The search stopped at its size limit, so a larger minimal set may also exist."
+        if not adjustment_sets:
+            statement = (f"No adjustment set was found for estimating the causal effect of {exp_label} on "
+                         f"{out_label} within the search's size limit; a larger one may exist.")
 
     all_ids = {exposure_id, outcome_id}
     for s in adjustment_sets:
@@ -673,6 +682,7 @@ def findings_from_adjustment_sets(
                 "outcome_id": outcome_id,
                 "adjustment_sets": adjustment_sets,
                 "count": len(adjustment_sets),
+                "complete": complete,
             },
             origin="data-derived",
             source_type="analysis-run",

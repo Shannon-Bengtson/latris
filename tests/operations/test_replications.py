@@ -200,13 +200,19 @@ def test_pearl_by_exhaustive_search() -> None:
     for c in REPS["pearl-backdoor"].checks:
         if c.measure.kind == "dag_adjustment_valid":
             assert _backdoor(g, c.measure.exposure, c.measure.outcome, set(c.measure.adjust_for)) is c.expected, c.id
-    candidates = sorted(set(g) - {"Xi", "Xj"} - nx.descendants(g, "Xi"))
-    valid = [
-        set(z) for size in range(len(candidates) + 1)
-        for z in itertools.combinations(candidates, size) if _backdoor(g, "Xi", "Xj", set(z))
-    ]
-    minimal = sorted(sorted(z) for z in valid if not any(other < z for other in valid))
-    assert _check("pearl-backdoor", "minimal-sets").expected == minimal
+    set_checks = [c for c in REPS["pearl-backdoor"].checks if c.measure.kind == "dag_adjustment_sets"]
+    assert len(set_checks) == 2
+    for c in set_checks:
+        x, y = c.measure.exposure, c.measure.outcome
+        candidates = sorted(set(g) - {x, y} - nx.descendants(g, x))
+        valid = [
+            set(z) for size in range(len(candidates) + 1)
+            for z in itertools.combinations(candidates, size) if _backdoor(g, x, y, set(z))
+        ]
+        minimal = sorted(sorted(z) for z in valid if not any(other < z for other in valid))
+        assert c.expected == minimal, c.id
+    # One check has minimal sets of different sizes, so a search that stops at the first size fails it.
+    assert any(len({len(s) for s in c.expected}) > 1 for c in set_checks)
 
 
 def test_archetype_loops_by_networkx() -> None:

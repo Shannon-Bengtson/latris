@@ -66,8 +66,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   every time. Complete cases only. One numeric or two-valued treatment at a
   time. No g-computation, inverse-probability weighting, instrumental
   variables or front-door estimation, and no counterfactual computation
-  anywhere in the package. Minimal adjustment sets are enumerated up to size
-  3; the search for a measured set goes to size 6. Analyses run on the
+  anywhere in the package. Every minimal adjustment set is enumerated, of any
+  size, up to 10 factors or 50,000 d-separation tests; past that the result
+  says the search was incomplete. The search for a measured set goes to size 6. Analyses run on the
   causal-edge subgraph only.
 
 ## Bayesian networks

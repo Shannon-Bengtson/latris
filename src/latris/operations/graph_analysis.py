@@ -8,6 +8,7 @@ data, never on file paths.
 from __future__ import annotations
 
 import hashlib
+import itertools
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -850,93 +851,108 @@ def enumerate_paths(
     return result
 
 
+#: How far the minimal-adjustment-set search goes before it stops and says so.
+ADJUSTMENT_MAX_SIZE = 10
+ADJUSTMENT_MAX_CHECKS = 50_000
+
+
+@dataclass(frozen=True)
+class AdjustmentSearch:
+    """Every minimal back-door adjustment set the search found, and whether it looked everywhere.
+
+    ``complete`` is False when the search stopped at ``max_size`` factors or ``max_checks`` tests
+    before trying every candidate set; a larger minimal set may then exist. ``searched_to`` is the
+    largest set size tried in full (None if no search was needed).
+    """
+
+    sets: list[set[str]]
+    complete: bool
+    searched_to: int | None
+    max_size: int
+    max_checks: int
+
+
+def _ancestors(nodes: set[str], edges: Sequence[_HasDirection]) -> set[str]:
+    parents: dict[str, list[str]] = defaultdict(list)
+    for e in edges:
+        parents[e.to_id].append(e.from_id)
+    out: set[str] = set()
+    stack = [p for n in nodes for p in parents.get(n, [])]
+    while stack:
+        n = stack.pop()
+        if n not in out:
+            out.add(n)
+            stack.extend(parents.get(n, []))
+    return out
+
+
+def find_adjustment_sets(
+    exposure_id: str,
+    outcome_id: str,
+    edges: Sequence[_HasDirection],
+    *,
+    max_size: int = ADJUSTMENT_MAX_SIZE,
+    max_checks: int = ADJUSTMENT_MAX_CHECKS,
+) -> AdjustmentSearch:
+    """Every minimal sufficient adjustment set for exposure → outcome, by the back-door criterion.
+
+    A set Z is valid if no node in Z is a descendant of the exposure and Z d-separates exposure and
+    outcome in the graph with the exposure's outgoing edges removed. It is minimal if no proper subset
+    is valid. Minimal sets can differ in size ({C} and {D, E} can both be minimal), so the search runs
+    through every size, skipping supersets of sets already found, until it runs out of candidates or
+    reaches ``max_size`` / ``max_checks``; the result says which.
+
+    Candidates are restricted to ancestors of the exposure or outcome in the manipulated graph: a
+    minimal d-separator always lies among them (Tian, Paz & Pearl 1998).
+    """
+    manipulated = [e for e in edges if e.from_id != exposure_id]
+    if d_separation(manipulated, {exposure_id}, {outcome_id}, set()):
+        return AdjustmentSearch([set()], True, None, max_size, max_checks)
+
+    children_adj: dict[str, list[str]] = defaultdict(list)
+    for e in edges:
+        children_adj[e.from_id].append(e.to_id)
+    desc_of_exposure: set[str] = set()
+    queue = list(children_adj.get(exposure_id, []))
+    while queue:
+        node = queue.pop()
+        if node not in desc_of_exposure:
+            desc_of_exposure.add(node)
+            queue.extend(children_adj.get(node, []))
+
+    candidates = sorted(
+        _ancestors({exposure_id, outcome_id}, manipulated) - desc_of_exposure - {exposure_id, outcome_id}
+    )
+    found: list[set[str]] = []
+    checks = 0
+    searched_to = 0
+    for size in range(1, min(max_size, len(candidates)) + 1):
+        for combo in itertools.combinations(candidates, size):
+            z = set(combo)
+            if any(m <= z for m in found):
+                continue
+            checks += 1
+            if checks > max_checks:
+                return AdjustmentSearch(_sorted_sets(found), False, searched_to, max_size, max_checks)
+            if d_separation(manipulated, {exposure_id}, {outcome_id}, z):
+                found.append(z)
+        searched_to = size
+    return AdjustmentSearch(_sorted_sets(found), searched_to >= len(candidates), searched_to, max_size, max_checks)
+
+
+def _sorted_sets(sets: list[set[str]]) -> list[set[str]]:
+    return sorted(sets, key=lambda s: (len(s), sorted(s)))
+
+
 def adjustment_sets(
     exposure_id: str,
     outcome_id: str,
     edges: Sequence[_HasDirection],
     *,
-    max_size: int = 10,
+    max_size: int = ADJUSTMENT_MAX_SIZE,
 ) -> list[set[str]]:
-    """Find valid adjustment sets using the backdoor criterion.
-
-    An adjustment set Z is valid if:
-    1. No node in Z is a descendant of the exposure.
-    2. Z d-separates the exposure from the outcome in the
-       *manipulated graph* — the graph with all edges OUT of
-       the exposure removed (graph surgery).
-
-    The manipulated graph removes the direct causal effect, so
-    d-separation in it tests whether backdoor paths are blocked.
-
-    Returns minimal sufficient adjustment sets. NOTE: the search is only
-    implemented for set sizes 1–3 (``max_size`` merely gates which of those
-    sizes are tried — sizes 4+ are never enumerated). Returns the empty set
-    if no adjustment is needed, or ``[]`` if no valid set ≤3 exists.
-    """
-    all_node_ids = _all_nodes(edges)
-    all_node_ids.discard(exposure_id)
-    all_node_ids.discard(outcome_id)
-
-    # Find descendants of exposure (cannot be in adjustment set)
-    children_adj: dict[str, list[str]] = defaultdict(list)
-    for e in edges:
-        children_adj[e.from_id].append(e.to_id)
-
-    desc_of_exposure: set[str] = set()
-    queue = list(children_adj.get(exposure_id, []))
-    while queue:
-        node = queue.pop(0)
-        if node not in desc_of_exposure:
-            desc_of_exposure.add(node)
-            queue.extend(children_adj.get(node, []))
-
-    # Candidate nodes: all non-descendants of exposure
-    candidates = sorted(all_node_ids - desc_of_exposure)
-
-    # Build the manipulated graph: remove all edges OUT of exposure
-    manipulated_edges = [e for e in edges if e.from_id != exposure_id]
-
-    # Check if empty set is already valid (no backdoor paths)
-    if d_separation(manipulated_edges, {exposure_id}, {outcome_id}, set()):
-        return [set()]
-
-    # Try increasing set sizes
-    valid_sets: list[set[str]] = []
-
-    for c in candidates:
-        z = {c}
-        if d_separation(manipulated_edges, {exposure_id}, {outcome_id}, z):
-            valid_sets.append(z)
-
-    if valid_sets:
-        return _minimal_sets(valid_sets)
-
-    if max_size >= 2:
-        for i, c1 in enumerate(candidates):
-            for c2 in candidates[i + 1 :]:
-                z = {c1, c2}
-                if d_separation(manipulated_edges, {exposure_id}, {outcome_id}, z):
-                    valid_sets.append(z)
-
-    if valid_sets:
-        return _minimal_sets(valid_sets)
-
-    if max_size >= 3:
-        for i, c1 in enumerate(candidates):
-            for j, c2 in enumerate(candidates[i + 1 :], i + 1):
-                for c3 in candidates[j + 1 :]:
-                    z = {c1, c2, c3}
-                    if d_separation(manipulated_edges, {exposure_id}, {outcome_id}, z):
-                        valid_sets.append(z)
-
-    return _minimal_sets(valid_sets) if valid_sets else []
+    """The minimal sufficient adjustment sets (see :func:`find_adjustment_sets`, which also says
+    whether the search was complete). ``[set()]`` if no adjustment is needed, ``[]`` if none was found."""
+    return find_adjustment_sets(exposure_id, outcome_id, edges, max_size=max_size).sets
 
 
-def _minimal_sets(sets: list[set[str]]) -> list[set[str]]:
-    """Filter to only minimal sets (no proper subset also in the list)."""
-    sorted_sets = sorted(sets, key=len)
-    minimal: list[set[str]] = []
-    for s in sorted_sets:
-        if not any(m < s for m in minimal):
-            minimal.append(s)
-    return minimal
