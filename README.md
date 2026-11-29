@@ -119,6 +119,14 @@ latris export md --output reports/report.md
 latris export dot --view cld --output reports/model.dot
 ```
 
+Or start from a textbook model, already built and analysed, with the
+results it must reproduce:
+
+```bash
+latris replicate list                  # the library
+latris init sir --from sir-epidemic
+```
+
 The full command catalogue is in
 [`docs/engineering/CLI_REFERENCE.md`](docs/engineering/CLI_REFERENCE.md).
 

@@ -123,6 +123,7 @@ findings about a removed node or link. These are history and are kept.
 | Design term | Pydantic model | On-disk file |
 |---|---|---|
 | Project foundation | `ProjectFoundation` | `project.yaml` |
+| Library origin | `LibraryOrigin` | `provenance/library-origin.yaml` (only in a project started from a library model: which one, and the Latris version that built it) |
 | Research base refs | `ReferenceLibrary` | `research-base/references.yaml` (structured store; `references.bib` is created empty and reserved for BibTeX import/export) |
 | Research notes | *(Markdown, free-form)* | `research-base/notes.md` |
 | Substrate (L2) | `Substrate` | `substrate/conceptual.yaml` |

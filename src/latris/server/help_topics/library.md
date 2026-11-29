@@ -1,0 +1,35 @@
+---
+title: The Library: Start From a Textbook Model
+category: getting-started
+summary: Start a project from a well-known model in the literature, already built and analysed, with the results it must reproduce.
+place: project
+---
+
+## What the library is
+
+The library holds well-known models from the literature, rebuilt in Latris: the Asia chest-clinic network, Bass diffusion, the SIR epidemic, Pearl's examples, Senge's system archetypes, a fault tree from the NRC's handbook, a Markov model of HIV treatment and more, at least one for every kind of model Latris builds. Each comes with its source and the numbers the original reports.
+
+Starting from one gives you a finished model to explore: every factor, link and value is in place, the analyses have run, and the report is ready. Change it, extend it or take it apart. It is your project from then on.
+
+## Starting a project from one
+
+In the app, choose **New project**, and under **Start from** pick a model from the library (they are grouped by model type). The project is named after the model unless you give it a name, and opens with the model built.
+
+At the command line:
+
+```bash
+latris replicate list                   # what's in the library
+latris init sir --from sir-epidemic     # a new project holding it, analyses run
+```
+
+`init --from` prints how many of the model's results Latris reproduced. The project's question is the model's; the project records which library model it started from and the Latris version that built it.
+
+An assistant with the Latris connector can start from one too: it lists the library (`list_library`) and starts a model from one, then shares its report.
+
+## The results each model must reproduce
+
+Every library model carries checks: a number or answer from the original (a probability, a peak, an adjustment set, a cut set), with what Latris computed beside it. Each check says where the expected value comes from (printed in the source, a formula the model satisfies, or an exact calculation from the published inputs) and who has compared it with the original: nobody yet, an AI, or a person. **Replications** explains how they are made and checked.
+
+## The sources are unread in your project
+
+The model's citations point at real works, but nobody has read them for your project, so they start as unverified, as anything an assistant adds does. Check the ones your work rests on before you rely on them.

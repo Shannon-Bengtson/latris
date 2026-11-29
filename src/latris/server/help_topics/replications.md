@@ -45,6 +45,8 @@ latris replicate build asia asia-model   # a project of your own to inspect or r
 
 They work outside a project. Each build commits to git, so a git identity must be set. `check` exits 1 if any result differs from what is expected.
 
+To start a project of your own from one, see **The Library**: `latris init <folder> --from <id>`, or **New project › Start from** in the app.
+
 ## Reading the results
 
 Each check shows the expected value, what Latris computed, and its **basis**: where the expected value comes from.

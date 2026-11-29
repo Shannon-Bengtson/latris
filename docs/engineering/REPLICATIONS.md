@@ -11,6 +11,10 @@ the errors the sources turned out to contain, and the gaps in Latris the replica
 it current: `tests/operations/test_replications.py::test_replications_doc_lists_every_replication`
 fails when a replication folder is missing from the table below.
 
+They are also the library: `latris init <folder> --from <id>` (and `/api/library`, the app's
+New project › Start from) starts a project of your own from one (`operations/library.py`). The library
+lists every folder here, so a new replication is in it with no further change.
+
 The work started with
 [latris-app#49](https://github.com/Shannon-Bengtson/latris-app/issues/49): a standard test model for
 each formalism.

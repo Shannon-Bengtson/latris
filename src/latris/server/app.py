@@ -57,6 +57,7 @@ from latris.server.routes import (
     history,
     interpret,
     layout,
+    library,
     lineage,
     maturity,
     model_choices,
@@ -325,6 +326,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(history.router)
     app.include_router(layout.router)
     app.include_router(lineage.router)
+    app.include_router(library.router)
     app.include_router(contract.router)
     app.include_router(maturity.router)
     app.include_router(datasets.router)

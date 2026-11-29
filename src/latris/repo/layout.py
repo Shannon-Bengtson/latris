@@ -210,6 +210,11 @@ class ProjectPaths:
         return self.provenance_dir / "decisions.yaml"
 
     @property
+    def library_origin_yaml(self) -> Path:
+        """The library model the project started from, if it started from one (``operations/library``)."""
+        return self.provenance_dir / "library-origin.yaml"
+
+    @property
     def model_choices_yaml(self) -> Path:
         return self.provenance_dir / "model-choices.yaml"
 
