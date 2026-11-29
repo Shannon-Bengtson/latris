@@ -80,3 +80,26 @@ def test_load_refuses_a_project_with_a_model(two_node_project_root: Path) -> Non
         library.load_into_project("asia", root=two_node_project_root)
     assert git.head_sha(two_node_project_root) == head
     assert library.origin(two_node_project_root) is None
+
+
+def _yaml_text(root: Path) -> str:
+    return "\n".join(p.read_text(encoding="utf-8") for p in root.rglob("*.yaml") if ".git" not in p.parts)
+
+
+def test_replicate_build_records_nothing_as_a_persons(tmp_path: Path, git_identity: tuple[str, str]) -> None:
+    # The pressure tank's spec marks its probabilities verified. Built for someone, nobody has checked them, or
+    # read the sources, in that project: the same as starting from the library.
+    from latris.operations.init import init_project
+    from latris.operations.replications import apply_replication, build_replication
+
+    build_replication("nureg-pressure-tank", tmp_path / "built")
+    library.new_project("nureg-pressure-tank", tmp_path / "loaded")
+    for root in (tmp_path / "built", tmp_path / "loaded"):
+        text = _yaml_text(root)
+        assert "human-verified" not in text and "verified_by: human" not in text, root.name
+        assert "verified_by: ai" in text
+
+    # What "human" would have recorded (a person building the spec themselves), so the check above means something.
+    init_project(tmp_path / "by-hand", statement="Q?")
+    apply_replication("nureg-pressure-tank", tmp_path / "by-hand", verified_by="human")
+    assert "human-verified" in _yaml_text(tmp_path / "by-hand")

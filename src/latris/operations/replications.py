@@ -99,18 +99,21 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
     Returns the run ids of the analyses, in the spec's order. Raises ValueError if any part of the spec
     couldn't be applied or any analysis didn't run, so a broken replication fails loudly rather than
     checking the wrong result.
+
+    The citations are recorded as attached by an AI and the spec's values as unverified, as when a library
+    model starts a project: nobody has read the sources, or checked the values, for this project.
     """
     from latris.operations.init import init_project
 
     rep = get_replication(rep_id)
     init_project(root, statement=rep.question, name=rep.id)
-    return apply_replication(rep_id, root)
+    return apply_replication(rep_id, root, verified_by="ai")
 
 
-def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", "ai"] = "human") -> list[str]:
+def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", "ai"]) -> list[str]:
     """Build replication ``rep_id`` into the project at ``root`` (which must hold no model yet) and run its
     analyses; returns their run ids, in the spec's order. ``verified_by``: who the spec's citations are
-    recorded as attached by."""
+    recorded as attached by; "human" also lets values the spec marks verified count as a person's."""
     from latris.operations.build import build_from_spec, load_spec
     from latris.operations.datasets import upload_dataset
     from latris.operations.project import update_selected_models

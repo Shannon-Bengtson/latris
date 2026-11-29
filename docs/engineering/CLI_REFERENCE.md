@@ -102,6 +102,8 @@ against computed values, with where each expected value comes from
 (`published`, `closed_form` or `exact`) and who has compared it with the original
 (nobody, an AI or a person); it exits 1 if any differs. `--keep`
 keeps the projects; `build` makes one to inspect. `--json` works for all three.
+A kept or built project records the citations as attached by an AI and the
+values as unverified: nobody has read the sources or checked the values for it.
 
 The replications are also the **library**: starting points for a project of
 your own. `latris init <name> --from <id>` creates the project, builds the
