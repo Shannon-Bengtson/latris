@@ -48,4 +48,4 @@ In the editor, a selected factor's pane has **Weighted table (many-state parents
 
 ## Not yet
 
-Decision and utility nodes (influence diagrams) and EVPI, ranked nodes / Noisy-MAX, continuous/hybrid nodes, structure learning, dynamic BNs, and incumbent-format import/export (which would strip provenance) are out of scope. See `docs/design/BN_QUANTITATIVE.md`.
+Not built yet: decision and utility nodes (influence diagrams), the expected value of information on a network, ranked nodes / Noisy-MAX, and continuous or hybrid nodes (see `docs/engineering/ROADMAP.md` in the latris repository). Out of scope: structure learning, dynamic BNs, and incumbent-format import/export (which would strip provenance).

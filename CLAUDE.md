@@ -39,7 +39,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   [docs/README.md](./docs/README.md).
 - [`scripts/`](./scripts/) — `dev-server.sh` / `dev-stop.sh` (backend
   process lifecycle for dev), `bump-version.sh` (version + tag),
-  `health_report.py` (the weekly health check; see TESTING.md → "Weekly").
+  `health_report.py` (the weekly health check; see TESTING.md → "Weekly"),
+  `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
+  track" index; the places guard checks it).
 
 ## This repo is public
 

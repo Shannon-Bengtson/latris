@@ -24,10 +24,10 @@ under Risk & Safety in the picker.)
 | Systems | CLD → FCM → SD | — |
 | Causal inference | DAG → effect estimation → BN | structural equation / path models (#11) |
 | Evaluation | Theory of Change → process tracing → impact (ITS / DiD) | — |
-| Risk and safety | Bow-tie → Fault tree / Event tree, with Monte Carlo | live links between them (today: citations); GSN |
+| Risk and safety | Bow-tie → Fault tree / Event tree, with Monte Carlo | live links between them (today: citations); GSN ([#46](https://github.com/Shannon-Bengtson/latris/issues/46)) |
 | Decisions | MCDA; decision tree → Markov, with PSA, acceptability curves and (partial) EVPI | influence diagram (#10) |
-| Arguments | ACH; argument map | GSN as a vocabulary over the argument map |
-| Across types | Monte Carlo / PSA with correlated ranges; global sensitivity (Sobol, Morris); contract and predict for every type with a forward calculation (#17) | uncertainty bands on a prediction |
+| Arguments | ACH; argument map | GSN as a vocabulary over the argument map ([#46](https://github.com/Shannon-Bengtson/latris/issues/46)) |
+| Across types | Monte Carlo / PSA with correlated ranges; global sensitivity (Sobol, Morris); contract and predict for every type with a forward calculation (#17) | uncertainty bands on a prediction ([#41](https://github.com/Shannon-Bengtson/latris/issues/41)) |
 | Equations | Equation model: sourced formulas with units, no clock (#18) | time-series forcing for SD (#19); lookup tables, global sensitivity |
 
 The last three types built (fault tree, bow-tie, event tree) came from the
@@ -216,7 +216,7 @@ change, not a type of its own, so it isn't registered separately.
   subscripts, and the check sizes how urgent this is.
 - **Continuous / hybrid BN nodes** ([#53](https://github.com/Shannon-Bengtson/latris/issues/53)). Watching, not building: discrete nodes and
   Noisy-OR suit elicited, defensible models. The influence diagram (Tier B
-  #10) and BN EVPI come first.
+  #10) and BN EVPI ([#43](https://github.com/Shannon-Bengtson/latris/issues/43)) come first.
 
 ## Out of scope by design
 

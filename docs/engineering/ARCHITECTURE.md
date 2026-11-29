@@ -141,13 +141,15 @@ project-name/
 ├── views/
 │   ├── cld.yaml                   # CLD projection
 │   ├── dag.yaml                   # DAG projection
-│   └── parameters/                # quantitative (v2): bn-cpt.yaml, etc.
+│   ├── roles/                     # <model_type>-roles.yaml: formalism roles
+│   ├── parameters/                # <model_type>-<attribute>.yaml: bn-cpt.yaml, etc.
+│   └── contracts/                 # <model_type>.yaml: inputs and outputs (contract, predict)
 ├── data/                          # dataset management
 │   ├── datasets.yaml              # DatasetLibrary (all registered datasets)
 │   ├── versions.yaml              # DatasetVersionLibrary (all snapshots)
 │   ├── files/                     # raw CSV/TSV files by dataset name
-│   └── actions/                   # per-dataset audit logs (JSONL per dataset)
-│       └── {dataset_id}.jsonl     # DataActionLog
+│   └── actions/                   # per-dataset audit logs (one file per dataset)
+│       └── {dataset_id}.yaml      # DataActionLog
 ├── analysis/                      # analysis outputs + interpretation
 │   ├── findings.jsonl             # append-only findings log
 │   ├── interpretation.yaml        # InterpretSection content
@@ -161,6 +163,7 @@ project-name/
 ├── provenance/
 │   ├── assumptions.yaml
 │   ├── decisions.yaml
+│   ├── model-choices.yaml         # model types chosen, and why (project select-models)
 │   ├── signoffs.yaml
 │   ├── sessions.yaml
 │   ├── questions.yaml
@@ -173,13 +176,15 @@ project-name/
 │   ├── interactions.jsonl         # append-only AI log
 │   ├── challenges.yaml
 │   └── project-context.md
+├── communicate/                   # report, story and explorer configuration
 ├── reports/
 │   ├── draft.md
 │   └── exports/                   # git-ignored by default
 └── .graph-tooling/
     ├── version                    # schema version, for migrations
     ├── lineage-node.yaml          # current version metadata
-    └── milestones.yaml            # milestone log for current branch
+    ├── milestones.yaml            # milestone log for current branch
+    └── telemetry.jsonl            # local telemetry mirror, git-ignored (TELEMETRY.md)
 ```
 
 Layout is a separate top-level folder (GeNIe's insight extended to separate
@@ -218,7 +223,7 @@ src/latris/
 │   ├── data_actions.py # DataAction, DataActionLog (audit trail)
 │   ├── data_versions.py # DatasetVersion, DatasetVersionLibrary
 │   ├── lineage.py     # LineageNode, Milestone, MilestoneLog
-│   ├── model_types.py # ModelTypeSpec registry (CLD, DAG, FCM, BN, SD, ToC, FT, BT, ET, MCDA, ACH, DT, Markov stable; 9 planned)
+│   ├── model_types.py # ModelTypeSpec registry (15 stable: CLD, DAG, FCM, BN, SD, ToC, FT, BT, ET, MCDA, ACH, DT, Markov, argument map, equation model; 8 planned)
 │   ├── roles.py       # ViewRoleMap — formalism-specific entity classifications
 │   ├── settings.py    # Per-model-type settings (SDSettings, FCMSettings, MarkovSettings)
 │   ├── common.py      # HumanActor, AIActor, ExpertActor, provenance axes
@@ -275,8 +280,11 @@ src/latris/
 ├── server/            # FastAPI + WebSocket backend for the GUI
 │   ├── app.py, deps.py, state.py, watch.py, help.py
 │   ├── help_topics/   # the help topics' text: one Markdown file each, read by help.py
-│   └── routes/        # 47 route modules by domain
+│   └── routes/        # 50 route modules by domain
 ├── testing/           # example projects per model type (in the wheel) for apps' contract tests
+├── replications/      # textbook models (spec.json + replication.yaml each) and their known results;
+│                      #   run by operations/replications.py, `latris replicate`
+├── api.py             # the public Python API: latris.load, latris.Model (see PREDICT.md)
 └── cli/               # Typer app — thin
     ├── app.py         # root + --version + doctor
     └── *_cmd.py       # one module per command group
@@ -354,7 +362,8 @@ the release that has it.
 
 Every stable type is registered: the causal types (CLD, DAG, FCM) from
 `formalisms/causal.py`. They are made of the substrate itself, so they have no
-build-spec block or command group of their own.
+build-spec block of their own; CLD and DAG have no command group either, while
+FCM's (`latris fcm`, its weights) and its routes are declared on its plugin.
 
 **Declared, not branched.** Shared code never tests a type's name. What sets a
 type apart is a field on its `Formalism`, read by the shared code: `scope_noun`,
