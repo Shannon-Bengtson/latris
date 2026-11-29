@@ -103,10 +103,21 @@ against computed values, with where each expected value comes from
 (nobody, an AI or a person); it exits 1 if any differs. `--keep`
 keeps the projects; `build` makes one to inspect. `--json` works for all three.
 
+The replications are also the **library**: starting points for a project of
+your own. `latris init <name> --from <id>` creates the project, builds the
+model, runs its analyses and prints how many of its results reproduce the
+original; the project's question is the model's, and
+`provenance/library-origin.yaml` records which model it started from. Its
+citations are recorded as attached by an AI (nobody has read the sources for
+this project). The server serves the same: `GET /api/library`,
+`GET /api/library/{id}` (with its checks), `POST /api/library/{id}/load` (into
+the open project, which must have no factors yet) and `GET /api/library/loaded`.
+
 ## Project
 
 ```bash
-latris init <name> [--question "..."]
+latris init <name> --question "..."
+latris init <name> --from <library-id>   # start from a library model (`latris replicate list`), analyses run
 latris project show
 latris project set-question "..."
 latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience

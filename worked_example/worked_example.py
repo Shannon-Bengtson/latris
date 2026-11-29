@@ -2666,6 +2666,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("`replicate build` makes one a project of your own, analyses already run, to inspect or report on.")
     os.chdir(ex.root.parent)
     ex.run(["replicate", "build", "asia", "asia-replication"])
+    ex.note("The replications are also the library: `init --from` starts a project of your own from one, "
+            "analyses run, and says how many of its results reproduce the original. The project records "
+            "which model it started from; its citations start unread, as an assistant's do.")
+    ex.run(["init", "front-door", "--from", "pearl-front-door"])
     os.chdir(ex.root)
 
     # ── 12. History ───────────────────────────────────────────────────
