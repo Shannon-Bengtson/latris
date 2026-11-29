@@ -66,8 +66,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   every time. Complete cases only. One numeric or two-valued treatment at a
   time. No g-computation, inverse-probability weighting, instrumental
   variables or front-door estimation, and no counterfactual computation
-  anywhere in the package. Minimal adjustment sets are enumerated up to size
-  3; the search for a measured set goes to size 6. Analyses run on the
+  anywhere in the package. Minimal adjustment sets are enumerated at every
+  size, among the ancestors of treatment and outcome (Tian, Paz & Pearl
+  1998); the search stops, and says so, after 100,000 candidate sets. The
+  search for a measured set goes to size 6. Analyses run on the
   causal-edge subgraph only.
 
 ## Bayesian networks
@@ -580,7 +582,8 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, Korb & Nicholson's (2011)
+principle), Kosko's (1986) Kissinger cognitive map, three of DAGitty's published example
+diagrams (every minimal adjustment set), Korb & Nicholson's (2011)
 cancer and earthquake networks (every
 belief in their Table 2.2, and likelihood evidence) and all nine of Senge's
 (1990) system archetypes. The
@@ -760,6 +763,8 @@ the code it describes win, and this page is wrong.
   multiparameter partial expected value of perfect information from a
   probabilistic sensitivity analysis sample: a nonparametric regression
   approach." *Medical Decision Making*, 34(3), 311–326.
+- Tian, J., Paz, A., & Pearl, J. (1998). "Finding Minimal D-separators."
+  Technical Report R-254, Cognitive Systems Laboratory, UCLA.
 - Toulmin, S. E. (1958). *The Uses of Argument*. Cambridge University Press.
 - US Nuclear Regulatory Commission (1975). *Reactor Safety Study*
   (WASH-1400, NUREG-75/014).

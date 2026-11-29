@@ -351,6 +351,24 @@ def test_kosko_by_path_enumeration() -> None:
             assert g.in_degree(c.measure.node) + g.out_degree(c.measure.node) == c.expected, c.id
 
 
+def test_dagitty_examples_by_exhaustive_search() -> None:
+    import re
+
+    spec = _spec("dagitty-examples")
+    g = _digraph("dagitty-examples")
+    assert {link["from"] for link in spec["links"]} | {link["to"] for link in spec["links"]} <= set(g)
+    for c in REPS["dagitty-examples"].checks:
+        x, y = c.measure.exposure, c.measure.outcome
+        part = g.subgraph(next(comp for comp in nx.weakly_connected_components(g) if x in comp))
+        cands = sorted(set(part) - {x, y} - nx.descendants(part, x))
+        valid = [
+            set(z) for k in range(len(cands) + 1) for z in itertools.combinations(cands, k)
+            if _backdoor(nx.DiGraph(part), x, y, set(z))
+        ]
+        assert sorted(sorted(z) for z in valid if not any(o < z for o in valid)) == c.expected, c.id
+    assert re.search(r"#84", (ops.REPLICATIONS_DIR / "dagitty-examples" / "replication.yaml").read_text())
+
+
 def test_archetype_loops_by_networkx() -> None:
     spec = _spec("system-archetypes")
     sign = {(link["from"], link["to"]): link["polarity"] for link in spec["links"]}
@@ -369,7 +387,8 @@ def test_archetype_loops_by_networkx() -> None:
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "asia", "bass-diffusion", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra",
+        "asia", "bass-diffusion", "dagitty-examples", "kn-cancer", "kn-earthquake", "kosko-kissinger",
+        "lotka-volterra",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",
     }

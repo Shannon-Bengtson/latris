@@ -102,10 +102,11 @@ def analyse_paths(from_id: str, to_id: str, root: Path | None = None) -> list[ga
 
 def analyse_adjustment_sets(
     exposure_id: str, outcome_id: str, root: Path | None = None
-) -> list[set[str]]:
-    """Valid backdoor adjustment sets for exposure → outcome on the causal subgraph."""
+) -> ga.AdjustmentSearch:
+    """Every minimal backdoor adjustment set for exposure → outcome on the causal subgraph, and whether the
+    search was complete (it stops, and says so, at ``ga.ADJUSTMENT_SEARCH_CHECKS`` tests)."""
     substrate = load_model(Substrate, require_project(root).conceptual_yaml)
-    return ga.adjustment_sets(exposure_id, outcome_id, ga.causal_edges(substrate.edges))
+    return ga.adjustment_set_search(exposure_id, outcome_id, ga.causal_edges(substrate.edges))
 
 
 # ── FCM ─────────────────────────────────────────────────────────────────

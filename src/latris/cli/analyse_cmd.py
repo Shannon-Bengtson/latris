@@ -250,17 +250,24 @@ def adjustment_sets_cmd(
     treatment_id = _resolve(treatment)
     outcome_id = _resolve(outcome)
 
-    sets = analyse_adjustment_sets(treatment_id, outcome_id)
+    search = analyse_adjustment_sets(treatment_id, outcome_id)
+    sets = search.sets
     labels = _labels()
     treatment_label = labels.get(treatment_id, treatment_id[:12])
     outcome_label = labels.get(outcome_id, outcome_id[:12])
     if json_mode():
         emit({"treatment": labels.get(treatment_id, treatment_id), "outcome": labels.get(outcome_id, outcome_id),
-              "adjustment_sets": [sorted(labels.get(n, n) for n in st) for st in sets]}, human=lambda: None)
+              "adjustment_sets": [sorted(labels.get(n, n) for n in st) for st in sets],
+              "complete": search.complete, "searched_to": search.searched_to}, human=lambda: None)
         return
 
+    partial = (
+        f"The search stopped at its limit after sets of {search.searched_to} factors; larger minimal sets may exist."
+    )
     if not sets:
         console.print(f"[dim]No valid adjustment sets found for {treatment_label} → {outcome_label}.[/dim]")
+        if not search.complete:
+            console.print(partial, markup=False, highlight=False)
         return
 
     console.print(f"Adjustment sets for [bold]{treatment_label}[/bold] → [bold]{outcome_label}[/bold]:\n")
@@ -270,6 +277,8 @@ def adjustment_sets_cmd(
         else:
             members = ", ".join(sorted(labels.get(nid, nid[:12]) for nid in s))
             console.print(f"  {i}. {{{members}}}")
+    if not search.complete:
+        console.print(f"\n{partial}", markup=False, highlight=False)
 
 
 @app.command("estimate")

@@ -1,0 +1,40 @@
+id: dagitty-examples
+title: DAGitty's published example diagrams
+model_type: dag
+question: Which sets of variables are enough to adjust for, in three causal diagrams from published studies?
+summary: >-
+  Three diagrams from DAGitty's example library, each from a published study. Latris must find every
+  minimal sufficient adjustment set. In two of them every such set has four or more variables, and in one the
+  minimal sets differ in size (six and eight): a search that stops at small sets, or at the first size that
+  works, finds none or too few.
+source:
+  citation: "Textor, J., van der Zander, B., Gilthorpe, M. S., Liśkiewicz, M. & Ellison, G. T. H. (2016). Robust causal inference using directed acyclic graphs: the R package 'dagitty'. International Journal of Epidemiology, 45(6), 1887-1894; the example DAGs as distributed with DAGitty and bundled in pgmpy 1.x."
+checks:
+- id: shrier-2008
+  claim: "Shrier & Platt: warm-up exercises and injury: every minimal sufficient adjustment set"
+  measure: {kind: dag_adjustment_sets, exposure: WarmUpExercises, outcome: Injury}
+  expected: [[Coach, FitnessLevel], [Coach, PreGameProprioception], [ConnectiveTissueDisorder, NeuromuscularFatigue], [FitnessLevel, Genetics], [FitnessLevel, TeamMotivation], [NeuromuscularFatigue, TissueWeakness], [PreGameProprioception, TeamMotivation]]
+  basis: exact
+  where: "Every subset of the variables that don't descend from WarmUpExercises tested against the back-door criterion (Pearl 2009, def. 3.3.1), keeping those with no valid proper subset; the test suite repeats the search with networkx."
+  checked: ai
+- id: schipf-2010
+  claim: "Schipf et al.: TT and type 2 diabetes: every minimal sufficient adjustment set"
+  measure: {kind: dag_adjustment_sets, exposure: TT, outcome: T2DM}
+  expected: [[A, S, U, WC], [PA, S, U, WC]]
+  basis: exact
+  where: "Every subset of the variables that don't descend from TT tested against the back-door criterion (Pearl 2009, def. 3.3.1), keeping those with no valid proper subset; the test suite repeats the search with networkx."
+  checked: ai
+- id: polzer-2012
+  claim: "Polzer et al.: tooth loss and mortality: every minimal sufficient adjustment set"
+  measure: {kind: dag_adjustment_sets, exposure: ToothLoss, outcome: Mortality}
+  expected: [[Age, Alcohol, Diabetes, Obesity, Psychosocial, Sex, Smoking, Sport], [Age, Alcohol, Periodontitis, Psychosocial, Sex, Smoking]]
+  basis: exact
+  where: "Every subset of the variables that don't descend from ToothLoss tested against the back-door criterion (Pearl 2009, def. 3.3.1), keeping those with no valid proper subset; the test suite repeats the search with networkx."
+  checked: ai
+notes:
+- "The diagrams, with their exposures and outcomes, are DAGitty's examples as pgmpy 1.x bundles them
+  (Shrier_2008, Schipf_2010 and Polzer_2012); the studies' own papers weren't consulted. The expected sets are
+  computed, not published."
+- "Before the fix for issue #84 the search stopped at three variables and at the first size that worked, so it found no
+  set at all for Schipf 2010 and Polzer 2012."
+- An AI read the diagrams and ran the exhaustive search; no person has checked them.
