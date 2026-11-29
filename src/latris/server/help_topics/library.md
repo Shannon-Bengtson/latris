@@ -28,6 +28,9 @@ An assistant with the Latris connector can start from one too: it lists the libr
 
 ## The results each model must reproduce
 
+In the app, a project that started from the library says so on its Frame stage, under the question: the model, its source, and the results the original reports, with who has compared each with the source.
+
+
 Every library model carries checks: a number or answer from the original (a probability, a peak, an adjustment set, a cut set), with what Latris computed beside it. Each check says where the expected value comes from (printed in the source, a formula the model satisfies, or an exact calculation from the published inputs) and who has compared it with the original: nobody yet, an AI, or a person. **Replications** explains how they are made and checked.
 
 ## The sources are unread in your project
