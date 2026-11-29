@@ -102,6 +102,8 @@ repository. Start at the repo-root [README](../README.md).
 - Replications: seminal models for every kind of analysis rebuilt in
   Latris and checked against their known results ([REPLICATIONS.md](engineering/REPLICATIONS.md))
   — via `latris replicate list|check|build` (`src/latris/replications/`).
+- The library: the replications as starting points for a project — via
+  `latris init <name> --from <id>` + `/api/library` (`operations/library.py`).
 
 **Isn't yet (deferred — on the architecture's path):**
 - A *general* quantitative modelling engine. System dynamics (unit-checked

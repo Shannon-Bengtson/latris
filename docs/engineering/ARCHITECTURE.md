@@ -284,6 +284,8 @@ src/latris/
 ├── testing/           # example projects per model type (in the wheel) for apps' contract tests
 ├── replications/      # textbook models (spec.json + replication.yaml each) and their known results;
 │                      #   run by operations/replications.py, `latris replicate`
+│                      #   operations/library.py offers them as starting points: `latris init --from`,
+│                      #   /api/library
 ├── api.py             # the public Python API: latris.load, latris.Model (see PREDICT.md)
 └── cli/               # Typer app — thin
     ├── app.py         # root + --version + doctor

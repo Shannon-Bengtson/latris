@@ -1,6 +1,7 @@
 # The order help topics are listed in (the app groups them by category, keeping this order within each).
 # One topic id per line: the name of its file here, without .md.
 welcome
+library
 create-open-projects
 project-context
 workflow-overview

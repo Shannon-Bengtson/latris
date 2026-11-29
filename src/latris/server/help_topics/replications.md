@@ -45,7 +45,9 @@ latris replicate check asia --keep out/  # one, keeping the project it builds
 latris replicate build asia asia-model   # a project of your own to inspect or report on
 ```
 
-They work outside a project. Each build commits to git, so a git identity must be set. `check` exits 1 if any result differs from what is expected.
+They work outside a project. Each build commits to git, so a git identity must be set. `check` exits 1 if any result differs from what is expected. A project `build` (or `check --keep`) makes starts with its sources unread and its values unverified, like one started from the library.
+
+To start a project of your own from one, see **The Library**: `latris init <folder> --from <id>`, or **New project › Start from** in the app.
 
 ## Reading the results
 

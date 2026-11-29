@@ -15,7 +15,7 @@ import math
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from latris.operations.errors import NotFoundError
 from latris.repo.yaml_io import load_model
@@ -99,15 +99,27 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
     Returns the run ids of the analyses, in the spec's order. Raises ValueError if any part of the spec
     couldn't be applied or any analysis didn't run, so a broken replication fails loudly rather than
     checking the wrong result.
+
+    The citations are recorded as attached by an AI and the spec's values as unverified, as when a library
+    model starts a project: nobody has read the sources, or checked the values, for this project.
     """
+    from latris.operations.init import init_project
+
+    rep = get_replication(rep_id)
+    init_project(root, statement=rep.question, name=rep.id)
+    return apply_replication(rep_id, root, verified_by="ai")
+
+
+def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", "ai"]) -> list[str]:
+    """Build replication ``rep_id`` into the project at ``root`` (which must hold no model yet) and run its
+    analyses; returns their run ids, in the spec's order. ``verified_by``: who the spec's citations are
+    recorded as attached by; "human" also lets values the spec marks verified count as a person's."""
     from latris.operations.build import build_from_spec, load_spec
     from latris.operations.datasets import upload_dataset
-    from latris.operations.init import init_project
     from latris.operations.project import update_selected_models
 
     rep = get_replication(rep_id)
     spec = load_spec(spec_path(rep_id).read_text(encoding="utf-8"))
-    init_project(root, statement=rep.question, name=rep.id)
     update_selected_models([rep.model_type], root=root)
     for data in data_files(rep_id):  # the published data an analysis reads, registered under its file name
         if data.suffix == ".gz":
@@ -117,12 +129,18 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
                 upload_dataset(plain, name=_dataset_name(data), root=root)
         else:
             upload_dataset(data, name=_dataset_name(data), root=root)
-    built = build_from_spec(spec, root=root)
+    built = build_from_spec(spec, verified_by=verified_by, root=root)
     if built.notes:
         raise ValueError(f"replication {rep_id!r}: " + "; ".join(built.notes))
     if len(built.analyses) != len(spec.analyses):
         raise ValueError(f"replication {rep_id!r}: {len(spec.analyses) - len(built.analyses)} analyses didn't run")
     return built.analyses
+
+
+def measure_checks(rep_id: str, root: Path, runs: list[str]) -> list[CheckOutcome]:
+    """Each check of ``rep_id`` read from the project built at ``root``, whose analyses ran as ``runs``."""
+    reader = _Reader(root, runs)
+    return [_outcome(c, reader) for c in get_replication(rep_id).checks]
 
 
 def check_replication(rep_id: str, *, root: Path | None = None) -> ReplicationReport:
@@ -139,9 +157,7 @@ def check_replication(rep_id: str, *, root: Path | None = None) -> ReplicationRe
 
 
 def _check(rep: Replication, root: Path, *, keep: bool) -> ReplicationReport:
-    runs = build_replication(rep.id, root)
-    reader = _Reader(root, runs)
-    outcomes = [_outcome(c, reader) for c in rep.checks]
+    outcomes = measure_checks(rep.id, root, build_replication(rep.id, root))
     return ReplicationReport(
         id=rep.id,
         title=rep.title,
