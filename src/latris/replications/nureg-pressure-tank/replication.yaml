@@ -1,37 +1,80 @@
 id: nureg-pressure-tank
-title: "The NRC Fault Tree Handbook's pressure tank"
+title: "The pressure tank (NRC and NASA fault tree handbooks)"
 model_type: fault_tree
 question: "How can the pressure tank rupture, and how likely is it?"
 summary: >-
-  The worked example of the NRC's Fault Tree Handbook (NUREG-0492): a pumped pressure tank, its pressure switch, relays and timer. Latris must find the handbook's five minimal cut sets, two single failures and three pairs, and compute the top event's probability.
+  The classic worked example of fault-tree analysis, from the NRC's Fault Tree Handbook (NUREG-0492) as NASA's
+  2002 handbook reproduces it: a pumped pressure tank, its pressure switch, relays and timer. Latris must find
+  the handbook's five minimal cut sets, their probabilities and the top event's probability.
 source:
-  citation: "Vesely, W. E., Goldberg, F. F., Roberts, N. H. & Haasl, D. F. (1981). Fault Tree Handbook (NUREG-0492), chapter VIII, the pressure tank example. U.S. Nuclear Regulatory Commission."
+  citation: "Stamatelatos, M. et al. (2002). Fault Tree Handbook with Aerospace Applications, v1.1, chapter 10. NASA Office of Safety and Mission Assurance; the example is from Vesely, W. E. et al. (1981), Fault Tree Handbook (NUREG-0492), U.S. Nuclear Regulatory Commission."
+  url: https://extapps.ksc.nasa.gov/reliability/Documents/Fault_Tree_Handbook_with_Aerospace_Applications_August_2002.pdf
 checks:
 - id: minimal-cut-sets
-  claim: "The minimal cut sets: T, K2, and S with S1, K1 or R"
+  claim: "The minimal cut sets: two singles (T, K2) and three doubles (S with S1, K1 or R)"
   measure: {kind: result_value, analysis: 0, path: "cut_sets[*].events"}
   expected: [['Tank ruptures (primary)'], ['K2 contacts fail to open'], ['Pressure switch fails closed', 'S1 fails closed'], ['Pressure switch fails closed', 'K1 contacts fail to open'], ['Pressure switch fails closed', 'Timer relay fails to time out']]
-  basis: exact
-  where: "Boolean reduction of the tree: top = T + K2 + S·(S1 + K1 + R)."
-  checked: no
-- id: top-exact
-  claim: "Top event probability, exact"
-  measure: {kind: result_value, analysis: 0, path: "probability.exact"}
-  expected: 3.501584875003554e-05
-  rel_tol: 1e-09
-  basis: exact
-  where: "Every combination of the six basic events enumerated (2^6 states)."
-  checked: no
+  basis: published
+  where: "NASA (2002), section 10.2, p. 124-126. E1 = T + K2 + (S·S1) + (S·K1) + (S·R)."
+  checked: ai
+- id: cut-set-t
+  claim: "P(T)"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets[events=Tank ruptures (primary)].probability"}
+  expected: 5e-06
+  rel_tol: 1.0e-9
+  basis: published
+  where: "NASA (2002), section 10.2, p. 124-126."
+  checked: ai
+- id: cut-set-k2
+  claim: "P(K2)"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets[events=K2 contacts fail to open].probability"}
+  expected: 3e-05
+  rel_tol: 1.0e-9
+  basis: published
+  where: "NASA (2002), section 10.2, p. 124-126."
+  checked: ai
+- id: cut-set-s-k1
+  claim: "P(S·K1)"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets[events=K1 contacts fail to open&Pressure switch fails closed].probability"}
+  expected: 3e-09
+  rel_tol: 1.0e-9
+  basis: published
+  where: "NASA (2002), section 10.2, p. 124-126."
+  checked: ai
+- id: cut-set-s-r
+  claim: "P(S·R)"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets[events=Pressure switch fails closed&Timer relay fails to time out].probability"}
+  expected: 1e-08
+  rel_tol: 1.0e-9
+  basis: published
+  where: "NASA (2002), section 10.2, p. 124-126."
+  checked: ai
+- id: cut-set-s-s1
+  claim: "P(S·S1)"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets[events=Pressure switch fails closed&S1 fails closed].probability"}
+  expected: 3e-09
+  rel_tol: 1.0e-9
+  basis: published
+  where: "NASA (2002), section 10.2, p. 124-126."
+  checked: ai
 - id: top-rare-event
   claim: "Top event probability, rare-event approximation"
   measure: {kind: result_value, analysis: 0, path: "probability.rare_event"}
   expected: 3.5016e-05
-  rel_tol: 1e-09
+  rel_tol: 1.0e-9
   basis: exact
-  where: "The sum of the cut sets' probabilities."
-  checked: no
+  where: "The sum of the five cut-set probabilities above, 3.5016e-5. The handbook prints P(E1) ≅ 3.4×10-5 (p. 126), a slip: its own terms sum to 3.5×10-5, and its importances (T 14%, K2 86%) match 3.5×10-5."
+  checked: ai
+- id: top-exact
+  claim: "Top event probability, exact"
+  measure: {kind: result_value, analysis: 0, path: "probability.exact"}
+  expected: 3.501584875003554e-05
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Every combination of the six basic events enumerated (2^6 states)."
+  checked: ai
 notes:
-- "NOT YET CHECKED AGAINST THE SOURCE. The tree's structure is the handbook's as commonly given (events T, K2, S,
-  S1, K1, R and the cut sets above), entered from memory; compare with chapter VIII. The basic-event probabilities
-  are illustrative, not the handbook's."
-- The expected values are exact, and the test suite repeats them without Latris.
+- "The structure and probabilities are NASA (2002), Figure 10-14 and Table 10-1. Factor names spell out the
+  handbook's symbols: T tank, K1 and K2 relays, S pressure switch, S1 switch, R timer relay."
+- "The handbook's P(E1) ≅ 3.4×10-5 is checked as the exact sum, 3.5016×10-5; see the check's note."
+- An AI compared the tree, the table and each value with a copy of the NASA handbook; no person has yet.

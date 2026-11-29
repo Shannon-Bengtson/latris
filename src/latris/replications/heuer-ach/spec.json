@@ -1,0 +1,271 @@
+{
+ "model_type": "ach",
+ "context": {
+  "background": "Heuer's worked example of analysis of competing hypotheses (Figure 15): after the US bombing of Iraqi intelligence headquarters in 1993, will Iraq retaliate? Three hypotheses and six items of evidence, each marked consistent (+), inconsistent (-) or very inconsistent (--) with each hypothesis. Heuer stresses that the evidence and judgments are hypothetical, fabricated to illustrate the procedure."
+ },
+ "factors": [
+  {
+   "label": "Saddam's public statement of intent not to retaliate"
+  },
+  {
+   "label": "Absence of terrorist offensive during the 1991 Gulf War"
+  },
+  {
+   "label": "Assumption that Iraq would not want to provoke another US attack"
+  },
+  {
+   "label": "Increase in frequency or length of monitored Iraqi agent radio broadcasts"
+  },
+  {
+   "label": "Iraqi embassies instructed to take increased security precautions"
+  },
+  {
+   "label": "Assumption that failure to retaliate would be unacceptable loss of face for Saddam"
+  },
+  {
+   "label": "Iraq will not retaliate"
+  },
+  {
+   "label": "Iraq will sponsor some minor terrorist actions"
+  },
+  {
+   "label": "Iraq is planning a major terrorist attack"
+  }
+ ],
+ "links": [],
+ "sources": [
+  {
+   "key": "heuer1999",
+   "title": "Psychology of Intelligence Analysis",
+   "authors": [
+    "Heuer, R. J., Jr."
+   ],
+   "year": 1999,
+   "container": "Center for the Study of Intelligence, Central Intelligence Agency",
+   "url": "https://www.cia.gov/resources/csi/static/Pyschology-of-Intelligence-Analysis.pdf"
+  }
+ ],
+ "ach": {
+  "elements": [
+   {
+    "node": "Saddam's public statement of intent not to retaliate",
+    "type": "evidence_item"
+   },
+   {
+    "node": "Absence of terrorist offensive during the 1991 Gulf War",
+    "type": "evidence_item"
+   },
+   {
+    "node": "Assumption that Iraq would not want to provoke another US attack",
+    "type": "evidence_item"
+   },
+   {
+    "node": "Increase in frequency or length of monitored Iraqi agent radio broadcasts",
+    "type": "evidence_item"
+   },
+   {
+    "node": "Iraqi embassies instructed to take increased security precautions",
+    "type": "evidence_item"
+   },
+   {
+    "node": "Assumption that failure to retaliate would be unacceptable loss of face for Saddam",
+    "type": "evidence_item"
+   },
+   {
+    "node": "Iraq will not retaliate",
+    "type": "hypothesis"
+   },
+   {
+    "node": "Iraq will sponsor some minor terrorist actions",
+    "type": "hypothesis"
+   },
+   {
+    "node": "Iraq is planning a major terrorist attack",
+    "type": "hypothesis"
+   }
+  ],
+  "items": [
+   {
+    "node": "Saddam's public statement of intent not to retaliate",
+    "credibility": "high",
+    "relevance": "high",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Heuer weighs no item; equal weights."
+   },
+   {
+    "node": "Absence of terrorist offensive during the 1991 Gulf War",
+    "credibility": "high",
+    "relevance": "high",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Heuer weighs no item; equal weights."
+   },
+   {
+    "node": "Assumption that Iraq would not want to provoke another US attack",
+    "credibility": "high",
+    "relevance": "high",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Heuer weighs no item; equal weights."
+   },
+   {
+    "node": "Increase in frequency or length of monitored Iraqi agent radio broadcasts",
+    "credibility": "high",
+    "relevance": "high",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Heuer weighs no item; equal weights."
+   },
+   {
+    "node": "Iraqi embassies instructed to take increased security precautions",
+    "credibility": "high",
+    "relevance": "high",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Heuer weighs no item; equal weights."
+   },
+   {
+    "node": "Assumption that failure to retaliate would be unacceptable loss of face for Saddam",
+    "credibility": "high",
+    "relevance": "high",
+    "origin": "human-direct",
+    "verified": false,
+    "notes": "Heuer weighs no item; equal weights."
+   }
+  ],
+  "ratings": [
+   {
+    "item": "Saddam's public statement of intent not to retaliate",
+    "hypothesis": "Iraq will not retaliate",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Saddam's public statement of intent not to retaliate",
+    "hypothesis": "Iraq will sponsor some minor terrorist actions",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Saddam's public statement of intent not to retaliate",
+    "hypothesis": "Iraq is planning a major terrorist attack",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Absence of terrorist offensive during the 1991 Gulf War",
+    "hypothesis": "Iraq will not retaliate",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Absence of terrorist offensive during the 1991 Gulf War",
+    "hypothesis": "Iraq will sponsor some minor terrorist actions",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Absence of terrorist offensive during the 1991 Gulf War",
+    "hypothesis": "Iraq is planning a major terrorist attack",
+    "rating": "I",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Assumption that Iraq would not want to provoke another US attack",
+    "hypothesis": "Iraq will not retaliate",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Assumption that Iraq would not want to provoke another US attack",
+    "hypothesis": "Iraq will sponsor some minor terrorist actions",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Assumption that Iraq would not want to provoke another US attack",
+    "hypothesis": "Iraq is planning a major terrorist attack",
+    "rating": "I",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Increase in frequency or length of monitored Iraqi agent radio broadcasts",
+    "hypothesis": "Iraq will not retaliate",
+    "rating": "I",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Increase in frequency or length of monitored Iraqi agent radio broadcasts",
+    "hypothesis": "Iraq will sponsor some minor terrorist actions",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Increase in frequency or length of monitored Iraqi agent radio broadcasts",
+    "hypothesis": "Iraq is planning a major terrorist attack",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Iraqi embassies instructed to take increased security precautions",
+    "hypothesis": "Iraq will not retaliate",
+    "rating": "I",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Iraqi embassies instructed to take increased security precautions",
+    "hypothesis": "Iraq will sponsor some minor terrorist actions",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Iraqi embassies instructed to take increased security precautions",
+    "hypothesis": "Iraq is planning a major terrorist attack",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Assumption that failure to retaliate would be unacceptable loss of face for Saddam",
+    "hypothesis": "Iraq will not retaliate",
+    "rating": "II",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Assumption that failure to retaliate would be unacceptable loss of face for Saddam",
+    "hypothesis": "Iraq will sponsor some minor terrorist actions",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   },
+   {
+    "item": "Assumption that failure to retaliate would be unacceptable loss of face for Saddam",
+    "hypothesis": "Iraq is planning a major terrorist attack",
+    "rating": "C",
+    "origin": "human-direct",
+    "verified": true
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "ach_analyse"
+  }
+ ]
+}

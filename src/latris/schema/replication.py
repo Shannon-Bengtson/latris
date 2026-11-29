@@ -84,7 +84,9 @@ class SdValueAtPeak(_OnAnalysis):
 class ResultValue(_OnAnalysis):
     """Any value in a recorded result, by path: keys separated by dots, and ``key[field=value]`` to pick the
     item of a list whose ``field`` equals ``value``, e.g. ``results[strategy=Monotherapy].cost``, and
-    ``key[*]`` to read the rest of the path from every item, e.g. ``cut_sets[*].events``."""
+    ``key[*]`` to read the rest of the path from every item, e.g. ``cut_sets[*].events``. A list field
+    matches as its items, sorted and joined with ``&``: ``cut_sets[events=K1&S].probability``. A number
+    indexes a list: ``trace.rows.1.0``."""
 
     kind: Literal["result_value"]
     path: str = Field(min_length=1)

@@ -28,8 +28,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
   (Asia, Bass, SIR, Lotka-Volterra, Pearl's examples from 1985 and 2009, Korb &
   Nicholson's networks, Kosko's cognitive map, DAGitty's example DAGs, Senge's
-  archetypes, Chancellor's HIV model, Texaco-Pennzoil, Dung's semantics, the NRC
-  pressure tank, Ishigami, Manning, Van Evera's tests) with the results
+  archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
+  semantics, the pressure tank, Ishigami, Manning, Van Evera's tests) with the results
   each must reproduce; `latris replicate check` runs them. A new one needs a
   folder there and an independent recomputation of its expected values in
   `tests/operations/test_replications.py`.

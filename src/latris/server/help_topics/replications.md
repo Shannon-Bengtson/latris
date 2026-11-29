@@ -20,10 +20,11 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Pearl's sprinkler network** (DAG, Pearl 2009): the independences he reads off it with d-separation.
 - **Pearl's 1985 examples** (Bayesian network and DAG, Pearl 1985): Mr Holmes's burglar alarm, with testimony entered as likelihood ratios; a four-state hypothesis seen by two detectors; and which sets block a path.
 - **Korb & Nicholson's networks** (Bayesian network, Korb & Nicholson 2011): every belief in their cancer network's Table 2.2 at two smoking rates, and likelihood (virtual) evidence in the earthquake network.
-- **Chancellor's HIV model** (Markov cohort, Chancellor et al. 1997, the Briggs et al. teaching model): discounted costs, life years and the ICER.
+- **Chancellor's HIV model** (Markov cohort, Chancellor et al. 1997, the Briggs et al. teaching model): Briggs's cohort, year by year, then the discounted costs, life years and ICER.
 - **Texaco-Pennzoil** (decision tree, Clemen): Hugh Liedtke's settlement decision, rolled back.
 - **Dung's grounded semantics** (argument map, Dung 1995): reinstatement, the Nixon diamond and an odd cycle.
-- **The NRC pressure tank** (fault tree, NUREG-0492): the handbook's minimal cut sets and the top event's probability.
+- **Heuer's ACH matrix** (analysis of competing hypotheses, Heuer 1999): the Iraqi retaliation example, its least-inconsistent hypothesis and the evidence that doesn't discriminate.
+- **The pressure tank** (fault tree, NUREG-0492 as the NASA Fault Tree Handbook 2002 works it): the minimal cut sets, each one's probability and the top event's.
 - **The Ishigami function** (global sensitivity, Ishigami & Homma 1990): Sobol indices against their exact values.
 - **Manning's formula** (equation model, Manning 1891): open-channel velocity and discharge, with units checked.
 - **Van Evera's four tests** (theory of change, Van Evera 1997; Bennett 2015): each test type, and the posterior it gives.

@@ -152,6 +152,8 @@ def _agrees(check: ReplicationCheck, actual: Any) -> bool:
     if isinstance(expected, bool) or isinstance(actual, bool):
         return actual is expected
     if isinstance(expected, list):
+        if isinstance(actual, list) and all(isinstance(a, str) for a in actual):
+            actual = [actual]  # a plain list of names is one set
         if not isinstance(actual, list) or not all(isinstance(a, list) for a in actual):
             return False
         return sorted(sorted(e) for e in expected) == sorted(sorted(a) for a in actual)
@@ -327,6 +329,11 @@ def _at_path(payload: Any, path: str) -> Any:
                 raise ValueError(f"the result has no list {key!r} at {path!r}")
             rest = ".".join(steps[i + 1 :])
             return [_at_path(item, rest) if rest else item for item in value[key]]
+        if step.isdigit() and isinstance(value, list):  # a list index
+            if int(step) >= len(value):
+                raise ValueError(f"index {step} is past the end at {path!r}")
+            value = value[int(step)]
+            continue
         m = re.fullmatch(r"([^\[\]]+)(?:\[([^=\]]+)=([^\]]*)\])?", step)
         if m is None:
             raise ValueError(f"can't read path step {step!r}")
@@ -335,13 +342,19 @@ def _at_path(payload: Any, path: str) -> Any:
             raise ValueError(f"the result has no {key!r} at {path!r}")
         value = value[key]
         if field is not None:
-            matches = [item for item in value if isinstance(item, dict) and str(item.get(field)) == wanted]
+            matches = [item for item in value if isinstance(item, dict) and _field_key(item, field) == wanted]
             if len(matches) != 1:
                 raise ValueError(f"{len(matches)} items with {field} = {wanted!r} at {path!r}")
             value = matches[0]
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value)
     return value
+
+
+def _field_key(item: dict[str, Any], field: str) -> str:
+    """How a ``[field=value]`` filter reads an item: a list field as its items, sorted and joined with ``&``."""
+    v = item.get(field)
+    return "&".join(sorted(map(str, v))) if isinstance(v, list) else str(v)
 
 
 def _node_id(payload: dict[str, Any], label: str) -> str:

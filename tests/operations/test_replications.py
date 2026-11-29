@@ -544,11 +544,29 @@ def test_archetype_loops_by_networkx() -> None:
         assert counts[c.measure.polarity] == c.expected, c.id
 
 
+def test_heuer_by_counting_inconsistencies() -> None:
+    """Heuer's matrix scored by hand: I counts 1, II counts 2; the leading hypothesis has the fewest."""
+    ratings = _spec("heuer-ach")["ach"]["ratings"]
+    weight = {"C": 0, "I": 1, "II": 2}
+    score: dict[str, int] = {}
+    by_item: dict[str, set[str]] = {}
+    for r in ratings:
+        score[r["hypothesis"]] = score.get(r["hypothesis"], 0) + weight[r["rating"]]
+        by_item.setdefault(r["item"], set()).add(r["rating"])
+    for c in REPS["heuer-ach"].checks:
+        if c.id.startswith("inconsistency-"):
+            hypothesis = c.measure.path.split("=", 1)[1].split("]", 1)[0]
+            assert score[hypothesis] == c.expected, c.id
+    best = min(score.values())
+    assert _check("heuer-ach", "leading").expected == [[h for h, v in score.items() if v == best]]
+    assert _check("heuer-ach", "non-diagnostic").expected == [[i for i, v in by_item.items() if len(v) == 1]]
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
         "asia", "bass-diffusion", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
-        "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
+        "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
         "nureg-pressure-tank", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",

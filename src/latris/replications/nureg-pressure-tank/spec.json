@@ -1,7 +1,7 @@
 {
  "model_type": "fault_tree",
  "context": {
-  "background": "The pressure-tank system of the NRC's Fault Tree Handbook (NUREG-0492, 1981), the standard worked example of fault-tree construction: a pump fills a tank under the control of a pressure switch S, relays K1 and K2, a timer relay R and a reset switch S1. The top event is a rupture of the tank after pumping starts: either the tank fails on its own, or K2's contacts fail to open, or K2 stays energised for more than the 60 seconds the tank can take because the pressure switch fails closed and the backup (S1, K1 or the timer) also fails. The probabilities are illustrative, not the handbook's."
+  "background": "The pressure-tank system of the NRC's Fault Tree Handbook (NUREG-0492, 1981), the standard worked example of fault-tree construction: a pump fills a tank under the control of a pressure switch S, relays K1 and K2, a timer relay R and a reset switch S1. The top event is a rupture of the tank after pumping starts: either the tank fails on its own, or K2's contacts fail to open, or K2 stays energised for more than the 60 seconds the tank can take because the pressure switch fails closed and the backup (S1, K1 or the timer) also fails. The probabilities are the handbook's (NASA 2002, Table 10-1)."
  },
  "factors": [
   {
@@ -43,85 +43,88 @@
    "from": "Tank ruptures (primary)",
    "to": "Pressure tank rupture",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "Overpressure rupture",
    "to": "Pressure tank rupture",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "K2 contacts fail to open",
    "to": "Overpressure rupture",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "K2 energised over 60 s",
    "to": "Overpressure rupture",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "Pressure switch fails closed",
    "to": "K2 energised over 60 s",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "EMF not removed from K2",
    "to": "K2 energised over 60 s",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "S1 fails closed",
    "to": "EMF not removed from K2",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "Timing circuit fails",
    "to": "EMF not removed from K2",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "K1 contacts fail to open",
    "to": "Timing circuit fails",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   },
   {
    "from": "Timer relay fails to time out",
    "to": "Timing circuit fails",
    "sources": [
-    "nureg0492"
+    "nasa2002"
    ]
   }
  ],
  "sources": [
   {
-   "key": "nureg0492",
-   "title": "Fault Tree Handbook (NUREG-0492)",
+   "key": "nasa2002",
+   "title": "Fault Tree Handbook with Aerospace Applications, Version 1.1",
    "authors": [
-    "Vesely, W. E.",
-    "Goldberg, F. F.",
-    "Roberts, N. H.",
-    "Haasl, D. F."
+    "Stamatelatos, M.",
+    "Vesely, W.",
+    "Dugan, J.",
+    "Fragola, J.",
+    "Minarick, J.",
+    "Railsback, J."
    ],
-   "year": 1981,
-   "container": "U.S. Nuclear Regulatory Commission, Washington, DC"
+   "year": 2002,
+   "container": "NASA Office of Safety and Mission Assurance; chapter 10 reproduces the pressure tank example of NUREG-0492 (Vesely et al. 1981)",
+   "url": "https://extapps.ksc.nasa.gov/reliability/Documents/Fault_Tree_Handbook_with_Aerospace_Applications_August_2002.pdf"
   }
  ],
  "ft": {
@@ -198,43 +201,49 @@
     "node": "Tank ruptures (primary)",
     "probability": 5e-06,
     "origin": "human-direct",
-    "verified": false,
-    "notes": "Illustrative, not the handbook's."
+    "verified": true,
+    "notes": "NASA (2002), Table 10-1.",
+    "source": "nasa2002"
    },
    {
     "node": "K2 contacts fail to open",
     "probability": 3e-05,
     "origin": "human-direct",
-    "verified": false,
-    "notes": "Illustrative, not the handbook's."
+    "verified": true,
+    "notes": "NASA (2002), Table 10-1.",
+    "source": "nasa2002"
    },
    {
     "node": "Pressure switch fails closed",
     "probability": 0.0001,
     "origin": "human-direct",
-    "verified": false,
-    "notes": "Illustrative, not the handbook's."
+    "verified": true,
+    "notes": "NASA (2002), Table 10-1.",
+    "source": "nasa2002"
    },
    {
     "node": "S1 fails closed",
     "probability": 3e-05,
     "origin": "human-direct",
-    "verified": false,
-    "notes": "Illustrative, not the handbook's."
+    "verified": true,
+    "notes": "NASA (2002), Table 10-1.",
+    "source": "nasa2002"
    },
    {
     "node": "K1 contacts fail to open",
     "probability": 3e-05,
     "origin": "human-direct",
-    "verified": false,
-    "notes": "Illustrative, not the handbook's."
+    "verified": true,
+    "notes": "NASA (2002), Table 10-1.",
+    "source": "nasa2002"
    },
    {
     "node": "Timer relay fails to time out",
     "probability": 0.0001,
     "origin": "human-direct",
-    "verified": false,
-    "notes": "Illustrative, not the handbook's."
+    "verified": true,
+    "notes": "NASA (2002), Table 10-1.",
+    "source": "nasa2002"
    }
   ]
  },
