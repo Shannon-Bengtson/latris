@@ -1,0 +1,403 @@
+{
+ "model_type": "sd",
+ "context": {
+  "background": "The Lotka-Volterra predator-prey model: prey grow without limit when there are no predators, predators die out when there is no prey, and predation (at a rate proportional to both densities) converts prey into predators. Written as Lotka (1924) and Volterra (1926) wrote it: dx/dt = rx - pxy, dy/dt = epxy - my. The populations cycle forever around an equilibrium; a quantity H is conserved along each cycle, and averaged over a cycle each population equals its equilibrium value (Volterra's principle)."
+ },
+ "factors": [
+  {
+   "label": "Prey"
+  },
+  {
+   "label": "Predators"
+  },
+  {
+   "label": "Prey births"
+  },
+  {
+   "label": "Predation"
+  },
+  {
+   "label": "Predator births"
+  },
+  {
+   "label": "Predator deaths"
+  },
+  {
+   "label": "Prey growth rate"
+  },
+  {
+   "label": "Predation rate"
+  },
+  {
+   "label": "Conversion efficiency"
+  },
+  {
+   "label": "Predator mortality"
+  },
+  {
+   "label": "Conserved quantity"
+  },
+  {
+   "label": "Prey accumulated",
+   "description": "Running total of prey over time, to read a cycle's average from."
+  },
+  {
+   "label": "Predators accumulated",
+   "description": "Running total of predators over time, to read a cycle's average from."
+  },
+  {
+   "label": "Prey tally"
+  },
+  {
+   "label": "Predator tally"
+  }
+ ],
+ "links": [
+  {
+   "from": "Prey births",
+   "to": "Prey",
+   "kind": "flow"
+  },
+  {
+   "from": "Prey",
+   "to": "Predation",
+   "kind": "flow"
+  },
+  {
+   "from": "Predator births",
+   "to": "Predators",
+   "kind": "flow"
+  },
+  {
+   "from": "Predators",
+   "to": "Predator deaths",
+   "kind": "flow"
+  },
+  {
+   "from": "Prey",
+   "to": "Prey births",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Prey growth rate",
+   "to": "Prey births",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Prey",
+   "to": "Predation",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Predators",
+   "to": "Predation",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Predation rate",
+   "to": "Predation",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Predation",
+   "to": "Predator births",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Conversion efficiency",
+   "to": "Predator births",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Predators",
+   "to": "Predator deaths",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Predator mortality",
+   "to": "Predator deaths",
+   "polarity": "+",
+   "sources": [
+    "gatto2009"
+   ]
+  },
+  {
+   "from": "Prey",
+   "to": "Conserved quantity",
+   "sources": [
+    "baigent2010"
+   ]
+  },
+  {
+   "from": "Predators",
+   "to": "Conserved quantity",
+   "sources": [
+    "baigent2010"
+   ]
+  },
+  {
+   "from": "Prey tally",
+   "to": "Prey accumulated",
+   "kind": "flow"
+  },
+  {
+   "from": "Predator tally",
+   "to": "Predators accumulated",
+   "kind": "flow"
+  },
+  {
+   "from": "Prey",
+   "to": "Prey tally"
+  },
+  {
+   "from": "Predators",
+   "to": "Predator tally"
+  },
+  {
+   "from": "Conversion efficiency",
+   "to": "Conserved quantity",
+   "sources": [
+    "baigent2010"
+   ]
+  },
+  {
+   "from": "Predation rate",
+   "to": "Conserved quantity",
+   "sources": [
+    "baigent2010"
+   ]
+  },
+  {
+   "from": "Predator mortality",
+   "to": "Conserved quantity",
+   "sources": [
+    "baigent2010"
+   ]
+  },
+  {
+   "from": "Prey growth rate",
+   "to": "Conserved quantity",
+   "sources": [
+    "baigent2010"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "gatto2009",
+   "title": "On Volterra and D'Ancona's footsteps: the temporal and spatial complexity of ecological interactions and networks",
+   "authors": [
+    "Gatto, M."
+   ],
+   "year": 2009,
+   "container": "Italian Journal of Zoology, 76(1), 3-15",
+   "doi": "10.1080/11250000802364657"
+  },
+  {
+   "key": "baigent2010",
+   "title": "Lotka-Volterra dynamics: an introduction",
+   "authors": [
+    "Baigent, S."
+   ],
+   "year": 2010,
+   "container": "Lecture notes, University College London (last updated 2 March 2010)"
+  }
+ ],
+ "sd": {
+  "settings": {
+   "time_units": "year",
+   "initial_time": 0,
+   "final_time": 60,
+   "dt": 0.03125,
+   "saveper": 0.03125,
+   "integration_method": "rk4"
+  },
+  "roles": [
+   {
+    "node": "Prey",
+    "role": "stock"
+   },
+   {
+    "node": "Predators",
+    "role": "stock"
+   },
+   {
+    "node": "Prey accumulated",
+    "role": "stock"
+   },
+   {
+    "node": "Predators accumulated",
+    "role": "stock"
+   },
+   {
+    "node": "Prey births",
+    "role": "flow"
+   },
+   {
+    "node": "Predation",
+    "role": "flow"
+   },
+   {
+    "node": "Predator births",
+    "role": "flow"
+   },
+   {
+    "node": "Predator deaths",
+    "role": "flow"
+   },
+   {
+    "node": "Prey growth rate",
+    "role": "constant"
+   },
+   {
+    "node": "Predation rate",
+    "role": "constant"
+   },
+   {
+    "node": "Conversion efficiency",
+    "role": "constant"
+   },
+   {
+    "node": "Predator mortality",
+    "role": "constant"
+   },
+   {
+    "node": "Conserved quantity",
+    "role": "auxiliary"
+   },
+   {
+    "node": "Prey tally",
+    "role": "flow"
+   },
+   {
+    "node": "Predator tally",
+    "role": "flow"
+   }
+  ],
+  "stocks": [
+   {
+    "node": "Prey",
+    "value": 60.0,
+    "units": "dimensionless",
+    "non_negative": true
+   },
+   {
+    "node": "Predators",
+    "value": 10.0,
+    "units": "dimensionless",
+    "non_negative": true
+   },
+   {
+    "node": "Prey accumulated",
+    "value": 0,
+    "units": "year"
+   },
+   {
+    "node": "Predators accumulated",
+    "value": 0,
+    "units": "year"
+   }
+  ],
+  "constants": [
+   {
+    "node": "Prey growth rate",
+    "value": 0.5,
+    "units": "1/year"
+   },
+   {
+    "node": "Predation rate",
+    "value": 0.025,
+    "units": "1/year"
+   },
+   {
+    "node": "Conversion efficiency",
+    "value": 0.4,
+    "units": "dimensionless"
+   },
+   {
+    "node": "Predator mortality",
+    "value": 0.4,
+    "units": "1/year"
+   }
+  ],
+  "equations": [
+   {
+    "node": "Prey births",
+    "expression": "prey_growth_rate * prey",
+    "units": "1/year",
+    "source": "gatto2009"
+   },
+   {
+    "node": "Predation",
+    "expression": "predation_rate * prey * predators",
+    "units": "1/year",
+    "source": "gatto2009"
+   },
+   {
+    "node": "Predator births",
+    "expression": "conversion_efficiency * predation",
+    "units": "1/year",
+    "source": "gatto2009"
+   },
+   {
+    "node": "Predator deaths",
+    "expression": "predator_mortality * predators",
+    "units": "1/year",
+    "source": "gatto2009"
+   },
+   {
+    "node": "Conserved quantity",
+    "expression": "predator_mortality * LN(prey) - conversion_efficiency * predation_rate * prey + prey_growth_rate * LN(predators) - predation_rate * predators",
+    "units": "1/year",
+    "source": "baigent2010"
+   },
+   {
+    "node": "Prey tally",
+    "expression": "prey",
+    "units": "dimensionless"
+   },
+   {
+    "node": "Predator tally",
+    "expression": "predators",
+    "units": "dimensionless"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "simulate",
+   "settings": {
+    "initial_time": 0,
+    "final_time": 60,
+    "dt": 0.03125,
+    "saveper": 0.03125,
+    "method": "rk4",
+    "time_units": "year"
+   }
+  }
+ ]
+}

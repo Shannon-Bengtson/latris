@@ -1,0 +1,24 @@
+{
+ "model_type": "dag",
+ "context": {"background": "The six-variable network Pearl (1985) uses to explain how a set of variables blocks the paths between two others, including the rule that a head-to-head node unblocks a path when it, or a descendant, is observed."},
+ "factors": [
+  {"label": "x1"},
+  {"label": "x2"},
+  {"label": "x3"},
+  {"label": "x4"},
+  {"label": "x5"},
+  {"label": "x6"}
+ ],
+ "links": [
+  {"from": "x1", "to": "x2", "sources": ["pearl1985"]},
+  {"from": "x1", "to": "x3", "sources": ["pearl1985"]},
+  {"from": "x1", "to": "x4", "sources": ["pearl1985"]},
+  {"from": "x2", "to": "x4", "sources": ["pearl1985"]},
+  {"from": "x2", "to": "x5", "sources": ["pearl1985"]},
+  {"from": "x3", "to": "x5", "sources": ["pearl1985"]},
+  {"from": "x5", "to": "x6", "sources": ["pearl1985"]}
+ ],
+ "sources": [
+  {"key": "pearl1985", "title": "Bayes decision methods", "authors": ["Pearl, J."], "year": 1985, "container": "Technical Report CSD-850023, Cognitive Systems Laboratory, Computer Science Department, UCLA. Written for Wiley's Encyclopedia of AI"}
+ ]
+}

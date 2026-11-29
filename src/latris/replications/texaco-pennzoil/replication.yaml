@@ -1,0 +1,44 @@
+id: texaco-pennzoil
+title: "Clemen's Texaco-Pennzoil decision"
+model_type: decision_tree
+question: "Should Pennzoil accept Texaco's $2 billion, or counteroffer?"
+summary: >-
+  The decision-analysis classic of Hugh Liedtke, Pennzoil's chairman, weighing Texaco's $2 billion settlement offer against a $5 billion counteroffer and the risk of a final court award. Latris must roll the tree back to Clemen's expected value and choices.
+source:
+  citation: "Clemen, R. T. & Reilly, T. (2014). Making Hard Decisions with DecisionTools (3rd ed.), the Texaco-Pennzoil example. South-Western Cengage Learning; first published in Clemen, R. T. (1991), Making Hard Decisions, PWS-Kent."
+checks:
+- id: ev-counteroffer
+  claim: "Expected value of counteroffering $5bn ($bn)"
+  measure: {kind: result_value, analysis: 0, path: "options[option=Counteroffer $5bn].ev"}
+  expected: 4.6348
+  abs_tol: 1e-09
+  basis: exact
+  where: "Rolling back the tree: a court award is worth 0.2 × 10.3 + 0.5 × 5 + 0.3 × 0; the counteroffer 0.17 × 5 + 0.50 × court + 0.33 × max(3, court)."
+  checked: no
+- id: ev-court
+  claim: "Expected value of a final court award ($bn)"
+  measure: {kind: result_value, analysis: 0, path: "strategy[decision=Liedtke's reply].ev"}
+  expected: 4.5600000000000005
+  abs_tol: 1e-09
+  basis: exact
+  where: "Rolling back the tree: a court award is worth 0.2 × 10.3 + 0.5 × 5 + 0.3 × 0; the counteroffer 0.17 × 5 + 0.50 × court + 0.33 × max(3, court)."
+  checked: no
+- id: best
+  claim: "Liedtke's best first move"
+  measure: {kind: result_value, analysis: 0, path: "best"}
+  expected: "Counteroffer $5bn"
+  basis: exact
+  where: "Rolling back the tree: a court award is worth 0.2 × 10.3 + 0.5 × 5 + 0.3 × 0; the counteroffer 0.17 × 5 + 0.50 × court + 0.33 × max(3, court)."
+  checked: no
+- id: reply
+  claim: "If Texaco counteroffers $3bn"
+  measure: {kind: result_value, analysis: 0, path: "strategy[decision=Liedtke's reply].choose"}
+  expected: "Refuse"
+  basis: exact
+  where: "Rolling back the tree: a court award is worth 0.2 × 10.3 + 0.5 × 5 + 0.3 × 0; the counteroffer 0.17 × 5 + 0.50 × court + 0.33 × max(3, court). Refusing (4.56) beats $3bn."
+  checked: no
+notes:
+- "NOT YET CHECKED AGAINST THE SOURCE. The structure, probabilities and amounts are Clemen's as commonly cited,
+  entered from memory; Clemen's own expected value for the counteroffer, about $4.63 billion, should be added as a
+  published check once compared with the book."
+- The expected values are exact roll-backs of the tree, repeated in the test suite without Latris.

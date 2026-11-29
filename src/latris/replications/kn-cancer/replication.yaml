@@ -1,0 +1,391 @@
+id: kn-cancer
+title: Korb and Nicholson's lung cancer network
+model_type: bn
+question: How do beliefs about cancer, pollution and smoking change with each kind of evidence?
+summary: >-
+  The introductory network of Korb and Nicholson's Bayesian Artificial Intelligence. Their Table 2.2 prints
+  the updated beliefs for diagnostic, predictive, intercausal and combined reasoning, at two smoking rates;
+  Latris must give every one of them. Comparing them turned up three misprints in the table, checked here
+  against the exact values instead.
+source:
+  citation: "Korb, K. B. & Nicholson, A. E. (2011). Bayesian Artificial Intelligence (2nd ed.), §2.2-2.3. Chapman & Hall/CRC."
+checks:
+- id: s30-none-pollution
+  claim: "P(high pollution), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 0, node: Pollution, state: "high"}
+  expected: 0.1
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-none-smoker
+  claim: "P(smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 0, node: Smoker, state: "T"}
+  expected: 0.3
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-none-cancer
+  claim: "P(cancer), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 0, node: Cancer, state: "T"}
+  expected: 0.011
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-none-xray
+  claim: "P(positive X-ray), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 0, node: XRay, state: "pos"}
+  expected: 0.208
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-none-dyspnoea
+  claim: "P(dyspnoea), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 0, node: Dyspnoea, state: "T"}
+  expected: 0.304
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-diagnostic-pollution
+  claim: "P(high pollution | dyspnoea), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 1, node: Pollution, state: "high"}
+  expected: 0.102
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-diagnostic-smoker
+  claim: "P(smoker | dyspnoea), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 1, node: Smoker, state: "T"}
+  expected: 0.307
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-diagnostic-cancer
+  claim: "P(cancer | dyspnoea), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 1, node: Cancer, state: "T"}
+  expected: 0.025
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-diagnostic-xray
+  claim: "P(positive X-ray | dyspnoea), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 1, node: XRay, state: "pos"}
+  expected: 0.217
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-predictive-pollution
+  claim: "P(high pollution | smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 2, node: Pollution, state: "high"}
+  expected: 0.1
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-predictive-cancer
+  claim: "P(cancer | smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 2, node: Cancer, state: "T"}
+  expected: 0.032
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-predictive-xray
+  claim: "P(positive X-ray | smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 2, node: XRay, state: "pos"}
+  expected: 0.222
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-predictive-dyspnoea
+  claim: "P(dyspnoea | smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 2, node: Dyspnoea, state: "T"}
+  expected: 0.311
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-intercausal-cancer-pollution
+  claim: "P(high pollution | cancer), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 3, node: Pollution, state: "high"}
+  expected: 0.249
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-intercausal-cancer-smoker
+  claim: "P(smoker | cancer), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 3, node: Smoker, state: "T"}
+  expected: 0.825
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-intercausal-cancer-xray
+  claim: "P(positive X-ray | cancer), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 3, node: XRay, state: "pos"}
+  expected: 0.9
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-intercausal-cancer-dyspnoea
+  claim: "P(dyspnoea | cancer), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 3, node: Dyspnoea, state: "T"}
+  expected: 0.65
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-intercausal-cancer-smoker-pollution
+  claim: "P(high pollution | cancer, smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 4, node: Pollution, state: "high"}
+  expected: 0.156
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-intercausal-cancer-smoker-xray
+  claim: "P(positive X-ray | cancer, smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 4, node: XRay, state: "pos"}
+  expected: 0.9
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-intercausal-cancer-smoker-dyspnoea
+  claim: "P(dyspnoea | cancer, smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 4, node: Dyspnoea, state: "T"}
+  expected: 0.65
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-combined-pollution
+  claim: "P(high pollution | dyspnoea, smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 5, node: Pollution, state: "high"}
+  expected: 0.102
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-combined-cancer
+  claim: "P(cancer | dyspnoea, smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 5, node: Cancer, state: "T"}
+  expected: 0.067
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s30-combined-xray
+  claim: "P(positive X-ray | dyspnoea, smoker), smoking rate 30%"
+  measure: {kind: bn_probability, analysis: 5, node: XRay, state: "pos"}
+  expected: 0.247
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-none-pollution
+  claim: "P(high pollution), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 6, node: Pollution, state: "high"}
+  expected: 0.1
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-none-smoker
+  claim: "P(smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 6, node: Smoker, state: "T"}
+  expected: 0.5
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-none-cancer
+  claim: "P(cancer), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 6, node: Cancer, state: "T"}
+  expected: 0.01745
+  abs_tol: 1e-09
+  basis: exact
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36) printed .174, a dropped zero; this is the exact value from the network of Figure 2.1."
+  checked: ai
+- id: s50-none-xray
+  claim: "P(positive X-ray), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 6, node: XRay, state: "pos"}
+  expected: 0.212
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-none-dyspnoea
+  claim: "P(dyspnoea), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 6, node: Dyspnoea, state: "T"}
+  expected: 0.306
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-diagnostic-pollution
+  claim: "P(high pollution | dyspnoea), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 7, node: Pollution, state: "high"}
+  expected: 0.102
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-diagnostic-smoker
+  claim: "P(smoker | dyspnoea), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 7, node: Smoker, state: "T"}
+  expected: 0.508
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-diagnostic-cancer
+  claim: "P(cancer | dyspnoea), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 7, node: Cancer, state: "T"}
+  expected: 0.037
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-diagnostic-xray
+  claim: "P(positive X-ray | dyspnoea), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 7, node: XRay, state: "pos"}
+  expected: 0.226
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-predictive-pollution
+  claim: "P(high pollution | smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 8, node: Pollution, state: "high"}
+  expected: 0.1
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-predictive-cancer
+  claim: "P(cancer | smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 8, node: Cancer, state: "T"}
+  expected: 0.032
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-predictive-xray
+  claim: "P(positive X-ray | smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 8, node: XRay, state: "pos"}
+  expected: 0.2224
+  abs_tol: 1e-09
+  basis: exact
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36) printed .311: the X-ray and dyspnoea values in this column are swapped; this is the exact value from the network of Figure 2.1."
+  checked: ai
+- id: s50-predictive-dyspnoea
+  claim: "P(dyspnoea | smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 8, node: Dyspnoea, state: "T"}
+  expected: 0.31120000000000003
+  abs_tol: 1e-09
+  basis: exact
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36) printed .222: the X-ray and dyspnoea values in this column are swapped; this is the exact value from the network of Figure 2.1."
+  checked: ai
+- id: s50-intercausal-cancer-pollution
+  claim: "P(high pollution | cancer), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 9, node: Pollution, state: "high"}
+  expected: 0.201
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-intercausal-cancer-smoker
+  claim: "P(smoker | cancer), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 9, node: Smoker, state: "T"}
+  expected: 0.917
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-intercausal-cancer-xray
+  claim: "P(positive X-ray | cancer), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 9, node: XRay, state: "pos"}
+  expected: 0.9
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-intercausal-cancer-dyspnoea
+  claim: "P(dyspnoea | cancer), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 9, node: Dyspnoea, state: "T"}
+  expected: 0.65
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-intercausal-cancer-smoker-pollution
+  claim: "P(high pollution | cancer, smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 10, node: Pollution, state: "high"}
+  expected: 0.156
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-intercausal-cancer-smoker-xray
+  claim: "P(positive X-ray | cancer, smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 10, node: XRay, state: "pos"}
+  expected: 0.9
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-intercausal-cancer-smoker-dyspnoea
+  claim: "P(dyspnoea | cancer, smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 10, node: Dyspnoea, state: "T"}
+  expected: 0.65
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-combined-pollution
+  claim: "P(high pollution | dyspnoea, smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 11, node: Pollution, state: "high"}
+  expected: 0.102
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-combined-cancer
+  claim: "P(cancer | dyspnoea, smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 11, node: Cancer, state: "T"}
+  expected: 0.067
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+- id: s50-combined-xray
+  claim: "P(positive X-ray | dyspnoea, smoker), smoking rate 50%"
+  measure: {kind: bn_probability, analysis: 11, node: XRay, state: "pos"}
+  expected: 0.247
+  abs_tol: 0.001
+  basis: published
+  where: "Korb & Nicholson (2011), Table 2.2 (p. 36)."
+  checked: ai
+notes:
+- "The network and its tables are Figure 2.1 (p. 31); the 50% smoking rate is a scenario that changes only the
+  Smoker table, as in the second half of Table 2.2."
+- "Three values in the second half of Table 2.2 are misprinted: P(cancer) with no evidence is printed .174 (the
+  network gives .0175), and in the smoker column the X-ray and dyspnoea beliefs are swapped (.311 and .222). The book
+  itself says the smoker column must match the first half, where those values are .222 and .311. These three checks
+  use the exact values."
+- "P(cancer) with no evidence at 30% is printed .011; the exact value is .0116, so the book truncated it. The
+  published checks allow one in the third decimal."
+- Beliefs in the observed nodes themselves (printed as 1) are not checked.
+- An AI compared each value with a copy of the book; no person has yet.

@@ -20,11 +20,16 @@ from latris.operations.errors import NotFoundError
 from latris.repo.yaml_io import load_model
 from latris.schema.replication import (
     BnProbability,
+    Centrality,
     DagAdjustmentSets,
     DagAdjustmentValid,
+    DagDSeparated,
+    EffectSign,
     LoopCount,
     Replication,
     ReplicationCheck,
+    ResultValue,
+    SdCycleMean,
     SdPeak,
     SdValue,
     SdValueAtPeak,
@@ -77,6 +82,11 @@ def spec_path(rep_id: str) -> Path:
     return REPLICATIONS_DIR / rep_id / "spec.json"
 
 
+def data_files(rep_id: str) -> list[Path]:
+    """The datasets a replication ships (``data/*.csv`` in its folder), in name order."""
+    return sorted((REPLICATIONS_DIR / rep_id / "data").glob("*.csv"))
+
+
 def build_replication(rep_id: str, root: Path) -> list[str]:
     """Build replication ``rep_id`` as a new project at ``root`` and run its analyses.
 
@@ -85,6 +95,7 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
     checking the wrong result.
     """
     from latris.operations.build import build_from_spec, load_spec
+    from latris.operations.datasets import upload_dataset
     from latris.operations.init import init_project
     from latris.operations.project import update_selected_models
 
@@ -92,6 +103,8 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
     spec = load_spec(spec_path(rep_id).read_text(encoding="utf-8"))
     init_project(root, statement=rep.question, name=rep.id)
     update_selected_models([rep.model_type], root=root)
+    for data in data_files(rep_id):  # the published data an analysis reads, registered under its file name
+        upload_dataset(data, name=data.stem, root=root)
     built = build_from_spec(spec, root=root)
     if built.notes:
         raise ValueError(f"replication {rep_id!r}: " + "; ".join(built.notes))
@@ -147,7 +160,13 @@ def _agrees(check: ReplicationCheck, actual: Any) -> bool:
     if isinstance(expected, bool) or isinstance(actual, bool):
         return actual is expected
     if isinstance(expected, list):
-        return sorted(sorted(s) for s in expected) == actual
+        if isinstance(actual, list) and all(isinstance(a, str) for a in actual):
+            actual = [actual]  # a plain list of names is one set
+        if not isinstance(actual, list) or not all(isinstance(a, list) for a in actual):
+            return False
+        return sorted(sorted(e) for e in expected) == sorted(sorted(a) for a in actual)
+    if isinstance(expected, str):
+        return actual == expected
     if not isinstance(actual, (int, float)) or math.isnan(actual):
         return False
     return abs(actual - expected) <= max(check.abs_tol, check.rel_tol * abs(expected))
@@ -177,14 +196,28 @@ class _Reader:
             times, of = self._series(m.analysis, m.at_peak_of, m.scenario)
             _, series = self._series(m.analysis, m.variable, m.scenario)
             return _interpolate(times, series, _peak(times, of)[0])
+        if isinstance(m, ResultValue):
+            return _at_path(self._payload(m.analysis), m.path)
+        if isinstance(m, SdCycleMean):
+            times, of = self._series(m.analysis, m.peaks_of, m.scenario)
+            _, integral = self._series(m.analysis, m.integral, m.scenario)
+            peaks = _local_peaks(times, of)
+            if len(peaks) < 2:
+                raise ValueError(f"{m.peaks_of!r} doesn't peak twice in analysis {m.analysis}")
+            t1, t2 = peaks[0], peaks[1]
+            return (_interpolate(times, integral, t2) - _interpolate(times, integral, t1)) / (t2 - t1)
+        if isinstance(m, EffectSign):
+            return self._effect_sign(m)
+        if isinstance(m, Centrality):
+            return self._centrality(m)
         if isinstance(m, DagAdjustmentValid):
             return self._adjustment_valid(m)
         if isinstance(m, DagAdjustmentSets):
             return self._adjustment_sets(m)
+        if isinstance(m, DagDSeparated):
+            return self._d_separated(m)
         if isinstance(m, LoopCount):
-            from latris.operations.analysis import analyse_loops
-
-            return float(sum(1 for loop in analyse_loops(root=self.root) if loop.classification == m.polarity))
+            return self._loop_count(m)
         raise AssertionError(f"unhandled measure {m!r}")  # pragma: no cover — the union is closed
 
     def _payload(self, index: int) -> dict[str, Any]:
@@ -242,12 +275,94 @@ class _Reader:
         cut = [e for e in edges if e.from_id != exposure]
         return bool(ga.d_separation(cut, {exposure}, {outcome}, set(adjust)))
 
+    def _d_separated(self, m: DagDSeparated) -> bool:
+        from latris.operations import graph_analysis as ga
+
+        labels, edges = self._graph()
+        x = self._ids(labels, *m.x)
+        y = self._ids(labels, *m.y)
+        z = self._ids(labels, *m.given)
+        return bool(ga.d_separation(edges, set(x), set(y), set(z)))
+
+    def _loop_count(self, m: LoopCount) -> float:
+        from latris.operations import graph_analysis as ga
+        from latris.operations.analysis import analyse_loops
+        from latris.repo.project import require_project
+        from latris.schema import Substrate
+
+        loops = [loop for loop in analyse_loops(root=self.root) if loop.classification == m.polarity]
+        if m.component_of is not None:
+            substrate = load_model(Substrate, require_project(self.root).conceptual_yaml)
+            labels = {e.id: e.label for e in substrate.entities}
+            [anchor] = self._ids(labels, m.component_of)
+            component = next(
+                c for c in ga.weakly_connected_components(list(labels), substrate.edges) if anchor in c
+            )
+            loops = [loop for loop in loops if set(loop.node_ids) <= component]
+        return float(len(loops))
+
+    def _effect_sign(self, m: EffectSign) -> str:
+        from latris.operations.analysis import analyse_propagation
+
+        labels, _ = self._graph()
+        source, target = self._ids(labels, m.source, m.target)
+        effects = {e.entity_id: e.effect for e in analyse_propagation(source, root=self.root)}
+        if target not in effects:
+            raise ValueError(f"{m.target!r} isn't reached from {m.source!r}")
+        return str(effects[target])
+
+    def _centrality(self, m: Centrality) -> float:
+        labels, edges = self._graph()
+        [node] = self._ids(labels, m.node)
+        return float(sum(e.from_id == node for e in edges) + sum(e.to_id == node for e in edges))
+
     def _adjustment_sets(self, m: DagAdjustmentSets) -> list[list[str]]:
         from latris.operations import graph_analysis as ga
 
         labels, edges = self._graph()
         exposure, outcome = self._ids(labels, m.exposure, m.outcome)
         return sorted(sorted(labels[z] for z in s) for s in ga.adjustment_sets(exposure, outcome, edges))
+
+
+def _at_path(payload: Any, path: str) -> Any:
+    """The value at ``path`` in a recorded result (see ``ResultValue``); a number comes back as a float."""
+    import re
+
+    value = payload
+    steps = path.split(".")
+    for i, step in enumerate(steps):
+        if step.endswith("[*]"):  # every item of a list: the rest of the path read from each
+            key = step[:-3]
+            if not isinstance(value, dict) or not isinstance(value.get(key), list):
+                raise ValueError(f"the result has no list {key!r} at {path!r}")
+            rest = ".".join(steps[i + 1 :])
+            return [_at_path(item, rest) if rest else item for item in value[key]]
+        if step.isdigit() and isinstance(value, list):  # a list index
+            if int(step) >= len(value):
+                raise ValueError(f"index {step} is past the end at {path!r}")
+            value = value[int(step)]
+            continue
+        m = re.fullmatch(r"([^\[\]]+)(?:\[([^=\]]+)=([^\]]*)\])?", step)
+        if m is None:
+            raise ValueError(f"can't read path step {step!r}")
+        key, field, wanted = m.groups()
+        if not isinstance(value, dict) or key not in value:
+            raise ValueError(f"the result has no {key!r} at {path!r}")
+        value = value[key]
+        if field is not None:
+            matches = [item for item in value if isinstance(item, dict) and _field_key(item, field) == wanted]
+            if len(matches) != 1:
+                raise ValueError(f"{len(matches)} items with {field} = {wanted!r} at {path!r}")
+            value = matches[0]
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return value
+
+
+def _field_key(item: dict[str, Any], field: str) -> str:
+    """How a ``[field=value]`` filter reads an item: a list field as its items, sorted and joined with ``&``."""
+    v = item.get(field)
+    return "&".join(sorted(map(str, v))) if isinstance(v, list) else str(v)
 
 
 def _node_id(payload: dict[str, Any], label: str) -> str:
@@ -279,6 +394,16 @@ def _interpolate(times: list[float], series: list[float], t: float) -> float:
     i = min(range(len(times)), key=lambda k: abs(times[k] - t))
     i = min(max(i, 1), len(times) - 2)
     return _quadratic(times[i - 1 : i + 2], series[i - 1 : i + 2], t)
+
+
+def _local_peaks(times: list[float], series: list[float]) -> list[float]:
+    """The times of a series' interior local maxima, each refined by the parabola through it and its neighbours."""
+    out: list[float] = []
+    for i in range(1, len(series) - 1):
+        if series[i - 1] < series[i] >= series[i + 1]:
+            t, _ = _peak(times[i - 1 : i + 2], series[i - 1 : i + 2])
+            out.append(t)
+    return out
 
 
 def _peak(times: list[float], series: list[float]) -> tuple[float, float]:

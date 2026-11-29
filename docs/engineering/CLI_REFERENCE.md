@@ -92,7 +92,10 @@ the prose companion (docs/FOUNDATIONS.md, bundled in the wheel).
 
 `latris replicate` runs the replications that ship in the wheel
 (`src/latris/replications/`): textbook models (the Asia network, Bass
-diffusion, the SIR epidemic, Pearl's back-door example, Senge's archetypes)
+diffusion, the SIR epidemic, Lotka-Volterra, Pearl's, Korb & Nicholson's and
+Kosko's examples, DAGitty's example DAGs, Senge's archetypes, and a seminal
+example for each of Markov, decision tree, argument map, fault tree, equation
+model, process tracing and global sensitivity)
 rebuilt from a build spec, with the results each must reproduce. `check`
 builds each into a temporary project, runs its analyses and prints expected
 against computed values, with where each expected value comes from
@@ -327,7 +330,7 @@ latris analyse propagate <variable>
 latris analyse d-sep <x> <y> [--given <z1,z2,...>]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
-latris analyse adjustment-sets <treatment> <outcome>
+latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
 latris analyse global-sensitivity <fault_tree|bow_tie|event_tree|decision_tree|markov|sd|bn>
     [--method sobol|morris] [-n N] [--seed S] [--output R] [--variable V --metric M (SD)]
     [--variable F --state S -e "Factor=state" ... (BN)] [--no-record]

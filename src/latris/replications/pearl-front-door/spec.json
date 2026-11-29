@@ -1,0 +1,45 @@
+{
+ "model_type": "bn",
+ "context": {"background": "Pearl's (2009) worked example of the front-door criterion: does smoking cause lung cancer, if a hidden genotype might drive both? Tar deposits in the lungs mediate smoking's effect, and Table 3.1 gives hypothetical observational data deliberately crafted to support the genotype theory. Applying the front-door formula to it, Pearl finds smoking slightly lowers the risk of cancer. The genotype is never observed: here it is modelled so that it decides who smokes, which with Table 3.1 fixes every observable probability; by the front-door theorem any genotype consistent with the table and the diagram gives the same effect of intervening."},
+ "factors": [
+  {"label": "Genotype", "description": "Hypothetical carcinogenic genotype that also brings a craving for nicotine (U). Never observed."},
+  {"label": "Smoking", "description": "X"},
+  {"label": "Tar deposits", "description": "Z: high levels of tar in the lungs."},
+  {"label": "Lung cancer", "description": "Y"}
+ ],
+ "links": [
+  {"from": "Genotype", "to": "Smoking", "polarity": "+", "sources": ["pearl2009"]},
+  {"from": "Genotype", "to": "Lung cancer", "polarity": "+", "sources": ["pearl2009"]},
+  {"from": "Smoking", "to": "Tar deposits", "polarity": "+", "sources": ["pearl2009"]},
+  {"from": "Tar deposits", "to": "Lung cancer", "polarity": "-", "reason": "In Table 3.1 tar lowers the cancer rate among smokers and non-smokers alike.", "sources": ["pearl2009"]}
+ ],
+ "sources": [
+  {"key": "pearl2009", "title": "Causality: Models, Reasoning, and Inference (2nd ed.)", "authors": ["Pearl, J."], "year": 2009, "container": "Cambridge University Press. ISBN 978-0-521-89560-6"}
+ ],
+ "bn": {
+  "states": [
+   {"node": "Genotype", "states": ["yes", "no"]},
+   {"node": "Smoking", "states": ["yes", "no"]},
+   {"node": "Tar deposits", "states": ["yes", "no"]},
+   {"node": "Lung cancer", "states": ["yes", "no"]}
+  ],
+  "tables": [
+   {"node": "Genotype", "probabilities": [0.5, 0.5], "source": "pearl2009"},
+   {"node": "Smoking", "parents": ["Genotype"], "probabilities": [1, 0, 0, 1], "source": "pearl2009"},
+   {"node": "Tar deposits", "parents": ["Smoking"], "probabilities": [0.95, 0.05, 0.05, 0.95], "source": "pearl2009"},
+   {"node": "Lung cancer", "parents": ["Tar deposits", "Genotype"], "probabilities": [0.85, 0.15, 0.05, 0.95, 0.9, 0.1, 0.1, 0.9], "source": "pearl2009"}
+  ]
+ },
+ "analyses": [
+  {"kind": "bn_query", "interventions": {"Smoking": "yes"}, "query": ["Lung cancer"]},
+  {"kind": "bn_query", "interventions": {"Smoking": "no"}, "query": ["Lung cancer"]},
+  {"kind": "bn_query", "evidence": {"Smoking": "no", "Tar deposits": "no"}, "query": ["Lung cancer"]},
+  {"kind": "bn_query", "evidence": {"Smoking": "yes", "Tar deposits": "no"}, "query": ["Lung cancer"]},
+  {"kind": "bn_query", "evidence": {"Smoking": "no", "Tar deposits": "yes"}, "query": ["Lung cancer"]},
+  {"kind": "bn_query", "evidence": {"Smoking": "yes", "Tar deposits": "yes"}, "query": ["Lung cancer"]},
+  {"kind": "bn_query", "evidence": {"Smoking": "yes"}, "query": ["Tar deposits", "Lung cancer"]},
+  {"kind": "bn_query", "evidence": {"Smoking": "no"}, "query": ["Tar deposits"]},
+  {"kind": "bn_query", "evidence": {"Tar deposits": "yes"}, "query": ["Lung cancer"]},
+  {"kind": "bn_query", "evidence": {"Tar deposits": "no"}, "query": ["Lung cancer"]}
+ ]
+}

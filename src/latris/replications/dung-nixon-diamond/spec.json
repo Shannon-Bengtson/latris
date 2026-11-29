@@ -1,0 +1,172 @@
+{
+ "model_type": "argument_map",
+ "context": {
+  "background": "Dung's (1995) Nixon diamond: 'Nixon is a pacifist because he is a Quaker' and 'Nixon is not a pacifist because he is a Republican' attack each other. Neither defeats the other, so under the grounded semantics both stay undecided, the sceptical answer, and so does a conclusion that rests on one of them. An odd cycle of three attacks (A attacks B, B attacks C, C attacks A) is undecided too; here A also attacks the conclusion."
+ },
+ "factors": [
+  {
+   "label": "Nixon will refuse the draft"
+  },
+  {
+   "label": "Nixon is a pacifist"
+  },
+  {
+   "label": "Nixon is not a pacifist"
+  },
+  {
+   "label": "Odd A"
+  },
+  {
+   "label": "Odd B"
+  },
+  {
+   "label": "Odd C"
+  }
+ ],
+ "links": [
+  {
+   "from": "Nixon is not a pacifist",
+   "to": "Nixon is a pacifist",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "Nixon is a pacifist",
+   "to": "Nixon is not a pacifist",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "Odd A",
+   "to": "Odd B",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "Odd B",
+   "to": "Odd C",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "Odd C",
+   "to": "Odd A",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "Odd A",
+   "to": "Nixon will refuse the draft",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  },
+  {
+   "from": "Nixon is a pacifist",
+   "to": "Nixon will refuse the draft",
+   "kind": "causal",
+   "sources": [
+    "dung1995"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "dung1995",
+   "title": "On the acceptability of arguments and its fundamental role in nonmonotonic reasoning, logic programming and n-person games",
+   "authors": [
+    "Dung, P. M."
+   ],
+   "year": 1995,
+   "container": "Artificial Intelligence, 77(2), 321-357"
+  }
+ ],
+ "argument_map": {
+  "elements": [
+   {
+    "node": "Nixon will refuse the draft",
+    "type": "conclusion"
+   },
+   {
+    "node": "Nixon is a pacifist",
+    "type": "claim"
+   },
+   {
+    "node": "Nixon is not a pacifist",
+    "type": "claim"
+   },
+   {
+    "node": "Odd A",
+    "type": "claim"
+   },
+   {
+    "node": "Odd B",
+    "type": "claim"
+   },
+   {
+    "node": "Odd C",
+    "type": "claim"
+   }
+  ],
+  "links": [
+   {
+    "link": "Nixon is not a pacifist -> Nixon is a pacifist",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Nixon is a pacifist -> Nixon is not a pacifist",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Odd A -> Odd B",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Odd B -> Odd C",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Odd C -> Odd A",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Odd A -> Nixon will refuse the draft",
+    "relation": "attacks",
+    "origin": "human-direct",
+    "verified": false
+   },
+   {
+    "link": "Nixon is a pacifist -> Nixon will refuse the draft",
+    "relation": "supports",
+    "origin": "human-direct",
+    "verified": false
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "argument_analyse"
+  }
+ ]
+}

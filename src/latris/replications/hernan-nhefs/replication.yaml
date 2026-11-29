@@ -1,0 +1,65 @@
+id: hernan-nhefs
+title: "Hernán and Robins: quitting smoking and weight gain (NHEFS)"
+model_type: dag
+question: "How much weight does quitting smoking add, once confounding is adjusted for?"
+summary: >-
+  The running example of Hernán and Robins's Causal Inference: What If. Latris must estimate the effect of
+  quitting smoking on weight gain from the NHEFS data with the book's outcome regression, adjusting for the
+  nine confounders it names, and get the book's 3.5 kg.
+source:
+  citation: "Hernán, M. A. & Robins, J. M. (2025). Causal Inference: What If. Boca Raton: Chapman & Hall/CRC, sections 12.1 and 15.1."
+  url: https://miguelhernan.org/whatifbook
+checks:
+- id: effect
+  claim: "Effect of quitting on weight gain, adjusted (kg): 3.5"
+  measure: {kind: result_value, analysis: 0, path: "effect.estimate"}
+  expected: 3.5
+  abs_tol: 0.05
+  basis: published
+  where: "Hernán & Robins (2025), section 15.1, p. 195: an outcome regression with no product terms gives 3.5 kg (95% CI 2.6, 4.3). The same model as section 13.2: linear and quadratic terms for age, weight, intensity and duration of smoking; indicators for education, exercise and activity."
+  checked: ai
+- id: unadjusted
+  claim: "Difference in mean weight gain, quitters minus non-quitters, unadjusted (kg): 2.5"
+  measure: {kind: result_value, analysis: 0, path: "unadjusted.estimate"}
+  expected: 2.5
+  abs_tol: 0.05
+  basis: published
+  where: "Hernán & Robins (2025), section 12.1, p. 157: 4.5 kg in quitters and 2.0 kg in non-quitters, a difference of 2.5 (95% CI 1.7, 3.4)."
+  checked: ai
+- id: n
+  claim: "Smokers with weight measured at both visits: 1,566"
+  measure: {kind: result_value, analysis: 0, path: "n"}
+  expected: 1566.0
+  abs_tol: 0.5
+  basis: published
+  where: "Hernán & Robins (2025), section 12.1, p. 157: the analysis is restricted to the 1,566 individuals (of 1,629) whose weight was measured in 1982."
+  checked: ai
+- id: effect-exact
+  claim: "Adjusted effect, to full precision (kg)"
+  measure: {kind: result_value, analysis: 0, path: "effect.estimate"}
+  expected: 3.462621817653692
+  rel_tol: 1.0e-8
+  basis: exact
+  where: "Ordinary least squares on the shipped data, solved independently in the test suite."
+  checked: ai
+- id: ci-low
+  claim: "Lower end of the 95% interval, with HC3 robust standard errors (kg)"
+  measure: {kind: result_value, analysis: 0, path: "effect.ci_low"}
+  expected: 2.535848881573185
+  rel_tol: 1.0e-6
+  basis: exact
+  where: "HC3 sandwich standard error (MacKinnon & White 1985) from the same fit, computed independently in the test suite; normal 95% interval."
+  checked: ai
+- id: ci-high
+  claim: "Upper end of the 95% interval, with HC3 robust standard errors (kg)"
+  measure: {kind: result_value, analysis: 0, path: "effect.ci_high"}
+  expected: 4.389394753734198
+  rel_tol: 1.0e-6
+  basis: exact
+  where: "As ci-low."
+  checked: ai
+notes:
+- "The data are the book's NHEFS file (1,629 cigarette smokers, as distributed with What If and mirrored in IBM's causallib), cut to the columns the model uses. The quadratic terms and the category indicators are computed in the file (age_sq, education_2 and so on), because Latris's estimate is linear and additive in the factors it adjusts for; each term is a factor of the diagram."
+- "Latris reports HC3 robust standard errors; the book's interval comes from the model-based ones. Fitted that way the same model gives 3.46 (2.60, 4.32), the book's 3.5 (2.6, 4.3); Latris's robust interval is a little wider, (2.54, 4.39). The published interval is therefore not checked; the robust one is checked exactly."
+- "Only outcome regression is checked. The book's other estimates of the same effect (IP weighting 3.4, standardization 3.5, g-estimation 3.4) use methods Latris doesn't offer."
+- An AI compared the numbers with the book; no person has yet.

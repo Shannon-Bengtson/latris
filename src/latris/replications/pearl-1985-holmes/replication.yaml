@@ -1,0 +1,59 @@
+id: pearl-1985-holmes
+title: Pearl's burglar alarm (Mr Holmes)
+model_type: bn
+question: Has there been a burglary, and will Holmes's daughter call?
+summary: >-
+  Pearl's 1985 story of Mr Holmes and his alarm: a sound alarm, then two unreliable neighbours' testimony
+  entered as likelihood ratios, then a prediction of whether his daughter will phone. Latris must give each
+  number Pearl works out by hand.
+source:
+  citation: "Pearl, J. (1985). Bayes decision methods. Technical Report CSD-850023, Cognitive Systems Laboratory, UCLA."
+checks:
+- id: alarm-burglary
+  claim: "P(burglary | alarm sounds)"
+  measure: {kind: bn_probability, analysis: 0, node: Burglary, state: "yes"}
+  expected: 0.00941
+  abs_tol: 1e-05
+  basis: published
+  where: "Pearl (1985), Example 1, p. 5: P(Burglary | Alarm) = .00941."
+  checked: ai
+- id: alarm-prior
+  claim: "P(alarm sounds), before any testimony"
+  measure: {kind: bn_probability, analysis: 1, node: Alarm sound, state: "on"}
+  expected: 0.0101
+  abs_tol: 0.0001
+  basis: published
+  where: "Pearl (1985), p. 16: P(S) = (.0101, .9899)."
+  checked: ai
+- id: testimony-alarm
+  claim: "P(alarm sounded | Watson's and Gibbons's testimony)"
+  measure: {kind: bn_probability, analysis: 2, node: Alarm sound, state: "on"}
+  expected: 0.2686
+  abs_tol: 0.0005
+  basis: published
+  where: "Pearl (1985), p. 17: P(S | e) = (.2686, .7314)."
+  checked: ai
+- id: testimony-burglary
+  claim: "P(burglary | Watson's and Gibbons's testimony)"
+  measure: {kind: bn_probability, analysis: 2, node: Burglary, state: "yes"}
+  expected: 0.00253
+  abs_tol: 1e-05
+  basis: published
+  where: "Pearl (1985), Example 5, p. 14: P(H | G, W) = (.00253, .99747)."
+  checked: ai
+- id: daughter-calls
+  claim: "P(daughter calls | the testimony)"
+  measure: {kind: bn_probability, analysis: 2, node: Daughter calls, state: "yes"}
+  expected: 0.188
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 6, p. 17: P(D | e) = .188."
+  checked: ai
+notes:
+- "P(alarm | burglary) = .95, P(alarm | no burglary) = .01 and P(burglary) = 1e-4 are Example 1 (p. 4); the daughter
+  calls with probability .7 if the alarm sounds and never otherwise (p. 15)."
+- "Watson's and Gibbons's testimony is entered as the likelihood vector Pearl derives for it, (36, 1) on the
+  alarm (p. 13), rather than as separate nodes, as he does."
+- "Page numbers are the report's own. On p. 17 the complement of .2686 is misprinted .7394 and given correctly,
+  .7314, on the next line."
+- An AI compared each value with a scan of the report; no person has yet.

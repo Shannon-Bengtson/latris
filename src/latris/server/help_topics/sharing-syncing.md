@@ -15,7 +15,9 @@ In the Versions view, under **People**, enter a name and click **Share**. Latris
 
 ## Your projects
 
-After you sign in, **Your projects** lists your projects, with your role on each. **Open** starts working in it. **New project** names a new one, in the workspace you are looking at, and opens it.
+After you sign in, the home page shows your projects as tiles, with your role on each. Click a project to open it. **New project** names a new one, in the workspace (and folder) you are looking at, and opens it. **Search projects**, in the bar across the top, finds a project by name wherever it is. The **☰** button beside the Latris name hides and shows the sidebar; your account badge, top right, has **Connected apps** and **Sign out**.
+
+**Folders** sit above a workspace's projects. Click a folder to open it and see its projects; the workspace's name above them takes you back. Drag a project onto a folder to file it there, or use **Move to folder…** in its menu.
 
 Each project's **⋯** menu offers what your role allows ("owner" below also means an admin of the project's workspace):
 
@@ -23,7 +25,7 @@ Each project's **⋯** menu offers what your role allows ("owner" below also mea
 - **Rename…** (owner) — changes the name only; its shared links don't change.
 - **Move to folder…** (owner) — files it in one of the workspace's folders, or takes it out.
 - **Move to workspace…** (owner) — moves it to another workspace you are in. The people on it stay on it; the admins of the workspace it leaves stop seeing it, and the admins of the one it joins start.
-- **Archive** (owner) — moves the project to **Archived**, below the list, out of the way. An archived project can't be opened, or edited from a chat, until you **Restore** it; its report and shared links keep working. Anyone working in it is closed out (their last changes are saved).
+- **Archive** (owner) — moves the project to **Archived**, in the sidebar, out of the way. An archived project can't be opened, or edited from a chat, until you **Restore** it; its report and shared links keep working. Anyone working in it is closed out (their last changes are saved).
 - **Move to trash…** (owner) — hides the project from everyone but its owner and its workspace's admins, closes out anyone working in it, and stops its report and shared links. It waits in **Trash** for **30 days**: **Restore** brings it back as it was, links and all. After 30 days it is deleted for good.
 - **Leave project…** (anyone but the owner) — takes you off the project. The owner can add you again. An owner who wants to leave transfers ownership first.
 
@@ -31,10 +33,10 @@ On a phone the list shows each open project's report; manage projects from a com
 
 ## Workspaces
 
-Every project belongs to a **workspace**. The picker at the top of Your projects chooses which one you are looking at:
+Every project belongs to a **workspace**. The sidebar on the home page lists yours; click one to see its projects:
 
 - **Personal** — yours alone. Share a project from here by adding people to that project.
-- A **team workspace** — for a team's projects. Start one with **＋ New team workspace…**.
+- A **team workspace** — for a team's projects. Start one with **New team workspace…** in the sidebar.
 - **Shared with me** — projects you were added to in a workspace you aren't in.
 
 In a team workspace there are two roles:
@@ -42,7 +44,7 @@ In a team workspace there are two roles:
 - An **admin** sees and manages **every** project in the workspace, whether or not they were added to it, and manages who is in the workspace. A project an admin isn't on shows who owns it.
 - A **member** can start projects in the workspace and sees **only the projects they are added to**. Being in the workspace does not show them anyone else's.
 
-**Workspace settings** (beside the picker) is where an admin renames the workspace, adds people by email as admin or member, changes roles, removes people, and keeps its **folders**; projects are grouped by folder on the page. Removing someone takes them off the workspace's projects, and the projects they own pass to the admin who removed them. Anyone can **leave** a team workspace, except its only admin, and except while they still own projects there (transfer or move those first). An empty team workspace can be deleted.
+**Workspace settings** (at the foot of the sidebar) is where an admin renames the workspace, adds people by email as admin or member, changes roles, removes people, and renames or removes its **folders**. An admin makes a folder with **New folder** on the workspace's page. Removing someone takes them off the workspace's projects, and the projects they own pass to the admin who removed them. Anyone can **leave** a team workspace, except its only admin, and except while they still own projects there (transfer or move those first). An empty team workspace can be deleted.
 
 Transferring a project from your Personal workspace to someone else moves it to *their* Personal workspace. In a team workspace it stays where it is.
 

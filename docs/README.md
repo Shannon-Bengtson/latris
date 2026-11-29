@@ -98,10 +98,9 @@ repository. Start at the repo-root [README](../README.md).
   Morris screening, for the risk types, decision trees, Markov, SD and
   Bayesian-network models (a table or any set of probabilities is one
   grouped input) — via `analyse global-sensitivity` + `/api/analysis/global-sensitivity`.
-- Replications: textbook models (the Asia network, Bass diffusion, an SIR
-  epidemic, Pearl's back-door example, Senge's archetypes) rebuilt in
-  Latris and checked against their known results — via `latris replicate
-  list|check|build` (`src/latris/replications/`).
+- Replications: seminal models for every kind of analysis rebuilt in
+  Latris and checked against their known results ([REPLICATIONS.md](engineering/REPLICATIONS.md))
+  — via `latris replicate list|check|build` (`src/latris/replications/`).
 
 **Isn't yet (deferred — on the architecture's path):**
 - A *general* quantitative modelling engine. System dynamics (unit-checked
@@ -163,10 +162,14 @@ agents: read these before changing code.
     list of stages, steps and tracks (`schema/workflow.py`) that every
     command, analysis, route and help topic declares, so reports, help and
     chat tools group the same way; and the rules for placing each.
-12. [`REPORT-SURFACE.md`](engineering/REPORT-SURFACE.md) — how models reach
+12. [`REPLICATIONS.md`](engineering/REPLICATIONS.md) — the textbook models
+    Latris reproduces: how each is built and checked, which source it was
+    checked against, the errors found in the sources, and the gaps in Latris
+    the replications exposed.
+13. [`REPORT-SURFACE.md`](engineering/REPORT-SURFACE.md) — how models reach
     the report: what the library's Markdown report owns, and what apps
     built on it read (result kinds, chart markers, the surface manifest).
-13. Design notes for single features: [`PREDICT.md`](engineering/PREDICT.md)
+14. Design notes for single features: [`PREDICT.md`](engineering/PREDICT.md)
     (contract and predict, the public Python API),
     [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
     [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md).
