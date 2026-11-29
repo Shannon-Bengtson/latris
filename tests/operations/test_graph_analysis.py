@@ -14,6 +14,7 @@ from latris.operations.graph_analysis import (
     compute_loop_participation,
     d_separation,
     enumerate_paths,
+    find_adjustment_sets,
     find_all_loops,
     markov_blanket,
     propagate_polarity,
@@ -469,6 +470,35 @@ class TestAdjustmentSets:
         sets = adjustment_sets("x", "y", edges)
         assert {"m"} in sets and {"a"} in sets and len(sets) == 2
 
+    def test_minimal_sets_of_different_sizes_are_all_found(self):
+        """C → X, C → D → Y, C → E → Y, X → Y: {C} and {D, E} are both minimal (issue #84)."""
+        edges = [E("e1", "c", "x"), E("e2", "c", "d"), E("e3", "d", "y"), E("e4", "c", "e"),
+                 E("e5", "e", "y"), E("e6", "x", "y")]
+        search = find_adjustment_sets("x", "y", edges)
+        assert search.sets == [{"c"}, {"d", "e"}]
+        assert search.complete
+
+    def test_sets_larger_than_three_are_found(self):
+        """Four separate confounding paths, each through a different factor: only all four block them."""
+        edges = [E("x1", "x", "y")]
+        for i in range(4):
+            edges += [E(f"a{i}", f"c{i}", "x"), E(f"b{i}", f"c{i}", "y")]
+        assert adjustment_sets("x", "y", edges) == [{"c0", "c1", "c2", "c3"}]
+
+    def test_the_limit_is_reported(self):
+        edges = [E("x1", "x", "y")]
+        for i in range(4):
+            edges += [E(f"a{i}", f"c{i}", "x"), E(f"b{i}", f"c{i}", "y")]
+        search = find_adjustment_sets("x", "y", edges, max_size=3)
+        assert search.sets == [] and not search.complete and search.searched_to == 3
+        search = find_adjustment_sets("x", "y", edges, max_checks=5)
+        assert not search.complete
+
+    def test_factors_off_every_backdoor_path_are_not_candidates(self):
+        """A descendant of the outcome is never needed, and never makes a set minimal."""
+        edges = [E("e1", "z", "x"), E("e2", "z", "y"), E("e3", "x", "y"), E("e4", "y", "w")]
+        assert adjustment_sets("x", "y", edges) == [{"z"}]
+
 
 # ── Loop mechanisms ──────────────────────────────────────────────────────
 
@@ -528,3 +558,32 @@ def test_group_loop_mechanisms_matches_the_pairwise_definition() -> None:
             nodes = rnd.sample(pool, rnd.randint(1, len(pool)))
             loops.append(Loop(node_ids=nodes, edge_ids=[f"e{trial}_{k}"], classification=rnd.choice("RB")))
         assert group_loop_mechanisms(loops) == _group_loop_mechanisms_by_pairs(loops), trial
+
+
+def test_adjustment_sets_match_an_exhaustive_search_on_random_dags():
+    """Every minimal back-door set, by brute force over every subset in networkx, on random small DAGs."""
+    import itertools
+    import random
+
+    import networkx as nx
+
+    rng = random.Random(84)
+    for _ in range(150):
+        n = rng.randint(4, 8)
+        nodes = [f"n{i}" for i in range(n)]
+        pairs = [(a, b) for i, a in enumerate(nodes) for b in nodes[i + 1:] if rng.random() < 0.35]
+        g = nx.DiGraph(pairs)
+        g.add_nodes_from(nodes)
+        x, y = rng.sample(nodes, 2)
+        if nodes.index(x) > nodes.index(y):
+            x, y = y, x
+        cut = g.copy()
+        cut.remove_edges_from(list(g.out_edges(x)))
+        candidates = sorted(set(g) - {x, y} - nx.descendants(g, x))
+        valid = [set(z) for k in range(len(candidates) + 1) for z in itertools.combinations(candidates, k)
+                 if nx.is_d_separator(cut, {x}, {y}, set(z))]
+        expected = sorted(sorted(z) for z in valid if not any(o < z for o in valid))
+        edges = [E(f"{a}>{b}", a, b) for a, b in pairs]
+        search = find_adjustment_sets(x, y, edges)
+        assert search.complete
+        assert sorted(sorted(s) for s in search.sets) == expected, (pairs, x, y)

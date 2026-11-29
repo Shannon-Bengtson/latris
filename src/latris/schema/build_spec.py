@@ -48,11 +48,24 @@ class _Spec(SchemaModel):
     """Shared base for build-spec models (strict; see ``schema._base``)."""
 
 
+class SpecCheck(_Spec):
+    """A check of a citation made in the model a share link was copied from (``latris link``).
+
+    Building records it as carried over, not as checked by whoever builds: a ``supports`` verdict is kept
+    only when its quote is found in the text the build holds for the source (the carried extract), and
+    any check whose quote isn't found goes back to unchecked.
+    """
+
+    verdict: Literal["supports", "contradicts", "orthogonal", "insufficient_extract"]
+    quote: str | None = None
+
+
 class SpecCitation(_Spec):
     """A source cited on a factor or link, by its reference key."""
 
     key: str
     notes: str | None = None
+    check: SpecCheck | None = None  # carried from the original model by a share link
 
 
 class SpecFactor(_Spec):
@@ -135,6 +148,10 @@ class SpecInterpretation(_Spec):
     section: str
     prose: str
     by: Literal["ai", "human"] = "ai"
+    # The claims the prose was written against, in the model it came from (a share link carries them).
+    # Building compares them with the claims of the model it builds: if they differ, the prose shows as
+    # out of date, so a copy can't silently claim checks or approvals it doesn't hold.
+    written_against: list[str] = Field(default_factory=list)
 
 
 class SpecContext(_Spec):

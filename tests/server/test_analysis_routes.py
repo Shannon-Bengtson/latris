@@ -118,3 +118,4 @@ def test_adjustment_sets(client: TestClient, dag):
     assert data["count"] >= 1
     # Z should be in at least one adjustment set
     assert any(z.id in s for s in data["adjustment_sets"])
+    assert data["complete"] is True

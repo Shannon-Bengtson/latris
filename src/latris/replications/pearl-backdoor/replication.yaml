@@ -44,7 +44,15 @@ checks:
   basis: exact
   where: "Every subset of the non-descendants of Xi tested against Definition 3.3.1 (p. 79), keeping those with no valid proper subset."
   checked: ai
+- id: x3-on-xj-minimal-sets
+  claim: The minimal sufficient adjustment sets for the effect of X3 on Xj, which differ in size
+  measure: {kind: dag_adjustment_sets, exposure: X3, outcome: Xj}
+  expected: [[X1], [X2, X4], [X4, X5]]
+  basis: exact
+  where: "Every subset of the non-descendants of X3 tested against Definition 3.3.1 (p. 79), keeping those with no valid proper subset."
+  checked: ai
 notes:
 - "The links are those of Figure 3.4 (p. 80)."
 - "Pearl names {X3, X4} and {X4, X5} as examples; {X1, X4} and {X2, X4} are also minimal, as the exhaustive search finds."
+- "The X3 → Xj check is not in the book: it uses the same diagram to check that minimal sets of different sizes are all found ({X1} alone, or {X2, X4} or {X4, X5})."
 - An AI compared the diagram and each claim with a copy of the book; no person has yet.

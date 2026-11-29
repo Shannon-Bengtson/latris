@@ -259,3 +259,109 @@ def test_a_bn_model_travels_with_its_query(tmp_path: Path, git_identity) -> None
     update_selected_models(["bn"], root=copy)
     build_from_spec(spec, root=copy)
     assert _comparable(copy) == _comparable(root)
+
+
+# ── The evidence trail travels, and isn't taken on trust (#55) ────────────────
+
+EXTRACT = ("In a survey of 412 volunteers, those asked to work longer hours reported markedly higher "
+           "burnout scores, with the odds of burnout doubling above twenty hours a week.")
+QUOTE = "those asked to work longer hours reported markedly higher burnout scores"
+
+
+@pytest.fixture
+def checked(tmp_path: Path, git_identity) -> Path:
+    """The volunteer model with smith2021's passage held, its citation checked, and the answer written after."""
+    from latris.operations.evidence import set_evidence_support_verdict
+    from latris.operations.interpret import update_prose
+    from latris.operations.references import set_source_snapshot
+
+    root = _project(tmp_path / "checked")
+    build_from_spec(load_spec(SPEC), root=root)
+    set_source_snapshot("smith2021", retrieval_url="https://example.org/smith2021", extract=EXTRACT,
+                        kind="abstract", root=root)
+    edge = next(link["id"] for link in _links(root) if link["from"] == "Workload")
+    set_evidence_support_verdict(edge, "polarity", "smith2021", new_verdict="supports", rationale="read it",
+                                 quote=QUOTE, checked_by="human", root=root)
+    section = _section(root, "evidence_coverage")
+    update_prose(section.id, "The burnout link is checked against its source, with the quote on record.",
+                 root=root)
+    return root
+
+
+def _links(root: Path) -> list[dict]:
+    from latris.schema import Substrate
+
+    sub = load_model(Substrate, ProjectPaths(root).conceptual_yaml)
+    labels = {e.id: e.label for e in sub.entities}
+    return [{"id": e.id, "from": labels[e.from_id], "to": labels[e.to_id]} for e in sub.edges]
+
+
+def _section(root: Path, section_type: str):  # noqa: ANN202
+    return next(s for s in load_interpretation(root=root).sections
+                if s.section_type == section_type and s.model_type == "cld")
+
+
+def _smith(root: Path):  # noqa: ANN202
+    from latris.schema import EvidenceLinkSet
+
+    return next(e for e in load_model(EvidenceLinkSet, ProjectPaths(root).evidence_links_yaml).entries
+                if e.bibkey == "smith2021")
+
+
+def _open(link: share_link.ShareLink | share_link.LinkPayload, root: Path):  # noqa: ANN202
+    payload = link if isinstance(link, share_link.LinkPayload) else share_link.decode_payload(link.url.split("#")[1])
+    return build_from_spec(payload.spec, root=_project(root))
+
+
+def test_a_check_travels_with_its_quote_and_is_labelled_carried(checked: Path, tmp_path: Path) -> None:
+    link = share_link.make_link(root=checked)
+    assert link.left_out == ()
+    result = _open(link, tmp_path / "copy")
+    assert (result.carried_checks, result.dropped_checks) == (1, 0)
+    assert any("carried over from the original model" in i for i in result.info)
+    e = _smith(tmp_path / "copy")
+    assert e.support_verdict == "supports" and e.quote == QUOTE and e.quote_verified is True
+    assert "carried over from the original model" in (e.notes or "")
+    # The prose was written against the same record the copy now holds: not out of date.
+    assert _section(checked, "evidence_coverage").is_stale() is False
+    assert _section(tmp_path / "copy", "evidence_coverage").is_stale() is False
+
+
+def test_a_hand_crafted_check_is_not_taken_on_trust(checked: Path, tmp_path: Path) -> None:
+    payload = share_link.decode_payload(share_link.make_link(root=checked).url.split("#")[1])
+    data = payload.model_dump(mode="json", by_alias=True, exclude_none=True)
+    link = next(k for k in data["spec"]["links"] if k["from"] == "Workload")
+    link["sources"] = [{"key": "smith2021", "check": {"verdict": "supports", "quote": "a quote the source never had"}}]
+    first = next(k for k in data["spec"]["links"] if k["from"] == "Burnout")
+    first["sources"] = [{"key": "smith2021", "check": {"verdict": "supports"}}]  # supports, no quote
+    result = _open(share_link.LinkPayload.model_validate(data), tmp_path / "copy")
+    assert (result.carried_checks, result.dropped_checks) == (0, 2)
+    assert any("left unchecked" in n for n in result.notes)
+    assert _smith(tmp_path / "copy").support_verdict == "unverified"
+
+
+def test_prose_shows_as_out_of_date_where_the_copy_holds_less(checked: Path, tmp_path: Path) -> None:
+    """A link stripped of its checks (or hand-crafted) can't carry prose that claims them as current."""
+    payload = share_link.decode_payload(share_link.make_link(root=checked).url.split("#")[1])
+    stripped = payload.model_copy(update={"spec": share_link._without_extracts(payload.spec)})
+    _open(stripped, tmp_path / "copy")
+    assert _smith(tmp_path / "copy").support_verdict == "unverified"
+    assert _section(tmp_path / "copy", "evidence_coverage").is_stale() is True
+
+
+def test_a_link_too_large_for_its_source_texts_says_what_it_left_out(checked: Path, monkeypatch) -> None:
+    full = share_link.make_link(root=checked)
+    raw = len(zlib.decompress(base64.urlsafe_b64decode(full.url.split("#")[1] + "=="), wbits=-15))
+    monkeypatch.setattr(share_link, "MAX_PAYLOAD_BYTES", raw - 50)
+    trimmed = share_link.make_link(root=checked)
+    assert trimmed.left_out and "source texts" in trimmed.left_out[0]
+    spec = share_link.decode_payload(trimmed.url.split("#")[1]).spec
+    assert all(s.extract is None for s in spec.sources)
+    monkeypatch.setattr(share_link, "MAX_PAYLOAD_BYTES", 100)
+    with pytest.raises(ValueError, match="sync share"):
+        share_link.make_link(root=checked)
+
+
+def test_links_made_before_checks_travelled_still_open() -> None:
+    old = {"v": 1, "name": "x", "question": "q", "spec": {"factors": [{"label": "A"}]}}
+    assert share_link.decode_payload(_pack(old)).spec.factors[0].label == "A"

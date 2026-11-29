@@ -22,6 +22,16 @@ name: Publish
 #   https://pypi.org/manage/project/latris/settings/publishing/
 #   GitHub publisher: owner Shannon-Bengtson, repo latris,
 #   workflow publish.yml, no environment.
+#
+# After PyPI serves the new version, the `follow-ups` job asks each sibling
+# repo (latris-site, latris-examples, latris-app) to open its follow-up pull
+# request: a `repository_dispatch` event `latris-released` carrying
+# {version, notes}. Each sibling's `latris-release.yml` makes its change and
+# opens the PR; nothing merges by itself. Sending the event needs the
+# SIBLING_DISPATCH_TOKEN secret: a fine-grained token with Contents
+# read/write on the three sibling repos. A dispatch that fails turns this job
+# red and is listed in the run summary. PyPI publishing has finished by then,
+# so rerun only this job, or run the sibling's workflow by hand.
 
 on:
   push:
@@ -42,6 +52,8 @@ jobs:
   publish:
     name: build + publish to PyPI
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     permissions:
       # Push the bump commit and tag (dispatch only).
       contents: write
@@ -74,6 +86,17 @@ jobs:
           bash scripts/bump-version.sh "$VERSION"
           git push origin HEAD:main "v${VERSION}"
 
+      - name: Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "version=${INPUT_VERSION}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install build
         run: python -m pip install build
 
@@ -84,3 +107,74 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           attestations: true
+
+  follow-ups:
+    name: ask the sibling repos for their follow-up PRs
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - name: Checkout (with tags, for the release notes)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Wait until PyPI serves the version
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -sf "https://pypi.org/pypi/latris/${VERSION}/json" > /dev/null; then
+              echo "PyPI serves latris ${VERSION}."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::PyPI didn't serve latris ${VERSION} within 15 minutes."
+          {
+            echo "### Follow-up PRs: not requested"
+            echo "PyPI didn't serve latris ${VERSION} within 15 minutes, so no sibling repo was asked for its follow-up PR. Rerun this job once it does."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: Release notes
+        run: |
+          # The commit subjects since the previous v* tag, for each PR's body.
+          PREV="$(git describe --tags --abbrev=0 --match 'v*' "v${VERSION}^" 2>/dev/null || true)"
+          RANGE="v${VERSION}"
+          [ -n "$PREV" ] && RANGE="${PREV}..v${VERSION}"
+          {
+            echo "Changes in latris ${VERSION}${PREV:+ since ${PREV#v}}:"
+            echo
+            git log --no-merges --format='%s' "$RANGE" \
+              | grep -Ev '^(Bump version to |Merge )' \
+              | sed -E 's/^/- /' || true
+          } | head -c 20000 > "$RUNNER_TEMP/notes.md"
+
+      - name: Ask each sibling repo for its follow-up PR
+        env:
+          GH_TOKEN: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+        run: |
+          {
+            echo "### Follow-up PRs for latris ${VERSION}"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::SIBLING_DISPATCH_TOKEN isn't set, so no sibling repo was asked for its follow-up PR."
+            echo "Not requested: the SIBLING_DISPATCH_TOKEN secret isn't set. In each sibling repo, run Actions → Latris release → Run workflow with version ${VERSION}." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          payload="$(jq -n --arg version "$VERSION" --rawfile notes "$RUNNER_TEMP/notes.md" \
+            '{event_type: "latris-released", client_payload: {version: $version, notes: $notes}}')"
+          failed=0
+          for repo in latris-site latris-examples latris-app; do
+            if err="$(gh api -X POST "repos/Shannon-Bengtson/${repo}/dispatches" --input - <<< "$payload" 2>&1)"; then
+              echo "- ${repo}: requested; its Latris release run opens the PR" >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed=1
+              echo "::error::Dispatch to ${repo} failed: ${err}"
+              echo "- **${repo}: failed** (${err}). Run its Latris release workflow by hand with version ${VERSION}." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          exit "$failed"

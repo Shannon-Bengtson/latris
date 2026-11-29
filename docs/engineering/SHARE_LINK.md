@@ -1,8 +1,12 @@
 # Share links (`latris link`): known issue and fix
 
-*Status: **open**, tracked in [#55](https://github.com/Shannon-Bengtson/latris/issues/55); found 2026-11-15. No code change yet. The goal is a
+*Status: **partly built**, tracked in [#55](https://github.com/Shannon-Bengtson/latris/issues/55); found 2026-11-15. The goal is a
 link that is a faithful copy of the model, or one that says plainly what it
-left behind.*
+left behind. Built (payload v2, 2026-11-29): checks and extracts travel and
+are re-verified on import (parts 1 and 2, for checks), prose is marked stale
+where the copy's claims differ (part 3), and a link too large for its source
+texts says what it left out (part 6). See "What's built" below; the rest
+stays open.*
 
 ## The issue
 
@@ -92,6 +96,37 @@ the affected prose is marked stale. Add the round trip to the worked example.
 **Beyond this repo.** The app's `/open` import and the connector server (both
 in the private app repo) need the same treatment: re-verify carried quotes,
 label carried checks, never import approvals, and run the same prose checks.
+
+## What's built
+
+- **Checks and extracts travel.** A citation with a check is exported as
+  `{key, check: {verdict, quote}}` (`SpecCheck`), and each source carries its
+  stored extract (`SpecSource.extract`, already read by `build`). Full texts
+  (`ref fetch`) don't travel, so a quote found only there is dropped in the copy.
+- **Nothing carried is trusted.** `build._carry_check` looks each quote up
+  again in the text the build holds. A `supports` with no quote, or any check
+  whose quote isn't found, goes back to unchecked (`BuildResult.dropped_checks`,
+  with a note). A kept check is recorded through
+  `set_evidence_support_verdict` with a note saying it was carried over and no
+  one has checked it here (`BuildResult.carried_checks`, and an info line).
+- **Prose carries what it was written against.** `SpecInterpretation.written_against`
+  is the section's `claims_at_generation`; `update_prose(written_against=…)`
+  keeps it in place of the copy's claims. Where they differ, `is_stale` is true.
+  This covers the sections whose claims count the evidence (Evidence coverage,
+  Confidence: the two that contradicted the record in the river-health case).
+  Prose in other sections (the answer, say) that claims checks isn't caught;
+  that's part 4.
+- **Size.** Past `MAX_PAYLOAD_BYTES`, `make_link` drops the extracts and the
+  checks resting on them, and `ShareLink.left_out` (CLI: a warning and
+  `left_out` in the JSON) says so. Still too large: it refuses and points to
+  `latris sync share`.
+- `PAYLOAD_VERSION` is 2; links of version 1 still open.
+
+Still open: a structured "carried" label on the evidence link and in the
+report (today it's in the check's note); approvals (to arrive as "approved in
+the original" for a person to confirm), resolved challenges and sign-offs;
+parts 4 and 5; and the app's `/open` import and connector, if they don't go
+through `build_from_spec`.
 
 ## Results and model types in a link (built)
 
