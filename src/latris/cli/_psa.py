@@ -16,12 +16,13 @@ console = Console()
 _WHAT = {
     "decision_tree": "A terminal node (its payoff), a branch 'Parent -> Child' (its probability, or --quantity value), "
                      "or a chance node (a Dirichlet over its branch probabilities).",
-    "markov": "A transition 'From -> To' (its probability), or a state with --quantity cost | utility | leaving "
-              "(a Dirichlet over its transitions out).",
+    "markov": "A transition 'From -> To' (its probability, or --quantity rate | shape | hazard_ratio for its "
+              "hazard), or a state with --quantity cost | utility | leaving (a Dirichlet over its transitions out).",
 }
 _QUANTITY = {
     "decision_tree": "payoff | value | probability | probabilities — only where the target leaves it open.",
-    "markov": "transition | cost | utility | leaving — required for a state.",
+    "markov": "transition | rate | shape | hazard_ratio (a transition), or cost | utility | leaving (a state; "
+              "required).",
 }
 
 

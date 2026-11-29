@@ -488,3 +488,87 @@ def test_hazard_cli_and_route(built):
     assert c.delete("/api/markov/hazard", params={"link": "Well -> Ill"}).status_code == 200
     assert c.post("/api/markov/hazard", json={"link": "Well -> Ill", "distribution": "weibull",
                                                "rate": 0.05}).status_code == 422
+
+
+# ── Hazard ratios and ranges on hazards (#51) ─────────────────────────────────────────────────────────────────
+
+
+def _two_arms(root, cycles=10):
+    _two_states(root, cycles)
+    for s in ("Standard care", "New drug"):
+        markov.set_element(s, "strategy", root=root)
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, root=root)
+    markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=root)
+
+
+def test_a_hazard_ratio_scales_the_shared_hazard(project):
+    _two_arms(project)
+    by = {r["strategy"]: r for r in markov.analyse(root=project)["results"]}
+    for name, hr in (("Standard care", 1.0), ("New drug", 0.5)):
+        alive = [math.exp(-hr * 0.02 * t ** 1.5) for t in range(11)]
+        assert [row[1] for row in by[name]["trace"]["rows"]] == pytest.approx(alive, rel=1e-12), name
+    m = markov.load(root=project)
+    edge = next(iter(m.edges))
+    drug = next(s for s in m.strategies if m.labels[s] == "New drug")
+    base, ratio = m.hazard(edge, drug)
+    assert base.distribution == "weibull" and ratio == 0.5
+    assert "hazard ratio 0.5" in m.hazards[(edge, drug)].describe()
+
+
+def test_a_hazard_ratio_needs_a_strategy_and_a_shared_hazard(project):
+    _two_states(project)
+    for s in ("Standard care", "New drug"):
+        markov.set_element(s, "strategy", root=project)
+    with pytest.raises(ValueError, match="strateg"):
+        markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, root=project)
+    with pytest.raises(ValueError):
+        markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, hazard_ratio=-1, strategy="New drug",
+                          root=project)
+    markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=project)
+    assert "mk_bad_transition" in {p.gap_type for p in markov.structure_problems(root=project)}  # no shared one
+
+
+def test_hazard_parameters_take_ranges_and_vary_in_the_psa(project):
+    from latris.operations import psa
+    from latris.operations.predictors.markov import MarkovPredictor
+
+    _two_arms(project)
+    markov.set_settings(wtp=1000, root=project)
+    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.02, "sd": 0.004}, quantity="rate",
+                  root=project)
+    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 1.5, "sd": 0.1}, quantity="shape",
+                  root=project)
+    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
+                  strategy="New drug", root=project)
+    psa.set_correlation("markov", "Healthy -> Dead", "Healthy -> Dead", -0.5, quantity="rate",
+                        other_quantity="shape", root=project)
+    with pytest.raises(ValueError):  # the standard arm has no ratio of its own
+        psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
+                      strategy="Standard care", root=project)
+    out = psa.markov_psa(runs=200, seed=3, root=project)
+    spread = {s["strategy"]: s["outcome"]["p95"] - s["outcome"]["p5"] for s in out["strategies"]}
+    assert all(v > 0.01 for v in spread.values()), spread
+    # The predictor applies a draw on a hazard as the engine would: a new ratio, a new trace.
+    m = markov.load(root=project)
+    pred = MarkovPredictor(m)
+    keys = {c.cell: c for c in pred.inputs() if c.cell and c.cell.startswith("markov:hazard_ratio")}
+    (cell, cand), = keys.items()
+    mm = pred.apply({f"{cand.target_id}|{cell}": 0.25})
+    drug = next(s for s in m.strategies if m.labels[s] == "New drug")
+    assert mm.hazard(cand.target_id, drug)[1] == 0.25
+
+
+def test_hazard_ratio_cli(project):
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+
+    _two_arms(project)
+    runner = CliRunner()
+    out = runner.invoke(app, ["markov", "hazard", "Healthy -> Dead", "--hazard-ratio", "0.4", "--strategy",
+                              "New drug"])
+    assert out.exit_code == 0, out.output
+    assert "hazard ratio 0.4" in runner.invoke(app, ["markov", "show"]).output
+    out = runner.invoke(app, ["markov", "range", "Healthy -> Dead", "lognormal", "--quantity", "rate", "--mean",
+                              "0.02", "--sd", "0.004"])
+    assert out.exit_code == 0, out.output

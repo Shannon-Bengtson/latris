@@ -31,7 +31,7 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
   semantics, the NRC pressure tank and three-motor system, Ishigami, Manning,
   Van Evera's tests, Hernán & Robins's NHEFS estimate, Briggs's hip replacement, Bernal's interrupted
-  time series, ALARM learned from data, the lynx-hare calibration) with the results each
+  time series, ALARM learned from data, the lynx-hare calibration, flexsurv's breast cancer survival fit) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library
   (`operations/library.py`): `latris init --from <id>` and `/api/library` start a
   project from one. A new one needs a folder

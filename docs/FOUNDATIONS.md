@@ -322,7 +322,17 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   strategy's for that cycle, then its own, then the shared one for that
   cycle, then the shared one). A transition's probability can instead come
   from a survival distribution's cumulative hazard (exponential, Weibull,
-  Gompertz), cycle by cycle, 1 − exp(−(H(t) − H(t−1))). Times count since the
+  Gompertz), cycle by cycle, 1 − exp(−(H(t) − H(t−1))); a strategy can have
+  its own, or a hazard ratio on the shared one (proportional hazards). The
+  hazard can be fitted to individual time-to-event data (`latris markov
+  fit-survival`): exponential, Weibull and Gompertz by maximum likelihood
+  with right-censoring, a grouping variable's hazard ratios, AIC and BIC, each
+  fit against the Kaplan-Meier curve and its survival past the data (Latimer
+  2011, NICE DSU TSD 14; Collett 2015), written onto a transition with PSA
+  ranges from the fit's covariance (lognormal on the rate, a Weibull shape and
+  each hazard ratio; Spearman correlations from the normal approximation).
+  The `flexsurv-bc` replication reproduces flexsurv's Weibull fit to the
+  breast cancer data (Jackson 2016) to every printed digit. Times count since the
   start, or since entering the state: a tunnel state, which Latris expands
   into one sub-state per cycle in the state (Sonnenberg & Beck 1993), up to
   a stated limit after which the last cycle's values repeat. The
@@ -336,11 +346,15 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   Incremental analysis: dominated and extendedly dominated strategies,
   ICERs along the frontier, and net monetary benefit at a willingness to
   pay. Every value keeps its provenance.
-- **Limits.** Values that change with time, and hazards, stay fixed in
-  the probabilistic and global sensitivity analyses (their parameters can't
-  yet be given ranges). Hazards aren't fitted to survival data here (no
-  survival curve fitting), and a hazard's rate is the same for everyone in
-  the cohort (no individual characteristics). Values are
+- **Limits.** Values that change by cycle stay fixed in the probabilistic
+  and global sensitivity analyses; a hazard's rate, shape and hazard ratio
+  can take ranges. Survival fitting has three proportional-hazards
+  distributions only (no log-logistic, log-normal, generalised gamma, splines
+  or cure models), one grouping variable and no continuous covariates, and
+  right-censoring only; standard errors come from a numerical Hessian.
+  Choosing an extrapolation stays a judgement Latris doesn't make: AIC ranks
+  the fits within the data, not beyond it. A hazard's rate is the same for
+  everyone in the cohort (no individual characteristics). Values are
   point estimates unless given a range for the probabilistic sensitivity
   analysis (below). A cohort expectation, not individual simulation; MDPs
   (choosing actions in each state) are not implemented.

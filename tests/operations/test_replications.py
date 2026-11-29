@@ -834,8 +834,11 @@ def _thr_by_hand() -> dict[str, tuple[float, float]]:
                 a, b = (s_.strip() for s_ in link.split("->"))
                 hz = [h for h in spec["hazards"] if h["link"] == link and h.get("strategy") in (None, strategy)]
                 if hz:
-                    h = ([h for h in hz if h.get("strategy") == strategy] or hz)[0]
-                    P[idx[a], idx[b]] = 1 - math.exp(h["rate"] * ((cycle - 1) ** h["shape"] - cycle ** h["shape"]))
+                    base = next(h for h in hz if h.get("strategy") is None)
+                    own = next((h for h in hz if h.get("strategy") == strategy), {})
+                    hr = own.get("hazard_ratio", 1.0)  # proportional hazards on the shared Weibull
+                    P[idx[a], idx[b]] = 1 - math.exp(hr * base["rate"] * ((cycle - 1) ** base["shape"]
+                                                                          - cycle ** base["shape"]))
                 else:
                     P[idx[a], idx[b]] = value(spec["transitions"], "link", link, strategy, cycle, "probability") or 0
             for i in range(len(states)):
@@ -856,10 +859,71 @@ def test_briggs_thr_by_hand() -> None:
         assert _check(rep, check_id).expected == pytest.approx(mine, rel=1e-12), check_id
 
 
+def _bc_weibull_aft() -> tuple[Any, Any, Any, Any]:
+    """The bc Weibull fitted as survreg fits it — log T = mu + beta·group + sigma·W, W extreme-value — by
+    maximum likelihood with censoring; returns (data, estimates, their covariance, log-likelihood)."""
+    import numpy as np
+    import pandas as pd
+    from scipy.optimize import minimize
+
+    a = _spec("flexsurv-bc")["analyses"][0]
+    data = pd.read_csv(ops.data_files("flexsurv-bc")[0])
+    t, d = data[a["time"]].to_numpy(float), data[a["event"]].to_numpy(float)
+    g = data[a["group"]].to_numpy(str)
+    X = np.column_stack([np.ones(len(t)), g == "Medium", g == "Poor"]).astype(float)
+    logt = np.log(t)
+
+    def nll(x) -> float:
+        sigma = math.exp(x[3])
+        w = (logt - X @ x[:3]) / sigma
+        return -float((d * (w - math.log(sigma) - logt) - np.exp(w)).sum())  # log f(t) for events, log S else
+
+    x = minimize(nll, [2.0, 0.0, 0.0, 0.0], method="BFGS", options={"gtol": 1e-9}).x
+    h, n = 1e-4, len(x)
+    H = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            ei, ej = np.eye(n)[i] * h, np.eye(n)[j] * h
+            H[i, j] = (nll(x + ei + ej) - nll(x + ei - ej) - nll(x - ei + ej) + nll(x - ei - ej)) / (4 * h * h)
+    return data, x, np.linalg.inv(H), -nll(x)
+
+
+def test_flexsurv_bc_by_survregs_parameterisation() -> None:
+    data, x, cov, ll = _bc_weibull_aft()
+    rep = "flexsurv-bc"
+
+    def ok(check_id: str, mine: float) -> None:
+        c = _check(rep, check_id)
+        assert abs(mine - c.expected) <= c.abs_tol, (check_id, mine)
+
+    ok("events", float(data["censrec"].sum()))
+    ok("time-at-risk", float(data["recyrs"].sum()))
+    shape, se_log_shape = math.exp(-x[3]), math.sqrt(cov[3, 3])
+    ok("weibull-shape", shape)
+    ok("weibull-shape-ci-low", shape * math.exp(-1.959964 * se_log_shape))
+    ok("weibull-shape-ci-high", shape * math.exp(1.959964 * se_log_shape))
+    ok("weibull-scale", math.exp(x[0]))
+    ok("effect-medium", x[1])
+    ok("effect-poor", x[2])
+    ok("loglik", ll)
+    ok("aic", 2 * 4 - 2 * ll)
+    # The PH form from survreg's printed coefficients (Jackson 2016, section 2), and the Markov sums from them.
+    mu, sigma = 2.4356168, 0.7248206
+    for group, beta in (("medium", -0.6135892), ("poor", -1.2122137)):
+        ok(f"hazard-ratio-{group}", math.exp(-beta / sigma))
+    for group, beta in (("good", 0.0), ("medium", -0.6135892), ("poor", -1.2122137)):
+        years = sum(math.exp(-((k / math.exp(mu + beta)) ** (1 / sigma))) for k in range(10))
+        ok(f"{group}-recurrence-free-years", years)
+    spec = _spec(rep)
+    assert spec["markov"]["settings"]["count_at"] == "start" and spec["markov"]["settings"]["num_cycles"] == 10
+    assert spec["markov"]["settings"]["discount_rate"] == 0
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
         "alarm-learning", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "flexsurv-bc",
         "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
         "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",

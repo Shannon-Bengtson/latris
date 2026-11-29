@@ -38,7 +38,7 @@ def test_analysis_classification() -> None:
         "analyse.options": 5,
         "analyse.uncertainty": 8,
         "analyse.sensitivity": 10,
-        "analyse.estimation": 3,
+        "analyse.estimation": 4,
     }
 
 

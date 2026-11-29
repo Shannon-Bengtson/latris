@@ -36,7 +36,7 @@ one are by command group.
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
-| Analyse: Estimation from data | `analyse estimate`, `sd calibrate`, `toc impact` |
+| Analyse: Estimation from data | `analyse estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
@@ -617,19 +617,23 @@ latris dt psa [--runs 2000] [--seed 1234] [--sampling lhs|random] [--no-record] 
 States and strategies (view roles); transitions are ordinary links between
 states. Probabilities, costs, utilities and the start are stored with
 provenance. `markov analyse` is recorded (`markov-analysis`); `markov psa`
-samples the ranges `markov range` sets (`markov-psa`).
+samples the ranges `markov range` sets (`markov-psa`); `markov fit-survival` is
+recorded (`markov-survival`).
 
 ```bash
 latris markov element <node> <state|strategy>
 latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--verified]
 latris markov hazard "From -> To" exponential|weibull|gompertz --rate L [--shape G] [--clock model|state] [--strategy S] [--remove] [--source]
+latris markov hazard "From -> To" --hazard-ratio HR --strategy S   # proportional hazards on the shared hazard
+latris markov fit-survival <dataset> --time COL --event COL [--group COL] [--reference G] [--distribution D ...]
+                           [--link "From -> To" [--use D] [--strategy "Group=Strategy" ...] [--ranges]] [--no-record]
 latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--verified]
 latris markov start <state> <proportion>
 latris markov settings [--cycles N] [--cycle-length L] [--time-units years] [--discount R] [--outcome-discount R]
                        [--half-cycle/--no-half-cycle] [--count-at start|end] [--state-time-limit N] [--wtp W] [--cost-units U] [--outcome-units U]
 latris markov show | check
 latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominance, the choice at the WTP
-latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving] [--strategy S]
+latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio] [--strategy S]
                     [--mean M --sd S] [--n N] [...as dt range]   # a transition "From -> To", or a state
 latris markov correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--strategy S]
                         [--other-strategy S] [--reason] [--source] [--verified] [--clear]

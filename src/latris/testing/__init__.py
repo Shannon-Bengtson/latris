@@ -53,6 +53,8 @@ EXAMPLES: dict[str, Example] = {e.name: e for e in (
     Example("fcm", ("fcm",), "What happens to congestion when fuel gets dearer?"),
     Example("sd_calibration", ("sd",), "How fast does the membership grow by referral?",
             datasets={"members": "members.csv"}),
+    Example("markov_survival", ("markov",), "Is the new drug worth it, once the trial's survival is extrapolated?",
+            datasets={"trial": "trial.csv"}),
 )}
 
 

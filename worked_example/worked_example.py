@@ -2394,6 +2394,38 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["analyse", "global-sensitivity", "markov", "--method", "morris", "-n", "10"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "sensitivity", "--model-type", "markov"])
+    ex.note("Survival extrapolation. The progression rates were typed in, but the trial behind them followed 400 "
+            "people for up to five years, and the model runs for thirty. `markov fit-survival` fits exponential, "
+            "Weibull and Gompertz models to each person's time to falling sick, allowing for those still well "
+            "when follow-up ended (censored), with the drug arm's hazard ratio against standard care. It ranks "
+            "them by AIC, shows how far each strays from the Kaplan-Meier curve, and what each says at the end "
+            "of follow-up and far beyond it, where the data can't choose between them. `--link` writes the best "
+            "onto Healthy -> Sick as its hazard, data-derived and citing the fit; `--strategy` gives the drug arm's "
+            "ratio to the New drug strategy; `--ranges` adds PSA ranges from the fit, correlated as its "
+            "estimates are. (The trial data are synthetic.)")
+    import numpy as _np_sv
+    import pandas as _pd_sv
+
+    _rng_sv = _np_sv.random.default_rng(51)
+    _arm = _np_sv.where(_rng_sv.random(400) < 0.5, "standard", "drug")
+    _hr_sv = _np_sv.where(_arm == "drug", 0.55, 1.0)
+    _tt = (-_np_sv.log(_rng_sv.random(400)) / (0.07 * _hr_sv)) ** (1 / 1.3)  # Weibull, shape 1.3
+    _cens = _np_sv.minimum(_rng_sv.exponential(12, 400), 5.0)
+    _trial = Path(tempfile.gettempdir()) / "latris_demo_trial.csv"
+    _pd_sv.DataFrame({"years": _np_sv.minimum(_tt, _cens).round(3), "sick": (_tt <= _cens).astype(int),
+                      "arm": _arm}).to_csv(_trial, index=False)
+    ex.run(["data", "add", str(_trial), "--name", "trial", "--description",
+            "Time to falling sick in the drug's trial, one row per person (synthetic)."])
+    ex.run(["markov", "fit-survival", "trial", "--time", "years", "--event", "sick", "--group", "arm",
+            "--reference", "standard", "--link", "Healthy -> Sick", "--strategy", "drug=New drug", "--ranges"])
+    ex.note("Within the five years the three fits barely differ (under one point of AIC), so the simplest wins; "
+            "by year 20 they part company, and the Gompertz leaves almost no one on standard care well. That is "
+            "a judgement about the disease the data can't make. The drug's arm now takes the shared hazard times "
+            "its ratio (proportional hazards), which could also be set by hand: `markov hazard \"Healthy -> "
+            "Sick\" --hazard-ratio 0.44 --strategy \"New drug\"`. A value for some cycles still beats a hazard, "
+            "so from cycle 6 the drug's arm keeps the 0.10 typed in for the end of its course.")
+    ex.run(["markov", "show"])
+    ex.run(["markov", "analyse"])
     os.chdir(ex.root)
 
     # ── 11k. Argument map ─────────────────────────────────────────────

@@ -666,9 +666,10 @@ class SpecMarkovHazard(_Spec):
     """A transition's probability from a survival distribution's cumulative hazard (see MarkovHazardEntry)."""
 
     link: str  # "From state -> To state"
-    distribution: Literal["exponential", "weibull", "gompertz"]
-    rate: float = Field(gt=0)  # λ
+    distribution: Literal["exponential", "weibull", "gompertz"] | None = None  # None: a ratio on the shared one
+    rate: float | None = Field(default=None, gt=0)  # λ
     shape: float | None = None  # γ: Weibull, Gompertz
+    hazard_ratio: float | None = Field(default=None, gt=0)  # a strategy's: times the shared hazard
     clock: Literal["model", "state"] = "model"  # time since the start, or time in the from-state (a tunnel)
     strategy: str | None = None
     notes: str | None = None
@@ -826,7 +827,15 @@ ANALYSIS_OPTION_DOCS: dict[str, str] = {
     "estimator": "auto | linear | logistic.",
     "time": "The dataset's time column (numbers or dates).",
     "at": "The first period the intervention could affect.",
-    "group": "Difference-in-differences: the column saying which group a row is in.",
+    "group": "The column saying which group a row is in (difference-in-differences; survival: each group gets a "
+             "hazard ratio).",
+    "event": "Survival: the column that is 1 if the event happened and 0 if the time is censored.",
+    "reference_group": "Survival: the group the others' hazard ratios are against (default: the first by name).",
+    "distributions": "Survival: exponential, weibull and gompertz to fit (default: all three).",
+    "link": "Survival: the Markov transition, 'From -> To', that takes the fitted hazard (none: fit only).",
+    "distribution": "Survival: the fit to write onto the link (default: the best by AIC).",
+    "strategies": "Survival: group → the Markov strategy that takes that group's hazard ratio.",
+    "ranges": "Survival: also give the hazard PSA ranges from the fit's covariance.",
     "treated": "Difference-in-differences: the group value(s) that received the intervention.",
     "family": "Interrupted time series: linear (default; the effect is a difference), poisson or quasi_poisson "
               "for counts (the effect is a rate ratio; quasi_poisson when they vary more than Poisson allows).",
@@ -872,7 +881,8 @@ ANALYSIS_OPTION_INPUTS: dict[str, str] = {
     "state": "state",  # a state of ``target``
     "evidence": "factor-states", "interventions": "factor-states",  # {factor: state}
     "soft": "factor-weights", "likelihood": "factor-weights",  # {factor: {state: number}}
-    "dataset": "dataset", "time": "column", "group": "column", "offset": "column",  # a dataset; its columns
+    "dataset": "dataset", "time": "column", "group": "column", "offset": "column", "event": "column",
+    "reference_group": "values",  # a dataset; its columns
     "treated": "values",  # values of ``group``
     "columns": "column-map",  # {factor label: dataset column}
     "metric": "metric",  # final | peak | peak-time | min | mean | total | at:T
@@ -893,7 +903,9 @@ ANALYSIS_OPTION_TITLES: dict[str, str] = {
     "estimator": "Estimator", "time": "Time column", "at": "Intervention starts", "group": "Group column",
     "treated": "Treated groups", "family": "Model family", "impact_model": "Form of the effect",
     "offset": "Population at risk", "fit": "Values to fit", "scale": "Fitting scale", "seasons": "Seasonal terms",
-    "period": "Seasonal period", "clamp": "Hold at",
+    "period": "Seasonal period", "clamp": "Hold at", "event": "Event column", "reference_group": "Reference group",
+    "distributions": "Distributions to fit", "link": "Transition to write onto", "distribution": "Fit to write",
+    "strategies": "Strategy for each group", "ranges": "Add PSA ranges",
     "initial": "Start from",
     "transfer_function": "Transfer function", "lambda_steepness": "Steepness", "max_iterations": "Most steps",
     "method": "Method", "n": "Samples", "output": "Headline result",
@@ -1113,6 +1125,25 @@ class SdCalibrateAnalysis(_Analysis):
     scale: Literal["linear", "log"] | None = None
 
 
+class MarkovFitSurvivalAnalysis(_Analysis):
+    """Markov: fit survival distributions to individual time-to-event data in a registered dataset (``time`` to
+    the event or censoring, ``event`` 1 or 0; ``group`` gives each group a hazard ratio against ``reference``).
+    With ``link``, the fit (``distribution``, default the best by AIC) becomes that transition's hazard, each
+    group in ``strategies`` gives its strategy a hazard ratio, and ``ranges`` adds PSA ranges from the fit."""
+
+    kind: Literal["markov_fit_survival"]
+    dataset: str | None = None
+    time: str | None = None
+    event: str | None = None
+    group: str | None = None
+    reference_group: str | None = None
+    distributions: list[Literal["exponential", "weibull", "gompertz"]] = Field(default_factory=list)
+    link: str | None = None  # "From -> To": the transition that takes the fitted hazard
+    distribution: Literal["exponential", "weibull", "gompertz"] | None = None
+    strategies: dict[str, str] = Field(default_factory=dict)  # group → strategy that takes its hazard ratio
+    ranges: bool | None = None
+
+
 class DagEstimateAnalysis(_Analysis):
     """DAG: the effect of ``treatment`` on ``outcome`` from a registered dataset."""
 
@@ -1222,8 +1253,8 @@ ANALYSIS_MODELS: tuple[type[_Analysis], ...] = (
     BnQueryAnalysis, BnExplainAnalysis, BnMonteCarloAnalysis, BnCompareAnalysis, BnSensitivityAnalysis,
     TocCheckAnalysis, TocTraceAnalysis, TocImpactAnalysis, FtAnalyseAnalysis, BowtieAnalyseAnalysis,
     EtAnalyseAnalysis, RiskMonteCarloAnalysis, DagEstimateAnalysis, FcmInferAnalysis, McdaAnalyseAnalysis,
-    SdCalibrateAnalysis, AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis, PsaAnalysis, GsaAnalysis,
-    ArgumentAnalyseAnalysis,
+    SdCalibrateAnalysis, MarkovFitSurvivalAnalysis, AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis,
+    PsaAnalysis, GsaAnalysis, ArgumentAnalyseAnalysis,
     EqEvaluateAnalysis, EqSweepAnalysis, EqMonteCarloAnalysis,
 )
 
@@ -1232,8 +1263,8 @@ SpecAnalysis = Annotated[
     | BnQueryAnalysis | BnExplainAnalysis | BnMonteCarloAnalysis | BnCompareAnalysis | BnSensitivityAnalysis
     | TocCheckAnalysis | TocTraceAnalysis | TocImpactAnalysis | FtAnalyseAnalysis | BowtieAnalyseAnalysis
     | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | FcmInferAnalysis | McdaAnalyseAnalysis
-    | SdCalibrateAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis | PsaAnalysis | GsaAnalysis
-    | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis | EqMonteCarloAnalysis,
+    | SdCalibrateAnalysis | MarkovFitSurvivalAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis
+    | PsaAnalysis | GsaAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis | EqMonteCarloAnalysis,
     Field(discriminator="kind"),
 ]
 

@@ -115,6 +115,29 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         ),
     ),
     Foundation(
+        id="survival-extrapolation",
+        applies_to=("markov",),
+        method="Survival extrapolation by parametric survival models",
+        citation=(
+            "Latimer (2011, updated 2013), NICE DSU Technical Support Document 14, \"Survival analysis for economic "
+            "evaluations alongside clinical trials\"; Collett (2015), *Modelling Survival Data in Medical Research*, "
+            "3rd ed.; Kaplan & Meier (1958), *JASA* 53(282); Akaike (1974); Jackson (2016), \"flexsurv\", *JSS* "
+            "70(8); Virtanen et al. (2020), SciPy"
+        ),
+        used_for=(
+            "a Markov transition's hazard from individual time-to-event data: exponential, Weibull and Gompertz "
+            "fitted by maximum likelihood with right-censoring, a group's hazard ratio under proportional hazards, "
+            "ranked by AIC and compared with each group's Kaplan-Meier curve, with the survival each implies past "
+            "the data; applied as the transition's hazard, with PSA ranges from the fit's covariance"
+        ),
+        limits=(
+            "Three distributions, all proportional hazards: no log-logistic, log-normal, generalised gamma, "
+            "splines, mixture-cure or accelerated-failure-time covariates; one grouping variable, no continuous "
+            "covariates; right-censoring only (no left truncation or interval censoring); standard errors from a "
+            "numerical Hessian; nothing checks the extrapolation against external data, which is a judgement."
+        ),
+    ),
+    Foundation(
         id="bn-exact-inference",
         applies_to=("bn",),
         method="Exact inference in discrete Bayesian networks",
@@ -308,17 +331,19 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         used_for=(
             "a cohort moving between states each cycle (per-strategy transition probabilities, the rest staying), "
             "with values that change by cycle, probabilities from survival distributions (exponential, Weibull, "
-            "Gompertz) and tunnel states (time in the state, expanded into sub-states); discounted costs and "
+            "Gompertz; a strategy's own or a hazard ratio on the shared one) and tunnel states (time in the state, "
+            "expanded into sub-states); discounted costs and "
             "outcomes with optional half-cycle correction or counting at each cycle's start or end; incremental "
             "analysis — "
             "dominance, extended dominance, ICERs along the frontier — and net monetary benefit at a "
             "willingness to pay"
         ),
         limits=(
-            "Time variation is by cycle or by a stated survival distribution, not fitted to survival data here; "
-            "values that change with time, and hazards, stay fixed in the probabilistic and global sensitivity "
-            "analyses; point estimates otherwise (ranges on them go through the probabilistic sensitivity "
-            "analysis); a cohort expectation, not individual-level simulation."
+            "Survival distributions are stated, or fitted to data by the survival extrapolation analysis; values "
+            "that change by cycle stay fixed in the probabilistic and global sensitivity analyses, while a "
+            "hazard's rate, shape and hazard ratio can take ranges; point estimates otherwise (ranges on them go "
+            "through the probabilistic sensitivity analysis); a cohort expectation, not individual-level "
+            "simulation."
         ),
     ),
     Foundation(
@@ -590,6 +615,7 @@ _ANALYSIS_KIND_TO_ID = {
     "toc-process-trace": "toc-process-tracing",
     "toc-impact": "toc-impact",
     "sd-calibration": "sd-calibration",
+    "markov-survival": "survival-extrapolation",
     "ft-monte-carlo": "risk-monte-carlo",
     "bt-monte-carlo": "risk-monte-carlo",
     "et-monte-carlo": "risk-monte-carlo",

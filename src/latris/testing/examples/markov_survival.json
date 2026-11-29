@@ -1,0 +1,127 @@
+{
+ "model_type": "markov",
+ "context": {
+  "background": "A trial followed 300 people for up to five years; the model runs for twenty. The time to progression is fitted, with censoring, and extrapolated."
+ },
+ "factors": [
+  {
+   "label": "Progression-free"
+  },
+  {
+   "label": "Progressed"
+  },
+  {
+   "label": "Dead"
+  },
+  {
+   "label": "Standard care"
+  },
+  {
+   "label": "New drug"
+  }
+ ],
+ "links": [
+  {
+   "from": "Progression-free",
+   "to": "Progressed"
+  },
+  {
+   "from": "Progression-free",
+   "to": "Dead"
+  },
+  {
+   "from": "Progressed",
+   "to": "Dead"
+  }
+ ],
+ "markov": {
+  "elements": [
+   {
+    "node": "Progression-free",
+    "type": "state"
+   },
+   {
+    "node": "Progressed",
+    "type": "state"
+   },
+   {
+    "node": "Dead",
+    "type": "state"
+   },
+   {
+    "node": "Standard care",
+    "type": "strategy"
+   },
+   {
+    "node": "New drug",
+    "type": "strategy"
+   }
+  ],
+  "settings": {
+   "cycle_length": 1.0,
+   "num_cycles": 20,
+   "time_units": "years",
+   "discount_rate": 0.035,
+   "half_cycle_correction": true,
+   "wtp": 20000.0,
+   "cost_units": "£",
+   "outcome_units": "QALY"
+  },
+  "transitions": [
+   {
+    "link": "Progression-free -> Dead",
+    "probability": 0.02
+   },
+   {
+    "link": "Progressed -> Dead",
+    "probability": 0.25
+   }
+  ],
+  "rewards": [
+   {
+    "state": "Progression-free",
+    "cost": 800.0,
+    "utility": 0.8
+   },
+   {
+    "state": "Progression-free",
+    "strategy": "New drug",
+    "cost": 4000.0
+   },
+   {
+    "state": "Progressed",
+    "cost": 6000.0,
+    "utility": 0.5
+   },
+   {
+    "state": "Dead",
+    "cost": 0.0,
+    "utility": 0.0
+   }
+  ],
+  "start": [
+   {
+    "state": "Progression-free",
+    "proportion": 1.0
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "markov_fit_survival",
+   "dataset": "trial",
+   "time": "years",
+   "event": "progressed",
+   "group": "arm",
+   "reference_group": "control",
+   "link": "Progression-free -> Progressed",
+   "strategies": {
+    "drug": "New drug"
+   },
+   "ranges": true
+  },
+  {
+   "kind": "markov_analyse"
+  }
+ ]
+}

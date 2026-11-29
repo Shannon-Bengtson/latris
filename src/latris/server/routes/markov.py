@@ -29,6 +29,7 @@ PLACE = {
     "remove_hazard": "formalise.values",
     "set_reward": "formalise.values",
     "set_start": "formalise.values",
+    "fit_survival": "analyse.estimation",
 }
 
 
@@ -48,9 +49,10 @@ class TransitionRequest(ProvenanceFields):
 
 class HazardRequest(ProvenanceFields):
     link: str
-    distribution: Literal["exponential", "weibull", "gompertz"]
-    rate: float
+    distribution: Literal["exponential", "weibull", "gompertz"] | None = None  # None: a ratio on the shared one
+    rate: float | None = None
     shape: float | None = None
+    hazard_ratio: float | None = None
     clock: Literal["model", "state"] = "model"
     strategy: str | None = None
 
@@ -114,7 +116,8 @@ def set_transition(body: TransitionRequest, root: Root) -> dict[str, Any]:
 @router.post("/hazard")
 def set_hazard(body: HazardRequest, root: Root) -> dict[str, Any]:
     """A transition's probability from a survival distribution (exponential, Weibull, Gompertz)."""
-    entry, sha = markov.set_hazard(body.link, body.distribution, body.rate, shape=body.shape, clock=body.clock,
+    entry, sha = markov.set_hazard(body.link, body.distribution, body.rate, shape=body.shape,
+                                   hazard_ratio=body.hazard_ratio, clock=body.clock,
                                    strategy=body.strategy, **body.provenance(), root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
@@ -152,3 +155,36 @@ _formalism.add_analyse_route(router, markov, model_type="markov")
 from latris.server.routes import _psa  # noqa: E402
 
 _psa.add_routes(router, "markov")
+
+
+class FitSurvivalRequest(BaseModel):
+    dataset: str
+    time: str
+    event: str
+    group: str | None = None
+    reference: str | None = None
+    distributions: list[Literal["exponential", "weibull", "gompertz"]] = []
+    record: bool = True
+    link: str | None = None  # write the fit onto this transition (needs record)
+    distribution: Literal["exponential", "weibull", "gompertz"] | None = None  # default: the best by AIC
+    strategies: dict[str, str] = {}  # group → the strategy that takes its hazard ratio
+    ranges: bool = False
+
+
+@router.post("/fit-survival")
+def fit_survival(body: FitSurvivalRequest, root: Root) -> dict[str, Any]:
+    """Fit survival distributions to time-to-event data; optionally write one onto a transition as its hazard."""
+    from latris.operations import survival
+
+    if body.link and not body.record:
+        raise ValueError("link cites the recorded fit, so it needs record")
+    payload = survival.fit_survival(body.dataset, time=body.time, event=body.event, group=body.group,
+                                    reference=body.reference, distributions=list(body.distributions) or None,
+                                    root=root)
+    out: dict[str, Any] = {"result": payload, "commit_sha": None}
+    if body.record:
+        out["commit_sha"], out["run_id"] = survival.record(payload, root=root)
+        if body.link:
+            out["applied"] = survival.apply_fit(payload, out["run_id"], body.link, distribution=body.distribution,
+                                                strategies=body.strategies, ranges=body.ranges, root=root)
+    return out

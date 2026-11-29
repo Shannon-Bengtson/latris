@@ -83,6 +83,7 @@ the original itself hasn't been read.
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5 (the cohort, the totals and the ICER), as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
+| `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial) |
 | `hernan-nhefs` | DAG, effect estimation | Hernán & Robins (2025), *What If*: copy read; sections 12.1 and 15.1. NHEFS data as distributed with the book |
 | `heuer-ach` | ACH | Heuer (1999), Figure 15: copy read (open access) |
 | `ishigami` | SD, global sensitivity | Not yet read: Ishigami & Homma (1990) as commonly cited; values closed-form |
@@ -158,6 +159,13 @@ notes and `where`, and the check uses the value the source's own inputs give.
   `lynx-hare-calibration` reproduces the Stan case study's fit of the Lotka-Volterra model to the
   Hudson's Bay pelts: every estimate is within the posterior's central 80%, and every standard error
   is within 20% of the posterior's spread.
+- [#51](https://github.com/Shannon-Bengtson/latris/issues/51) (fixed): a Markov hazard could only be
+  stated, not fitted to time-to-event data, and its rate, shape and hazard ratio stayed fixed in the PSA.
+  `latris markov fit-survival` now fits exponential, Weibull and Gompertz models with censoring,
+  ranked by AIC and compared with Kaplan-Meier, and writes the chosen one onto a transition, with a
+  hazard ratio per group and PSA ranges (correlated, from the fit's covariance). A strategy's hazard
+  can now be a hazard ratio on the shared one (proportional hazards), as Briggs's NP1 is. `flexsurv-bc`
+  reproduces flexsurv's Weibull fit to every printed digit and carries it into a Markov model.
 - The effect estimate reports HC3 robust standard errors only. Hernán & Robins's interval uses
   model-based errors, so `hernan-nhefs` checks their estimate but not their interval.
 

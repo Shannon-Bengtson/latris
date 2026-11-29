@@ -159,10 +159,11 @@ def set_transition(
 
 def set_hazard(
     link: str,
-    distribution: str,
-    rate: float,
+    distribution: str | None = None,
+    rate: float | None = None,
     *,
     shape: float | None = None,
+    hazard_ratio: float | None = None,
     clock: str = "model",
     strategy: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
@@ -179,13 +180,15 @@ def set_hazard(
     sid = _strategy(paths, strategy)
     entry = MarkovHazardEntry.model_validate({
         "target_id": eid, "strategy": sid, "distribution": distribution, "rate": rate, "shape": shape,
-        "clock": clock, "origin": origin, "source_id": source_id, "verification": verification, "notes": notes})
+        "hazard_ratio": hazard_ratio, "clock": clock, "origin": origin, "source_id": source_id,
+        "verification": verification, "notes": notes})
     store = get_hazards(root=paths.root)
     replace_entry(store, entry, "target_id", "strategy")
     sha = _store.save(paths, "hazard", store,
         subject=f"Set Markov hazard {labels[a]} → {labels[b]}: {entry.describe()}" + (f" ({strategy})" if strategy
                                                                                       else ""),
         body=f"edge: {eid}\nstrategy: {sid}\ndistribution: {distribution}\nrate: {rate}\nshape: {shape}\n"
+             f"hazard_ratio: {hazard_ratio}\n"
              f"clock: {clock}\norigin: {origin}\nsource_id: {source_id}")
     return entry, sha
 
@@ -302,7 +305,7 @@ class Model:
     timed_transitions: dict[tuple[str, str | None], list[MarkovTransitionEntry]] = field(default_factory=dict)
     timed_rewards: dict[tuple[str, str | None], list[MarkovRewardEntry]] = field(default_factory=dict)
     hazards: dict[tuple[str, str | None], MarkovHazardEntry] = field(default_factory=dict)
-    _from_hazard: dict[tuple[int, int], MarkovTransitionEntry] = field(default_factory=dict, repr=False)
+    _from_hazard: dict[tuple[Any, ...], MarkovTransitionEntry] = field(default_factory=dict, repr=False)
 
     def strategy_names(self) -> list[str | None]:
         return list(self.strategies) or [None]
@@ -311,16 +314,29 @@ class Model:
     def time_varying(self) -> bool:
         return bool(self.timed_transitions or self.timed_rewards or self.hazards)
 
-    def _hazard_entry(self, h: MarkovHazardEntry, k: int) -> MarkovTransitionEntry:
-        """The hazard's probability over cycle ``k`` of its clock, as an entry (one object per hazard and cycle, so
-        the same probabilities build the same matrix once)."""
-        key = (id(h), k)
+    def hazard(self, edge: str, sid: str | None) -> tuple[MarkovHazardEntry, float] | None:
+        """The hazard ``sid``'s own entry sets for ``edge``, as (the hazard, the ratio on it): a full hazard is its
+        own, a ratio alone is on the shared hazard. None if ``sid`` has no entry, or a ratio has nothing under it."""
+        h = self.hazards.get((edge, sid))
+        if h is None:
+            return None
+        if not h.relative:
+            return h, h.hazard_ratio or 1.0
+        base = self.hazards.get((edge, None))
+        if base is None or base.relative:
+            return None
+        return base, (base.hazard_ratio or 1.0) * float(h.hazard_ratio)  # type: ignore[arg-type]
+
+    def _hazard_entry(self, h: MarkovHazardEntry, ratio: float, k: int) -> MarkovTransitionEntry:
+        """The hazard's probability over cycle ``k`` of its clock, as an entry (one object per hazard, ratio and
+        cycle, so the same probabilities build the same matrix once)."""
+        key = (h.target_id, h.distribution, h.rate, h.shape, h.clock, ratio, k)  # by value: draws replace h
         if key not in self._from_hazard:
             years = self.settings.cycle_length
+            p = h.probability((k - 1) * years, k * years, ratio)
             self._from_hazard[key] = MarkovTransitionEntry(
-                target_id=h.target_id, strategy=h.strategy, probability=min(max(h.probability((k - 1) * years,
-                                                                                               k * years), 0.0), 1.0),
-                origin=h.origin, source_id=h.source_id, verification=h.verification, notes=h.describe())
+                target_id=h.target_id, strategy=h.strategy, probability=min(max(p, 0.0), 1.0), origin=h.origin,
+                source_id=h.source_id, verification=h.verification, notes=h.describe())
         return self._from_hazard[key]
 
     def prob(self, edge: str, strategy: str | None, cycle: int | None = None,
@@ -333,10 +349,10 @@ class Model:
                 k = state_cycle if t.clock == "state" else cycle
                 if k is not None and t.covers(k):
                     return t
-            h = self.hazards.get((edge, sid))
-            k = state_cycle if h is not None and h.clock == "state" else cycle
-            if h is not None and k is not None:
-                return self._hazard_entry(h, k)
+            found = self.hazard(edge, sid)
+            k = state_cycle if found is not None and found[0].clock == "state" else cycle
+            if found is not None and k is not None:
+                return self._hazard_entry(found[0], found[1], k)
             if (edge, sid) in self.transitions:
                 return self.transitions[(edge, sid)]
         return None
@@ -364,7 +380,8 @@ class Model:
         for (st, _), rs in self.timed_rewards.items():
             if st == state:
                 k = max([k, *(_last(r) for r in rs if r.clock == "state")])
-        if any(self.edges[edge][0] == state and h.clock == "state" for (edge, _), h in self.hazards.items()):
+        if any(self.edges[edge][0] == state and h.clock == "state" and not h.relative
+               for (edge, _), h in self.hazards.items()):
             k = max(k, n)
         return min(k, n) if any(self._uses_state_clock(state)) else 1
 
@@ -372,13 +389,14 @@ class Model:
         yield from (t.clock == "state" for (e, _), ts in self.timed_transitions.items() for t in ts
                     if self.edges[e][0] == state)
         yield from (r.clock == "state" for (st, _), rs in self.timed_rewards.items() for r in rs if st == state)
-        yield from (h.clock == "state" for (e, _), h in self.hazards.items() if self.edges[e][0] == state)
+        yield from (h.clock == "state" for (e, _), h in self.hazards.items()
+                    if self.edges[e][0] == state and not h.relative)
 
     def breakpoints(self) -> list[int]:
         """The cycles where a value by time since the start may change (every cycle once a hazard runs on that
         clock), and cycle 1, within the horizon."""
         n = self.settings.num_cycles
-        if any(h.clock == "model" for h in self.hazards.values()):
+        if any(h.clock == "model" and not h.relative for h in self.hazards.values()):
             return list(range(1, n + 1))
         cuts = {1}
         spans = [(e.from_cycle, e.to_cycle) for es in self.timed_transitions.values() for e in es
@@ -449,6 +467,11 @@ def _load_transitions(m: Model, paths, edge_ends: dict[str, tuple[str, str]], el
     for h in get_hazards(root=paths.root).entries:
         if ok(h):
             m.hazards[(h.target_id, h.strategy)] = h
+    for (edge, _), h in m.hazards.items():
+        if h.relative and (edge, None) not in m.hazards:
+            m.problems.append(MKProblem(edge, "mk_bad_transition", "A hazard ratio needs a hazard every strategy "
+                                        "shares, on the same link, to multiply (`latris markov hazard` without "
+                                        "--strategy)."))
 
 
 def _check_sums(m: Model) -> None:

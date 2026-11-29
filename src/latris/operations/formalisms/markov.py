@@ -179,7 +179,8 @@ def _apply(block, verified_by: str, root: Path) -> int:
                           source_id=r.source, verification=spec_verification(r.verified, verified_by), root=root)
         n += 1
     for h in block.hazards:
-        markov.set_hazard(h.link, h.distribution, h.rate, shape=h.shape, clock=h.clock, strategy=h.strategy,
+        markov.set_hazard(h.link, h.distribution, h.rate, shape=h.shape, hazard_ratio=h.hazard_ratio, clock=h.clock,
+                          strategy=h.strategy,
                           origin=h.origin or default_origin(verified_by), source_id=h.source,
                           verification=spec_verification(h.verified, verified_by), notes=h.notes, root=root)
         n += 1
@@ -225,7 +226,8 @@ def _export(paths, labels: dict[str, str]):
                                 verified=r.verification == "human-verified")
                for r in markov.get_rewards(root=paths.root).entries if r.target_id in labels]
     hazards = [SpecMarkovHazard(link=f"{labels[ends[h.target_id][0]]} -> {labels[ends[h.target_id][1]]}",
-                                distribution=h.distribution, rate=h.rate, shape=h.shape, clock=h.clock,
+                                distribution=h.distribution, rate=h.rate, shape=h.shape,
+                                hazard_ratio=h.hazard_ratio, clock=h.clock,
                                 strategy=labels.get(h.strategy) if h.strategy else None, notes=h.notes,
                                 source=h.source_id, origin=h.origin, verified=h.verification == "human-verified")
                for h in markov.get_hazards(root=paths.root).entries
@@ -277,7 +279,8 @@ _CHAT_OPS = (
     ChatOp("formalise.values", 'set_markov_hazard', ('hazards',),
         "A transition's probability from a survival distribution, cycle by cycle: exponential (rate), Weibull "
         "(rate, shape) or Gompertz (rate, shape), by time since the start or time in the from-state (clock "
-        "'state', a tunnel state); optionally for one strategy."),
+        "'state', a tunnel state); optionally for one strategy, which may give only a hazard_ratio on the "
+        "shared hazard (proportional hazards)."),
     ChatOp("formalise.values", 'set_markov_reward', ('rewards',),
         "A state's cost and utility per cycle (optionally for one strategy)."),
     ChatOp("formalise.values", 'set_markov_start', ('start',),

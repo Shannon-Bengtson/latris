@@ -289,12 +289,10 @@
    },
    {
     "link": "Successful primary -> Revision THR",
-    "distribution": "weibull",
-    "rate": 0.00011886276091520694,
-    "shape": 1.4536778596632325,
+    "hazard_ratio": 0.26067678779517234,
     "strategy": "NP1 prosthesis",
     "source": "briggs2006",
-    "notes": "NP1: the standard rate times the hazard ratio exp(-1.344474) = 0.2607."
+    "notes": "NP1: the standard hazard times the hazard ratio exp(-1.344474) = 0.2607 (proportional hazards)."
    }
   ],
   "rewards": [
