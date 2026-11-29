@@ -1309,6 +1309,24 @@ def build_example(ex: WorkedExample) -> None:
         "tonnes. The run's full series is saved and logged as an AnalysisRun."
     )
     ex.run(["sd", "simulate", "--final-time", "3", "--dt", "0.05", "--saveper", "0.5"])
+    ex.note("Calibrate to data: monitoring of the load (synthetic) suggests more is emitted than the 120 a "
+            "year assumed. `sd calibrate` fits the emission rate by least squares, on the log scale since a "
+            "load is positive, and gives it with a 95% interval and the fit. `--apply` would write it into the "
+            "model as data-derived, citing the fit; here the model keeps 120.")
+    import numpy as _np_cal
+    import pandas as _pd_cal
+
+    _t = _np_cal.arange(0, 3.01, 0.5)
+    _load = (150 / 2 + (20 - 150 / 2) * _np_cal.exp(-2 * _t)) * _np_cal.exp(
+        _np_cal.random.default_rng(3).normal(0, 0.03, len(_t)))
+    _monitoring = Path(tempfile.gettempdir()) / "latris_demo_pm25.csv"
+    _pd_cal.DataFrame({"year": _t, "PM2.5 Load": _load.round(2)}).to_csv(_monitoring, index=False)
+    ex.run(["data", "add", str(_monitoring), "--name", "pm25-monitoring", "--description",
+            "PM2.5 load measured twice a year (synthetic)."])
+    ex.run(["sd", "calibrate", "pm25-monitoring", "--time", "year", "--fit", "Emission Rate", "--log"])
+    ex.note("The dispersal rate was elicited from an expert, so the fit leaves it alone and says so.")
+    ex.run(["sd", "calibrate", "pm25-monitoring", "--time", "year", "--fit", "Dispersal Rate", "--log",
+            "--no-record"], expect_fail=True)
 
     # ── 7.10 SD table functions ───────────────────────────────────────
     ex.section(
@@ -2673,6 +2691,9 @@ def build_example(ex: WorkedExample) -> None:
             "cohort at the end of each cycle (`count_at` end), Briggs's convention, so it can check his published "
             "totals and ICER.")
     ex.run(["replicate", "check", "chancellor-hiv"])
+    ex.note("`lynx-hare-calibration` fits the Lotka-Volterra model to the Hudson's Bay pelts with a build "
+            "spec's `sd_calibrate` analysis, and lands within the Stan case study's posterior.")
+    ex.run(["replicate", "check", "lynx-hare-calibration"])
     ex.note("`replicate build` makes one a project of your own, analyses already run, to inspect or report on.")
     os.chdir(ex.root.parent)
     ex.run(["replicate", "build", "asia", "asia-replication"])

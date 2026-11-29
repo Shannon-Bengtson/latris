@@ -1,0 +1,91 @@
+{
+ "model_type": "sd",
+ "context": {
+  "background": "A membership scheme growing as members bring in new ones. The referral rate is a guess; a year of monthly counts can pin it down."
+ },
+ "factors": [
+  {
+   "label": "Members"
+  },
+  {
+   "label": "Referrals"
+  },
+  {
+   "label": "Referral rate"
+  }
+ ],
+ "links": [
+  {
+   "from": "Referrals",
+   "to": "Members",
+   "kind": "flow"
+  },
+  {
+   "from": "Members",
+   "to": "Referrals",
+   "polarity": "+"
+  },
+  {
+   "from": "Referral rate",
+   "to": "Referrals",
+   "polarity": "+"
+  }
+ ],
+ "sd": {
+  "settings": {
+   "time_units": "month",
+   "initial_time": 0,
+   "final_time": 12,
+   "dt": 0.0625,
+   "saveper": 1,
+   "integration_method": "rk4"
+  },
+  "roles": [
+   {
+    "node": "Members",
+    "role": "stock"
+   },
+   {
+    "node": "Referrals",
+    "role": "flow"
+   },
+   {
+    "node": "Referral rate",
+    "role": "constant"
+   }
+  ],
+  "stocks": [
+   {
+    "node": "Members",
+    "value": 100,
+    "units": "people"
+   }
+  ],
+  "constants": [
+   {
+    "node": "Referral rate",
+    "value": 0.05,
+    "units": "1/month"
+   }
+  ],
+  "equations": [
+   {
+    "node": "Referrals",
+    "expression": "referral_rate * members",
+    "units": "people/month"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "sd_calibrate",
+   "dataset": "members",
+   "time": "month",
+   "fit": [
+    "Referral rate",
+    "Members"
+   ],
+   "scale": "log"
+  }
+ ]
+}

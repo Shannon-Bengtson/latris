@@ -45,6 +45,7 @@ PLACE = {
     "loops": "analyse.base_case",
     "get_settings": "formalise.definitions",
     "set_settings": "formalise.definitions",
+    "calibrate": "analyse.estimation",
 }
 
 
@@ -321,6 +322,33 @@ def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
 def clear_uncertainty(target: str, root: Root) -> dict[str, Any]:
     sha = uncertainty.clear_uncertainty(target, root=root)
     return {"result": {"cleared": target}, "commit_sha": sha}
+
+
+class CalibrateRequest(BaseModel):
+    dataset: str
+    time: str
+    fit: list[str]
+    columns: dict[str, str] = {}
+    scale: Literal["linear", "log"] = "linear"
+    record: bool = True
+    apply: bool = False  # write the estimates into the model as data-derived (needs record)
+
+
+@router.post("/calibrate")
+def calibrate(body: CalibrateRequest, root: Root) -> dict[str, Any]:
+    """Fit constants or stocks' starting values to a dataset by least squares; optionally apply them."""
+    from latris.operations import sd_calibration
+
+    if body.apply and not body.record:
+        raise ValueError("apply cites the recorded fit, so it needs record")
+    payload = sd_calibration.calibrate(body.dataset, time=body.time, fit=body.fit, columns=body.columns or None,
+                                       scale=body.scale, root=root)
+    out: dict[str, Any] = {"result": payload, "commit_sha": None}
+    if body.record:
+        out["commit_sha"], out["run_id"] = sd_calibration.record(payload, root=root)
+        if body.apply:
+            out["applied"] = sd_calibration.apply_fit(payload, out["run_id"], root=root)
+    return out
 
 
 @router.post("/monte-carlo")

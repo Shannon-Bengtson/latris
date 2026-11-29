@@ -758,11 +758,55 @@ def test_alarm_by_counting_a_sample_drawn_again():
         assert c.abs_tol >= 4 * math.sqrt(true * (1 - true) / len(rows)) - 1e-12, c.id  # four standard errors
 
 
+def _lynx_hare_fit() -> tuple[list[str], Any]:
+    """The Lotka-Volterra model fitted to the pelts by log-scale least squares with scipy alone."""
+    import numpy as np
+    import pandas as pd
+    from scipy.integrate import solve_ivp
+    from scipy.optimize import least_squares
+
+    spec = _spec("lynx-hare-calibration")
+    a = spec["analyses"][0]
+    eqs = {e["node"]: e["expression"] for e in spec["sd"]["equations"]}
+    assert eqs == {"Hare births": "hare_growth_rate * hares", "Hares eaten": "predation_rate * hares * lynx",
+                   "Lynx births": "lynx_growth_per_hare * hares * lynx", "Lynx deaths": "lynx_death_rate * lynx"}
+    start = {c["node"]: c["value"] for c in spec["sd"]["constants"]} | {
+        st["node"]: st["value"] for st in spec["sd"]["stocks"]}
+    data = pd.read_csv(ops.data_files("lynx-hare-calibration")[0])
+    t = data[a["time"]].to_numpy(float)
+    hares, lynx = data[a["columns"]["Hares"]].to_numpy(float), data[a["columns"]["Lynx"]].to_numpy(float)
+    names = a["fit"]
+
+    def residuals(x):
+        v = dict(zip(names, x, strict=True))
+        sol = solve_ivp(lambda _, z: [(v["Hare growth rate"] - v["Predation rate"] * z[1]) * z[0],
+                                      (-v["Lynx death rate"] + v["Lynx growth per hare"] * z[0]) * z[1]],
+                        (t[0], t[-1]), [v["Hares"], v["Lynx"]], t_eval=t, rtol=1e-11, atol=1e-11)
+        return np.concatenate([np.log(sol.y[0]) - np.log(hares), np.log(sol.y[1]) - np.log(lynx)])
+
+    fit = least_squares(residuals, [start[n] for n in names], bounds=(0, np.inf), x_scale="jac", xtol=1e-12,
+                        ftol=1e-12, gtol=1e-12)
+    se = np.sqrt(np.diag(2 * fit.cost / (len(fit.fun) - len(names)) * np.linalg.inv(fit.jac.T @ fit.jac)))
+    return names, (fit.x, se)
+
+
+def test_lynx_hare_by_least_squares() -> None:
+    names, (x, se) = _lynx_hare_fit()
+    rep = REPS["lynx-hare-calibration"]
+    for name, est, err in zip(names, x, se, strict=True):
+        key = name.lower().replace(" ", "-")
+        assert _check(rep.id, f"{key}-exact").expected == pytest.approx(est, rel=1e-4), name
+        published = _check(rep.id, key)
+        assert abs(est - published.expected) <= published.abs_tol, name  # within the posterior's central 80%
+        sd = _check(rep.id, f"{key}-se")
+        assert err == pytest.approx(sd.expected, rel=sd.rel_tol), name
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
         "alarm-learning", "asia", "bass-diffusion", "bernal-its", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
-        "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
+        "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
         "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",

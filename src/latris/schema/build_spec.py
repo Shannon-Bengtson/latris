@@ -817,6 +817,9 @@ ANALYSIS_OPTION_DOCS: dict[str, str] = {
               "is a rate.",
     "seasons": "Interrupted time series: pairs of sine and cosine terms for seasonality (default 0); needs period.",
     "period": "Interrupted time series: periods in one seasonal cycle, e.g. 12 for monthly data.",
+    "fit": "Calibration: the constants, or stocks whose starting values, to fit to the data (by label).",
+    "scale": "Calibration: fit on the linear scale (absolute errors, default) or the log scale (relative errors, "
+             "for positive counts such as populations).",
     "clamp": "Factors held at an activation (0-1) throughout, factor → value, e.g. {'Price': 1.0}: a scenario.",
     "initial": "Starting activations (0-1), factor → value; the rest start at 0.",
     "transfer_function": "sigmoid (default), tanh or step.",
@@ -845,6 +848,7 @@ ANALYSIS_OPTION_INPUTS: dict[str, str] = {
     "scenarios": "scenarios", "scenario": "scenario",  # saved scenarios of this model type, by name
     "reference": "arm",  # 'baseline' or one of the compared scenarios
     "variables": "factors", "query": "factors", "over": "factors", "adjust": "factors",
+    "fit": "factors",
     "variable": "factor", "target": "factor", "treatment": "factor", "outcome": "factor", "input": "factor",
     "state": "state",  # a state of ``target``
     "evidence": "factor-states", "interventions": "factor-states",  # {factor: state}
@@ -869,7 +873,8 @@ ANALYSIS_OPTION_TITLES: dict[str, str] = {
     "outcome": "Outcome", "dataset": "Dataset", "adjust": "Adjust for", "columns": "Dataset columns",
     "estimator": "Estimator", "time": "Time column", "at": "Intervention starts", "group": "Group column",
     "treated": "Treated groups", "family": "Model family", "impact_model": "Form of the effect",
-    "offset": "Population at risk", "seasons": "Seasonal terms", "period": "Seasonal period", "clamp": "Hold at",
+    "offset": "Population at risk", "fit": "Values to fit", "scale": "Fitting scale", "seasons": "Seasonal terms",
+    "period": "Seasonal period", "clamp": "Hold at",
     "initial": "Start from",
     "transfer_function": "Transfer function", "lambda_steepness": "Steepness", "max_iterations": "Most steps",
     "method": "Method", "n": "Samples", "output": "Headline result",
@@ -1077,6 +1082,18 @@ class RiskMonteCarloAnalysis(_Draws):
     target: str | None = None
 
 
+class SdCalibrateAnalysis(_Analysis):
+    """System dynamics: fit constants or stocks' starting values (``fit``) to a registered dataset by least
+    squares, on the ``linear`` or ``log`` scale."""
+
+    kind: Literal["sd_calibrate"]
+    dataset: str | None = None
+    time: str | None = None  # the dataset's time column, on the model's clock
+    fit: list[str] = Field(default_factory=list)  # constants or stocks (their starting values) to fit
+    columns: dict[str, str] = Field(default_factory=dict)  # model variable → dataset column, where names differ
+    scale: Literal["linear", "log"] | None = None
+
+
 class DagEstimateAnalysis(_Analysis):
     """DAG: the effect of ``treatment`` on ``outcome`` from a registered dataset."""
 
@@ -1186,7 +1203,8 @@ ANALYSIS_MODELS: tuple[type[_Analysis], ...] = (
     BnQueryAnalysis, BnExplainAnalysis, BnMonteCarloAnalysis, BnCompareAnalysis, BnSensitivityAnalysis,
     TocCheckAnalysis, TocTraceAnalysis, TocImpactAnalysis, FtAnalyseAnalysis, BowtieAnalyseAnalysis,
     EtAnalyseAnalysis, RiskMonteCarloAnalysis, DagEstimateAnalysis, FcmInferAnalysis, McdaAnalyseAnalysis,
-    AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis, PsaAnalysis, GsaAnalysis, ArgumentAnalyseAnalysis,
+    SdCalibrateAnalysis, AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis, PsaAnalysis, GsaAnalysis,
+    ArgumentAnalyseAnalysis,
     EqEvaluateAnalysis, EqSweepAnalysis, EqMonteCarloAnalysis,
 )
 
@@ -1195,7 +1213,7 @@ SpecAnalysis = Annotated[
     | BnQueryAnalysis | BnExplainAnalysis | BnMonteCarloAnalysis | BnCompareAnalysis | BnSensitivityAnalysis
     | TocCheckAnalysis | TocTraceAnalysis | TocImpactAnalysis | FtAnalyseAnalysis | BowtieAnalyseAnalysis
     | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | FcmInferAnalysis | McdaAnalyseAnalysis
-    | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis | PsaAnalysis | GsaAnalysis
+    | SdCalibrateAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis | PsaAnalysis | GsaAnalysis
     | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis | EqMonteCarloAnalysis,
     Field(discriminator="kind"),
 ]

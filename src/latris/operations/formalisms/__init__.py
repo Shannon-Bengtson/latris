@@ -350,7 +350,8 @@ def default_origin(verified_by: str) -> ProvenanceOrigin:
 _MODULES = (
     "sd", "bn",  # first: SD's then BN's results lead the report, as before they registered
     "theory_of_change", "fault_tree", "bow_tie", "event_tree", "dag_estimation", "mcda", "ach", "decision_tree",
-    "markov", "argument_map", "equation_model", "toc_impact", "causal", "fcm_steady_state", "global_sensitivity",
+    "markov", "argument_map", "equation_model", "toc_impact", "sd_calibration", "causal", "fcm_steady_state",
+    "global_sensitivity",
 )
 
 

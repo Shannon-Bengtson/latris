@@ -36,7 +36,7 @@ one are by command group.
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
-| Analyse: Estimation from data | `analyse estimate`, `toc impact` |
+| Analyse: Estimation from data | `analyse estimate`, `sd calibrate`, `toc impact` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
@@ -440,6 +440,7 @@ latris sd set-table <flow|aux> -p x:y -p x:y ... --x-units <u> --y-units <u> [--
 latris sd roles | equations | stocks | constants | tables   # listings
 latris sd check                                # readiness incl. dimensional consistency
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--json] [--no-record]
+latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--reason] [--source] [--origin]
 latris sd scenarios | remove-scenario NAME
 latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]

@@ -124,14 +124,23 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   by seeded Latin-hypercube sampling (McKay, Beckman & Conover 1979) with
   percentile bands and Spearman rank correlations; one-at-a-time sensitivity;
   per-step loop dominance scores with dominant loops flagged
-  (`latris sd loops`).
+  (`latris sd loops`). Calibration to data (`latris sd calibrate`): least
+  squares (trust-region reflective; Branch, Coleman & Li 1999) on the linear
+  or log scale fits named constants and stocks' starting values to a
+  dataset's series, with Jacobian standard errors; values a person elicited
+  or verified are never fitted, and applied estimates are marked
+  data-derived, citing the fit (Oliva 2003 on calibration as a test). The
+  `lynx-hare-calibration` replication reproduces Carpenter's (2018) Stan fit
+  of the Lotka-Volterra model to the Hudson's Bay pelts.
 - **Limits.** The adaptive RK option is `solve_ivp` RK45 with a step cap — not
   the classical fixed-step RK4 of Vensim/Stella. Loop dominance enumerates
   loops exhaustively (Johnson's algorithm) up to a cap of 500; larger models
   would need the strongest-path search, which is not implemented. Scores are
   zero whenever stocks stop changing — the method explains change, not
   equilibrium. Monte Carlo is capped at 1000 runs and reports rank
-  correlations only.
+  correlations only. Calibration fits numbers, not structure; its intervals
+  are local approximations, errors are assumed independent over time, and
+  there are no priors or time-varying parameters.
 
 ## Fault trees
 
@@ -600,7 +609,7 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, Chancellor et al.'s (1997) HIV Markov
+principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Chancellor et al.'s (1997) HIV Markov
 model, Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
 the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
@@ -653,6 +662,9 @@ the code it describes win, and this page is wrong.
   II*. Academic Press.
 - Bradford Hill, A. (1965). "The Environment and Disease: Association or
   Causation?" *Proceedings of the Royal Society of Medicine*, 58(5), 295–300.
+- Branch, M. A., Coleman, T. F., & Li, Y. (1999). "A subspace, interior,
+  and conjugate gradient method for large-scale bound-constrained
+  minimization problems." *SIAM Journal on Scientific Computing*, 21(1), 1–23.
 - Briggs, A., Claxton, K., & Sculpher, M. (2006). *Decision Modelling for
   Health Economic Evaluation*. Oxford University Press.
 - Bridgman, P. W. (1922). *Dimensional Analysis*. Yale University Press.
@@ -661,6 +673,8 @@ the code it describes win, and this page is wrong.
 - Campolongo, F., Cariboni, J., & Saltelli, A. (2007). "An effective screening
   design for sensitivity analysis of large models." *Environmental Modelling
   & Software*, 22(10), 1509–1518.
+- Carpenter, B. (2018). "Predator-Prey Population Dynamics: the
+  Lotka-Volterra model in Stan." Stan case studies.
 - Cayrol, C., & Lagasquie-Schiex, M.-C. (2005). "On the acceptability of
   arguments in bipolar argumentation frameworks." In *Symbolic and
   Quantitative Approaches to Reasoning with Uncertainty (ECSQARU)*, LNCS
@@ -749,6 +763,9 @@ the code it describes win, and this page is wrong.
 - Meadows, D. H. (2008). *Thinking in Systems: A Primer*. Chelsea Green.
 - Morris, M. D. (1991). "Factorial sampling plans for preliminary
   computational experiments." *Technometrics*, 33(2), 161–174.
+- Oliva, R. (2003). "Model calibration as a testing strategy for system
+  dynamics models." *European Journal of Operational Research*, 151(3),
+  552–568.
 - Pearl, J. (1988). *Probabilistic Reasoning in Intelligent Systems: Networks
   of Plausible Inference*. Morgan Kaufmann.
 - Pearl, J. (2009). *Causality: Models, Reasoning and Inference* (2nd ed.).

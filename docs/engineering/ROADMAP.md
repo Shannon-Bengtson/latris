@@ -67,7 +67,7 @@ equation model in [EQUATION_MODEL.md](EQUATION_MODEL.md). Open work on them:
   someone needs it.
 
 Guardrails: out-of-range inputs are reported, not clamped; forward evaluation
-only (calibration and data assimilation are separate work, [#35](https://github.com/Shannon-Bengtson/latris/issues/35));
+only (SD calibration is `latris sd calibrate`, [#35](https://github.com/Shannon-Bengtson/latris/issues/35); data assimilation is separate work);
 every formula and parameter stays one a person can source, check and challenge.
 
 ## Easy, but needs a decision first ([#54](https://github.com/Shannon-Bengtson/latris/issues/54))
@@ -94,11 +94,10 @@ black-box predictor.)
    tables, units) on genuine Stella and Vensim files — Latris SD is scalar-only
    today, so the first importer defines the honest subset it accepts and refuses
    the rest loudly rather than degrading silently.
-2. **SD calibration to data** ([#35](https://github.com/Shannon-Bengtson/latris/issues/35)): least-squares
-   payoff fitting of SD constants to observed series (`scipy.optimize`, already
-   installed). The design work is the provenance story for fitted values — marked
-   `data-derived`, elicited values protected, the fit recorded as a result. The
-   same payoff machinery later serves policy search.
+2. **SD calibration to data** ([#35](https://github.com/Shannon-Bengtson/latris/issues/35)): built (`latris sd calibrate`):
+   least squares on the linear or log scale, fitted values `data-derived`,
+   elicited ones protected, the fit recorded as a result. Next on the same
+   machinery: policy search (a payoff to optimise rather than data to match).
 3. **Correlated uncertainty, generally** ([#36](https://github.com/Shannon-Bengtson/latris/issues/36)): extend the PSA's Iman–Conover
    pairing to a Gaussian copula over the shared uncertainty schema, so the risk
    types' Monte Carlo and the PSA sample correlated ranges.

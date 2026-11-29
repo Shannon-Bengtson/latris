@@ -84,6 +84,7 @@ the original itself hasn't been read.
 | `kn-cancer`, `kn-earthquake` | Bayesian network | Korb & Nicholson (2011): copy read; every belief in Table 2.2 |
 | `kosko-kissinger` | FCM | Kosko (1986): copy read |
 | `lotka-volterra` | System dynamics | Gatto (2009) and Baigent (2010): copies read |
+| `lynx-hare-calibration` | System dynamics, calibration | Carpenter (2018), the Stan case study: copy read (open access); its posterior means and sds. Howard's data as the case study distributes them |
 | `manning-channel` | Equation model | Not yet read: Manning (1891) and Chow (1959) as commonly cited; values closed-form |
 | `nureg-pressure-tank` | Fault tree | NUREG-0492 (1981), chapter VIII: copy read; also NASA's 2002 handbook, which reprints it |
 | `nureg-three-motor` | Fault tree | NUREG-0492 (1981), chapter IX: copy read |
@@ -142,9 +143,11 @@ notes and `where`, and the check uses the value the source's own inputs give.
     the data ignoring case.
   - A build that failed partway left behind the files it had created (a new state-space store,
     pointing at factors the rollback removed). `batch()` now removes them.
-- [#35](https://github.com/Shannon-Bengtson/latris/issues/35): system dynamics has no calibration to
-  data, so the Stan case study's Lotka-Volterra fit to the Hudson's Bay pelts can't be a
-  replication.
+- [#35](https://github.com/Shannon-Bengtson/latris/issues/35) (fixed): system dynamics had no
+  calibration to data. `latris sd calibrate` now fits constants and starting values by least squares.
+  `lynx-hare-calibration` reproduces the Stan case study's fit of the Lotka-Volterra model to the
+  Hudson's Bay pelts: every estimate is within the posterior's central 80%, and every standard error
+  is within 20% of the posterior's spread.
 - The effect estimate reports HC3 robust standard errors only. Hernán & Robins's interval uses
   model-based errors, so `hernan-nhefs` checks their estimate but not their interval.
 

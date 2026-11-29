@@ -105,7 +105,8 @@ repository. Start at the repo-root [README](../README.md).
 
 **Isn't yet (deferred — on the architecture's path):**
 - A *general* quantitative modelling engine. System dynamics (unit-checked
-  simulation, scenarios, Monte Carlo bands, sensitivity, loop dominance)
+  simulation, scenarios, Monte Carlo bands, sensitivity, loop dominance,
+  calibration to data)
   and the discrete BN engine above (including soft evidence, most likely
   explanations, and Monte Carlo over the tables) are built, as is effect
   estimation on DAGs by backdoor-adjusted regression; model calibration to

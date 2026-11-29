@@ -51,6 +51,18 @@ Each is `latris sd …` on the command line (e.g. `latris sd check`, `latris sd 
 - **`analyse global-sensitivity sd --variable <variable> [--metric …] [--method sobol|morris]`** — every ranged value varied at once: each one's share of the result's variance, alone and through interactions (see the Analyse Canvas topic). Needs two or more ranges.
 - **`sd sensitivity <variable>`** — a tornado: each constant and initial value swung across its range's 5th–95th percentile (or ±10%), ranked by how far it moves one result (`--metric final|peak|peak-time|min|mean|total|at:T`); values with a stated range rank apart from ±10% probes, values with no effect in the run are marked inactive, and values that aren't human-verified are flagged.
 
+## Estimation from data (calibration)
+
+_What values make the model match what was observed?_
+
+- **`sd calibrate <dataset> --time <column> --fit "Growth rate" --fit Population`** — least squares moves the named constants (and stocks' starting values) from the values they have until the model's series come as close as they can to the dataset's columns at its time points. A column named like a stock or variable is observed; map others with `--column "Hares=hare_pelts"`. The time column is on the model's clock, and every observation must fall inside the run.
+- **`--log`** fits relative errors, log(model) − log(observed): the usual choice for populations and other positive counts. The default fits absolute errors in each variable's units. Each observed series counts equally.
+- The result gives each estimate with a 95% interval (a local approximation around the best fit), and how well each series is fitted (RMS error, R²). There's a caution for each check that fails: too few points for the values fitted, a value pushed to zero, two values the data can't tell apart, a series fitted worse than its mean.
+- A value a person elicited or verified is never fitted: asked to, the command says so. A fitted value keeps its starting value's sign.
+- **`--apply`** writes the estimates into the model, marked data-derived and citing the recorded fit, so a report shows where they came from. Without it nothing in the model changes. The fit is recorded for the report and goes out of date when the dataset changes.
+
+A good fit shows the numbers can reproduce the data, not that the equations are right: calibration is a test of the model, not a proof of it (Oliva 2003).
+
 ## In the editor
 
 In **Formalise**, double-click the canvas for a new factor (name and role, placed where you clicked) and drag from one factor to another to link them — a flow when it joins a flow to a stock or cloud, otherwise an information link — or use **Add to the model**, and select a factor to give it a role and its equation, value or graphical function; the canvas draws it as the report does (stock box, flow valve with its equation, constant with its value, source/sink cloud), and the readiness panel lists what's missing. In **Analyse**, the pane with nothing selected runs the simulation (clock overrides and saved scenarios to compare), saves scenarios (a scenario can build on another: its values, then the new ones), and runs Monte Carlo, sensitivity and loop dominance; **Options compared under uncertainty** (under More analyses) compares scenarios on the same draws, with values that hold in every run; selecting a constant or stock sets its uncertainty, and selecting any factor shows it over the last run. Every run is recorded and appears under **Recorded results** with the report's charts. **Model clock** (Formalise, nothing selected) stores the time unit, start, end, step and method with the model (`sd set-settings`); a selected factor's **Take out of the simulation** drops its role and values, keeping it in the map (`sd unset-role`).
@@ -65,4 +77,4 @@ Once a model passes its unit check it runs on a compiled float path (identical r
 
 ## Not yet
 
-Calibration to data, arrays (subscripts), table or mid-run changes in scenarios, correlated uncertainty, strongest-path loop search for very large models (over 500 loops), AI-drafted equations, XMILE/Vensim import/export (which would strip provenance) are out of scope for now. A simulation is a scenario conditional on its assumed structure and parameters, not a forecast.
+Arrays (subscripts), table or mid-run changes in scenarios, correlated uncertainty, strongest-path loop search for very large models (over 500 loops), AI-drafted equations, XMILE/Vensim import/export (which would strip provenance) are out of scope for now. A simulation is a scenario conditional on its assumed structure and parameters, not a forecast.

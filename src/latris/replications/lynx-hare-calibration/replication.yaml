@@ -1,0 +1,170 @@
+id: lynx-hare-calibration
+title: "Lynx and hares: the Lotka-Volterra model calibrated to the Hudson's Bay pelts"
+model_type: sd
+question: "What growth, predation and death rates make the Lotka-Volterra model match the lynx and hare pelts of 1900-1920?"
+summary: >-
+  The best-known calibration of a system dynamics model: the Lotka-Volterra predator-prey equations fitted to
+  the snowshoe hare and Canadian lynx pelts the Hudson's Bay Company collected from 1900 to 1920, as in
+  Carpenter's Stan case study. Latris must fit the four rates and the two 1900 populations by least squares
+  and land within the case study's posterior, with standard errors that match its spread.
+source:
+  citation: "Carpenter, B. (2018). Predator-Prey Population Dynamics: the Lotka-Volterra model in Stan. Stan case studies. Data: Howard, P., Modeling Basics (Texas A&M University), as distributed with the case study."
+  url: https://mc-stan.org/learn-stan/case-studies/lotka-volterra-predator-prey.html
+checks:
+- id: hare-growth-rate
+  claim: "Hare growth rate (alpha): the posterior mean, 0.545"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Hare growth rate].estimate"}
+  expected: 0.545
+  abs_tol: 0.082022
+  basis: published
+  where: "Carpenter (2018), Solving the inverse problem: the fit's summary (4 chains, 4,000 draws), theta[1] mean 0.545, sd 0.064. Tolerance: 1.28 posterior standard deviations, the central 80% of the posterior; least squares on the log scale is the lognormal model's maximum likelihood, which the weak priors barely move."
+  checked: ai
+- id: predation-rate
+  claim: "Predation rate (beta): the posterior mean, 0.028"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Predation rate].estimate"}
+  expected: 0.028
+  abs_tol: 0.005126
+  basis: published
+  where: "Carpenter (2018), Solving the inverse problem: the fit's summary (4 chains, 4,000 draws), theta[2] mean 0.028, sd 0.004. Tolerance: 1.28 posterior standard deviations, the central 80% of the posterior; least squares on the log scale is the lognormal model's maximum likelihood, which the weak priors barely move."
+  checked: ai
+- id: lynx-death-rate
+  claim: "Lynx death rate (gamma): the posterior mean, 0.803"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx death rate].estimate"}
+  expected: 0.803
+  abs_tol: 0.117907
+  basis: published
+  where: "Carpenter (2018), Solving the inverse problem: the fit's summary (4 chains, 4,000 draws), theta[3] mean 0.803, sd 0.092. Tolerance: 1.28 posterior standard deviations, the central 80% of the posterior; least squares on the log scale is the lognormal model's maximum likelihood, which the weak priors barely move."
+  checked: ai
+- id: lynx-growth-per-hare
+  claim: "Lynx growth per hare (delta): the posterior mean, 0.024"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx growth per hare].estimate"}
+  expected: 0.024
+  abs_tol: 0.005126
+  basis: published
+  where: "Carpenter (2018), Solving the inverse problem: the fit's summary (4 chains, 4,000 draws), theta[4] mean 0.024, sd 0.004. Tolerance: 1.28 posterior standard deviations, the central 80% of the posterior; least squares on the log scale is the lognormal model's maximum likelihood, which the weak priors barely move."
+  checked: ai
+- id: hares
+  claim: "Hares (hares in 1900): the posterior mean, 33.956"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Hares].estimate"}
+  expected: 33.956
+  abs_tol: 3.66025
+  basis: published
+  where: "Carpenter (2018), Solving the inverse problem: the fit's summary (4 chains, 4,000 draws), z_init[1] mean 33.956, sd 2.856. Tolerance: 1.28 posterior standard deviations, the central 80% of the posterior; least squares on the log scale is the lognormal model's maximum likelihood, which the weak priors barely move."
+  checked: ai
+- id: lynx
+  claim: "Lynx (lynx in 1900): the posterior mean, 5.933"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx].estimate"}
+  expected: 5.933
+  abs_tol: 0.685656
+  basis: published
+  where: "Carpenter (2018), Solving the inverse problem: the fit's summary (4 chains, 4,000 draws), z_init[2] mean 5.933, sd 0.535. Tolerance: 1.28 posterior standard deviations, the central 80% of the posterior; least squares on the log scale is the lognormal model's maximum likelihood, which the weak priors barely move."
+  checked: ai
+- id: hare-growth-rate-se
+  claim: "Hare growth rate: standard error near the posterior's sd, 0.064"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Hare growth rate].se"}
+  expected: 0.064
+  rel_tol: 0.2
+  basis: published
+  where: "Carpenter (2018): theta[1]'s posterior sd 0.064. A least-squares standard error approximates the posterior's spread; within 20%, since the summary prints three decimals."
+  checked: ai
+- id: predation-rate-se
+  claim: "Predation rate: standard error near the posterior's sd, 0.004"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Predation rate].se"}
+  expected: 0.004
+  rel_tol: 0.2
+  basis: published
+  where: "Carpenter (2018): theta[2]'s posterior sd 0.004. A least-squares standard error approximates the posterior's spread; within 20%, since the summary prints three decimals."
+  checked: ai
+- id: lynx-death-rate-se
+  claim: "Lynx death rate: standard error near the posterior's sd, 0.092"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx death rate].se"}
+  expected: 0.092
+  rel_tol: 0.2
+  basis: published
+  where: "Carpenter (2018): theta[3]'s posterior sd 0.092. A least-squares standard error approximates the posterior's spread; within 20%, since the summary prints three decimals."
+  checked: ai
+- id: lynx-growth-per-hare-se
+  claim: "Lynx growth per hare: standard error near the posterior's sd, 0.004"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx growth per hare].se"}
+  expected: 0.004
+  rel_tol: 0.2
+  basis: published
+  where: "Carpenter (2018): theta[4]'s posterior sd 0.004. A least-squares standard error approximates the posterior's spread; within 20%, since the summary prints three decimals."
+  checked: ai
+- id: hares-se
+  claim: "Hares: standard error near the posterior's sd, 2.856"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Hares].se"}
+  expected: 2.856
+  rel_tol: 0.2
+  basis: published
+  where: "Carpenter (2018): z_init[1]'s posterior sd 2.856. A least-squares standard error approximates the posterior's spread; within 20%, since the summary prints three decimals."
+  checked: ai
+- id: lynx-se
+  claim: "Lynx: standard error near the posterior's sd, 0.535"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx].se"}
+  expected: 0.535
+  rel_tol: 0.2
+  basis: published
+  where: "Carpenter (2018): z_init[2]'s posterior sd 0.535. A least-squares standard error approximates the posterior's spread; within 20%, since the summary prints three decimals."
+  checked: ai
+- id: hare-growth-rate-exact
+  claim: "Hare growth rate, to the fit's precision"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Hare growth rate].estimate"}
+  expected: 0.5401591173610217
+  rel_tol: 1.0e-4
+  basis: exact
+  where: "Least squares on the log scale refitted independently in the test suite (scipy's solve_ivp and least_squares on the same data, from the same starting values)."
+  checked: ai
+- id: predation-rate-exact
+  claim: "Predation rate, to the fit's precision"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Predation rate].estimate"}
+  expected: 0.027165364665681837
+  rel_tol: 1.0e-4
+  basis: exact
+  where: "Least squares on the log scale refitted independently in the test suite (scipy's solve_ivp and least_squares on the same data, from the same starting values)."
+  checked: ai
+- id: lynx-death-rate-exact
+  claim: "Lynx death rate, to the fit's precision"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx death rate].estimate"}
+  expected: 0.796385873867549
+  rel_tol: 1.0e-4
+  basis: exact
+  where: "Least squares on the log scale refitted independently in the test suite (scipy's solve_ivp and least_squares on the same data, from the same starting values)."
+  checked: ai
+- id: lynx-growth-per-hare-exact
+  claim: "Lynx growth per hare, to the fit's precision"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx growth per hare].estimate"}
+  expected: 0.023694631340248636
+  rel_tol: 1.0e-4
+  basis: exact
+  where: "Least squares on the log scale refitted independently in the test suite (scipy's solve_ivp and least_squares on the same data, from the same starting values)."
+  checked: ai
+- id: hares-exact
+  claim: "Hares, to the fit's precision"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Hares].estimate"}
+  expected: 34.6024250325596
+  rel_tol: 1.0e-4
+  basis: exact
+  where: "Least squares on the log scale refitted independently in the test suite (scipy's solve_ivp and least_squares on the same data, from the same starting values)."
+  checked: ai
+- id: lynx-exact
+  claim: "Lynx, to the fit's precision"
+  measure: {kind: result_value, analysis: 0, path: "parameters[name=Lynx].estimate"}
+  expected: 5.84450654117454
+  rel_tol: 1.0e-4
+  basis: exact
+  where: "Least squares on the log scale refitted independently in the test suite (scipy's solve_ivp and least_squares on the same data, from the same starting values)."
+  checked: ai
+- id: observations
+  claim: "42 observations: 21 years of each series"
+  measure: {kind: result_value, analysis: 0, path: "n"}
+  expected: 42.0
+  abs_tol: 0.5
+  basis: published
+  where: "Carpenter (2018), Data: pelts collected in the 21 years from 1900 to 1920, for each species."
+  checked: ai
+notes:
+- "The model is the case study's: du/dt = (alpha - beta v) u for hares, dv/dt = (-gamma + delta u) v for lynx, with u and v in thousands of pelts. The case study fits it with lognormal errors (one scale per species) and weak priors; Latris fits least squares on the log scale, the same errors' maximum likelihood with a single scale, from the centres of those priors (rates 1 and 0.05, populations 10)."
+- "Howard's estimates, which the case study also quotes (alpha 0.55, beta 0.028, gamma 0.84, delta 0.026), aren't checked: they come from a different fit."
+- "The data (Howard, via the case study's repository) are the 21 annual pelt counts of each species, in thousands; only the two comment lines of the original file are removed."
+- An AI compared the numbers with the case study; no person has yet.

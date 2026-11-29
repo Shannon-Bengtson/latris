@@ -93,6 +93,28 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         ),
     ),
     Foundation(
+        id="sd-calibration",
+        applies_to=("sd",),
+        method="Calibration to data by least squares",
+        citation=(
+            "Oliva (2003), \"Model calibration as a testing strategy for system dynamics models\", *EJOR* 151(3); "
+            "Sterman (2000), *Business Dynamics*, ch. 21; Branch, Coleman & Li (1999), the trust-region "
+            "reflective method; Carpenter (2018), the Lotka-Volterra case study in Stan; Virtanen et al. (2020), "
+            "SciPy"
+        ),
+        used_for=(
+            "the constants and stocks' starting values that make a system dynamics run match observed series: "
+            "least squares on the linear or log scale, each series weighted equally, from the model's own values, "
+            "with standard errors and 95% intervals from the Jacobian, and each series' fit"
+        ),
+        limits=(
+            "Fits numbers, not structure: a good fit doesn't show the equations are right. Intervals are local "
+            "normal approximations; errors are assumed independent over time; a fitted value keeps its starting "
+            "value's sign; values a person elicited or verified are never fitted; one dataset, no weighting "
+            "between series, no time-varying parameters or Bayesian priors."
+        ),
+    ),
+    Foundation(
         id="bn-exact-inference",
         applies_to=("bn",),
         method="Exact inference in discrete Bayesian networks",
@@ -563,6 +585,7 @@ _ANALYSIS_KIND_TO_ID = {
     "fcm-inference": "fcm-steady-state",
     "toc-process-trace": "toc-process-tracing",
     "toc-impact": "toc-impact",
+    "sd-calibration": "sd-calibration",
     "ft-monte-carlo": "risk-monte-carlo",
     "bt-monte-carlo": "risk-monte-carlo",
     "et-monte-carlo": "risk-monte-carlo",

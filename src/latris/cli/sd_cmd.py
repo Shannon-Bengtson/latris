@@ -42,6 +42,7 @@ PLACE = {
     "compare": "analyse.options",
     "sensitivity": "analyse.sensitivity",
     "loops": "analyse.base_case",
+    "calibrate": "analyse.estimation",
 }
 console = Console()
 
@@ -443,6 +444,67 @@ def _change(c: dict | None) -> str:
         return ""
     pct = f" ({c['end_pct']:+.3g}%)" if c.get("end_pct") is not None else ""
     return f"{c['end']:+.6g}{pct}"
+
+
+@app.command("calibrate")
+@handle_cli_errors
+def calibrate(
+    dataset: str = typer.Argument(..., help="Registered dataset (`latris data add`)."),
+    time: str = typer.Option(..., "--time", help="The dataset's time column, on the model's clock."),
+    fit: list[str] = typer.Option(..., "--fit", help="A constant, or a stock's starting value, to fit (repeatable)."),
+    column: list[str] = typer.Option(
+        [], "--column", help="'Variable=column' where a column isn't named like its variable (repeatable)."),
+    log: bool = typer.Option(False, "--log", help="Fit relative errors on the log scale (for positive counts)."),
+    apply: bool = typer.Option(False, "--apply", help="Write the estimates into the model, as data-derived."),
+    no_record: bool = typer.Option(False, "--no-record", help="Show the fit without recording it."),
+) -> None:
+    """Calibrate the model to data: least squares fits the --fit values so the model's series match the
+    dataset's columns. Values a person elicited or verified are never fitted. Shows each estimate with a 95%
+    interval, each series' fit, and a caution for each check that fails; --apply writes the estimates as
+    data-derived, citing the recorded fit."""
+    from latris.operations import sd_calibration as ops
+
+    columns: dict[str, str] = {}
+    for c in column:
+        if "=" not in c:
+            raise typer.BadParameter(f"--column {c!r}: write 'Variable=column'")
+        k, v = c.split("=", 1)
+        columns[k.strip()] = v.strip()
+    payload = ops.calibrate(dataset, time=time, fit=fit, columns=columns or None, scale="log" if log else "linear")
+    sha = None
+    if apply and no_record:
+        raise typer.BadParameter("--apply cites the recorded fit, so it can't go with --no-record")
+    if not no_record:
+        sha, payload["run_id"] = ops.record(payload)
+        if apply:
+            payload["applied"] = ops.apply_fit(payload, payload["run_id"])
+
+    def g(x: float) -> str:
+        return f"{x:.4g}"
+
+    def human() -> None:
+        console.print(escape(ops.describe(payload)) + ".\n")
+        t = Table(show_header=True, header_style="bold")
+        for col in ("Fitted", "Was", "Estimate", "95% CI", "Units"):
+            t.add_column(col)
+        for q in payload["parameters"]:
+            name = q["name"] + (" (start)" if q["kind"] == "initial" else "")
+            t.add_row(escape(name), g(q["start"]), g(q["estimate"]), f"{g(q['ci_low'])} to {g(q['ci_high'])}",
+                      escape(q["units"]))
+        console.print(t)
+        for s in payload["series"]:
+            r2 = f", R² {s['r2']:.3f}" if s["r2"] is not None else ""
+            console.print(f"{escape(s['variable'])} vs {escape(s['column'])}: {s['n']} points, RMS error "
+                          f"{g(s['rmse'])} ({payload['scale']} scale){r2}")
+        for w in payload["warnings"]:
+            console.print(f"[yellow]caution:[/yellow] {escape(w)}")
+        console.print("[dim]Assumes: " + escape(" ".join(payload["assumptions"])) + "[/dim]")
+        if sha:
+            console.print(f"\nrecorded · {_sha(sha)}")
+        if payload.get("applied"):
+            console.print(f"[green]applied[/green] {len(payload['applied'])} value(s) as data-derived")
+
+    emit(payload, human=human, commit_sha=sha)
 
 
 @app.command("simulate")

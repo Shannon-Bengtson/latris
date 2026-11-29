@@ -1,0 +1,288 @@
+{
+ "model_type": "sd",
+ "context": {
+  "background": "Carpenter's case study of the Lotka-Volterra predator-prey model in Stan: snowshoe hares and Canadian lynx, from the pelts the Hudson's Bay Company collected each year, 1900-1920 (thousands; Howard's data). Hares grow at rate alpha and are eaten at beta x hares x lynx; lynx grow at delta x hares x lynx and die at rate gamma. The four rates and the two populations in 1900 are not known; they are fitted to the 21 years of both series. The starting values here are the centres of the case study's priors, only a place for the fit to start from."
+ },
+ "factors": [
+  {
+   "label": "Hares",
+   "description": "Snowshoe hare pelts collected, thousands"
+  },
+  {
+   "label": "Lynx",
+   "description": "Canadian lynx pelts collected, thousands"
+  },
+  {
+   "label": "Hare births"
+  },
+  {
+   "label": "Hares eaten"
+  },
+  {
+   "label": "Lynx births"
+  },
+  {
+   "label": "Lynx deaths"
+  },
+  {
+   "label": "Hare growth rate"
+  },
+  {
+   "label": "Predation rate"
+  },
+  {
+   "label": "Lynx growth per hare"
+  },
+  {
+   "label": "Lynx death rate"
+  }
+ ],
+ "links": [
+  {
+   "from": "Hare births",
+   "to": "Hares",
+   "kind": "flow"
+  },
+  {
+   "from": "Hares",
+   "to": "Hares eaten",
+   "kind": "flow"
+  },
+  {
+   "from": "Lynx births",
+   "to": "Lynx",
+   "kind": "flow"
+  },
+  {
+   "from": "Lynx",
+   "to": "Lynx deaths",
+   "kind": "flow"
+  },
+  {
+   "from": "Hares",
+   "to": "Hare births",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Hare growth rate",
+   "to": "Hare births",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Hares",
+   "to": "Hares eaten",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Lynx",
+   "to": "Hares eaten",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Predation rate",
+   "to": "Hares eaten",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Hares",
+   "to": "Lynx births",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Lynx",
+   "to": "Lynx births",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Lynx growth per hare",
+   "to": "Lynx births",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Lynx",
+   "to": "Lynx deaths",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  },
+  {
+   "from": "Lynx death rate",
+   "to": "Lynx deaths",
+   "polarity": "+",
+   "sources": [
+    "carpenter2018"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "carpenter2018",
+   "title": "Predator-Prey Population Dynamics: the Lotka-Volterra model in Stan",
+   "authors": [
+    "Carpenter, B."
+   ],
+   "year": 2018,
+   "container": "Stan case studies",
+   "url": "https://mc-stan.org/learn-stan/case-studies/lotka-volterra-predator-prey.html"
+  }
+ ],
+ "sd": {
+  "settings": {
+   "time_units": "year",
+   "initial_time": 1900,
+   "final_time": 1920,
+   "dt": 0.015625,
+   "saveper": 1,
+   "integration_method": "rk4"
+  },
+  "roles": [
+   {
+    "node": "Hares",
+    "role": "stock"
+   },
+   {
+    "node": "Lynx",
+    "role": "stock"
+   },
+   {
+    "node": "Hare births",
+    "role": "flow"
+   },
+   {
+    "node": "Hares eaten",
+    "role": "flow"
+   },
+   {
+    "node": "Lynx births",
+    "role": "flow"
+   },
+   {
+    "node": "Lynx deaths",
+    "role": "flow"
+   },
+   {
+    "node": "Hare growth rate",
+    "role": "constant"
+   },
+   {
+    "node": "Predation rate",
+    "role": "constant"
+   },
+   {
+    "node": "Lynx growth per hare",
+    "role": "constant"
+   },
+   {
+    "node": "Lynx death rate",
+    "role": "constant"
+   }
+  ],
+  "stocks": [
+   {
+    "node": "Hares",
+    "value": 10.0,
+    "units": "dimensionless",
+    "non_negative": true
+   },
+   {
+    "node": "Lynx",
+    "value": 10.0,
+    "units": "dimensionless",
+    "non_negative": true
+   }
+  ],
+  "constants": [
+   {
+    "node": "Hare growth rate",
+    "value": 1.0,
+    "units": "1/year"
+   },
+   {
+    "node": "Predation rate",
+    "value": 0.05,
+    "units": "1/year"
+   },
+   {
+    "node": "Lynx death rate",
+    "value": 1.0,
+    "units": "1/year"
+   },
+   {
+    "node": "Lynx growth per hare",
+    "value": 0.05,
+    "units": "1/year"
+   }
+  ],
+  "equations": [
+   {
+    "node": "Hare births",
+    "expression": "hare_growth_rate * hares",
+    "units": "1/year",
+    "source": "carpenter2018"
+   },
+   {
+    "node": "Hares eaten",
+    "expression": "predation_rate * hares * lynx",
+    "units": "1/year",
+    "source": "carpenter2018"
+   },
+   {
+    "node": "Lynx births",
+    "expression": "lynx_growth_per_hare * hares * lynx",
+    "units": "1/year",
+    "source": "carpenter2018"
+   },
+   {
+    "node": "Lynx deaths",
+    "expression": "lynx_death_rate * lynx",
+    "units": "1/year",
+    "source": "carpenter2018"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "sd_calibrate",
+   "dataset": "hudson_bay",
+   "time": "Year",
+   "scale": "log",
+   "fit": [
+    "Hare growth rate",
+    "Predation rate",
+    "Lynx death rate",
+    "Lynx growth per hare",
+    "Hares",
+    "Lynx"
+   ],
+   "columns": {
+    "Hares": "Hare",
+    "Lynx": "Lynx"
+   }
+  }
+ ]
+}
