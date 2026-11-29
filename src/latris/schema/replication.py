@@ -81,6 +81,43 @@ class SdValueAtPeak(_OnAnalysis):
     scenario: str = "baseline"
 
 
+class ResultValue(_OnAnalysis):
+    """Any value in a recorded result, by path: keys separated by dots, and ``key[field=value]`` to pick the
+    item of a list whose ``field`` equals ``value``, e.g. ``results[strategy=Monotherapy].cost``, and
+    ``key[*]`` to read the rest of the path from every item, e.g. ``cut_sets[*].events``. A list field
+    matches as its items, sorted and joined with ``&``: ``cut_sets[events=K1&S].probability``. A number
+    indexes a list: ``trace.rows.1.0``."""
+
+    kind: Literal["result_value"]
+    path: str = Field(min_length=1)
+
+
+class SdCycleMean(_OnAnalysis):
+    """A variable's average over one full cycle, in a ``simulate`` result: the change in ``integral`` (a stock
+    that accumulates the variable) between the first two peaks of ``peaks_of``, over the time between them."""
+
+    kind: Literal["sd_cycle_mean"]
+    integral: str
+    peaks_of: str
+    scenario: str = "baseline"
+
+
+class EffectSign(_Measure):
+    """The qualitative effect of an increase in ``source`` on ``target``, combining the signs of every causal
+    path: ``+``, ``-`` or ``ambiguous``."""
+
+    kind: Literal["effect_sign"]
+    source: str
+    target: str
+
+
+class Centrality(_Measure):
+    """A factor's degree centrality: its causal links in plus its links out."""
+
+    kind: Literal["centrality"]
+    node: str
+
+
 class DagAdjustmentValid(_Measure):
     """Whether ``adjust_for`` satisfies the back-door criterion for exposure → outcome (true / false)."""
 
@@ -98,15 +135,27 @@ class DagAdjustmentSets(_Measure):
     outcome: str
 
 
+class DagDSeparated(_Measure):
+    """Whether ``given`` d-separates ``x`` from ``y`` in the causal graph (true / false)."""
+
+    kind: Literal["dag_d_separated"]
+    x: list[str] = Field(min_length=1)
+    y: list[str] = Field(min_length=1)
+    given: list[str] = Field(default_factory=list)
+
+
 class LoopCount(_Measure):
-    """How many feedback loops the map has of one polarity (``R`` reinforcing, ``B`` balancing)."""
+    """How many feedback loops the map has of one polarity (``R`` reinforcing, ``B`` balancing); with
+    ``component_of``, only the loops in the part of the map connected to that factor."""
 
     kind: Literal["loop_count"]
     polarity: Literal["R", "B"]
+    component_of: str | None = None
 
 
 ReplicationMeasure = Annotated[
-    BnProbability | SdValue | SdPeak | SdValueAtPeak | DagAdjustmentValid | DagAdjustmentSets | LoopCount,
+    BnProbability | SdValue | SdPeak | SdValueAtPeak | SdCycleMean | ResultValue
+    | DagAdjustmentValid | DagAdjustmentSets | DagDSeparated | LoopCount | EffectSign | Centrality,
     Field(discriminator="kind"),
 ]
 
@@ -117,7 +166,7 @@ class ReplicationCheck(SchemaModel):
     id: str
     claim: str  # what is being checked, in words: "P(tuberculosis) with no evidence"
     measure: ReplicationMeasure
-    expected: float | bool | list[list[str]]
+    expected: float | bool | list[list[str]] | str  # a string for a sign: +, - or ambiguous
     # For a number: passes when |actual − expected| ≤ max(abs_tol, rel_tol × |expected|).
     abs_tol: float = 0.0
     rel_tol: float = 0.0

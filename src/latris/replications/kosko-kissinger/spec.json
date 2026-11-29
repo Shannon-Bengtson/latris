@@ -1,0 +1,109 @@
+{
+ "model_type": "fcm",
+ "context": {
+  "background": "Kosko's (1986) example of a cognitive map, constructed from Henry Kissinger's article 'Starting Out in the Direction of Middle East Peace' (Los Angeles Times, 1982): six concepts linked by signed causal edges. Islamic fundamentalism is the policy variable, the strength of the Lebanese government the value variable."
+ },
+ "factors": [
+  {
+   "label": "Islamic fundamentalism",
+   "description": "C1"
+  },
+  {
+   "label": "Soviet imperialism",
+   "description": "C2"
+  },
+  {
+   "label": "Arab radicalism",
+   "description": "C3"
+  },
+  {
+   "label": "Syrian control of Lebanon",
+   "description": "C4"
+  },
+  {
+   "label": "PLO terrorism",
+   "description": "C5"
+  },
+  {
+   "label": "Strength of Lebanese government",
+   "description": "C6"
+  }
+ ],
+ "links": [
+  {
+   "from": "Islamic fundamentalism",
+   "to": "Soviet imperialism",
+   "polarity": "-",
+   "weight": -1.0,
+   "sources": [
+    "kosko1986"
+   ]
+  },
+  {
+   "from": "Islamic fundamentalism",
+   "to": "Arab radicalism",
+   "polarity": "+",
+   "weight": 1.0,
+   "sources": [
+    "kosko1986"
+   ]
+  },
+  {
+   "from": "Soviet imperialism",
+   "to": "Syrian control of Lebanon",
+   "polarity": "+",
+   "weight": 1.0,
+   "sources": [
+    "kosko1986"
+   ]
+  },
+  {
+   "from": "Arab radicalism",
+   "to": "PLO terrorism",
+   "polarity": "+",
+   "weight": 1.0,
+   "sources": [
+    "kosko1986"
+   ]
+  },
+  {
+   "from": "Syrian control of Lebanon",
+   "to": "Strength of Lebanese government",
+   "polarity": "-",
+   "weight": -1.0,
+   "sources": [
+    "kosko1986"
+   ]
+  },
+  {
+   "from": "PLO terrorism",
+   "to": "Syrian control of Lebanon",
+   "polarity": "-",
+   "weight": -1.0,
+   "sources": [
+    "kosko1986"
+   ]
+  },
+  {
+   "from": "PLO terrorism",
+   "to": "Strength of Lebanese government",
+   "polarity": "-",
+   "weight": -1.0,
+   "sources": [
+    "kosko1986"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "kosko1986",
+   "title": "Fuzzy cognitive maps",
+   "authors": [
+    "Kosko, B."
+   ],
+   "year": 1986,
+   "container": "International Journal of Man-Machine Studies, 24(1), 65-75",
+   "doi": "10.1016/S0020-7373(86)80040-2"
+  }
+ ]
+}

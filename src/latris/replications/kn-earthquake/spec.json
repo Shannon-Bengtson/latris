@@ -1,0 +1,43 @@
+{
+ "model_type": "bn",
+ "context": {"background": "Pearl's burglary-and-earthquake network as Korb and Nicholson give it (their Figure 2.6): an alarm that responds to burglaries and minor earthquakes, and two neighbours who may call. They use it to show how uncertain (virtual, or likelihood) evidence works: a colleague 80% sure there was an earthquake is evidence with a likelihood ratio of 4:1, and what it does to the belief depends on the prior."},
+ "factors": [
+  {"label": "Burglary"},
+  {"label": "Earthquake"},
+  {"label": "Alarm"},
+  {"label": "JohnCalls"},
+  {"label": "MaryCalls"}
+ ],
+ "links": [
+  {"from": "Burglary", "to": "Alarm", "polarity": "+", "sources": ["kn2011"]},
+  {"from": "Earthquake", "to": "Alarm", "polarity": "+", "sources": ["kn2011"]},
+  {"from": "Alarm", "to": "JohnCalls", "polarity": "+", "sources": ["kn2011"]},
+  {"from": "Alarm", "to": "MaryCalls", "polarity": "+", "sources": ["kn2011"]}
+ ],
+ "sources": [
+  {"key": "kn2011", "title": "Bayesian Artificial Intelligence (2nd ed.)", "authors": ["Korb, K. B.", "Nicholson, A. E."], "year": 2011, "container": "Chapman & Hall/CRC Press"}
+ ],
+ "bn": {
+  "states": [
+   {"node": "Burglary", "states": ["T", "F"]},
+   {"node": "Earthquake", "states": ["T", "F"]},
+   {"node": "Alarm", "states": ["T", "F"]},
+   {"node": "JohnCalls", "states": ["T", "F"]},
+   {"node": "MaryCalls", "states": ["T", "F"]}
+  ],
+  "tables": [
+   {"node": "Burglary", "probabilities": [0.01, 0.99], "source": "kn2011"},
+   {"node": "Earthquake", "probabilities": [0.02, 0.98], "source": "kn2011"},
+   {"node": "Alarm", "parents": ["Burglary", "Earthquake"], "probabilities": [0.95, 0.05, 0.94, 0.06, 0.29, 0.71, 0.001, 0.999], "source": "kn2011"},
+   {"node": "JohnCalls", "parents": ["Alarm"], "probabilities": [0.9, 0.1, 0.05, 0.95], "source": "kn2011"},
+   {"node": "MaryCalls", "parents": ["Alarm"], "probabilities": [0.7, 0.3, 0.01, 0.99], "source": "kn2011"}
+  ],
+  "scenarios": [
+   {"name": "Earthquakes likely", "tables": ["Earthquake=0.9,0.1"], "reason": "Korb and Nicholson's second case: a prior of 0.9 for an earthquake."}
+  ]
+ },
+ "analyses": [
+  {"kind": "bn_query", "likelihood": {"Earthquake": {"T": 0.8, "F": 0.2}}, "query": ["Earthquake"]},
+  {"kind": "bn_query", "likelihood": {"Earthquake": {"T": 0.8, "F": 0.2}}, "query": ["Earthquake"], "scenario": "Earthquakes likely"}
+ ]
+}

@@ -1,0 +1,288 @@
+{
+ "model_type": "fault_tree",
+ "context": {
+  "background": "The three-motor power distribution box of the NRC's Fault Tree Handbook (NUREG-0492, 1981), chapter IX. A test signal through relay K3 runs Motors 1, 2 and 3 for 60 seconds; timers KT1-KT3 are the backup that de-energises relay K1 and stops the system if a relay fails closed. The top event is Motor 2 running for more than 60 seconds, on the handbook's reduced tree (Figure IX-11: houses and diamonds removed). The handbook gives no probabilities for this example; it is a test of the cut sets, with basic events (K1, S1 and timer KT2) that appear under more than one gate."
+ },
+ "factors": [
+  {
+   "label": "Motor 2 runs over 60 s"
+  },
+  {
+   "label": "K5 contacts closed over 60 s"
+  },
+  {
+   "label": "K2 contacts fail to open with K5 closed"
+  },
+  {
+   "label": "EMF stays on K5 coil over 60 s"
+  },
+  {
+   "label": "K1 contacts fail to open with K5 closed"
+  },
+  {
+   "label": "K1 contacts fail to open with K3 closed"
+  },
+  {
+   "label": "EMF not removed from K1 coil"
+  },
+  {
+   "label": "Relay K1 fails"
+  },
+  {
+   "label": "Relay K2 fails"
+  },
+  {
+   "label": "Relay K3 fails"
+  },
+  {
+   "label": "Relay K5 fails"
+  },
+  {
+   "label": "Timer KT1 fails"
+  },
+  {
+   "label": "Timer KT2 fails"
+  },
+  {
+   "label": "Timer KT3 fails"
+  },
+  {
+   "label": "Switch S1 fails"
+  }
+ ],
+ "links": [
+  {
+   "from": "K5 contacts closed over 60 s",
+   "to": "Motor 2 runs over 60 s",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "K2 contacts fail to open with K5 closed",
+   "to": "Motor 2 runs over 60 s",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Relay K5 fails",
+   "to": "K5 contacts closed over 60 s",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "EMF stays on K5 coil over 60 s",
+   "to": "K5 contacts closed over 60 s",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Relay K2 fails",
+   "to": "K2 contacts fail to open with K5 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "K1 contacts fail to open with K5 closed",
+   "to": "K2 contacts fail to open with K5 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Relay K3 fails",
+   "to": "EMF stays on K5 coil over 60 s",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "K1 contacts fail to open with K3 closed",
+   "to": "EMF stays on K5 coil over 60 s",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Relay K1 fails",
+   "to": "K1 contacts fail to open with K5 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Timer KT2 fails",
+   "to": "K1 contacts fail to open with K5 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Switch S1 fails",
+   "to": "K1 contacts fail to open with K5 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Relay K1 fails",
+   "to": "K1 contacts fail to open with K3 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "EMF not removed from K1 coil",
+   "to": "K1 contacts fail to open with K3 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Switch S1 fails",
+   "to": "K1 contacts fail to open with K3 closed",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Timer KT1 fails",
+   "to": "EMF not removed from K1 coil",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Timer KT2 fails",
+   "to": "EMF not removed from K1 coil",
+   "sources": [
+    "nrc1981"
+   ]
+  },
+  {
+   "from": "Timer KT3 fails",
+   "to": "EMF not removed from K1 coil",
+   "sources": [
+    "nrc1981"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "nrc1981",
+   "title": "Fault Tree Handbook (NUREG-0492)",
+   "authors": [
+    "Vesely, W. E.",
+    "Goldberg, F. F.",
+    "Roberts, N. H.",
+    "Haasl, D. F."
+   ],
+   "year": 1981,
+   "container": "U.S. Nuclear Regulatory Commission",
+   "url": "https://www.nrc.gov/docs/ML1007/ML100780465.pdf"
+  }
+ ],
+ "ft": {
+  "events": [
+   {
+    "node": "Motor 2 runs over 60 s",
+    "type": "top_event"
+   },
+   {
+    "node": "K5 contacts closed over 60 s",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "K2 contacts fail to open with K5 closed",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "EMF stays on K5 coil over 60 s",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "K1 contacts fail to open with K5 closed",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "K1 contacts fail to open with K3 closed",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "EMF not removed from K1 coil",
+    "type": "intermediate_event"
+   },
+   {
+    "node": "Relay K1 fails",
+    "type": "basic_event"
+   },
+   {
+    "node": "Relay K2 fails",
+    "type": "basic_event"
+   },
+   {
+    "node": "Relay K3 fails",
+    "type": "basic_event"
+   },
+   {
+    "node": "Relay K5 fails",
+    "type": "basic_event"
+   },
+   {
+    "node": "Timer KT1 fails",
+    "type": "basic_event"
+   },
+   {
+    "node": "Timer KT2 fails",
+    "type": "basic_event"
+   },
+   {
+    "node": "Timer KT3 fails",
+    "type": "basic_event"
+   },
+   {
+    "node": "Switch S1 fails",
+    "type": "basic_event"
+   }
+  ],
+  "gates": [
+   {
+    "node": "Motor 2 runs over 60 s",
+    "gate": "and"
+   },
+   {
+    "node": "K5 contacts closed over 60 s",
+    "gate": "or"
+   },
+   {
+    "node": "K2 contacts fail to open with K5 closed",
+    "gate": "or"
+   },
+   {
+    "node": "EMF stays on K5 coil over 60 s",
+    "gate": "and"
+   },
+   {
+    "node": "K1 contacts fail to open with K5 closed",
+    "gate": "or"
+   },
+   {
+    "node": "K1 contacts fail to open with K3 closed",
+    "gate": "or"
+   },
+   {
+    "node": "EMF not removed from K1 coil",
+    "gate": "and"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "ft_analyse"
+  }
+ ]
+}

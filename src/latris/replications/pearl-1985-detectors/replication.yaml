@@ -1,0 +1,81 @@
+id: pearl-1985-detectors
+title: Pearl's two detectors (multi-valued hypotheses)
+model_type: bn
+question: After one detector sounds high and the other stays silent, how likely is a burglary?
+summary: >-
+  Pearl's 1985 example of a four-state hypothesis (burglary, equipment malfunction, both, neither) observed by
+  two three-level detectors. Latris must give his beliefs after the first detector's high sound, and after the
+  second detector's silence, which lowers the chance of a burglary from 30.5% to 8.14%.
+source:
+  citation: "Pearl, J. (1985). Bayes decision methods. Technical Report CSD-850023, Cognitive Systems Laboratory, UCLA."
+checks:
+- id: high-no-burglary-malfunction
+  claim: "P(no burglary, malfunction | detector 1 high)"
+  measure: {kind: bn_probability, analysis: 0, node: Condition, state: "no burglary, malfunction"}
+  expected: 0.694
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1) = (.694, .277, .028, 0)."
+  checked: ai
+- id: high-burglary-no-malfunction
+  claim: "P(burglary, no malfunction | detector 1 high)"
+  measure: {kind: bn_probability, analysis: 0, node: Condition, state: "burglary, no malfunction"}
+  expected: 0.277
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1) = (.694, .277, .028, 0)."
+  checked: ai
+- id: high-burglary-and-malfunction
+  claim: "P(burglary and malfunction | detector 1 high)"
+  measure: {kind: bn_probability, analysis: 0, node: Condition, state: "burglary and malfunction"}
+  expected: 0.028
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1) = (.694, .277, .028, 0)."
+  checked: ai
+- id: high-no-burglary-no-malfunction
+  claim: "P(no burglary, no malfunction | detector 1 high)"
+  measure: {kind: bn_probability, analysis: 0, node: Condition, state: "no burglary, no malfunction"}
+  expected: 0.0
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1) = (.694, .277, .028, 0)."
+  checked: ai
+- id: high-silent-no-burglary-malfunction
+  claim: "P(no burglary, malfunction | detector 1 high, detector 2 silent)"
+  measure: {kind: bn_probability, analysis: 1, node: Condition, state: "no burglary, malfunction"}
+  expected: 0.919
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1, e2) = (.919, .0439, .0375, 0)."
+  checked: ai
+- id: high-silent-burglary-no-malfunction
+  claim: "P(burglary, no malfunction | detector 1 high, detector 2 silent)"
+  measure: {kind: bn_probability, analysis: 1, node: Condition, state: "burglary, no malfunction"}
+  expected: 0.0439
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1, e2) = (.919, .0439, .0375, 0)."
+  checked: ai
+- id: high-silent-burglary-and-malfunction
+  claim: "P(burglary and malfunction | detector 1 high, detector 2 silent)"
+  measure: {kind: bn_probability, analysis: 1, node: Condition, state: "burglary and malfunction"}
+  expected: 0.0375
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1, e2) = (.919, .0439, .0375, 0)."
+  checked: ai
+- id: high-silent-no-burglary-no-malfunction
+  claim: "P(no burglary, no malfunction | detector 1 high, detector 2 silent)"
+  measure: {kind: bn_probability, analysis: 1, node: Condition, state: "no burglary, no malfunction"}
+  expected: 0.0
+  abs_tol: 0.001
+  basis: published
+  where: "Pearl (1985), Example 3, p. 9: P(H | e1, e2) = (.919, .0439, .0375, 0)."
+  checked: ai
+notes:
+- "The prior (.099, .009, .001, .891) is Example 3's and the detector matrix Example 2's (pp. 7-8)."
+- "Pearl's second set of beliefs is rounded by hand from α(4.95, .238, .20, 0): the exact values are .9187, .0441 and
+  .0371, so the published checks allow one in the third decimal."
+- "Pearl's 30.5% and 8.14% are the sums of the two burglary states; each state is checked on its own."
+- An AI compared each value with a scan of the report; no person has yet.

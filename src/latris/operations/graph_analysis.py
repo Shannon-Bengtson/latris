@@ -903,7 +903,7 @@ def find_adjustment_sets(
     reaches ``max_size`` / ``max_checks``; the result says which.
 
     Candidates are restricted to ancestors of the exposure or outcome in the manipulated graph: a
-    minimal d-separator always lies among them (Tian, Paz & Pearl 1998).
+    minimal d-separator always lies among them (Tian, Paz & Pearl 1998, Theorem 2).
     """
     manipulated = [e for e in edges if e.from_id != exposure_id]
     if d_separation(manipulated, {exposure_id}, {outcome_id}, set()):

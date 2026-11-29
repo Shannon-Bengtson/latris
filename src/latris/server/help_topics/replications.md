@@ -12,8 +12,25 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Asia chest clinic** (Bayesian network, Lauritzen & Spiegelhalter 1988): every probability the paper prints as it works the example through, before and after evidence.
 - **Bass diffusion** (system dynamics, Bass 1969): the peak Bass's Table 2 predicts for clothes dryers, and the adoption curve against the model's exact solution.
 - **SIR epidemic** (system dynamics, Kermack & McKendrick 1927): the threshold at which the epidemic turns, and its final size and peak from the paper's relation.
+- **Lotka-Volterra predator and prey** (system dynamics, Lotka 1924 and Volterra 1926, as in Gatto 2009 and Baigent 2010): the quantity that stays constant around the cycle, and Volterra's principle that each population averages its equilibrium value over a cycle.
+- **Kosko's Kissinger cognitive map** (fuzzy cognitive map, Kosko 1986): the signs of indirect effects, including the one his rule makes indeterminate, and each concept's centrality.
+- **DAGitty's example diagrams** (DAG, from published studies via DAGitty): every minimal sufficient adjustment set, including sets of four, six and eight variables.
 - **Pearl's back-door example** (DAG, Pearl 2009): which adjustment sets are sufficient, and every minimal one.
-- **Senge's system archetypes** (causal loop diagram, Senge 1990, rev. 2006): limits to growth and fixes that fail, each loop found and classified.
+- **Pearl's front-door example** (Bayesian network, Pearl 2009): whether smoking causes cancer when a hidden genotype might drive both; intervening on smoking must give Pearl's 45.25% and 49.75%.
+- **Pearl's sprinkler network** (DAG, Pearl 2009): the independences he reads off it with d-separation.
+- **Pearl's 1985 examples** (Bayesian network and DAG, Pearl 1985): Mr Holmes's burglar alarm, with testimony entered as likelihood ratios; a four-state hypothesis seen by two detectors; and which sets block a path.
+- **Korb & Nicholson's networks** (Bayesian network, Korb & Nicholson 2011): every belief in their cancer network's Table 2.2 at two smoking rates, and likelihood (virtual) evidence in the earthquake network.
+- **Chancellor's HIV model** (Markov cohort, Chancellor et al. 1997, the Briggs et al. teaching model): Briggs's cohort, year by year, then the discounted costs, life years and ICER.
+- **Texaco-Pennzoil** (decision tree, Clemen): Hugh Liedtke's settlement decision, rolled back.
+- **Dung's grounded semantics** (argument map, Dung 1995): reinstatement, the Nixon diamond and an odd cycle.
+- **Heuer's ACH matrix** (analysis of competing hypotheses, Heuer 1999): the Iraqi retaliation example, its least-inconsistent hypothesis and the evidence that doesn't discriminate.
+- **The pressure tank** (fault tree, NUREG-0492; reprinted in NASA's 2002 handbook): the minimal cut sets, each one's probability, the top event's, and each single failure's share of it.
+- **The three-motor system** (fault tree, NUREG-0492): the seven minimal cut sets for a motor overrunning, with events shared between gates.
+- **Quitting smoking and weight gain** (DAG effect estimate, Hernán & Robins's *What If*): their 3.5 kg from the NHEFS data, which ships with the replication.
+- **The Ishigami function** (global sensitivity, Ishigami & Homma 1990): Sobol indices against their exact values.
+- **Manning's formula** (equation model, Manning 1891): open-channel velocity and discharge, with units checked.
+- **Van Evera's four tests** (theory of change, Van Evera 1997; Bennett 2015): each test type, and the posterior it gives.
+- **Senge's system archetypes** (causal loop diagram, Senge 1990, rev. 2006): all nine, each loop found and classified as his diagrams mark it.
 
 ## Running them
 

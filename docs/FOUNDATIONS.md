@@ -67,8 +67,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   time. No g-computation, inverse-probability weighting, instrumental
   variables or front-door estimation, and no counterfactual computation
   anywhere in the package. Every minimal adjustment set is enumerated, of any
-  size, up to 10 factors or 50,000 d-separation tests; past that the result
-  says the search was incomplete. The search for a measured set goes to size 6. Analyses run on the
+  size, among the ancestors of treatment and outcome (Tian, Paz & Pearl 1998,
+  Theorem 2), up to 10 factors or 50,000 d-separation tests; past that the
+  result says the search was incomplete. The search for a measured set goes to
+  size 6. Analyses run on the
   causal-edge subgraph only.
 
 ## Bayesian networks
@@ -577,8 +579,20 @@ compares what Latris computes with the expected values, each marked as
 published, closed form or exact, and with who has compared it with the
 original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 1988 print), Bass diffusion (the peak in Bass 1969, Table 2), the SIR epidemic
-(Kermack & McKendrick 1927: the threshold, final size and peak), Pearl's (2009)
-back-door example and two of Senge's (1990) system archetypes. The test suite
+(Kermack & McKendrick 1927: the threshold, final size and peak), Pearl's
+worked examples (the back-door and front-door criteria and d-separation in
+Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
+1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
+principle), Kosko's (1986) Kissinger cognitive map, Chancellor et al.'s (1997) HIV Markov
+model, Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
+the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
+indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
+three of DAGitty's published example
+diagrams (every minimal adjustment set), Korb & Nicholson's (2011)
+cancer and earthquake networks (every
+belief in their Table 2.2, and likelihood evidence) and all nine of Senge's
+(1990) system archetypes. The
+test suite
 runs them all and recomputes every value without Latris.
 
 ## Machine-readable source of truth
@@ -754,6 +768,8 @@ the code it describes win, and this page is wrong.
   multiparameter partial expected value of perfect information from a
   probabilistic sensitivity analysis sample: a nonparametric regression
   approach." *Medical Decision Making*, 34(3), 311–326.
+- Tian, J., Paz, A., & Pearl, J. (1998). "Finding Minimal D-separators."
+  Technical Report R-254, Cognitive Systems Laboratory, UCLA, February 1998.
 - Toulmin, S. E. (1958). *The Uses of Argument*. Cambridge University Press.
 - US Nuclear Regulatory Commission (1975). *Reactor Safety Study*
   (WASH-1400, NUREG-75/014).

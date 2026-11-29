@@ -1,0 +1,58 @@
+id: heuer-ach
+title: "Heuer's ACH matrix: will Iraq retaliate?"
+model_type: ach
+question: "Will Iraq retaliate for the US bombing of its intelligence headquarters?"
+summary: >-
+  The worked example of analysis of competing hypotheses in Heuer's Psychology of Intelligence Analysis, the
+  method's source. Latris must find the hypothesis with the least evidence against it, the item that
+  doesn't discriminate, and the inconsistency counts Heuer's marks give.
+source:
+  citation: "Heuer, R. J., Jr. (1999). Psychology of Intelligence Analysis, chapter 8, Figure 15. Center for the Study of Intelligence, CIA."
+  url: https://www.cia.gov/resources/csi/static/Pyschology-of-Intelligence-Analysis.pdf
+checks:
+- id: leading
+  claim: "Minor terrorist actions (H2) has the least evidence against it"
+  measure: {kind: result_value, analysis: 0, path: "leading"}
+  expected: [["Iraq will sponsor some minor terrorist actions"]]
+  basis: published
+  where: "Heuer (1999), ch. 8, Figure 15, p. 101. H2 is the only hypothesis with no evidence marked against it; the text (p. 102) has the evidence driving the conclusion 'in favor of either H2 or H3'."
+  checked: ai
+- id: inconsistency-h1
+  claim: "Iraq will not retaliate: inconsistency"
+  measure: {kind: result_value, analysis: 0, path: "ranking[hypothesis=Iraq will not retaliate].inconsistency"}
+  expected: 4.0
+  abs_tol: 1e-09
+  basis: exact
+  where: "Counting the marks of Figure 15 (p. 101) against H1, a double minus as two, all items weighted equally."
+  checked: ai
+- id: inconsistency-h2
+  claim: "Iraq will sponsor some minor terrorist actions: inconsistency"
+  measure: {kind: result_value, analysis: 0, path: "ranking[hypothesis=Iraq will sponsor some minor terrorist actions].inconsistency"}
+  expected: 0.0
+  abs_tol: 1e-09
+  basis: exact
+  where: "Counting the marks of Figure 15 (p. 101) against H2, a double minus as two, all items weighted equally."
+  checked: ai
+- id: inconsistency-h3
+  claim: "Iraq is planning a major terrorist attack: inconsistency"
+  measure: {kind: result_value, analysis: 0, path: "ranking[hypothesis=Iraq is planning a major terrorist attack].inconsistency"}
+  expected: 2.0
+  abs_tol: 1e-09
+  basis: exact
+  where: "Counting the marks of Figure 15 (p. 101) against H3, a double minus as two, all items weighted equally."
+  checked: ai
+- id: non-diagnostic
+  claim: "Saddam's statement (E1) doesn't discriminate between the hypotheses"
+  measure: {kind: result_value, analysis: 0, path: "non_diagnostic"}
+  expected: [["Saddam's public statement of intent not to retaliate"]]
+  basis: published
+  where: "Heuer (1999), p. 102: evidence designated E1 is assessed as consistent with all of the hypotheses. In other words, it has no diagnostic value."
+  checked: ai
+notes:
+- "The marks are Figure 15's: + consistent, - inconsistent, -- very inconsistent, entered as Latris's C, I and II.
+  Heuer weighs no item, so every item has high credibility and relevance (weight 1)."
+- "Counting a double minus as two inconsistencies is Latris's convention; Heuer describes -- as 'a very strong
+  argument against H1' (p. 102) without a number."
+- "Heuer calls E6 a linchpin assumption. Latris's linchpins are items whose removal would change which hypothesis
+  leads, and dropping E6 leaves H2 leading, so that is not checked."
+- An AI compared the matrix and each claim with a copy of the book; no person has yet.

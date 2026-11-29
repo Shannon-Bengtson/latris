@@ -42,7 +42,7 @@ def test_agrees_with_its_spec(folder: Path) -> None:
         index = getattr(c.measure, "analysis", None)
         if index is not None:
             assert index < len(spec.analyses), f"{c.id} reads analysis {index}"
-        if isinstance(c.expected, float) and c.measure.kind != "loop_count":  # a count is exact
+        if isinstance(c.expected, float) and c.measure.kind not in ("loop_count", "centrality"):  # counts are exact
             assert c.abs_tol > 0 or c.rel_tol > 0, f"{c.id}: a number needs a tolerance"
     assert rep.source.citation and all(c.where for c in rep.checks)
 
