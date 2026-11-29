@@ -251,6 +251,8 @@ notes:
   (count_at end), Briggs's convention."
 - "Sims's reproduction of the combination arm (£50,607, 8.94 life years, ICER £6,264) is a few pounds from
   Briggs's: Latris gives £50,603 and 8.937 life years, and an ICER of £6,277, which matches Briggs's £6,276. The
-  life years are checked against Sims, the ICER against Briggs; Sims's combination cost isn't checked."
+  life years are checked against Sims, the ICER against Briggs; Sims's combination cost isn't checked. heemod's
+  exact reproduction of the book (its 'Reproducing Exact Results from DMHEE' vignette) uses lamivudine at
+  £2,086.50 and gets £50,601.65 and £6,275.96; the £2,087 here accounts for the £1 difference."
 - An AI compared the inputs, the cohort and the totals with the rdecision vignette; no person has compared them
   with Briggs et al. or Chancellor et al. directly.

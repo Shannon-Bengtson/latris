@@ -802,10 +802,64 @@ def test_lynx_hare_by_least_squares() -> None:
         assert err == pytest.approx(sd.expected, rel=sd.rel_tol), name
 
 
+def _thr_by_hand() -> dict[str, tuple[float, float]]:
+    """Briggs's THR cohort run by hand from the spec: the Weibull revision probability each cycle, the other
+    transitions by cycle range, counted at each cycle's start."""
+    import numpy as np
+
+    spec = _spec("briggs-thr")["markov"]
+    st = spec["settings"]
+    assert st["count_at"] == "start" and not st["half_cycle_correction"]
+    states = sorted(e["node"] for e in spec["elements"] if e["type"] == "state")
+    idx = {s_: i for i, s_ in enumerate(states)}
+
+    def value(entries: list[dict[str, Any]], key: str, match: str, strategy: str, cycle: int, field: str):
+        hits = [e for e in entries if e[key] == match and e.get("strategy") in (None, strategy) and field in e
+                and (e.get("from_cycle") or 1) <= cycle <= (e.get("to_cycle") or cycle)]
+        own = [e for e in hits if e.get("strategy") == strategy]
+        return (own or hits)[0][field] if hits else None
+
+    out = {}
+    for strategy in ("Standard prosthesis", "NP1 prosthesis"):
+        x = np.zeros(len(states))
+        x[idx["Primary THR"]] = 1.0
+        cost = qaly = 0.0
+        for cycle in range(1, st["num_cycles"] + 1):
+            c = np.array([value(spec["rewards"], "state", s_, strategy, cycle, "cost") or 0 for s_ in states])
+            u = np.array([value(spec["rewards"], "state", s_, strategy, cycle, "utility") or 0 for s_ in states])
+            cost += x @ c / (1 + st["discount_rate"]) ** (cycle - 1)
+            qaly += x @ u / (1 + st["outcome_discount_rate"]) ** (cycle - 1)
+            P = np.zeros((len(states), len(states)))
+            for link in {t["link"] for t in spec["transitions"]} | {h["link"] for h in spec["hazards"]}:
+                a, b = (s_.strip() for s_ in link.split("->"))
+                hz = [h for h in spec["hazards"] if h["link"] == link and h.get("strategy") in (None, strategy)]
+                if hz:
+                    h = ([h for h in hz if h.get("strategy") == strategy] or hz)[0]
+                    P[idx[a], idx[b]] = 1 - math.exp(h["rate"] * ((cycle - 1) ** h["shape"] - cycle ** h["shape"]))
+                else:
+                    P[idx[a], idx[b]] = value(spec["transitions"], "link", link, strategy, cycle, "probability") or 0
+            for i in range(len(states)):
+                P[i, i] = 1 - P[i].sum()
+            x = x @ P
+        out[strategy] = (cost, qaly)
+    return out
+
+
+def test_briggs_thr_by_hand() -> None:
+    (cs, us), (cn, un) = _thr_by_hand().values()
+    rep = "briggs-thr"
+    for check_id, mine in (("standard-cost", cs), ("standard-qaly", us), ("np1-cost", cn), ("np1-qaly", un),
+                           ("icer", (cn - cs) / (un - us))):
+        c = _check(rep, check_id)
+        assert abs(mine - c.expected) <= c.abs_tol, check_id  # the published figures, by hand
+    for check_id, mine in (("standard-cost-exact", cs), ("np1-qaly-exact", un), ("icer-exact", (cn - cs) / (un - us))):
+        assert _check(rep, check_id).expected == pytest.approx(mine, rel=1e-12), check_id
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "alarm-learning", "asia", "bass-diffusion", "bernal-its", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "alarm-learning", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
         "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
         "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",

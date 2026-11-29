@@ -641,6 +641,7 @@ class SpecMarkovTransition(_Spec):
     strategy: str | None = None  # this strategy only; omit for every strategy
     from_cycle: int | None = Field(default=None, ge=1)  # only from this cycle (1 is the first) …
     to_cycle: int | None = Field(default=None, ge=1)  # … to this one; omit both for every cycle
+    clock: Literal["model", "state"] = "model"  # the cycles count time since the start, or time in the from-state
     notes: str | None = None
     source: str | None = None
     origin: ProvenanceOrigin | None = None
@@ -652,8 +653,24 @@ class SpecMarkovReward(_Spec):
     strategy: str | None = None
     from_cycle: int | None = Field(default=None, ge=1)  # only in cycles from_cycle–to_cycle; omit for every cycle
     to_cycle: int | None = Field(default=None, ge=1)
+    clock: Literal["model", "state"] = "model"  # the cycles count time since the start, or time in the state
     cost: float | None = None  # per cycle
     utility: float | None = None  # per year (e.g. a quality-of-life weight)
+    notes: str | None = None
+    source: str | None = None
+    origin: ProvenanceOrigin | None = None
+    verified: bool = False
+
+
+class SpecMarkovHazard(_Spec):
+    """A transition's probability from a survival distribution's cumulative hazard (see MarkovHazardEntry)."""
+
+    link: str  # "From state -> To state"
+    distribution: Literal["exponential", "weibull", "gompertz"]
+    rate: float = Field(gt=0)  # λ
+    shape: float | None = None  # γ: Weibull, Gompertz
+    clock: Literal["model", "state"] = "model"  # time since the start, or time in the from-state (a tunnel)
+    strategy: str | None = None
     notes: str | None = None
     source: str | None = None
     origin: ProvenanceOrigin | None = None
@@ -673,6 +690,7 @@ class SpecMarkovSettings(_Spec):
     outcome_discount_rate: float | None = Field(default=None, ge=0, le=1)
     half_cycle_correction: bool | None = None
     count_at: Literal["start", "end"] | None = None  # without half-cycle correction: each cycle's start or end
+    state_time_limit: int | None = Field(default=None, ge=1)  # tunnel states: cycles in a state told apart
     wtp: float | None = Field(default=None, ge=0)
     cost_units: str | None = None
     outcome_units: str | None = None
@@ -684,6 +702,7 @@ class SpecMarkov(_Spec):
     elements: list[SpecMarkovElement] = Field(default_factory=list)
     settings: SpecMarkovSettings | None = None
     transitions: list[SpecMarkovTransition] = Field(default_factory=list)
+    hazards: list[SpecMarkovHazard] = Field(default_factory=list)  # probabilities from survival distributions
     rewards: list[SpecMarkovReward] = Field(default_factory=list)
     start: list[SpecMarkovStart] = Field(default_factory=list)
     ranges: list[SpecPsaRange] = Field(default_factory=list)  # for probabilistic sensitivity analysis

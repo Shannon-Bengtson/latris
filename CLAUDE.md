@@ -30,7 +30,7 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   Nicholson's networks, Kosko's cognitive map, DAGitty's example DAGs, Senge's
   archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
   semantics, the NRC pressure tank and three-motor system, Ishigami, Manning,
-  Van Evera's tests, Hernán & Robins's NHEFS estimate, Bernal's interrupted
+  Van Evera's tests, Hernán & Robins's NHEFS estimate, Briggs's hip replacement, Bernal's interrupted
   time series, ALARM learned from data, the lynx-hare calibration) with the results each
   must reproduce; `latris replicate check` runs them. A new one needs a folder
   there, an independent recomputation of its expected values in

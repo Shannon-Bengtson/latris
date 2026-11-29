@@ -66,7 +66,7 @@ def test_rules_applied_to_borderline_analyses(kind: str, step: str) -> None:
 def test_operation_classification() -> None:
     assert Counter(o.step for o in _ops()) == {
         "formalise.definitions": 21,
-        "formalise.values": 24,
+        "formalise.values": 25,
         "formalise.ranges": 10,
         "formalise.scenarios": 3,
     }

@@ -75,6 +75,7 @@ the original itself hasn't been read.
 | `asia` | Bayesian network | Lauritzen & Spiegelhalter (1988): copy read; every printed probability |
 | `bass-diffusion` | System dynamics | Bass (1969): copy read; Table 2's peak |
 | `bernal-its` | Theory of change, interrupted time series | Bernal, Cummins & Gasparrini (2017): copy read (open access, CC BY 4.0); its three rate ratios. Data from its Supplementary Appendix 1 |
+| `briggs-thr` | Markov cohort, time-varying (Weibull) | Reproduction: Briggs, Claxton & Sculpher (2006), section 3.5, as heemod's vignette 'Reproducing Exact Results from DMHEE' reproduces it (Filipović-Pierucci et al., CRAN). The book not read |
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5 (the cohort, the totals and the ICER), as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
@@ -128,9 +129,14 @@ notes and `where`, and the check uses the value the source's own inputs give.
   over time, and runs counted from cycle 0 where Briggs counts from cycle 1. So Chancellor's
   combination therapy, given for two years only, couldn't match Briggs's totals. Values can now hold
   for a range of cycles, and `count_at: end` counts after each transition. `chancellor-hiv` now
-  checks Briggs's totals: monotherapy 7.991 life years at £44,663, and the ICER of £6,276. Parametric
-  hazards and tunnel states, the rest of #38, are
-  [#97](https://github.com/Shannon-Bengtson/latris/issues/97).
+  checks Briggs's totals: monotherapy 7.991 life years at £44,663, and the ICER of £6,276.
+- [#97](https://github.com/Shannon-Bengtson/latris/issues/97) (fixed): Markov probabilities couldn't come
+  from a survival distribution, and couldn't depend on time in a state. Transitions now take
+  exponential, Weibull and Gompertz hazards, and any timed value can count time in the state (tunnel
+  states, expanded into sub-states). `briggs-thr` reproduces Briggs's hip replacement model (Weibull
+  revision, mortality by age band) to every printed digit. No published example of a tunnel state
+  was found to replicate, so tunnels are checked against sub-states written out by hand in the
+  test suite.
 - [#91](https://github.com/Shannon-Bengtson/latris/issues/91) (fixed): interrupted time series had only
   a linear model, with both level and slope terms and no seasonality. So it couldn't reproduce
   Bernal, Cummins & Gasparrini (2017), the tutorial it cites. It now fits Poisson and quasi-Poisson

@@ -105,11 +105,11 @@ black-box predictor.)
    transform on payoffs (exponential, power), stated on the model, so DT and
    Markov evaluations can reflect risk attitude — reported alongside the
    risk-neutral result, never instead of it.
-5. **Markov parametric hazards + tunnel states** ([#97](https://github.com/Shannon-Bengtson/latris/issues/97)): values for a range of
-   cycles are built (#38); next, transition probabilities from a survival
-   distribution (Weibull, Gompertz; `lifelines` (MIT) optional for fitting to
-   survival data) and tunnel states as time-in-state overrides.
-   Microsimulation stays out for now.
+5. **Markov time variation** ([#38](https://github.com/Shannon-Bengtson/latris/issues/38),
+   [#97](https://github.com/Shannon-Bengtson/latris/issues/97)): built — values for a range of cycles,
+   probabilities from survival distributions (exponential, Weibull, Gompertz) and tunnel states
+   (time in the state). Next: fitting those distributions to survival data (#51) and ranges on
+   their parameters for the PSA. Microsimulation stays out for now.
 6. Then the "Next" table above, and predict's follow-ups.
 
 Registry statuses follow this plan: influence diagram and GSN are `roadmap` (GSN as a

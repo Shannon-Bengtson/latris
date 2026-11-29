@@ -163,8 +163,9 @@ class MarkovPredictor:
                        settings=m.settings.model_copy(update=settings) if settings else m.settings)
 
     def _strategy(self, mm, sid: str | None) -> dict[str, Any]:  # noqa: ANN001
-        tr = self._mk.cohort(mm, sid)[0]
-        c = self._mk._counting(mm, sid, tr)
+        run = self._mk.simulate_cohort(mm, sid)
+        tr = run.by_state(mm.states)
+        c = self._mk._counting(mm, sid, run)
         return {"tr": tr, **c}
 
     def run(self, values: dict[str, Any], modes: dict[str, str], outputs: list[Any]) -> Run:

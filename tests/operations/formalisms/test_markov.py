@@ -120,6 +120,7 @@ def test_spec_check():
         elements=[SimpleNamespace(node="Ghost")],
         transitions=[SimpleNamespace(link="Well -> Ill", strategy=None), SimpleNamespace(link="Well to Ill", strategy=None),
                      SimpleNamespace(link="Well -> Nowhere", strategy="Plan Z")],
+        hazards=[SimpleNamespace(link="Well -> Gone", strategy=None)],
         rewards=[SimpleNamespace(state="Limbo", strategy=None)], start=[SimpleNamespace(state="Well")],
         ranges=[SimpleNamespace(target="Well -> Ill", strategy="Plan Y")],
         correlations=[SimpleNamespace(target="Well -> Ill", other="Fog", strategy=None, other_strategy="Plan X")])
@@ -127,7 +128,7 @@ def test_spec_check():
     assert F.spec_check(block, known, None) == [
         "markov element: no factor named 'Ghost'",
         "markov transition 'Well to Ill': write it as 'From state -> To state'",
-        "markov transition: no factor named 'Nowhere'",
+        "markov transition: no factor named 'Nowhere'", "markov transition: no factor named 'Gone'",
         "markov: no factor named 'Limbo'", "markov: no factor named 'Plan Z'",
         "markov range: no factor named 'Plan Y'",
         "markov correlation: no factor named 'Fog'", "markov correlation: no factor named 'Plan X'"]

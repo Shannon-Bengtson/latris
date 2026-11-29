@@ -2352,6 +2352,14 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["markov", "transition", "Healthy -> Sick", "0.10", "--strategy", "New drug", "--from-cycle", "6",
             "--source", "disease-registry"])
     ex.run(["markov", "reward", "Healthy", "--cost", "500", "--strategy", "New drug", "--from-cycle", "6"])
+    ex.note("Probabilities can come from a survival distribution instead: death from other causes rising with "
+            "age as a Gompertz hazard (a rate of 0.001 a year at the start, growing 9% a year). And time can count "
+            "from entering a state rather than from the start: the first year after falling sick is the riskiest, "
+            "so Sick -> Dead is 0.35 in a person's first cycle there (a tunnel state) and 0.20 after.")
+    ex.run(["markov", "hazard", "Healthy -> Dead", "gompertz", "--rate", "0.001", "--shape", "0.09",
+            "--source", "life-tables"])
+    ex.run(["markov", "transition", "Sick -> Dead", "0.35", "--to-cycle", "1", "--clock", "state",
+            "--source", "disease-registry"])
     ex.run(["markov", "start", "Healthy", "1"])
     ex.run(["markov", "settings", "--cycles", "30", "--discount", "0.035", "--wtp", "20000",
             "--cost-units", "£", "--outcome-units", "QALY"])
@@ -2691,6 +2699,9 @@ def build_example(ex: WorkedExample) -> None:
             "cohort at the end of each cycle (`count_at` end), Briggs's convention, so it can check his published "
             "totals and ICER.")
     ex.run(["replicate", "check", "chancellor-hiv"])
+    ex.note("`briggs-thr` is Briggs et al.'s hip replacement model: a Weibull revision hazard and mortality by age "
+            "band, reproduced to the published digit.")
+    ex.run(["replicate", "check", "briggs-thr"])
     ex.note("`lynx-hare-calibration` fits the Lotka-Volterra model to the Hudson's Bay pelts with a build "
             "spec's `sd_calibrate` analysis, and lands within the Stan case study's posterior.")
     ex.run(["replicate", "check", "lynx-hare-calibration"])

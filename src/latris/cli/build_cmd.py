@@ -95,9 +95,12 @@ def build(
     - ``markov``: elements (node, type: state | strategy), settings
       (cycle_length, num_cycles, time_units, discount_rate,
       outcome_discount_rate, half_cycle_correction, count_at: start | end,
-      wtp, cost_units, outcome_units), transitions (link "From -> To",
-      probability, strategy, from_cycle, to_cycle, source, …), rewards
-      (state, strategy, from_cycle, to_cycle, cost, utility, source, …), start
+      state_time_limit, wtp, cost_units, outcome_units), transitions (link
+      "From -> To", probability, strategy, from_cycle, to_cycle, clock:
+      model | state, source, …), hazards (link, distribution: exponential |
+      weibull | gompertz, rate, shape, clock, strategy, source, …), rewards
+      (state, strategy, from_cycle, to_cycle, clock, cost, utility, source,
+      …), start
       (state, proportion), ranges (target, quantity, strategy, distribution,
       params, …), correlations (target, other, rho, quantity, strategy, …)
     - ``argument_map``: elements (node, type: conclusion | claim | question),

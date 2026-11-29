@@ -272,7 +272,7 @@ new stage, step or track.
 | Planned | Place |
 |---|---|
 | New model types: influence diagrams (#42), structural equation models (#47), scenarios (#48), actor models (#49), realist CMO (#50) | Their operations and analyses fall into the existing Formalise and Analyse steps |
-| BN ranked nodes (#44), continuous nodes (#53); SD arrays (#52), time-series forcing (#40); Markov parametric hazards and tunnel states (#97); utility functions (#37); GSN vocabulary (#46) | Formalise: definitions or values |
+| BN ranked nodes (#44), continuous nodes (#53); SD arrays (#52), time-series forcing (#40); utility functions (#37); GSN vocabulary (#46) | Formalise: definitions or values |
 | Correlated uncertainty (#36) | Formalise: ranges |
 | SD calibration (#35), survival extrapolation (#51), fitting a path model (#47) | Formalise: values (they write values from data); their fit statistics are Verification and validation |
 | Expected value of information (#43) | Sensitivity analysis when per input, uncertainty analysis when overall |

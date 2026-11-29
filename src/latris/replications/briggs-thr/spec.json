@@ -1,0 +1,349 @@
+{
+ "model_type": "markov",
+ "context": {
+  "background": "Briggs, Claxton and Sculpher's total hip replacement model (Decision Modelling for Health Economic Evaluation, section 3.5): a cohort of 60-year-old women receives a standard prosthesis or the new NP1. A primary replacement can fail and need revising, at a rate that rises with time since the operation (a Weibull hazard), and NP1 cuts that hazard by a hazard ratio of 0.26; deaths from other causes rise with age, by ten-year band. Sixty yearly cycles."
+ },
+ "factors": [
+  {
+   "label": "Primary THR"
+  },
+  {
+   "label": "Successful primary"
+  },
+  {
+   "label": "Revision THR"
+  },
+  {
+   "label": "Successful revision"
+  },
+  {
+   "label": "Death"
+  },
+  {
+   "label": "Standard prosthesis"
+  },
+  {
+   "label": "NP1 prosthesis"
+  }
+ ],
+ "links": [
+  {
+   "from": "Primary THR",
+   "to": "Successful primary",
+   "sources": [
+    "briggs2006"
+   ]
+  },
+  {
+   "from": "Primary THR",
+   "to": "Death",
+   "sources": [
+    "briggs2006"
+   ]
+  },
+  {
+   "from": "Successful primary",
+   "to": "Revision THR",
+   "sources": [
+    "briggs2006"
+   ]
+  },
+  {
+   "from": "Successful primary",
+   "to": "Death",
+   "sources": [
+    "briggs2006"
+   ]
+  },
+  {
+   "from": "Revision THR",
+   "to": "Successful revision",
+   "sources": [
+    "briggs2006"
+   ]
+  },
+  {
+   "from": "Revision THR",
+   "to": "Death",
+   "sources": [
+    "briggs2006"
+   ]
+  },
+  {
+   "from": "Successful revision",
+   "to": "Revision THR",
+   "sources": [
+    "briggs2006"
+   ]
+  },
+  {
+   "from": "Successful revision",
+   "to": "Death",
+   "sources": [
+    "briggs2006"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "briggs2006",
+   "title": "Decision Modelling for Health Economic Evaluation",
+   "authors": [
+    "Briggs, A.",
+    "Claxton, K.",
+    "Sculpher, M."
+   ],
+   "year": 2006,
+   "container": "Oxford University Press"
+  },
+  {
+   "key": "filipovic2025",
+   "title": "heemod: Markov Models for Health Economic Evaluations, vignette 'Reproducing Exact Results from DMHEE'",
+   "authors": [
+    "Filipović-Pierucci, A.",
+    "Zarca, K.",
+    "Durand-Zaleski, I."
+   ],
+   "year": 2025,
+   "container": "CRAN",
+   "url": "https://cran.r-project.org/web/packages/heemod/vignettes/i_reproduction.html"
+  }
+ ],
+ "markov": {
+  "elements": [
+   {
+    "node": "Primary THR",
+    "type": "state"
+   },
+   {
+    "node": "Successful primary",
+    "type": "state"
+   },
+   {
+    "node": "Revision THR",
+    "type": "state"
+   },
+   {
+    "node": "Successful revision",
+    "type": "state"
+   },
+   {
+    "node": "Death",
+    "type": "state"
+   },
+   {
+    "node": "Standard prosthesis",
+    "type": "strategy"
+   },
+   {
+    "node": "NP1 prosthesis",
+    "type": "strategy"
+   }
+  ],
+  "settings": {
+   "cycle_length": 1.0,
+   "num_cycles": 60,
+   "time_units": "years",
+   "discount_rate": 0.06,
+   "outcome_discount_rate": 0.015,
+   "half_cycle_correction": false,
+   "count_at": "start",
+   "cost_units": "£",
+   "outcome_units": "QALY"
+  },
+  "transitions": [
+   {
+    "link": "Primary THR -> Death",
+    "probability": 0.02,
+    "source": "briggs2006",
+    "notes": "Operative mortality, primary THR."
+   },
+   {
+    "link": "Primary THR -> Successful primary",
+    "probability": 0.98,
+    "source": "briggs2006"
+   },
+   {
+    "link": "Successful revision -> Revision THR",
+    "probability": 0.04,
+    "source": "briggs2006",
+    "notes": "Re-revision, constant."
+   },
+   {
+    "link": "Successful primary -> Death",
+    "probability": 0.0067,
+    "from_cycle": 1,
+    "source": "briggs2006",
+    "to_cycle": 4
+   },
+   {
+    "link": "Successful primary -> Death",
+    "probability": 0.0193,
+    "from_cycle": 5,
+    "source": "briggs2006",
+    "to_cycle": 14
+   },
+   {
+    "link": "Successful primary -> Death",
+    "probability": 0.0535,
+    "from_cycle": 15,
+    "source": "briggs2006",
+    "to_cycle": 24
+   },
+   {
+    "link": "Successful primary -> Death",
+    "probability": 0.1548,
+    "from_cycle": 25,
+    "source": "briggs2006"
+   },
+   {
+    "link": "Successful revision -> Death",
+    "probability": 0.0067,
+    "from_cycle": 1,
+    "source": "briggs2006",
+    "to_cycle": 4
+   },
+   {
+    "link": "Successful revision -> Death",
+    "probability": 0.0193,
+    "from_cycle": 5,
+    "source": "briggs2006",
+    "to_cycle": 14
+   },
+   {
+    "link": "Successful revision -> Death",
+    "probability": 0.0535,
+    "from_cycle": 15,
+    "source": "briggs2006",
+    "to_cycle": 24
+   },
+   {
+    "link": "Successful revision -> Death",
+    "probability": 0.1548,
+    "from_cycle": 25,
+    "source": "briggs2006"
+   },
+   {
+    "link": "Revision THR -> Death",
+    "probability": 0.0267,
+    "from_cycle": 1,
+    "source": "briggs2006",
+    "to_cycle": 4
+   },
+   {
+    "link": "Revision THR -> Death",
+    "probability": 0.0393,
+    "from_cycle": 5,
+    "source": "briggs2006",
+    "to_cycle": 14
+   },
+   {
+    "link": "Revision THR -> Death",
+    "probability": 0.0735,
+    "from_cycle": 15,
+    "source": "briggs2006",
+    "to_cycle": 24
+   },
+   {
+    "link": "Revision THR -> Death",
+    "probability": 0.1748,
+    "from_cycle": 25,
+    "source": "briggs2006"
+   },
+   {
+    "link": "Revision THR -> Successful revision",
+    "probability": 0.9733,
+    "from_cycle": 1,
+    "source": "briggs2006",
+    "to_cycle": 4
+   },
+   {
+    "link": "Revision THR -> Successful revision",
+    "probability": 0.9607,
+    "from_cycle": 5,
+    "source": "briggs2006",
+    "to_cycle": 14
+   },
+   {
+    "link": "Revision THR -> Successful revision",
+    "probability": 0.9265,
+    "from_cycle": 15,
+    "source": "briggs2006",
+    "to_cycle": 24
+   },
+   {
+    "link": "Revision THR -> Successful revision",
+    "probability": 0.8252,
+    "from_cycle": 25,
+    "source": "briggs2006"
+   }
+  ],
+  "hazards": [
+   {
+    "link": "Successful primary -> Revision THR",
+    "distribution": "weibull",
+    "rate": 0.0004559775418462029,
+    "shape": 1.4536778596632325,
+    "source": "briggs2006",
+    "notes": "Revision of the primary: lambda = exp(-5.490935 - 0.0367022 x 60), shape exp(0.3740968), for a woman of 60."
+   },
+   {
+    "link": "Successful primary -> Revision THR",
+    "distribution": "weibull",
+    "rate": 0.00011886276091520694,
+    "shape": 1.4536778596632325,
+    "strategy": "NP1 prosthesis",
+    "source": "briggs2006",
+    "notes": "NP1: the standard rate times the hazard ratio exp(-1.344474) = 0.2607."
+   }
+  ],
+  "rewards": [
+   {
+    "state": "Primary THR",
+    "cost": 394,
+    "utility": 0,
+    "source": "briggs2006"
+   },
+   {
+    "state": "Primary THR",
+    "strategy": "NP1 prosthesis",
+    "cost": 579,
+    "source": "briggs2006"
+   },
+   {
+    "state": "Successful primary",
+    "cost": 0,
+    "utility": 0.85,
+    "source": "briggs2006"
+   },
+   {
+    "state": "Revision THR",
+    "cost": 5294,
+    "utility": 0.3,
+    "source": "briggs2006"
+   },
+   {
+    "state": "Successful revision",
+    "cost": 0,
+    "utility": 0.75,
+    "source": "briggs2006"
+   },
+   {
+    "state": "Death",
+    "cost": 0,
+    "utility": 0
+   }
+  ],
+  "start": [
+   {
+    "state": "Primary THR",
+    "proportion": 1.0
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "markov_analyse"
+  }
+ ]
+}

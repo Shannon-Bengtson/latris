@@ -127,7 +127,7 @@ def _mermaid(paths, entities, edges) -> str:
         lines.append(f'    {alias[st]}(["{text}"])' if st in leaving else f'    {alias[st]}[["{text}"]]')
     for e, (a, b) in m.edges.items():
         base = m.prob(e, None)
-        label = f"{base.probability:.3g}" if base else "by strategy"
+        label = "hazard" if (e, None) in m.hazards else f"{base.probability:.3g}" if base else "by strategy"
         lines.append(f'    {alias[a]} -->|"{label}"| {alias[b]}')
     return "\n".join(lines) + "\n"
 
@@ -142,14 +142,14 @@ def _check(block, known, outcome: str | None) -> list[str]:
     from latris.operations.build import split_link
 
     problems = [f"markov element: no factor named {x.node!r}" for x in block.elements if not known(x.node)]
-    for t in block.transitions:
+    for t in [*block.transitions, *block.hazards]:
         ends = split_link(t.link)
         if ends is None:
             problems.append(f"markov transition {t.link!r}: write it as 'From state -> To state'")
         else:
             problems += [f"markov transition: no factor named {n!r}" for n in ends if not known(n)]
     names = [x.state for x in block.rewards] + [x.state for x in block.start]
-    names += [x.strategy for x in [*block.transitions, *block.rewards] if x.strategy]
+    names += [x.strategy for x in [*block.transitions, *block.hazards, *block.rewards] if x.strategy]
     problems += [f"markov: no factor named {n!r}" for n in names if not known(n)]
     return (problems + _psa.spec_check("markov", block.ranges, known)
             + _psa.spec_check_correlations("markov", block.correlations, known))
@@ -167,15 +167,21 @@ def _apply(block, verified_by: str, root: Path) -> int:
         n += 1
     for t in block.transitions:
         markov.set_transition(t.link, t.probability, strategy=t.strategy, from_cycle=t.from_cycle,
-                              to_cycle=t.to_cycle,
+                              to_cycle=t.to_cycle, clock=t.clock,
                               origin=t.origin or default_origin(verified_by), source_id=t.source,
                               verification=spec_verification(t.verified, verified_by), notes=t.notes, root=root)
         n += 1
     for r in block.rewards:
         fields = {k: v for k, v in (("cost", r.cost), ("utility", r.utility), ("notes", r.notes)) if v is not None}
-        markov.set_reward(r.state, strategy=r.strategy, from_cycle=r.from_cycle, to_cycle=r.to_cycle, **fields,
+        markov.set_reward(r.state, strategy=r.strategy, from_cycle=r.from_cycle, to_cycle=r.to_cycle, clock=r.clock,
+                          **fields,
                           origin=r.origin or default_origin(verified_by),
                           source_id=r.source, verification=spec_verification(r.verified, verified_by), root=root)
+        n += 1
+    for h in block.hazards:
+        markov.set_hazard(h.link, h.distribution, h.rate, shape=h.shape, clock=h.clock, strategy=h.strategy,
+                          origin=h.origin or default_origin(verified_by), source_id=h.source,
+                          verification=spec_verification(h.verified, verified_by), notes=h.notes, root=root)
         n += 1
     for s in block.start:
         markov.set_start(s.state, s.proportion, root=root)
@@ -191,6 +197,7 @@ def _export(paths, labels: dict[str, str]):
     from latris.schema.build_spec import (
         SpecMarkov,
         SpecMarkovElement,
+        SpecMarkovHazard,
         SpecMarkovReward,
         SpecMarkovSettings,
         SpecMarkovStart,
@@ -205,21 +212,30 @@ def _export(paths, labels: dict[str, str]):
     ends = {e.id: (e.from_id, e.to_id) for e in load_model(Substrate, paths.conceptual_yaml).edges}
     trans = [SpecMarkovTransition(link=f"{labels[ends[t.target_id][0]]} -> {labels[ends[t.target_id][1]]}",
                                   probability=t.probability, strategy=labels.get(t.strategy) if t.strategy else None,
-                                  from_cycle=t.from_cycle, to_cycle=t.to_cycle, notes=t.notes, source=t.source_id,
+                                  from_cycle=t.from_cycle, to_cycle=t.to_cycle, clock=t.clock, notes=t.notes,
+                                  source=t.source_id,
                                   origin=t.origin,
                                   verified=t.verification == "human-verified")
              for t in markov.get_transitions(root=paths.root).entries
              if t.target_id in ends and all(x in labels for x in ends[t.target_id])]
     rewards = [SpecMarkovReward(state=labels[r.target_id], strategy=labels.get(r.strategy) if r.strategy else None,
-                                from_cycle=r.from_cycle, to_cycle=r.to_cycle, cost=r.cost, utility=r.utility,
+                                from_cycle=r.from_cycle, to_cycle=r.to_cycle, clock=r.clock, cost=r.cost,
+                                utility=r.utility,
                                 notes=r.notes, source=r.source_id, origin=r.origin,
                                 verified=r.verification == "human-verified")
                for r in markov.get_rewards(root=paths.root).entries if r.target_id in labels]
+    hazards = [SpecMarkovHazard(link=f"{labels[ends[h.target_id][0]]} -> {labels[ends[h.target_id][1]]}",
+                                distribution=h.distribution, rate=h.rate, shape=h.shape, clock=h.clock,
+                                strategy=labels.get(h.strategy) if h.strategy else None, notes=h.notes,
+                                source=h.source_id, origin=h.origin, verified=h.verification == "human-verified")
+               for h in markov.get_hazards(root=paths.root).entries
+               if h.target_id in ends and all(x in labels for x in ends[h.target_id])]
     start = [SpecMarkovStart(state=labels[s.target_id], proportion=s.proportion)
              for s in markov.get_start(root=paths.root).entries if s.target_id in labels]
     st = markov.get_settings(root=paths.root)
     settings = SpecMarkovSettings(**st.model_dump(exclude={"model_type", "set_by", "rationale"}))
-    return SpecMarkov(elements=elements, settings=settings, transitions=trans, rewards=rewards, start=start,
+    return SpecMarkov(elements=elements, settings=settings, transitions=trans, hazards=hazards, rewards=rewards,
+                      start=start,
                       ranges=_psa.spec_export("markov", paths, labels),
                       correlations=_psa.spec_export_correlations("markov", paths, labels))
 
@@ -258,6 +274,10 @@ _CHAT_OPS = (
         'Make a factor a health state (or other state) or a strategy.'),
     ChatOp("formalise.values", 'set_markov_transition', ('transitions',),
         "The probability per cycle of moving 'From -> To' (optionally for one strategy)."),
+    ChatOp("formalise.values", 'set_markov_hazard', ('hazards',),
+        "A transition's probability from a survival distribution, cycle by cycle: exponential (rate), Weibull "
+        "(rate, shape) or Gompertz (rate, shape), by time since the start or time in the from-state (clock "
+        "'state', a tunnel state); optionally for one strategy."),
     ChatOp("formalise.values", 'set_markov_reward', ('rewards',),
         "A state's cost and utility per cycle (optionally for one strategy)."),
     ChatOp("formalise.values", 'set_markov_start', ('start',),

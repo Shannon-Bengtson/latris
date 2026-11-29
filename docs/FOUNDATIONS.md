@@ -320,7 +320,15 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   only (a drug's effect and cost in the first two years), piecewise in time
   since the start; in each cycle the most specific value holds (the
   strategy's for that cycle, then its own, then the shared one for that
-  cycle, then the shared one). The cohort trace; discounted costs and
+  cycle, then the shared one). A transition's probability can instead come
+  from a survival distribution's cumulative hazard (exponential, Weibull,
+  Gompertz), cycle by cycle, 1 − exp(−(H(t) − H(t−1))). Times count since the
+  start, or since entering the state: a tunnel state, which Latris expands
+  into one sub-state per cycle in the state (Sonnenberg & Beck 1993), up to
+  a stated limit after which the last cycle's values repeat. The
+  `briggs-thr` replication reproduces Briggs et al.'s total hip replacement
+  model (a Weibull revision hazard, mortality by age band) to the published
+  digit. The cohort trace; discounted costs and
   outcomes (separate rates allowed) with optional half-cycle correction —
   the trapezoid rule, discounting at mid-cycle — or, without it, the cohort
   counted at the start or the end of each cycle (Briggs et al.'s exercises
@@ -328,11 +336,11 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   Incremental analysis: dominated and extendedly dominated strategies,
   ICERs along the frontier, and net monetary benefit at a willingness to
   pay. Every value keeps its provenance.
-- **Limits.** The chance of moving depends on the current state and the
-  cycle, not on how long someone has been in the state (no tunnel states),
-  and time variation is piecewise (no parametric hazards such as Weibull
-  yet; issue #97). Values for some cycles only stay fixed in the
-  probabilistic and global sensitivity analyses. Values are
+- **Limits.** Values that change with time, and hazards, stay fixed in
+  the probabilistic and global sensitivity analyses (their parameters can't
+  yet be given ranges). Hazards aren't fitted to survival data here (no
+  survival curve fitting), and a hazard's rate is the same for everyone in
+  the cohort (no individual characteristics). Values are
   point estimates unless given a range for the probabilistic sensitivity
   analysis (below). A cohort expectation, not individual simulation; MDPs
   (choosing actions in each state) are not implemented.
@@ -609,7 +617,7 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Chancellor et al.'s (1997) HIV Markov
+principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Briggs et al.'s (2006) hip replacement model with its Weibull revision hazard, Chancellor et al.'s (1997) HIV Markov
 model, Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
 the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,

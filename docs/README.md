@@ -68,7 +68,7 @@ repository. Start at the repo-root [README](../README.md).
   the best choice changes — via CLI `dt` + `/api/dt/*`.
 - Markov cohort models: per-strategy transitions, costs and utilities;
   discounted costs and outcomes with half-cycle correction, values that
-  change by cycle; incremental
+  change by cycle, Weibull and other hazards, tunnel states; incremental
   cost-effectiveness (ICERs, dominance, extended dominance, net benefit) —
   via CLI `markov` + `/api/markov/*`.
 - Probabilistic sensitivity analysis for decision trees and Markov models:

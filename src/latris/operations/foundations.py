@@ -306,15 +306,19 @@ FOUNDATIONS: tuple[Foundation, ...] = (
             "Drummond et al. (2015), *Methods for the Economic Evaluation of Health Care Programmes*, 4th ed."
         ),
         used_for=(
-            "a cohort moving between states each cycle (per-strategy transition probabilities, the rest staying); "
-            "discounted costs and outcomes with optional half-cycle correction; incremental analysis — "
+            "a cohort moving between states each cycle (per-strategy transition probabilities, the rest staying), "
+            "with values that change by cycle, probabilities from survival distributions (exponential, Weibull, "
+            "Gompertz) and tunnel states (time in the state, expanded into sub-states); discounted costs and "
+            "outcomes with optional half-cycle correction or counting at each cycle's start or end; incremental "
+            "analysis — "
             "dominance, extended dominance, ICERs along the frontier — and net monetary benefit at a "
             "willingness to pay"
         ),
         limits=(
-            "Memoryless: the chance of moving depends only on the current state, not on time in it (no tunnel "
-            "states or time-varying probabilities yet); point estimates (ranges on them go through the "
-            "probabilistic sensitivity analysis); a cohort expectation, not individual-level simulation."
+            "Time variation is by cycle or by a stated survival distribution, not fitted to survival data here; "
+            "values that change with time, and hazards, stay fixed in the probabilistic and global sensitivity "
+            "analyses; point estimates otherwise (ranges on them go through the probabilistic sensitivity "
+            "analysis); a cohort expectation, not individual-level simulation."
         ),
     ),
     Foundation(
