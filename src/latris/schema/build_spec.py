@@ -738,10 +738,23 @@ class SpecBNScenario(_Spec):
     source: str | None = None
 
 
+class SpecBNLearn(_Spec):
+    """Learn probability tables from a registered dataset (``latris bn learn``), after the given tables: every
+    network factor needs a column named like it, holding its declared states. Rows a person elicited or verified
+    are kept; data fills the rest, marked data-derived."""
+
+    dataset: str  # a dataset registered in the project (``latris data add``), by name
+    estimator: Literal["bayesian", "mle"] = "bayesian"  # mle: the observed frequencies
+    prior: Literal["BDeu", "K2"] = "BDeu"  # bayesian: the Dirichlet prior
+    equivalent_sample_size: int = Field(5, ge=1)  # bayesian with BDeu: the prior's weight, in observations
+    nodes: list[str] = Field(default_factory=list)  # write only these tables (default: every one)
+
+
 class SpecBN(_Spec):
     states: list[SpecBNStates] = Field(default_factory=list)
     tables: list[SpecBNTable] = Field(default_factory=list)
     noisy_or: list[SpecNoisyOr] = Field(default_factory=list)
+    learn: list[SpecBNLearn] = Field(default_factory=list)  # after states, tables and noisy-or
     uncertainty: list[SpecBNUncertainty] = Field(default_factory=list)
     scenarios: list[SpecBNScenario] = Field(default_factory=list)
 

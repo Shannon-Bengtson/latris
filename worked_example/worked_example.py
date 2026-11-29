@@ -1131,6 +1131,10 @@ def build_example(ex: WorkedExample) -> None:
         "experts above, so learning preserves them and fills the rest from data."
     )
     ex.run(["bn", "learn", "monitoring", "--estimator", "mle", "--yes"])
+    ex.note("A build spec can learn too: `\"bn\": {\"learn\": [{\"dataset\": \"monitoring\", \"estimator\": \"mle\"}]}` "
+            "learns the tables after the spec's states and tables, with the same protection for elicited rows. "
+            "The dataset must be registered first; if it is missing or doesn't fit the network, the build changes "
+            "nothing. The ALARM replication below uses it.")
 
     # ── 7.8 BN canonical models (Noisy-OR) ────────────────────────────
     ex.section(
@@ -2655,6 +2659,10 @@ def build_example(ex: WorkedExample) -> None:
     )
     ex.run(["replicate", "list"])
     ex.run(["replicate", "check", "pearl-backdoor", "bass-diffusion"])
+    ex.note("Some replications ship their data. `alarm-learning` learns every probability table of the 37-node "
+            "ALARM network from 20,000 cases, with a build spec's `bn.learn` step, and must recover the "
+            "network's own probabilities to within sampling error.")
+    ex.run(["replicate", "check", "alarm-learning"])
     ex.note("`replicate build` makes one a project of your own, analyses already run, to inspect or report on.")
     os.chdir(ex.root.parent)
     ex.run(["replicate", "build", "asia", "asia-replication"])

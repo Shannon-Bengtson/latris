@@ -236,7 +236,7 @@ def _load_mapped_dataframe(paths, substrate, ds, bn_nodes, ss_map):
     df = df.dropna()
     # Coerce to string to match declared (string) state names.
     for nid in df.columns:
-        df[nid] = df[nid].astype(str)
+        df[nid] = _as_states(df[nid].astype(str), ss_map[nid])
         bad = set(df[nid].unique()) - set(ss_map[nid])
         if bad:
             label = labels.get(nid, nid)
@@ -244,6 +244,19 @@ def _load_mapped_dataframe(paths, substrate, ds, bn_nodes, ss_map):
                 f"column {label!r} has values not in its state space {ss_map[nid]}: {sorted(bad)}"
             )
     return df, len(df), rows_before - len(df)
+
+
+def _as_states(values, states: list[str]):
+    """Spell each value as its declared state where only the case differs. pandas reads TRUE / FALSE columns as
+    booleans, which come back as 'True' / 'False'; a state named TRUE must still match them. A value that matches
+    no state, or several, is left for the caller to refuse."""
+    by_fold: dict[str, list[str]] = {}
+    for st in states:
+        by_fold.setdefault(st.casefold(), []).append(st)
+    known = set(states)
+    fix = {v: by_fold[v.casefold()][0] for v in values.unique()
+           if v not in known and len(by_fold.get(v.casefold(), [])) == 1}
+    return values.replace(fix) if fix else values
 
 
 def _fit(model, df, state_names, *, estimator, prior, ess):

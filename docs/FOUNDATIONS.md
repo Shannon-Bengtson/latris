@@ -591,7 +591,7 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, Chancellor et al.'s (1997) HIV Markov
+principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, Chancellor et al.'s (1997) HIV Markov
 model, Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
 the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
@@ -620,6 +620,10 @@ the code it describes win, and this page is wrong.
 - Befani, B., & Mayne, J. (2014). "Process Tracing and Contribution
   Analysis: A Combined Approach to Generative Causal Inference for Impact
   Evaluation." *IDS Bulletin*, 45(6), 17–36.
+- Beinlich, I. A., Suermondt, H. J., Chavez, R. M., & Cooper, G. F. (1989).
+  "The ALARM monitoring system: a case study with two probabilistic
+  inference techniques for belief networks." *Proceedings of the Second
+  European Conference on Artificial Intelligence in Medicine*, 247–256.
 - Belton, V., & Stewart, T. J. (2002). *Multiple Criteria Decision Analysis:
   An Integrated Approach*. Kluwer.
 - Bennett, A. (2015). "Disciplining Our Conjectures: Systematizing Process
