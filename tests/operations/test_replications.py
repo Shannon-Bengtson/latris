@@ -621,10 +621,138 @@ def test_heuer_by_counting_inconsistencies() -> None:
     assert _check("heuer-ach", "non-diagnostic").expected == [[i for i, v in by_item.items() if len(v) == 1]]
 
 
+def test_bernal_by_iteratively_reweighted_least_squares() -> None:
+    """Bernal et al.'s three models fitted in numpy: Poisson by IRLS, the quasi-Poisson interval scaled by the
+    Pearson dispersion, Fourier terms over 12 months."""
+    import numpy as np
+    import pandas as pd
+
+    data = pd.read_csv(ops.data_files("bernal-its")[0])
+    analyses = _spec("bernal-its")["analyses"]
+    y = data["aces"].to_numpy(float)
+    log_off = np.log(data[analyses[0]["offset"]].to_numpy(float))
+    k = np.arange(len(data), dtype=float)
+    step = (data["time"] >= analyses[0]["at"]).to_numpy(float)
+
+    def fit(a: dict[str, Any]) -> tuple[float, float, float, float, float]:
+        cols = [np.ones_like(k), k, step]
+        for j in range(1, (a.get("seasons") or 0) + 1):
+            cols += [np.sin(2 * np.pi * j * k / a["period"]), np.cos(2 * np.pi * j * k / a["period"])]
+        X = np.column_stack(cols)
+        beta = np.zeros(X.shape[1])
+        beta[0] = math.log(y.mean()) - log_off.mean()
+        for _ in range(100):
+            mu = np.exp(X @ beta + log_off)
+            step_ = np.linalg.solve(X.T @ (X * mu[:, None]), X.T @ (y - mu))
+            beta += step_
+            if np.abs(step_).max() < 1e-12:
+                break
+        mu = np.exp(X @ beta + log_off)
+        dispersion = float(((y - mu) ** 2 / mu).sum() / (len(y) - X.shape[1]))
+        scale = dispersion if a["family"] == "quasi_poisson" else 1.0
+        se = math.sqrt(np.linalg.inv(X.T @ (X * mu[:, None]))[2, 2] * scale)
+        z = 1.959963984540054
+        p = math.erfc(abs(beta[2] / se) / math.sqrt(2))
+        return math.exp(beta[2]), math.exp(beta[2] - z * se), math.exp(beta[2] + z * se), p, dispersion
+
+    results = [fit(a) for a in analyses]
+    assert analyses[0]["impact_model"] == "level" and len(data) == _check("bernal-its", "months").expected
+    for c in REPS["bernal-its"].checks:
+        field = {"effect.estimate": 0, "effect.ci_low": 1, "effect.ci_high": 2, "effect.p": 3,
+                 "fit.dispersion": 4}.get(c.measure.path)
+        if field is None:
+            continue
+        mine = results[c.measure.analysis][field]
+        if c.basis == "exact":
+            assert c.expected == pytest.approx(mine, rel=1e-9), c.id
+        else:  # the published figure is what this fit gives, rounded
+            assert abs(mine - c.expected) <= max(c.abs_tol, c.rel_tol * abs(c.expected)), c.id
+
+
+def _alarm_network() -> dict[str, tuple[list[str], list[str], dict[tuple[str, ...], Any]]]:
+    """The published ALARM network (bnlearn's alarm.bif, as pgmpy bundles it): per node its states, its parents
+    and its table, one distribution per parent-state combination."""
+    import gzip
+    import os
+
+    import pgmpy
+    from pgmpy.readwrite import BIFReader
+
+    path = os.path.join(os.path.dirname(pgmpy.__file__), "utils", "example_models", "alarm.bif.gz")
+    model = BIFReader(string=gzip.decompress(Path(path).read_bytes()).decode()).get_model()
+    out = {}
+    for cpd in model.get_cpds():
+        states = cpd.state_names
+        parents = list(cpd.variables[1:])
+        combos = list(itertools.product(*[states[p] for p in parents])) if parents else [()]
+        out[cpd.variable] = (list(states[cpd.variable]), parents,
+                             {c: cpd.get_values()[:, j] for j, c in enumerate(combos)})
+    return out
+
+
+def _alarm_sample(net, n: int = 20_000, seed: int = 1989):
+    """Forward sampling in numpy: each node in topological order, its state by inverse CDF of one uniform draw."""
+    import numpy as np
+    import pandas as pd
+
+    order: list[str] = []  # one sweep after another in name order, each node as soon as its parents are in
+    while len(order) < len(net):
+        for v in sorted(net):
+            if v not in order and all(p in order for p in net[v][1]):
+                order.append(v)
+    rng = np.random.default_rng(seed)
+    data: dict[str, Any] = {}
+    for v in order:
+        states, parents, table = net[v]
+        u = rng.random(n)
+        keys = list(zip(*(data[p] for p in parents), strict=True)) if parents else [()] * n
+        idx = np.empty(n, dtype=int)
+        for combo in set(keys):
+            rows = np.array([k == combo for k in keys])
+            idx[rows] = np.minimum(np.searchsorted(np.cumsum(table[combo]), u[rows], side="right"), len(states) - 1)
+        data[v] = np.array(states, dtype=object)[idx]
+    return pd.DataFrame({v: data[v] for v in sorted(net)})
+
+
+def test_alarm_by_counting_a_sample_drawn_again():
+    """The shipped cases are the network's own (drawn again here, they match); each published check is the
+    network's probability, within its stated tolerance of the sample's frequency; each exact check is that
+    frequency."""
+    import gzip
+    import io
+
+    import pandas as pd
+
+    net = _alarm_network()
+    (shipped,) = ops.data_files("alarm-learning")
+    data = pd.read_csv(io.BytesIO(gzip.decompress(shipped.read_bytes())), dtype=str, keep_default_na=False)
+    pd.testing.assert_frame_equal(data, _alarm_sample(net).astype(str), check_dtype=False)
+    spec = _spec("alarm-learning")
+    assert {f["label"] for f in spec["factors"]} == set(net)
+    assert sorted((lk["from"], lk["to"]) for lk in spec["links"]) == sorted(
+        (p, v) for v, (_, ps, _) in net.items() for p in ps)
+    assert {s["node"]: s["states"] for s in spec["bn"]["states"]} == {v: net[v][0] for v in net}
+    for c in REPS["alarm-learning"].checks:
+        given = spec["analyses"][c.measure.analysis].get("evidence", {})
+        rows = data
+        for node, state in given.items():
+            rows = rows[rows[node] == state]
+        frequency = float((rows[c.measure.node] == c.measure.state).mean())
+        if c.basis == "exact":
+            assert c.expected == pytest.approx(frequency, rel=1e-12), c.id
+            continue
+        states, parents, table = net[c.measure.node]
+        assert sorted(given) == sorted(parents), c.id  # the evidence is exactly the node's parents
+        true = float(table[tuple(given[p] for p in parents)][states.index(c.measure.state)])
+        assert c.expected == pytest.approx(true), c.id
+        assert abs(frequency - true) <= c.abs_tol, c.id  # the sample is within the stated tolerance
+        assert c.abs_tol >= 4 * math.sqrt(true * (1 - true) / len(rows)) - 1e-12, c.id  # four standard errors
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "asia", "bass-diffusion", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "alarm-learning", "asia", "bass-diffusion", "bernal-its", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
         "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
         "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",

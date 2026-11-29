@@ -64,6 +64,23 @@ def test_batch_exception_rolls_back(project: Path) -> None:
     assert "Ghost" not in labels
 
 
+def test_batch_rollback_removes_files_it_created(project: Path) -> None:
+    """A store the batch wrote for the first time doesn't outlive the rollback; a file the person had lying
+    around untracked before it is kept."""
+    mine = project / "notes.txt"
+    mine.write_text("mine")
+    node_ops.add_node("Before", root=project)
+    tracked = set(git.run_git(["ls-files"], cwd=project).stdout.split())
+    with pytest.raises(ValueError, match="deliberate"), batch(project, subject="Should not land"):
+        node_ops.add_node("Ghost", root=project)
+        (project / "brand_new_store.yaml").write_text("entries: []")
+        raise ValueError("deliberate error")
+    assert not (project / "brand_new_store.yaml").exists()
+    assert mine.read_text() == "mine"
+    assert set(git.run_git(["ls-files"], cwd=project).stdout.split()) == tracked
+    assert git.untracked_files(project) == {"notes.txt"}
+
+
 def test_nested_batch_raises(project: Path) -> None:
     with (
         batch(project, subject="Outer"),

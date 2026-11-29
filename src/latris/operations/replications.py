@@ -10,6 +10,7 @@ Builds commit to git, so a git identity must be configured (globally or by envir
 
 from __future__ import annotations
 
+import gzip
 import math
 import tempfile
 from dataclasses import dataclass, field
@@ -83,8 +84,13 @@ def spec_path(rep_id: str) -> Path:
 
 
 def data_files(rep_id: str) -> list[Path]:
-    """The datasets a replication ships (``data/*.csv`` in its folder), in name order."""
-    return sorted((REPLICATIONS_DIR / rep_id / "data").glob("*.csv"))
+    """The datasets a replication ships (``data/*.csv``, or ``*.csv.gz`` for a large one), in name order."""
+    folder = REPLICATIONS_DIR / rep_id / "data"
+    return sorted([*folder.glob("*.csv"), *folder.glob("*.csv.gz")])
+
+
+def _dataset_name(path: Path) -> str:
+    return path.name.removesuffix(".gz").removesuffix(".csv")
 
 
 def build_replication(rep_id: str, root: Path) -> list[str]:
@@ -113,7 +119,13 @@ def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", 
     spec = load_spec(spec_path(rep_id).read_text(encoding="utf-8"))
     update_selected_models([rep.model_type], root=root)
     for data in data_files(rep_id):  # the published data an analysis reads, registered under its file name
-        upload_dataset(data, name=data.stem, root=root)
+        if data.suffix == ".gz":
+            with tempfile.TemporaryDirectory() as tmp:
+                plain = Path(tmp) / f"{_dataset_name(data)}.csv"
+                plain.write_bytes(gzip.decompress(data.read_bytes()))
+                upload_dataset(plain, name=_dataset_name(data), root=root)
+        else:
+            upload_dataset(data, name=_dataset_name(data), root=root)
     built = build_from_spec(spec, verified_by=verified_by, root=root)
     if built.notes:
         raise ValueError(f"replication {rep_id!r}: " + "; ".join(built.notes))

@@ -1,0 +1,123 @@
+id: bernal-its
+title: "Bernal et al.: the Sicilian smoking ban (interrupted time series)"
+model_type: theory_of_change
+question: "Did admissions for acute coronary events fall after Sicily's smoking ban?"
+summary: >-
+  The worked example of the standard tutorial on interrupted time series: monthly admissions for acute
+  coronary events in Sicily before and after the 2005 smoking ban. Latris must reproduce the tutorial's rate
+  ratios from its data: a Poisson level-change model with a population offset, the same allowing for
+  over-dispersion, and adjusted for seasonality.
+source:
+  citation: "Bernal, J. L., Cummins, S. & Gasparrini, A. (2017). Interrupted time series regression for the evaluation of public health interventions: a tutorial. International Journal of Epidemiology, 46(1), 348-355. Data: Barone-Adesi et al. (2011)."
+  doi: 10.1093/ije/dyw098
+checks:
+- id: poisson-rr
+  claim: "Poisson, level change: rate ratio 0.894"
+  measure: {kind: result_value, analysis: 0, path: "effect.estimate"}
+  expected: 0.894
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal, Cummins & Gasparrini (2017), Step 4, p. 352: a Poisson model with a level change, the standardised population as offset: RR 0.894 (95% CI 0.864-0.925)."
+  checked: ai
+- id: poisson-ci-low
+  claim: "its 95% interval from 0.864"
+  measure: {kind: result_value, analysis: 0, path: "effect.ci_low"}
+  expected: 0.864
+  abs_tol: 0.001
+  basis: published
+  where: "Bernal, Cummins & Gasparrini (2017), Step 4, p. 352: a Poisson model with a level change, the standardised population as offset: RR 0.894 (95% CI 0.864-0.925). Latris gives 0.8647, a Wald interval; the tutorial's R code takes it from the same fit, so the 0.0007 is how the interval is formed or rounded."
+  checked: ai
+- id: poisson-ci-high
+  claim: "to 0.925"
+  measure: {kind: result_value, analysis: 0, path: "effect.ci_high"}
+  expected: 0.925
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal, Cummins & Gasparrini (2017), Step 4, p. 352: a Poisson model with a level change, the standardised population as offset: RR 0.894 (95% CI 0.864-0.925)."
+  checked: ai
+- id: quasi-ci-low
+  claim: "Quasi-Poisson, the same model: interval from 0.839"
+  measure: {kind: result_value, analysis: 1, path: "effect.ci_low"}
+  expected: 0.839
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal et al. (2017), Over-dispersion, p. 353: allowing for over-dispersion widens the interval to 0.839-0.953, P = 0.001."
+  checked: ai
+- id: quasi-ci-high
+  claim: "to 0.953"
+  measure: {kind: result_value, analysis: 1, path: "effect.ci_high"}
+  expected: 0.953
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal et al. (2017), Over-dispersion, p. 353: allowing for over-dispersion widens the interval to 0.839-0.953, P = 0.001."
+  checked: ai
+- id: quasi-p
+  claim: "with P = 0.001"
+  measure: {kind: result_value, analysis: 1, path: "effect.p"}
+  expected: 0.001
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal et al. (2017), Over-dispersion, p. 353: allowing for over-dispersion widens the interval to 0.839-0.953, P = 0.001."
+  checked: ai
+- id: seasonal-rr
+  claim: "Adjusted for seasonality: rate ratio 0.885"
+  measure: {kind: result_value, analysis: 2, path: "effect.estimate"}
+  expected: 0.885
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal et al. (2017), Seasonality, p. 353: adjusted for seasonality with a Fourier term, RR 0.885 (95% CI 0.839-0.933)."
+  checked: ai
+- id: seasonal-ci-low
+  claim: "its 95% interval from 0.839"
+  measure: {kind: result_value, analysis: 2, path: "effect.ci_low"}
+  expected: 0.839
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal et al. (2017), Seasonality, p. 353: adjusted for seasonality with a Fourier term, RR 0.885 (95% CI 0.839-0.933)."
+  checked: ai
+- id: seasonal-ci-high
+  claim: "to 0.933"
+  measure: {kind: result_value, analysis: 2, path: "effect.ci_high"}
+  expected: 0.933
+  abs_tol: 0.0005
+  basis: published
+  where: "Bernal et al. (2017), Seasonality, p. 353: adjusted for seasonality with a Fourier term, RR 0.885 (95% CI 0.839-0.933)."
+  checked: ai
+- id: months
+  claim: "59 months of data"
+  measure: {kind: result_value, analysis: 0, path: "n"}
+  expected: 59.0
+  abs_tol: 0.5
+  basis: published
+  where: "Bernal et al. (2017), Step 1, p. 350: the example dataset has 59 months of routine hospital admissions data."
+  checked: ai
+- id: poisson-rr-exact
+  claim: "Poisson rate ratio, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "effect.estimate"}
+  expected: 0.8943765080144374
+  rel_tol: 1.0e-7
+  basis: exact
+  where: "A Poisson log-linear model fitted by iteratively reweighted least squares from the shipped data, in the test suite, independently of statsmodels."
+  checked: ai
+- id: dispersion-exact
+  claim: "Pearson dispersion of the Poisson fit (counts vary 3.6 times as much as Poisson allows)"
+  measure: {kind: result_value, analysis: 0, path: "fit.dispersion"}
+  expected: 3.5591867637604047
+  rel_tol: 1.0e-7
+  basis: exact
+  where: "A Poisson log-linear model fitted by iteratively reweighted least squares from the shipped data, in the test suite, independently of statsmodels. Pearson chi-squared over its 56 degrees of freedom."
+  checked: ai
+- id: seasonal-rr-exact
+  claim: "Seasonally adjusted rate ratio, to full precision"
+  measure: {kind: result_value, analysis: 2, path: "effect.estimate"}
+  expected: 0.8850715472438391
+  rel_tol: 1.0e-6
+  basis: exact
+  where: "A Poisson log-linear model fitted by iteratively reweighted least squares from the shipped data, in the test suite, independently of statsmodels. With sine and cosine of 2 pi j k / 12, j = 1, 2."
+  checked: ai
+notes:
+- "The data are the tutorial's (Supplementary Appendix 1; the article is CC BY 4.0): 59 months, 2002-2006, ACE admissions aged 0-69, the smoking ban from month 37 (January 2005), and the age-standardised population."
+- "The tutorial's figures come from its R and Stata code (Supplementary Appendices 2 and 3), which use 2 Fourier pairs over 12 months for seasonality and a Pearson-scaled quasi-Poisson model; fitted as Latris fits them, all three published results reproduce to the printed three decimals except one interval end, 0.0007 off."
+- "On the plain Poisson model Latris cautions that the counts are over-dispersed (Pearson dispersion 3.6), which is the tutorial's own reason for the quasi-Poisson model."
+- "Not checked: the tutorial's figures, the seasonal model's de-seasonalised trend, and its discussion of autocorrelation, which it handles by the seasonal terms."
+- An AI compared the numbers with the tutorial; no person has yet.

@@ -306,6 +306,14 @@ def recent_commits(cwd: Path, limit: int = 20) -> list[dict[str, str]]:
     return entries
 
 
+def untracked_files(cwd: Path) -> set[str]:
+    """Files git doesn't track and doesn't ignore, as paths relative to ``cwd``; empty outside a repository."""
+    result = run_git(["ls-files", "--others", "--exclude-standard", "-z"], cwd=cwd, check=False)
+    if result.returncode != 0:
+        return set()
+    return {f for f in result.stdout.split("\0") if f}
+
+
 def has_uncommitted_changes(cwd: Path) -> bool:
     """True if the working tree or index has uncommitted changes."""
     out = run_git(["status", "--porcelain"], cwd=cwd).stdout

@@ -419,20 +419,26 @@ FOUNDATIONS: tuple[Foundation, ...] = (
             "Wagner, Soumerai, Zhang & Ross-Degnan (2002), \"Segmented regression analysis of interrupted time "
             "series studies\", *J Clin Pharm Ther* 27(4); Bernal, Cummins & Gasparrini (2017), \"Interrupted time "
             "series regression for the evaluation of public health interventions\", *Int J Epidemiol* 46(1); "
+            "Bhaskaran, Gasparrini, Hajat, Smeeth & Armstrong (2013), \"Time series regression studies in "
+            "environmental epidemiology\", *Int J Epidemiol* 42(4), for quasi-Poisson and Fourier terms; "
             "Angrist & Pischke (2009), *Mostly Harmless Econometrics*, ch. 5; Bertrand, Duflo & Mullainathan "
             "(2004), \"How Much Should We Trust Differences-in-Differences Estimates?\", *QJE* 119(1); Prais & "
             "Winsten (1954), AR(1) errors; Seabold & Perktold (2010), statsmodels"
         ),
         used_for=(
             "the change in a theory-of-change outcome when the intervention started: with no comparison group, "
-            "segmented regression (step and change of slope, AR(1) errors, the effect by the last period "
-            "against the projected pre-period trend); with one, difference-in-differences (cluster-robust errors "
+            "segmented regression with the impact model chosen in advance (a step, a change of slope, or both), "
+            "linear with AR(1) errors or, for counts, Poisson or quasi-Poisson with a population offset (a rate "
+            "ratio), optionally with Fourier seasonal terms, and the effect by the last period against the "
+            "projected pre-period trend; with one, difference-in-differences (cluster-robust errors "
             "with 20 or more groups) after comparing the groups' pre-period trends"
         ),
         limits=(
             "Impact only under the design's assumptions — no other change at the same time (ITS), parallel trends "
-            "(DiD) — which the data can test only in part; no seasonal terms, covariates, staggered starts or "
-            "synthetic controls; rows are averaged to one value per period (per group). Each failed or "
+            "(DiD) — which the data can test only in part; seasonality only as Fourier terms over a stated period; "
+            "count models don't model autocorrelation (they caution when the residuals show it); no covariates, "
+            "lagged or temporary impact models, staggered starts or synthetic controls; difference-in-differences "
+            "is linear only; rows are averaged (counts summed) to one value per period (per group). Each failed or "
             "impossible check is reported as a caution with the result."
         ),
     ),

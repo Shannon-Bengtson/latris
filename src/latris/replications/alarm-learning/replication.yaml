@@ -1,0 +1,179 @@
+id: alarm-learning
+title: "ALARM: learning the network's probabilities from data"
+model_type: bn
+question: "Can the ALARM network's probabilities be learned back from cases drawn from it?"
+summary: >-
+  The standard benchmark for learning Bayesian networks: ALARM, a 37-node network for monitoring patients in
+  intensive care (Beinlich et al. 1989). With its published structure and states, Latris learns every
+  probability table from 20,000 cases drawn from the network, and must recover the network's own
+  probabilities to within sampling error.
+source:
+  citation: "Beinlich, I. A., Suermondt, H. J., Chavez, R. M. & Cooper, G. F. (1989). The ALARM monitoring system: a case study with two probabilistic inference techniques for belief networks. Proceedings of the Second European Conference on Artificial Intelligence in Medicine (AIME 89), 247-256. Network as distributed in the bnlearn repository (Scutari 2010)."
+  url: https://www.bnlearn.com/bnrepository/discrete-medium.html#alarm
+checks:
+- id: hypovolemia-true
+  claim: "P(HYPOVOLEMIA = TRUE), learned: the network's 0.2"
+  measure: {kind: bn_probability, analysis: 0, node: HYPOVOLEMIA, state: "TRUE"}
+  expected: 0.2
+  abs_tol: 0.0114
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: lvfailure-true
+  claim: "P(LVFAILURE = TRUE), learned: the network's 0.05"
+  measure: {kind: bn_probability, analysis: 0, node: LVFAILURE, state: "TRUE"}
+  expected: 0.05
+  abs_tol: 0.0062
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: anaphylaxis-true
+  claim: "P(ANAPHYLAXIS = TRUE), learned: the network's 0.01"
+  measure: {kind: bn_probability, analysis: 0, node: ANAPHYLAXIS, state: "TRUE"}
+  expected: 0.01
+  abs_tol: 0.0029
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: insuffanesth-true
+  claim: "P(INSUFFANESTH = TRUE), learned: the network's 0.1"
+  measure: {kind: bn_probability, analysis: 0, node: INSUFFANESTH, state: "TRUE"}
+  expected: 0.1
+  abs_tol: 0.0085
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: pulmembolus-true
+  claim: "P(PULMEMBOLUS = TRUE), learned: the network's 0.01"
+  measure: {kind: bn_probability, analysis: 0, node: PULMEMBOLUS, state: "TRUE"}
+  expected: 0.01
+  abs_tol: 0.0029
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: intubation-esophageal
+  claim: "P(INTUBATION = ESOPHAGEAL), learned: the network's 0.03"
+  measure: {kind: bn_probability, analysis: 0, node: INTUBATION, state: "ESOPHAGEAL"}
+  expected: 0.03
+  abs_tol: 0.0049
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: intubation-onesided
+  claim: "P(INTUBATION = ONESIDED), learned: the network's 0.05"
+  measure: {kind: bn_probability, analysis: 0, node: INTUBATION, state: "ONESIDED"}
+  expected: 0.05
+  abs_tol: 0.0062
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: kinkedtube-true
+  claim: "P(KINKEDTUBE = TRUE), learned: the network's 0.04"
+  measure: {kind: bn_probability, analysis: 0, node: KINKEDTUBE, state: "TRUE"}
+  expected: 0.04
+  abs_tol: 0.0056
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: disconnect-true
+  claim: "P(DISCONNECT = TRUE), learned: the network's 0.1"
+  measure: {kind: bn_probability, analysis: 0, node: DISCONNECT, state: "TRUE"}
+  expected: 0.1
+  abs_tol: 0.0085
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: minvolset-high
+  claim: "P(MINVOLSET = HIGH), learned: the network's 0.05"
+  measure: {kind: bn_probability, analysis: 0, node: MINVOLSET, state: "HIGH"}
+  expected: 0.05
+  abs_tol: 0.0062
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: errcauter-true
+  claim: "P(ERRCAUTER = TRUE), learned: the network's 0.1"
+  measure: {kind: bn_probability, analysis: 0, node: ERRCAUTER, state: "TRUE"}
+  expected: 0.1
+  abs_tol: 0.0085
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: errlowoutput-true
+  claim: "P(ERRLOWOUTPUT = TRUE), learned: the network's 0.05"
+  measure: {kind: bn_probability, analysis: 0, node: ERRLOWOUTPUT, state: "TRUE"}
+  expected: 0.05
+  abs_tol: 0.0062
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: fio2-low
+  claim: "P(FIO2 = LOW), learned: the network's 0.05"
+  measure: {kind: bn_probability, analysis: 0, node: FIO2, state: "LOW"}
+  expected: 0.05
+  abs_tol: 0.0062
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 20,000 cases."
+  checked: ai
+- id: artco2-high-given-no-ventilation
+  claim: "P(ARTCO2 = HIGH | VENTALV = ZERO), learned: the network's 0.98"
+  measure: {kind: bn_probability, analysis: 1, node: ARTCO2, state: "HIGH"}
+  expected: 0.98
+  abs_tol: 0.0048
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 13,907 cases. Conditioning on the only parent reads the learned table's row."
+  checked: ai
+- id: lvedvolume-high-given-hypovolemia
+  claim: "P(LVEDVOLUME = HIGH | HYPOVOLEMIA = TRUE, LVFAILURE = FALSE), learned: the network's 0.9"
+  measure: {kind: bn_probability, analysis: 2, node: LVEDVOLUME, state: "HIGH"}
+  expected: 0.9
+  abs_tol: 0.0193
+  basis: published
+  where: "Beinlich et al. (1989), the ALARM network's probability table, as distributed in the bnlearn Bayesian network repository (alarm.bif). Tolerance: four standard errors of a frequency from 3,890 cases. Both parents observed: the learned table's row."
+  checked: ai
+- id: hypovolemia-true-exact
+  claim: "P(HYPOVOLEMIA = TRUE) is the sample's frequency"
+  measure: {kind: bn_probability, analysis: 0, node: HYPOVOLEMIA, state: "TRUE"}
+  expected: 0.2034
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Maximum likelihood is the sample frequency: counted from the shipped data in the test suite, independently of pgmpy."
+  checked: ai
+- id: intubation-esophageal-exact
+  claim: "P(INTUBATION = ESOPHAGEAL) is the sample's frequency"
+  measure: {kind: bn_probability, analysis: 0, node: INTUBATION, state: "ESOPHAGEAL"}
+  expected: 0.02665
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Maximum likelihood is the sample frequency: counted from the shipped data in the test suite, independently of pgmpy."
+  checked: ai
+- id: minvolset-high-exact
+  claim: "P(MINVOLSET = HIGH) is the sample's frequency"
+  measure: {kind: bn_probability, analysis: 0, node: MINVOLSET, state: "HIGH"}
+  expected: 0.0513
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Maximum likelihood is the sample frequency: counted from the shipped data in the test suite, independently of pgmpy."
+  checked: ai
+- id: artco2-exact
+  claim: "P(ARTCO2 = HIGH | VENTALV = ZERO) is the sample's frequency"
+  measure: {kind: bn_probability, analysis: 1, node: ARTCO2, state: "HIGH"}
+  expected: 0.9802257855756094
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Maximum likelihood is the sample frequency: counted from the shipped data in the test suite, independently of pgmpy."
+  checked: ai
+- id: lvedvolume-exact
+  claim: "P(LVEDVOLUME = HIGH | HYPOVOLEMIA = TRUE, LVFAILURE = FALSE) is the sample's frequency"
+  measure: {kind: bn_probability, analysis: 2, node: LVEDVOLUME, state: "HIGH"}
+  expected: 0.9023136246786633
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Maximum likelihood is the sample frequency: counted from the shipped data in the test suite, independently of pgmpy."
+  checked: ai
+notes:
+- "The 20,000 cases are drawn from the published network by forward sampling with numpy (seed 1989); the test suite draws them again and requires the shipped file to match, so the data can be traced to the network. The structure, states and tables are bnlearn's alarm.bif, which pgmpy also bundles."
+- "The CC0 ALARM sample on Zenodo (record 14793281, 'generated for bnlearn') is not used: it disagrees with the network it comes with on one table. Its ARTCO2 given VENTALV = ZERO is 89% LOW, where the network says 98% HIGH, and the NORMAL column differs too, so it was not drawn from this network."
+- "Learning uses maximum likelihood, so each learned probability is the sample's frequency. The published checks compare it with the network's probability, within four standard errors; the exact checks compare it with the frequency counted from the data. Rare parent combinations, with few cases, aren't checked."
+- "The learned tables are data-derived and cite the learning run; none was given in the spec."
+- An AI compared the probabilities with the network file; no person has compared them with Beinlich et al. (1989).

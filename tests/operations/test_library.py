@@ -25,7 +25,7 @@ def test_catalogue_lists_every_replication() -> None:
         assert entry.checks == len(rep.checks) == sum(entry.checked.values())
         assert entry.citation == rep.source.citation and entry.analyses >= 0
     nhefs = library.get_entry("hernan-nhefs")
-    assert nhefs.datasets and all(name.endswith(".csv") for name in nhefs.datasets)
+    assert nhefs.datasets and all(".csv" in name for name in nhefs.datasets)
 
 
 def test_unknown_model() -> None:

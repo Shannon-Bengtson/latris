@@ -44,7 +44,8 @@ report in the app. Send it as it is — no wrapper page or separate document.
     evidence, the most likely explanation, learning from data, sensitivity
     and Monte Carlo over the tables).
   - **Evaluation:** theories of change, with process tracing and impact
-    estimates (interrupted time series, difference-in-differences).
+    estimates (interrupted time series, linear or for counts, with
+    seasonality; difference-in-differences).
   - **Risk and safety:** bow-ties, fault trees and event trees, with Monte
     Carlo over their probabilities and frequencies.
   - **Decisions:** multi-criteria decision analysis, decision trees and

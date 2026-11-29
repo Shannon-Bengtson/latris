@@ -71,8 +71,10 @@ the original itself hasn't been read.
 
 | Replication | Model type | Checked against |
 |---|---|---|
+| `alarm-learning` | Bayesian network, parameter learning | Beinlich et al. (1989) not read; the network as bnlearn's repository distributes it (`alarm.bif`, which pgmpy bundles). 20,000 cases drawn from it with a fixed seed; the test suite draws them again |
 | `asia` | Bayesian network | Lauritzen & Spiegelhalter (1988): copy read; every printed probability |
 | `bass-diffusion` | System dynamics | Bass (1969): copy read; Table 2's peak |
+| `bernal-its` | Theory of change, interrupted time series | Bernal, Cummins & Gasparrini (2017): copy read (open access, CC BY 4.0); its three rate ratios. Data from its Supplementary Appendix 1 |
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5, as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
@@ -108,6 +110,10 @@ notes and `where`, and the check uses the value the source's own inputs give.
   order.
 - **NUREG-0492 (1981), p. VIII-14** prints P(top) ≅ 3.4×10⁻⁵, where the sum of its own cut sets is
   3.5×10⁻⁵, and its 14% and 86% importances use 3.5×10⁻⁵. NASA's 2002 reprint copies the slip.
+- **The CC0 ALARM sample** on Zenodo (record 14793281, 20,000 cases "generated for bnlearn")
+  disagrees with the network it is published with. Given VENTALV = ZERO, ARTCO2 is 89% LOW in the
+  sample, where the network says 98% HIGH, and the NORMAL column differs too. Every other table
+  agrees. `alarm-learning` draws its own sample from the network instead.
 - **Lauritzen & Spiegelhalter (1988)** and **Bass (1969)** round by hand in places. The notes give
   the tolerance this needs.
 
@@ -121,12 +127,18 @@ notes and `where`, and the check uses the value the source's own inputs give.
   matched.
 - [#89](https://github.com/Shannon-Bengtson/latris/issues/89): Markov runs count from cycle 0;
   Briggs counts from cycle 1.
-- [#91](https://github.com/Shannon-Bengtson/latris/issues/91): interrupted time series has only a
-  linear model, with both level and slope terms and no seasonality. So it can't reproduce the
-  Poisson model with a population offset in Bernal, Cummins & Gasparrini (2017), the tutorial it
-  cites (RR 0.894; 0.885 adjusted for season).
-- [#92](https://github.com/Shannon-Bengtson/latris/issues/92): a build spec can't learn a Bayesian
-  network's tables from data, so parameter learning (ALARM) has no replication.
+- [#91](https://github.com/Shannon-Bengtson/latris/issues/91) (fixed): interrupted time series had only
+  a linear model, with both level and slope terms and no seasonality. So it couldn't reproduce
+  Bernal, Cummins & Gasparrini (2017), the tutorial it cites. It now fits Poisson and quasi-Poisson
+  models with an offset, a level-only or slope-only impact model, and Fourier seasonal terms.
+  `bernal-its` checks all three of the tutorial's results.
+- [#92](https://github.com/Shannon-Bengtson/latris/issues/92) (fixed): a build spec couldn't learn
+  a Bayesian network's tables from data. It now can, with `bn.learn`, and `alarm-learning` learns all
+  37 of ALARM's. Building it turned up two more bugs, both fixed:
+  - Learning refused TRUE / FALSE columns, because pandas reads them as booleans. States now match
+    the data ignoring case.
+  - A build that failed partway left behind the files it had created (a new state-space store,
+    pointing at factors the rollback removed). `batch()` now removes them.
 - [#35](https://github.com/Shannon-Bengtson/latris/issues/35): system dynamics has no calibration to
   data, so the Stan case study's Lotka-Volterra fit to the Hudson's Bay pelts can't be a
   replication.
@@ -144,4 +156,4 @@ These have no seminal replication yet.
   - SD loop dominance and uncertainty;
   - IP weighting, standardization and g-estimation (Latris estimates effects by outcome regression
     only);
-  - the ITS and parameter-learning gaps above.
+  - structure learning, which Latris leaves out by design.

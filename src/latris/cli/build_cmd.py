@@ -62,6 +62,8 @@ def build(
       (node, distribution, params, reason), scenarios (name, set:
       ["Variable=value units"], extends, description, reason)
     - ``bn``: states, tables (node, parents, probabilities), noisy_or,
+      learn (dataset, estimator: bayesian | mle, prior: BDeu | K2,
+      equivalent_sample_size, nodes; the dataset registered first),
       uncertainty, scenarios (name, extends, observe / set: {node: state},
       soft / likelihood: {node: {state: value}}, tables:
       ["Node[Parent=state]=p1,p2"], description, reason)
