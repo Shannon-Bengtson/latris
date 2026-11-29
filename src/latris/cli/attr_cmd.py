@@ -28,7 +28,7 @@ def set_(
     """Upsert an attribute value on a target (node or edge).
 
     Maturity now lives on the parent entity/edge — see
-    ``latris mature`` and docs/design/MATURITY_LADDER.md.
+    ``latris mature`` and docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
     target_id, sha = ops.set_attribute(target, attribute, value)  # type: ignore[arg-type]
     emit(

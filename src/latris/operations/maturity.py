@@ -8,7 +8,7 @@ artifact for the ``approved`` transition.
 
 Derived badges (``compute_badges``) read from EvidenceLink, Challenge,
 FloatSet, formalism stores, and Prediction — never persisted. Full
-design in ``docs/design/MATURITY_LADDER.md``.
+design in ``docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"``.
 """
 
 from __future__ import annotations
@@ -219,7 +219,7 @@ def approve(
 
     The Signoff is the audit artifact for the approval transition; the
     maturity field is the workflow gate. See
-    ``docs/design/MATURITY_LADDER.md``.
+    ``docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"``.
     """
     paths = require_project(root)
     resolved_id, file_path = _resolve_and_set(target, "approved", paths)

@@ -6,7 +6,7 @@ analysis, structure learning, etc. Each run is the provenance anchor for
 whatever it produced: learned CPT rows point their ``source_id`` at the
 run's id, and sensitivity artifacts are listed in ``output_artifacts``.
 
-See ``docs/design/DATA_AND_ANALYSIS.md`` for the design rationale.
+See ``docs/engineering/SCHEMA_NOTES.md → "First-class data and analysis objects"`` for the design rationale.
 """
 
 from __future__ import annotations

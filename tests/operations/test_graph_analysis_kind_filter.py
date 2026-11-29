@@ -2,7 +2,7 @@
 filter to causal edges so non-causal kinds (decision_rule, governance)
 do not inflate loop counts or centrality.
 
-Per `docs/design/AI_INTERROGATION.md`:
+Per `docs/engineering/AI_LAYER.md`:
 > Adding the new EdgeKind literals without filtering analysis callers
 > is a no-op and does not count as completion of this phase.
 """

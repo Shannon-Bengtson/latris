@@ -67,7 +67,7 @@ class ReviewSession(_Base):
 
     Uses ``phase`` rather than ``status`` so the word ``status`` stays
     reserved for the unified Maturity ladder. See
-    docs/design/MATURITY_LADDER.md.
+    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
 
     id: str

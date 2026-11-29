@@ -2,7 +2,7 @@
 report curation (selected sections, order, voice, depth, presets), one config
 per model type (formalism).
 
-See docs/design/STORY.md (Companion change) for why this moved from browser
+This moved from browser
 localStorage to a git-versioned artifact.
 """
 

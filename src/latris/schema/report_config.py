@@ -5,7 +5,7 @@ depth, saved presets) from browser localStorage to a git-versioned project
 artifact. A Report is a real decision artifact and should be versioned like
 everything else; persisting it also makes the formal report reproducible and
 gives the Story feature a durable source for its "downstream of Report"
-content selection (see docs/design/STORY.md → Companion change).
+content selection.
 """
 
 from __future__ import annotations

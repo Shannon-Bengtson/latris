@@ -5,7 +5,7 @@ artifact (Entity, Edge, Finding, Mapping, LineageNode, Milestone).
 Replaces the 9-step attribute-level ``MaturityLevel`` and the parallel
 status fields previously scattered across ``Finding``, ``Mapping``,
 ``LineageNode``, and ``Milestone``. Full design in
-``docs/design/MATURITY_LADDER.md``.
+``docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"``.
 """
 
 from __future__ import annotations

@@ -4,7 +4,7 @@ An AI building a model in chat (or driving the CLI) stops at five checkpoints, o
 phase, and asks the person a few specific questions: the framing, the structure, the values that
 matter, whether the result surprises them, and who the report is for. Each answer — or each
 explicit skip — is one ``PersonInput``. The report shows them, so a reader can tell a model the
-person shaped from one the AI built alone. See latris-app ``docs/design/CHAT_CHECKPOINTS.md``.
+person shaped from one the AI built alone. See ``docs/engineering/AI_LAYER.md → "Checkpoints: asking the person"``.
 
 Answers are the person's words as relayed by the agent (``relayed_by``), not a sign-off: approving
 a model is a separate act (``Signoff``, the maturity ladder).

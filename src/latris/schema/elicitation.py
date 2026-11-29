@@ -2,7 +2,7 @@
 
 First-class representation of structured expert elicitation sessions —
 distinct from direct human authoring, AI proposal, or data-derived values.
-See ``docs/design/ELICITATION.md`` for the full design rationale.
+See ``docs/engineering/CLI_REFERENCE.md → "Elicitation"`` for the full design rationale.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ class ElicitationSession(_Base):
 
     Uses ``phase`` rather than ``status`` so the word ``status`` stays
     reserved for the unified Maturity ladder. See
-    docs/design/MATURITY_LADDER.md.
+    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
 
     id: str

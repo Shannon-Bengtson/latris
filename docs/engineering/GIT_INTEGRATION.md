@@ -150,10 +150,9 @@ No separate "AI author" in `git log` — that would lie about accountability.
 ## Remote collaboration
 
 Latris projects are git repos, so collaboration = push/pull to a shared
-remote. The Latris app routes this through the **Latris-native
-control plane** plus an **invisible Gitea** git engine (deployed at
-`https://sync.latris.app`), driven by the `sync` CLI group — not raw
-GitHub auth. The control-plane service itself is a separate,
+remote. The Latris app routes this through the **Latris
+collaboration service** (`sync.latris.app`), driven by the `sync` CLI
+group — not raw GitHub auth. The control-plane service itself is a separate,
 proprietary deployment; the open-source side ships the sync *client*
 (`src/latris/sync/`). The earlier GitHub PAT / App / OAuth options
 discussed here are superseded. The collaboration design doc and the

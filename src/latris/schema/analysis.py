@@ -2,7 +2,7 @@
 
 Append-only log of algorithm executions (structure learning, parameter
 estimation, validation, etc.) — distinct from ``AIInteraction`` (LLM calls).
-See ``docs/design/DATA_AND_ANALYSIS.md`` for the full design rationale.
+See ``docs/engineering/SCHEMA_NOTES.md → "First-class data and analysis objects"`` for the full design rationale.
 """
 
 from __future__ import annotations

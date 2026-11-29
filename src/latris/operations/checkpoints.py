@@ -16,7 +16,7 @@ the agent to just build (``set_pace``). Questions come from the model itself —
 values — because an agent skips generic questions it thinks it can guess.
 
 Checkpoints apply to AI-built models only: when most factors were added by a person, none opens.
-Reads never write. See latris-app ``docs/design/CHAT_CHECKPOINTS.md``.
+Reads never write. See ``docs/engineering/AI_LAYER.md → "Checkpoints: asking the person"``.
 """
 
 from __future__ import annotations
