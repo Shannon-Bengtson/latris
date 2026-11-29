@@ -82,6 +82,11 @@ def spec_path(rep_id: str) -> Path:
     return REPLICATIONS_DIR / rep_id / "spec.json"
 
 
+def data_files(rep_id: str) -> list[Path]:
+    """The datasets a replication ships (``data/*.csv`` in its folder), in name order."""
+    return sorted((REPLICATIONS_DIR / rep_id / "data").glob("*.csv"))
+
+
 def build_replication(rep_id: str, root: Path) -> list[str]:
     """Build replication ``rep_id`` as a new project at ``root`` and run its analyses.
 
@@ -90,6 +95,7 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
     checking the wrong result.
     """
     from latris.operations.build import build_from_spec, load_spec
+    from latris.operations.datasets import upload_dataset
     from latris.operations.init import init_project
     from latris.operations.project import update_selected_models
 
@@ -97,6 +103,8 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
     spec = load_spec(spec_path(rep_id).read_text(encoding="utf-8"))
     init_project(root, statement=rep.question, name=rep.id)
     update_selected_models([rep.model_type], root=root)
+    for data in data_files(rep_id):  # the published data an analysis reads, registered under its file name
+        upload_dataset(data, name=data.stem, root=root)
     built = build_from_spec(spec, root=root)
     if built.notes:
         raise ValueError(f"replication {rep_id!r}: " + "; ".join(built.notes))

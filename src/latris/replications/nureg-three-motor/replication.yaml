@@ -1,0 +1,40 @@
+id: nureg-three-motor
+title: "The three-motor system (NRC Fault Tree Handbook)"
+model_type: fault_tree
+question: "Which combinations of failures let Motor 2 run on past its 60-second test?"
+summary: >-
+  The NRC Fault Tree Handbook's second worked example, a power distribution box driving three motors. Latris
+  must find the seven minimal cut sets the handbook derives for Motor 2 overrunning, including the quadruple
+  of relay K3 and all three timers, where the same events sit under several gates.
+source:
+  citation: "Vesely, W. E., Goldberg, F. F., Roberts, N. H. & Haasl, D. F. (1981). Fault Tree Handbook (NUREG-0492), chapter IX. Washington, DC: U.S. Nuclear Regulatory Commission."
+  url: https://www.nrc.gov/docs/ML1007/ML100780465.pdf
+checks:
+- id: minimal-cut-sets
+  claim: "Seven minimal cut sets: K5 with K2, K1, KT2 or S1; K3 with K1 or S1; and K3 with all three timers"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets[*].events"}
+  expected: [["Relay K5 fails", "Relay K2 fails"], ["Relay K5 fails", "Relay K1 fails"], ["Relay K5 fails", "Timer KT2 fails"], ["Relay K5 fails", "Switch S1 fails"], ["Relay K3 fails", "Relay K1 fails"], ["Relay K3 fails", "Switch S1 fails"], ["Relay K3 fails", "Timer KT1 fails", "Timer KT2 fails", "Timer KT3 fails"]]
+  basis: published
+  where: "NUREG-0492, chapter IX, section 2, pp. IX-7 to IX-8: E1 = {K5 + K3·K1 + K3·(KT1·KT2·KT3) + K3·S1} · {K2 + K1 + KT2 + S1}, expanded with redundancies removed."
+  checked: ai
+- id: cut-set-count
+  claim: "Seven minimal cut sets in all"
+  measure: {kind: result_value, analysis: 0, path: "cut_sets_total"}
+  expected: 7.0
+  abs_tol: 0.5
+  basis: published
+  where: "NUREG-0492, p. IX-8."
+  checked: ai
+- id: by-order-4
+  claim: "One of them a quadruple"
+  measure: {kind: result_value, analysis: 0, path: "by_order.4"}
+  expected: 1.0
+  abs_tol: 0.5
+  basis: published
+  where: "NUREG-0492, p. IX-8: all the minimal cut sets are doubles except the last, K3·KT1·KT2·KT3."
+  checked: ai
+notes:
+- "Only Motor 2's tree is built: the handbook gives the equations for it (Figure IX-11) and only the answers for Motors 1 and 3."
+- "The handbook's text, as scanned, writes K5 as KS and E5 as Es in places; the equations are read with the figure."
+- The handbook notes that if the three timers are identical a common-cause failure turns the quadruple into, in effect, a double; Latris treats basic events as independent, as the handbook's derivation does.
+- An AI compared the cut sets with the handbook; no person has yet.

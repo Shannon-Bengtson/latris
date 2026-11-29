@@ -24,7 +24,9 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Texaco-Pennzoil** (decision tree, Clemen): Hugh Liedtke's settlement decision, rolled back.
 - **Dung's grounded semantics** (argument map, Dung 1995): reinstatement, the Nixon diamond and an odd cycle.
 - **Heuer's ACH matrix** (analysis of competing hypotheses, Heuer 1999): the Iraqi retaliation example, its least-inconsistent hypothesis and the evidence that doesn't discriminate.
-- **The pressure tank** (fault tree, NUREG-0492 as the NASA Fault Tree Handbook 2002 works it): the minimal cut sets, each one's probability and the top event's.
+- **The pressure tank** (fault tree, NUREG-0492; reprinted in NASA's 2002 handbook): the minimal cut sets, each one's probability, the top event's, and each single failure's share of it.
+- **The three-motor system** (fault tree, NUREG-0492): the seven minimal cut sets for a motor overrunning, with events shared between gates.
+- **Quitting smoking and weight gain** (DAG effect estimate, Hernán & Robins's *What If*): their 3.5 kg from the NHEFS data, which ships with the replication.
 - **The Ishigami function** (global sensitivity, Ishigami & Homma 1990): Sobol indices against their exact values.
 - **Manning's formula** (equation model, Manning 1891): open-channel velocity and discharge, with units checked.
 - **Van Evera's four tests** (theory of change, Van Evera 1997; Bennett 2015): each test type, and the posterior it gives.

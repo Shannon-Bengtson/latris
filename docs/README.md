@@ -158,6 +158,10 @@ agents: read these before changing code.
     one list of stages, steps and tracks that every command, analysis,
     route and help topic declares, so reports, help and chat tools group
     the same way.
+12. [`REPLICATIONS.md`](engineering/REPLICATIONS.md) — the textbook models
+    Latris reproduces: how each is built and checked, which source it was
+    checked against, the errors found in the sources, and the gaps in Latris
+    the replications exposed.
 
 ### The worked example (`../worked_example/`)
 

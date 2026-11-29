@@ -484,6 +484,65 @@ def test_pressure_tank_by_enumeration() -> None:
         sum(math.prod(p[e] for e in c) for c in cuts), rel=1e-12
     )
     assert sorted(map(sorted, _check("nureg-pressure-tank", "minimal-cut-sets").expected)) == sorted(map(sorted, cuts))
+    # Fussell-Vesely: the share of P(top) lost when the event can't happen. The handbook's 14% and 86%.
+    for check_id, event in (("importance-t", t), ("importance-k2", k2)):
+        without = 1 - math.prod(1 - math.prod(p[e] for e in c) for c in cuts if event not in c)
+        assert abs((exact - without) / exact - _check("nureg-pressure-tank", check_id).expected) <= 0.005
+
+
+def _minimal_cut_sets(top: str, gates: dict[str, tuple[str, list[str]]], basics: list[str]) -> list[set[str]]:
+    """Every minimal set of basic events that makes ``top`` happen, by enumerating all 2^n states."""
+
+    def happens(node: str, failed: set[str]) -> bool:
+        if node not in gates:
+            return node in failed
+        gate, inputs = gates[node]
+        return (all if gate == "and" else any)(happens(i, failed) for i in inputs)
+
+    cuts = [set(c) for n in range(1, len(basics) + 1) for c in itertools.combinations(basics, n)
+            if happens(top, set(c))]
+    return [c for c in cuts if not any(o < c for o in cuts)]
+
+
+def test_three_motor_by_enumeration() -> None:
+    spec = _spec("nureg-three-motor")
+    kinds = {e["node"]: e["type"] for e in spec["ft"]["events"]}
+    inputs: dict[str, list[str]] = {}
+    for link in spec["links"]:
+        inputs.setdefault(link["to"], []).append(link["from"])
+    gates = {g["node"]: (g["gate"], inputs[g["node"]]) for g in spec["ft"]["gates"]}
+    top = next(n for n, k in kinds.items() if k == "top_event")
+    cuts = _minimal_cut_sets(top, gates, [n for n, k in kinds.items() if k == "basic_event"])
+    assert sorted(map(sorted, cuts)) == sorted(map(sorted, _check("nureg-three-motor", "minimal-cut-sets").expected))
+    assert len(cuts) == _check("nureg-three-motor", "cut-set-count").expected
+    assert sum(len(c) == 4 for c in cuts) == _check("nureg-three-motor", "by-order-4").expected
+
+
+def test_hernan_nhefs_by_least_squares() -> None:
+    """Hernán & Robins's outcome regression solved with numpy: the estimate, and the HC3 interval."""
+    import numpy as np
+    import pandas as pd
+
+    analysis = _spec("hernan-nhefs")["analyses"][0]
+    cols = analysis["columns"]
+    data = pd.read_csv(ops.data_files("hernan-nhefs")[0]).dropna()
+    assert len(data) == _check("hernan-nhefs", "n").expected
+    y = data[cols[analysis["outcome"]]].to_numpy(float)
+
+    def fit(terms: list[str]) -> tuple[float, float]:
+        X = np.column_stack([np.ones(len(data)), *(data[cols[t]].to_numpy(float) for t in terms)])
+        beta = np.linalg.lstsq(X, y, rcond=None)[0]
+        bread = np.linalg.inv(X.T @ X)
+        h = np.einsum("ij,jk,ik->i", X, bread, X)  # leverages
+        meat = X.T @ (X * ((y - X @ beta) / (1 - h))[:, None] ** 2)
+        return float(beta[1]), float(np.sqrt((bread @ meat @ bread)[1, 1]))  # HC3 (MacKinnon & White 1985)
+
+    est, se = fit([analysis["treatment"], *analysis["adjust"]])
+    assert _check("hernan-nhefs", "effect-exact").expected == pytest.approx(est, rel=1e-10)
+    assert _check("hernan-nhefs", "ci-low").expected == pytest.approx(est - 1.959963984540054 * se, rel=1e-6)
+    assert _check("hernan-nhefs", "ci-high").expected == pytest.approx(est + 1.959963984540054 * se, rel=1e-6)
+    assert round(est, 1) == _check("hernan-nhefs", "effect").expected  # the book's 3.5
+    assert round(fit([analysis["treatment"]])[0], 1) == _check("hernan-nhefs", "unadjusted").expected  # its 2.5
 
 
 def test_ishigami_closed_form() -> None:
@@ -566,11 +625,20 @@ def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
         "asia", "bass-diffusion", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
-        "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
-        "nureg-pressure-tank", "texaco-pennzoil", "van-evera-tests",
+        "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
+        "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",
     }
+
+
+def test_replications_doc_lists_every_replication() -> None:
+    """docs/engineering/REPLICATIONS.md records each replication's source; a new one must be added there."""
+    doc = (Path(__file__).parents[2] / "docs" / "engineering" / "REPLICATIONS.md").read_text(encoding="utf-8")
+    table = doc.split("## Sources and how each was checked", 1)[1].split("\n## ", 1)[0]
+    listed = set(re.findall(r"`([a-z0-9-]+)`", table))
+    assert set(REPS) <= listed, f"not in REPLICATIONS.md: {sorted(set(REPS) - listed)}"
+    assert listed <= set(REPS), f"in REPLICATIONS.md but not shipped: {sorted(listed - set(REPS))}"
 
 
 def test_listing_is_schema_models() -> None:

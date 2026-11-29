@@ -1,0 +1,147 @@
+# Replications
+
+A replication is a seminal model from the literature, rebuilt in Latris, together with the results
+the original reports. `latris replicate check` builds each model, runs its analyses and compares what
+Latris computes with those results. Replications validate the engines against known answers, and
+they show users that the numbers match the textbooks. They ship in the wheel, so anyone can run
+them: `latris replicate list`, then `check` or `build ID DIR`.
+
+This document records how replications are made, which source each was checked against and how,
+the errors the sources turned out to contain, and the gaps in Latris the replications exposed. Keep
+it current: `tests/operations/test_replications.py::test_replications_doc_lists_every_replication`
+fails when a replication folder is missing from the table below.
+
+The work started with
+[latris-app#49](https://github.com/Shannon-Bengtson/latris-app/issues/49): a standard test model for
+each formalism.
+
+## How one is made
+
+A replication is a folder in `src/latris/replications/<id>/`:
+
+- `spec.json` — a build spec (`latris build --spec`) holding the model and the analyses to run.
+- `replication.yaml` — the `Replication` schema (`schema/replication.py`): the source, and each
+  check's measure, expected value, tolerance, `basis`, `where` and `checked`.
+- `data/*.csv` (optional) — published data an analysis reads. Each file is registered as a dataset
+  under its file name before the spec is built (`operations/replications.py::data_files`).
+
+Each check states where its expected value comes from, in `basis`:
+
+| `basis` | Meaning | `where` gives |
+|---|---|---|
+| `published` | A number printed in the original | The table, figure or page |
+| `closed_form` | A formula the model satisfies exactly | The formula |
+| `exact` | An exact calculation from the published inputs, done without Latris | How it was calculated |
+
+It also states who has compared the value with the original, in `checked`:
+
+- `no`: nobody has.
+- `ai`: an AI has read a copy of the source.
+- `person`: a person has.
+
+This follows Latris's rule that evidence stays unverified until someone reads it, and that an AI's
+reading is recorded as an AI's. Nothing here is `person` yet. A person who checks a replication
+against its source changes the value.
+
+Every expected value is recomputed in `tests/operations/test_replications.py` without Latris. The
+test suite uses joint-distribution enumeration, cohort arithmetic, roll-back, grounded labelling,
+cut-set enumeration, least squares or closed forms. So a typo in a manifest fails, not just a
+regression in an engine. `test_every_replication_is_recomputed_here` names any replication that
+has no recomputation.
+
+Where Latris departs from the original (a convention, a missing feature, a rounding), the
+manifest's `notes` say so, and the published value that can't be matched isn't checked. A gap in
+Latris that stops a check gets an issue, and the notes link to it.
+
+### Adding one
+
+1. Read the source. Record the page or table of each number in `where`.
+2. Write `spec.json`. Run `latris replicate build ID DIR` and look at the recorded results to find
+   each value's path (`result_value` reads any value in a result by path).
+3. Write `replication.yaml`: published values first, then exact values for full precision.
+4. Add a recomputation to `tests/operations/test_replications.py`, add the id to
+   `test_every_replication_is_recomputed_here`, and add the replication to the table below.
+5. Add it to the lists in `CLAUDE.md`, `docs/FOUNDATIONS.md` and the `replications` help topic.
+
+## Sources and how each was checked
+
+"Copy read" means an AI read a full copy of the work: a scan, the publisher's PDF or an open-access
+copy. "Reproduction" means the numbers come from a later work that reprints the original's, and
+the original itself hasn't been read.
+
+| Replication | Model type | Checked against |
+|---|---|---|
+| `asia` | Bayesian network | Lauritzen & Spiegelhalter (1988): copy read; every printed probability |
+| `bass-diffusion` | System dynamics | Bass (1969): copy read; Table 2's peak |
+| `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5, as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
+| `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
+| `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
+| `hernan-nhefs` | DAG, effect estimation | Hernán & Robins (2025), *What If*: copy read; sections 12.1 and 15.1. NHEFS data as distributed with the book |
+| `heuer-ach` | ACH | Heuer (1999), Figure 15: copy read (open access) |
+| `ishigami` | SD, global sensitivity | Not yet read: Ishigami & Homma (1990) as commonly cited; values closed-form |
+| `kn-cancer`, `kn-earthquake` | Bayesian network | Korb & Nicholson (2011): copy read; every belief in Table 2.2 |
+| `kosko-kissinger` | FCM | Kosko (1986): copy read |
+| `lotka-volterra` | System dynamics | Gatto (2009) and Baigent (2010): copies read |
+| `manning-channel` | Equation model | Not yet read: Manning (1891) and Chow (1959) as commonly cited; values closed-form |
+| `nureg-pressure-tank` | Fault tree | NUREG-0492 (1981), chapter VIII: copy read; also NASA's 2002 handbook, which reprints it |
+| `nureg-three-motor` | Fault tree | NUREG-0492 (1981), chapter IX: copy read |
+| `pearl-1985-blocking`, `pearl-1985-detectors`, `pearl-1985-holmes` | DAG, Bayesian network | Pearl (1985), report CSD-850023: copy read |
+| `pearl-backdoor`, `pearl-front-door`, `pearl-sprinkler` | DAG, Bayesian network | Pearl (2009), *Causality*: copy read |
+| `sir-epidemic` | System dynamics | Kermack & McKendrick (1927): copy read |
+| `system-archetypes` | CLD | Senge (2006), Appendix 2: copy read |
+| `texaco-pennzoil` | Decision tree | Not yet read: Clemen & Reilly's case as commonly cited; values exact |
+| `van-evera-tests` | Theory of change | Not yet read: Van Evera (1997) and Bennett (2015) as commonly cited; values exact |
+
+## Errors found in the sources
+
+Comparing Latris with the printed numbers turned up these. Each is recorded in its replication's
+notes and `where`, and the check uses the value the source's own inputs give.
+
+- **Korb & Nicholson (2011), Table 2.2** has three misprints:
+  - P(cancer) printed .174 for .0175, a dropped zero;
+  - the X-ray and dyspnoea values swapped in one column.
+- **Pearl (1985):**
+  - the complement of .2686 is printed .7394 where it should be .7314 (it is given correctly
+    elsewhere);
+  - the text on p. 21 refers to Figure 3 as "Figure 1".
+- **Baigent (2010)** prints the Lotka-Volterra equilibrium with its coordinates in the wrong
+  order.
+- **NUREG-0492 (1981), p. VIII-14** prints P(top) ≅ 3.4×10⁻⁵, where the sum of its own cut sets is
+  3.5×10⁻⁵, and its 14% and 86% importances use 3.5×10⁻⁵. NASA's 2002 reprint copies the slip.
+- **Lauritzen & Spiegelhalter (1988)** and **Bass (1969)** round by hand in places. The notes give
+  the tolerance this needs.
+
+## Gaps in Latris the replications exposed
+
+- [#84](https://github.com/Shannon-Bengtson/latris/issues/84) (fixed): the adjustment-set search
+  stopped at three variables and at the first size that worked. It missed DAGitty's sets of four,
+  six and eight.
+- [#38](https://github.com/Shannon-Bengtson/latris/issues/38): Markov transitions can't change over
+  time. Chancellor's combination therapy is given for two years only, so Briggs's totals can't be
+  matched.
+- [#89](https://github.com/Shannon-Bengtson/latris/issues/89): Markov runs count from cycle 0;
+  Briggs counts from cycle 1.
+- [#91](https://github.com/Shannon-Bengtson/latris/issues/91): interrupted time series has only a
+  linear model, with both level and slope terms and no seasonality. So it can't reproduce the
+  Poisson model with a population offset in Bernal, Cummins & Gasparrini (2017), the tutorial it
+  cites (RR 0.894; 0.885 adjusted for season).
+- [#92](https://github.com/Shannon-Bengtson/latris/issues/92): a build spec can't learn a Bayesian
+  network's tables from data, so parameter learning (ALARM) has no replication.
+- [#35](https://github.com/Shannon-Bengtson/latris/issues/35): system dynamics has no calibration to
+  data, so the Stan case study's Lotka-Volterra fit to the Hudson's Bay pelts can't be a
+  replication.
+- The effect estimate reports HC3 robust standard errors only. Hernán & Robins's interval uses
+  model-based errors, so `hernan-nhefs` checks their estimate but not their interval.
+
+## Not yet covered
+
+These have no seminal replication yet.
+
+- **Model types:** event trees, bow-ties and MCDA. No openly available seminal worked example has
+  been found yet.
+- **Analyses:**
+  - FCM steady states;
+  - SD loop dominance and uncertainty;
+  - IP weighting, standardization and g-estimation (Latris estimates effects by outcome regression
+    only);
+  - the ITS and parameter-learning gaps above.

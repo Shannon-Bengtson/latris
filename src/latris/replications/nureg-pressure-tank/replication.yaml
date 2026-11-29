@@ -3,19 +3,20 @@ title: "The pressure tank (NRC and NASA fault tree handbooks)"
 model_type: fault_tree
 question: "How can the pressure tank rupture, and how likely is it?"
 summary: >-
-  The classic worked example of fault-tree analysis, from the NRC's Fault Tree Handbook (NUREG-0492) as NASA's
-  2002 handbook reproduces it: a pumped pressure tank, its pressure switch, relays and timer. Latris must find
-  the handbook's five minimal cut sets, their probabilities and the top event's probability.
+  The classic worked example of fault-tree analysis, from the NRC's Fault Tree Handbook (NUREG-0492), which
+  NASA's 2002 handbook reproduces: a pumped pressure tank, its pressure switch, relays and timer. Latris must
+  find the handbook's five minimal cut sets, their probabilities, the top event's probability and the share of
+  it each single failure accounts for.
 source:
-  citation: "Stamatelatos, M. et al. (2002). Fault Tree Handbook with Aerospace Applications, v1.1, chapter 10. NASA Office of Safety and Mission Assurance; the example is from Vesely, W. E. et al. (1981), Fault Tree Handbook (NUREG-0492), U.S. Nuclear Regulatory Commission."
-  url: https://extapps.ksc.nasa.gov/reliability/Documents/Fault_Tree_Handbook_with_Aerospace_Applications_August_2002.pdf
+  citation: "Vesely, W. E., Goldberg, F. F., Roberts, N. H. & Haasl, D. F. (1981). Fault Tree Handbook (NUREG-0492), chapter VIII. Washington, DC: U.S. Nuclear Regulatory Commission; reproduced in Stamatelatos, M. et al. (2002), Fault Tree Handbook with Aerospace Applications, v1.1, chapter 10, NASA Office of Safety and Mission Assurance."
+  url: https://www.nrc.gov/docs/ML1007/ML100780465.pdf
 checks:
 - id: minimal-cut-sets
   claim: "The minimal cut sets: two singles (T, K2) and three doubles (S with S1, K1 or R)"
   measure: {kind: result_value, analysis: 0, path: "cut_sets[*].events"}
   expected: [['Tank ruptures (primary)'], ['K2 contacts fail to open'], ['Pressure switch fails closed', 'S1 fails closed'], ['Pressure switch fails closed', 'K1 contacts fail to open'], ['Pressure switch fails closed', 'Timer relay fails to time out']]
   basis: published
-  where: "NASA (2002), section 10.2, p. 124-126. E1 = T + K2 + (S·S1) + (S·K1) + (S·R)."
+  where: "NUREG-0492, pp. VIII-12 to VIII-14 (Table VIII-1); NASA (2002), section 10.2, pp. 124-126. E1 = T + K2 + (S·S1) + (S·K1) + (S·R)."
   checked: ai
 - id: cut-set-t
   claim: "P(T)"
@@ -23,7 +24,7 @@ checks:
   expected: 5e-06
   rel_tol: 1.0e-9
   basis: published
-  where: "NASA (2002), section 10.2, p. 124-126."
+  where: "NUREG-0492, pp. VIII-12 to VIII-14 (Table VIII-1); NASA (2002), section 10.2, pp. 124-126."
   checked: ai
 - id: cut-set-k2
   claim: "P(K2)"
@@ -31,7 +32,7 @@ checks:
   expected: 3e-05
   rel_tol: 1.0e-9
   basis: published
-  where: "NASA (2002), section 10.2, p. 124-126."
+  where: "NUREG-0492, pp. VIII-12 to VIII-14 (Table VIII-1); NASA (2002), section 10.2, pp. 124-126."
   checked: ai
 - id: cut-set-s-k1
   claim: "P(S·K1)"
@@ -39,7 +40,7 @@ checks:
   expected: 3e-09
   rel_tol: 1.0e-9
   basis: published
-  where: "NASA (2002), section 10.2, p. 124-126."
+  where: "NUREG-0492, pp. VIII-12 to VIII-14 (Table VIII-1); NASA (2002), section 10.2, pp. 124-126."
   checked: ai
 - id: cut-set-s-r
   claim: "P(S·R)"
@@ -47,7 +48,7 @@ checks:
   expected: 1e-08
   rel_tol: 1.0e-9
   basis: published
-  where: "NASA (2002), section 10.2, p. 124-126."
+  where: "NUREG-0492, pp. VIII-12 to VIII-14 (Table VIII-1); NASA (2002), section 10.2, pp. 124-126."
   checked: ai
 - id: cut-set-s-s1
   claim: "P(S·S1)"
@@ -55,7 +56,7 @@ checks:
   expected: 3e-09
   rel_tol: 1.0e-9
   basis: published
-  where: "NASA (2002), section 10.2, p. 124-126."
+  where: "NUREG-0492, pp. VIII-12 to VIII-14 (Table VIII-1); NASA (2002), section 10.2, pp. 124-126."
   checked: ai
 - id: top-rare-event
   claim: "Top event probability, rare-event approximation"
@@ -63,7 +64,7 @@ checks:
   expected: 3.5016e-05
   rel_tol: 1.0e-9
   basis: exact
-  where: "The sum of the five cut-set probabilities above, 3.5016e-5. The handbook prints P(E1) ≅ 3.4×10-5 (p. 126), a slip: its own terms sum to 3.5×10-5, and its importances (T 14%, K2 86%) match 3.5×10-5."
+  where: "The sum of the five cut-set probabilities above, 3.5016e-5. Both handbooks print P(E1) ≅ 3.4×10-5 (NUREG-0492 p. VIII-14, NASA p. 126), a slip: its own terms sum to 3.5×10-5, and its importances (T 14%, K2 86%) match 3.5×10-5."
   checked: ai
 - id: top-exact
   claim: "Top event probability, exact"
@@ -73,8 +74,24 @@ checks:
   basis: exact
   where: "Every combination of the six basic events enumerated (2^6 states)."
   checked: ai
+- id: importance-t
+  claim: "Share of the top event's probability that needs the tank's own failure: 14%"
+  measure: {kind: result_value, analysis: 0, path: "importance[event=Tank ruptures (primary)].fussell_vesely"}
+  expected: 0.14
+  abs_tol: 0.005
+  basis: published
+  where: "NUREG-0492, p. VIII-14: the cut sets' relative importance, T 14%, K2 86%, the doubles less than 0.1%. For a single-event cut set this is the event's Fussell-Vesely importance."
+  checked: ai
+- id: importance-k2
+  claim: "Share that needs relay K2 to fail: 86%"
+  measure: {kind: result_value, analysis: 0, path: "importance[event=K2 contacts fail to open].fussell_vesely"}
+  expected: 0.86
+  abs_tol: 0.005
+  basis: published
+  where: "NUREG-0492, p. VIII-14."
+  checked: ai
 notes:
-- "The structure and probabilities are NASA (2002), Figure 10-14 and Table 10-1. Factor names spell out the
+- "The structure and probabilities are NUREG-0492's Figure VIII-14 and Table VIII-1, which NASA (2002) reprints as Figure 10-14 and Table 10-1. Factor names spell out the
   handbook's symbols: T tank, K1 and K2 relays, S pressure switch, S1 switch, R timer relay."
 - "The handbook's P(E1) ≅ 3.4×10-5 is checked as the exact sum, 3.5016×10-5; see the check's note."
-- An AI compared the tree, the table and each value with a copy of the NASA handbook; no person has yet.
+- An AI compared the tree, the table and each value with copies of both handbooks; no person has yet.

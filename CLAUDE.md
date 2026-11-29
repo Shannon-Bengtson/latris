@@ -29,10 +29,14 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   (Asia, Bass, SIR, Lotka-Volterra, Pearl's examples from 1985 and 2009, Korb &
   Nicholson's networks, Kosko's cognitive map, DAGitty's example DAGs, Senge's
   archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
-  semantics, the pressure tank, Ishigami, Manning, Van Evera's tests) with the results
-  each must reproduce; `latris replicate check` runs them. A new one needs a
-  folder there and an independent recomputation of its expected values in
-  `tests/operations/test_replications.py`.
+  semantics, the NRC pressure tank and three-motor system, Ishigami, Manning,
+  Van Evera's tests, Hernán & Robins's NHEFS estimate) with the results each
+  must reproduce; `latris replicate check` runs them. A new one needs a folder
+  there, an independent recomputation of its expected values in
+  `tests/operations/test_replications.py`, and a row in
+  [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md):
+  the record of each one's source and how it was checked, the errors found in
+  the sources, and the gaps found in Latris.
 - [`tests/`](./tests/) — pytest suite mirroring the package layout.
   Hermetic — env-var git identity, commit signing off, and
   `LATRIS_AI_MOCK=1`; no network or real keys required.
