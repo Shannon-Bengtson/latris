@@ -39,6 +39,8 @@ class TransitionRequest(ProvenanceFields):
     link: str
     probability: float
     strategy: str | None = None
+    from_cycle: int | None = None  # only in cycles from_cycle–to_cycle; neither: every cycle
+    to_cycle: int | None = None
 
 
 class RewardRequest(BaseModel):
@@ -46,6 +48,8 @@ class RewardRequest(BaseModel):
 
     state: str
     strategy: str | None = None
+    from_cycle: int | None = None
+    to_cycle: int | None = None
     cost: float | None = None
     utility: float | None = None
     notes: str | None = None
@@ -87,15 +91,17 @@ def set_element(body: ElementRequest, root: Root) -> dict[str, Any]:
 @router.post("/transition")
 def set_transition(body: TransitionRequest, root: Root) -> dict[str, Any]:
     entry, sha = markov.set_transition(
-        body.link, body.probability, strategy=body.strategy, **body.provenance(), root=root
+        body.link, body.probability, strategy=body.strategy, from_cycle=body.from_cycle, to_cycle=body.to_cycle,
+        **body.provenance(), root=root
     )
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
 @router.post("/reward")
 def set_reward(body: RewardRequest, root: Root) -> dict[str, Any]:
-    fields = body.model_dump(exclude={"state", "strategy"}, exclude_unset=True)
-    entry, sha = markov.set_reward(body.state, strategy=body.strategy, root=root, **fields)
+    fields = body.model_dump(exclude={"state", "strategy", "from_cycle", "to_cycle"}, exclude_unset=True)
+    entry, sha = markov.set_reward(body.state, strategy=body.strategy, from_cycle=body.from_cycle,
+                                   to_cycle=body.to_cycle, root=root, **fields)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 

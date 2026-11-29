@@ -618,11 +618,11 @@ samples the ranges `markov range` sets (`markov-psa`).
 
 ```bash
 latris markov element <node> <state|strategy>
-latris markov transition "From -> To" <p> [--strategy S] [--source] [--origin] [--verified]
-latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--source] [--verified]
+latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--source] [--origin] [--verified]
+latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--source] [--verified]
 latris markov start <state> <proportion>
 latris markov settings [--cycles N] [--cycle-length L] [--time-units years] [--discount R] [--outcome-discount R]
-                       [--half-cycle/--no-half-cycle] [--wtp W] [--cost-units U] [--outcome-units U]
+                       [--half-cycle/--no-half-cycle] [--count-at start|end] [--wtp W] [--cost-units U] [--outcome-units U]
 latris markov show | check
 latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominance, the choice at the WTP
 latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving] [--strategy S]

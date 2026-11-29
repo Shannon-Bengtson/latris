@@ -218,3 +218,108 @@ def test_the_horizon_reads_as_a_person_would_say_it():
     assert horizon({"num_cycles": 30, "cycle_length": 1, "time_units": "years"}) == "30 cycles of 1 year"
     assert horizon({"num_cycles": 12, "cycle_length": 3, "time_units": "months"}) == "12 cycles of 3 months"
     assert horizon({"num_cycles": 1, "cycle_length": 0.5, "time_units": "years"}) == "1 cycle of 0.5 years"
+
+
+# ── Values for some cycles only, and counting at each cycle's end (#38, #89) ─────────────────────────────────────
+
+
+def test_count_at_end_by_hand(project):
+    """Healthy → Dead at 0.5: counted at each cycle's end, cycles 1–2 hold 0.5 and 0.25 of the cohort."""
+    _tiny(project)
+    markov.set_settings(count_at="end", discount_rate=0.1, outcome_discount_rate=0.0, root=project)
+    r = markov.analyse(root=project)["results"][0]
+    assert r["cost"] == pytest.approx(100 * 0.5 / 1.1 + 100 * 0.25 / 1.1**2)
+    assert r["outcome"] == pytest.approx(0.75)
+    with pytest.raises(ValueError, match="half-cycle correction"):
+        markov.set_settings(half_cycle_correction=True, root=project)  # count_at 'end' is for a model without it
+    markov.set_settings(half_cycle_correction=True, count_at="start", root=project)
+
+
+def test_values_for_some_cycles_by_hand(project):
+    """0.5 in cycle 1, then 0.2: the cohort holds 1, 0.5, 0.4; a cost of 300 in cycle 1, then 100."""
+    _tiny(project)
+    markov.set_transition("Healthy -> Dead", 0.2, root=project)
+    entry, _ = markov.set_transition("Healthy -> Dead", 0.5, to_cycle=1, root=project)
+    assert entry.timed and entry.cycles_text() == "cycle 1"
+    markov.set_reward("Healthy", cost=300, to_cycle=1, root=project)
+    r = markov.analyse(root=project)["results"][0]
+    assert r["trace"]["states"] == ["Dead", "Healthy"]
+    assert r["trace"]["rows"] == [[0.0, pytest.approx(1.0)], [pytest.approx(0.5), pytest.approx(0.5)],
+                                  [pytest.approx(0.6), pytest.approx(0.4)]]
+    assert r["cost"] == pytest.approx(300 * 1 + 100 * 0.5)  # counted at each cycle's start, no discounting
+    m = markov.load(root=project)
+    assert m.time_varying and m.breakpoints() == [1, 2]
+    assert len(markov.get_transitions(root=project).entries) == 2  # the timed value sits beside the other
+
+
+def test_most_specific_value_wins(project):
+    """In a cycle: the strategy's timed value, its all-cycles value, the shared timed value, the shared one."""
+    _full(project)
+    markov.set_transition("Healthy -> Sick", 0.30, from_cycle=3, root=project)  # shared, from cycle 3
+    markov.set_transition("Healthy -> Sick", 0.02, strategy="New drug", to_cycle=2, root=project)
+    m = markov.load(root=project)
+    ids = {m.labels[k]: k for k in m.labels}
+    edge = next(e for e, (a, b) in m.edges.items() if (m.labels[a], m.labels[b]) == ("Healthy", "Sick"))
+    drug, care = ids["New drug"], ids["Standard care"]
+    assert [m.prob(edge, drug, c).probability for c in (1, 2, 3, 9)] == [0.02, 0.02, 0.06, 0.06]
+    assert [m.prob(edge, care, c).probability for c in (1, 2, 3, 9)] == [0.10, 0.10, 0.30, 0.30]
+    assert m.prob(edge, care).probability == 0.10  # without a cycle: the value for every cycle
+
+
+def test_overlapping_values_are_a_problem(project):
+    _full(project)
+    markov.set_transition("Healthy -> Sick", 0.2, from_cycle=1, to_cycle=5, root=project)
+    markov.set_transition("Healthy -> Sick", 0.3, from_cycle=4, to_cycle=8, root=project)
+    assert "mk_overlap" in {p.gap_type for p in markov.structure_problems(root=project)}
+    with pytest.raises(ValueError, match="before from_cycle"):
+        markov.set_transition("Healthy -> Sick", 0.3, from_cycle=4, to_cycle=2, root=project)
+
+
+def test_leaving_sums_are_checked_in_every_cycle(project):
+    _full(project)
+    markov.set_transition("Healthy -> Sick", 0.2, from_cycle=4, to_cycle=8, root=project)
+    markov.set_transition("Healthy -> Dead", 0.95, from_cycle=3, to_cycle=3, root=project)
+    problems = markov.structure_problems(root=project)
+    assert {p.gap_type for p in problems} == {"mk_prob_sum"} and len(problems) == 2  # under each strategy
+    assert all("in cycle 3" in p.message for p in problems)
+
+
+def test_time_varying_spec_round_trip_psa_and_cli(built, tmp_path, git_identity):
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.operations import psa
+    from latris.operations.build import build_from_spec
+    from latris.operations.share_link import export_spec
+
+    root, _ = built
+    runner = CliRunner()
+    out = runner.invoke(app, ["markov", "transition", "Well -> Ill", "0.02", "--strategy", "Screening",
+                              "--to-cycle", "3"])
+    assert out.exit_code == 0 and "cycles 1–3" in out.output
+    assert runner.invoke(app, ["markov", "reward", "Well", "--strategy", "Screening", "--cost", "900",
+                               "--to-cycle", "1"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "settings", "--no-half-cycle", "--count-at", "end"]).exit_code == 0
+    show = runner.invoke(app, ["markov", "show"]).output
+    assert "Values for some cycles only" in show and "cycle 1" in show
+    p = markov.analyse(root=root)
+    _, spec = export_spec(model_type="markov", root=root)
+    assert {(t.to_cycle, t.probability) for t in spec.markov.transitions if t.to_cycle} == {(3, 0.02)}
+    assert spec.markov.settings.count_at == "end"
+    copy = tmp_path / "copy"
+    init_project(copy, statement="copy")
+    build_from_spec(spec, root=copy)
+    assert markov.analyse(root=copy)["results"] == p["results"]  # the timed values travel with the spec
+    from latris.operations import uncertainty  # noqa: F401  (ranges on the every-cycle values still sample)
+
+    markov.set_settings(num_cycles=10, root=root)
+    psa.set_range("markov", "Ill -> Dead", "beta", {"mean": 0.15, "sd": 0.03}, root=root)
+    run = psa.markov_psa(runs=20, seed=1, root=root)
+    assert run["strategies"]  # draws run the timed values too (they stay fixed)
+    from fastapi.testclient import TestClient
+
+    from latris.server.app import create_app
+
+    c = TestClient(create_app(project_root=root))
+    r = c.post("/api/markov/transition", json={"link": "Ill -> Dead", "probability": 0.3, "from_cycle": 5})
+    assert r.status_code == 200 and r.json()["result"]["from_cycle"] == 5

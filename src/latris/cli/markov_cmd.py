@@ -53,19 +53,24 @@ def transition(
     link: str = typer.Argument(..., help="'From state -> To state' (an existing link)."),
     probability: float = typer.Argument(..., help="Probability of moving along it in one cycle."),
     strategy: str = typer.Option(None, "--strategy", help="Only under this strategy (default: every strategy)."),
+    from_cycle: int = typer.Option(None, "--from-cycle", help="Only from this cycle (1 is the first)."),
+    to_cycle: int = typer.Option(None, "--to-cycle", help="Only up to this cycle (default: every cycle)."),
     source: str = typer.Option(None, "--source"),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(False, "--verified"),
     notes: str = typer.Option(None, "--notes"),
 ) -> None:
-    """Set a per-cycle transition probability. Whatever doesn't leave a state stays in it."""
+    """Set a per-cycle transition probability. Whatever doesn't leave a state stays in it. With --from-cycle /
+    --to-cycle it holds only in those cycles (a treatment effect for the first two years: --to-cycle 2); in the
+    rest the value for every cycle holds."""
     from latris.operations import markov
 
     entry, sha = markov.set_transition(link, probability, strategy=strategy, origin=origin,  # type: ignore[arg-type]
-                                       source_id=source, notes=notes,
+                                       source_id=source, notes=notes, from_cycle=from_cycle, to_cycle=to_cycle,
                                        verification=verification(verified))
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(link)} = {probability:g}"
-                                            + (f" under {escape(strategy)}" if strategy else "") + f" · {_sha(sha)}"),
+                                            + (f" under {escape(strategy)}" if strategy else "")
+                                            + (f", {entry.cycles_text()}" if entry.timed else "") + f" · {_sha(sha)}"),
          commit_sha=sha)
 
 
@@ -76,21 +81,25 @@ def reward(
     cost: float = typer.Option(None, "--cost", help="Cost per cycle in this state."),
     utility: float = typer.Option(None, "--utility", help="Utility weight per year (1 = full health, 0 = dead)."),
     strategy: str = typer.Option(None, "--strategy", help="Only under this strategy (default: every strategy)."),
+    from_cycle: int = typer.Option(None, "--from-cycle", help="Only from this cycle (1 is the first)."),
+    to_cycle: int = typer.Option(None, "--to-cycle", help="Only up to this cycle (default: every cycle)."),
     source: str = typer.Option(None, "--source"),
     origin: str = typer.Option(None, "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(None, "--verified/--unverified"),
     notes: str = typer.Option(None, "--notes"),
 ) -> None:
-    """Set a state's cost per cycle and/or utility (only what you give changes)."""
+    """Set a state's cost per cycle and/or utility (only what you give changes). With --from-cycle / --to-cycle
+    it holds only in those cycles (a drug paid for in the first two years: --to-cycle 2)."""
     from latris.operations import markov
 
     given = {"cost": cost, "utility": utility, "source_id": source, "origin": origin, "notes": notes}
     kwargs = {k: v for k, v in given.items() if v is not None}
     if verified is not None:
         kwargs["verification"] = verification(verified)
-    entry, sha = markov.set_reward(state, strategy=strategy, **kwargs)
+    entry, sha = markov.set_reward(state, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, **kwargs)
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(state)}: {', '.join(kwargs)}"
-                                            + (f" under {escape(strategy)}" if strategy else "") + f" · {_sha(sha)}"),
+                                            + (f" under {escape(strategy)}" if strategy else "")
+                                            + (f", {entry.cycles_text()}" if entry.timed else "") + f" · {_sha(sha)}"),
          commit_sha=sha)
 
 
@@ -117,20 +126,44 @@ def settings(
     discount: float = typer.Option(None, "--discount", help="Annual discount rate for costs, e.g. 0.035."),
     outcome_discount: float = typer.Option(None, "--outcome-discount", help="For outcomes (default: as costs)."),
     half_cycle: bool = typer.Option(None, "--half-cycle/--no-half-cycle", help="Half-cycle correction."),
+    count_at: str = typer.Option(None, "--count-at",
+                                 help="Without half-cycle correction: count each cycle at its start or end."),
     wtp: float = typer.Option(None, "--wtp", help="Willingness to pay per unit of outcome, e.g. 20000 per QALY."),
     cost_units: str = typer.Option(None, "--cost-units", help="e.g. '£'"),
     outcome_units: str = typer.Option(None, "--outcome-units", help="e.g. 'QALY'"),
 ) -> None:
-    """Set the horizon, discounting, half-cycle correction, willingness to pay and units."""
+    """Set the horizon, discounting, how cycles are counted (half-cycle correction, or --no-half-cycle with
+    --count-at start | end), willingness to pay and units."""
     from latris.operations import markov
 
     given = {"num_cycles": cycles, "cycle_length": cycle_length, "time_units": time_units, "discount_rate": discount,
-             "outcome_discount_rate": outcome_discount, "half_cycle_correction": half_cycle, "wtp": wtp,
+             "outcome_discount_rate": outcome_discount, "half_cycle_correction": half_cycle, "count_at": count_at,
+             "wtp": wtp,
              "cost_units": cost_units, "outcome_units": outcome_units}
     fields = {k: v for k, v in given.items() if v is not None}
     s, sha = markov.set_settings(**fields)
     emit(s, human=lambda: console.print(f"[green]set[/green] {', '.join(fields) or 'nothing'} · {_sha(sha)}"),
          commit_sha=sha)
+
+
+def _timed_table(m) -> Table:  # noqa: ANN001
+    """The values that hold for some cycles only: of what, under which strategy, in which cycles."""
+    lab = m.labels
+    t = Table(show_header=True, header_style="bold", title="Values for some cycles only")
+    for col in ("Of", "Strategy", "Cycles", "Value"):
+        t.add_column(col)
+    rows: list[tuple[str, str, int, str, str]] = []
+    for (edge, sid), transitions in m.timed_transitions.items():
+        a, b = m.edges[edge]
+        rows += [(f"{lab[a]} → {lab[b]}", lab[sid] if sid else "all", tr.from_cycle or 1, tr.cycles_text(),
+                  f"{tr.probability:g}") for tr in transitions]
+    for (state, sid), rewards in m.timed_rewards.items():
+        rows += [(lab[state], lab[sid] if sid else "all", rw.from_cycle or 1, rw.cycles_text(),
+                  " / ".join(f"{q} {getattr(rw, q):g}" for q in ("cost", "utility") if getattr(rw, q) is not None))
+                 for rw in rewards]
+    for of, who, _, cycles, value in sorted(rows, key=lambda r: (r[0], r[1], r[2])):
+        t.add_row(escape(of), escape(who), cycles, value)
+    return t
 
 
 @app.command("show")
@@ -148,8 +181,11 @@ def show() -> None:
 
     data = {"states": [lab[s] for s in m.states], "strategies": [lab[s] for s in m.strategies],
             "start": {lab[k]: v for k, v in m.start.items()},
-            "transitions": [{"from": lab[a], "to": lab[b], "strategy": name(st), "probability": t.probability}
-                            for (e, st), t in m.transitions.items() for a, b in [m.edges[e]]]}
+            "transitions": [{"from": lab[a], "to": lab[b], "strategy": name(st), "probability": t.probability,
+                             "cycles": t.cycles_text() or "all"}
+                            for (e, st), ts in [*((k, [v]) for k, v in m.transitions.items()),
+                                                *m.timed_transitions.items()]
+                            for t in ts for a, b in [m.edges[e]]]}
 
     def human() -> None:
         t = Table(show_header=True, header_style="bold", title="Transitions per cycle")
@@ -160,6 +196,8 @@ def show() -> None:
             t.add_row(escape(f"{lab[a]} → {lab[b]}"),
                       *(f"{m.prob(e, st).probability:g}" if m.prob(e, st) else "—" for st in strategies))
         console.print(t)
+        if m.time_varying:
+            console.print(_timed_table(m))
         t = Table(show_header=True, header_style="bold", title="States")
         for col in ("State", "Starts", *(f"Cost / utility ({lab[st] if st else markov.BASE_CASE})"
                                           for st in strategies)):

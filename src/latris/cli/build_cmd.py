@@ -94,9 +94,10 @@ def build(
       distribution, params, reason, …), correlations (target, other, rho, …)
     - ``markov``: elements (node, type: state | strategy), settings
       (cycle_length, num_cycles, time_units, discount_rate,
-      outcome_discount_rate, half_cycle_correction, wtp, cost_units,
-      outcome_units), transitions (link "From -> To", probability, strategy,
-      source, …), rewards (state, strategy, cost, utility, source, …), start
+      outcome_discount_rate, half_cycle_correction, count_at: start | end,
+      wtp, cost_units, outcome_units), transitions (link "From -> To",
+      probability, strategy, from_cycle, to_cycle, source, …), rewards
+      (state, strategy, from_cycle, to_cycle, cost, utility, source, …), start
       (state, proportion), ranges (target, quantity, strategy, distribution,
       params, …), correlations (target, other, rho, quantity, strategy, …)
     - ``argument_map``: elements (node, type: conclusion | claim | question),

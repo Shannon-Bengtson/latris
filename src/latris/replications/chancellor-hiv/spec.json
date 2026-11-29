@@ -128,7 +128,8 @@
    "half_cycle_correction": false,
    "wtp": 20000.0,
    "cost_units": "£",
-   "outcome_units": "life years"
+   "outcome_units": "life years",
+   "count_at": "end"
   },
   "transitions": [
    {
@@ -146,7 +147,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Monotherapy probability × relative risk 0.509."
+    "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "link": "CD4 200-500 -> AIDS",
@@ -163,7 +165,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Monotherapy probability × relative risk 0.509."
+    "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "link": "CD4 200-500 -> Dead",
@@ -180,7 +183,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Monotherapy probability × relative risk 0.509."
+    "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "link": "CD4 under 200 -> AIDS",
@@ -197,7 +201,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Monotherapy probability × relative risk 0.509."
+    "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "link": "CD4 under 200 -> Dead",
@@ -214,7 +219,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Monotherapy probability × relative risk 0.509."
+    "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "link": "AIDS -> Dead",
@@ -231,7 +237,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Monotherapy probability × relative risk 0.509."
+    "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    }
   ],
   "rewards": [
@@ -251,7 +258,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Plus lamivudine (£2,087)."
+    "notes": "Plus lamivudine (£2,087); for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "state": "CD4 under 200",
@@ -269,7 +277,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Plus lamivudine (£2,087)."
+    "notes": "Plus lamivudine (£2,087); for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "state": "AIDS",
@@ -287,7 +296,8 @@
     "source": "chancellor1997",
     "origin": "human-direct",
     "verified": true,
-    "notes": "Plus lamivudine (£2,087)."
+    "notes": "Plus lamivudine (£2,087); for the first two years, as Briggs et al. assume.",
+    "to_cycle": 2
    },
    {
     "state": "Dead",
