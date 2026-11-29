@@ -48,7 +48,8 @@ def test_one_strategy_reads_without_an_incremental_analysis(project):
     _tiny(project)
     p = markov.analyse(root=project)
     text = "\n".join(KIND.render(p))
-    assert "2 cycles of 1 year; discounting 0.0% for costs, 0.0% for outcomes; half-cycle correction off." in text
+    assert ("2 cycles of 1 year; discounting 0.0% for costs, 0.0% for outcomes; half-cycle correction off, the "
+            "cohort counted at the start of each cycle.") in text
     assert "| Strategy | Cost (discounted) | outcome units (discounted) | Cost (undiscounted) |" in text
     assert "| Base case | 150 | 1.500 | 150 | 1.500 |" in text
     assert "Incremental analysis" not in text

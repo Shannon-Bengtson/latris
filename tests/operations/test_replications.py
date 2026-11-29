@@ -376,49 +376,58 @@ def test_dagitty_examples_by_exhaustive_search() -> None:
     assert re.search(r"#84", (ops.REPLICATIONS_DIR / "dagitty-examples" / "replication.yaml").read_text())
 
 
-def test_chancellor_by_cohort_calculation() -> None:
-    """The Markov cohort, run by hand from the spec's own transitions and rewards."""
+def _chancellor_by_hand() -> dict[str, tuple[float, float]]:
+    """The Markov cohort, run by hand from the spec: in each cycle, a strategy's own value for that cycle if it
+    has one, else the shared value; the cohort counted at the end of each cycle, discounted from there."""
     import numpy as np
 
     spec = _spec("chancellor-hiv")["markov"]
+    settings = spec["settings"]
+    assert settings["count_at"] == "end" and not settings["half_cycle_correction"]
     states = [e["node"] for e in spec["elements"] if e["type"] == "state"]
     idx = {s: i for i, s in enumerate(states)}
+
+    def applies(entry: dict[str, Any], strategy: str, cycle: int) -> bool:
+        return entry.get("strategy") in (None, strategy) and (entry.get("from_cycle") or 1) <= cycle <= (
+            entry.get("to_cycle") or cycle)
+
+    def value(entries: list[dict[str, Any]], key: str, match: str, strategy: str, cycle: int) -> float | None:
+        mine = [e for e in entries if e[key] == match and applies(e, strategy, cycle)]
+        own = [e for e in mine if e.get("strategy") == strategy]
+        pick = own or [e for e in mine if e.get("strategy") is None]
+        return pick[0][field] if pick and (field := ("probability" if key == "link" else "cost")) in pick[0] else None
+
     results = {}
     for strategy in ("Monotherapy", "Combination therapy"):
-        matrix = np.zeros((len(states), len(states)))
-        for t in spec["transitions"]:
-            if t.get("strategy") in (None, strategy):
-                a, b = (x.strip() for x in t["link"].split("->"))
-                if t.get("strategy") == strategy or not any(
-                    u["link"] == t["link"] and u.get("strategy") == strategy for u in spec["transitions"]
-                ):
-                    matrix[idx[a], idx[b]] = t["probability"]
-        for i in range(len(states)):
-            matrix[i, i] = 1 - matrix[i].sum() + matrix[i, i]
-        cost = np.zeros(len(states))
-        utility = np.zeros(len(states))
-        for r in spec["rewards"]:
-            if r.get("strategy") in (None, strategy):
-                if "cost" in r and (r.get("strategy") == strategy or not any(
-                    u["state"] == r["state"] and u.get("strategy") == strategy and "cost" in u for u in spec["rewards"]
-                )):
-                    cost[idx[r["state"]]] = r["cost"]
-                if "utility" in r:
-                    utility[idx[r["state"]]] = r["utility"]
         x = np.zeros(len(states))
         x[idx["CD4 200-500"]] = 1.0
         c = ly = 0.0
-        for t in range(spec["settings"]["num_cycles"]):
-            c += x @ cost / (1 + spec["settings"]["discount_rate"]) ** t
-            ly += x @ utility
+        for cycle in range(1, settings["num_cycles"] + 1):
+            matrix = np.zeros((len(states), len(states)))
+            for link in {t["link"] for t in spec["transitions"]}:
+                a, b = (s.strip() for s in link.split("->"))
+                matrix[idx[a], idx[b]] = value(spec["transitions"], "link", link, strategy, cycle) or 0.0
+            for i in range(len(states)):
+                matrix[i, i] = 1 - matrix[i].sum()
             x = x @ matrix
+            cost = np.array([value(spec["rewards"], "state", s, strategy, cycle) or 0.0 for s in states])
+            utility = np.array([next((r["utility"] for r in spec["rewards"] if r["state"] == s and "utility" in r
+                                      and r.get("strategy") is None), 0.0) for s in states])
+            c += x @ cost / (1 + settings["discount_rate"]) ** cycle
+            ly += x @ utility
         results[strategy] = (c, ly)
-    (cm, lm), (cc, lc) = results["Monotherapy"], results["Combination therapy"]
-    assert _check("chancellor-hiv", "mono-cost").expected == pytest.approx(cm, rel=1e-12)
-    assert _check("chancellor-hiv", "mono-ly").expected == pytest.approx(lm, rel=1e-12)
-    assert _check("chancellor-hiv", "comb-cost").expected == pytest.approx(cc, rel=1e-12)
-    assert _check("chancellor-hiv", "comb-ly").expected == pytest.approx(lc, rel=1e-12)
-    assert _check("chancellor-hiv", "icer").expected == pytest.approx((cc - cm) / (lc - lm), rel=1e-12)
+    return results
+
+
+def test_chancellor_by_cohort_calculation() -> None:
+    (cm, lm), (cc, lc) = _chancellor_by_hand().values()
+    for check_id, mine in (("mono-cost", cm), ("mono-ly", lm), ("comb-cost", cc), ("comb-ly", lc),
+                           ("icer", (cc - cm) / (lc - lm))):
+        assert _check("chancellor-hiv", check_id).expected == pytest.approx(mine, rel=1e-12), check_id
+    for check_id, mine in (("mono-ly-published", lm), ("mono-cost-published", cm), ("comb-ly-published", lc),
+                           ("icer-published", (cc - cm) / (lc - lm))):
+        c = _check("chancellor-hiv", check_id)
+        assert abs(mine - c.expected) <= c.abs_tol, check_id  # Briggs's totals, by hand from the same inputs
 
 
 def test_texaco_pennzoil_by_rollback() -> None:

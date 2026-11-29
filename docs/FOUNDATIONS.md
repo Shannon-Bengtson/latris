@@ -307,14 +307,23 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
 - **Implemented.** States and strategies as view roles; per-cycle transition
   probabilities on links (for every strategy, or overridden for one), the
   rest staying; per-state cost per cycle and utility per year (likewise);
-  the starting cohort. The cohort trace; discounted costs and outcomes
-  (separate rates allowed) with optional half-cycle correction — the
-  trapezoid rule, discounting at mid-cycle; expected time in each state.
+  the starting cohort. Any of these values can hold for a range of cycles
+  only (a drug's effect and cost in the first two years), piecewise in time
+  since the start; in each cycle the most specific value holds (the
+  strategy's for that cycle, then its own, then the shared one for that
+  cycle, then the shared one). The cohort trace; discounted costs and
+  outcomes (separate rates allowed) with optional half-cycle correction —
+  the trapezoid rule, discounting at mid-cycle — or, without it, the cohort
+  counted at the start or the end of each cycle (Briggs et al.'s exercises
+  count at the end); expected time in each state.
   Incremental analysis: dominated and extendedly dominated strategies,
   ICERs along the frontier, and net monetary benefit at a willingness to
   pay. Every value keeps its provenance.
-- **Limits.** Memoryless — the chance of moving depends only on the current
-  state (no tunnel states or time-varying probabilities yet). Values are
+- **Limits.** The chance of moving depends on the current state and the
+  cycle, not on how long someone has been in the state (no tunnel states),
+  and time variation is piecewise (no parametric hazards such as Weibull
+  yet; issue #97). Values for some cycles only stay fixed in the
+  probabilistic and global sensitivity analyses. Values are
   point estimates unless given a range for the probabilistic sensitivity
   analysis (below). A cohort expectation, not individual simulation; MDPs
   (choosing actions in each state) are not implemented.

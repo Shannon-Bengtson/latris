@@ -2328,6 +2328,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["markov", "reward", "Healthy", "--cost", "1500", "--strategy", "New drug", "--source", "price-list"])
     ex.run(["markov", "reward", "Sick", "--cost", "3000", "--utility", "0.6"])
     ex.run(["markov", "reward", "Dead", "--cost", "0", "--utility", "0"])
+    ex.note("A value can hold for some cycles only. Here the new drug is a five-year course: from cycle 6 its "
+            "effect and its price stop, and the values for every strategy hold again. In a cycle the most "
+            "specific value holds: the strategy's own for that cycle, then its own, then the shared one.")
+    ex.run(["markov", "transition", "Healthy -> Sick", "0.10", "--strategy", "New drug", "--from-cycle", "6",
+            "--source", "disease-registry"])
+    ex.run(["markov", "reward", "Healthy", "--cost", "500", "--strategy", "New drug", "--from-cycle", "6"])
     ex.run(["markov", "start", "Healthy", "1"])
     ex.run(["markov", "settings", "--cycles", "30", "--discount", "0.035", "--wtp", "20000",
             "--cost-units", "£", "--outcome-units", "QALY"])
@@ -2663,6 +2669,10 @@ def build_example(ex: WorkedExample) -> None:
             "ALARM network from 20,000 cases, with a build spec's `bn.learn` step, and must recover the "
             "network's own probabilities to within sampling error.")
     ex.run(["replicate", "check", "alarm-learning"])
+    ex.note("`chancellor-hiv` gives combination therapy for its first two years only (`to_cycle` 2) and counts the "
+            "cohort at the end of each cycle (`count_at` end), Briggs's convention, so it can check his published "
+            "totals and ICER.")
+    ex.run(["replicate", "check", "chancellor-hiv"])
     ex.note("`replicate build` makes one a project of your own, analyses already run, to inspect or report on.")
     os.chdir(ex.root.parent)
     ex.run(["replicate", "build", "asia", "asia-replication"])

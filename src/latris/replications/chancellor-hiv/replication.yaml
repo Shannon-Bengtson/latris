@@ -4,8 +4,8 @@ model_type: markov
 question: "Is adding lamivudine to zidovudine cost-effective for people with HIV?"
 summary: >-
   The four-state HIV model of Chancellor et al. (1997), the teaching example of Briggs, Claxton and Sculpher.
-  Latris must reproduce Briggs's cohort, cycle by cycle, and give the discounted costs, life years and ICER of
-  monotherapy and combination therapy.
+  Latris must reproduce Briggs's cohort, cycle by cycle, and his totals: the discounted costs and life years of
+  monotherapy and of combination therapy given for two years, and the ICER.
 source:
   citation: "Chancellor, J. V., Hill, A. M., Sabin, C. A., Simpson, K. N. & Youle, M. (1997). Modelling the cost effectiveness of lamivudine/zidovudine combination therapy in HIV infection. PharmacoEconomics, 12(1), 54-66; as Briggs, A., Claxton, K. & Sculpher, M. (2006), Decision Modelling for Health Economic Evaluation, Exercise 2.5, uses it, reproduced in Sims (2021), the rdecision vignette."
   url: https://cran.r-project.org/web/packages/rdecision/vignettes/SM01-HIV.html
@@ -170,54 +170,87 @@ checks:
   basis: published
   where: "Briggs et al. (2006), Table 2.3, as printed in Sims (2021): the monotherapy cohort of 1,000, rounded to whole people."
   checked: ai
-- id: mono-cost
-  claim: "Monotherapy: discounted cost (£)"
+- id: mono-ly-published
+  claim: "Monotherapy: 7.991 life years"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Monotherapy].outcome"}
+  expected: 7.991
+  abs_tol: 0.0005
+  basis: published
+  where: "Briggs et al. (2006), Exercise 2.5, as Sims (2021) reports it: life years summed from the share alive at the end of each year, costs discounted at 6%."
+  checked: ai
+- id: mono-cost-published
+  claim: "Monotherapy: £44,663"
   measure: {kind: result_value, analysis: 0, path: "results[strategy=Monotherapy].cost"}
-  expected: 49592.376052796695
+  expected: 44663.0
+  abs_tol: 0.5
+  basis: published
+  where: "Briggs et al. (2006), Exercise 2.5, as Sims (2021) reports it: life years summed from the share alive at the end of each year, costs discounted at 6%."
+  checked: ai
+- id: comb-ly-published
+  claim: "Combination therapy for two years: 8.94 life years"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Combination therapy].outcome"}
+  expected: 8.94
+  abs_tol: 0.005
+  basis: published
+  where: "Sims (2021), the rdecision vignette's comparison of treatments, reproducing Briggs et al. (2006)."
+  checked: ai
+- id: icer-published
+  claim: "ICER: £6,276 per life year gained"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Combination therapy].icer"}
+  expected: 6276.0
+  abs_tol: 1.0
+  basis: published
+  where: "Briggs et al. (2006), Exercise 2.5, as Sims (2021) cites it: £6,276 per life year (Sims's own reproduction gets £6,264)."
+  checked: ai
+- id: mono-cost
+  claim: "Monotherapy: discounted cost (£), to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Monotherapy].cost"}
+  expected: 44663.45356369667
   rel_tol: 1.0e-9
   basis: exact
-  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles, the cohort counted at the end of each (cycles 1-20), costs discounted at 6% from there, life years undiscounted, combination therapy's effect and lamivudine's cost in the first two cycles only; the test suite repeats it."
   checked: ai
 - id: mono-ly
-  claim: "Monotherapy: life years"
+  claim: "Monotherapy: life years, to full precision"
   measure: {kind: result_value, analysis: 0, path: "results[strategy=Monotherapy].outcome"}
-  expected: 8.959443089593176
+  expected: 7.991206645840884
   rel_tol: 1.0e-9
   basis: exact
-  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles, the cohort counted at the end of each (cycles 1-20), costs discounted at 6% from there, life years undiscounted, combination therapy's effect and lamivudine's cost in the first two cycles only; the test suite repeats it."
   checked: ai
 - id: comb-cost
-  claim: "Combination therapy: discounted cost (£)"
+  claim: "Combination therapy: discounted cost (£), to full precision"
   measure: {kind: result_value, analysis: 0, path: "results[strategy=Combination therapy].cost"}
-  expected: 85782.53844776201
+  expected: 50602.5593427246
   rel_tol: 1.0e-9
   basis: exact
-  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles, the cohort counted at the end of each (cycles 1-20), costs discounted at 6% from there, life years undiscounted, combination therapy's effect and lamivudine's cost in the first two cycles only; the test suite repeats it."
   checked: ai
 - id: comb-ly
-  claim: "Combination therapy: life years"
+  claim: "Combination therapy: life years, to full precision"
   measure: {kind: result_value, analysis: 0, path: "results[strategy=Combination therapy].outcome"}
-  expected: 14.546008776909659
+  expected: 8.937388891643472
   rel_tol: 1.0e-9
   basis: exact
-  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles, the cohort counted at the end of each (cycles 1-20), costs discounted at 6% from there, life years undiscounted, combination therapy's effect and lamivudine's cost in the first two cycles only; the test suite repeats it."
   checked: ai
 - id: icer
-  claim: "Incremental cost per life year gained (£)"
+  claim: "ICER, to full precision"
   measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Combination therapy].icer"}
-  expected: 6478.069787513646
+  expected: 6276.915261700087
   rel_tol: 1.0e-9
   basis: exact
-  where: "Exact cohort calculation from the model's inputs: 20 annual cycles counted from the start (cycles 0-19), costs discounted at 6% from cycle 0, life years undiscounted, no half-cycle correction."
+  where: "Exact cohort calculation from the model's inputs: 20 annual cycles, the cohort counted at the end of each (cycles 1-20), costs discounted at 6% from there, life years undiscounted, combination therapy's effect and lamivudine's cost in the first two cycles only; the test suite repeats it."
   checked: ai
 notes:
 - "Inputs are Briggs et al.'s Exercise 2.5 as Sims (2021) reproduces it: transition probabilities from the
   observed counts (1251, 350, 116 and 17 transitions from CD4 200-500, and so on), relative risk 0.509, zidovudine
   £2,278 and lamivudine £2,087 a year, direct medical and community costs per state, costs discounted at 6%."
-- "Briggs's published results (monotherapy 7.991 life years at £44,663; ICER £6,276 per life year, with Sims
-  reproducing £6,264) can't yet be checked directly, for two reasons. Combination therapy is given for two years
-  only in Briggs, and Latris's Markov models can't yet change transitions over time (issue #38), so here it lasts
-  all 20 years. And Briggs counts life years and costs from year 1 (after the first transition, discounting from
-  year 1), where Latris counts from year 0 (issue #89). The cohort itself, year by year, is the published check."
-- An AI compared the inputs and the cohort with the rdecision vignette; no person has compared them with Briggs et
-  al. or Chancellor et al. directly.
+- "As in Briggs, combination therapy is given for two years: its relative risk and lamivudine's cost apply in
+  cycles 1-2 only (to_cycle 2), monotherapy's values after. The cohort is counted at the end of each cycle
+  (count_at end), Briggs's convention."
+- "Sims's reproduction of the combination arm (£50,607, 8.94 life years, ICER £6,264) is a few pounds from
+  Briggs's: Latris gives £50,603 and 8.937 life years, and an ICER of £6,277, which matches Briggs's £6,276. The
+  life years are checked against Sims, the ICER against Briggs; Sims's combination cost isn't checked."
+- An AI compared the inputs, the cohort and the totals with the rdecision vignette; no person has compared them
+  with Briggs et al. or Chancellor et al. directly.

@@ -32,7 +32,9 @@ def _render(p: dict[str, Any]) -> list[str]:
     out += [f"{horizon(s)}; discounting "
             f"{s['discount_rate']:.1%} for costs, "
             f"{(s['outcome_discount_rate'] if s['outcome_discount_rate'] is not None else s['discount_rate']):.1%} "
-            f"for outcomes; half-cycle correction {'on' if s['half_cycle_correction'] else 'off'}.", ""]
+            f"for outcomes; " + ("half-cycle correction on" if s["half_cycle_correction"] else
+                                 "half-cycle correction off, the cohort counted at the "
+                                 + ("end" if s.get("count_at") == "end" else "start") + " of each cycle") + ".", ""]
     rows = [[r["strategy"], _money(r["cost"], cu), f"{r['outcome']:.3f}", _money(r["cost_undiscounted"], cu),
              f"{r['outcome_undiscounted']:.3f}"] for r in p["results"]]
     out += md.table(["Strategy", "Cost (discounted)", f"{ou} (discounted)", "Cost (undiscounted)",
@@ -164,13 +166,15 @@ def _apply(block, verified_by: str, root: Path) -> int:
         markov.set_settings(root=root, **block.settings.model_dump(exclude_none=True))
         n += 1
     for t in block.transitions:
-        markov.set_transition(t.link, t.probability, strategy=t.strategy,
+        markov.set_transition(t.link, t.probability, strategy=t.strategy, from_cycle=t.from_cycle,
+                              to_cycle=t.to_cycle,
                               origin=t.origin or default_origin(verified_by), source_id=t.source,
                               verification=spec_verification(t.verified, verified_by), notes=t.notes, root=root)
         n += 1
     for r in block.rewards:
         fields = {k: v for k, v in (("cost", r.cost), ("utility", r.utility), ("notes", r.notes)) if v is not None}
-        markov.set_reward(r.state, strategy=r.strategy, **fields, origin=r.origin or default_origin(verified_by),
+        markov.set_reward(r.state, strategy=r.strategy, from_cycle=r.from_cycle, to_cycle=r.to_cycle, **fields,
+                          origin=r.origin or default_origin(verified_by),
                           source_id=r.source, verification=spec_verification(r.verified, verified_by), root=root)
         n += 1
     for s in block.start:
@@ -201,12 +205,14 @@ def _export(paths, labels: dict[str, str]):
     ends = {e.id: (e.from_id, e.to_id) for e in load_model(Substrate, paths.conceptual_yaml).edges}
     trans = [SpecMarkovTransition(link=f"{labels[ends[t.target_id][0]]} -> {labels[ends[t.target_id][1]]}",
                                   probability=t.probability, strategy=labels.get(t.strategy) if t.strategy else None,
-                                  notes=t.notes, source=t.source_id, origin=t.origin,
+                                  from_cycle=t.from_cycle, to_cycle=t.to_cycle, notes=t.notes, source=t.source_id,
+                                  origin=t.origin,
                                   verified=t.verification == "human-verified")
              for t in markov.get_transitions(root=paths.root).entries
              if t.target_id in ends and all(x in labels for x in ends[t.target_id])]
     rewards = [SpecMarkovReward(state=labels[r.target_id], strategy=labels.get(r.strategy) if r.strategy else None,
-                                cost=r.cost, utility=r.utility, notes=r.notes, source=r.source_id, origin=r.origin,
+                                from_cycle=r.from_cycle, to_cycle=r.to_cycle, cost=r.cost, utility=r.utility,
+                                notes=r.notes, source=r.source_id, origin=r.origin,
                                 verified=r.verification == "human-verified")
                for r in markov.get_rewards(root=paths.root).entries if r.target_id in labels]
     start = [SpecMarkovStart(state=labels[s.target_id], proportion=s.proportion)

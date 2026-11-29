@@ -17,10 +17,19 @@ frontier, each with its **ICER** against the previous. With a willingness to
 pay per unit of outcome, the **net monetary benefit** names the strategy to
 choose — and each ICER is itself the threshold at which the choice changes.
 
+Time-varying values: a transition probability, cost or utility can hold for
+a range of cycles only (``from_cycle``–``to_cycle``): a treatment given, and
+working, for the first two years; background mortality rising with age. In
+cycle t the value used is, most specific first, the strategy's own for that
+cycle, the strategy's own for every cycle, the shared one for that cycle, the
+shared one for every cycle. Cycle t moves the cohort from time t − 1 to t.
+
 Counting: with half-cycle correction, each cycle counts the average of the
 cohort at its start and end (the trapezoid rule) and is discounted at its
-midpoint; without, the cohort at the cycle's start, discounted at its start.
-Outcomes accrue utility × cycle length in years.
+midpoint; without, the cohort at the cycle's start, discounted at its start
+(``count_at`` "start"), or at its end, discounted at its end ("end": cycles
+1 to N, the convention of Briggs, Claxton & Sculpher's exercises). Outcomes
+accrue utility × cycle length in years.
 """
 
 from __future__ import annotations
@@ -105,13 +114,17 @@ def set_transition(
     probability: float,
     *,
     strategy: str | None = None,
+    from_cycle: int | None = None,
+    to_cycle: int | None = None,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
     verification: ProvenanceVerification = "unverified",
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[MarkovTransitionEntry, str]:
-    """Set the per-cycle probability of moving along a link between two states (for every strategy, or one)."""
+    """Set the per-cycle probability of moving along a link between two states (for every strategy, or one), in
+    every cycle or only in cycles ``from_cycle``–``to_cycle``. A value for other cycles is kept; one for the same
+    strategy and cycles is replaced."""
     paths = require_project(root)
     sub = load_model(Substrate, paths.conceptual_yaml)
     eid = resolve_target(link, sub)
@@ -123,15 +136,17 @@ def set_transition(
         raise ValueError("a transition runs between two states (`latris markov element <factor> state`)")
     sid = _strategy(paths, strategy)
     entry = MarkovTransitionEntry(target_id=eid, strategy=sid, probability=probability, origin=origin,
-                                  source_id=source_id, verification=verification, notes=notes)
+                                  source_id=source_id, verification=verification, notes=notes,
+                                  from_cycle=from_cycle, to_cycle=to_cycle)
     store = get_transitions(root=paths.root)
-    replace_entry(store, entry, "target_id", "strategy")
+    replace_entry(store, entry, "target_id", "strategy", "from_cycle", "to_cycle")
     labels = {x.id: x.label for x in sub.entities}
+    when = f", {entry.cycles_text()}" if entry.timed else ""
     sha = _store.save(paths, "transition", store,
         subject=f"Set Markov transition {labels[e.from_id]} → {labels[e.to_id]} = "
-            f"{probability:g}" + (f" ({strategy})" if strategy else ""),
-        body=f"edge: {eid}\nstrategy: {sid}\nprobability: {probability}\norigin: {origin}\n"
-            f"source_id: {source_id}")
+            f"{probability:g}" + (f" ({strategy}{when})" if strategy else (f" ({when[2:]})" if when else "")),
+        body=f"edge: {eid}\nstrategy: {sid}\nprobability: {probability}\ncycles: {entry.cycles_text() or 'all'}\n"
+            f"origin: {origin}\nsource_id: {source_id}")
     return entry, sha
 
 
@@ -141,29 +156,36 @@ def set_reward(
     cost: float | None | object = _UNSET,
     utility: float | None | object = _UNSET,
     strategy: str | None = None,
+    from_cycle: int | None = None,
+    to_cycle: int | None = None,
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
     verification: ProvenanceVerification | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[MarkovRewardEntry, str]:
-    """Set a state's cost per cycle and/or utility per year (for every strategy, or one); only what's given changes."""
+    """Set a state's cost per cycle and/or utility per year (for every strategy, or one), in every cycle or only in
+    cycles ``from_cycle``–``to_cycle``; only what's given changes. In other cycles the state's other values hold."""
     paths = require_project(root)
     tid, label = _entity(paths, state, "state")
     sid = _strategy(paths, strategy)
     store = get_rewards(root=paths.root)
-    current = next((x for x in store.entries if (x.target_id, x.strategy) == (tid, sid)), None)
+    key = (tid, sid, from_cycle, to_cycle)
+    current = next((x for x in store.entries if (x.target_id, x.strategy, x.from_cycle, x.to_cycle) == key), None)
     given = {"cost": cost, "utility": utility, "notes": notes, "origin": origin, "source_id": source_id,
              "verification": verification}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a cost, utility, notes or source")
     entry = MarkovRewardEntry.model_validate(
-        {**(current.model_dump() if current else {"target_id": tid, "strategy": sid}), **changed})
-    replace_entry(store, entry, "target_id", "strategy")
+        {**(current.model_dump() if current else {"target_id": tid, "strategy": sid, "from_cycle": from_cycle,
+                                                   "to_cycle": to_cycle}), **changed})
+    replace_entry(store, entry, "target_id", "strategy", "from_cycle", "to_cycle")
+    when = ", ".join(x for x in (strategy, entry.cycles_text()) if x)
     sha = _store.save(paths, "reward", store, subject=f"Set Markov state {label}: {', '.join(changed)}"
-            + (f" ({strategy})" if strategy else ""),
-        body=f"state: {tid}\nstrategy: {sid}\n" + "\n".join(f"{k}: {v}" for k, v in changed.items()))
+            + (f" ({when})" if when else ""),
+        body=f"state: {tid}\nstrategy: {sid}\ncycles: {entry.cycles_text() or 'all'}\n"
+             + "\n".join(f"{k}: {v}" for k, v in changed.items()))
     return entry, sha
 
 
@@ -204,24 +226,54 @@ class Model:
     states: list[str]
     strategies: list[str]  # ids; empty: one implicit base case
     edges: dict[str, tuple[str, str]]  # transition edge → (from, to)
-    transitions: dict[tuple[str, str | None], MarkovTransitionEntry]  # (edge, strategy)
+    transitions: dict[tuple[str, str | None], MarkovTransitionEntry]  # (edge, strategy): every cycle
     rewards: dict[tuple[str, str | None], MarkovRewardEntry]
     start: dict[str, float]
     settings: MarkovSettings
     problems: list[MKProblem] = field(default_factory=list)
+    # Values for a range of cycles only, by the same keys; ranges for one key don't overlap.
+    timed_transitions: dict[tuple[str, str | None], list[MarkovTransitionEntry]] = field(default_factory=dict)
+    timed_rewards: dict[tuple[str, str | None], list[MarkovRewardEntry]] = field(default_factory=dict)
 
     def strategy_names(self) -> list[str | None]:
         return list(self.strategies) or [None]
 
-    def prob(self, edge: str, strategy: str | None) -> MarkovTransitionEntry | None:
-        return self.transitions.get((edge, strategy)) or self.transitions.get((edge, None))
+    @property
+    def time_varying(self) -> bool:
+        return bool(self.timed_transitions or self.timed_rewards)
 
-    def reward(self, state: str, strategy: str | None, what: str) -> tuple[float | None, MarkovRewardEntry | None]:
-        for key in ((state, strategy), (state, None)):
-            r = self.rewards.get(key)
+    def prob(self, edge: str, strategy: str | None, cycle: int | None = None) -> MarkovTransitionEntry | None:
+        """The probability entry in force: with ``cycle``, a timed one first (see the module docstring)."""
+        for sid in dict.fromkeys((strategy, None)):
+            if cycle is not None:
+                hit = next((t for t in self.timed_transitions.get((edge, sid), []) if t.covers(cycle)), None)
+                if hit is not None:
+                    return hit
+            if (edge, sid) in self.transitions:
+                return self.transitions[(edge, sid)]
+        return None
+
+    def reward(self, state: str, strategy: str | None, what: str,
+               cycle: int | None = None) -> tuple[float | None, MarkovRewardEntry | None]:
+        for sid in dict.fromkeys((strategy, None)):
+            if cycle is not None:
+                for timed in self.timed_rewards.get((state, sid), []):
+                    if timed.covers(cycle) and getattr(timed, what) is not None:
+                        return getattr(timed, what), timed
+            r = self.rewards.get((state, sid))
             if r is not None and getattr(r, what) is not None:
                 return getattr(r, what), r
         return None, None
+
+    def breakpoints(self) -> list[int]:
+        """The cycles at which some timed value starts or stops applying (and cycle 1), within the horizon."""
+        n = self.settings.num_cycles
+        cuts = {1}
+        spans = [(e.from_cycle, e.to_cycle) for es in self.timed_transitions.values() for e in es]
+        spans += [(e.from_cycle, e.to_cycle) for es in self.timed_rewards.values() for e in es]
+        for a, b in spans:
+            cuts |= {c for c in ((a or 1), (b or n) + 1) if 1 <= c <= n}
+        return sorted(cuts)
 
 
 def load(*, root: Path | None = None) -> Model:
@@ -244,9 +296,17 @@ def load(*, root: Path | None = None) -> Model:
             P.append(MKProblem(t.target_id, "mk_bad_transition", "Its strategy is no longer a strategy."))
             continue
         m.edges[t.target_id] = ends
-        m.transitions[(t.target_id, t.strategy)] = t
-    m.rewards = {(r.target_id, r.strategy): r for r in get_rewards(root=paths.root).entries
-                 if r.target_id in states and (r.strategy is None or r.strategy in strategies)}
+        if t.timed:
+            m.timed_transitions.setdefault((t.target_id, t.strategy), []).append(t)
+        else:
+            m.transitions[(t.target_id, t.strategy)] = t
+    for rw in get_rewards(root=paths.root).entries:
+        if rw.target_id in states and (rw.strategy is None or rw.strategy in strategies):
+            if rw.timed:
+                m.timed_rewards.setdefault((rw.target_id, rw.strategy), []).append(rw)
+            else:
+                m.rewards[(rw.target_id, rw.strategy)] = rw
+    _check_overlaps(m)
     m.start = {s.target_id: s.proportion for s in get_start(root=paths.root).entries if s.target_id in states}
     if len(states) < 2:
         P.append(MKProblem(None, "mk_too_few_states", "A Markov model needs at least two states."))
@@ -256,17 +316,42 @@ def load(*, root: Path | None = None) -> Model:
         P.append(MKProblem(None, "mk_start_sum", f"Starting shares sum to {sum(m.start.values()):.4g}, not 1."))
     if not m.edges and len(states) >= 2:
         P.append(MKProblem(None, "mk_no_transitions", "No transitions: nothing would ever change state."))
-    for strat in m.strategy_names():
-        out: dict[str, float] = defaultdict(float)
-        for e, (a, _) in m.edges.items():
-            t = m.prob(e, strat)
-            if t:
-                out[a] += t.probability
-        for a, total in out.items():
-            if total > 1 + 1e-9:
-                who = f" under {labels[strat]}" if strat else ""
-                P.append(MKProblem(a, "mk_prob_sum", f"Probabilities of leaving sum to {total:.4g}{who}; at most 1."))
+    _check_sums(m)
     return m
+
+
+def _check_sums(m: Model) -> None:
+    """Under each strategy, in every cycle where values change, the probabilities of leaving a state sum to 1 or
+    less (one problem per state and strategy)."""
+    P, labels = m.problems, m.labels
+    for strat in m.strategy_names():
+        flagged: set[str] = set()
+        for cycle in m.breakpoints() if m.time_varying else [None]:
+            out: dict[str, float] = defaultdict(float)
+            for e, (a, _) in m.edges.items():
+                entry = m.prob(e, strat, cycle)
+                if entry:
+                    out[a] += entry.probability
+            for a, total in out.items():
+                if total > 1 + 1e-9 and a not in flagged:
+                    flagged.add(a)
+                    who = f" under {labels[strat]}" if strat else ""
+                    when = f" in cycle {cycle}" if cycle is not None and m.time_varying else ""
+                    P.append(MKProblem(a, "mk_prob_sum",
+                                       f"Probabilities of leaving sum to {total:.4g}{who}{when}; at most 1."))
+
+
+def _check_overlaps(m: Model) -> None:
+    """Two values for the same transition (or state's reward) and strategy can't both hold in one cycle."""
+    groups: list[tuple[str, list[Any]]] = [(e, ts) for (e, _), ts in m.timed_transitions.items()]
+    groups += [(st, rs) for (st, _), rs in m.timed_rewards.items()]
+    for target, entries in groups:
+        ordered = sorted(entries, key=lambda x: x.from_cycle or 1)
+        for a, b in zip(ordered, ordered[1:], strict=False):
+            if a.to_cycle is None or a.to_cycle >= (b.from_cycle or 1):
+                m.problems.append(MKProblem(target, "mk_overlap",
+                                            f"Two values hold in the same cycles ({a.cycles_text()} and "
+                                            f"{b.cycles_text()}); give each cycle one value."))
 
 
 def structure_problems(*, root: Path | None = None) -> list[MKProblem]:
@@ -276,8 +361,10 @@ def structure_problems(*, root: Path | None = None) -> list[MKProblem]:
 # ── the cohort ───────────────────────────────────────────────────────
 
 
-def transition_matrix(m: Model, strategy: str | None, *, rescale: bool = False) -> tuple[Any, bool]:
-    """The per-cycle transition matrix for a strategy (rows: from, columns: to), and whether it was rescaled.
+def transition_matrix(m: Model, strategy: str | None, *, rescale: bool = False,
+                      cycle: int | None = None) -> tuple[Any, bool]:
+    """The per-cycle transition matrix for a strategy (rows: from, columns: to), and whether it was rescaled;
+    with ``cycle``, the matrix for that cycle of a time-varying model.
 
     ``rescale``: where the probabilities of leaving a state sum to more than 1 (possible when they are sampled
     separately), scale them down to sum to 1 rather than fail; the second value says if any row was.
@@ -288,7 +375,7 @@ def transition_matrix(m: Model, strategy: str | None, *, rescale: bool = False) 
     idx = {st: i for i, st in enumerate(m.states)}
     P = np.zeros((n, n))
     for e, (a, b) in m.edges.items():
-        t = m.prob(e, strategy)
+        t = m.prob(e, strategy, cycle)
         if t:
             P[idx[a], idx[b]] += t.probability
     np.fill_diagonal(P, 0.0)
@@ -303,6 +390,18 @@ def transition_matrix(m: Model, strategy: str | None, *, rescale: bool = False) 
     return P, bool(over.any())
 
 
+def _reward_rows(m: Model, strategy: str | None, what: str) -> Any:
+    """Each cycle's per-state cost or utility (cycles × states); one row repeated when nothing varies."""
+    import numpy as np
+
+    def row(cycle: int | None) -> Any:
+        return np.array([m.reward(st, strategy, what, cycle)[0] or 0.0 for st in m.states])
+
+    if not m.timed_rewards:
+        return np.tile(row(None), (m.settings.num_cycles, 1))
+    return np.array([row(c) for c in range(1, m.settings.num_cycles + 1)])
+
+
 def _counting(m: Model, strategy: str | None, tr) -> dict[str, Any]:
     """Discounted and undiscounted totals from a cohort trace ((cycles + 1) × states)."""
     import numpy as np
@@ -311,23 +410,27 @@ def _counting(m: Model, strategy: str | None, tr) -> dict[str, Any]:
     years = s.cycle_length * YEARS[s.time_units]
     rc = s.discount_rate
     ro = s.outcome_discount_rate if s.outcome_discount_rate is not None else rc
-    cost = np.array([m.reward(st, strategy, "cost")[0] or 0.0 for st in m.states])
-    util = np.array([m.reward(st, strategy, "utility")[0] or 0.0 for st in m.states])
+    cost = _reward_rows(m, strategy, "cost")
+    util = _reward_rows(m, strategy, "utility")
     t = np.arange(1, s.num_cycles + 1)
     if s.half_cycle_correction:
         occ = (tr[:-1] + tr[1:]) / 2
         when = (t - 0.5) * years
+    elif s.count_at == "end":
+        occ = tr[1:]
+        when = t * years
     else:
         occ = tr[:-1]
         when = (t - 1) * years
     dc, do = (1 + rc) ** -when, (1 + ro) ** -when
-    per_cost = occ @ cost
-    per_out = (occ @ util) * years
+    per_cost = (occ * cost).sum(axis=1)
+    per_out = (occ * util).sum(axis=1) * years
     return {"occ": occ, "cost": float(per_cost @ dc), "outcome": float(per_out @ do),
             "cost_undiscounted": float(per_cost.sum()), "outcome_undiscounted": float(per_out.sum())}
 
 
 def _trace(m: Model, P) -> Any:
+    """The cohort over time with one matrix for every cycle ((cycles + 1) × states)."""
     import numpy as np
 
     p = np.array([m.start.get(st, 0.0) for st in m.states])
@@ -338,16 +441,38 @@ def _trace(m: Model, P) -> Any:
     return np.array(trace)
 
 
+def cohort(m: Model, strategy: str | None, *, rescale: bool = False) -> tuple[Any, bool]:
+    """The strategy's cohort over time ((cycles + 1) × states), cycle by cycle where values vary with time, and
+    whether any probabilities had to be rescaled."""
+    import numpy as np
+
+    if not m.timed_transitions:
+        P, rescaled = transition_matrix(m, strategy, rescale=rescale)
+        return _trace(m, P), rescaled
+    cache: dict[tuple[int, ...], tuple[Any, bool]] = {}
+    p = np.array([m.start.get(st, 0.0) for st in m.states])
+    trace, rescaled = [p], False
+    for cycle in range(1, m.settings.num_cycles + 1):
+        key = tuple(id(m.prob(e, strategy, cycle)) for e in m.edges)  # the entries in force: same ones, same matrix
+        if key not in cache:
+            cache[key] = transition_matrix(m, strategy, rescale=rescale, cycle=cycle)
+        P, r = cache[key]
+        rescaled = rescaled or r
+        p = p @ P
+        trace.append(p)
+    return np.array(trace), rescaled
+
+
 def totals(m: Model, strategy: str | None, *, rescale: bool = False) -> tuple[float, float, bool]:
     """A strategy's discounted (cost, outcome) per person, and whether its probabilities had to be rescaled."""
-    P, rescaled = transition_matrix(m, strategy, rescale=rescale)
-    c = _counting(m, strategy, _trace(m, P))
+    tr, rescaled = cohort(m, strategy, rescale=rescale)
+    c = _counting(m, strategy, tr)
     return c["cost"], c["outcome"], rescaled
 
 
 def run_strategy(m: Model, strategy: str | None) -> dict[str, Any]:
     s = m.settings
-    tr = _trace(m, transition_matrix(m, strategy)[0])  # (cycles + 1) × states
+    tr = cohort(m, strategy)[0]  # (cycles + 1) × states
     c = _counting(m, strategy, tr)
     occ = c["occ"]
     step = max(1, (len(tr) - 1) // (MAX_TRACE_ROWS - 1))
