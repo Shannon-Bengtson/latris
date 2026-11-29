@@ -218,6 +218,6 @@ notes:
   reproducing £6,264) can't yet be checked directly, for two reasons. Combination therapy is given for two years
   only in Briggs, and Latris's Markov models can't yet change transitions over time (issue #38), so here it lasts
   all 20 years. And Briggs counts life years and costs from year 1 (after the first transition, discounting from
-  year 1), where Latris counts from year 0. The cohort itself, year by year, is the published check."
+  year 1), where Latris counts from year 0 (issue #89). The cohort itself, year by year, is the published check."
 - An AI compared the inputs and the cohort with the rdecision vignette; no person has compared them with Briggs et
   al. or Chancellor et al. directly.
