@@ -60,6 +60,6 @@ checks:
   checked: ai
 notes:
 - "The data are the book's NHEFS file (1,629 cigarette smokers, as distributed with What If and mirrored in IBM's causallib), cut to the columns the model uses. The quadratic terms and the category indicators are computed in the file (age_sq, education_2 and so on), because Latris's estimate is linear and additive in the factors it adjusts for; each term is a factor of the diagram."
-- "Latris reports HC3 robust standard errors; the book's interval comes from the model-based ones. Fitted that way the same model gives 3.46 (2.60, 4.32), the book's 3.5 (2.6, 4.3); Latris's robust interval is a little wider, (2.54, 4.39). The published interval is therefore not checked; the robust one is checked exactly."
-- "Only outcome regression is checked. The book's other estimates of the same effect (IP weighting 3.4, standardization 3.5, g-estimation 3.4) use methods Latris doesn't offer."
+- "Latris reports HC3 robust standard errors; the book's interval comes from the model-based ones. Fitted that way the same model gives 3.46 (2.60, 4.32), the book's 3.5 (2.6, 4.3); Latris's robust interval is a little wider, (2.54, 4.39). The published interval is therefore not checked; the robust one is checked exactly (https://github.com/Shannon-Bengtson/latris/issues/103)."
+- "Only outcome regression is checked. The book's other estimates of the same effect (IP weighting 3.4, standardization 3.5, g-estimation 3.4) use methods Latris doesn't offer (https://github.com/Shannon-Bengtson/latris/issues/104)."
 - An AI compared the numbers with the book; no person has yet.

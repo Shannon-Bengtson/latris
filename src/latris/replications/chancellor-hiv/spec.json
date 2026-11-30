@@ -136,7 +136,6 @@
     "link": "CD4 200-500 -> CD4 under 200",
     "probability": 0.20184544405997693,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "350 of 1734 transitions observed from CD4 200-500 in a year (Briggs et al. 2006, Exercise 2.5)."
    },
@@ -145,7 +144,6 @@
     "probability": 0.10273933102652825,
     "strategy": "Combination therapy",
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -154,7 +152,6 @@
     "link": "CD4 200-500 -> AIDS",
     "probability": 0.06689734717416378,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "116 of 1734 transitions observed from CD4 200-500 in a year (Briggs et al. 2006, Exercise 2.5)."
    },
@@ -163,7 +160,6 @@
     "probability": 0.03405074971164936,
     "strategy": "Combination therapy",
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -172,7 +168,6 @@
     "link": "CD4 200-500 -> Dead",
     "probability": 0.00980392156862745,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "17 of 1734 transitions observed from CD4 200-500 in a year (Briggs et al. 2006, Exercise 2.5)."
    },
@@ -181,7 +176,6 @@
     "probability": 0.004990196078431372,
     "strategy": "Combination therapy",
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -190,7 +184,6 @@
     "link": "CD4 under 200 -> AIDS",
     "probability": 0.4069952305246423,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "512 of 1258 transitions observed from CD4 under 200 in a year (Briggs et al. 2006, Exercise 2.5)."
    },
@@ -199,7 +192,6 @@
     "probability": 0.20716057233704294,
     "strategy": "Combination therapy",
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -208,7 +200,6 @@
     "link": "CD4 under 200 -> Dead",
     "probability": 0.01192368839427663,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "15 of 1258 transitions observed from CD4 under 200 in a year (Briggs et al. 2006, Exercise 2.5)."
    },
@@ -217,7 +208,6 @@
     "probability": 0.006069157392686805,
     "strategy": "Combination therapy",
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -226,7 +216,6 @@
     "link": "AIDS -> Dead",
     "probability": 0.2498570611778159,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "437 of 1749 transitions observed from AIDS in a year (Briggs et al. 2006, Exercise 2.5)."
    },
@@ -235,7 +224,6 @@
     "probability": 0.1271772441395083,
     "strategy": "Combination therapy",
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Monotherapy probability × relative risk 0.509; for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -247,7 +235,6 @@
     "cost": 5034,
     "utility": 1.0,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Direct medical + community care + zidovudine (£2,278)."
    },
@@ -256,7 +243,6 @@
     "strategy": "Combination therapy",
     "cost": 7121,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Plus lamivudine (£2,087); for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -266,7 +252,6 @@
     "cost": 5330,
     "utility": 1.0,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Direct medical + community care + zidovudine (£2,278)."
    },
@@ -275,7 +260,6 @@
     "strategy": "Combination therapy",
     "cost": 7417,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Plus lamivudine (£2,087); for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -285,7 +269,6 @@
     "cost": 11285,
     "utility": 1.0,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Direct medical + community care + zidovudine (£2,278)."
    },
@@ -294,7 +277,6 @@
     "strategy": "Combination therapy",
     "cost": 13372,
     "source": "chancellor1997",
-    "origin": "human-direct",
     "verified": true,
     "notes": "Plus lamivudine (£2,087); for the first two years, as Briggs et al. assume.",
     "to_cycle": 2
@@ -303,7 +285,6 @@
     "state": "Dead",
     "cost": 0.0,
     "utility": 0.0,
-    "origin": "human-direct",
     "verified": false
    }
   ],

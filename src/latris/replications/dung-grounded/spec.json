@@ -77,19 +77,16 @@
    {
     "link": "B -> A",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "C -> B",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "D -> C",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    }
   ]

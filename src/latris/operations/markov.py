@@ -43,7 +43,7 @@ from latris.operations._view_store import ViewStore, replace_entry, resolve_fact
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin, ProvenanceVerification, default_origin
 from latris.schema.markov import (
     MARKOV_ELEMENTS,
     MarkovHazardEntry,
@@ -263,7 +263,7 @@ def set_start(state: str, proportion: float, *, root: Path | None = None) -> tup
     """Set the share of the cohort that starts in a state."""
     paths = require_project(root)
     tid, label = _entity(paths, state, "state")
-    entry = MarkovStartEntry(target_id=tid, proportion=proportion)
+    entry = MarkovStartEntry(target_id=tid, proportion=proportion, origin=default_origin())
     store = get_start(root=paths.root)
     store.entries = [x for x in store.entries if x.target_id != tid] + ([entry] if proportion > 0 else [])
     sha = _store.save(paths, "start", store, subject=f"Markov cohort starts {proportion:g} in {label}", body="")

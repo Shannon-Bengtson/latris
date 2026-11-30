@@ -111,8 +111,8 @@ repository. Start at the repo-root [README](../README.md).
   calibration to data)
   and the discrete BN engine above (including soft evidence, most likely
   explanations, and Monte Carlo over the tables) are built, as is effect
-  estimation on DAGs by backdoor-adjusted regression; model calibration to
-  data and BN EVPI are deferred.
+  estimation on DAGs by backdoor-adjusted regression; BN EVPI is
+  deferred.
 
 **Isn't ever (excluded by design — fails the inspectability test):**
 - Black-box predictors you can run but can't inspect or defend (random

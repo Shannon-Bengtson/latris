@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -84,6 +85,28 @@ def test_load_refuses_a_project_with_a_model(two_node_project_root: Path) -> Non
 
 def _yaml_text(root: Path) -> str:
     return "\n".join(p.read_text(encoding="utf-8") for p in root.rglob("*.yaml") if ".git" not in p.parts)
+
+
+@pytest.mark.parametrize("model_id", ["chancellor-hiv", "asia", "texaco-pennzoil", "manning-channel"])
+def test_a_loaded_model_has_no_origin_that_is_a_persons(
+    model_id: str, tmp_path: Path, git_identity: tuple[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Roles, start values, state spaces, tables and every value: nobody typed them into this project. Holds
+    # with no default origin set (the server route), and a person's own setting is put back afterwards.
+    monkeypatch.delenv("LATRIS_DEFAULT_ORIGIN", raising=False)
+    library.new_project(model_id, tmp_path / "loaded")
+    text = _yaml_text(tmp_path / "loaded")
+    assert "origin: human-direct" not in text and "origin: human-elicited" not in text
+    assert "origin: ai-proposed" in text
+    assert "LATRIS_DEFAULT_ORIGIN" not in os.environ
+
+
+def test_no_library_spec_states_an_origin() -> None:
+    # A spec that says "human-direct" would be recorded so in every project started from it.
+    from latris.operations.replications import list_replications, spec_path
+
+    stated = [r.id for r in list_replications() if '"origin"' in spec_path(r.id).read_text(encoding="utf-8")]
+    assert not stated
 
 
 def test_replicate_build_records_nothing_as_a_persons(tmp_path: Path, git_identity: tuple[str, str]) -> None:

@@ -26,7 +26,7 @@ A replication is a folder in `src/latris/replications/<id>/`:
 - `spec.json` — a build spec (`latris build --spec`) holding the model and the analyses to run.
 - `replication.yaml` — the `Replication` schema (`schema/replication.py`): the source, and each
   check's measure, expected value, tolerance, `basis`, `where` and `checked`.
-- `data/*.csv` (optional) — published data an analysis reads. Each file is registered as a dataset
+- `data/*.csv` or `data/*.csv.gz` (optional) — published data an analysis reads. Each file is registered as a dataset
   under its file name before the spec is built (`operations/replications.py::data_files`).
 - `external_data` in `replication.yaml` (optional) — data whose licence doesn't let Latris ship them
   (`flexsurv-bc`'s, from a GPL package). Each names its URL, pinned to a fixed version, and the SHA-256

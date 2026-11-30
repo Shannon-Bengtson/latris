@@ -200,7 +200,6 @@
    {
     "node": "Tank ruptures (primary)",
     "probability": 5e-06,
-    "origin": "human-direct",
     "verified": true,
     "notes": "NASA (2002), Table 10-1.",
     "source": "nasa2002"
@@ -208,7 +207,6 @@
    {
     "node": "K2 contacts fail to open",
     "probability": 3e-05,
-    "origin": "human-direct",
     "verified": true,
     "notes": "NASA (2002), Table 10-1.",
     "source": "nasa2002"
@@ -216,7 +214,6 @@
    {
     "node": "Pressure switch fails closed",
     "probability": 0.0001,
-    "origin": "human-direct",
     "verified": true,
     "notes": "NASA (2002), Table 10-1.",
     "source": "nasa2002"
@@ -224,7 +221,6 @@
    {
     "node": "S1 fails closed",
     "probability": 3e-05,
-    "origin": "human-direct",
     "verified": true,
     "notes": "NASA (2002), Table 10-1.",
     "source": "nasa2002"
@@ -232,7 +228,6 @@
    {
     "node": "K1 contacts fail to open",
     "probability": 3e-05,
-    "origin": "human-direct",
     "verified": true,
     "notes": "NASA (2002), Table 10-1.",
     "source": "nasa2002"
@@ -240,7 +235,6 @@
    {
     "node": "Timer relay fails to time out",
     "probability": 0.0001,
-    "origin": "human-direct",
     "verified": true,
     "notes": "NASA (2002), Table 10-1.",
     "source": "nasa2002"

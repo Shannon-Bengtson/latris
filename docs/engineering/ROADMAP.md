@@ -52,7 +52,6 @@ safety engineers have entrenched tools. GSN waits for that.
 | **Scenarios**: cross-impact balance + morphological box ([#48](https://github.com/Shannon-Bengtson/latris/issues/48)) | numpy | Foresight audience |
 | **Actor models**: power–interest grid + network analysis ([#49](https://github.com/Shannon-Bengtson/latris/issues/49)) | `networkx` | Gives the `actor` kind a use |
 | **Realist CMO / outcome mapping** ([#50](https://github.com/Shannon-Bengtson/latris/issues/50)) | Structure | Pairs with process tracing on the theory of change |
-| **Survival extrapolation** ([#51](https://github.com/Shannon-Bengtson/latris/issues/51)) | `lifelines` (MIT) | Only alongside decision trees and Markov |
 | **GSN** as a vocabulary over the argument map ([#46](https://github.com/Shannon-Bengtson/latris/issues/46)) | Reuses the argument map | When a safety user appears |
 
 ## Models that can be called
@@ -94,10 +93,8 @@ black-box predictor.)
    tables, units) on genuine Stella and Vensim files — Latris SD is scalar-only
    today, so the first importer defines the honest subset it accepts and refuses
    the rest loudly rather than degrading silently.
-2. **SD calibration to data** ([#35](https://github.com/Shannon-Bengtson/latris/issues/35)): built (`latris sd calibrate`):
-   least squares on the linear or log scale, fitted values `data-derived`,
-   elicited ones protected, the fit recorded as a result. Next on the same
-   machinery: policy search (a payoff to optimise rather than data to match).
+2. **SD policy search**: on the calibration machinery (`latris sd calibrate`), a
+   payoff to optimise rather than data to match.
 3. **Correlated uncertainty, generally** ([#36](https://github.com/Shannon-Bengtson/latris/issues/36)): extend the PSA's Iman–Conover
    pairing to a Gaussian copula over the shared uncertainty schema, so the risk
    types' Monte Carlo and the PSA sample correlated ranges.
@@ -105,11 +102,9 @@ black-box predictor.)
    transform on payoffs (exponential, power), stated on the model, so DT and
    Markov evaluations can reflect risk attitude — reported alongside the
    risk-neutral result, never instead of it.
-5. **Markov time variation** ([#38](https://github.com/Shannon-Bengtson/latris/issues/38),
-   [#97](https://github.com/Shannon-Bengtson/latris/issues/97)): built — values for a range of cycles,
-   probabilities from survival distributions (exponential, Weibull, Gompertz) and tunnel states
-   (time in the state). Next: fitting those distributions to survival data (#51) and ranges on
-   their parameters for the PSA. Microsimulation stays out for now.
+5. **Effect estimation beyond outcome regression**: model-based standard errors beside HC3
+   ([#103](https://github.com/Shannon-Bengtson/latris/issues/103)), then IP weighting, standardization
+   and g-estimation ([#104](https://github.com/Shannon-Bengtson/latris/issues/104)).
 6. Then the "Next" table above, and predict's follow-ups.
 
 Registry statuses follow this plan: influence diagram and GSN are `roadmap` (GSN as a

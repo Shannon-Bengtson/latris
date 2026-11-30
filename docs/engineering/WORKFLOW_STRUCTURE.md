@@ -274,7 +274,7 @@ new stage, step or track.
 | New model types: influence diagrams (#42), structural equation models (#47), scenarios (#48), actor models (#49), realist CMO (#50) | Their operations and analyses fall into the existing Formalise and Analyse steps |
 | BN ranked nodes (#44), continuous nodes (#53); SD arrays (#52), time-series forcing (#40); utility functions (#37); GSN vocabulary (#46) | Formalise: definitions or values |
 | Correlated uncertainty (#36) | Formalise: ranges |
-| SD calibration (#35), survival extrapolation (#51), fitting a path model (#47) | Formalise: values (they write values from data); their fit statistics are Verification and validation |
+| Fitting a path model (#47) | Formalise: values (it writes values from data); its fit statistics are Verification and validation |
 | Expected value of information (#43) | Sensitivity analysis when per input, uncertainty analysis when overall |
 | MDP value iteration (#54) | Option comparison |
 | Refutation tests (#54) | Verification and validation |
