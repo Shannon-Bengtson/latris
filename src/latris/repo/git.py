@@ -540,6 +540,14 @@ def reset_hard(cwd: Path, ref: str) -> str:
     return head_sha(cwd)
 
 
+def restore_to(cwd: Path, ref: str) -> None:
+    """Put the working tree back to commit *ref*, removing the commits after it and the files they or the
+    working tree added (untracked, not ignored). Only for undoing an operation that started from a clean
+    tree, so nobody's own work is lost: the library's load into a project, when it fails part-way."""
+    run_git(["reset", "--hard", ref], cwd=cwd)
+    run_git(["clean", "-fd"], cwd=cwd)
+
+
 def _count_left_right(cwd: Path, range_expr: str) -> tuple[int, int] | None:
     """Parse ``rev-list --left-right --count <range>`` into ``(ahead, behind)``.
 

@@ -126,3 +126,121 @@ def test_replicate_build_records_nothing_as_a_persons(tmp_path: Path, git_identi
     init_project(tmp_path / "by-hand", statement="Q?")
     apply_replication("nureg-pressure-tank", tmp_path / "by-hand", verified_by="human")
     assert "human-verified" in _yaml_text(tmp_path / "by-hand")
+
+
+def test_get_replication_reads_its_own_folder() -> None:
+    from latris.operations.replications import REPLICATIONS_DIR, get_replication
+
+    for folder in sorted(d for d in REPLICATIONS_DIR.iterdir() if (d / "replication.yaml").is_file()):
+        assert get_replication(folder.name).id == folder.name
+
+
+def test_catalogue_says_what_a_model_needs() -> None:
+    entries = {e.id: e for e in library.list_library()}
+    assert entries["asia"].requires == ["data", "quant"]  # a BN query runs on pgmpy
+    assert entries["sir-epidemic"].requires == ["data"]  # rk4 runs on scipy
+    assert entries["pearl-backdoor"].requires == [] and entries["pearl-backdoor"].downloads == []
+    assert entries["flexsurv-bc"].downloads == ["bc.csv"]  # fetched the first time, not shipped
+    assert all(set(e.requires) <= {"data", "quant"} for e in entries.values())
+
+
+def test_every_analysis_kind_in_the_library_says_what_it_needs() -> None:
+    # A new kind of analysis in a library model is a decision: which extras it needs, if any.
+    from latris.operations.build import load_spec
+    from latris.operations.replications import list_replications, spec_path
+
+    kinds = {
+        a.kind
+        for r in list_replications()
+        for a in load_spec(spec_path(r.id).read_text(encoding="utf-8")).analyses
+    }
+    assert kinds - set(library.ANALYSIS_EXTRAS) == set()
+
+
+def _no_quant(monkeypatch: pytest.MonkeyPatch) -> None:
+    from latris.operations import capabilities
+
+    monkeypatch.setattr(capabilities, "installed_extras", lambda: {"data": True, "quant": False})
+
+
+def test_a_missing_extra_is_refused_before_anything_is_written(
+    tmp_path: Path, git_identity: tuple[str, str], monkeypatch: pytest.MonkeyPatch, empty_project_root: Path,
+) -> None:
+    _no_quant(monkeypatch)
+    with pytest.raises(library.MissingExtrasError, match=r'needs the quant extra.*pip install "latris\[quant\]"'):
+        library.new_project("asia", tmp_path / "asia")
+    assert not (tmp_path / "asia").exists()
+
+    head = git.head_sha(empty_project_root)
+    with pytest.raises(library.MissingExtrasError):
+        library.load_into_project("asia", root=empty_project_root)
+    assert git.head_sha(empty_project_root) == head
+    library.new_project("pearl-backdoor", tmp_path / "dag")  # a model that needs no extra still loads
+
+
+def test_data_that_cant_be_downloaded_is_refused_before_anything_is_written(
+    tmp_path: Path, git_identity: tuple[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from latris.operations import replications
+
+    def offline(rep_id: str, **_: object) -> list[Path]:
+        raise replications.ExternalDataError("couldn't fetch bc")
+
+    monkeypatch.setattr(replications, "fetch_external", offline)
+    with pytest.raises(replications.ExternalDataError):
+        library.new_project("flexsurv-bc", tmp_path / "bc")
+    assert not (tmp_path / "bc").exists()
+
+
+def _fail_part_way(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Building fails after the model's factors are committed: the half-built project the issue saw."""
+    from latris.operations import replications
+
+    real = replications.apply_replication
+
+    def half(rep_id: str, root: Path, **kw: object) -> list[str]:
+        real(rep_id, root, **kw)  # type: ignore[arg-type]
+        raise ValueError(f"replication {rep_id!r}: analysis 'bn_query' not run")
+
+    monkeypatch.setattr(replications, "apply_replication", half)
+
+
+def test_a_failed_new_project_can_be_tried_again(
+    tmp_path: Path, git_identity: tuple[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with monkeypatch.context() as m:
+        _fail_part_way(m)
+        with pytest.raises(ValueError, match="not run"):
+            library.new_project("pearl-backdoor", tmp_path / "new")
+        assert not (tmp_path / "new").exists()  # made by the load, so removed
+
+        (tmp_path / "mine").mkdir()
+        with pytest.raises(ValueError, match="not run"):
+            library.new_project("pearl-backdoor", tmp_path / "mine")
+        assert (tmp_path / "mine").is_dir() and not any((tmp_path / "mine").iterdir())  # the person's: emptied
+
+    assert library.new_project("pearl-backdoor", tmp_path / "mine").passed
+
+
+def test_a_failed_load_into_a_project_puts_it_back(
+    empty_project_root: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths = ProjectPaths(empty_project_root)
+    head = git.head_sha(empty_project_root)
+    before = load_model(ProjectFoundation, paths.project_yaml)
+    with monkeypatch.context() as m:
+        _fail_part_way(m)
+        with pytest.raises(ValueError, match="not run"):
+            library.load_into_project("pearl-backdoor", root=empty_project_root)
+    assert git.head_sha(empty_project_root) == head and not git.is_dirty(empty_project_root)
+    assert load_model(ProjectFoundation, paths.project_yaml) == before  # the question is the person's again
+    assert not load_model(Substrate, paths.conceptual_yaml).entities
+    assert library.load_into_project("pearl-backdoor", root=empty_project_root).passed  # and it can be retried
+
+
+def test_load_refuses_a_project_with_uncommitted_changes(empty_project_root: Path) -> None:
+    # A failed load resets to the last commit, so it doesn't start over someone's unsaved work.
+    (empty_project_root / "notes.txt").write_text("mine", encoding="utf-8")
+    with pytest.raises(ValueError, match="uncommitted changes"):
+        library.load_into_project("pearl-backdoor", root=empty_project_root)
+    assert (empty_project_root / "notes.txt").read_text(encoding="utf-8") == "mine"

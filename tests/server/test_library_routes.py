@@ -56,3 +56,22 @@ def test_browsing_needs_no_project(tmp_path: Path) -> None:
     client = TestClient(create_app(project_root=tmp_path))  # not a project
     assert client.get("/api/library").status_code == 200
     assert client.get("/api/library/asia").status_code == 200
+
+
+def test_catalogue_says_what_each_model_needs(client: TestClient) -> None:
+    models = {m["id"]: m for m in client.get("/api/library").json()["models"]}
+    assert models["asia"]["requires"] == ["data", "quant"] and models["flexsurv-bc"]["downloads"] == ["bc.csv"]
+
+
+def test_a_failed_load_leaves_the_project_as_it_was(
+    client: TestClient, empty_project_root: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from latris.operations import capabilities
+    from latris.repo import git
+
+    head = git.head_sha(empty_project_root)
+    monkeypatch.setattr(capabilities, "installed_extras", lambda: {"data": True, "quant": False})
+    resp = client.post("/api/library/asia/load")
+    assert resp.status_code == 422 and "latris[quant]" in resp.text
+    assert git.head_sha(empty_project_root) == head
+    assert client.post("/api/library/pearl-backdoor/load").status_code == 200

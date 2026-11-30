@@ -108,3 +108,15 @@ def test_init_needs_a_question_or_a_library_model(tmp_path: Path, git_identity, 
     assert runner.invoke(app, ["init", "p", "--from", "asia", "-q", "Mine?"]).exit_code == 2
     r = runner.invoke(app, ["init", "p", "--from", "nope"])
     assert r.exit_code != 0 and not (tmp_path / "p").exists()
+
+
+def test_init_from_the_library_says_which_extra_is_missing(tmp_path: Path, git_identity, monkeypatch):
+    # The install hint keeps its brackets: rich would read "[quant]" as markup and drop it.
+    from latris.operations import capabilities
+
+    monkeypatch.setattr(capabilities, "installed_extras", lambda: {"data": True, "quant": False})
+    monkeypatch.chdir(tmp_path)
+    r = runner.invoke(app, ["init", "a", "--from", "asia"])
+    assert r.exit_code == 2
+    assert 'pip install "latris[quant]"' in " ".join(r.output.split())
+    assert not (tmp_path / "a").exists()
