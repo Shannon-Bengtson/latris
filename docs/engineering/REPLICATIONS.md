@@ -171,18 +171,17 @@ notes and `where`, and the check uses the value the source's own inputs give.
   hazard ratio per group and PSA ranges (correlated, from the fit's covariance). A strategy's hazard
   can now be a hazard ratio on the shared one (proportional hazards), as Briggs's NP1 is. `flexsurv-bc`
   reproduces flexsurv's Weibull fit to every printed digit and carries it into a Markov model.
-- The effect estimate reports HC3 robust standard errors only. Hernán & Robins's interval uses
-  model-based errors, so `hernan-nhefs` checks their estimate but not their interval.
+- [#103](https://github.com/Shannon-Bengtson/latris/issues/103): the effect estimate reports HC3 robust standard errors only. Hernán & Robins's
+  interval uses model-based errors, so `hernan-nhefs` checks their estimate but not their interval.
 
 ## Not yet covered
 
 These have no seminal replication yet.
 
-- **Model types:** event trees, bow-ties and MCDA. No openly available seminal worked example has
-  been found yet.
+- **Model types** ([#106](https://github.com/Shannon-Bengtson/latris/issues/106)): event trees, bow-ties and MCDA. No openly available seminal
+  worked example has been found yet.
 - **Analyses:**
-  - FCM steady states;
-  - SD loop dominance and uncertainty;
-  - IP weighting, standardization and g-estimation (Latris estimates effects by outcome regression
-    only);
+  - FCM steady states, and SD loop dominance and uncertainty ([#105](https://github.com/Shannon-Bengtson/latris/issues/105));
+  - IP weighting, standardization and g-estimation ([#104](https://github.com/Shannon-Bengtson/latris/issues/104)): Latris estimates effects by
+    outcome regression only;
   - structure learning, which Latris leaves out by design.
