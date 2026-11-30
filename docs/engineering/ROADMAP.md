@@ -103,13 +103,32 @@ black-box predictor.)
    Markov evaluations can reflect risk attitude — reported alongside the
    risk-neutral result, never instead of it.
 5. **Effect estimation beyond outcome regression**: model-based standard errors beside HC3
-   ([#103](https://github.com/Shannon-Bengtson/latris/issues/103)), then IP weighting, standardization
-   and g-estimation ([#104](https://github.com/Shannon-Bengtson/latris/issues/104)).
+   ([#103](https://github.com/Shannon-Bengtson/latris/issues/103)), then the hand-off
+   ([#104](https://github.com/Shannon-Bengtson/latris/issues/104)): an estimation brief (estimand,
+   adjustment set, what to leave out, model commit) for an external analysis to run, and the estimate
+   it returns recorded on the effect, unverified until reviewed. IP weighting, standardization and
+   g-estimation run outside Latris rather than being built in: they are standard methods on a dataset,
+   while the DAG and its adjustment set are what Latris adds. The same principle guides the rest of
+   this list: build the numerical analyses that work on a model's own structure, and hand off the ones
+   that work only on a dataset.
 6. Then the "Next" table above, and predict's follow-ups.
 
 Registry statuses follow this plan: influence diagram and GSN are `roadmap` (GSN as a
 vocabulary over the argument map, ARGUMENT_MAP.md → "GSN, later"). Process tracing is an
 analysis on the theory of change, not a type of its own, so it isn't registered separately.
+
+## The library: checked models you can reuse
+
+The library's models come with their source and results someone compared with the original. When one
+becomes your project, that should travel with it and stay apart from what you have reviewed yourself:
+
+- **Inherited kept apart from reviewed here** ([#114](https://github.com/Shannon-Bengtson/latris/issues/114)):
+  each loaded item keeps where it came from; reports count inherited, reviewed-here and added-here
+  separately; a project is told when its library model has since been corrected.
+- **How well the textbook models' links are sourced** ([#115](https://github.com/Shannon-Bengtson/latris/issues/115)):
+  they are checked on results; count the links with a source checked against a quoted passage.
+
+Not placed in the order of work yet.
 
 ## Not yet decided
 
