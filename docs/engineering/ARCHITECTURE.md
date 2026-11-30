@@ -280,7 +280,7 @@ src/latris/
 ├── server/            # FastAPI + WebSocket backend for the GUI
 │   ├── app.py, deps.py, state.py, watch.py, help.py
 │   ├── help_topics/   # the help topics' text: one Markdown file each, read by help.py
-│   └── routes/        # 50 route modules by domain
+│   └── routes/        # 55 route modules by domain
 ├── testing/           # example projects per model type (in the wheel) for apps' contract tests
 ├── replications/      # textbook models (spec.json + replication.yaml each) and their known results;
 │                      #   run by operations/replications.py, `latris replicate`

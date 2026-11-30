@@ -632,7 +632,7 @@ worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
 principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Briggs et al.'s (2006) hip replacement model with its Weibull revision hazard, Chancellor et al.'s (1997) HIV Markov
-model, Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
+model, flexsurv's Weibull fit to the German breast cancer data (Jackson 2016), Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
 the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
 three of DAGitty's published example

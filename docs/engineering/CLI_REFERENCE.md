@@ -410,10 +410,11 @@ latris bn marginals                            # compute prior marginals (record
 latris bn query [-q node] [-e node=state] [-s "node=state:0.8"] [--likelihood "node=a:4,b:1"] [--set node=state] [--scenario NAME]
                                                # posterior query under hard / soft / likelihood evidence (recorded);
                                                # --set is an intervention (do-operator), --scenario a saved BN scenario
-latris bn explain [-e node=state] [-s ...] [--over node ...]   # most likely explanation (MPE / MAP), recorded
+latris bn explain [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [--over node ...]
+                                               # most likely explanation (MPE / MAP), recorded
 latris bn set-uncertainty <node> --n 20 [--row "Parent=state,..."] [--reason] [--source]
 latris bn uncertainty | clear-uncertainty <node>
-latris bn monte-carlo <target> [--state s] [-e ...] [-s ...] [--runs 500] [--seed 1234] [--max-seconds 60] [--scenario NAME]
+latris bn monte-carlo <target> [--state s] [-e ...] [-s ...] [--likelihood ...] [--set node=state] [--runs 500] [--seed 1234] [--max-seconds 60] [--scenario NAME]
 latris bn sensitivity <target>                 # provenance-aware sensitivity analysis
 latris bn set-scenario NAME [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [-t "Node[Parent=state]=0.1,0.9"]
                             [--extends NAME] [-d DESCRIPTION] [--reason] [--source] [--origin]
