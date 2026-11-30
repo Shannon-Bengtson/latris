@@ -73,7 +73,7 @@ Under **People**, the owner can turn on a **report link**: a read-only web page 
 
 ## Models made in a chat
 
-If you build a model with an AI chat (using the Latris connector), it starts **unsaved** and expires 30 days after its last edit. Ask the AI to save it: it gives you a one-time link that adds the model to your account (sign in with just your email). Saved models appear in your project list, and the chat can keep editing them.
+If you build a model with an AI chat (using the Latris connector), it starts **unsaved** and expires 30 days after its last edit. The AI gives you two links to it, and anyone you pass them to can open them without an account: the **interactive model** (follow a link to its sources, trace what a change does, and try other values where the model has numbers) and the **report** (the whole model written out). Each page links to the other. Ask the AI to save it: it gives you a one-time link that adds the model to your account (sign in with just your email). Saved models appear in your project list, and the chat can keep editing them.
 
 ## Reconciling a diverged version
 
