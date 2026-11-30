@@ -6,6 +6,7 @@ from typing import cast, get_args
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from latris.ai import call as call_module
@@ -83,7 +84,7 @@ def prompts_show(
     try:
         spec = prompt_lib.get(name)
     except KeyError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(code=1) from exc
 
     console.print(f"[bold]{spec.name}[/bold] — {spec.title}")

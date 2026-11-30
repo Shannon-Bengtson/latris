@@ -83,10 +83,11 @@ def list_replications() -> list[Replication]:
 
 
 def get_replication(rep_id: str) -> Replication:
-    known = {r.id: r for r in list_replications()}
+    """One replication, reading only its own file; ``NotFoundError`` if Latris ships no such replication."""
+    known = sorted(d.name for d in REPLICATIONS_DIR.iterdir() if (d / "replication.yaml").is_file())
     if rep_id not in known:
-        raise NotFoundError(f"no replication {rep_id!r}; known: {', '.join(sorted(known))}")
-    return known[rep_id]
+        raise NotFoundError(f"no replication {rep_id!r}; known: {', '.join(known)}")
+    return load_model(Replication, REPLICATIONS_DIR / rep_id / "replication.yaml")
 
 
 def spec_path(rep_id: str) -> Path:
@@ -160,10 +161,11 @@ def _save_csv(ext: ExternalData, raw: bytes, target: Path) -> None:
     tmp.replace(target)
 
 
-def dataset_names(rep_id: str) -> list[str]:
+def dataset_names(rep: str | Replication) -> list[str]:
     """The datasets a replication's analyses read, shipped or fetched, as file names (no fetching)."""
-    shipped = [p.name for p in data_files(rep_id)]
-    return sorted([*shipped, *(f"{e.name}.csv" for e in get_replication(rep_id).external_data)])
+    rep = get_replication(rep) if isinstance(rep, str) else rep
+    shipped = [p.name for p in data_files(rep.id)]
+    return sorted([*shipped, *(f"{e.name}.csv" for e in rep.external_data)])
 
 
 def _dataset_name(path: Path) -> str:

@@ -13,7 +13,10 @@ fails when a replication folder is missing from the table below.
 
 They are also the library: `latris init <folder> --from <id>` (and `/api/library`, the app's
 New project › Start from) starts a project of your own from one (`operations/library.py`). The library
-lists every folder here, so a new replication is in it with no further change.
+lists every folder here, so a new replication is in it with no further change, unless it runs a kind of
+analysis no library model ran before: then say which optional extras that kind needs in
+`ANALYSIS_EXTRAS` (`operations/library.py`; a test fails until you do). The catalogue lists each model's
+extras and downloads, and a load checks them before it writes anything.
 
 The work started with
 [latris-app#49](https://github.com/Shannon-Bengtson/latris-app/issues/49): a standard test model for

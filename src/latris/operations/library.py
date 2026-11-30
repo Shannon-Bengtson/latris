@@ -5,6 +5,10 @@ the results it must reproduce. This module is the way in for people — the cata
 project of your own, analyses run, with each check's expected value next to what Latris computed. The
 catalogue is read from ``latris/replications/`` each time, so a replication added there is in the library.
 
+Before anything is written, a load checks that the optional extras the model's analyses need are installed
+and fetches the data it doesn't ship; if building still fails, what the load wrote is taken back (a new
+project's folder is removed, an existing project is reset to where it was), so it can be tried again.
+
 A loaded project is the person's from then on. ``provenance/library-origin.yaml`` records where it began;
 the citations the model carries are recorded as attached by an AI, since nobody has read them for this
 project (the checks themselves say who compared each expected value with the original).
@@ -12,15 +16,20 @@ project (the checks themselves say who compared each expected value with the ori
 
 from __future__ import annotations
 
+import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal, TypeVar
 
 from latris.operations import replications as reps
 from latris.operations.commit import auto_commit
 from latris.operations.replications import CheckOutcome
+from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Substrate
+from latris.schema.build_spec import BuildSpec
 from latris.schema.replication import LibraryOrigin, Replication, ReplicationCheck
 
 
@@ -42,6 +51,10 @@ class LibraryEntry:
     analyses: int  # how many analyses loading it runs
     datasets: list[str]  # the published data files it ships, by name
     notes: list[str]  # where the model departs from the original, and what isn't checked
+    # The optional extras loading it needs ("data", "quant"; see `latris doctor`), and the datasets it
+    # downloads the first time (they aren't shipped with Latris), by file name.
+    requires: list[str]
+    downloads: list[str]
 
 
 @dataclass
@@ -56,10 +69,56 @@ class LibraryLoad:
     outcomes: list[CheckOutcome] = field(default_factory=list)
 
 
-def _entry(rep: Replication) -> LibraryEntry:
+Extra = Literal["data", "quant"]
+
+# The optional extras each kind of analysis in the library needs: "data" is scipy and pandas, "quant" is
+# pgmpy (which brings statsmodels). A kind the library uses must be listed, even with none, so a new one is
+# a decision (tests/operations/test_library.py). An SD simulation needs scipy only for a method other than
+# Euler (rk4 is the default).
+ANALYSIS_EXTRAS: dict[str, tuple[Extra, ...]] = {
+    "ach_analyse": (),
+    "argument_analyse": (),
+    "bn_query": ("data", "quant"),
+    "dag_estimate": ("data", "quant"),
+    "dt_analyse": (),
+    "eq_evaluate": (),
+    "ft_analyse": (),
+    "markov_analyse": (),
+    "markov_fit_survival": ("data",),
+    "sd_calibrate": ("data",),
+    "sd_gsa": ("data",),
+    "simulate": ("data",),
+    "toc_impact": ("data", "quant"),
+    "toc_trace": (),
+}
+
+
+class MissingExtrasError(ValueError):
+    """A library model's analyses need an optional extra that isn't installed."""
+
+
+def _spec(rep: Replication) -> BuildSpec:
     from latris.operations.build import load_spec
 
-    spec = load_spec(reps.spec_path(rep.id).read_text(encoding="utf-8"))
+    return load_spec((reps.REPLICATIONS_DIR / rep.id / "spec.json").read_text(encoding="utf-8"))
+
+
+def _requires(rep: Replication, spec: BuildSpec) -> list[str]:
+    needed: set[str] = set()
+    if reps.dataset_names(rep):
+        needed.add("data")  # registering a dataset reads it with pandas
+    if spec.bn and spec.bn.learn:
+        needed |= {"data", "quant"}
+    sd_method = (spec.sd.settings.get("integration_method") if spec.sd else None) or "rk4"  # rk4: the default
+    for a in spec.analyses:
+        if a.kind == "simulate" and (a.settings.get("method") or sd_method) == "euler":
+            continue
+        needed.update(ANALYSIS_EXTRAS.get(a.kind, ()))
+    return sorted(needed)
+
+
+def _entry(rep: Replication) -> LibraryEntry:
+    spec = _spec(rep)
     by = [c.checked for c in rep.checks]
     return LibraryEntry(
         id=rep.id,
@@ -73,8 +132,10 @@ def _entry(rep: Replication) -> LibraryEntry:
         checks=len(rep.checks),
         checked={who: by.count(who) for who in ("person", "ai", "no") if who in by},
         analyses=len(spec.analyses),
-        datasets=reps.dataset_names(rep.id),
+        datasets=reps.dataset_names(rep),
         notes=list(rep.notes),
+        requires=_requires(rep, spec),
+        downloads=[f"{e.name}.csv" for e in rep.external_data],
     )
 
 
@@ -94,12 +155,17 @@ def get_checks(model_id: str) -> list[ReplicationCheck]:
 
 
 def new_project(model_id: str, root: Path, *, name: str = "") -> LibraryLoad:
-    """Create a project at ``root`` (a new or empty folder) holding library model ``model_id``."""
+    """Create a project at ``root`` (a new or empty folder) holding library model ``model_id``.
+
+    If the load fails, the folder is left as it was found: removed if this made it, emptied if it was empty.
+    """
     from latris.operations.init import init_project
 
     rep = reps.get_replication(model_id)
+    _preflight(rep)
+    made = not root.exists()
     init_project(root, statement=rep.question, name=name or rep.title)
-    return _load(rep, root)
+    return _undo_on_failure(lambda: _load(rep, root), lambda: _remove(root, made))
 
 
 def load_into_project(model_id: str, *, root: Path | None = None) -> LibraryLoad:
@@ -107,7 +173,8 @@ def load_into_project(model_id: str, *, root: Path | None = None) -> LibraryLoad
 
     The project's question becomes the model's and its model type is selected, then the model is built and
     its analyses run. Refused (ValueError) once the project has factors: the library starts a project, it
-    doesn't merge into one.
+    doesn't merge into one. Refused too while the project has uncommitted changes, since a failed load puts
+    the project back to its last commit.
     """
     from latris.operations.project import set_question
 
@@ -118,8 +185,55 @@ def load_into_project(model_id: str, *, root: Path | None = None) -> LibraryLoad
             "this project already has a model: a library model starts a new project "
             f"(`latris init <folder> --from {rep.id}`)"
         )
-    set_question(paths.root, rep.question)
-    return _load(rep, paths.root)
+    if git.has_uncommitted_changes(paths.root):
+        raise ValueError("this project has uncommitted changes: commit or discard them before loading a "
+                         "library model")
+    _preflight(rep)
+    head = git.head_sha(paths.root)
+
+    def load() -> LibraryLoad:
+        set_question(paths.root, rep.question)
+        return _load(rep, paths.root)
+
+    return _undo_on_failure(load, lambda: git.restore_to(paths.root, head))
+
+
+def _preflight(rep: Replication) -> None:
+    """Refuse before anything is written: a missing extra, or data that can't be downloaded
+    (``ExternalDataError``)."""
+    from latris.operations.capabilities import installed_extras
+
+    installed = installed_extras()
+    missing = [e for e in _requires(rep, _spec(rep)) if not installed.get(e, False)]
+    if missing:
+        raise MissingExtrasError(
+            f"library model {rep.id!r} needs the {' and '.join(missing)} extra{'s' if len(missing) > 1 else ''}"
+            f", which isn't installed: pip install \"latris[{','.join(missing)}]\""
+        )
+    reps.fetch_external(rep.id)
+
+
+T = TypeVar("T")
+
+
+def _undo_on_failure(work: Callable[[], T], undo: Callable[[], None]) -> T:
+    try:
+        return work()
+    except BaseException:
+        undo()
+        raise
+
+
+def _remove(root: Path, made: bool) -> None:
+    """Take back a new project at ``root``: the folder if this load made it, else what's in it."""
+    if made:
+        shutil.rmtree(root, ignore_errors=True)
+        return
+    for child in root.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            child.unlink(missing_ok=True)
 
 
 def _load(rep: Replication, root: Path) -> LibraryLoad:

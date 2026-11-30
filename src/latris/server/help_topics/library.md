@@ -24,6 +24,8 @@ latris init sir --from sir-epidemic     # a new project holding it, analyses run
 
 `init --from` prints how many of the model's results Latris reproduced. The project's question is the model's; the project records which library model it started from and the Latris version that built it.
 
+Some models need an optional part of Latris: the Bayesian networks and the effect estimates need `pip install "latris[data,quant]"`, and the simulations and the models built on published data need `latris[data]`. One model, the breast cancer survival fit, downloads its data the first time. If something is missing, Latris says what to install before it creates anything; and if building fails part-way, it takes back what it wrote, so you can simply try again.
+
 An assistant with the Latris connector can start from one too: it lists the library (`list_library`) and starts a model from one, then shares its report.
 
 ## The results each model must reproduce
