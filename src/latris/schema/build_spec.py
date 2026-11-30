@@ -836,6 +836,8 @@ ANALYSIS_OPTION_DOCS: dict[str, str] = {
     "distribution": "Survival: the fit to write onto the link (default: the best by AIC).",
     "strategies": "Survival: group → the Markov strategy that takes that group's hazard ratio.",
     "ranges": "Survival: also give the hazard PSA ranges from the fit's covariance.",
+    "clock": "Survival: the written hazard's time counts from the start of the run (model) or from entering the "
+             "from-state (state).",
     "treated": "Difference-in-differences: the group value(s) that received the intervention.",
     "family": "Interrupted time series: linear (default; the effect is a difference), poisson or quasi_poisson "
               "for counts (the effect is a rate ratio; quasi_poisson when they vary more than Poisson allows).",
@@ -905,7 +907,7 @@ ANALYSIS_OPTION_TITLES: dict[str, str] = {
     "offset": "Population at risk", "fit": "Values to fit", "scale": "Fitting scale", "seasons": "Seasonal terms",
     "period": "Seasonal period", "clamp": "Hold at", "event": "Event column", "reference_group": "Reference group",
     "distributions": "Distributions to fit", "link": "Transition to write onto", "distribution": "Fit to write",
-    "strategies": "Strategy for each group", "ranges": "Add PSA ranges",
+    "strategies": "Strategy for each group", "ranges": "Add PSA ranges", "clock": "Hazard's clock",
     "initial": "Start from",
     "transfer_function": "Transfer function", "lambda_steepness": "Steepness", "max_iterations": "Most steps",
     "method": "Method", "n": "Samples", "output": "Headline result",

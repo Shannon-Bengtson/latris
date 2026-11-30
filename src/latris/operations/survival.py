@@ -437,7 +437,8 @@ def run(
                             "give the link to write it onto too")
     payload = fit_survival(dataset, time=time, event=event, group=group, reference=reference,
                            distributions=distributions, root=root)
-    how = {"distribution": distribution, "strategies": strategies or {}, "ranges": ranges, "clock": clock}
+    how: dict[str, Any] = {"distribution": distribution, "strategies": strategies or {}, "ranges": ranges,
+                           "clock": clock}
     if link:
         check_apply(payload, link, root=root, **how)
         payload["apply"] = {"link": link, **how}
