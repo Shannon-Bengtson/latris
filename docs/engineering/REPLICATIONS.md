@@ -182,6 +182,7 @@ These have no seminal replication yet.
   worked example has been found yet.
 - **Analyses:**
   - FCM steady states, and SD loop dominance and uncertainty ([#105](https://github.com/Shannon-Bengtson/latris/issues/105));
-  - IP weighting, standardization and g-estimation ([#104](https://github.com/Shannon-Bengtson/latris/issues/104)): Latris estimates effects by
-    outcome regression only;
+  - IP weighting, standardization and g-estimation: Latris estimates effects by outcome
+    regression only. These run outside Latris instead, from an estimation brief, with the
+    estimate recorded back on the effect ([#104](https://github.com/Shannon-Bengtson/latris/issues/104), not built yet);
   - structure learning, which Latris leaves out by design.

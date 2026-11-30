@@ -103,8 +103,14 @@ black-box predictor.)
    Markov evaluations can reflect risk attitude — reported alongside the
    risk-neutral result, never instead of it.
 5. **Effect estimation beyond outcome regression**: model-based standard errors beside HC3
-   ([#103](https://github.com/Shannon-Bengtson/latris/issues/103)), then IP weighting, standardization
-   and g-estimation ([#104](https://github.com/Shannon-Bengtson/latris/issues/104)).
+   ([#103](https://github.com/Shannon-Bengtson/latris/issues/103)), then the hand-off
+   ([#104](https://github.com/Shannon-Bengtson/latris/issues/104)): an estimation brief (estimand,
+   adjustment set, what to leave out, model commit) for an external analysis to run, and the estimate
+   it returns recorded on the effect, unverified until reviewed. IP weighting, standardization and
+   g-estimation run outside Latris rather than being built in: they are standard methods on a dataset,
+   while the DAG and its adjustment set are what Latris adds. The same principle guides the rest of
+   this list: build the numerical analyses that work on a model's own structure, and hand off the ones
+   that work only on a dataset.
 6. Then the "Next" table above, and predict's follow-ups.
 
 Registry statuses follow this plan: influence diagram and GSN are `roadmap` (GSN as a
