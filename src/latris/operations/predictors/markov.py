@@ -153,7 +153,7 @@ class MarkovPredictor:
                 transitions[(target, sid)] = transitions[(target, sid)].model_copy(
                     update={"probability": min(max(float(v), 0.0), 1.0)})
             elif q in ("rate", "shape", "hazard_ratio"):
-                hazards[(target, sid)] = hazards[(target, sid)].model_copy(update={q: float(v)})
+                hazards[(target, sid)] = self._hazard_with(target, sid, q, float(v))
             elif q in ("cost", "utility"):
                 rewards[(target, sid)] = rewards[(target, sid)].model_copy(update={q: float(v)})
             elif q == "leaving":
@@ -174,6 +174,25 @@ class MarkovPredictor:
                              f"{sum(start.values()):.6g}")
         return replace(m, transitions=transitions, rewards=rewards, start=start, hazards=hazards, _from_hazard={},
                        settings=m.settings.model_copy(update=settings) if settings else m.settings)
+
+    def _hazard_with(self, edge: str, sid: str | None, q: str, v: float):  # noqa: ANN202
+        """The edge's hazard with one parameter replaced, refused where the hazard can't take the value (a rate or
+        ratio of 0 or less, a Weibull shape of 0 or less): a sampled value mustn't quietly become a probability
+        of 0."""
+        from pydantic import ValidationError
+
+        from latris.schema.markov import MarkovHazardEntry
+
+        h = self.m.hazards[(edge, sid)]
+        try:
+            return MarkovHazardEntry.model_validate({**h.model_dump(), q: v})
+        except ValidationError:
+            a, b = self.m.edges[edge]
+            need = "not 0" if (q, h.distribution) == ("shape", "gompertz") else "above 0"
+            raise ValueError(
+                f"{self.m.labels[a]} → {self.m.labels[b]} {HAZARD_WORDS[q]}{self._who(sid)} can't be {v:g}: it "
+                f"must be {need}. If the value was sampled from its range, give it one that stays {need} (a "
+                f"lognormal or gamma range, or a narrower one)") from None
 
     def _strategy(self, mm, sid: str | None) -> dict[str, Any]:  # noqa: ANN001
         run = self._mk.simulate_cohort(mm, sid)

@@ -25,6 +25,8 @@ PLACE = {
     "set_settings": "formalise.definitions",
     "set_element": "formalise.definitions",
     "set_transition": "formalise.values",
+    "remove_transition": "formalise.values",
+    "remove_reward": "formalise.values",
     "set_hazard": "formalise.values",
     "remove_hazard": "formalise.values",
     "set_reward": "formalise.values",
@@ -113,6 +115,16 @@ def set_transition(body: TransitionRequest, root: Root) -> dict[str, Any]:
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
+@router.delete("/transition")
+def remove_transition(link: str, root: Root, strategy: str | None = None, from_cycle: int | None = None,
+                      to_cycle: int | None = None, clock: Literal["model", "state"] = "model") -> dict[str, Any]:
+    """Take away a link's probability: the one for every cycle, or the one for exactly these cycles."""
+    sha = markov.remove_transition(link, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, clock=clock,
+                                   root=root)
+    return {"result": {"link": link, "strategy": strategy, "from_cycle": from_cycle, "to_cycle": to_cycle},
+            "commit_sha": sha}
+
+
 @router.post("/hazard")
 def set_hazard(body: HazardRequest, root: Root) -> dict[str, Any]:
     """A transition's probability from a survival distribution (exponential, Weibull, Gompertz)."""
@@ -134,6 +146,16 @@ def set_reward(body: RewardRequest, root: Root) -> dict[str, Any]:
     entry, sha = markov.set_reward(body.state, strategy=body.strategy, from_cycle=body.from_cycle,
                                    to_cycle=body.to_cycle, clock=body.clock, root=root, **fields)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
+
+
+@router.delete("/reward")
+def remove_reward(state: str, root: Root, strategy: str | None = None, from_cycle: int | None = None,
+                  to_cycle: int | None = None, clock: Literal["model", "state"] = "model") -> dict[str, Any]:
+    """Take away a state's cost and utility: those for every cycle, or those for exactly these cycles."""
+    sha = markov.remove_reward(state, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, clock=clock,
+                               root=root)
+    return {"result": {"state": state, "strategy": strategy, "from_cycle": from_cycle, "to_cycle": to_cycle},
+            "commit_sha": sha}
 
 
 @router.post("/start")
@@ -169,6 +191,7 @@ class FitSurvivalRequest(BaseModel):
     distribution: Literal["exponential", "weibull", "gompertz"] | None = None  # default: the best by AIC
     strategies: dict[str, str] = {}  # group → the strategy that takes its hazard ratio
     ranges: bool = False
+    clock: Literal["model", "state"] = "model"  # the written hazard's time: since the start, or in the state
 
 
 @router.post("/fit-survival")
@@ -176,15 +199,12 @@ def fit_survival(body: FitSurvivalRequest, root: Root) -> dict[str, Any]:
     """Fit survival distributions to time-to-event data; optionally write one onto a transition as its hazard."""
     from latris.operations import survival
 
-    if body.link and not body.record:
-        raise ValueError("link cites the recorded fit, so it needs record")
-    payload = survival.fit_survival(body.dataset, time=body.time, event=body.event, group=body.group,
-                                    reference=body.reference, distributions=list(body.distributions) or None,
-                                    root=root)
-    out: dict[str, Any] = {"result": payload, "commit_sha": None}
-    if body.record:
-        out["commit_sha"], out["run_id"] = survival.record(payload, root=root)
-        if body.link:
-            out["applied"] = survival.apply_fit(payload, out["run_id"], body.link, distribution=body.distribution,
-                                                strategies=body.strategies, ranges=body.ranges, root=root)
+    payload, sha = survival.run(body.dataset, time=body.time, event=body.event, group=body.group,
+                                reference=body.reference, distributions=list(body.distributions) or None,
+                                record_it=body.record, link=body.link, distribution=body.distribution,
+                                strategies=body.strategies, ranges=body.ranges, clock=body.clock, root=root)
+    out: dict[str, Any] = {"result": payload, "commit_sha": sha}
+    for key in ("run_id", "applied"):
+        if key in payload:
+            out[key] = payload[key]
     return out

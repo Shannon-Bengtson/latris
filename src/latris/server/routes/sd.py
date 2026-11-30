@@ -339,15 +339,12 @@ def calibrate(body: CalibrateRequest, root: Root) -> dict[str, Any]:
     """Fit constants or stocks' starting values to a dataset by least squares; optionally apply them."""
     from latris.operations import sd_calibration
 
-    if body.apply and not body.record:
-        raise ValueError("apply cites the recorded fit, so it needs record")
-    payload = sd_calibration.calibrate(body.dataset, time=body.time, fit=body.fit, columns=body.columns or None,
-                                       scale=body.scale, root=root)
-    out: dict[str, Any] = {"result": payload, "commit_sha": None}
-    if body.record:
-        out["commit_sha"], out["run_id"] = sd_calibration.record(payload, root=root)
-        if body.apply:
-            out["applied"] = sd_calibration.apply_fit(payload, out["run_id"], root=root)
+    payload, sha = sd_calibration.run(body.dataset, time=body.time, fit=body.fit, columns=body.columns or None,
+                                      scale=body.scale, record_it=body.record, apply=body.apply, root=root)
+    out: dict[str, Any] = {"result": payload, "commit_sha": sha}
+    for key in ("run_id", "applied"):
+        if key in payload:
+            out[key] = payload[key]
     return out
 
 

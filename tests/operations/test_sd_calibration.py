@@ -162,3 +162,44 @@ def test_spec_report_cli_and_route(project):
     assert res.status_code == 200 and res.json()["commit_sha"] is None
     assert res.json()["result"]["parameters"][0]["name"] == "Growth rate"
     assert c.post("/api/sd/calibrate", json={"dataset": "counts", "time": "year", "fit": ["Growth"]}).status_code == 422
+
+
+# ── Edge cases found in review (#109) ─────────────────────────────────────────────────────────────────────────
+
+
+def test_a_value_that_starts_at_zero_can_leave_it(project):
+    sd_ops.set_constant("Growth rate", 0.0, "1/year", root=project)
+    p = cal.calibrate("counts", time="year", fit=["Growth rate", "Population"], scale="log", root=project)
+    rate = _q(p, "Growth rate")
+    assert rate["start"] == 0 and rate["ci_low"] < RATE < rate["ci_high"]
+    assert not any("stopped at zero" in w for w in p["warnings"])
+
+
+def test_empty_and_unsorted_data(project, tmp_path):
+    t = np.arange(0, 11)
+    y = START * np.exp(RATE * t)
+    frames = {"empty": pd.DataFrame({"year": t, "Population": [np.nan] * len(t)}),
+              "shuffled": pd.DataFrame({"year": t, "Population": y}).sample(frac=1, random_state=2),
+              "sorted": pd.DataFrame({"year": t, "Population": y})}
+    for name, df in frames.items():
+        csv = tmp_path / f"{name}.csv"
+        df.to_csv(csv, index=False)
+        upload_dataset(csv, name=name, root=project)
+    with pytest.raises(cal.CalibrationError, match="'Population' has no observations"):
+        cal.calibrate("empty", time="year", fit=["Growth rate"], root=project)
+    a = cal.calibrate("shuffled", time="year", fit=["Growth rate", "Population"], scale="log", root=project)
+    b = cal.calibrate("sorted", time="year", fit=["Growth rate", "Population"], scale="log", root=project)
+    assert not any("apart" in w for w in a["warnings"])
+    assert [pt["time"] for pt in a["series"][0]["points"]] == list(map(float, t))
+    assert _q(a, "Growth rate")["estimate"] == pytest.approx(_q(b, "Growth rate")["estimate"], rel=1e-9)
+
+
+def test_run_calibrates_records_and_applies_in_one_call(project):
+    with pytest.raises(cal.CalibrationError, match="must be recorded"):
+        cal.run("counts", time="year", fit=["Growth rate"], record_it=False, apply=True, root=project)
+    p, sha = cal.run("counts", time="year", fit=["Growth rate"], record_it=False, root=project)
+    assert sha is None and "run_id" not in p
+    p, sha = cal.run("counts", time="year", fit=["Growth rate"], scale="log", apply=True, root=project)
+    assert sha and p["run_id"] and len(p["applied"]) == 1
+    rate = next(e for e in sd_ops.get_constants(root=project).entries if e.source_id == p["run_id"])
+    assert rate.value == _q(p, "Growth rate")["estimate"] and rate.origin == "data-derived"

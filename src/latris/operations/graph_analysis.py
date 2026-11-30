@@ -860,8 +860,9 @@ ADJUSTMENT_MAX_CHECKS = 50_000
 class AdjustmentSearch:
     """Every minimal back-door adjustment set the search found, and whether it looked everywhere.
 
-    ``complete`` is False when the search stopped at ``max_size`` factors or ``max_checks`` tests
-    before trying every candidate set; a larger minimal set may then exist. ``searched_to`` is the
+    ``complete`` is False when the search stopped at ``max_size`` factors or ``max_checks`` candidate sets
+    (tested, or skipped as supersets of a set already found) before going through every one; a larger minimal
+    set may then exist. ``searched_to`` is the
     largest set size tried in full (None if no search was needed).
     """
 
@@ -899,8 +900,9 @@ def find_adjustment_sets(
     A set Z is valid if no node in Z is a descendant of the exposure and Z d-separates exposure and
     outcome in the graph with the exposure's outgoing edges removed. It is minimal if no proper subset
     is valid. Minimal sets can differ in size ({C} and {D, E} can both be minimal), so the search runs
-    through every size, skipping supersets of sets already found, until it runs out of candidates or
-    reaches ``max_size`` / ``max_checks``; the result says which.
+    through every size, skipping supersets of sets already found (a factor sufficient alone drops out of
+    the later sizes altogether), until it runs out of candidates or reaches ``max_size`` factors or
+    ``max_checks`` candidate sets looked at; the result says which.
 
     Candidates are restricted to ancestors of the exposure or outcome in the manipulated graph: a
     minimal d-separator always lies among them (Tian, Paz & Pearl 1998, Theorem 2).
@@ -923,21 +925,28 @@ def find_adjustment_sets(
     candidates = sorted(
         _ancestors({exposure_id, outcome_id}, manipulated) - desc_of_exposure - {exposure_id, outcome_id}
     )
+    # ``pool``: the candidates a further minimal set could still be made of. A factor that is sufficient alone
+    # leaves it, since every larger set holding it is a superset of a set already found.
+    pool = list(candidates)
     found: list[set[str]] = []
-    checks = 0
+    checks = 0  # combinations looked at, tested or skipped: enumerating them is what takes the time
     searched_to = 0
-    for size in range(1, min(max_size, len(candidates)) + 1):
-        for combo in itertools.combinations(candidates, size):
-            z = set(combo)
-            if any(m <= z for m in found):
-                continue
+    size = 1
+    while size <= min(max_size, len(pool)):
+        for combo in itertools.combinations(pool, size):
             checks += 1
             if checks > max_checks:
                 return AdjustmentSearch(_sorted_sets(found), False, searched_to, max_size, max_checks)
+            z = set(combo)
+            if any(m <= z for m in found):
+                continue
             if d_separation(manipulated, {exposure_id}, {outcome_id}, z):
                 found.append(z)
         searched_to = size
-    return AdjustmentSearch(_sorted_sets(found), searched_to >= len(candidates), searched_to, max_size, max_checks)
+        if size == 1:
+            pool = [c for c in pool if {c} not in found]
+        size += 1
+    return AdjustmentSearch(_sorted_sets(found), searched_to >= len(pool), searched_to, max_size, max_checks)
 
 
 def _sorted_sets(sets: list[set[str]]) -> list[set[str]]:

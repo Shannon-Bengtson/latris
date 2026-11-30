@@ -470,14 +470,10 @@ def calibrate(
             raise typer.BadParameter(f"--column {c!r}: write 'Variable=column'")
         k, v = c.split("=", 1)
         columns[k.strip()] = v.strip()
-    payload = ops.calibrate(dataset, time=time, fit=fit, columns=columns or None, scale="log" if log else "linear")
-    sha = None
     if apply and no_record:
         raise typer.BadParameter("--apply cites the recorded fit, so it can't go with --no-record")
-    if not no_record:
-        sha, payload["run_id"] = ops.record(payload)
-        if apply:
-            payload["applied"] = ops.apply_fit(payload, payload["run_id"])
+    payload, sha = ops.run(dataset, time=time, fit=fit, columns=columns or None, scale="log" if log else "linear",
+                           record_it=not no_record, apply=apply)
 
     def g(x: float) -> str:
         return f"{x:.4g}"

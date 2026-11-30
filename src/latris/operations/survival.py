@@ -83,10 +83,13 @@ def _negloglik(dist: str, t: Any, d: Any, Z: Any):  # noqa: ANN202
     import numpy as np
 
     def f(x) -> float:
-        lam, shape, beta = _unpack(dist, x, Z.shape[1])
-        eta = Z @ beta if Z.shape[1] else np.zeros_like(t)
-        with np.errstate(over="ignore", invalid="ignore"):
-            ll = d * (_log_hazard(dist, t, lam, shape) + eta) - _cumulative(dist, t, lam, shape) * np.exp(eta)
+        try:
+            lam, shape, beta = _unpack(dist, x, Z.shape[1])
+            eta = Z @ beta if Z.shape[1] else np.zeros_like(t)
+            with np.errstate(over="ignore", invalid="ignore"):
+                ll = d * (_log_hazard(dist, t, lam, shape) + eta) - _cumulative(dist, t, lam, shape) * np.exp(eta)
+        except (ValueError, OverflowError):  # a rate or shape too small or large to hold: as bad as can be
+            return 1e300
         total = float(ll.sum())
         return -total if math.isfinite(total) else 1e300
 
@@ -254,6 +257,13 @@ def fit_survival(
     file = paths.root / ds.location
     warnings: list[str] = []
     t, d, g, groups, Z = _data(load_dataframe(file), time, event, group, reference, warnings)
+    if float(np.ptp(t)) == 0 and dists != ["exponential"]:  # one time for everybody: no shape to estimate
+        if "exponential" not in dists:
+            raise SurvivalError("every time in the data is the same, so a Weibull or Gompertz shape can't be "
+                                "estimated; only the exponential can be fitted")
+        warnings.append("every time in the data is the same, so only the exponential is fitted: a Weibull or "
+                        "Gompertz shape can't be estimated")
+        dists = ["exponential"]
     fits = [_fit_one(dist, t, d, Z, groups, warnings) for dist in dists]
     fits.sort(key=lambda f: f["aic"])
     best = fits[0]["aic"]
@@ -344,24 +354,22 @@ def apply_fit(
     distribution: str | None = None,
     strategies: dict[str, str] | None = None,
     ranges: bool = False,
+    clock: str = "model",
     root: Path | None = None,
 ) -> list[str]:
     """Write a fitted distribution (default: the best by AIC) on the Markov transition ``link``, as
     ``data-derived`` citing ``run_id``; ``strategies`` maps a group to the strategy that takes its hazard ratio.
-    With ``ranges``, PSA ranges from the fit's covariance too. Returns the commits."""
+    With ``ranges``, PSA ranges from the fit's covariance too. ``clock`` "state": the hazard counts from entering
+    the from-state (a tunnel state), as it should when the data's times start there. Returns the commits."""
     from latris.operations import markov
 
     paths = require_project(root)
-    name = distribution or payload["best"]
-    f = next((x for x in payload["fits"] if x["distribution"] == name), None)
-    if f is None:
-        raise SurvivalError(f"no {name} fit in this result")
+    f = check_apply(payload, link, distribution=distribution, strategies=strategies, ranges=ranges, clock=clock,
+                    root=paths.root)
+    name = f["distribution"]
     strategies = strategies or {}
-    unknown = [g for g in strategies if g not in f["hazard_ratios"]]
-    if unknown:
-        raise SurvivalError(f"{unknown[0]!r} isn't a group with a hazard ratio; the reference group "
-                            f"({payload['reference']}) takes the hazard itself")
-    shas = [markov.set_hazard(link, name, f["rate"], shape=f["shape"], origin="data-derived", source_id=run_id,
+    shas = [markov.set_hazard(link, name, f["rate"], shape=f["shape"], clock=clock, origin="data-derived",
+                              source_id=run_id,
                               notes=f"{name} fitted to {payload['dataset']['name']} (reference group "
                                     f"{payload['reference']})", root=paths.root)[1]]
     for g, strategy in strategies.items():
@@ -372,6 +380,73 @@ def apply_fit(
     if ranges:
         shas += _apply_ranges(payload, f, link, strategies, run_id, paths)
     return shas
+
+
+def check_apply(payload: dict[str, Any], link: str, *, distribution: str | None = None,
+                strategies: dict[str, str] | None = None, ranges: bool = False, clock: str = "model",
+                root: Path | None = None) -> dict[str, Any]:
+    """The fit that would be written, after checking that all of it can be: the link joins two states, the
+    distribution was fitted, each group has a hazard ratio and each strategy is one, and (for ``ranges``) the fit
+    has standard errors. Nothing is written, so a mistake can't leave the hazard half applied."""
+    from latris.operations import markov
+
+    paths = require_project(root)
+    if clock not in ("model", "state"):
+        raise SurvivalError(f"clock {clock!r}: use model (time since the start) or state (time in the state)")
+    name = distribution or payload["best"]
+    f = next((x for x in payload["fits"] if x["distribution"] == name), None)
+    if f is None:
+        raise SurvivalError(f"no {name} fit in this result")
+    unknown = [g for g in (strategies or {}) if g not in f["hazard_ratios"]]
+    if unknown:
+        raise SurvivalError(f"{unknown[0]!r} isn't a group with a hazard ratio; the reference group "
+                            f"({payload['reference']}) takes the hazard itself")
+    markov._transition_edge(paths, link)
+    for strategy in (strategies or {}).values():
+        markov._strategy(paths, strategy)
+    if ranges and not all(math.isfinite(v) and v > 0 for v in f["se"]):
+        raise SurvivalError(f"the {name} fit has no usable standard errors (the data don't pin its values down), "
+                            "so it can't give ranges; apply it without them")
+    return f
+
+
+def run(
+    dataset: str,
+    *,
+    time: str,
+    event: str,
+    group: str | None = None,
+    reference: str | None = None,
+    distributions: list[str] | None = None,
+    record_it: bool = True,
+    link: str | None = None,
+    distribution: str | None = None,
+    strategies: dict[str, str] | None = None,
+    ranges: bool = False,
+    clock: str = "model",
+    root: Path | None = None,
+) -> tuple[dict[str, Any], str | None]:
+    """Fit, record the fits (``record_it``) and, with ``link``, write one onto that transition: the whole of what
+    the command, the route and a build spec do. What was asked to be written is checked before anything is
+    recorded, and kept in the result (``apply``) so the analysis can be run again as it was. Returns the payload
+    (with ``run_id`` and ``applied``, the commits that wrote the hazard) and the recording commit."""
+    if link and not record_it:
+        raise SurvivalError("writing the fit onto a link cites the recorded fit, so the fit must be recorded")
+    if not link and (distribution or strategies or ranges or clock != "model"):
+        raise SurvivalError("the distribution to write, strategies, ranges and clock say how to write the fit; "
+                            "give the link to write it onto too")
+    payload = fit_survival(dataset, time=time, event=event, group=group, reference=reference,
+                           distributions=distributions, root=root)
+    how = {"distribution": distribution, "strategies": strategies or {}, "ranges": ranges, "clock": clock}
+    if link:
+        check_apply(payload, link, root=root, **how)
+        payload["apply"] = {"link": link, **how}
+    sha = None
+    if record_it:
+        sha, payload["run_id"] = record(payload, root=root)
+        if link:
+            payload["applied"] = apply_fit(payload, payload["run_id"], link, root=root, **how)
+    return payload, sha
 
 
 def _apply_ranges(payload: dict[str, Any], f: dict[str, Any], link: str, strategies: dict[str, str], run_id: str,

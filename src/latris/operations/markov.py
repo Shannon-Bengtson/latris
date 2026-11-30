@@ -157,6 +157,50 @@ def set_transition(
     return entry, sha
 
 
+def remove_transition(link: str, *, strategy: str | None = None, from_cycle: int | None = None,
+                      to_cycle: int | None = None, clock: str = "model", root: Path | None = None) -> str:
+    """Take away a link's transition probability: the one for every cycle, or (with ``from_cycle`` / ``to_cycle``
+    as they were given) the one for those cycles."""
+    paths = require_project(root)
+    eid, _, _ = _transition_edge(paths, link)
+    sid = _strategy(paths, strategy)
+    store = get_transitions(root=paths.root)
+    return _remove(paths, "transition", store, (eid, sid, from_cycle, to_cycle, clock), strategy,
+                   what=f"{link!r} has no transition probability", subject=f"Remove Markov transition {link}")
+
+
+def remove_reward(state: str, *, strategy: str | None = None, from_cycle: int | None = None,
+                  to_cycle: int | None = None, clock: str = "model", root: Path | None = None) -> str:
+    """Take away a state's cost and utility: those for every cycle, or (with ``from_cycle`` / ``to_cycle`` as they
+    were given) those for these cycles."""
+    paths = require_project(root)
+    tid, label = _entity(paths, state, "state")
+    sid = _strategy(paths, strategy)
+    store = get_rewards(root=paths.root)
+    return _remove(paths, "reward", store, (tid, sid, from_cycle, to_cycle, clock), strategy,
+                   what=f"{label} has no cost or utility", subject=f"Remove Markov state {label}'s cost and utility")
+
+
+def _remove(paths, name: str, store: Any, key: tuple[Any, ...], strategy: str | None, *, what: str,  # noqa: ANN001
+            subject: str) -> str:
+    """Drop the entry for exactly this target, strategy, cycles and clock, or say which cycles do have one."""
+    def of(x: Any) -> tuple[Any, ...]:
+        return (x.target_id, x.strategy, x.from_cycle, x.to_cycle, x.clock)
+
+    kept = [x for x in store.entries if of(x) != key]
+    if len(kept) == len(store.entries):
+        others = [x.cycles_text() or "every cycle" for x in store.entries if of(x)[:2] == key[:2]]
+        cycles = MarkovTransitionEntry(target_id=key[0], probability=0, from_cycle=key[2], to_cycle=key[3],
+                                       clock=key[4]).cycles_text() or "every cycle"
+        raise ValueError(f"{what} for {cycles}" + (f" under {strategy}" if strategy else "")
+                         + (f"; it has one for: {', '.join(others)}" if others else ""))
+    gone = next(x for x in store.entries if of(x) == key)
+    store.entries = kept
+    when = ", ".join(x for x in (strategy, gone.cycles_text()) if x)
+    return _store.save(paths, name, store, subject=subject + (f" ({when})" if when else ""),
+                       body=f"target: {key[0]}\nstrategy: {key[1]}\ncycles: {gone.cycles_text() or 'all'}")
+
+
 def set_hazard(
     link: str,
     distribution: str | None = None,
@@ -290,6 +334,14 @@ class MKProblem:
     message: str
 
 
+_Running = tuple[MarkovHazardEntry, float, int]  # a hazard in force, the ratio on it, the cycle of its clock
+
+
+def _value_key(running: _Running) -> tuple[Any, ...]:
+    h, ratio, k = running
+    return (h.target_id, h.distribution, h.rate, h.shape, h.clock, ratio, k)
+
+
 @dataclass
 class Model:
     labels: dict[str, str]
@@ -327,23 +379,42 @@ class Model:
             return None
         return base, (base.hazard_ratio or 1.0) * float(h.hazard_ratio)  # type: ignore[arg-type]
 
-    def _hazard_entry(self, h: MarkovHazardEntry, ratio: float, k: int) -> MarkovTransitionEntry:
-        """The hazard's probability over cycle ``k`` of its clock, as an entry (one object per hazard, ratio and
-        cycle, so the same probabilities build the same matrix once)."""
-        key = (h.target_id, h.distribution, h.rate, h.shape, h.clock, ratio, k)  # by value: draws replace h
+    def _hazard_entry(self, own: _Running, rivals: list[_Running]) -> MarkovTransitionEntry:
+        """The hazard's probability over cycle ``k`` of its clock, as an entry (one object per hazard, ratio, cycle
+        and rivals, so the same probabilities build the same matrix once).
+
+        ``rivals``: the other hazards running out of the same state in this cycle. They compete: the probability
+        of leaving at all is 1 − exp(−the hazards added up), shared between the ways out in proportion to each
+        one's hazard (exact while their ratio holds within the cycle). Converted one by one they would add up to
+        more than that, and past 1 for large hazards."""
+        import math
+
+        key = (_value_key(own), tuple(sorted(_value_key(r) for r in rivals)))  # by value: draws replace hazards
         if key not in self._from_hazard:
-            years = self.settings.cycle_length
-            p = h.probability((k - 1) * years, k * years, ratio)
+            h = own[0]
+            mine = self._added(own)
+            total = mine + sum(self._added(r) for r in rivals)
+            if math.isinf(total):  # certain to leave: shared between the hazards that are unbounded
+                unbounded = sum(math.isinf(self._added(r)) for r in (own, *rivals))
+                p = 1.0 / unbounded if math.isinf(mine) else 0.0
+            else:
+                p = -math.expm1(-total) * (mine / total) if total > 0 else 0.0
             self._from_hazard[key] = MarkovTransitionEntry(
                 target_id=h.target_id, strategy=h.strategy, probability=min(max(p, 0.0), 1.0), origin=h.origin,
                 source_id=h.source_id, verification=h.verification, notes=h.describe())
         return self._from_hazard[key]
 
-    def prob(self, edge: str, strategy: str | None, cycle: int | None = None,
-             state_cycle: int | None = None) -> MarkovTransitionEntry | None:
-        """The probability entry in force (see the module docstring): for each of the strategy's own values and
-        then the shared ones, a value for this cycle (of its clock), a hazard, the value for every cycle. Without a
-        cycle, the value for every cycle."""
+    def _added(self, running: _Running) -> float:
+        """The cumulative hazard a running hazard adds over its cycle."""
+        h, ratio, k = running
+        length = self.settings.cycle_length
+        return h.increment((k - 1) * length, k * length, ratio)
+
+    def _in_force(self, edge: str, strategy: str | None, cycle: int | None,
+                  state_cycle: int | None) -> MarkovTransitionEntry | _Running | None:
+        """What sets the edge's probability (see the module docstring): for each of the strategy's own values and
+        then the shared ones, a value for this cycle (of its clock), a hazard (with its ratio and the cycle of its
+        clock), the value for every cycle."""
         for sid in dict.fromkeys((strategy, None)):
             for t in self.timed_transitions.get((edge, sid), []):
                 k = state_cycle if t.clock == "state" else cycle
@@ -352,10 +423,22 @@ class Model:
             found = self.hazard(edge, sid)
             k = state_cycle if found is not None and found[0].clock == "state" else cycle
             if found is not None and k is not None:
-                return self._hazard_entry(found[0], found[1], k)
+                return found[0], found[1], k
             if (edge, sid) in self.transitions:
                 return self.transitions[(edge, sid)]
         return None
+
+    def prob(self, edge: str, strategy: str | None, cycle: int | None = None,
+             state_cycle: int | None = None) -> MarkovTransitionEntry | None:
+        """The probability entry in force: a value as given, or a hazard's probability for the cycle, competing
+        with the other hazards out of the same state. Without a cycle, the value for every cycle."""
+        got = self._in_force(edge, strategy, cycle, state_cycle)
+        if not isinstance(got, tuple):
+            return got
+        state = self.edges[edge][0]
+        rivals = [r for e, (a, _) in self.edges.items() if a == state and e != edge
+                  if isinstance(r := self._in_force(e, strategy, cycle, state_cycle), tuple)]
+        return self._hazard_entry(got, rivals)
 
     def reward(self, state: str, strategy: str | None, what: str, cycle: int | None = None,
                state_cycle: int | None = None) -> tuple[float | None, MarkovRewardEntry | None]:
@@ -430,6 +513,7 @@ def load(*, root: Path | None = None) -> Model:
             else:
                 m.rewards[(rw.target_id, rw.strategy)] = rw
     _check_overlaps(m)
+    _check_state_time_limit(m)
     m.start = {s.target_id: s.proportion for s in get_start(root=paths.root).entries if s.target_id in states}
     P = m.problems
     if len(states) < 2:
@@ -511,6 +595,25 @@ def _check_overlaps(m: Model) -> None:
                 m.problems.append(MKProblem(target, "mk_overlap",
                                             f"Two values hold in the same cycles ({a.cycles_text()} and "
                                             f"{b.cycles_text()}); give each cycle one value."))
+
+
+def _check_state_time_limit(m: Model) -> None:
+    """A value by time in the state that starts, or stops, after the last cycle in a state the model tells apart
+    (``state_time_limit``) would be dropped, or held for ever; say so rather than run without it."""
+    limit = m.settings.state_time_limit
+    if limit is None:
+        return
+    groups: list[tuple[str, list[Any]]] = [(e, ts) for (e, _), ts in m.timed_transitions.items()]
+    groups += [(st, rs) for (st, _), rs in m.timed_rewards.items()]
+    for target, entries in groups:
+        for x in entries:
+            if x.clock == "state" and _last(x) > limit:
+                never = (x.from_cycle or 1) > limit
+                m.problems.append(MKProblem(target, "mk_state_time_limit",
+                    f"Its value for {x.cycles_text()} " + ("would never be used" if never
+                                                           else "would be held for ever after")
+                    + f": only the first {limit} cycle{'' if limit == 1 else 's'} in a state are told apart. Raise "
+                    f"the limit to {_last(x)} or more (`latris markov settings --state-time-limit {_last(x)}`)."))
 
 
 def structure_problems(*, root: Path | None = None) -> list[MKProblem]:
@@ -769,15 +872,29 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
             nmb = {r["strategy"]: s.wtp * r["outcome"] - r["cost"] for r in results}
             payload["nmb"] = nmb
             payload["choice"] = max(nmb, key=lambda k: nmb[k])
-    missing_cost = [lab[x] for x in m.states if all(m.reward(x, st, "cost")[0] is None for st in m.strategy_names())]
-    missing_util = [lab[x] for x in m.states
-                    if all(m.reward(x, st, "utility")[0] is None for st in m.strategy_names())]
-    weak_t = sorted({f"{lab[m.edges[e][0]]} → {lab[m.edges[e][1]]}" for (e, _), t in m.transitions.items()
-                     if t.verification != "human-verified"})
-    payload.update(missing_cost=missing_cost, missing_utility=missing_util, unverified_transitions=weak_t,
-                   unsourced_transitions=sorted({f"{lab[m.edges[e][0]]} → {lab[m.edges[e][1]]}"
-                                                 for (e, _), t in m.transitions.items() if not t.source_id}))
+    payload.update(_gaps(m))
     return payload
+
+
+def _gaps(m: Model) -> dict[str, list[str]]:
+    """What the results rest on that isn't backed yet: states with no cost or utility in any cycle, and transitions
+    (a value for every cycle, for some cycles, or a hazard) that are unverified or cite no source."""
+    lab = m.labels
+
+    def has(state: str, what: str) -> bool:
+        return any(getattr(r, what) is not None for (st, _), rs in
+                   [*((k, [v]) for k, v in m.rewards.items()), *m.timed_rewards.items()] if st == state for r in rs)
+
+    entries = [*m.transitions.values(), *(t for ts in m.timed_transitions.values() for t in ts), *m.hazards.values()]
+
+    def links(weak) -> list[str]:  # noqa: ANN001
+        return sorted({f"{lab[m.edges[t.target_id][0]]} → {lab[m.edges[t.target_id][1]]}" for t in entries
+                       if weak(t)})
+
+    return {"missing_cost": [lab[x] for x in m.states if not has(x, "cost")],
+            "missing_utility": [lab[x] for x in m.states if not has(x, "utility")],
+            "unverified_transitions": links(lambda t: t.verification != "human-verified"),
+            "unsourced_transitions": links(lambda t: not t.source_id)}
 
 
 def _money(x: float, units: str | None) -> str:

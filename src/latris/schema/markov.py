@@ -140,13 +140,24 @@ class MarkovHazardEntry(EntryBase):
         g = float(self.shape)  # type: ignore[arg-type]
         return rate / g * math.expm1(g * t)
 
+    def increment(self, start: float, end: float, ratio: float | None = None) -> float:
+        """The cumulative hazard added between times ``start`` and ``end``, times the ratio (default: this entry's
+        own hazard ratio); infinite where it is too large to hold (a steep Gompertz or Weibull late in the run)."""
+        import math
+
+        hr = ratio if ratio is not None else (self.hazard_ratio or 1.0)
+        try:
+            added = hr * (self.cumulative(end) - self.cumulative(start))
+        except OverflowError:
+            return math.inf
+        return math.inf if math.isnan(added) else added
+
     def probability(self, start: float, end: float, ratio: float | None = None) -> float:
         """The probability of the event between times ``start`` and ``end``, given none before; ``ratio`` (default:
         this entry's own hazard ratio) multiplies the hazard."""
         import math
 
-        hr = ratio if ratio is not None else (self.hazard_ratio or 1.0)
-        return -math.expm1(-hr * (self.cumulative(end) - self.cumulative(start)))
+        return -math.expm1(-self.increment(start, end, ratio))
 
     def describe(self) -> str:
         hr = f", hazard ratio {self.hazard_ratio:g}" if self.hazard_ratio is not None else ""

@@ -625,11 +625,13 @@ recorded (`markov-survival`).
 ```bash
 latris markov element <node> <state|strategy>
 latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--verified]
+latris markov transition "From -> To" --remove [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # the value for exactly these cycles
 latris markov hazard "From -> To" exponential|weibull|gompertz --rate L [--shape G] [--clock model|state] [--strategy S] [--remove] [--source]
 latris markov hazard "From -> To" --hazard-ratio HR --strategy S   # proportional hazards on the shared hazard
 latris markov fit-survival <dataset> --time COL --event COL [--group COL] [--reference G] [--distribution D ...]
-                           [--link "From -> To" [--use D] [--strategy "Group=Strategy" ...] [--ranges]] [--no-record]
+                           [--link "From -> To" [--use D] [--strategy "Group=Strategy" ...] [--ranges] [--clock model|state]] [--no-record]
 latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--verified]
+latris markov reward <state> --remove [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # its cost and utility
 latris markov start <state> <proportion>
 latris markov settings [--cycles N] [--cycle-length L] [--time-units years] [--discount R] [--outcome-discount R]
                        [--half-cycle/--no-half-cycle] [--count-at start|end] [--state-time-limit N] [--wtp W] [--cost-units U] [--outcome-units U]

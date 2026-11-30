@@ -1129,7 +1129,8 @@ class MarkovFitSurvivalAnalysis(_Analysis):
     """Markov: fit survival distributions to individual time-to-event data in a registered dataset (``time`` to
     the event or censoring, ``event`` 1 or 0; ``group`` gives each group a hazard ratio against ``reference``).
     With ``link``, the fit (``distribution``, default the best by AIC) becomes that transition's hazard, each
-    group in ``strategies`` gives its strategy a hazard ratio, and ``ranges`` adds PSA ranges from the fit."""
+    group in ``strategies`` gives its strategy a hazard ratio, ``ranges`` adds PSA ranges from the fit, and
+    ``clock`` "state" counts the hazard's time from entering the from-state."""
 
     kind: Literal["markov_fit_survival"]
     dataset: str | None = None
@@ -1142,6 +1143,7 @@ class MarkovFitSurvivalAnalysis(_Analysis):
     distribution: Literal["exponential", "weibull", "gompertz"] | None = None
     strategies: dict[str, str] = Field(default_factory=dict)  # group → strategy that takes its hazard ratio
     ranges: bool | None = None
+    clock: Literal["model", "state"] | None = None  # the hazard's time: since the start, or in the from-state
 
 
 class DagEstimateAnalysis(_Analysis):

@@ -16,7 +16,8 @@ fit leaves far off — each is a caution with the result.
 
 Provenance: a value a person elicited or verified isn't fitted; asked to, the fit refuses and says so. The fit is
 recorded as a result, and applying it (``apply_fit``) writes each estimate as ``data-derived``, citing that run.
-A fitted value keeps the sign of its starting value, so a rate can't turn negative to chase noise.
+A fitted value keeps the sign of its starting value, so a rate can't turn negative to chase noise; one that
+starts at exactly 0 has no sign to keep and is free to go either way.
 """
 
 from __future__ import annotations
@@ -104,8 +105,11 @@ def _observed(df, model, substrate, time: str, columns: dict[str, str]) -> list[
     out = []
     for vid, col in pairs:
         part = df[[time, col]].dropna()
+        if part.empty:
+            raise CalibrationError(f"{col!r} has no observations: every row is empty there or in {time!r}")
         if not (pd.api.types.is_numeric_dtype(part[time]) and pd.api.types.is_numeric_dtype(part[col])):
             raise CalibrationError(f"the time column and {col!r} must hold numbers")
+        part = part.sort_values(time, kind="stable")  # rows in any order
         out.append({"id": vid, "name": model.labels[vid], "column": col,
                     "t": part[time].to_numpy(dtype=float), "y": part[col].to_numpy(dtype=float)})
     return out
@@ -160,7 +164,7 @@ def _check_data(model, series, scale: Scale, n_params: int, warnings: list[str])
     if n < 3 * n_params:
         warnings.append(f"only {n} observations for {n_params} fitted values; the estimates and their intervals "
                         "are fragile")
-    gaps = [b - a for s in series for a, b in zip(s["t"], s["t"][1:], strict=False)]
+    gaps = [b - a for s in series for a, b in zip(s["t"], s["t"][1:], strict=False) if b > a]
     interval = st.saveper or st.dt
     if gaps and interval > min(gaps) + 1e-12:
         warnings.append(f"the model saves every {interval:g} {st.time_units} but the data are as close as "
@@ -237,8 +241,8 @@ def calibrate(
     x0 = np.array([p["start"] for p in params])
     if (residuals(x0) == FAILED).all():
         raise CalibrationError("the model doesn't run with its current values; fix it before fitting")
-    lower = np.where(x0 >= 0, 0.0, -np.inf)  # a fitted value keeps its starting value's sign
-    upper = np.where(x0 >= 0, np.inf, 0.0)
+    lower = np.where(x0 > 0, 0.0, -np.inf)  # a fitted value keeps its starting value's sign; one that starts
+    upper = np.where(x0 < 0, 0.0, np.inf)  # at 0 has none, and is free to go either way
     res = least_squares(residuals, x0, bounds=(lower, upper), x_scale="jac", method="trf")
     _uncertainty(res, params, warnings)
     fitted = run(res.x)
@@ -307,6 +311,31 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         root=root,
     )
     return sha, run.id
+
+
+def run(
+    dataset: str,
+    *,
+    time: str,
+    fit: list[str],
+    columns: dict[str, str] | None = None,
+    scale: Scale = "linear",
+    record_it: bool = True,
+    apply: bool = False,
+    root: Path | None = None,
+) -> tuple[dict[str, Any], str | None]:
+    """Calibrate, record the fit (``record_it``) and write its estimates into the model (``apply``): the whole
+    of what the command, the route and a build spec do. Returns the payload (with ``run_id`` and ``applied``,
+    the commits that wrote the estimates) and the recording commit."""
+    if apply and not record_it:
+        raise CalibrationError("applying the estimates cites the recorded fit, so the fit must be recorded")
+    payload = calibrate(dataset, time=time, fit=fit, columns=columns, scale=scale, root=root)
+    sha = None
+    if record_it:
+        sha, payload["run_id"] = record(payload, root=root)
+        if apply:
+            payload["applied"] = apply_fit(payload, payload["run_id"], root=root)
+    return payload, sha
 
 
 def apply_fit(payload: dict[str, Any], run_id: str, *, root: Path | None = None) -> list[str]:

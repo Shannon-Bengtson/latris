@@ -331,7 +331,8 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         used_for=(
             "a cohort moving between states each cycle (per-strategy transition probabilities, the rest staying), "
             "with values that change by cycle, probabilities from survival distributions (exponential, Weibull, "
-            "Gompertz; a strategy's own or a hazard ratio on the shared one) and tunnel states (time in the state, "
+            "Gompertz; a strategy's own or a hazard ratio on the shared one; several out of one state compete) "
+            "and tunnel states (time in the state, "
             "expanded into sub-states); discounted costs and "
             "outcomes with optional half-cycle correction or counting at each cycle's start or end; incremental "
             "analysis — "

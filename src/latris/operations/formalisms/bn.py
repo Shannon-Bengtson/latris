@@ -447,8 +447,8 @@ def _def_monte_carlo(p: dict[str, Any]):
         soft={labels.get(k, k): v for k, v in (p.get("soft") or {}).items()},
         likelihood={labels.get(k, k): v for k, v in (p.get("likelihood") or {}).items()},
         # A scenario's own SET factors come back with it; only the ones asked for beside it are the analysis's.
-        interventions={} if p.get("scenario") else
-        {labels.get(k, k): v for k, v in (p.get("interventions") or {}).items()},
+        interventions={labels.get(k, k): v for k, v in
+                       (p.get("interventions_asked" if p.get("scenario") else "interventions") or {}).items()},
         runs=p["runs"], seed=p["seed"], scenario=p.get("scenario"),
     )
 

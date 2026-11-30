@@ -323,7 +323,11 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   cycle, then the shared one). A transition's probability can instead come
   from a survival distribution's cumulative hazard (exponential, Weibull,
   Gompertz), cycle by cycle, 1 − exp(−(H(t) − H(t−1))); a strategy can have
-  its own, or a hazard ratio on the shared one (proportional hazards). The
+  its own, or a hazard ratio on the shared one (proportional hazards).
+  Several hazards out of one state compete: the probability of leaving is
+  1 − exp(−ΣΔH), shared between the ways out in proportion to each hazard's
+  ΔH over the cycle (exact while the hazards keep their ratio within the
+  cycle); a probability typed in beside them is taken as given. The
   hazard can be fitted to individual time-to-event data (`latris markov
   fit-survival`): exponential, Weibull and Gompertz by maximum likelihood
   with right-censoring, a grouping variable's hazard ratios, AIC and BIC, each
@@ -335,7 +339,8 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   breast cancer data (Jackson 2016) to every printed digit. Times count since the
   start, or since entering the state: a tunnel state, which Latris expands
   into one sub-state per cycle in the state (Sonnenberg & Beck 1993), up to
-  a stated limit after which the last cycle's values repeat. The
+  a stated limit after which the last cycle's values repeat (a value that
+  starts or stops after the limit is refused, not dropped). The
   `briggs-thr` replication reproduces Briggs et al.'s total hip replacement
   model (a Weibull revision hazard, mortality by age band) to the published
   digit. The cohort trace; discounted costs and
@@ -347,8 +352,11 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   ICERs along the frontier, and net monetary benefit at a willingness to
   pay. Every value keeps its provenance.
 - **Limits.** Values that change by cycle stay fixed in the probabilistic
-  and global sensitivity analyses; a hazard's rate, shape and hazard ratio
-  can take ranges. Survival fitting has three proportional-hazards
+  and global sensitivity analyses
+  ([#118](https://github.com/Shannon-Bengtson/latris/issues/118)); a hazard's
+  rate, shape and hazard ratio can take ranges, and a sampled value the hazard
+  can't take (a rate or Weibull shape of 0 or less) stops the run with a
+  message rather than being clipped. Survival fitting has three proportional-hazards
   distributions only (no log-logistic, log-normal, generalised gamma, splines
   or cure models), one grouping variable and no continuous covariates, and
   right-censoring only; standard errors come from a numerical Hessian.

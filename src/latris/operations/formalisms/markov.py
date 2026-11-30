@@ -304,7 +304,8 @@ register(Formalism(
     structure_problems=_problems,
     validators={
         "mk_states": ("mk_too_few_states", "mk_no_start", "mk_start_sum"),
-        "mk_transitions": ("mk_no_transitions", "mk_bad_transition", "mk_prob_sum"),
+        "mk_transitions": ("mk_no_transitions", "mk_bad_transition", "mk_prob_sum", "mk_overlap",
+                           "mk_state_time_limit"),
     },
     claims=_claims,
     centrality=False,
