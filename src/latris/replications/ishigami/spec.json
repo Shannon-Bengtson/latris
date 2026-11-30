@@ -144,8 +144,7 @@
      "max": 3.141592653589793
     },
     "reason": "The benchmark's input ranges.",
-    "source": "ishigami1990",
-    "origin": "human-direct"
+    "source": "ishigami1990"
    },
    {
     "node": "X2",
@@ -155,8 +154,7 @@
      "max": 3.141592653589793
     },
     "reason": "The benchmark's input ranges.",
-    "source": "ishigami1990",
-    "origin": "human-direct"
+    "source": "ishigami1990"
    },
    {
     "node": "X3",
@@ -166,8 +164,7 @@
      "max": 3.141592653589793
     },
     "reason": "The benchmark's input ranges.",
-    "source": "ishigami1990",
-    "origin": "human-direct"
+    "source": "ishigami1990"
    }
   ]
  },

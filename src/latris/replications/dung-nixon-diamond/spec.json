@@ -123,43 +123,36 @@
    {
     "link": "Nixon is not a pacifist -> Nixon is a pacifist",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Nixon is a pacifist -> Nixon is not a pacifist",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Odd A -> Odd B",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Odd B -> Odd C",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Odd C -> Odd A",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Odd A -> Nixon will refuse the draft",
     "relation": "attacks",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Nixon is a pacifist -> Nixon will refuse the draft",
     "relation": "supports",
-    "origin": "human-direct",
     "verified": false
    }
   ]

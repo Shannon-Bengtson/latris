@@ -101,25 +101,21 @@
    {
     "link": "Programme funded -> Staff trained",
     "prior": 0.5,
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Staff trained -> Clinics opened",
     "prior": 0.5,
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Clinics opened -> Uptake rises",
     "prior": 0.5,
-    "origin": "human-direct",
     "verified": false
    },
    {
     "link": "Uptake rises -> Health improves",
     "prior": 0.5,
-    "origin": "human-direct",
     "verified": false
    }
   ],
@@ -131,7 +127,6 @@
     "p_if_false": 0.4,
     "found": true,
     "source": "bennett2015",
-    "origin": "human-direct",
     "verified": false
    },
    {
@@ -141,7 +136,6 @@
     "p_if_false": 0.6,
     "found": false,
     "source": "bennett2015",
-    "origin": "human-direct",
     "verified": false
    },
    {
@@ -151,7 +145,6 @@
     "p_if_false": 0.02,
     "found": true,
     "source": "bennett2015",
-    "origin": "human-direct",
     "verified": false
    },
    {
@@ -161,7 +154,6 @@
     "p_if_false": 0.1,
     "found": true,
     "source": "bennett2015",
-    "origin": "human-direct",
     "verified": false
    }
   ]

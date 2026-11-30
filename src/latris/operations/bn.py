@@ -36,7 +36,7 @@ from latris.schema.bn import (
     StateSpaceEntry,
     StateSpaceSet,
 )
-from latris.schema.common import ProvenanceOrigin
+from latris.schema.common import ProvenanceOrigin, default_origin
 
 _MODEL_TYPE = "bn"
 
@@ -114,7 +114,7 @@ def set_state_space(
     substrate = load_model(Substrate, paths.conceptual_yaml)
     node_id = resolve_target(node, substrate)
 
-    entry = StateSpaceEntry(target_id=node_id, states=states, ordered=ordered)
+    entry = StateSpaceEntry(target_id=node_id, states=states, ordered=ordered, origin=default_origin())
     store = _load_state_spaces(paths)
     store.entries = [e for e in store.entries if e.target_id != node_id]
     store.entries.append(entry)
@@ -174,7 +174,8 @@ def set_cpt(
         parent_states = {pid: combo[j] for j, pid in enumerate(parent_ids)}
         rows.append(CPTRow(parent_states=parent_states, p=block, origin=origin, source_id=source_id))
 
-    cpt = CPTEntry(target_id=node_id, parents=parent_ids, states=node_states, rows=rows)
+    cpt = CPTEntry(target_id=node_id, parents=parent_ids, states=node_states, rows=rows, origin=origin,
+                   source_id=source_id)
     store = _load_cpts(paths)
     store.entries = [e for e in store.entries if e.target_id != node_id]
     store.entries.append(cpt)

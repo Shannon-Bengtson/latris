@@ -16,6 +16,7 @@ from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import Substrate
+from latris.schema.common import default_origin
 from latris.schema.model_types import get_model_type
 from latris.schema.roles import RoleEntry, RoleSet
 
@@ -64,7 +65,7 @@ def assign_role(target: str, model_type: str, role: str, *, root: Path | None = 
         target_id,
         "role",
         role,
-        lambda tid, v: RoleEntry(target_id=tid, value=v),
+        lambda tid, v: RoleEntry(target_id=tid, value=v, origin=default_origin()),
     )
     dump_model(store, file_path)
 

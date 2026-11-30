@@ -232,7 +232,6 @@
     "label": "Accept $2bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
@@ -240,7 +239,6 @@
     "label": "Counteroffer $5bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
@@ -248,7 +246,6 @@
     "label": "Texaco accepts",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.17
    },
@@ -257,7 +254,6 @@
     "label": "Texaco refuses",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.5
    },
@@ -266,7 +262,6 @@
     "label": "Texaco counteroffers $3bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.33
    },
@@ -275,7 +270,6 @@
     "label": "Accept $3bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
@@ -283,7 +277,6 @@
     "label": "Refuse",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
@@ -291,7 +284,6 @@
     "label": "$10.3bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.2
    },
@@ -300,7 +292,6 @@
     "label": "$5bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.5
    },
@@ -309,7 +300,6 @@
     "label": "Nothing",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.3
    },
@@ -318,7 +308,6 @@
     "label": "$10.3bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.2
    },
@@ -327,7 +316,6 @@
     "label": "$5bn",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.5
    },
@@ -336,7 +324,6 @@
     "label": "Nothing",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false,
     "probability": 0.3
    }
@@ -346,63 +333,54 @@
     "node": "Accept $2bn",
     "value": 2.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Texaco accepts $5bn",
     "value": 5.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Accept $3bn",
     "value": 3.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Award $10.3bn (refused)",
     "value": 10.3,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Award $5bn (refused)",
     "value": 5.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Award nothing (refused)",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Award $10.3bn (counteroffer refused)",
     "value": 10.3,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Award $5bn (counteroffer refused)",
     "value": 5.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    },
    {
     "node": "Award nothing (counteroffer refused)",
     "value": 0.0,
     "source": "clemen",
-    "origin": "human-direct",
     "verified": false
    }
   ]

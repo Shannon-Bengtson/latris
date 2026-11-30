@@ -10,10 +10,13 @@ Builds commit to git, so a git identity must be configured (globally or by envir
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import hashlib
 import math
+import os
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -184,6 +187,29 @@ def build_replication(rep_id: str, root: Path) -> list[str]:
     return apply_replication(rep_id, root, verified_by="ai")
 
 
+@contextlib.contextmanager
+def _recorded_as(verified_by: Literal["human", "ai"]) -> Iterator[None]:
+    """While an "ai" build runs, everything it creates defaults to ``ai-proposed``: nobody typed it in.
+
+    The operations stamp ``default_origin()`` on what they create, which reads ``LATRIS_DEFAULT_ORIGIN``; a
+    person's own setting is put back afterwards. A "human" build leaves the default alone.
+    """
+    from latris.schema.common import DEFAULT_ORIGIN_ENV
+
+    if verified_by != "ai":
+        yield
+        return
+    before = os.environ.get(DEFAULT_ORIGIN_ENV)
+    os.environ[DEFAULT_ORIGIN_ENV] = "ai-proposed"
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(DEFAULT_ORIGIN_ENV, None)
+        else:
+            os.environ[DEFAULT_ORIGIN_ENV] = before
+
+
 def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", "ai"]) -> list[str]:
     """Build replication ``rep_id`` into the project at ``root`` (which must hold no model yet) and run its
     analyses; returns their run ids, in the spec's order. ``verified_by``: who the spec's citations are
@@ -204,7 +230,8 @@ def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", 
                 upload_dataset(plain, name=_dataset_name(data), root=root)
         else:
             upload_dataset(data, name=_dataset_name(data), root=root)
-    built = build_from_spec(spec, verified_by=verified_by, root=root)
+    with _recorded_as(verified_by):
+        built = build_from_spec(spec, verified_by=verified_by, root=root)
     if built.notes:
         raise ValueError(f"replication {rep_id!r}: " + "; ".join(built.notes))
     if len(built.analyses) != len(spec.analyses):
