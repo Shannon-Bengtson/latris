@@ -11,6 +11,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 import typer  # noqa: E402
 from rich.console import Console  # noqa: E402
+from rich.markup import escape  # noqa: E402
 
 from latris import __version__  # noqa: E402
 from latris.cli import (  # noqa: E402
@@ -172,7 +173,7 @@ def doctor() -> None:
         # The identity commits will use: env vars, then repo-local config, then global.
         name, email = git_ops.get_effective_identity(find_project_root() or Path.cwd())
     except (OSError, git_ops.GitError) as exc:
-        console.print(f"[red]could not run git: {exc}[/red]")
+        console.print(f"[red]could not run git: {escape(str(exc))}[/red]")
         raise typer.Exit(code=1) from exc
 
     if not name or not email:

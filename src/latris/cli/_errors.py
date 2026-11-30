@@ -10,6 +10,7 @@ import keyring.errors
 import typer
 from pydantic import ValidationError
 from rich.console import Console
+from rich.markup import escape
 
 from latris.ai.adapters.base import LLMCallError
 from latris.ai.credentials import CredentialError
@@ -29,7 +30,7 @@ def _fail(label: str, exc: Exception, code: int) -> typer.Exit:
     if json_mode():
         write_json({"error": str(exc), "type": label})
     else:
-        console.print(f"[red]{label}:[/red] {exc}")
+        console.print(f"[red]{label}:[/red] {escape(str(exc))}")
     return typer.Exit(code=code)
 
 

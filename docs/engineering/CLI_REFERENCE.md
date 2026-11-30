@@ -114,7 +114,13 @@ original; the project's question is the model's, and
 citations are recorded as attached by an AI (nobody has read the sources for
 this project). The server serves the same: `GET /api/library`,
 `GET /api/library/{id}` (with its checks), `POST /api/library/{id}/load` (into
-the open project, which must have no factors yet) and `GET /api/library/loaded`.
+the open project, which must have no factors and no uncommitted changes yet) and
+`GET /api/library/loaded`. Each catalogue entry lists the optional extras its
+analyses need (`requires`: `data`, `quant`) and the datasets it downloads the
+first time (`downloads`). A load checks both before writing anything, and if
+building still fails it takes back what it wrote (a new project's folder is
+removed; a project loaded into goes back to its last commit), so it can be
+tried again.
 
 ## Project
 
