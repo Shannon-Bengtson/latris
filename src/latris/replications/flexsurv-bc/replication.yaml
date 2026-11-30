@@ -1,0 +1,148 @@
+id: flexsurv-bc
+title: "Breast cancer recurrence: a Weibull survival model fitted with censoring, extrapolated in a Markov model"
+model_type: markov
+question: "How long do women with node-positive breast cancer stay free of recurrence, by prognostic group?"
+summary: >-
+  The worked example of flexsurv, the R package for parametric survival modelling (Jackson 2016): a Weibull
+  model fitted to the recurrence-free survival of 686 women in the German Breast Cancer Study Group trial,
+  with censoring, by prognostic group. Latris must fit the same model by maximum likelihood, to the
+  printed digits, and carry it into a Markov model as the hazard of recurrence, with each group's hazard
+  ratio and PSA ranges from the fit.
+source:
+  citation: "Jackson, C. (2016). flexsurv: A Platform for Parametric Survival Modeling in R. Journal of Statistical Software 70(8), section 2 (the package vignette prints the same output). Data: the bc data distributed with flexsurv, from the German Breast Cancer Study Group trial (Schumacher et al. 1994), as Sauerbrei & Royston (1999) and Royston & Parmar (2002) analyse them."
+  url: https://doi.org/10.18637/jss.v070.i08
+external_data:
+- name: bc
+  url: https://raw.githubusercontent.com/chjackson/flexsurv/d276c987e21d13b4849cae2100de5e53b741088b/data/bc.rda
+  sha256: 79f8c9c5bf136999d0a48a2afbf792e803c784146667ee887a95ada5372b9aef
+  format: rda
+  object: bc
+  columns: [recyrs, censrec, group]
+  citation: "The bc data frame of the flexsurv R package (Jackson; CRAN, and github.com/chjackson/flexsurv), from the German Breast Cancer Study Group trial (Schumacher et al. 1994) as Sauerbrei & Royston (1999) analyse it. The same file CRAN's flexsurv ships."
+  licence: "flexsurv is GPL (>= 2), Latris Apache-2.0, so the data are fetched from flexsurv's repository, not shipped"
+notes:
+- "The data aren't shipped with Latris: the replication fetches flexsurv's bc.rda the first time it runs (pinned to a flexsurv commit and checked against its SHA-256) and keeps a CSV copy in the cache. Offline, `latris replicate check` skips it."
+- "flexsurv prints the Weibull in its accelerated-failure-time form (shape, scale, and effects on log time). Latris fits the same model in its proportional-hazards form, the form a Markov hazard takes (rate lambda = scale^-shape, log hazard ratio = -effect x shape), and reports the AFT form beside it, so every printed number is checked."
+- "The Markov model's recurrence-free years over ten yearly cycles are exact sums of the fitted survival curve, recomputed from survreg's printed coefficients."
+- "The Gompertz and exponential fits aren't printed in the source, so aren't checked here; the test suite refits all three independently."
+checks:
+- id: events
+  claim: "299 events in 686 women"
+  measure: {kind: result_value, analysis: 0, path: "events"}
+  expected: 299
+  abs_tol: 0.5
+  basis: published
+  where: "Jackson (2016), section 2, print(fs1): N = 686, Events: 299, Censored: 387."
+  checked: ai
+- id: time-at-risk
+  claim: "Total time at risk: 2113.425 years"
+  measure: {kind: result_value, analysis: 0, path: "time_at_risk"}
+  expected: 2113.425
+  abs_tol: 0.0005
+  basis: published
+  where: "Jackson (2016), section 2, print(fs1): Total time at risk: 2113.425."
+  checked: ai
+- id: weibull-shape
+  claim: "Weibull shape 1.3797"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].shape"}
+  expected: 1.3797
+  abs_tol: 5e-05
+  basis: published
+  where: "Jackson (2016), section 2, print(fs1): shape est 1.3797."
+  checked: ai
+- id: weibull-shape-ci-low
+  claim: "Weibull shape, lower 95% limit 1.2548"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].shape_ci.0"}
+  expected: 1.2548
+  abs_tol: 5e-05
+  basis: published
+  where: "Jackson (2016), section 2, print(fs1): shape L95% 1.2548."
+  checked: ai
+- id: weibull-shape-ci-high
+  claim: "Weibull shape, upper 95% limit 1.5170"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].shape_ci.1"}
+  expected: 1.5170
+  abs_tol: 5e-05
+  basis: published
+  where: "Jackson (2016), section 2, print(fs1): shape U95% 1.5170."
+  checked: ai
+- id: weibull-scale
+  claim: "Weibull scale 11.42286 (the AFT form)"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].aft.scale"}
+  expected: 11.42286
+  abs_tol: 5e-06
+  basis: published
+  where: "Jackson (2016), section 4: fs6$res[\"scale\", \"est\"] ^ {-1 / fs6$res[\"shape\", \"est\"]} prints 11.42286 (print(fs1) gives 11.4229)."
+  checked: ai
+- id: effect-medium
+  claim: "Medium group's effect on log time: -0.6135892"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].aft.coefficients.Medium"}
+  expected: -0.6135892
+  abs_tol: 5e-07
+  basis: published
+  where: "Jackson (2016), section 2, survreg's coefficients: groupMedium -0.6135892 (print(fs1): -0.6136)."
+  checked: ai
+- id: effect-poor
+  claim: "Poor group's effect on log time: -1.2122137"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].aft.coefficients.Poor"}
+  expected: -1.2122137
+  abs_tol: 5e-07
+  basis: published
+  where: "Jackson (2016), section 2, survreg's coefficients: groupPoor -1.2122137 (print(fs1): -1.2122)."
+  checked: ai
+- id: loglik
+  claim: "Log-likelihood -811.9419"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].loglik"}
+  expected: -811.9419
+  abs_tol: 5e-05
+  basis: published
+  where: "Jackson (2016), section 2, print(fs1): Log-likelihood = -811.9419, df = 4."
+  checked: ai
+- id: aic
+  claim: "AIC 1631.884"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].aic"}
+  expected: 1631.884
+  abs_tol: 0.0005
+  basis: published
+  where: "Jackson (2016), section 2, print(fs1): AIC = 1631.884; Table 3, Weibull (fs1), 1631.9."
+  checked: ai
+- id: hazard-ratio-medium
+  claim: "Medium group's hazard ratio: 2.331564"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].hazard_ratios.Medium.estimate"}
+  expected: 2.331564
+  abs_tol: 5e-06
+  basis: closed_form
+  where: "HR = exp(-beta / sigma), from survreg's printed groupMedium -0.6135892 and Scale 0.7248206 (Jackson 2016, section 2; section 4 gives the conversion)."
+  checked: ai
+- id: hazard-ratio-poor
+  claim: "Poor group's hazard ratio: 5.325107"
+  measure: {kind: result_value, analysis: 0, path: "fits[distribution=weibull].hazard_ratios.Poor.estimate"}
+  expected: 5.325107
+  abs_tol: 5e-06
+  basis: closed_form
+  where: "HR = exp(-beta / sigma), from survreg's printed groupPoor -1.2122137 and Scale 0.7248206 (Jackson 2016, section 2; section 4 gives the conversion)."
+  checked: ai
+- id: good-recurrence-free-years
+  claim: "Good prognosis: 7.543203 recurrence-free years in the first ten"
+  measure: {kind: result_value, analysis: 1, path: "results[strategy=Good prognosis].outcome"}
+  expected: 7.543203
+  abs_tol: 5e-06
+  basis: exact
+  where: "Sum over cycles k = 0..9 of S(k) = exp(-(k / mu)^alpha), counting at each cycle's start, with mu = exp(2.4356168) and alpha = 1 / 0.7248206 from survreg's printed fit (Jackson 2016, section 2)."
+  checked: ai
+- id: medium-recurrence-free-years
+  claim: "Medium prognosis: 5.591805 recurrence-free years in the first ten"
+  measure: {kind: result_value, analysis: 1, path: "results[strategy=Medium prognosis].outcome"}
+  expected: 5.591805
+  abs_tol: 5e-06
+  basis: exact
+  where: "Sum over cycles k = 0..9 of S(k) = exp(-(k / mu)^alpha), mu = exp(2.4356168 - 0.6135892), alpha = 1 / 0.7248206, from survreg's printed fit (Jackson 2016, section 2)."
+  checked: ai
+- id: poor-recurrence-free-years
+  claim: "Poor prognosis: 3.586725 recurrence-free years in the first ten"
+  measure: {kind: result_value, analysis: 1, path: "results[strategy=Poor prognosis].outcome"}
+  expected: 3.586725
+  abs_tol: 5e-06
+  basis: exact
+  where: "Sum over cycles k = 0..9 of S(k) = exp(-(k / mu)^alpha), mu = exp(2.4356168 - 1.2122137), alpha = 1 / 0.7248206, from survreg's printed fit (Jackson 2016, section 2)."
+  checked: ai

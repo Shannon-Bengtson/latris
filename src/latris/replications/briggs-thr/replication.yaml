@@ -1,0 +1,82 @@
+id: briggs-thr
+title: "Briggs et al.: total hip replacement, with a Weibull revision hazard"
+model_type: markov
+question: "Is the NP1 hip prosthesis worth its extra cost over the standard one for a woman of 60?"
+summary: >-
+  The time-varying Markov model of Briggs, Claxton and Sculpher's Decision Modelling for Health Economic
+  Evaluation (section 3.5): total hip replacement, where the risk of revising a primary replacement rises with
+  time since the operation (a Weibull hazard) and other-cause mortality rises with age. Latris must reproduce
+  the book's costs, QALYs and ICER for the standard prosthesis and the new NP1.
+source:
+  citation: "Briggs, A., Claxton, K. & Sculpher, M. (2006). Decision Modelling for Health Economic Evaluation, section 3.5. Oxford University Press; reproduced exactly in heemod's vignette 'Reproducing Exact Results from DMHEE' (Filipović-Pierucci, Zarca & Durand-Zaleski, CRAN, 2025)."
+  url: https://cran.r-project.org/web/packages/heemod/vignettes/i_reproduction.html
+checks:
+- id: standard-cost
+  claim: "Standard prosthesis: £512.4327"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard prosthesis].cost"}
+  expected: 512.4327
+  abs_tol: 5e-05
+  basis: published
+  where: "heemod's vignette 'Reproducing Exact Results from DMHEE' (Filipović-Pierucci et al. 2025, CRAN), THR model: summary(res_mod), cost, standard. It reproduces Briggs et al. (2006), section 3.5, exactly, with the book's own mortality table."
+  checked: ai
+- id: standard-qaly
+  claim: "Standard prosthesis: 14.65283 QALYs"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard prosthesis].outcome"}
+  expected: 14.65283
+  abs_tol: 5e-06
+  basis: published
+  where: "heemod's vignette 'Reproducing Exact Results from DMHEE' (Filipović-Pierucci et al. 2025, CRAN), THR model: summary(res_mod), utility, standard. It reproduces Briggs et al. (2006), section 3.5, exactly, with the book's own mortality table."
+  checked: ai
+- id: np1-cost
+  claim: "NP1: £610.3112"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=NP1 prosthesis].cost"}
+  expected: 610.3112
+  abs_tol: 5e-05
+  basis: published
+  where: "heemod's vignette 'Reproducing Exact Results from DMHEE' (Filipović-Pierucci et al. 2025, CRAN), THR model: summary(res_mod), cost, np1. It reproduces Briggs et al. (2006), section 3.5, exactly, with the book's own mortality table."
+  checked: ai
+- id: np1-qaly
+  claim: "NP1: 14.69734 QALYs"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=NP1 prosthesis].outcome"}
+  expected: 14.69734
+  abs_tol: 5e-06
+  basis: published
+  where: "heemod's vignette 'Reproducing Exact Results from DMHEE' (Filipović-Pierucci et al. 2025, CRAN), THR model: summary(res_mod), utility, np1. It reproduces Briggs et al. (2006), section 3.5, exactly, with the book's own mortality table."
+  checked: ai
+- id: icer
+  claim: "ICER of NP1: £2,198.977 per QALY"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=NP1 prosthesis].icer"}
+  expected: 2198.977
+  abs_tol: 0.0005
+  basis: published
+  where: "heemod's vignette 'Reproducing Exact Results from DMHEE' (Filipović-Pierucci et al. 2025, CRAN), THR model: summary(res_mod), ICER. It reproduces Briggs et al. (2006), section 3.5, exactly, with the book's own mortality table."
+  checked: ai
+- id: standard-cost-exact
+  claim: "Standard prosthesis: cost, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard prosthesis].cost"}
+  expected: 512.4326665243476
+  rel_tol: 1.0e-10
+  basis: exact
+  where: "Exact cohort calculation from the spec in the test suite: the Weibull probability 1 - exp(lambda((t - 1)^gamma - t^gamma)) each cycle, mortality by age band, the cohort counted at the start of each cycle, costs discounted at 6% and QALYs at 1.5% from cycle 0."
+  checked: ai
+- id: np1-qaly-exact
+  claim: "NP1: QALYs, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=NP1 prosthesis].outcome"}
+  expected: 14.697341060681111
+  rel_tol: 1.0e-10
+  basis: exact
+  where: "Exact cohort calculation from the spec in the test suite: the Weibull probability 1 - exp(lambda((t - 1)^gamma - t^gamma)) each cycle, mortality by age band, the cohort counted at the start of each cycle, costs discounted at 6% and QALYs at 1.5% from cycle 0."
+  checked: ai
+- id: icer-exact
+  claim: "ICER, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=NP1 prosthesis].icer"}
+  expected: 2198.977324636658
+  rel_tol: 1.0e-10
+  basis: exact
+  where: "Exact cohort calculation from the spec in the test suite: the Weibull probability 1 - exp(lambda((t - 1)^gamma - t^gamma)) each cycle, mortality by age band, the cohort counted at the start of each cycle, costs discounted at 6% and QALYs at 1.5% from cycle 0."
+  checked: ai
+notes:
+- "Inputs are the book's as heemod writes them out: a cohort of women aged 60; operative mortality 2% at the primary and at a revision; re-revision 4% a year; the primary's revision hazard Weibull, lambda = exp(-5.490935 - 0.0367022 x 60), gamma = exp(0.3740968), NP1's hazard the standard one times the hazard ratio exp(-1.344474) (proportional hazards); other-cause mortality by ten-year age band (0.0067 from 60, 0.0193 from 65, 0.0535 from 75, 0.1548 from 85); utilities 0.85, 0.30 and 0.75; costs £394 (standard), £579 (NP1) and £5,294 a revision."
+- "The revision hazard runs on time since the start (the cohort's primary operation is in cycle 0, so it is time since the operation); mortality is a value for each age band's cycles. Revising a revision moves to the revision state, where a revision's own operative risk applies."
+- "Not checked here: the book's probabilistic analysis of the same model (chapter 4), and heemod's other THR vignette, which changes the mortality table and so the results."
+- An AI compared the inputs and results with heemod's vignette; no person has compared them with the book.

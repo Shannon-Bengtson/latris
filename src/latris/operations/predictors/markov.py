@@ -14,6 +14,7 @@ from dataclasses import replace
 from typing import Any
 
 from latris.operations.predictors import MODEL, Candidate, Run, split_key
+from latris.schema.markov import HAZARD_WORDS
 
 _TIME_UNIT = {"days": "day", "weeks": "week", "months": "month", "years": "year"}
 _SETTINGS = {  # model-level input → (label, settings field, valid range)
@@ -70,6 +71,16 @@ class MarkovPredictor:
             out.append(Candidate(e, f"P({lab[a]} → {lab[b]}){self._who(sid)}", ("value",), units="dimensionless",
                                  value=t.probability, valid_min=0.0, valid_max=1.0, role="transition (per cycle)",
                                  cell=cell("transition", sid), exact=True))
+        for (e, sid), h in sorted(m.hazards.items(), key=lambda kv: (lab[m.edges[kv[0][0]][0]],
+                                                                    lab[m.edges[kv[0][0]][1]], kv[0][1] or "")):
+            a, b = m.edges[e]
+            for q in ("rate", "shape", "hazard_ratio"):
+                v = getattr(h, q)
+                if v is not None:
+                    out.append(Candidate(e, f"{lab[a]} → {lab[b]} {HAZARD_WORDS[q]}{self._who(sid)}", ("value",),
+                                         units="dimensionless", value=v, valid_min=0.0 if q == "rate" else None,
+                                         role=f"{h.distribution or 'shared'} hazard {q.replace('_', ' ')}",
+                                         cell=cell(q, sid), exact=True))
         for (st, sid), r in sorted(m.rewards.items(), key=lambda kv: (lab[kv[0][0]], kv[0][1] or "")):
             if r.cost is not None:
                 out.append(Candidate(st, f"{lab[st]} cost{self._who(sid)}", ("value",), units=self.cost_units,
@@ -132,7 +143,7 @@ class MarkovPredictor:
         """The model with ``values`` (by input key) in place of its own. ``leaving``: for PSA's Dirichlet draws
         over a state's way out, the transition edges in the draw's order."""
         m = self.m
-        transitions, rewards, start = dict(m.transitions), dict(m.rewards), dict(m.start)
+        transitions, rewards, start, hazards = dict(m.transitions), dict(m.rewards), dict(m.start), dict(m.hazards)
         settings: dict[str, Any] = {}
         started = False
         for k, v in values.items():
@@ -141,6 +152,8 @@ class MarkovPredictor:
             if q == "transition":
                 transitions[(target, sid)] = transitions[(target, sid)].model_copy(
                     update={"probability": min(max(float(v), 0.0), 1.0)})
+            elif q in ("rate", "shape", "hazard_ratio"):
+                hazards[(target, sid)] = hazards[(target, sid)].model_copy(update={q: float(v)})
             elif q in ("cost", "utility"):
                 rewards[(target, sid)] = rewards[(target, sid)].model_copy(update={q: float(v)})
             elif q == "leaving":
@@ -159,12 +172,13 @@ class MarkovPredictor:
         if started and abs(sum(start.values()) - 1.0) > 1e-6:
             raise ValueError(f"the starting shares must sum to 1; with these inputs they sum to "
                              f"{sum(start.values()):.6g}")
-        return replace(m, transitions=transitions, rewards=rewards, start=start,
+        return replace(m, transitions=transitions, rewards=rewards, start=start, hazards=hazards, _from_hazard={},
                        settings=m.settings.model_copy(update=settings) if settings else m.settings)
 
     def _strategy(self, mm, sid: str | None) -> dict[str, Any]:  # noqa: ANN001
-        tr = self._mk.cohort(mm, sid)[0]
-        c = self._mk._counting(mm, sid, tr)
+        run = self._mk.simulate_cohort(mm, sid)
+        tr = run.by_state(mm.states)
+        c = self._mk._counting(mm, sid, run)
         return {"tr": tr, **c}
 
     def run(self, values: dict[str, Any], modes: dict[str, str], outputs: list[Any]) -> Run:

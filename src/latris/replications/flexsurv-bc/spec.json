@@ -1,0 +1,125 @@
+{
+ "model_type": "markov",
+ "context": {
+  "background": "Recurrence-free survival of 686 women with primary node-positive breast cancer in the German Breast Cancer Study Group trial, by prognostic group (Good, Medium, Poor), as flexsurv's bc data hold it. A Weibull survival model is fitted to the times with censoring, the best of three by AIC, and becomes the hazard of recurrence in a Markov model: the Good group's hazard, and the Medium and Poor groups' hazard ratios on it, over ten yearly cycles."
+ },
+ "sources": [
+  {
+   "key": "jackson2016",
+   "title": "flexsurv: A Platform for Parametric Survival Modeling in R",
+   "authors": [
+    "Jackson, C."
+   ],
+   "year": 2016,
+   "container": "Journal of Statistical Software 70(8)",
+   "url": "https://doi.org/10.18637/jss.v070.i08"
+  },
+  {
+   "key": "sauerbrei1999",
+   "title": "Building multivariable prognostic and diagnostic models: transformation of the predictors by using fractional polynomials",
+   "authors": [
+    "Sauerbrei, W.",
+    "Royston, P."
+   ],
+   "year": 1999,
+   "container": "Journal of the Royal Statistical Society A 162(1)"
+  }
+ ],
+ "factors": [
+  {
+   "label": "Recurrence-free"
+  },
+  {
+   "label": "Recurrence"
+  },
+  {
+   "label": "Good prognosis"
+  },
+  {
+   "label": "Medium prognosis"
+  },
+  {
+   "label": "Poor prognosis"
+  }
+ ],
+ "links": [
+  {
+   "from": "Recurrence-free",
+   "to": "Recurrence",
+   "sources": [
+    "jackson2016"
+   ]
+  }
+ ],
+ "markov": {
+  "elements": [
+   {
+    "node": "Recurrence-free",
+    "type": "state"
+   },
+   {
+    "node": "Recurrence",
+    "type": "state"
+   },
+   {
+    "node": "Good prognosis",
+    "type": "strategy"
+   },
+   {
+    "node": "Medium prognosis",
+    "type": "strategy"
+   },
+   {
+    "node": "Poor prognosis",
+    "type": "strategy"
+   }
+  ],
+  "settings": {
+   "cycle_length": 1.0,
+   "num_cycles": 10,
+   "time_units": "years",
+   "discount_rate": 0.0,
+   "half_cycle_correction": false,
+   "count_at": "start",
+   "cost_units": "£",
+   "outcome_units": "recurrence-free years"
+  },
+  "rewards": [
+   {
+    "state": "Recurrence-free",
+    "cost": 0,
+    "utility": 1
+   },
+   {
+    "state": "Recurrence",
+    "cost": 0,
+    "utility": 0
+   }
+  ],
+  "start": [
+   {
+    "state": "Recurrence-free",
+    "proportion": 1.0
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "markov_fit_survival",
+   "dataset": "bc",
+   "time": "recyrs",
+   "event": "censrec",
+   "group": "group",
+   "reference_group": "Good",
+   "link": "Recurrence-free -> Recurrence",
+   "strategies": {
+    "Medium": "Medium prognosis",
+    "Poor": "Poor prognosis"
+   },
+   "ranges": true
+  },
+  {
+   "kind": "markov_analyse"
+  }
+ ]
+}

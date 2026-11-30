@@ -32,8 +32,19 @@ def _check(rep_id: str, check_id: str) -> ReplicationCheck:
 # ── Every replication passes ─────────────────────────────────────────────────
 
 
+def _fetched(rep_id: str) -> list[Path]:
+    """The data a replication fetches rather than ships; the test is skipped where they can't be fetched (the
+    one place the suite reaches the network)."""
+    try:
+        return ops.fetch_external(rep_id)
+    except ops.ExternalDataError as e:
+        pytest.skip(f"{rep_id}'s data can't be fetched here: {e}")
+
+
 @pytest.mark.parametrize("rep_id", sorted(REPS))
 def test_reproduces(rep_id: str, git_identity: tuple[str, str]) -> None:
+    if REPS[rep_id].external_data:
+        _fetched(rep_id)
     report = ops.check_replication(rep_id)
     failed = [(o.id, o.expected, o.actual) for o in report.outcomes if not o.passed]
     assert report.passed, f"{rep_id}: {failed}"
@@ -758,11 +769,173 @@ def test_alarm_by_counting_a_sample_drawn_again():
         assert c.abs_tol >= 4 * math.sqrt(true * (1 - true) / len(rows)) - 1e-12, c.id  # four standard errors
 
 
+def _lynx_hare_fit() -> tuple[list[str], Any]:
+    """The Lotka-Volterra model fitted to the pelts by log-scale least squares with scipy alone."""
+    import numpy as np
+    import pandas as pd
+    from scipy.integrate import solve_ivp
+    from scipy.optimize import least_squares
+
+    spec = _spec("lynx-hare-calibration")
+    a = spec["analyses"][0]
+    eqs = {e["node"]: e["expression"] for e in spec["sd"]["equations"]}
+    assert eqs == {"Hare births": "hare_growth_rate * hares", "Hares eaten": "predation_rate * hares * lynx",
+                   "Lynx births": "lynx_growth_per_hare * hares * lynx", "Lynx deaths": "lynx_death_rate * lynx"}
+    start = {c["node"]: c["value"] for c in spec["sd"]["constants"]} | {
+        st["node"]: st["value"] for st in spec["sd"]["stocks"]}
+    data = pd.read_csv(ops.data_files("lynx-hare-calibration")[0])
+    t = data[a["time"]].to_numpy(float)
+    hares, lynx = data[a["columns"]["Hares"]].to_numpy(float), data[a["columns"]["Lynx"]].to_numpy(float)
+    names = a["fit"]
+
+    def residuals(x):
+        v = dict(zip(names, x, strict=True))
+        sol = solve_ivp(lambda _, z: [(v["Hare growth rate"] - v["Predation rate"] * z[1]) * z[0],
+                                      (-v["Lynx death rate"] + v["Lynx growth per hare"] * z[0]) * z[1]],
+                        (t[0], t[-1]), [v["Hares"], v["Lynx"]], t_eval=t, rtol=1e-11, atol=1e-11)
+        return np.concatenate([np.log(sol.y[0]) - np.log(hares), np.log(sol.y[1]) - np.log(lynx)])
+
+    fit = least_squares(residuals, [start[n] for n in names], bounds=(0, np.inf), x_scale="jac", xtol=1e-12,
+                        ftol=1e-12, gtol=1e-12)
+    se = np.sqrt(np.diag(2 * fit.cost / (len(fit.fun) - len(names)) * np.linalg.inv(fit.jac.T @ fit.jac)))
+    return names, (fit.x, se)
+
+
+def test_lynx_hare_by_least_squares() -> None:
+    names, (x, se) = _lynx_hare_fit()
+    rep = REPS["lynx-hare-calibration"]
+    for name, est, err in zip(names, x, se, strict=True):
+        key = name.lower().replace(" ", "-")
+        assert _check(rep.id, f"{key}-exact").expected == pytest.approx(est, rel=1e-4), name
+        published = _check(rep.id, key)
+        assert abs(est - published.expected) <= published.abs_tol, name  # within the posterior's central 80%
+        sd = _check(rep.id, f"{key}-se")
+        assert err == pytest.approx(sd.expected, rel=sd.rel_tol), name
+
+
+def _thr_by_hand() -> dict[str, tuple[float, float]]:
+    """Briggs's THR cohort run by hand from the spec: the Weibull revision probability each cycle, the other
+    transitions by cycle range, counted at each cycle's start."""
+    import numpy as np
+
+    spec = _spec("briggs-thr")["markov"]
+    st = spec["settings"]
+    assert st["count_at"] == "start" and not st["half_cycle_correction"]
+    states = sorted(e["node"] for e in spec["elements"] if e["type"] == "state")
+    idx = {s_: i for i, s_ in enumerate(states)}
+
+    def value(entries: list[dict[str, Any]], key: str, match: str, strategy: str, cycle: int, field: str):
+        hits = [e for e in entries if e[key] == match and e.get("strategy") in (None, strategy) and field in e
+                and (e.get("from_cycle") or 1) <= cycle <= (e.get("to_cycle") or cycle)]
+        own = [e for e in hits if e.get("strategy") == strategy]
+        return (own or hits)[0][field] if hits else None
+
+    out = {}
+    for strategy in ("Standard prosthesis", "NP1 prosthesis"):
+        x = np.zeros(len(states))
+        x[idx["Primary THR"]] = 1.0
+        cost = qaly = 0.0
+        for cycle in range(1, st["num_cycles"] + 1):
+            c = np.array([value(spec["rewards"], "state", s_, strategy, cycle, "cost") or 0 for s_ in states])
+            u = np.array([value(spec["rewards"], "state", s_, strategy, cycle, "utility") or 0 for s_ in states])
+            cost += x @ c / (1 + st["discount_rate"]) ** (cycle - 1)
+            qaly += x @ u / (1 + st["outcome_discount_rate"]) ** (cycle - 1)
+            P = np.zeros((len(states), len(states)))
+            for link in {t["link"] for t in spec["transitions"]} | {h["link"] for h in spec["hazards"]}:
+                a, b = (s_.strip() for s_ in link.split("->"))
+                hz = [h for h in spec["hazards"] if h["link"] == link and h.get("strategy") in (None, strategy)]
+                if hz:
+                    base = next(h for h in hz if h.get("strategy") is None)
+                    own = next((h for h in hz if h.get("strategy") == strategy), {})
+                    hr = own.get("hazard_ratio", 1.0)  # proportional hazards on the shared Weibull
+                    P[idx[a], idx[b]] = 1 - math.exp(hr * base["rate"] * ((cycle - 1) ** base["shape"]
+                                                                          - cycle ** base["shape"]))
+                else:
+                    P[idx[a], idx[b]] = value(spec["transitions"], "link", link, strategy, cycle, "probability") or 0
+            for i in range(len(states)):
+                P[i, i] = 1 - P[i].sum()
+            x = x @ P
+        out[strategy] = (cost, qaly)
+    return out
+
+
+def test_briggs_thr_by_hand() -> None:
+    (cs, us), (cn, un) = _thr_by_hand().values()
+    rep = "briggs-thr"
+    for check_id, mine in (("standard-cost", cs), ("standard-qaly", us), ("np1-cost", cn), ("np1-qaly", un),
+                           ("icer", (cn - cs) / (un - us))):
+        c = _check(rep, check_id)
+        assert abs(mine - c.expected) <= c.abs_tol, check_id  # the published figures, by hand
+    for check_id, mine in (("standard-cost-exact", cs), ("np1-qaly-exact", un), ("icer-exact", (cn - cs) / (un - us))):
+        assert _check(rep, check_id).expected == pytest.approx(mine, rel=1e-12), check_id
+
+
+def _bc_weibull_aft() -> tuple[Any, Any, Any, Any]:
+    """The bc Weibull fitted as survreg fits it — log T = mu + beta·group + sigma·W, W extreme-value — by
+    maximum likelihood with censoring; returns (data, estimates, their covariance, log-likelihood)."""
+    import numpy as np
+    import pandas as pd
+    from scipy.optimize import minimize
+
+    a = _spec("flexsurv-bc")["analyses"][0]
+    data = pd.read_csv(_fetched("flexsurv-bc")[0])
+    t, d = data[a["time"]].to_numpy(float), data[a["event"]].to_numpy(float)
+    g = data[a["group"]].to_numpy(str)
+    X = np.column_stack([np.ones(len(t)), g == "Medium", g == "Poor"]).astype(float)
+    logt = np.log(t)
+
+    def nll(x) -> float:
+        sigma = math.exp(x[3])
+        w = (logt - X @ x[:3]) / sigma
+        return -float((d * (w - math.log(sigma) - logt) - np.exp(w)).sum())  # log f(t) for events, log S else
+
+    x = minimize(nll, [2.0, 0.0, 0.0, 0.0], method="BFGS", options={"gtol": 1e-9}).x
+    h, n = 1e-4, len(x)
+    H = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            ei, ej = np.eye(n)[i] * h, np.eye(n)[j] * h
+            H[i, j] = (nll(x + ei + ej) - nll(x + ei - ej) - nll(x - ei + ej) + nll(x - ei - ej)) / (4 * h * h)
+    return data, x, np.linalg.inv(H), -nll(x)
+
+
+def test_flexsurv_bc_by_survregs_parameterisation() -> None:
+    data, x, cov, ll = _bc_weibull_aft()
+    rep = "flexsurv-bc"
+
+    def ok(check_id: str, mine: float) -> None:
+        c = _check(rep, check_id)
+        assert abs(mine - c.expected) <= c.abs_tol, (check_id, mine)
+
+    ok("events", float(data["censrec"].sum()))
+    ok("time-at-risk", float(data["recyrs"].sum()))
+    shape, se_log_shape = math.exp(-x[3]), math.sqrt(cov[3, 3])
+    ok("weibull-shape", shape)
+    ok("weibull-shape-ci-low", shape * math.exp(-1.959964 * se_log_shape))
+    ok("weibull-shape-ci-high", shape * math.exp(1.959964 * se_log_shape))
+    ok("weibull-scale", math.exp(x[0]))
+    ok("effect-medium", x[1])
+    ok("effect-poor", x[2])
+    ok("loglik", ll)
+    ok("aic", 2 * 4 - 2 * ll)
+    # The PH form from survreg's printed coefficients (Jackson 2016, section 2), and the Markov sums from them.
+    mu, sigma = 2.4356168, 0.7248206
+    for group, beta in (("medium", -0.6135892), ("poor", -1.2122137)):
+        ok(f"hazard-ratio-{group}", math.exp(-beta / sigma))
+    for group, beta in (("good", 0.0), ("medium", -0.6135892), ("poor", -1.2122137)):
+        years = sum(math.exp(-((k / math.exp(mu + beta)) ** (1 / sigma))) for k in range(10))
+        ok(f"{group}-recurrence-free-years", years)
+    spec = _spec(rep)
+    assert spec["markov"]["settings"]["count_at"] == "start" and spec["markov"]["settings"]["num_cycles"] == 10
+    assert spec["markov"]["settings"]["discount_rate"] == 0
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "alarm-learning", "asia", "bass-diffusion", "bernal-its", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
-        "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "manning-channel",
+        "alarm-learning", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "flexsurv-bc",
+        "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
         "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",

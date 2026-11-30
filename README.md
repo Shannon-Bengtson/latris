@@ -36,7 +36,7 @@ report in the app. Send it as it is — no wrapper page or separate document.
   the question, and add another without redrawing:
   - **Systems:** causal loop diagrams, fuzzy cognitive maps, and **system
     dynamics** (unit-checked equations, delays, scenarios, Monte Carlo
-    bands, sensitivity and loop dominance). A causal loop diagram and an SD
+    bands, sensitivity, loop dominance and calibration to data). A causal loop diagram and an SD
     model can share one project: its loops include feedback through stocks.
   - **Causal inference:** causal DAGs (d-separation, adjustment sets and,
     with a dataset, effect estimates) and a discrete **Bayesian network**

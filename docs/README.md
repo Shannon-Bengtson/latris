@@ -68,7 +68,7 @@ repository. Start at the repo-root [README](../README.md).
   the best choice changes — via CLI `dt` + `/api/dt/*`.
 - Markov cohort models: per-strategy transitions, costs and utilities;
   discounted costs and outcomes with half-cycle correction, values that
-  change by cycle; incremental
+  change by cycle, Weibull and other hazards, tunnel states; incremental
   cost-effectiveness (ICERs, dominance, extended dominance, net benefit) —
   via CLI `markov` + `/api/markov/*`.
 - Probabilistic sensitivity analysis for decision trees and Markov models:
@@ -107,7 +107,8 @@ repository. Start at the repo-root [README](../README.md).
 
 **Isn't yet (deferred — on the architecture's path):**
 - A *general* quantitative modelling engine. System dynamics (unit-checked
-  simulation, scenarios, Monte Carlo bands, sensitivity, loop dominance)
+  simulation, scenarios, Monte Carlo bands, sensitivity, loop dominance,
+  calibration to data)
   and the discrete BN engine above (including soft evidence, most likely
   explanations, and Monte Carlo over the tables) are built, as is effect
   estimation on DAGs by backdoor-adjusted regression; model calibration to

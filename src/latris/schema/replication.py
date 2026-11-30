@@ -175,6 +175,21 @@ class ReplicationCheck(SchemaModel):
     checked: ReplicationChecked = "no"
 
 
+class ExternalData(SchemaModel):
+    """A dataset a replication reads but doesn't ship, because its licence doesn't allow it: fetched from
+    ``url`` the first time it is needed, checked against ``sha256`` (of the bytes downloaded), converted to
+    CSV and cached on this computer (``operations/replications.py::fetch_external``)."""
+
+    name: str  # the dataset name the spec's analyses read
+    url: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    format: Literal["csv", "rda"] = "csv"  # rda: an R data file, as R packages ship their datasets
+    object: str | None = None  # rda: the data frame to read (default: the file's only object)
+    columns: list[str] = Field(default_factory=list)  # keep only these columns (default: all)
+    citation: str  # where the data come from
+    licence: str  # why it isn't shipped
+
+
 class Replication(SchemaModel):
     """A textbook model and the results it must reproduce."""
 
@@ -186,6 +201,7 @@ class Replication(SchemaModel):
     source: ReplicationSource
     checks: list[ReplicationCheck] = Field(min_length=1)
     notes: list[str] = Field(default_factory=list)  # deviations from the original, and what isn't checked
+    external_data: list[ExternalData] = Field(default_factory=list)  # data fetched, not shipped
 
 
 class LibraryOrigin(SchemaModel):

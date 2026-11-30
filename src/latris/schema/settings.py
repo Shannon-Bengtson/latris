@@ -68,6 +68,9 @@ class MarkovSettings(_SettingsBase):
     outcome_discount_rate: float | None = Field(default=None, ge=0, le=1)
     half_cycle_correction: bool = True
     count_at: Literal["start", "end"] = "start"
+    # Tunnel states: how many cycles in a state a value by time in the state can tell apart; after that, the last
+    # cycle's values repeat. Default: as many as the run has (exact, but slower for long runs).
+    state_time_limit: int | None = Field(default=None, ge=1)
     time_units: Literal["days", "weeks", "months", "years"] = "years"
     wtp: float | None = Field(default=None, ge=0)
     cost_units: str | None = None

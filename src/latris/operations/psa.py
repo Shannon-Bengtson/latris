@@ -56,13 +56,14 @@ from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Substrate
 from latris.schema.attributes import ParameterCorrelation, ParameterUncertainty
 from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.markov import HAZARD_WORDS
 
 MODEL_TYPES = ("decision_tree", "markov")
 KINDS = {"decision_tree": "dt-psa", "markov": "markov-psa"}
 MAX_RUNS = 20_000
 CEAC_POINTS = 41
 DT_QUANTITIES = ("payoff", "value", "probability", "probabilities")
-MARKOV_QUANTITIES = ("transition", "cost", "utility", "leaving")
+MARKOV_QUANTITIES = ("transition", "cost", "utility", "leaving", "rate", "shape", "hazard_ratio")  # a hazard's
 
 
 def moments(distribution: str, mean: float, sd: float) -> dict[str, float]:
@@ -158,9 +159,11 @@ def _mk_target(target: str, quantity: str | None, strategy: str | None, paths) -
     if quantity is not None and quantity not in MARKOV_QUANTITIES:
         raise ValueError(f"a Markov range is on a {', '.join(MARKOV_QUANTITIES)}")
     edge = next((e for e in sub.edges if e.id == tid), None)
+    if edge is not None and quantity in ("rate", "shape", "hazard_ratio"):
+        return _mk_hazard_target(m, tid, quantity, sid, edge, who)
     if edge is not None:
         if quantity not in (None, "transition"):
-            raise ValueError("a link's range is on its transition probability")
+            raise ValueError("a link's range is on its transition probability, or its hazard's rate or shape")
         cur = m.transitions.get((tid, sid))
         name = f"{m.labels.get(edge.from_id, '?')} → {m.labels.get(edge.to_id, '?')}"
         if cur is None:
@@ -191,6 +194,22 @@ def _mk_target(target: str, quantity: str | None, strategy: str | None, paths) -
         raise ValueError(f"{label} has no {quantity}{where} yet; set it (`latris markov reward --{quantity}`) first")
     return {"id": tid, "label": f"{label} {quantity}{who}", "cell": _cell("markov", quantity, sid),
             "quantity": quantity, "value": v, "bounded": quantity == "utility" and 0 <= v <= 1}
+
+
+def _mk_hazard_target(m, tid: str, quantity: str, sid: str | None, edge, who: str) -> dict[str, Any]:  # noqa: ANN001
+    """A hazard's rate or shape, as a PSA input."""
+    name = f"{m.labels.get(edge.from_id, '?')} → {m.labels.get(edge.to_id, '?')}"
+    h = m.hazards.get((tid, sid))
+    if h is None:
+        where = f" for {m.labels[sid]}" if sid else ""
+        raise ValueError(f"{name} has no hazard{where} (`latris markov hazard`); a range on a rate or shape goes on "
+                         "the hazard" + (" — one strategy's range needs that strategy's own hazard" if sid else ""))
+    value = getattr(h, quantity)
+    if value is None:
+        raise ValueError(f"{name}'s hazard has no {quantity.replace('_', ' ')}" + (
+            "; give it one (`latris markov hazard … --hazard-ratio`) first" if quantity == "hazard_ratio" else ""))
+    return {"id": tid, "label": f"{name} {HAZARD_WORDS[quantity]}{who}", "cell": _cell("markov", quantity, sid),
+            "quantity": quantity, "value": value, "bounded": False}
 
 
 def _target(model_type: str, target: str, quantity: str | None, strategy: str | None, paths) -> dict[str, Any]:
@@ -316,20 +335,50 @@ def set_correlation(
     root: Path | None = None,
 ) -> tuple[ParameterCorrelation, str]:
     """Say two ranged values move together — rank correlation ``rho`` (e.g. two estimates from one study)."""
+    pair = {"target": target, "other": other, "rho": rho, "quantity": quantity, "other_quantity": other_quantity,
+            "strategy": strategy, "other_strategy": other_strategy}
+    entries, sha = set_correlations(model_type, [pair], reason=reason, source_id=source_id, origin=origin,
+                                    verification=verification, root=root)
+    return entries[0], sha
+
+
+def set_correlations(
+    model_type: str,
+    pairs: list[dict[str, Any]],
+    *,
+    reason: str = "",
+    source_id: str | None = None,
+    origin: ProvenanceOrigin = "human-direct",
+    verification: ProvenanceVerification = "unverified",
+    root: Path | None = None,
+) -> tuple[list[ParameterCorrelation], str]:
+    """Several correlations at once, checked together (one commit): a set that holds jointly can fail as soon as
+    any one of it is added alone. Each pair holds ``target``, ``other``, ``rho`` and optionally ``quantity``,
+    ``other_quantity``, ``strategy`` and ``other_strategy``."""
     paths = require_project(root)
-    a = _ranged(model_type, target, quantity, strategy, paths)
-    b = _ranged(model_type, other, other_quantity, other_strategy, paths)
-    entry = ParameterCorrelation(target_id=a["id"], a=a["key"], b=b["key"], rho=rho, reason=reason,
-                                 source_id=source_id, origin=origin, verification=verification)
     s = unc.load(paths)
-    s.correlations = [c for c in s.correlations if {c.a, c.b} != {a["key"], b["key"]}] + [entry]
+    entries, labels = [], []
+    for p in pairs:
+        a = _ranged(model_type, p["target"], p.get("quantity"), p.get("strategy"), paths)
+        b = _ranged(model_type, p["other"], p.get("other_quantity"), p.get("other_strategy"), paths)
+        entry = ParameterCorrelation(target_id=a["id"], a=a["key"], b=b["key"], rho=p["rho"], reason=reason,
+                                     source_id=source_id, origin=origin, verification=verification)
+        s.correlations = [c for c in s.correlations if {c.a, c.b} != {a["key"], b["key"]}] + [entry]
+        entries.append(entry)
+        labels.append((a, b, p["rho"]))
     mine = correlations(model_type, s)
     smp.correlation_matrix(sorted({k for p in mine for k in p}), mine)  # refuses an impossible set
     dump_model(s, paths.parameter_uncertainty_yaml)
-    sha = auto_commit(paths.root, subject=f"Correlate {a['label']} with {b['label']}: rank correlation {rho:g}",
-                      body=f"a: {a['key']}\nb: {b['key']}\nrho: {rho}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {reason}", paths=[paths.parameter_uncertainty_yaml])
-    return entry, sha
+    if len(labels) == 1:
+        a, b, rho = labels[0]
+        subject = f"Correlate {a['label']} with {b['label']}: rank correlation {rho:g}"
+    else:
+        subject = f"Correlate {len(labels)} pairs of ranged values"
+    body = "".join(f"a: {a['key']}\nb: {b['key']}\nrho: {rho}\n" for a, b, rho in labels)
+    sha = auto_commit(paths.root, subject=subject,
+                      body=f"{body}origin: {origin}\nsource_id: {source_id}\nreason: {reason}",
+                      paths=[paths.parameter_uncertainty_yaml])
+    return entries, sha
 
 
 def clear_correlation(model_type: str, target: str, other: str, *, quantity: str | None = None,
@@ -678,6 +727,11 @@ def _mk_inputs(m, rs: list[ParameterUncertainty]):
             scalar[key] = e
             labels[key] = f"P({m.labels[a]} → {m.labels[b]}){who}"
             points[key] = m.transitions[(e.target_id, sid)].probability
+        elif q in ("rate", "shape", "hazard_ratio") and (e.target_id, sid) in m.hazards:
+            a, b = m.edges[e.target_id]
+            scalar[key] = e
+            labels[key] = f"{m.labels[a]} → {m.labels[b]} {HAZARD_WORDS[q]}{who}"
+            points[key] = getattr(m.hazards[(e.target_id, sid)], q)
         elif q in ("cost", "utility") and (e.target_id, sid) in m.rewards \
                 and getattr(m.rewards[(e.target_id, sid)], q) is not None:
             scalar[key] = e
@@ -812,6 +866,15 @@ def _mk_fixed(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str, A
     fixed += sorted(f"{m.labels[st]} {q}" + (f" under {m.labels[sid]}" if sid else "")
                     for (st, sid), r in m.rewards.items() for q in ("cost", "utility")
                     if getattr(r, q) is not None and f"{st}|{_cell('markov', q, sid)}" not in scalar)
+    who = lambda sid: f" under {m.labels[sid]}" if sid else ""  # noqa: E731
+    fixed += sorted(f"{m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]} {HAZARD_WORDS[q]}{who(sid)}"
+                    for (e, sid), h in m.hazards.items() for q in ("rate", "shape", "hazard_ratio")
+                    if getattr(h, q) is not None and f"{e}|{_cell('markov', q, sid)}" not in scalar)
+    fixed += sorted(f"P({m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]}), {t.cycles_text()}{who(sid)}"
+                    for (e, sid), ts in m.timed_transitions.items() for t in ts)
+    fixed += sorted(f"{m.labels[st]} {q}, {r.cycles_text()}{who(sid)}"
+                    for (st, sid), rs in m.timed_rewards.items() for r in rs for q in ("cost", "utility")
+                    if getattr(r, q) is not None)
     return fixed
 
 

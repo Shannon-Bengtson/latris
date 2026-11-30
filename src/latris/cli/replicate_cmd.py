@@ -81,6 +81,11 @@ def check_cmd(
 
     def human() -> None:
         for rep in reports:
+            if rep.unavailable:
+                console.print(f"[yellow]SKIP[/yellow]  {rep.title} ({rep.id}): ", end="")
+                console.print(rep.unavailable, markup=False, highlight=False)
+                console.print()
+                continue
             mark = "[green]PASS[/green]" if rep.passed else "[red]FAIL[/red]"
             table = Table(title=f"{rep.title} ({rep.id}, {rep.model_type})", title_justify="left")
             table.add_column("Check")
@@ -99,10 +104,12 @@ def check_cmd(
                 console.print(f"Built at {rep.root}", markup=False, highlight=False)
             console.print()
         passed = sum(r.passed for r in reports)
-        console.print(f"{passed} of {len(reports)} replications reproduce their expected results.", highlight=False)
+        skipped = sum(bool(r.unavailable) for r in reports)
+        console.print(f"{passed} of {len(reports) - skipped} replications reproduce their expected results"
+                      + (f"; {skipped} skipped, their data unavailable." if skipped else "."), highlight=False)
 
     emit(reports, human=human)
-    if not all(r.passed for r in reports):
+    if not all(r.passed for r in reports if not r.unavailable):
         raise typer.Exit(code=1)
 
 

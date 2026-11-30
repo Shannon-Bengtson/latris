@@ -21,6 +21,8 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Pearl's 1985 examples** (Bayesian network and DAG, Pearl 1985): Mr Holmes's burglar alarm, with testimony entered as likelihood ratios; a four-state hypothesis seen by two detectors; and which sets block a path.
 - **ALARM** (Bayesian network learned from data, Beinlich et al. 1989): every probability table of the 37-node network learned from 20,000 cases drawn from it, recovering the network's own probabilities to within sampling error.
 - **Korb & Nicholson's networks** (Bayesian network, Korb & Nicholson 2011): every belief in their cancer network's Table 2.2 at two smoking rates, and likelihood (virtual) evidence in the earthquake network.
+- **Briggs's hip replacement** (Markov cohort with a Weibull revision hazard, Briggs et al. 2006, section 3.5): the costs, QALYs and ICER of the standard and NP1 prostheses, to every printed digit.
+- **Breast cancer recurrence** (survival extrapolation into a Markov cohort, Jackson 2016): flexsurv's Weibull fit to the German Breast Cancer Study Group data, with censoring, to every printed digit, carried into a Markov model as the recurrence hazard with each prognostic group's hazard ratio. The data come from flexsurv, whose licence doesn't let Latris ship them, so the first run downloads them (checked against a fixed checksum and kept for next time); offline, `replicate check` skips it.
 - **Chancellor's HIV model** (Markov cohort, Chancellor et al. 1997, the Briggs et al. teaching model): Briggs's cohort, year by year, and his totals (7.991 life years at £44,663 on monotherapy; an ICER of £6,276), with combination therapy given for its first two years only.
 - **The Sicilian smoking ban** (interrupted time series on a theory of change, Bernal, Cummins & Gasparrini 2017): the tutorial's three rate ratios, from a Poisson model with a population offset, allowing for over-dispersion and for season.
 - **Texaco-Pennzoil** (decision tree, Clemen): Hugh Liedtke's settlement decision, rolled back.
@@ -30,6 +32,7 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **The three-motor system** (fault tree, NUREG-0492): the seven minimal cut sets for a motor overrunning, with events shared between gates.
 - **Quitting smoking and weight gain** (DAG effect estimate, Hernán & Robins's *What If*): their 3.5 kg from the NHEFS data, which ships with the replication.
 - **The Ishigami function** (global sensitivity, Ishigami & Homma 1990): Sobol indices against their exact values.
+- **Lynx and hares** (system dynamics calibration, Carpenter 2018): the Lotka-Volterra model fitted to the Hudson's Bay pelts of 1900-1920, landing within the Stan case study's posterior.
 - **Manning's formula** (equation model, Manning 1891): open-channel velocity and discharge, with units checked.
 - **Van Evera's four tests** (theory of change, Van Evera 1997; Bennett 2015): each test type, and the posterior it gives.
 - **Senge's system archetypes** (causal loop diagram, Senge 1990, rev. 2006): all nine, each loop found and classified as his diagrams mark it.

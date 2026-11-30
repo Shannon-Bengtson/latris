@@ -18,12 +18,14 @@ app = typer.Typer(help="Markov cohort models: costs and outcomes over time, and 
 PLACE = {
     "element": "formalise.definitions",
     "transition": "formalise.values",
+    "hazard": "formalise.values",
     "reward": "formalise.values",
     "start": "formalise.values",
     "settings": "formalise.definitions",
     "show": "formalise",
     "check": "validation",
     "analyse": "analyse.options",
+    "fit_survival": "analyse.estimation",
 }
 console = Console()
 
@@ -55,6 +57,8 @@ def transition(
     strategy: str = typer.Option(None, "--strategy", help="Only under this strategy (default: every strategy)."),
     from_cycle: int = typer.Option(None, "--from-cycle", help="Only from this cycle (1 is the first)."),
     to_cycle: int = typer.Option(None, "--to-cycle", help="Only up to this cycle (default: every cycle)."),
+    clock: str = typer.Option("model", "--clock",
+                              help="Count the cycles from the start (model) or from entering the state (state)."),
     source: str = typer.Option(None, "--source"),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(False, "--verified"),
@@ -67,10 +71,50 @@ def transition(
 
     entry, sha = markov.set_transition(link, probability, strategy=strategy, origin=origin,  # type: ignore[arg-type]
                                        source_id=source, notes=notes, from_cycle=from_cycle, to_cycle=to_cycle,
-                                       verification=verification(verified))
+                                       clock=clock, verification=verification(verified))
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(link)} = {probability:g}"
                                             + (f" under {escape(strategy)}" if strategy else "")
                                             + (f", {entry.cycles_text()}" if entry.timed else "") + f" · {_sha(sha)}"),
+         commit_sha=sha)
+
+
+@app.command("hazard")
+@handle_cli_errors
+def hazard(
+    link: str = typer.Argument(..., help="'From state -> To state' (an existing link)."),
+    distribution: str = typer.Argument(None, help="exponential | weibull | gompertz (omit for a ratio alone)."),
+    rate: float = typer.Option(None, "--rate", help="The rate λ (per unit of time)."),
+    shape: float = typer.Option(None, "--shape", help="The shape γ (Weibull: > 0; Gompertz: not 0)."),
+    hazard_ratio: float = typer.Option(
+        None, "--hazard-ratio",
+        help="Times the hazard; with --strategy and no distribution, times the hazard every strategy shares."),
+    clock: str = typer.Option("model", "--clock",
+                              help="Time since the start (model) or since entering the from-state (state)."),
+    strategy: str = typer.Option(None, "--strategy", help="Only under this strategy (default: every strategy)."),
+    remove: bool = typer.Option(False, "--remove", help="Take the link's hazard away."),
+    source: str = typer.Option(None, "--source"),
+    origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
+    verified: bool = typer.Option(False, "--verified"),
+    notes: str = typer.Option(None, "--notes"),
+) -> None:
+    """Give a transition a probability from a survival distribution: each cycle's is 1 − exp(−(H(t) − H(t − 1)))
+    for the cumulative hazard H — λt (exponential), λt^γ (Weibull), (λ/γ)(e^(γt) − 1) (Gompertz) — with t the
+    time since the start, or with --clock state the time since entering the from-state (a tunnel state). It
+    replaces the link's value for every cycle; a value for some cycles only still holds in those. A strategy can
+    give only --hazard-ratio: its hazard is the shared one times the ratio (proportional hazards)."""
+    from latris.operations import markov
+
+    if remove:
+        sha = markov.remove_hazard(link, strategy=strategy)
+        emit({"link": link, "removed": True}, human=lambda: console.print(
+            f"[green]removed[/green] the hazard on {escape(link)} · {_sha(sha)}"), commit_sha=sha)
+        return
+    entry, sha = markov.set_hazard(link, distribution, rate, shape=shape, hazard_ratio=hazard_ratio, clock=clock,
+                                   strategy=strategy,
+                                   origin=origin, source_id=source, notes=notes,  # type: ignore[arg-type]
+                                   verification=verification(verified))
+    emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(link)}: {escape(entry.describe())}"
+                                            + (f" under {escape(strategy)}" if strategy else "") + f" · {_sha(sha)}"),
          commit_sha=sha)
 
 
@@ -83,6 +127,8 @@ def reward(
     strategy: str = typer.Option(None, "--strategy", help="Only under this strategy (default: every strategy)."),
     from_cycle: int = typer.Option(None, "--from-cycle", help="Only from this cycle (1 is the first)."),
     to_cycle: int = typer.Option(None, "--to-cycle", help="Only up to this cycle (default: every cycle)."),
+    clock: str = typer.Option("model", "--clock",
+                              help="Count the cycles from the start (model) or from entering the state (state)."),
     source: str = typer.Option(None, "--source"),
     origin: str = typer.Option(None, "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(None, "--verified/--unverified"),
@@ -96,7 +142,8 @@ def reward(
     kwargs = {k: v for k, v in given.items() if v is not None}
     if verified is not None:
         kwargs["verification"] = verification(verified)
-    entry, sha = markov.set_reward(state, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, **kwargs)
+    entry, sha = markov.set_reward(state, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, clock=clock,
+                                   **kwargs)
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(state)}: {', '.join(kwargs)}"
                                             + (f" under {escape(strategy)}" if strategy else "")
                                             + (f", {entry.cycles_text()}" if entry.timed else "") + f" · {_sha(sha)}"),
@@ -128,6 +175,8 @@ def settings(
     half_cycle: bool = typer.Option(None, "--half-cycle/--no-half-cycle", help="Half-cycle correction."),
     count_at: str = typer.Option(None, "--count-at",
                                  help="Without half-cycle correction: count each cycle at its start or end."),
+    state_time_limit: int = typer.Option(None, "--state-time-limit",
+                                         help="Tunnel states: cycles in a state told apart (default: all)."),
     wtp: float = typer.Option(None, "--wtp", help="Willingness to pay per unit of outcome, e.g. 20000 per QALY."),
     cost_units: str = typer.Option(None, "--cost-units", help="e.g. '£'"),
     outcome_units: str = typer.Option(None, "--outcome-units", help="e.g. 'QALY'"),
@@ -138,7 +187,7 @@ def settings(
 
     given = {"num_cycles": cycles, "cycle_length": cycle_length, "time_units": time_units, "discount_rate": discount,
              "outcome_discount_rate": outcome_discount, "half_cycle_correction": half_cycle, "count_at": count_at,
-             "wtp": wtp,
+             "state_time_limit": state_time_limit, "wtp": wtp,
              "cost_units": cost_units, "outcome_units": outcome_units}
     fields = {k: v for k, v in given.items() if v is not None}
     s, sha = markov.set_settings(**fields)
@@ -163,6 +212,26 @@ def _timed_table(m) -> Table:  # noqa: ANN001
                  for rw in rewards]
     for of, who, _, cycles, value in sorted(rows, key=lambda r: (r[0], r[1], r[2])):
         t.add_row(escape(of), escape(who), cycles, value)
+    return t
+
+
+def _cell(m, edge: str, strategy: str | None) -> str:  # noqa: ANN001
+    """A transition's value for every cycle, or "hazard" where a survival distribution sets it."""
+    if m.hazard(edge, strategy) or (m.hazard(edge, None) and (edge, strategy) not in m.transitions):
+        return "hazard"
+    entry = m.prob(edge, strategy)
+    return f"{entry.probability:g}" if entry else "—"
+
+
+def _hazard_table(m) -> Table:  # noqa: ANN001
+    """The transitions whose probabilities come from a survival distribution."""
+    lab = m.labels
+    t = Table(show_header=True, header_style="bold", title="Hazards")
+    for col in ("From → to", "Strategy", "Distribution"):
+        t.add_column(col)
+    for (edge, sid), h in sorted(m.hazards.items(), key=lambda kv: (lab[m.edges[kv[0][0]][0]], kv[0][1] or "")):
+        a, b = m.edges[edge]
+        t.add_row(escape(f"{lab[a]} → {lab[b]}"), escape(lab[sid] if sid else "all"), escape(h.describe()))
     return t
 
 
@@ -193,11 +262,12 @@ def show() -> None:
         for st in strategies:
             t.add_column(lab[st] if st else markov.BASE_CASE, justify="right")
         for e, (a, b) in m.edges.items():
-            t.add_row(escape(f"{lab[a]} → {lab[b]}"),
-                      *(f"{m.prob(e, st).probability:g}" if m.prob(e, st) else "—" for st in strategies))
+            t.add_row(escape(f"{lab[a]} → {lab[b]}"), *(_cell(m, e, st) for st in strategies))
         console.print(t)
-        if m.time_varying:
+        if m.timed_transitions or m.timed_rewards:
             console.print(_timed_table(m))
+        if m.hazards:
+            console.print(_hazard_table(m))
         t = Table(show_header=True, header_style="bold", title="States")
         for col in ("State", "Starts", *(f"Cost / utility ({lab[st] if st else markov.BASE_CASE})"
                                           for st in strategies)):
@@ -283,3 +353,81 @@ from latris.cli import _psa as _psa_cmds  # noqa: E402
 
 _psa_cmds.register(app, "markov")
 _psa_cmds.register_correlate(app, "markov")
+
+
+@app.command("fit-survival")
+@handle_cli_errors
+def fit_survival(
+    dataset: str = typer.Argument(..., help="Registered dataset (`latris data add`): one row per person."),
+    time: str = typer.Option(..., "--time", help="Time to the event or to censoring, in the model's time units."),
+    event: str = typer.Option(..., "--event", help="1 if the event happened, 0 if censored."),
+    group: str | None = typer.Option(None, "--group", help="A group column: each group gets a hazard ratio."),
+    reference: str | None = typer.Option(None, "--reference", help="The group the others are compared with."),
+    distribution: list[str] = typer.Option(
+        [], "--distribution", help="exponential | weibull | gompertz (repeatable; default all three)."),
+    link: str | None = typer.Option(None, "--link", help="'From -> To': write the fit onto this transition."),
+    use: str | None = typer.Option(None, "--use", help="The distribution to write (default: the best by AIC)."),
+    strategy: list[str] = typer.Option(
+        [], "--strategy", help="'Group=Strategy': the strategy that takes a group's hazard ratio (repeatable)."),
+    ranges: bool = typer.Option(False, "--ranges", help="Also give the hazard PSA ranges from the fit."),
+    no_record: bool = typer.Option(False, "--no-record", help="Show the fits without recording them."),
+) -> None:
+    """Fit survival distributions to time-to-event data (exponential, Weibull, Gompertz, by maximum likelihood
+    with censoring), ranked by AIC, with each fit's gap from the Kaplan-Meier curve and the survival it implies
+    past the data. --link writes the chosen fit onto a transition as its hazard, data-derived and citing the
+    recorded fit; --strategy gives a group's hazard ratio to a strategy; --ranges adds PSA ranges from the fit."""
+    from latris.operations import survival as ops
+
+    strategies: dict[str, str] = {}
+    for x in strategy:
+        if "=" not in x:
+            raise typer.BadParameter(f"--strategy {x!r}: write 'Group=Strategy'")
+        k, v = x.split("=", 1)
+        strategies[k.strip()] = v.strip()
+    if link and no_record:
+        raise typer.BadParameter("--link cites the recorded fit, so it can't go with --no-record")
+    if (strategies or ranges or use) and not link:
+        raise typer.BadParameter("--use, --strategy and --ranges say how to write the fit; give --link too")
+    payload = ops.fit_survival(dataset, time=time, event=event, group=group, reference=reference,
+                               distributions=distribution or None)
+    sha = None
+    if not no_record:
+        sha, payload["run_id"] = ops.record(payload)
+        if link:
+            payload["applied"] = ops.apply_fit(payload, payload["run_id"], link, distribution=use,
+                                               strategies=strategies, ranges=ranges)
+
+    def g(x: float | None) -> str:
+        return "—" if x is None else f"{x:.4g}"
+
+    def human() -> None:
+        console.print(escape(ops.describe(payload)) + ".\n")
+        groups = payload["groups"][1:]
+        t = Table(show_header=True, header_style="bold")
+        for col in ("Distribution", "Rate", "Shape", *[f"HR {x}" for x in groups], "Log-lik", "AIC", "ΔAIC"):
+            t.add_column(escape(col))
+        for f in payload["fits"]:
+            t.add_row(f["distribution"], g(f["rate"]), g(f["shape"]),
+                      *[g(f["hazard_ratios"][x]["estimate"]) for x in groups],
+                      f"{f['loglik']:.2f}", f"{f['aic']:.2f}", f"{f['delta_aic']:.2f}")
+        console.print(t)
+        fu = payload["follow_up"]
+        cps = [c for c in payload["checkpoints"] if c >= fu * (1 - 1e-9)]  # the end of follow-up and past it
+        s = Table(show_header=True, header_style="bold",
+                  title=f"Survival implied (follow-up ends at {g(fu)})")
+        for col in ("Group", "Fit", "Gap from KM", "Median", *[f"S({g(c)})" for c in cps]):
+            s.add_column(escape(col), overflow="fold")
+        for row in payload["by_group"]:
+            for f in payload["fits"]:
+                fit = row["fits"][f["distribution"]]
+                s.add_row(escape(row["group"]), f["distribution"], f"{fit['max_gap']:.3f}", g(fit["median"]),
+                          *[f"{fit['survival'][str(c)]:.3f}" for c in cps])
+        console.print(s)
+        for w in payload["warnings"]:
+            console.print(f"[yellow]caution:[/yellow] {escape(w)}")
+        if sha:
+            console.print(f"Recorded as run {payload['run_id']}, {_sha(sha)}")
+        if payload.get("applied"):
+            console.print(f"Wrote the fit onto {escape(link or '')}: {len(payload['applied'])} commit(s)")
+
+    emit(payload, human=human, commit_sha=sha)

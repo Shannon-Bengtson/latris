@@ -124,14 +124,23 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   by seeded Latin-hypercube sampling (McKay, Beckman & Conover 1979) with
   percentile bands and Spearman rank correlations; one-at-a-time sensitivity;
   per-step loop dominance scores with dominant loops flagged
-  (`latris sd loops`).
+  (`latris sd loops`). Calibration to data (`latris sd calibrate`): least
+  squares (trust-region reflective; Branch, Coleman & Li 1999) on the linear
+  or log scale fits named constants and stocks' starting values to a
+  dataset's series, with Jacobian standard errors; values a person elicited
+  or verified are never fitted, and applied estimates are marked
+  data-derived, citing the fit (Oliva 2003 on calibration as a test). The
+  `lynx-hare-calibration` replication reproduces Carpenter's (2018) Stan fit
+  of the Lotka-Volterra model to the Hudson's Bay pelts.
 - **Limits.** The adaptive RK option is `solve_ivp` RK45 with a step cap — not
   the classical fixed-step RK4 of Vensim/Stella. Loop dominance enumerates
   loops exhaustively (Johnson's algorithm) up to a cap of 500; larger models
   would need the strongest-path search, which is not implemented. Scores are
   zero whenever stocks stop changing — the method explains change, not
   equilibrium. Monte Carlo is capped at 1000 runs and reports rank
-  correlations only.
+  correlations only. Calibration fits numbers, not structure; its intervals
+  are local approximations, errors are assumed independent over time, and
+  there are no priors or time-varying parameters.
 
 ## Fault trees
 
@@ -311,7 +320,25 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   only (a drug's effect and cost in the first two years), piecewise in time
   since the start; in each cycle the most specific value holds (the
   strategy's for that cycle, then its own, then the shared one for that
-  cycle, then the shared one). The cohort trace; discounted costs and
+  cycle, then the shared one). A transition's probability can instead come
+  from a survival distribution's cumulative hazard (exponential, Weibull,
+  Gompertz), cycle by cycle, 1 − exp(−(H(t) − H(t−1))); a strategy can have
+  its own, or a hazard ratio on the shared one (proportional hazards). The
+  hazard can be fitted to individual time-to-event data (`latris markov
+  fit-survival`): exponential, Weibull and Gompertz by maximum likelihood
+  with right-censoring, a grouping variable's hazard ratios, AIC and BIC, each
+  fit against the Kaplan-Meier curve and its survival past the data (Latimer
+  2011, NICE DSU TSD 14; Collett 2015), written onto a transition with PSA
+  ranges from the fit's covariance (lognormal on the rate, a Weibull shape and
+  each hazard ratio; Spearman correlations from the normal approximation).
+  The `flexsurv-bc` replication reproduces flexsurv's Weibull fit to the
+  breast cancer data (Jackson 2016) to every printed digit. Times count since the
+  start, or since entering the state: a tunnel state, which Latris expands
+  into one sub-state per cycle in the state (Sonnenberg & Beck 1993), up to
+  a stated limit after which the last cycle's values repeat. The
+  `briggs-thr` replication reproduces Briggs et al.'s total hip replacement
+  model (a Weibull revision hazard, mortality by age band) to the published
+  digit. The cohort trace; discounted costs and
   outcomes (separate rates allowed) with optional half-cycle correction —
   the trapezoid rule, discounting at mid-cycle — or, without it, the cohort
   counted at the start or the end of each cycle (Briggs et al.'s exercises
@@ -319,11 +346,15 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   Incremental analysis: dominated and extendedly dominated strategies,
   ICERs along the frontier, and net monetary benefit at a willingness to
   pay. Every value keeps its provenance.
-- **Limits.** The chance of moving depends on the current state and the
-  cycle, not on how long someone has been in the state (no tunnel states),
-  and time variation is piecewise (no parametric hazards such as Weibull
-  yet; issue #97). Values for some cycles only stay fixed in the
-  probabilistic and global sensitivity analyses. Values are
+- **Limits.** Values that change by cycle stay fixed in the probabilistic
+  and global sensitivity analyses; a hazard's rate, shape and hazard ratio
+  can take ranges. Survival fitting has three proportional-hazards
+  distributions only (no log-logistic, log-normal, generalised gamma, splines
+  or cure models), one grouping variable and no continuous covariates, and
+  right-censoring only; standard errors come from a numerical Hessian.
+  Choosing an extrapolation stays a judgement Latris doesn't make: AIC ranks
+  the fits within the data, not beyond it. A hazard's rate is the same for
+  everyone in the cohort (no individual characteristics). Values are
   point estimates unless given a range for the probabilistic sensitivity
   analysis (below). A cohort expectation, not individual simulation; MDPs
   (choosing actions in each state) are not implemented.
@@ -600,7 +631,7 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, Chancellor et al.'s (1997) HIV Markov
+principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Briggs et al.'s (2006) hip replacement model with its Weibull revision hazard, Chancellor et al.'s (1997) HIV Markov
 model, Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
 the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
@@ -653,6 +684,9 @@ the code it describes win, and this page is wrong.
   II*. Academic Press.
 - Bradford Hill, A. (1965). "The Environment and Disease: Association or
   Causation?" *Proceedings of the Royal Society of Medicine*, 58(5), 295–300.
+- Branch, M. A., Coleman, T. F., & Li, Y. (1999). "A subspace, interior,
+  and conjugate gradient method for large-scale bound-constrained
+  minimization problems." *SIAM Journal on Scientific Computing*, 21(1), 1–23.
 - Briggs, A., Claxton, K., & Sculpher, M. (2006). *Decision Modelling for
   Health Economic Evaluation*. Oxford University Press.
 - Bridgman, P. W. (1922). *Dimensional Analysis*. Yale University Press.
@@ -661,6 +695,8 @@ the code it describes win, and this page is wrong.
 - Campolongo, F., Cariboni, J., & Saltelli, A. (2007). "An effective screening
   design for sensitivity analysis of large models." *Environmental Modelling
   & Software*, 22(10), 1509–1518.
+- Carpenter, B. (2018). "Predator-Prey Population Dynamics: the
+  Lotka-Volterra model in Stan." Stan case studies.
 - Cayrol, C., & Lagasquie-Schiex, M.-C. (2005). "On the acceptability of
   arguments in bipolar argumentation frameworks." In *Symbolic and
   Quantitative Approaches to Reasoning with Uncertainty (ECSQARU)*, LNCS
@@ -749,6 +785,9 @@ the code it describes win, and this page is wrong.
 - Meadows, D. H. (2008). *Thinking in Systems: A Primer*. Chelsea Green.
 - Morris, M. D. (1991). "Factorial sampling plans for preliminary
   computational experiments." *Technometrics*, 33(2), 161–174.
+- Oliva, R. (2003). "Model calibration as a testing strategy for system
+  dynamics models." *European Journal of Operational Research*, 151(3),
+  552–568.
 - Pearl, J. (1988). *Probabilistic Reasoning in Intelligent Systems: Networks
   of Plausible Inference*. Morgan Kaufmann.
 - Pearl, J. (2009). *Causality: Models, Reasoning and Inference* (2nd ed.).

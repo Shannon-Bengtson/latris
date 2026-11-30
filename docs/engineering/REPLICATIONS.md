@@ -28,6 +28,11 @@ A replication is a folder in `src/latris/replications/<id>/`:
   check's measure, expected value, tolerance, `basis`, `where` and `checked`.
 - `data/*.csv` (optional) — published data an analysis reads. Each file is registered as a dataset
   under its file name before the spec is built (`operations/replications.py::data_files`).
+- `external_data` in `replication.yaml` (optional) — data whose licence doesn't let Latris ship them
+  (`flexsurv-bc`'s, from a GPL package). Each names its URL, pinned to a fixed version, and the SHA-256
+  of the file. The first build fetches it, checks the checksum, converts it to CSV (an R `.rda` file is
+  read without R, `operations/_rdata.py`) and caches it (`repo/layout.py::replication_cache_dir`).
+  Offline, `latris replicate check` skips the replication rather than failing it, and so do its tests.
 
 Each check states where its expected value comes from, in `basis`:
 
@@ -79,15 +84,18 @@ the original itself hasn't been read.
 | `asia` | Bayesian network | Lauritzen & Spiegelhalter (1988): copy read; every printed probability |
 | `bass-diffusion` | System dynamics | Bass (1969): copy read; Table 2's peak |
 | `bernal-its` | Theory of change, interrupted time series | Bernal, Cummins & Gasparrini (2017): copy read (open access, CC BY 4.0); its three rate ratios. Data from its Supplementary Appendix 1 |
+| `briggs-thr` | Markov cohort, time-varying (Weibull) | Reproduction: Briggs, Claxton & Sculpher (2006), section 3.5, as heemod's vignette 'Reproducing Exact Results from DMHEE' reproduces it (Filipović-Pierucci et al., CRAN). The book not read |
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5 (the cohort, the totals and the ICER), as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
+| `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial), fetched from flexsurv's repository, not shipped: flexsurv is GPL |
 | `hernan-nhefs` | DAG, effect estimation | Hernán & Robins (2025), *What If*: copy read; sections 12.1 and 15.1. NHEFS data as distributed with the book |
 | `heuer-ach` | ACH | Heuer (1999), Figure 15: copy read (open access) |
 | `ishigami` | SD, global sensitivity | Not yet read: Ishigami & Homma (1990) as commonly cited; values closed-form |
 | `kn-cancer`, `kn-earthquake` | Bayesian network | Korb & Nicholson (2011): copy read; every belief in Table 2.2 |
 | `kosko-kissinger` | FCM | Kosko (1986): copy read |
 | `lotka-volterra` | System dynamics | Gatto (2009) and Baigent (2010): copies read |
+| `lynx-hare-calibration` | System dynamics, calibration | Carpenter (2018), the Stan case study: copy read (open access); its posterior means and sds. Howard's data as the case study distributes them |
 | `manning-channel` | Equation model | Not yet read: Manning (1891) and Chow (1959) as commonly cited; values closed-form |
 | `nureg-pressure-tank` | Fault tree | NUREG-0492 (1981), chapter VIII: copy read; also NASA's 2002 handbook, which reprints it |
 | `nureg-three-motor` | Fault tree | NUREG-0492 (1981), chapter IX: copy read |
@@ -131,9 +139,14 @@ notes and `where`, and the check uses the value the source's own inputs give.
   over time, and runs counted from cycle 0 where Briggs counts from cycle 1. So Chancellor's
   combination therapy, given for two years only, couldn't match Briggs's totals. Values can now hold
   for a range of cycles, and `count_at: end` counts after each transition. `chancellor-hiv` now
-  checks Briggs's totals: monotherapy 7.991 life years at £44,663, and the ICER of £6,276. Parametric
-  hazards and tunnel states, the rest of #38, are
-  [#97](https://github.com/Shannon-Bengtson/latris/issues/97).
+  checks Briggs's totals: monotherapy 7.991 life years at £44,663, and the ICER of £6,276.
+- [#97](https://github.com/Shannon-Bengtson/latris/issues/97) (fixed): Markov probabilities couldn't come
+  from a survival distribution, and couldn't depend on time in a state. Transitions now take
+  exponential, Weibull and Gompertz hazards, and any timed value can count time in the state (tunnel
+  states, expanded into sub-states). `briggs-thr` reproduces Briggs's hip replacement model (Weibull
+  revision, mortality by age band) to every printed digit. No published example of a tunnel state
+  was found to replicate, so tunnels are checked against sub-states written out by hand in the
+  test suite.
 - [#91](https://github.com/Shannon-Bengtson/latris/issues/91) (fixed): interrupted time series had only
   a linear model, with both level and slope terms and no seasonality. So it couldn't reproduce
   Bernal, Cummins & Gasparrini (2017), the tutorial it cites. It now fits Poisson and quasi-Poisson
@@ -146,9 +159,18 @@ notes and `where`, and the check uses the value the source's own inputs give.
     the data ignoring case.
   - A build that failed partway left behind the files it had created (a new state-space store,
     pointing at factors the rollback removed). `batch()` now removes them.
-- [#35](https://github.com/Shannon-Bengtson/latris/issues/35): system dynamics has no calibration to
-  data, so the Stan case study's Lotka-Volterra fit to the Hudson's Bay pelts can't be a
-  replication.
+- [#35](https://github.com/Shannon-Bengtson/latris/issues/35) (fixed): system dynamics had no
+  calibration to data. `latris sd calibrate` now fits constants and starting values by least squares.
+  `lynx-hare-calibration` reproduces the Stan case study's fit of the Lotka-Volterra model to the
+  Hudson's Bay pelts: every estimate is within the posterior's central 80%, and every standard error
+  is within 20% of the posterior's spread.
+- [#51](https://github.com/Shannon-Bengtson/latris/issues/51) (fixed): a Markov hazard could only be
+  stated, not fitted to time-to-event data, and its rate, shape and hazard ratio stayed fixed in the PSA.
+  `latris markov fit-survival` now fits exponential, Weibull and Gompertz models with censoring,
+  ranked by AIC and compared with Kaplan-Meier, and writes the chosen one onto a transition, with a
+  hazard ratio per group and PSA ranges (correlated, from the fit's covariance). A strategy's hazard
+  can now be a hazard ratio on the shared one (proportional hazards), as Briggs's NP1 is. `flexsurv-bc`
+  reproduces flexsurv's Weibull fit to every printed digit and carries it into a Markov model.
 - The effect estimate reports HC3 robust standard errors only. Hernán & Robins's interval uses
   model-based errors, so `hernan-nhefs` checks their estimate but not their interval.
 

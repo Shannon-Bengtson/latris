@@ -1309,6 +1309,24 @@ def build_example(ex: WorkedExample) -> None:
         "tonnes. The run's full series is saved and logged as an AnalysisRun."
     )
     ex.run(["sd", "simulate", "--final-time", "3", "--dt", "0.05", "--saveper", "0.5"])
+    ex.note("Calibrate to data: monitoring of the load (synthetic) suggests more is emitted than the 120 a "
+            "year assumed. `sd calibrate` fits the emission rate by least squares, on the log scale since a "
+            "load is positive, and gives it with a 95% interval and the fit. `--apply` would write it into the "
+            "model as data-derived, citing the fit; here the model keeps 120.")
+    import numpy as _np_cal
+    import pandas as _pd_cal
+
+    _t = _np_cal.arange(0, 3.01, 0.5)
+    _load = (150 / 2 + (20 - 150 / 2) * _np_cal.exp(-2 * _t)) * _np_cal.exp(
+        _np_cal.random.default_rng(3).normal(0, 0.03, len(_t)))
+    _monitoring = Path(tempfile.gettempdir()) / "latris_demo_pm25.csv"
+    _pd_cal.DataFrame({"year": _t, "PM2.5 Load": _load.round(2)}).to_csv(_monitoring, index=False)
+    ex.run(["data", "add", str(_monitoring), "--name", "pm25-monitoring", "--description",
+            "PM2.5 load measured twice a year (synthetic)."])
+    ex.run(["sd", "calibrate", "pm25-monitoring", "--time", "year", "--fit", "Emission Rate", "--log"])
+    ex.note("The dispersal rate was elicited from an expert, so the fit leaves it alone and says so.")
+    ex.run(["sd", "calibrate", "pm25-monitoring", "--time", "year", "--fit", "Dispersal Rate", "--log",
+            "--no-record"], expect_fail=True)
 
     # ── 7.10 SD table functions ───────────────────────────────────────
     ex.section(
@@ -2334,6 +2352,14 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["markov", "transition", "Healthy -> Sick", "0.10", "--strategy", "New drug", "--from-cycle", "6",
             "--source", "disease-registry"])
     ex.run(["markov", "reward", "Healthy", "--cost", "500", "--strategy", "New drug", "--from-cycle", "6"])
+    ex.note("Probabilities can come from a survival distribution instead: death from other causes rising with "
+            "age as a Gompertz hazard (a rate of 0.001 a year at the start, growing 9% a year). And time can count "
+            "from entering a state rather than from the start: the first year after falling sick is the riskiest, "
+            "so Sick -> Dead is 0.35 in a person's first cycle there (a tunnel state) and 0.20 after.")
+    ex.run(["markov", "hazard", "Healthy -> Dead", "gompertz", "--rate", "0.001", "--shape", "0.09",
+            "--source", "life-tables"])
+    ex.run(["markov", "transition", "Sick -> Dead", "0.35", "--to-cycle", "1", "--clock", "state",
+            "--source", "disease-registry"])
     ex.run(["markov", "start", "Healthy", "1"])
     ex.run(["markov", "settings", "--cycles", "30", "--discount", "0.035", "--wtp", "20000",
             "--cost-units", "£", "--outcome-units", "QALY"])
@@ -2368,6 +2394,38 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["analyse", "global-sensitivity", "markov", "--method", "morris", "-n", "10"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "sensitivity", "--model-type", "markov"])
+    ex.note("Survival extrapolation. The progression rates were typed in, but the trial behind them followed 400 "
+            "people for up to five years, and the model runs for thirty. `markov fit-survival` fits exponential, "
+            "Weibull and Gompertz models to each person's time to falling sick, allowing for those still well "
+            "when follow-up ended (censored), with the drug arm's hazard ratio against standard care. It ranks "
+            "them by AIC, shows how far each strays from the Kaplan-Meier curve, and what each says at the end "
+            "of follow-up and far beyond it, where the data can't choose between them. `--link` writes the best "
+            "onto Healthy -> Sick as its hazard, data-derived and citing the fit; `--strategy` gives the drug arm's "
+            "ratio to the New drug strategy; `--ranges` adds PSA ranges from the fit, correlated as its "
+            "estimates are. (The trial data are synthetic.)")
+    import numpy as _np_sv
+    import pandas as _pd_sv
+
+    _rng_sv = _np_sv.random.default_rng(51)
+    _arm = _np_sv.where(_rng_sv.random(400) < 0.5, "standard", "drug")
+    _hr_sv = _np_sv.where(_arm == "drug", 0.55, 1.0)
+    _tt = (-_np_sv.log(_rng_sv.random(400)) / (0.07 * _hr_sv)) ** (1 / 1.3)  # Weibull, shape 1.3
+    _cens = _np_sv.minimum(_rng_sv.exponential(12, 400), 5.0)
+    _trial = Path(tempfile.gettempdir()) / "latris_demo_trial.csv"
+    _pd_sv.DataFrame({"years": _np_sv.minimum(_tt, _cens).round(3), "sick": (_tt <= _cens).astype(int),
+                      "arm": _arm}).to_csv(_trial, index=False)
+    ex.run(["data", "add", str(_trial), "--name", "trial", "--description",
+            "Time to falling sick in the drug's trial, one row per person (synthetic)."])
+    ex.run(["markov", "fit-survival", "trial", "--time", "years", "--event", "sick", "--group", "arm",
+            "--reference", "standard", "--link", "Healthy -> Sick", "--strategy", "drug=New drug", "--ranges"])
+    ex.note("Within the five years the three fits barely differ (under one point of AIC), so the simplest wins; "
+            "by year 20 they part company, and the Gompertz leaves almost no one on standard care well. That is "
+            "a judgement about the disease the data can't make. The drug's arm now takes the shared hazard times "
+            "its ratio (proportional hazards), which could also be set by hand: `markov hazard \"Healthy -> "
+            "Sick\" --hazard-ratio 0.44 --strategy \"New drug\"`. A value for some cycles still beats a hazard, "
+            "so from cycle 6 the drug's arm keeps the 0.10 typed in for the end of its course.")
+    ex.run(["markov", "show"])
+    ex.run(["markov", "analyse"])
     os.chdir(ex.root)
 
     # ── 11k. Argument map ─────────────────────────────────────────────
@@ -2673,6 +2731,12 @@ def build_example(ex: WorkedExample) -> None:
             "cohort at the end of each cycle (`count_at` end), Briggs's convention, so it can check his published "
             "totals and ICER.")
     ex.run(["replicate", "check", "chancellor-hiv"])
+    ex.note("`briggs-thr` is Briggs et al.'s hip replacement model: a Weibull revision hazard and mortality by age "
+            "band, reproduced to the published digit.")
+    ex.run(["replicate", "check", "briggs-thr"])
+    ex.note("`lynx-hare-calibration` fits the Lotka-Volterra model to the Hudson's Bay pelts with a build "
+            "spec's `sd_calibrate` analysis, and lands within the Stan case study's posterior.")
+    ex.run(["replicate", "check", "lynx-hare-calibration"])
     ex.note("`replicate build` makes one a project of your own, analyses already run, to inspect or report on.")
     os.chdir(ex.root.parent)
     ex.run(["replicate", "build", "asia", "asia-replication"])

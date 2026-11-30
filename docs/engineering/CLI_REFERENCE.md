@@ -27,7 +27,7 @@ one are by command group.
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node rename`, `node show`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt uncertainty`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
-| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
+| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
 | Formalise: Ranges | `bn clear-uncertainty`, `bn set-uncertainty`, `bn uncertainty`, `bowtie uncertainty`, `dt correlate`, `dt range`, `eq uncertainty`, `et uncertainty`, `ft uncertainty`, `markov correlate`, `markov range`, `sd clear-uncertainty`, `sd set-uncertainty`, `sd uncertainty` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq scenario`, `eq scenarios`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
@@ -36,7 +36,7 @@ one are by command group.
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
-| Analyse: Estimation from data | `analyse estimate`, `toc impact` |
+| Analyse: Estimation from data | `analyse estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
@@ -67,6 +67,7 @@ latris foundations [--json]                      # the methods registry behind t
 latris docs [agents|readme|llms|foundations]     # the guide, from the installed package
 latris replicate list                            # textbook models rebuilt in Latris (works outside a project)
 latris replicate check [ID ...] [--keep DIR]     # build each, run its analyses, compare with the known results
+                                                 # (one that fetches its data is skipped offline)
 latris replicate build ID DIR                    # one as a project of your own, analyses run
 latris --json <group> <command> ...
 ```
@@ -453,6 +454,7 @@ latris sd set-table <flow|aux> -p x:y -p x:y ... --x-units <u> --y-units <u> [--
 latris sd roles | equations | stocks | constants | tables   # listings
 latris sd check                                # readiness incl. dimensional consistency
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--json] [--no-record]
+latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--reason] [--source] [--origin]
 latris sd scenarios | remove-scenario NAME
 latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]
@@ -616,18 +618,23 @@ latris dt psa [--runs 2000] [--seed 1234] [--sampling lhs|random] [--no-record] 
 States and strategies (view roles); transitions are ordinary links between
 states. Probabilities, costs, utilities and the start are stored with
 provenance. `markov analyse` is recorded (`markov-analysis`); `markov psa`
-samples the ranges `markov range` sets (`markov-psa`).
+samples the ranges `markov range` sets (`markov-psa`); `markov fit-survival` is
+recorded (`markov-survival`).
 
 ```bash
 latris markov element <node> <state|strategy>
-latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--source] [--origin] [--verified]
-latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--source] [--verified]
+latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--verified]
+latris markov hazard "From -> To" exponential|weibull|gompertz --rate L [--shape G] [--clock model|state] [--strategy S] [--remove] [--source]
+latris markov hazard "From -> To" --hazard-ratio HR --strategy S   # proportional hazards on the shared hazard
+latris markov fit-survival <dataset> --time COL --event COL [--group COL] [--reference G] [--distribution D ...]
+                           [--link "From -> To" [--use D] [--strategy "Group=Strategy" ...] [--ranges]] [--no-record]
+latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--verified]
 latris markov start <state> <proportion>
 latris markov settings [--cycles N] [--cycle-length L] [--time-units years] [--discount R] [--outcome-discount R]
-                       [--half-cycle/--no-half-cycle] [--count-at start|end] [--wtp W] [--cost-units U] [--outcome-units U]
+                       [--half-cycle/--no-half-cycle] [--count-at start|end] [--state-time-limit N] [--wtp W] [--cost-units U] [--outcome-units U]
 latris markov show | check
 latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominance, the choice at the WTP
-latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving] [--strategy S]
+latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio] [--strategy S]
                     [--mean M --sd S] [--n N] [...as dt range]   # a transition "From -> To", or a state
 latris markov correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--strategy S]
                         [--other-strategy S] [--reason] [--source] [--verified] [--clear]

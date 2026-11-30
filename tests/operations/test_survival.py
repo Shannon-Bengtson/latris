@@ -1,0 +1,189 @@
+"""Survival extrapolation (#51): fits recover known distributions, the exponential matches its closed form,
+Kaplan-Meier and the medians by hand, and a fit becomes a Markov hazard with ratios and correlated ranges."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from latris.operations import datasets, markov, psa, survival
+from latris.operations import edges as edge_ops
+from latris.operations import nodes as node_ops
+from latris.operations.init import init_project
+
+
+def _trial(n: int = 4000, seed: int = 7) -> pd.DataFrame:
+    """Two arms, Weibull times (rate 0.05, shape 1.4; the treated arm's hazard ratio 0.6), censored at 6 years
+    and at random."""
+    rng = np.random.default_rng(seed)
+    arm = np.where(rng.random(n) < 0.5, "control", "treated")
+    hr = np.where(arm == "treated", 0.6, 1.0)
+    t = (-np.log(rng.random(n)) / (0.05 * hr)) ** (1 / 1.4)  # S(t) = exp(-HR λ t^γ)
+    c = np.minimum(rng.exponential(15, n), 6.0)
+    return pd.DataFrame({"years": np.minimum(t, c), "event": (t <= c).astype(int), "arm": arm})
+
+
+@pytest.fixture
+def project(tmp_path: Path, git_identity, monkeypatch):
+    root = tmp_path / "trial"
+    init_project(root, statement="How long do people stay well?")
+    for n in ("Well", "Ill", "Control", "Treatment"):
+        node_ops.add_node(n, root=root)
+    edge_ops.add_edge("Well", "Ill", root=root)
+    for s in ("Well", "Ill"):
+        markov.set_element(s, "state", root=root)
+    for s in ("Control", "Treatment"):
+        markov.set_element(s, "strategy", root=root)
+    markov.set_reward("Well", cost=0, utility=1, root=root)
+    markov.set_reward("Ill", cost=0, utility=0, root=root)
+    markov.set_start("Well", 1, root=root)
+    markov.set_settings(num_cycles=10, discount_rate=0, half_cycle_correction=False, root=root)
+    csv = tmp_path / "trial.csv"
+    _trial().to_csv(csv, index=False)
+    datasets.upload_dataset(csv, name="trial", root=root)
+    monkeypatch.chdir(root)
+    return root
+
+
+def test_the_weibull_fit_recovers_the_truth(project):
+    p = survival.fit_survival("trial", time="years", event="event", group="arm", root=project)
+    w = next(f for f in p["fits"] if f["distribution"] == "weibull")
+    assert p["best"] == "weibull" and p["reference"] == "control"
+    assert w["rate"] == pytest.approx(0.05, rel=0.15) and w["shape"] == pytest.approx(1.4, rel=0.06)
+    hr = w["hazard_ratios"]["treated"]
+    assert hr["ci_low"] < 0.6 < hr["ci_high"]
+    assert w["aft"]["scale"] == pytest.approx(w["rate"] ** (-1 / w["shape"]))
+    assert [f["aic"] for f in p["fits"]] == sorted(f["aic"] for f in p["fits"]) and p["fits"][0]["delta_aic"] == 0
+    assert w["bic"] == pytest.approx(w["k"] * math.log(p["n"]) - 2 * w["loglik"])
+
+
+def test_the_exponential_matches_its_closed_form(project):
+    """With one rate per group the exponential MLE is events / time at risk in each group."""
+    df = _trial()
+    p = survival.fit_survival("trial", time="years", event="event", group="arm", distributions=["exponential"],
+                              root=project)
+    f = p["fits"][0]
+    by = {g: (d["event"].sum(), d["years"].sum()) for g, d in df.groupby("arm")}
+    rate = {g: e / t for g, (e, t) in by.items()}
+    assert f["rate"] == pytest.approx(rate["control"], rel=1e-6)
+    assert f["hazard_ratios"]["treated"]["estimate"] == pytest.approx(rate["treated"] / rate["control"], rel=1e-6)
+    ll = sum(e * math.log(rate[g]) - rate[g] * t for g, (e, t) in by.items())
+    assert f["loglik"] == pytest.approx(ll, rel=1e-9)
+    se = math.sqrt(1 / by["control"][0])  # the information for log λ is the number of events
+    assert f["se"][0] == pytest.approx(se, rel=1e-3)
+
+
+def test_kaplan_meier_and_the_medians_by_hand(project):
+    df = _trial()
+    p = survival.fit_survival("trial", time="years", event="event", group="arm", root=project)
+    control = next(g for g in p["by_group"] if g["group"] == "control")
+    d = df[df["arm"] == "control"]
+    s, km = 1.0, []
+    for u in sorted(d.loc[d["event"] == 1, "years"].unique()):
+        s *= 1 - ((d["years"] == u) & (d["event"] == 1)).sum() / (d["years"] >= u).sum()
+        km.append(s)
+    assert [x["survival"] for x in control["km"]] == pytest.approx(km, rel=1e-12)
+    w = next(f for f in p["fits"] if f["distribution"] == "weibull")
+    median = control["fits"]["weibull"]["median"]
+    assert math.exp(-w["rate"] * median ** w["shape"]) == pytest.approx(0.5)
+    assert control["fits"]["weibull"]["max_gap"] < 0.03  # it is the true model
+    assert p["checkpoints"][-1] == pytest.approx(4 * p["follow_up"])
+
+
+def test_bad_inputs_are_refused_with_reasons(project, tmp_path):
+    with pytest.raises(survival.SurvivalError, match="no column"):
+        survival.fit_survival("trial", time="nope", event="event", root=project)
+    with pytest.raises(survival.SurvivalError, match="1 .the event"):
+        survival.fit_survival("trial", time="years", event="arm", root=project)
+    with pytest.raises(survival.SurvivalError, match="different columns"):
+        survival.fit_survival("trial", time="years", event="years", root=project)
+    with pytest.raises(survival.SurvivalError, match="no group is called"):
+        survival.fit_survival("trial", time="years", event="event", group="arm", reference="x", root=project)
+    with pytest.raises(survival.SurvivalError, match="distribution"):
+        survival.fit_survival("trial", time="years", event="event", distributions=["lognormal"], root=project)
+    few = tmp_path / "few.csv"
+    pd.DataFrame({"t": [1.0, 2.0, 3.0, 0.0], "e": [1, 0, 1, 1]}).to_csv(few, index=False)
+    datasets.upload_dataset(few, name="few", root=project)
+    p = survival.fit_survival("few", time="t", event="e", distributions=["exponential"], root=project)
+    assert any("left out" in w for w in p["warnings"]) and any("only 2 events" in w for w in p["warnings"])
+
+
+def test_applying_a_fit_writes_the_hazard_ratios_and_correlated_ranges(project):
+    p = survival.fit_survival("trial", time="years", event="event", group="arm", root=project)
+    _, run_id = survival.record(p, root=project)
+    with pytest.raises(survival.SurvivalError, match="reference group"):
+        survival.apply_fit(p, run_id, "Well -> Ill", strategies={"control": "Control"}, root=project)
+    survival.apply_fit(p, run_id, "Well -> Ill", strategies={"treated": "Treatment"}, ranges=True, root=project)
+    m = markov.load(root=project)
+    edge = next(iter(m.edges))
+    treat = next(s for s in m.strategies if m.labels[s] == "Treatment")
+    w = next(f for f in p["fits"] if f["distribution"] == "weibull")
+    base, ratio = m.hazard(edge, treat)
+    assert (base.distribution, base.rate, base.shape) == ("weibull", w["rate"], w["shape"])
+    assert ratio == w["hazard_ratios"]["treated"]["estimate"]
+    assert base.origin == "data-derived" and base.source_id == run_id
+    by = {r["strategy"]: r for r in markov.analyse(root=project)["results"]}
+    for name, hr in (("Control", 1.0), ("Treatment", ratio)):
+        years = sum(math.exp(-hr * w["rate"] * k ** w["shape"]) for k in range(10))
+        assert by[name]["outcome"] == pytest.approx(years, rel=1e-12)
+    from latris.repo.layout import ProjectPaths
+
+    cells = {r.parameter_cell_id.split(":")[1] for r in psa.ranges("markov", ProjectPaths(project))}
+    assert cells == {"rate", "shape", "hazard_ratio"}
+    corr = psa.correlations("markov", paths=ProjectPaths(project))
+    assert corr and all(-1 < r < 1 for r in corr.values())
+    # The lognormal on log λ keeps its median at the estimate.
+    out = psa.markov_psa(runs=300, seed=1, root=project)
+    assert {s["strategy"] for s in out["strategies"]} == {"Control", "Treatment"}
+
+
+def test_build_spec_reruns_and_applies_the_fit(project, tmp_path, git_identity):
+    from latris.operations.build import build_from_spec
+    from latris.operations.formalisms import result_kind
+
+    p = survival.fit_survival("trial", time="years", event="event", group="arm", root=project)
+    a = result_kind("markov-survival")[1].definition(p)
+    assert (a.kind, a.dataset, a.group, a.reference_group) == ("markov_fit_survival", "trial", "arm", "control")
+    survival.record(p, root=project)
+    from latris.exporters.markdown import render
+    from latris.repo.layout import ProjectPaths
+
+    assert "survival fitted to data" in render(ProjectPaths(project))
+    copy = tmp_path / "copy"
+    init_project(copy, statement="copy")
+    from latris.operations.share_link import export_spec
+
+    _, s = export_spec(model_type="markov", root=project)
+    datasets.upload_dataset(tmp_path / "trial.csv", name="trial", root=copy)
+    s = s.model_copy(update={"analyses": [a.model_copy(update={"link": "Well -> Ill",
+                                                                "strategies": {"treated": "Treatment"}})]})
+    result = build_from_spec(s, root=copy)
+    assert result.analyses and not result.notes
+    assert markov.load(root=copy).hazards
+
+
+def test_cli_and_route(project):
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.server.app import create_app
+
+    runner = CliRunner()
+    out = runner.invoke(app, ["markov", "fit-survival", "trial", "--time", "years", "--event", "event", "--group",
+                              "arm", "--link", "Well -> Ill", "--strategy", "treated=Treatment", "--ranges"])
+    assert out.exit_code == 0, out.output
+    assert "best by AIC weibull" in out.output and "Survival implied" in out.output
+    assert runner.invoke(app, ["markov", "fit-survival", "trial", "--time", "years", "--event", "event",
+                               "--ranges"]).exit_code != 0  # --ranges needs --link
+    c = TestClient(create_app(project_root=project))
+    r = c.post("/api/markov/fit-survival", json={"dataset": "trial", "time": "years", "event": "event",
+                                                  "distributions": ["exponential"], "record": False})
+    assert r.status_code == 200 and r.json()["result"]["best"] == "exponential" and r.json()["commit_sha"] is None
+    r = c.post("/api/markov/fit-survival", json={"dataset": "trial", "time": "years", "event": "event",
+                                                  "link": "Well -> Ill", "record": False})
+    assert r.status_code == 422

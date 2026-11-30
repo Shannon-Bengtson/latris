@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from latris.operations import edges as edge_ops
@@ -323,3 +325,250 @@ def test_time_varying_spec_round_trip_psa_and_cli(built, tmp_path, git_identity)
     c = TestClient(create_app(project_root=root))
     r = c.post("/api/markov/transition", json={"link": "Ill -> Dead", "probability": 0.3, "from_cycle": 5})
     assert r.status_code == 200 and r.json()["result"]["from_cycle"] == 5
+
+
+# ── Survival-distribution hazards and tunnel states (#97) ─────────────────────────────────────────────────────
+
+
+def _two_states(root, cycles=20):
+    for s in ("Healthy", "Dead"):
+        markov.set_element(s, "state", root=root)
+    markov.set_reward("Healthy", cost=100, utility=1, root=root)
+    markov.set_start("Healthy", 1, root=root)
+    markov.set_settings(num_cycles=cycles, discount_rate=0.03, half_cycle_correction=False, root=root)
+
+
+def test_hazard_probabilities_by_hand(project):
+    """Each cycle's probability is 1 − exp(−(H(t) − H(t − 1))) for the distribution's cumulative hazard."""
+    import math
+
+    _two_states(project)
+    for dist, rate, shape, H in (("exponential", 0.1, None, lambda t: 0.1 * t),
+                                 ("weibull", 0.02, 1.5, lambda t: 0.02 * t ** 1.5),
+                                 ("gompertz", 0.01, 0.2, lambda t: 0.01 / 0.2 * math.expm1(0.2 * t))):
+        markov.set_hazard("Healthy -> Dead", dist, rate, shape=shape, root=project)
+        r = markov.analyse(root=project)["results"][0]
+        alive = [math.exp(-H(t)) for t in range(21)]  # survival: the product of each cycle's 1 − p
+        assert [row[1] for row in r["trace"]["rows"]] == pytest.approx(alive, rel=1e-9), dist
+    with pytest.raises(ValueError, match="needs a shape"):
+        markov.set_hazard("Healthy -> Dead", "weibull", 0.1, root=project)
+    with pytest.raises(ValueError, match="no shape"):
+        markov.set_hazard("Healthy -> Dead", "exponential", 0.1, shape=2, root=project)
+
+
+def test_hazard_replaces_the_every_cycle_value_but_not_a_timed_one(project):
+    _two_states(project, cycles=4)
+    markov.set_transition("Healthy -> Dead", 0.9, root=project)  # replaced by the hazard
+    markov.set_hazard("Healthy -> Dead", "exponential", 0.2, root=project)
+    markov.set_transition("Healthy -> Dead", 0.5, from_cycle=2, to_cycle=2, root=project)  # still holds in cycle 2
+    m = markov.load(root=project)
+    edge = next(iter(m.edges))
+    ps = [m.prob(edge, None, c).probability for c in (1, 2, 3)]
+    assert ps == [pytest.approx(1 - math.exp(-0.2)), 0.5, pytest.approx(1 - math.exp(-0.2))]
+    markov.remove_hazard("Healthy -> Dead", root=project)
+    assert markov.load(root=project).prob(edge, None, 1).probability == 0.9
+
+
+def test_time_in_the_state_equals_time_since_the_start_when_nobody_re_enters(project):
+    """The cohort starts in Healthy and never comes back: its time there is the model's time."""
+    _two_states(project)
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, root=project)
+    by_model = markov.analyse(root=project)["results"][0]
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, clock="state", root=project)
+    m = markov.load(root=project)
+    assert m.tunnel(next(s for s in m.states if m.labels[s] == "Healthy")) == 20  # one sub-state per cycle
+    by_state = markov.analyse(root=project)["results"][0]
+    assert by_state["cost"] == pytest.approx(by_model["cost"], rel=1e-12)
+    np.testing.assert_allclose(by_state["trace"]["rows"], by_model["trace"]["rows"], rtol=1e-12, atol=1e-15)
+
+
+def _sick_by_hand(cycles: int, first_year_death: float, later_death: float, cost_first: float, cost_later: float):
+    """Well → Sick at 0.2 a cycle; the sick die at ``first_year_death`` in their first cycle sick and
+    ``later_death`` after; costs likewise. Tunnel sub-states written out by hand: Sick-1, Sick-2+."""
+    import numpy as np
+
+    x = np.array([1.0, 0, 0, 0])  # Well, Sick-1, Sick-2+, Dead
+    P = np.array([[0.8, 0.2, 0, 0], [0, 0, 1 - first_year_death, first_year_death],
+                  [0, 0, 1 - later_death, later_death], [0, 0, 0, 1]])
+    cost = np.array([0, cost_first, cost_later, 0])
+    total, rows = 0.0, [x]
+    for _ in range(cycles):
+        total += x @ cost  # counted at each cycle's start, undiscounted
+        x = x @ P
+        rows.append(x)
+    return total, [[r[3], r[0], r[1] + r[2]] for r in rows]  # Dead, Well (Healthy), Sick: the model's order
+
+
+def test_tunnel_state_matches_sub_states_written_by_hand(project):
+    for s in ("Healthy", "Sick", "Dead"):  # Healthy plays Well; its link to Dead stays at 0
+        markov.set_element(s, "state", root=project)
+    markov.set_transition("Healthy -> Sick", 0.2, root=project)
+    markov.set_transition("Sick -> Dead", 0.5, to_cycle=1, clock="state", root=project)  # the first cycle sick
+    markov.set_transition("Sick -> Dead", 0.1, root=project)
+    markov.set_reward("Sick", cost=1000, to_cycle=1, clock="state", root=project)
+    markov.set_reward("Sick", cost=200, root=project)
+    markov.set_start("Healthy", 1, root=project)
+    markov.set_settings(num_cycles=10, discount_rate=0, half_cycle_correction=False, root=project)
+    m = markov.load(root=project)
+    assert not m.problems and m.tunnel(next(s for s in m.states if m.labels[s] == "Sick")) == 2
+    r = markov.analyse(root=project)["results"][0]
+    cost, rows = _sick_by_hand(10, 0.5, 0.1, 1000, 200)
+    assert r["trace"]["states"] == ["Dead", "Healthy", "Sick"]
+    np.testing.assert_allclose(r["trace"]["rows"], rows, rtol=1e-12, atol=1e-15)
+    assert r["cost"] == pytest.approx(cost, rel=1e-12)
+    assert sum(r["time_in_state"].values()) == pytest.approx(10)  # sub-states add up to their state
+
+
+def test_state_time_limit_repeats_the_last_cycle(project):
+    _two_states(project, cycles=10)
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=2.0, clock="state", root=project)
+    markov.set_settings(state_time_limit=3, root=project)
+    m = markov.load(root=project)
+    healthy = next(s for s in m.states if m.labels[s] == "Healthy")
+    assert m.tunnel(healthy) == 3
+    r = markov.analyse(root=project)["results"][0]
+    h = lambda t: 0.02 * t ** 2  # noqa: E731
+    p = [1 - math.exp(-(h(k) - h(k - 1))) for k in (1, 2, 3)]
+    alive, expected = 1.0, [1.0]
+    for cycle in range(1, 11):
+        alive *= 1 - p[min(cycle, 3) - 1]  # from the third cycle on, the third cycle's probability
+        expected.append(alive)
+    assert [row[1] for row in r["trace"]["rows"]] == pytest.approx(expected, rel=1e-12)
+
+
+def test_clocks_cannot_mix_and_hazards_travel_in_specs(built, tmp_path, git_identity):
+    from latris.operations.build import build_from_spec
+    from latris.operations.share_link import export_spec
+
+    root, _ = built
+    markov.set_transition("Ill -> Dead", 0.3, to_cycle=2, root=root)
+    markov.set_transition("Ill -> Dead", 0.4, from_cycle=3, clock="state", root=root)
+    assert "mk_overlap" in {p.gap_type for p in markov.structure_problems(root=root)}
+    markov.set_transition("Ill -> Dead", 0.3, to_cycle=2, clock="state", root=root)
+    store = markov.get_transitions(root=root)
+    store.entries = [e for e in store.entries if not (e.timed and e.clock == "model")]
+    from latris.operations.markov import _store
+    from latris.repo.layout import ProjectPaths
+
+    _store.save(ProjectPaths(root), "transition", store, subject="drop the model-clock value")
+    markov.set_hazard("Well -> Ill", "gompertz", 0.01, shape=0.1, strategy="Screening", root=root)
+    markov.set_settings(state_time_limit=12, root=root)
+    p = markov.analyse(root=root)
+    assert not p["problems"]
+    _, spec = export_spec(model_type="markov", root=root)
+    assert [(h.distribution, h.strategy) for h in spec.markov.hazards] == [("gompertz", "Screening")]
+    assert {t.clock for t in spec.markov.transitions if t.from_cycle or t.to_cycle} == {"state"}
+    assert spec.markov.settings.state_time_limit == 12
+    copy = tmp_path / "copy"
+    init_project(copy, statement="copy")
+    build_from_spec(spec, root=copy)
+    assert markov.analyse(root=copy)["results"] == p["results"]
+
+
+def test_hazard_cli_and_route(built):
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.server.app import create_app
+
+    root, _ = built
+    runner = CliRunner()
+    out = runner.invoke(app, ["markov", "hazard", "Well -> Ill", "weibull", "--rate", "0.01", "--shape", "1.3"])
+    assert out.exit_code == 0 and "weibull hazard" in out.output
+    assert "Hazards" in runner.invoke(app, ["markov", "show"]).output
+    assert runner.invoke(app, ["markov", "transition", "Ill -> Dead", "0.4", "--to-cycle", "1", "--clock",
+                               "state"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "settings", "--state-time-limit", "15"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "hazard", "Well -> Ill", "weibull", "--rate", "1", "--remove"]).exit_code == 0
+    c = TestClient(create_app(project_root=root))
+    r = c.post("/api/markov/hazard", json={"link": "Well -> Ill", "distribution": "exponential", "rate": 0.05})
+    assert r.status_code == 200 and r.json()["result"]["distribution"] == "exponential"
+    assert c.get("/api/markov/model").json()["hazards"]
+    assert c.delete("/api/markov/hazard", params={"link": "Well -> Ill"}).status_code == 200
+    assert c.post("/api/markov/hazard", json={"link": "Well -> Ill", "distribution": "weibull",
+                                               "rate": 0.05}).status_code == 422
+
+
+# ── Hazard ratios and ranges on hazards (#51) ─────────────────────────────────────────────────────────────────
+
+
+def _two_arms(root, cycles=10):
+    _two_states(root, cycles)
+    for s in ("Standard care", "New drug"):
+        markov.set_element(s, "strategy", root=root)
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, root=root)
+    markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=root)
+
+
+def test_a_hazard_ratio_scales_the_shared_hazard(project):
+    _two_arms(project)
+    by = {r["strategy"]: r for r in markov.analyse(root=project)["results"]}
+    for name, hr in (("Standard care", 1.0), ("New drug", 0.5)):
+        alive = [math.exp(-hr * 0.02 * t ** 1.5) for t in range(11)]
+        assert [row[1] for row in by[name]["trace"]["rows"]] == pytest.approx(alive, rel=1e-12), name
+    m = markov.load(root=project)
+    edge = next(iter(m.edges))
+    drug = next(s for s in m.strategies if m.labels[s] == "New drug")
+    base, ratio = m.hazard(edge, drug)
+    assert base.distribution == "weibull" and ratio == 0.5
+    assert "hazard ratio 0.5" in m.hazards[(edge, drug)].describe()
+
+
+def test_a_hazard_ratio_needs_a_strategy_and_a_shared_hazard(project):
+    _two_states(project)
+    for s in ("Standard care", "New drug"):
+        markov.set_element(s, "strategy", root=project)
+    with pytest.raises(ValueError, match="strateg"):
+        markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, root=project)
+    with pytest.raises(ValueError):
+        markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, hazard_ratio=-1, strategy="New drug",
+                          root=project)
+    markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=project)
+    assert "mk_bad_transition" in {p.gap_type for p in markov.structure_problems(root=project)}  # no shared one
+
+
+def test_hazard_parameters_take_ranges_and_vary_in_the_psa(project):
+    from latris.operations import psa
+    from latris.operations.predictors.markov import MarkovPredictor
+
+    _two_arms(project)
+    markov.set_settings(wtp=1000, root=project)
+    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.02, "sd": 0.004}, quantity="rate",
+                  root=project)
+    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 1.5, "sd": 0.1}, quantity="shape",
+                  root=project)
+    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
+                  strategy="New drug", root=project)
+    psa.set_correlation("markov", "Healthy -> Dead", "Healthy -> Dead", -0.5, quantity="rate",
+                        other_quantity="shape", root=project)
+    with pytest.raises(ValueError):  # the standard arm has no ratio of its own
+        psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
+                      strategy="Standard care", root=project)
+    out = psa.markov_psa(runs=200, seed=3, root=project)
+    spread = {s["strategy"]: s["outcome"]["p95"] - s["outcome"]["p5"] for s in out["strategies"]}
+    assert all(v > 0.01 for v in spread.values()), spread
+    # The predictor applies a draw on a hazard as the engine would: a new ratio, a new trace.
+    m = markov.load(root=project)
+    pred = MarkovPredictor(m)
+    keys = {c.cell: c for c in pred.inputs() if c.cell and c.cell.startswith("markov:hazard_ratio")}
+    (cell, cand), = keys.items()
+    mm = pred.apply({f"{cand.target_id}|{cell}": 0.25})
+    drug = next(s for s in m.strategies if m.labels[s] == "New drug")
+    assert mm.hazard(cand.target_id, drug)[1] == 0.25
+
+
+def test_hazard_ratio_cli(project):
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+
+    _two_arms(project)
+    runner = CliRunner()
+    out = runner.invoke(app, ["markov", "hazard", "Healthy -> Dead", "--hazard-ratio", "0.4", "--strategy",
+                              "New drug"])
+    assert out.exit_code == 0, out.output
+    assert "hazard ratio 0.4" in runner.invoke(app, ["markov", "show"]).output
+    out = runner.invoke(app, ["markov", "range", "Healthy -> Dead", "lognormal", "--quantity", "rate", "--mean",
+                              "0.02", "--sd", "0.004"])
+    assert out.exit_code == 0, out.output

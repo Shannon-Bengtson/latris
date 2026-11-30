@@ -22,7 +22,8 @@ latris's OpenAPI, so a schema change here shows up there as a type error.
 
 ## Hermetic
 
-Every test runs without a network, real keys or global state: `git_identity` sets git's identity from
+Every test runs without a network, real keys or global state (one exception: a replication whose data
+can't be shipped, `flexsurv-bc`, fetches them, and its tests skip where they can't be fetched): `git_identity` sets git's identity from
 environment variables; commit signing is off for every test whatever the machine's git config says
 (`tests/conftest.py` sets it through `GIT_CONFIG_*`, which reaches child processes too — a suite makes
 thousands of throwaway commits, and a signing helper can run out of file handles under that load);

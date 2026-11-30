@@ -73,7 +73,7 @@ def _entry(rep: Replication) -> LibraryEntry:
         checks=len(rep.checks),
         checked={who: by.count(who) for who in ("person", "ai", "no") if who in by},
         analyses=len(spec.analyses),
-        datasets=[p.name for p in reps.data_files(rep.id)],
+        datasets=reps.dataset_names(rep.id),
         notes=list(rep.notes),
     )
 
