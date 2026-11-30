@@ -11,7 +11,17 @@ summary: >-
 source:
   citation: "Jackson, C. (2016). flexsurv: A Platform for Parametric Survival Modeling in R. Journal of Statistical Software 70(8), section 2 (the package vignette prints the same output). Data: the bc data distributed with flexsurv, from the German Breast Cancer Study Group trial (Schumacher et al. 1994), as Sauerbrei & Royston (1999) and Royston & Parmar (2002) analyse them."
   url: https://doi.org/10.18637/jss.v070.i08
+external_data:
+- name: bc
+  url: https://raw.githubusercontent.com/chjackson/flexsurv/d276c987e21d13b4849cae2100de5e53b741088b/data/bc.rda
+  sha256: 79f8c9c5bf136999d0a48a2afbf792e803c784146667ee887a95ada5372b9aef
+  format: rda
+  object: bc
+  columns: [recyrs, censrec, group]
+  citation: "The bc data frame of the flexsurv R package (Jackson; CRAN, and github.com/chjackson/flexsurv), from the German Breast Cancer Study Group trial (Schumacher et al. 1994) as Sauerbrei & Royston (1999) analyse it. The same file CRAN's flexsurv ships."
+  licence: "flexsurv is GPL (>= 2), Latris Apache-2.0, so the data are fetched from flexsurv's repository, not shipped"
 notes:
+- "The data aren't shipped with Latris: the replication fetches flexsurv's bc.rda the first time it runs (pinned to a flexsurv commit and checked against its SHA-256) and keeps a CSV copy in the cache. Offline, `latris replicate check` skips it."
 - "flexsurv prints the Weibull in its accelerated-failure-time form (shape, scale, and effects on log time). Latris fits the same model in its proportional-hazards form, the form a Markov hazard takes (rate lambda = scale^-shape, log hazard ratio = -effect x shape), and reports the AFT form beside it, so every printed number is checked."
 - "The Markov model's recurrence-free years over ten yearly cycles are exact sums of the fitted survival curve, recomputed from survreg's printed coefficients."
 - "The Gompertz and exponential fits aren't printed in the source, so aren't checked here; the test suite refits all three independently."

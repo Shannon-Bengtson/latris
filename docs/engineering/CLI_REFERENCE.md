@@ -67,6 +67,7 @@ latris foundations [--json]                      # the methods registry behind t
 latris docs [agents|readme|llms|foundations]     # the guide, from the installed package
 latris replicate list                            # textbook models rebuilt in Latris (works outside a project)
 latris replicate check [ID ...] [--keep DIR]     # build each, run its analyses, compare with the known results
+                                                 # (one that fetches its data is skipped offline)
 latris replicate build ID DIR                    # one as a project of your own, analyses run
 latris --json <group> <command> ...
 ```

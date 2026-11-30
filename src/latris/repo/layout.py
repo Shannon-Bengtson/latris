@@ -412,20 +412,31 @@ ALL_DIRS_TO_CREATE = (
 """Directories created during `latris init` (M2)."""
 
 
+def _cache_base() -> Path:
+    """Latris's cache folder: ``LATRIS_CACHE_DIR``, or the user's cache folder's ``latris``."""
+    import os
+    import sys
+
+    override = os.environ.get("LATRIS_CACHE_DIR")
+    if override:
+        return Path(override)
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return base / "latris"
+
+
 def pinned_cache_dir() -> Path:
     """Where exported copies of pinned versions are kept, one folder per commit (``operations/predict``).
 
     ``LATRIS_CACHE_DIR`` overrides it; otherwise the user's cache folder. A commit never changes, so a
     folder here is never stale — it can be deleted at any time and is rebuilt on the next use.
     """
-    import os
-    import sys
+    return _cache_base() / "pinned"
 
-    override = os.environ.get("LATRIS_CACHE_DIR")
-    if override:
-        return Path(override) / "pinned"
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    else:
-        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return base / "latris" / "pinned"
+
+def replication_cache_dir(rep_id: str) -> Path:
+    """Where the data a replication fetches rather than ships are kept (``operations/replications.py``).
+    Each file is checked against its checksum when fetched, so the folder can be deleted at any time."""
+    return _cache_base() / "replications" / rep_id

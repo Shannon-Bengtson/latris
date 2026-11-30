@@ -11,6 +11,7 @@ Builds commit to git, so a git identity must be configured (globally or by envir
 from __future__ import annotations
 
 import gzip
+import hashlib
 import math
 import tempfile
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from latris.operations.errors import NotFoundError
+from latris.repo.layout import replication_cache_dir
 from latris.repo.yaml_io import load_model
 from latris.schema.replication import (
     BnProbability,
@@ -26,6 +28,7 @@ from latris.schema.replication import (
     DagAdjustmentValid,
     DagDSeparated,
     EffectSign,
+    ExternalData,
     LoopCount,
     Replication,
     ReplicationCheck,
@@ -60,6 +63,11 @@ class ReplicationReport:
     passed: bool
     outcomes: list[CheckOutcome] = field(default_factory=list)
     root: str | None = None  # where the model was built, when it was kept
+    unavailable: str | None = None  # why it couldn't be checked: data it fetches couldn't be fetched
+
+
+class ExternalDataError(ValueError):
+    """A dataset a replication fetches couldn't be fetched or doesn't match its checksum."""
 
 
 def list_replications() -> list[Replication]:
@@ -87,6 +95,72 @@ def data_files(rep_id: str) -> list[Path]:
     """The datasets a replication ships (``data/*.csv``, or ``*.csv.gz`` for a large one), in name order."""
     folder = REPLICATIONS_DIR / rep_id / "data"
     return sorted([*folder.glob("*.csv"), *folder.glob("*.csv.gz")])
+
+
+def fetch_external(rep_id: str, *, download: Any = None) -> list[Path]:
+    """The datasets a replication reads but doesn't ship (``external_data``), as CSV files in the cache:
+    each fetched the first time, checked against its checksum and converted. ``download`` (url → bytes)
+    replaces the HTTP fetch, for tests. Raises ExternalDataError, saying where to put the file by hand, when
+    one can't be fetched or doesn't match."""
+    rep = get_replication(rep_id)
+    out = []
+    for ext in rep.external_data:
+        target = replication_cache_dir(rep_id) / f"{ext.name}.csv"
+        if not target.is_file():
+            raw = _download(ext, download)
+            _save_csv(ext, raw, target)
+        out.append(target)
+    return out
+
+
+def _download(ext: ExternalData, download: Any) -> bytes:
+    try:
+        if download is not None:
+            raw = download(ext.url)
+        else:
+            import httpx
+
+            resp = httpx.get(ext.url, follow_redirects=True, timeout=60)
+            resp.raise_for_status()
+            raw = resp.content
+    except Exception as e:  # noqa: BLE001 — any failure to fetch reads the same to the person
+        raise ExternalDataError(f"couldn't fetch {ext.name} from {ext.url} ({e}); it isn't shipped with "
+                                f"Latris ({ext.licence})") from e
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != ext.sha256:
+        raise ExternalDataError(f"{ext.url} has changed: its SHA-256 is {digest}, not {ext.sha256}, so the "
+                                "replication's expected values may no longer apply")
+    return raw
+
+
+def _save_csv(ext: ExternalData, raw: bytes, target: Path) -> None:
+    import io
+
+    import pandas as pd
+
+    from latris.operations._rdata import read_rda
+
+    if ext.format == "rda":
+        frames = read_rda(raw)
+        name = ext.object or (next(iter(frames)) if len(frames) == 1 else None)
+        if name not in frames:
+            raise ExternalDataError(f"{ext.url} holds {', '.join(frames) or 'no data frame'}; say which with "
+                                    "object")
+        df = frames[name]
+    else:
+        df = pd.read_csv(io.BytesIO(raw))
+    if ext.columns:
+        df = df[ext.columns]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    df.to_csv(tmp, index=False, float_format="%.17g")
+    tmp.replace(target)
+
+
+def dataset_names(rep_id: str) -> list[str]:
+    """The datasets a replication's analyses read, shipped or fetched, as file names (no fetching)."""
+    shipped = [p.name for p in data_files(rep_id)]
+    return sorted([*shipped, *(f"{e.name}.csv" for e in get_replication(rep_id).external_data)])
 
 
 def _dataset_name(path: Path) -> str:
@@ -121,7 +195,8 @@ def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", 
     rep = get_replication(rep_id)
     spec = load_spec(spec_path(rep_id).read_text(encoding="utf-8"))
     update_selected_models([rep.model_type], root=root)
-    for data in data_files(rep_id):  # the published data an analysis reads, registered under its file name
+    # The published data an analysis reads, registered under its file name: shipped, or fetched and cached.
+    for data in [*data_files(rep_id), *fetch_external(rep_id)]:
         if data.suffix == ".gz":
             with tempfile.TemporaryDirectory() as tmp:
                 plain = Path(tmp) / f"{_dataset_name(data)}.csv"
@@ -150,6 +225,11 @@ def check_replication(rep_id: str, *, root: Path | None = None) -> ReplicationRe
     removed once the checks have run.
     """
     rep = get_replication(rep_id)
+    try:
+        fetch_external(rep_id)
+    except ExternalDataError as e:
+        return ReplicationReport(id=rep.id, title=rep.title, model_type=rep.model_type, source=rep.source.citation,
+                                 passed=False, unavailable=str(e))
     if root is not None:
         return _check(rep, root, keep=True)
     with tempfile.TemporaryDirectory(prefix=f"latris-replication-{rep_id}-") as tmp:

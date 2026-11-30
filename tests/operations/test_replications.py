@@ -32,8 +32,19 @@ def _check(rep_id: str, check_id: str) -> ReplicationCheck:
 # ── Every replication passes ─────────────────────────────────────────────────
 
 
+def _fetched(rep_id: str) -> list[Path]:
+    """The data a replication fetches rather than ships; the test is skipped where they can't be fetched (the
+    one place the suite reaches the network)."""
+    try:
+        return ops.fetch_external(rep_id)
+    except ops.ExternalDataError as e:
+        pytest.skip(f"{rep_id}'s data can't be fetched here: {e}")
+
+
 @pytest.mark.parametrize("rep_id", sorted(REPS))
 def test_reproduces(rep_id: str, git_identity: tuple[str, str]) -> None:
+    if REPS[rep_id].external_data:
+        _fetched(rep_id)
     report = ops.check_replication(rep_id)
     failed = [(o.id, o.expected, o.actual) for o in report.outcomes if not o.passed]
     assert report.passed, f"{rep_id}: {failed}"
@@ -867,7 +878,7 @@ def _bc_weibull_aft() -> tuple[Any, Any, Any, Any]:
     from scipy.optimize import minimize
 
     a = _spec("flexsurv-bc")["analyses"][0]
-    data = pd.read_csv(ops.data_files("flexsurv-bc")[0])
+    data = pd.read_csv(_fetched("flexsurv-bc")[0])
     t, d = data[a["time"]].to_numpy(float), data[a["event"]].to_numpy(float)
     g = data[a["group"]].to_numpy(str)
     X = np.column_stack([np.ones(len(t)), g == "Medium", g == "Poor"]).astype(float)

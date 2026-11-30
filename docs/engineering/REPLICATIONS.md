@@ -28,6 +28,11 @@ A replication is a folder in `src/latris/replications/<id>/`:
   check's measure, expected value, tolerance, `basis`, `where` and `checked`.
 - `data/*.csv` (optional) — published data an analysis reads. Each file is registered as a dataset
   under its file name before the spec is built (`operations/replications.py::data_files`).
+- `external_data` in `replication.yaml` (optional) — data whose licence doesn't let Latris ship them
+  (`flexsurv-bc`'s, from a GPL package). Each names its URL, pinned to a fixed version, and the SHA-256
+  of the file. The first build fetches it, checks the checksum, converts it to CSV (an R `.rda` file is
+  read without R, `operations/_rdata.py`) and caches it (`repo/layout.py::replication_cache_dir`).
+  Offline, `latris replicate check` skips the replication rather than failing it, and so do its tests.
 
 Each check states where its expected value comes from, in `basis`:
 
@@ -83,7 +88,7 @@ the original itself hasn't been read.
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5 (the cohort, the totals and the ICER), as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
-| `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial) |
+| `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial), fetched from flexsurv's repository, not shipped: flexsurv is GPL |
 | `hernan-nhefs` | DAG, effect estimation | Hernán & Robins (2025), *What If*: copy read; sections 12.1 and 15.1. NHEFS data as distributed with the book |
 | `heuer-ach` | ACH | Heuer (1999), Figure 15: copy read (open access) |
 | `ishigami` | SD, global sensitivity | Not yet read: Ishigami & Homma (1990) as commonly cited; values closed-form |
