@@ -117,6 +117,19 @@ Registry statuses follow this plan: influence diagram and GSN are `roadmap` (GSN
 vocabulary over the argument map, ARGUMENT_MAP.md → "GSN, later"). Process tracing is an
 analysis on the theory of change, not a type of its own, so it isn't registered separately.
 
+## The library: checked models you can reuse
+
+The library's models come with their source and results someone compared with the original. When one
+becomes your project, that should travel with it and stay apart from what you have reviewed yourself:
+
+- **Inherited kept apart from reviewed here** ([#114](https://github.com/Shannon-Bengtson/latris/issues/114)):
+  each loaded item keeps where it came from; reports count inherited, reviewed-here and added-here
+  separately; a project is told when its library model has since been corrected.
+- **How well the textbook models' links are sourced** ([#115](https://github.com/Shannon-Bengtson/latris/issues/115)):
+  they are checked on results; count the links with a source checked against a quoted passage.
+
+Not placed in the order of work yet.
+
 ## Not yet decided
 
 - **Arrays / subscripts for SD** ([#52](https://github.com/Shannon-Bengtson/latris/issues/52)). Latris SD is scalar-only. The XMILE
