@@ -47,9 +47,9 @@ def _run(a, root: Path) -> str:
 
     if not (a.dataset and a.time and a.fit):
         raise ValueError("a calibration needs dataset, time and fit")
-    payload = sd_calibration.calibrate(a.dataset, time=a.time, fit=a.fit, columns=a.columns or None,
-                                       scale=a.scale or "linear", root=root)
-    return sd_calibration.record(payload, root=root)[1]
+    payload, _ = sd_calibration.run(a.dataset, time=a.time, fit=a.fit, columns=a.columns or None,
+                                    scale=a.scale or "linear", root=root)
+    return payload["run_id"]
 
 
 def _definition(p: dict[str, Any]):

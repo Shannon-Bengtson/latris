@@ -188,7 +188,8 @@ def _its_design(s, impact_model: str, seasons: int, period: float | None):
         terms["slope_change"] = np.where(post, k - k0, 0.0)
     cycle = float(period or 1.0)
     for j in range(1, seasons + 1):  # Fourier terms (Bhaskaran et al. 2013); the phase is free, so k is enough
-        terms[f"season_sin_{j}"] = np.sin(2 * np.pi * j * k / cycle)
+        if 2 * j != cycle:  # at half the period the sine is zero in every period: only the cosine is a term
+            terms[f"season_sin_{j}"] = np.sin(2 * np.pi * j * k / cycle)
         terms[f"season_cos_{j}"] = np.cos(2 * np.pi * j * k / cycle)
     X = sm.add_constant(pd.DataFrame(terms), has_constant="add")
     weights = {t: w for t, w in (("level_change", 1.0), ("slope_change", float(k[-1]) - k0)) if t in X.columns}
@@ -230,9 +231,15 @@ def _fit_count(y, off, X, X_cf, weights: dict[str, float], warnings: list[str], 
         raise ImpactError("a count model needs counts, and the outcome has negative values")
     if family == "poisson" and not np.allclose(y, np.round(y)):
         warnings.append("the outcome has values that aren't whole numbers; a Poisson model is for counts")
+    if not y.any():
+        raise ImpactError("every count is zero, so a count model has nothing to fit")
     log_off = np.log(off) if off is not None else None
-    res = sm.GLM(y, X, family=sm.families.Poisson(), offset=log_off).fit(
-        scale="X2" if family == "quasi_poisson" else None)
+    try:
+        res = sm.GLM(y, X, family=sm.families.Poisson(), offset=log_off).fit(
+            scale="X2" if family == "quasi_poisson" else None)
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as exc:
+        raise ImpactError("the count model couldn't be fitted to these counts (too many zeros, or terms the data "
+                          f"can't tell apart): {exc}") from None
     dispersion = float(res.pearson_chi2 / res.df_resid)
     if family == "poisson" and dispersion > OVERDISPERSED:
         warnings.append(f"the counts vary more than a Poisson model allows (dispersion {dispersion:.2f}), so its "
@@ -260,11 +267,12 @@ def _its(frame, warnings: list[str], *, family: str = "linear", impact_model: st
     count = family != "linear"
     s, off = _its_series(frame, warnings, count)
     s.attrs["at"] = frame.attrs["at"]
-    post, X, X_cf, weights = _its_design(s, impact_model, seasons, period)
+    post = s.index >= s.attrs["at"]
     n_pre, n_post = int((~post).sum()), int(post.sum())
     if n_pre < MIN_PERIODS or n_post < MIN_PERIODS:
         raise ImpactError(f"an interrupted time series needs at least {MIN_PERIODS} periods before and after the "
                           f"start; there are {n_pre} before and {n_post} after")
+    post, X, X_cf, weights = _its_design(s, impact_model, seasons, period)
     for n, when in ((n_pre, "before"), (n_post, "after")):
         if n < ADVISED_PERIODS:
             warnings.append(f"only {n} period(s) {when} the start; at least {ADVISED_PERIODS} on each side are "

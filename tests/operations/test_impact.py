@@ -368,3 +368,37 @@ def test_quasi_poisson_keeps_coverage_where_poisson_loses_it():
     # assumes), so quasi-Poisson falls a little short of 95%: 90.5% here. Plain Poisson covers 18.5%.
     assert covered("quasi_poisson") >= 0.88
     assert covered("poisson") < 0.5
+
+
+# ── Edge cases found in review (#109) ─────────────────────────────────────────────────────────────────────────
+
+
+def test_a_start_after_the_last_period_is_refused_with_the_counts(counts):
+    with pytest.raises(impact.ImpactError, match="there are 60 before and 0 after"):
+        impact.estimate("Attendance", "counts", time="month", at=100, column="admissions", root=counts)
+    with pytest.raises(impact.ImpactError, match="there are 0 before and 60 after"):
+        impact.estimate("Attendance", "counts", time="month", at=-5, column="admissions", root=counts)
+
+
+def test_all_zero_counts_are_refused_in_words(counts):
+    zeros = _counts()
+    zeros["admissions"] = 0
+    csv = counts / "zeros.csv"
+    zeros.to_csv(csv, index=False)
+    upload_dataset(csv, name="zeros", root=counts)
+    for family in ("poisson", "quasi_poisson"):
+        with pytest.raises(impact.ImpactError, match="every count is zero"):
+            _its(counts, "zeros", family=family)
+
+
+def test_seasons_at_half_the_period_drop_the_sine_that_is_always_zero(counts):
+    """Six pairs for monthly data: the sixth sine is sin(πk) = 0, so only its cosine is a term and the design
+    keeps full rank."""
+    six = _its(counts, "seasonal", family="poisson", offset="population", seasons=6, period=12)
+    five = _its(counts, "seasonal", family="poisson", offset="population", seasons=5, period=12)
+    assert all(math.isfinite(six["effect"][k]) for k in ("estimate", "se", "ci_low", "ci_high"))
+    assert six["effect"]["estimate"] == pytest.approx(five["effect"]["estimate"], rel=0.05)
+    assert six["effect"]["se"] == pytest.approx(five["effect"]["se"], rel=0.2)
+    linear = impact.estimate("Attendance", "monthly", time="month", at="2024-01-01", seasons=1, period=2,
+                             column="attendance_rate", root=counts)
+    assert math.isfinite(linear["effect"]["se"]) and linear["effect"]["se"] < 5

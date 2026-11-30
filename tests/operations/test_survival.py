@@ -187,3 +187,82 @@ def test_cli_and_route(project):
     r = c.post("/api/markov/fit-survival", json={"dataset": "trial", "time": "years", "event": "event",
                                                   "link": "Well -> Ill", "record": False})
     assert r.status_code == 422
+
+
+# ── Edge cases found in review (#109) ─────────────────────────────────────────────────────────────────────────
+
+
+def test_a_fit_that_cannot_all_be_written_writes_nothing(project):
+    from latris.operations.analysis_results import report_results
+
+    for how, match in (({"strategies": {"treated": "Nobody"}}, "Nobody"),
+                       ({"strategies": {"treated": "Well"}}, "not a strategy"),
+                       ({"distribution": "lognormal"}, "no lognormal fit"),
+                       ({"clock": "sideways"}, "clock")):
+        with pytest.raises((ValueError, LookupError), match=match):
+            survival.run("trial", time="years", event="event", group="arm", link="Well -> Ill", root=project, **how)
+    assert not markov.load(root=project).hazards and not report_results(root=project)
+    p = survival.fit_survival("trial", time="years", event="event", group="arm", root=project)
+    _, run_id = survival.record(p, root=project)
+    with pytest.raises((ValueError, LookupError)):  # the old order wrote the shared hazard before failing here
+        survival.apply_fit(p, run_id, "Well -> Ill", strategies={"treated": "Nobody"}, root=project)
+    assert not markov.load(root=project).hazards
+    with pytest.raises(survival.SurvivalError, match="give the link"):
+        survival.run("trial", time="years", event="event", ranges=True, root=project)
+    with pytest.raises(survival.SurvivalError, match="must be recorded"):
+        survival.run("trial", time="years", event="event", link="Well -> Ill", record_it=False, root=project)
+
+
+def test_times_all_equal_fit_the_exponential_only(project, tmp_path):
+    same = pd.DataFrame({"years": [2.0] * 40, "event": [1] * 30 + [0] * 10})
+    csv = tmp_path / "same.csv"
+    same.to_csv(csv, index=False)
+    datasets.upload_dataset(csv, name="same", root=project)
+    p, _ = survival.run("same", time="years", event="event", link="Well -> Ill", ranges=True, root=project)
+    assert [f["distribution"] for f in p["fits"]] == ["exponential"] and p["applied"]
+    assert p["fits"][0]["rate"] == pytest.approx(30 / 80) and any("only the exponential" in w for w in p["warnings"])
+    with pytest.raises(survival.SurvivalError, match="shape can't be estimated"):
+        survival.fit_survival("same", time="years", event="event", distributions=["weibull"], root=project)
+    # A fit without standard errors can't give ranges, and says so before anything is written.
+    markov.remove_hazard("Well -> Ill", root=project)
+    broken = {**p, "fits": [{**p["fits"][0], "se": [float("nan")]}]}
+    with pytest.raises(survival.SurvivalError, match="no usable standard errors"):
+        survival.apply_fit(broken, p["run_id"], "Well -> Ill", ranges=True, root=project)
+    assert not markov.load(root=project).hazards
+
+
+def test_a_fit_can_count_time_in_the_state_and_travels_in_a_spec(project, tmp_path, git_identity):
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.operations.build import build_from_spec
+    from latris.operations.formalisms import result_kind
+    from latris.operations.share_link import export_spec
+
+    p, sha = survival.run("trial", time="years", event="event", group="arm", link="Well -> Ill",
+                          strategies={"treated": "Treatment"}, ranges=True, clock="state", root=project)
+    assert sha and len(p["applied"]) >= 3
+    (shared,) = [h for h in markov.get_hazards(root=project).entries if h.strategy is None]
+    assert shared.clock == "state" and shared.source_id == p["run_id"]
+    # The recorded result says what it was written onto, so a rebuilt project applies its own run.
+    a = result_kind("markov-survival")[1].definition(p)
+    assert (a.link, a.strategies, a.ranges, a.clock) == ("Well -> Ill", {"treated": "Treatment"}, True, "state")
+    _, spec = export_spec(model_type="markov", root=project)
+    spec = spec.model_copy(update={"analyses": [a]})
+    copy = tmp_path / "copy"
+    init_project(copy, statement="copy")
+    datasets.upload_dataset(tmp_path / "trial.csv", name="trial", root=copy)
+    result = build_from_spec(spec, root=copy)
+    assert result.analyses and not result.notes
+    from latris.operations.analysis_results import report_results
+
+    runs = {r.run.id for r in report_results(root=copy)}
+    hazards = markov.get_hazards(root=copy).entries
+    assert hazards and all(h.source_id in runs and h.clock == "state" for h in hazards if not h.relative)
+    assert all(h.source_id in runs for h in hazards)
+
+    out = CliRunner().invoke(app, ["markov", "fit-survival", "trial", "--time", "years", "--event", "event",
+                                   "--link", "Well -> Ill", "--clock", "state"])
+    assert out.exit_code == 0, out.output
+    assert CliRunner().invoke(app, ["markov", "fit-survival", "trial", "--time", "years", "--event", "event",
+                                    "--clock", "state"]).exit_code != 0  # --clock needs --link

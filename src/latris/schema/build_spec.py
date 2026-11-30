@@ -836,6 +836,8 @@ ANALYSIS_OPTION_DOCS: dict[str, str] = {
     "distribution": "Survival: the fit to write onto the link (default: the best by AIC).",
     "strategies": "Survival: group → the Markov strategy that takes that group's hazard ratio.",
     "ranges": "Survival: also give the hazard PSA ranges from the fit's covariance.",
+    "clock": "Survival: the written hazard's time counts from the start of the run (model) or from entering the "
+             "from-state (state).",
     "treated": "Difference-in-differences: the group value(s) that received the intervention.",
     "family": "Interrupted time series: linear (default; the effect is a difference), poisson or quasi_poisson "
               "for counts (the effect is a rate ratio; quasi_poisson when they vary more than Poisson allows).",
@@ -905,7 +907,7 @@ ANALYSIS_OPTION_TITLES: dict[str, str] = {
     "offset": "Population at risk", "fit": "Values to fit", "scale": "Fitting scale", "seasons": "Seasonal terms",
     "period": "Seasonal period", "clamp": "Hold at", "event": "Event column", "reference_group": "Reference group",
     "distributions": "Distributions to fit", "link": "Transition to write onto", "distribution": "Fit to write",
-    "strategies": "Strategy for each group", "ranges": "Add PSA ranges",
+    "strategies": "Strategy for each group", "ranges": "Add PSA ranges", "clock": "Hazard's clock",
     "initial": "Start from",
     "transfer_function": "Transfer function", "lambda_steepness": "Steepness", "max_iterations": "Most steps",
     "method": "Method", "n": "Samples", "output": "Headline result",
@@ -1129,7 +1131,8 @@ class MarkovFitSurvivalAnalysis(_Analysis):
     """Markov: fit survival distributions to individual time-to-event data in a registered dataset (``time`` to
     the event or censoring, ``event`` 1 or 0; ``group`` gives each group a hazard ratio against ``reference``).
     With ``link``, the fit (``distribution``, default the best by AIC) becomes that transition's hazard, each
-    group in ``strategies`` gives its strategy a hazard ratio, and ``ranges`` adds PSA ranges from the fit."""
+    group in ``strategies`` gives its strategy a hazard ratio, ``ranges`` adds PSA ranges from the fit, and
+    ``clock`` "state" counts the hazard's time from entering the from-state."""
 
     kind: Literal["markov_fit_survival"]
     dataset: str | None = None
@@ -1142,6 +1145,7 @@ class MarkovFitSurvivalAnalysis(_Analysis):
     distribution: Literal["exponential", "weibull", "gompertz"] | None = None
     strategies: dict[str, str] = Field(default_factory=dict)  # group → strategy that takes its hazard ratio
     ranges: bool | None = None
+    clock: Literal["model", "state"] | None = None  # the hazard's time: since the start, or in the from-state
 
 
 class DagEstimateAnalysis(_Analysis):

@@ -142,6 +142,28 @@ def test_monte_carlo_makes_the_checks_a_query_makes_on_set_factors(flood, monkey
                 ask()
 
 
+def test_monte_carlo_keeps_interventions_given_beside_a_scenario(flood):
+    """The run's definition holds the interventions asked for beside the scenario (not the scenario's own), so
+    a rebuilt project runs the same analysis (#111)."""
+    from latris.operations.formalisms import result_kind
+
+    bn_scenarios.set_scenario("Levee raised", set_=["Levee Holds=yes"], root=flood)
+    uncertainty.set_table_uncertainty("Flood", 20, root=flood)
+    definition = result_kind("bn-monte-carlo")[1].definition
+    both = bn_ops.run_monte_carlo("Road Closed", scenario="Levee raised", interventions={"Heavy Rain": "yes"},
+                                  runs=30, seed=5, root=flood)
+    assert len(both["interventions"]) == 2  # the scenario's and the one asked for
+    a = definition(both)
+    assert a.scenario == "Levee raised" and a.interventions == {"Heavy Rain": "yes"}
+    again = bn_ops.run_monte_carlo(a.target, state=a.state, scenario=a.scenario, interventions=a.interventions,
+                                   runs=a.runs, seed=a.seed, root=flood)
+    assert again["by_state"] == both["by_state"] and again["interventions"] == both["interventions"]
+    alone = bn_ops.run_monte_carlo("Road Closed", scenario="Levee raised", runs=30, seed=5, root=flood)
+    assert definition(alone).interventions == {} and alone["by_state"] != both["by_state"]
+    plain = bn_ops.run_monte_carlo("Road Closed", interventions={"Heavy Rain": "yes"}, runs=30, seed=5, root=flood)
+    assert definition(plain).interventions == {"Heavy Rain": "yes"} and definition(plain).scenario is None
+
+
 def test_point_comparison_names_the_reference(flood):
     _scenarios(flood)
     p = bn_ops.run_compare("Flood", ["Stronger levee", "Stronger levee, storm season"], state="yes", root=flood)

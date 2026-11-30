@@ -2352,6 +2352,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["markov", "transition", "Healthy -> Sick", "0.10", "--strategy", "New drug", "--from-cycle", "6",
             "--source", "disease-registry"])
     ex.run(["markov", "reward", "Healthy", "--cost", "500", "--strategy", "New drug", "--from-cycle", "6"])
+    ex.note("A value entered for the wrong cycles is taken away with `--remove` and the same cycles (without "
+            "them, the value for every cycle).")
+    ex.run(["markov", "transition", "Sick -> Dead", "0.25", "--from-cycle", "16"])
+    ex.run(["markov", "transition", "Sick -> Dead", "--from-cycle", "16", "--remove"])
+    ex.run(["markov", "reward", "Sick", "--cost", "3500", "--from-cycle", "16"])
+    ex.run(["markov", "reward", "Sick", "--from-cycle", "16", "--remove"])
     ex.note("Probabilities can come from a survival distribution instead: death from other causes rising with "
             "age as a Gompertz hazard (a rate of 0.001 a year at the start, growing 9% a year). And time can count "
             "from entering a state rather than from the start: the first year after falling sick is the riskiest, "

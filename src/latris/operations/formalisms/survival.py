@@ -58,21 +58,22 @@ def _run(a, root: Path) -> str:
 
     if not (a.dataset and a.time and a.event):
         raise ValueError("a survival fit needs dataset, time and event")
-    payload = survival.fit_survival(a.dataset, time=a.time, event=a.event, group=a.group, reference=a.reference_group,
-                                    distributions=a.distributions or None, root=root)
-    run_id = survival.record(payload, root=root)[1]
-    if a.link:
-        survival.apply_fit(payload, run_id, a.link, distribution=a.distribution, strategies=a.strategies,
-                           ranges=bool(a.ranges), root=root)
-    return run_id
+    payload, _ = survival.run(a.dataset, time=a.time, event=a.event, group=a.group, reference=a.reference_group,
+                              distributions=a.distributions or None, link=a.link, distribution=a.distribution,
+                              strategies=a.strategies, ranges=bool(a.ranges), clock=a.clock or "model", root=root)
+    return payload["run_id"]
 
 
 def _definition(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
+    how = p.get("apply") or {}  # what the fit was written onto, so a rebuilt project's hazard cites its own run
     return make_analysis(kind="markov_fit_survival", dataset=p["dataset"]["name"], time=p["time"], event=p["event"],
                          group=p["group"], reference_group=p["reference"],
-                         distributions=[f["distribution"] for f in p["fits"]])
+                         distributions=[f["distribution"] for f in p["fits"]], link=how.get("link"),
+                         distribution=how.get("distribution"), strategies=how.get("strategies") or {},
+                         ranges=how.get("ranges") or None,
+                         clock=how.get("clock") if how.get("clock") not in (None, "model") else None)
 
 
 def _fingerprint(paths) -> list[Path]:

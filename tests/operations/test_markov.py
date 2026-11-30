@@ -572,3 +572,162 @@ def test_hazard_ratio_cli(project):
     out = runner.invoke(app, ["markov", "range", "Healthy -> Dead", "lognormal", "--quantity", "rate", "--mean",
                               "0.02", "--sd", "0.004"])
     assert out.exit_code == 0, out.output
+
+
+# ── Review of the hazards and timed values (#108) ─────────────────────────────────────────────────────────────
+
+
+def test_a_sampled_hazard_value_the_hazard_cannot_take_is_refused(project):
+    """A normal range on a Weibull shape reaches 0 and below: the PSA says so instead of dividing by zero."""
+    from latris.operations import psa
+    from latris.operations.predictors.markov import MarkovPredictor
+
+    _two_states(project)
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.2, root=project)
+    psa.set_range("markov", "Healthy -> Dead", "normal", {"mean": 1.2, "sd": 2}, quantity="shape", root=project)
+    with pytest.raises(ValueError, match="hazard shape can't be .*must be above 0"):
+        psa.markov_psa(runs=200, seed=1, root=project)
+    pred = MarkovPredictor(markov.load(root=project))
+    rate = next(c for c in pred.inputs() if c.cell == "markov:rate")
+    with pytest.raises(ValueError, match="hazard rate can't be -0.5"):  # not clipped to a probability of 0
+        pred.apply({f"{rate.target_id}|{rate.cell}": -0.5})
+
+
+def test_a_steep_hazard_overflows_to_certainty_not_a_crash(project):
+    _two_states(project, cycles=200)
+    markov.set_hazard("Healthy -> Dead", "gompertz", 0.01, shape=5, root=project)
+    r = markov.analyse(root=project)["results"][0]
+    assert r["final"]["Dead"] == pytest.approx(1.0)
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.01, shape=400, root=project)
+    assert markov.analyse(root=project)["results"][0]["final"]["Dead"] == pytest.approx(1.0)
+
+
+def test_overlapping_values_show_in_readiness(project):
+    _two_states(project)
+    markov.set_transition("Healthy -> Dead", 0.1, from_cycle=1, to_cycle=5, root=project)
+    markov.set_transition("Healthy -> Dead", 0.2, from_cycle=4, to_cycle=8, root=project)
+    r = assess_readiness("markov", root=project)
+    assert not r.can_switch and "mk_overlap" in {g.gap_type for g in r.gaps}
+    assert markov.analyse(root=project)["problems"]
+
+
+def _three_states(root, cycles=1):
+    for s in ("Healthy", "Sick", "Dead"):
+        markov.set_element(s, "state", root=root)
+    markov.set_start("Healthy", 1, root=root)
+    markov.set_settings(num_cycles=cycles, discount_rate=0, half_cycle_correction=False, root=root)
+
+
+def test_hazards_out_of_one_state_compete(project):
+    """Two hazards of rate λ each: 1 − exp(−2λ) leave, half by each way; one by one they would sum past it."""
+    _three_states(project)
+    for rate in (0.5, 2.0):
+        markov.set_hazard("Healthy -> Sick", "exponential", rate, root=project)
+        markov.set_hazard("Healthy -> Dead", "exponential", rate, root=project)
+        r = markov.analyse(root=project)
+        assert not r["problems"]
+        final = r["results"][0]["final"]
+        assert final["Healthy"] == pytest.approx(math.exp(-2 * rate), rel=1e-12)
+        assert final["Sick"] == pytest.approx(final["Dead"]) == pytest.approx((1 - math.exp(-2 * rate)) / 2)
+    # Unequal hazards share the leavers in proportion; a fixed probability beside a hazard is taken as given.
+    markov.set_hazard("Healthy -> Sick", "exponential", 0.3, root=project)
+    markov.set_hazard("Healthy -> Dead", "weibull", 0.1, shape=2.0, root=project)
+    final = markov.analyse(root=project)["results"][0]["final"]
+    assert final["Sick"] == pytest.approx((1 - math.exp(-0.4)) * 0.75)
+    markov.remove_hazard("Healthy -> Dead", root=project)
+    markov.set_transition("Healthy -> Dead", 0.2, root=project)
+    final = markov.analyse(root=project)["results"][0]["final"]
+    assert final["Sick"] == pytest.approx(1 - math.exp(-0.3)) and final["Dead"] == pytest.approx(0.2)
+
+
+def test_competing_hazards_with_one_unbounded(project):
+    _three_states(project, cycles=3)
+    markov.set_hazard("Healthy -> Sick", "exponential", 0.3, root=project)
+    markov.set_hazard("Healthy -> Dead", "gompertz", 1.0, shape=400, root=project)
+    final = markov.analyse(root=project)["results"][0]["final"]
+    assert final["Healthy"] == pytest.approx(0.0, abs=1e-12) and final["Dead"] > 0.99
+
+
+def test_gap_lists_count_timed_values_and_hazards(project):
+    _three_states(project, cycles=5)
+    markov.set_hazard("Healthy -> Sick", "exponential", 0.3, root=project)
+    markov.set_transition("Sick -> Dead", 0.2, from_cycle=1, to_cycle=3, root=project)
+    markov.set_reward("Healthy", cost=10, from_cycle=1, root=project)
+    r = markov.analyse(root=project)
+    assert r["unverified_transitions"] == r["unsourced_transitions"] == ["Healthy → Sick", "Sick → Dead"]
+    assert r["missing_cost"] == ["Dead", "Sick"] and "Healthy" in r["missing_utility"]
+    markov.set_hazard("Healthy -> Sick", "exponential", 0.3, verification="human-verified", root=project)
+    assert markov.analyse(root=project)["unverified_transitions"] == ["Sick → Dead"]
+
+
+def test_a_value_past_the_state_time_limit_is_a_problem(project):
+    _three_states(project, cycles=10)
+    markov.set_transition("Healthy -> Sick", 0.1, root=project)
+    markov.set_transition("Sick -> Dead", 0.5, from_cycle=4, clock="state", root=project)
+    assert not markov.structure_problems(root=project)
+    markov.set_settings(state_time_limit=2, root=project)
+    (p,) = markov.structure_problems(root=project)
+    assert p.gap_type == "mk_state_time_limit" and "never be used" in p.message and "limit 4" in p.message
+    assert not assess_readiness("markov", root=project).can_switch
+    markov.set_settings(state_time_limit=4, root=project)
+    assert not markov.structure_problems(root=project)
+    # A value that stops after the limit would be held for ever in the last cycle told apart.
+    markov.set_reward("Sick", cost=50, to_cycle=6, clock="state", root=project)
+    (p,) = markov.structure_problems(root=project)
+    assert "held for ever" in p.message and "limit 7" in p.message
+
+
+def test_timed_values_can_be_removed(project):
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.server.app import create_app
+
+    _three_states(project, cycles=5)
+    markov.set_transition("Healthy -> Sick", 0.1, root=project)
+    markov.set_transition("Healthy -> Sick", 0.3, from_cycle=2, to_cycle=3, root=project)
+    markov.set_reward("Sick", cost=50, utility=0.5, to_cycle=2, root=project)
+    markov.set_reward("Sick", cost=5, root=project)
+    with pytest.raises(ValueError, match="no transition probability for cycle 9; it has one for: every cycle, "
+                                         "cycles 2–3"):
+        markov.remove_transition("Healthy -> Sick", from_cycle=9, to_cycle=9, root=project)
+    markov.remove_transition("Healthy -> Sick", from_cycle=2, to_cycle=3, root=project)
+    assert [t.probability for t in markov.get_transitions(root=project).entries] == [0.1]
+    with pytest.raises(ValueError, match="Dead has no cost or utility for every cycle"):
+        markov.remove_reward("Dead", root=project)
+    markov.remove_reward("Sick", to_cycle=2, root=project)
+    assert [r.cost for r in markov.get_rewards(root=project).entries] == [5]
+
+    runner = CliRunner()
+    assert runner.invoke(app, ["markov", "transition", "Sick -> Dead", "0.2", "--from-cycle", "2"]).exit_code == 0
+    out = runner.invoke(app, ["markov", "transition", "Sick -> Dead", "--from-cycle", "2", "--remove"])
+    assert out.exit_code == 0 and "removed" in out.output, out.output
+    assert runner.invoke(app, ["markov", "transition", "Sick -> Dead"]).exit_code != 0  # no probability
+    out = runner.invoke(app, ["markov", "reward", "Sick", "--remove"])
+    assert out.exit_code == 0 and "removed" in out.output, out.output
+    assert not markov.get_rewards(root=project).entries
+
+    c = TestClient(create_app(project_root=project))
+    markov.set_transition("Sick -> Dead", 0.2, from_cycle=2, clock="state", root=project)
+    markov.set_reward("Sick", cost=1, strategy=None, from_cycle=3, root=project)
+    assert c.delete("/api/markov/transition", params={"link": "Sick -> Dead", "from_cycle": 2}).status_code == 422
+    r = c.delete("/api/markov/transition", params={"link": "Sick -> Dead", "from_cycle": 2, "clock": "state"})
+    assert r.status_code == 200 and r.json()["commit_sha"]
+    assert c.delete("/api/markov/reward", params={"state": "Sick", "from_cycle": 3}).status_code == 200
+    assert c.delete("/api/markov/reward", params={"state": "Sick"}).status_code == 422
+
+
+def test_show_json_lists_hazards(project):
+    import json
+
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+
+    _two_arms(project)
+    markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=project)
+    data = json.loads(CliRunner().invoke(app, ["--json", "markov", "show"]).output)
+    by = {h["strategy"]: h for h in data.get("result", data)["hazards"]}
+    assert by["all"]["distribution"] == "weibull" and by["all"]["shape"] == 1.5 and by["all"]["to"] == "Dead"
+    assert by["New drug"]["hazard_ratio"] == 0.5 and by["New drug"]["distribution"] is None

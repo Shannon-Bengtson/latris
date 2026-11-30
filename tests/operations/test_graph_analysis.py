@@ -494,6 +494,34 @@ class TestAdjustmentSets:
         search = find_adjustment_sets("x", "y", edges, max_checks=5)
         assert not search.complete
 
+    def test_many_factors_each_sufficient_alone_end_the_search_at_once(self):
+        """X ← a1 ← … ← aN → Y: every a blocks the path alone, so no larger set is minimal. The search stops
+        after the single factors, complete, instead of enumerating every combination of them (#111)."""
+        import time
+
+        n = 40
+        edges = [E("x0", "a1", "x"), E("y0", f"a{n}", "y")]
+        edges += [E(f"c{i}", f"a{i + 1}", f"a{i}") for i in range(1, n)]
+        started = time.monotonic()
+        search = find_adjustment_sets("x", "y", edges)
+        assert time.monotonic() - started < 5
+        assert search.sets == [{f"a{i}"} for i in sorted(range(1, n + 1), key=lambda i: f"a{i}")]
+        assert search.complete and search.searched_to == 1
+
+    def test_the_check_limit_counts_skipped_supersets(self):
+        """Two confounders that each need a partner ({c, d} and {e, f} minimal), among spare ancestors: the
+        combinations skipped as supersets count towards the limit, so the limit bounds the work."""
+        edges = [E("x1", "x", "y")]
+        for a, b in (("c", "d"), ("e", "f")):
+            edges += [E(f"{a}x", a, "x"), E(f"{a}{b}", a, b), E(f"{b}y", b, "y"),
+                      E(f"{b}x", b, "x"), E(f"{a}y", a, "y")]
+        full = find_adjustment_sets("x", "y", edges)
+        assert full.complete and full.sets == [{"c", "d", "e", "f"}]
+        # 4 candidates: 4 + 6 + 4 + 1 = 15 combinations in all.
+        assert find_adjustment_sets("x", "y", edges, max_checks=15).complete
+        capped = find_adjustment_sets("x", "y", edges, max_checks=14)
+        assert not capped.complete and capped.searched_to == 3
+
     def test_factors_off_every_backdoor_path_are_not_candidates(self):
         """A descendant of the outcome is never needed, and never makes a set minimal."""
         edges = [E("e1", "z", "x"), E("e2", "z", "y"), E("e3", "x", "y"), E("e4", "y", "w")]

@@ -819,9 +819,10 @@ def run_monte_carlo(
     ss_map = {e.target_id: e.states for e in _load_state_spaces(paths).entries}
     labels = {e.id: e.label for e in substrate.entities}
     noisy = {e.target_id: e for e in _load_noisy_or(paths).entries}
+    asked = _resolve_block(interventions, substrate)
     applied = with_scenario(scenario, paths, _effective_cpt_map(paths), evidence=_resolve_block(evidence, substrate),
                             soft=_resolve_block(soft, substrate), likelihood=_resolve_block(likelihood, substrate),
-                            interventions=_resolve_block(interventions, substrate), labels=labels)
+                            interventions=asked, labels=labels)
     tables = _set_factors(applied, ss_map)
     if resolve_target(target, substrate) in applied.interventions:
         raise ValueError(f"{target!r} is set, so it has no uncertainty to show; ask about a factor that isn't set")
@@ -835,6 +836,8 @@ def run_monte_carlo(
         out["interventions"] = applied.interventions
     if applied.name:
         out.update(scenario=applied.name, scenario_changes=applied.changes)
+        if asked:  # the ones given beside the scenario, apart from those the scenario sets itself
+            out["interventions_asked"] = dict(asked)
     return out
 
 

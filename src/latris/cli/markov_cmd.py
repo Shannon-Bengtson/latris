@@ -53,12 +53,13 @@ def element(
 @handle_cli_errors
 def transition(
     link: str = typer.Argument(..., help="'From state -> To state' (an existing link)."),
-    probability: float = typer.Argument(..., help="Probability of moving along it in one cycle."),
+    probability: float = typer.Argument(None, help="Probability of moving along it in one cycle."),
     strategy: str = typer.Option(None, "--strategy", help="Only under this strategy (default: every strategy)."),
     from_cycle: int = typer.Option(None, "--from-cycle", help="Only from this cycle (1 is the first)."),
     to_cycle: int = typer.Option(None, "--to-cycle", help="Only up to this cycle (default: every cycle)."),
     clock: str = typer.Option("model", "--clock",
                               help="Count the cycles from the start (model) or from entering the state (state)."),
+    remove: bool = typer.Option(False, "--remove", help="Take the value away (for the same strategy and cycles)."),
     source: str = typer.Option(None, "--source"),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(False, "--verified"),
@@ -66,9 +67,17 @@ def transition(
 ) -> None:
     """Set a per-cycle transition probability. Whatever doesn't leave a state stays in it. With --from-cycle /
     --to-cycle it holds only in those cycles (a treatment effect for the first two years: --to-cycle 2); in the
-    rest the value for every cycle holds."""
+    rest the value for every cycle holds. --remove takes a value away: the one for every cycle, or with the same
+    --from-cycle / --to-cycle the one for those cycles."""
     from latris.operations import markov
 
+    if remove:
+        sha = markov.remove_transition(link, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, clock=clock)
+        emit({"link": link, "removed": True}, human=lambda: console.print(
+            f"[green]removed[/green] the transition probability on {escape(link)} · {_sha(sha)}"), commit_sha=sha)
+        return
+    if probability is None:
+        raise typer.BadParameter("give the probability (or --remove to take the value away)")
     entry, sha = markov.set_transition(link, probability, strategy=strategy, origin=origin,  # type: ignore[arg-type]
                                        source_id=source, notes=notes, from_cycle=from_cycle, to_cycle=to_cycle,
                                        clock=clock, verification=verification(verified))
@@ -129,15 +138,24 @@ def reward(
     to_cycle: int = typer.Option(None, "--to-cycle", help="Only up to this cycle (default: every cycle)."),
     clock: str = typer.Option("model", "--clock",
                               help="Count the cycles from the start (model) or from entering the state (state)."),
+    remove: bool = typer.Option(False, "--remove",
+                                help="Take the cost and utility away (for the same strategy and cycles)."),
     source: str = typer.Option(None, "--source"),
     origin: str = typer.Option(None, "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(None, "--verified/--unverified"),
     notes: str = typer.Option(None, "--notes"),
 ) -> None:
     """Set a state's cost per cycle and/or utility (only what you give changes). With --from-cycle / --to-cycle
-    it holds only in those cycles (a drug paid for in the first two years: --to-cycle 2)."""
+    it holds only in those cycles (a drug paid for in the first two years: --to-cycle 2). --remove takes the
+    state's cost and utility away: those for every cycle, or with the same --from-cycle / --to-cycle those for
+    these cycles."""
     from latris.operations import markov
 
+    if remove:
+        sha = markov.remove_reward(state, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, clock=clock)
+        emit({"state": state, "removed": True}, human=lambda: console.print(
+            f"[green]removed[/green] the cost and utility of {escape(state)} · {_sha(sha)}"), commit_sha=sha)
+        return
     given = {"cost": cost, "utility": utility, "source_id": source, "origin": origin, "notes": notes}
     kwargs = {k: v for k, v in given.items() if v is not None}
     if verified is not None:
@@ -254,7 +272,11 @@ def show() -> None:
                              "cycles": t.cycles_text() or "all"}
                             for (e, st), ts in [*((k, [v]) for k, v in m.transitions.items()),
                                                 *m.timed_transitions.items()]
-                            for t in ts for a, b in [m.edges[e]]]}
+                            for t in ts for a, b in [m.edges[e]]],
+            "hazards": [{"from": lab[m.edges[e][0]], "to": lab[m.edges[e][1]], "strategy": name(st),
+                         "distribution": h.distribution, "rate": h.rate, "shape": h.shape,
+                         "hazard_ratio": h.hazard_ratio, "clock": h.clock, "description": h.describe()}
+                        for (e, st), h in m.hazards.items()]}
 
     def human() -> None:
         t = Table(show_header=True, header_style="bold", title="Transitions per cycle")
@@ -370,12 +392,16 @@ def fit_survival(
     strategy: list[str] = typer.Option(
         [], "--strategy", help="'Group=Strategy': the strategy that takes a group's hazard ratio (repeatable)."),
     ranges: bool = typer.Option(False, "--ranges", help="Also give the hazard PSA ranges from the fit."),
+    clock: str = typer.Option("model", "--clock",
+                              help="With --link: the hazard's time counts from the start (model) or from "
+                                   "entering the from-state (state)."),
     no_record: bool = typer.Option(False, "--no-record", help="Show the fits without recording them."),
 ) -> None:
     """Fit survival distributions to time-to-event data (exponential, Weibull, Gompertz, by maximum likelihood
     with censoring), ranked by AIC, with each fit's gap from the Kaplan-Meier curve and the survival it implies
     past the data. --link writes the chosen fit onto a transition as its hazard, data-derived and citing the
-    recorded fit; --strategy gives a group's hazard ratio to a strategy; --ranges adds PSA ranges from the fit."""
+    recorded fit; --strategy gives a group's hazard ratio to a strategy; --ranges adds PSA ranges from the fit;
+    --clock state counts the hazard's time from entering the from-state, for data timed from that event."""
     from latris.operations import survival as ops
 
     strategies: dict[str, str] = {}
@@ -386,16 +412,11 @@ def fit_survival(
         strategies[k.strip()] = v.strip()
     if link and no_record:
         raise typer.BadParameter("--link cites the recorded fit, so it can't go with --no-record")
-    if (strategies or ranges or use) and not link:
-        raise typer.BadParameter("--use, --strategy and --ranges say how to write the fit; give --link too")
-    payload = ops.fit_survival(dataset, time=time, event=event, group=group, reference=reference,
-                               distributions=distribution or None)
-    sha = None
-    if not no_record:
-        sha, payload["run_id"] = ops.record(payload)
-        if link:
-            payload["applied"] = ops.apply_fit(payload, payload["run_id"], link, distribution=use,
-                                               strategies=strategies, ranges=ranges)
+    if (strategies or ranges or use or clock != "model") and not link:
+        raise typer.BadParameter("--use, --strategy, --ranges and --clock say how to write the fit; give --link too")
+    payload, sha = ops.run(dataset, time=time, event=event, group=group, reference=reference,
+                           distributions=distribution or None, record_it=not no_record, link=link, distribution=use,
+                           strategies=strategies, ranges=ranges, clock=clock)
 
     def g(x: float | None) -> str:
         return "—" if x is None else f"{x:.4g}"
