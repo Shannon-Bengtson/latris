@@ -315,7 +315,9 @@ def describe(p: dict[str, Any]) -> str:
             + (f"; {others}" if others else ""))
 
 
-def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, str]:
+def record(payload: dict[str, Any], *, link_id: str | None = None, root: Path | None = None) -> tuple[str, str]:
+    """Record the fits. ``link_id``: the transition the fit is written onto, whose hazards (the reference
+    group's and each strategy's ratio) the fingerprint leaves out, so writing them doesn't age the fit."""
     from latris.operations.analysis_results import record_result
 
     key = f"markov-survival|{payload['dataset']['id']}|{payload['time']}|{payload['event']}|{payload['group'] or ''}"
@@ -334,6 +336,7 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
                          "distributions": [f["distribution"] for f in payload["fits"]]},
         input_dataset_ids=[payload["dataset"]["id"]],
         metrics={"n": payload["n"], "events": payload["events"], "best": payload["best"]},
+        fitted={"hazard": [link_id]} if link_id else None,
         commit_subject=f"Analysis: survival fitted to {payload['dataset']['name']}",
         root=root,
     )
@@ -439,12 +442,16 @@ def run(
                            distributions=distributions, root=root)
     how: dict[str, Any] = {"distribution": distribution, "strategies": strategies or {}, "ranges": ranges,
                            "clock": clock}
+    link_id = None
     if link:
+        from latris.operations import markov
+
         check_apply(payload, link, root=root, **how)
         payload["apply"] = {"link": link, **how}
+        link_id = markov._transition_edge(require_project(root), link)[0]
     sha = None
     if record_it:
-        sha, payload["run_id"] = record(payload, root=root)
+        sha, payload["run_id"] = record(payload, link_id=link_id, root=root)
         if link:
             payload["applied"] = apply_fit(payload, payload["run_id"], link, root=root, **how)
     return payload, sha

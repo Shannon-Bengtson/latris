@@ -59,7 +59,7 @@ _What values make the model match what was observed?_
 - **`--log`** fits relative errors, log(model) − log(observed): the usual choice for populations and other positive counts. The default fits absolute errors in each variable's units. Each observed series counts equally.
 - The result gives each estimate with a 95% interval (a local approximation around the best fit), and how well each series is fitted (RMS error, R²). There's a caution for each check that fails: too few points for the values fitted, a value pushed to zero, two values the data can't tell apart, a series fitted worse than its mean.
 - A value a person elicited or verified is never fitted: asked to, the command says so. A fitted value keeps its starting value's sign; one that starts at exactly 0 can go either way.
-- **`--apply`** writes the estimates into the model, marked data-derived and citing the recorded fit, so a report shows where they came from. Without it nothing in the model changes. The fit is recorded for the report and goes out of date when the dataset changes.
+- **`--apply`** writes the estimates into the model, marked data-derived and citing the recorded fit, so a report shows where they came from. Without it nothing in the model changes. The fit is recorded for the report and goes out of date when the dataset, the model's structure or a value it held fixed changes; writing its estimates in (or changing a fitted value afterwards) doesn't, so a build spec exported from the project runs it again.
 
 A good fit shows the numbers can reproduce the data, not that the equations are right: calibration is a test of the model, not a proof of it (Oliva 2003).
 
