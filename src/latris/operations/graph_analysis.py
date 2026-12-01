@@ -41,8 +41,12 @@ class _HasKind(Protocol):
 _EdgeT = TypeVar("_EdgeT", bound=_HasKind)
 
 
+# The link kinds that carry mechanism through a model: a claimed cause, or a formula reading a quantity.
+MECHANISM_EDGE_KINDS: frozenset[str] = frozenset({"causal", "dependency"})
+
+
 def causal_edges(edges: Iterable[_EdgeT]) -> list[_EdgeT]:
-    """Filter to edges representing causal mechanisms.
+    """Filter to edges representing mechanisms: causal links, and a formula's ``dependency`` links.
 
     Loop counts, centrality, and acyclicity checks must use this.
     Non-causal kinds (decision_rule, governance, flow, support, ...)
@@ -51,7 +55,7 @@ def causal_edges(edges: Iterable[_EdgeT]) -> list[_EdgeT]:
     mechanism. Counting them as such was the capability-run inflation
     bug the AI interrogation layer is built to fix.
     """
-    return [e for e in edges if e.kind == "causal"]
+    return [e for e in edges if e.kind in MECHANISM_EDGE_KINDS]
 
 
 # ── Result dataclasses ───────────────────────────────────────────────────

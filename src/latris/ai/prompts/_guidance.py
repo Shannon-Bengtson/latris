@@ -105,12 +105,16 @@ _NODE_FEWSHOT = (
 
 
 _EDGE_MECHANISM_GUIDANCE = (
-    "EDGE MECHANISM — each edge is ONE direct causal step. State the "
-    "mechanism (how the source changes the target) in the description, not a "
-    "restatement of the labels. When an existing node M plausibly sits on the "
-    "path from A to Z (A acts on Z *through* M), propose A→M and M→Z rather "
-    "than the shortcut A→Z. Prefer a few load-bearing edges over an "
-    "exhaustive pairwise sweep."
+    "EDGE MECHANISM — each edge is ONE direct step, and means what the "
+    "project's model type says a link means: a cause in a causal map, a "
+    "formula's input in an equation model (kind 'dependency'), a gate input "
+    "in a fault tree (kind 'logical'), a reason in an argument map (kind "
+    "'support'). Don't assume every link is a cause. State the mechanism "
+    "(how the source changes, determines or feeds the target) in the "
+    "description, not a restatement of the labels. When an existing node M "
+    "plausibly sits on the path from A to Z (A acts on Z *through* M), "
+    "propose A→M and M→Z rather than the shortcut A→Z. Prefer a few "
+    "load-bearing edges over an exhaustive pairwise sweep."
 )
 
 

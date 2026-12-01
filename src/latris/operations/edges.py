@@ -36,14 +36,28 @@ class DuplicateEdgeError(ValueError):
         )
 
 
+def project_default_edge_kind(root: Path | None = None) -> EdgeKind:
+    """The kind a new link gets in this project when nobody names one, from its model types (a formula's
+    ``dependency`` in an equation model, a gate's ``logical`` input in a fault tree; ``causal`` otherwise)."""
+    from latris.schema.model_types import default_edge_kind
+    from latris.schema.project import ProjectFoundation
+
+    paths = require_project(root)
+    foundation = load_model(ProjectFoundation, paths.project_yaml)
+    return default_edge_kind(foundation.selected_model_types)  # type: ignore[return-value]
+
+
 def add_edge(
     from_query: str,
     to_query: str,
     *,
-    kind: EdgeKind = "causal",
+    kind: EdgeKind | None = None,
     root: Path | None = None,
 ) -> tuple[Edge, str]:
+    """Link two factors. Without a *kind*, the link takes the project's default (``project_default_edge_kind``)."""
     paths, substrate = _load(root)
+    if kind is None:
+        kind = project_default_edge_kind(paths.root)
     src = resolve_entity(from_query, substrate.entities)
     dst = resolve_entity(to_query, substrate.entities)
     if src.id == dst.id:

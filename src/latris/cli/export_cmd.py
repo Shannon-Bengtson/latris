@@ -127,7 +127,7 @@ def export_dot(
         help="Write to file instead of stdout. Relative paths resolve to the project root.",
     ),
 ) -> None:
-    """Render the substrate as Graphviz DOT (pipe to `dot -Tpng` for an image)."""
+    """Render the model map as Graphviz DOT (pipe to `dot -Tpng` for an image)."""
     if view not in ("system_map", "cld", "dag"):
         raise typer.BadParameter("view must be one of: system_map, cld, dag")
 

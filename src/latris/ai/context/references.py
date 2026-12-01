@@ -208,7 +208,7 @@ def _build_foundational_references(paths: ProjectPaths, inputs: dict[str, Any]) 
         "and depth-of-field — the user is *starting* a literature base, "
         "not filling gaps in an existing one. Do NOT bias toward any "
         "particular variables or framings the user might pursue; assume "
-        "the substrate is empty. Return a BibliographySearchPlan."
+        "the model map is empty. Return a BibliographySearchPlan."
     )
 
     return ContextPack(system=SYSTEM_PREAMBLE, user=user_message)

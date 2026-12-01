@@ -40,7 +40,9 @@ Selected model types drive readiness checks, Configure suggestions, Analyse view
 ## By the question they answer
 
 - "How does this work — what feeds back on what?" → **CLD**. The cheapest
-  honest answer; start here unless the question says otherwise.
+  honest answer to a question about feedback. Not every question is
+  causal: with formulas, data, options or a failure to analyse, start
+  with the type below that fits.
 - "Can this effect actually be estimated, and from what data?" → **DAG**.
   Adjustment sets and d-separation; with a dataset, the effect size under
   the DAG's stated assumptions (`latris analyse estimate`).
@@ -49,7 +51,7 @@ Selected model types drive readiness checks, Configure suggestions, Analyse view
 - "Which forces dominate, roughly?" → **FCM** — semi-quantitative weights
   and steady-state tendencies.
 - "How will it behave over time if we intervene?" → **SD** — the most
-  commitment; build the CLD first.
+  commitment; sketch a CLD first when the structure is unclear.
 - "How is this programme supposed to work, and which steps are we taking
   on trust?" → **Theory of Change** — a results chain from activities to
   impact, link by link against the evidence.
@@ -77,9 +79,9 @@ Selected model types drive readiness checks, Configure suggestions, Analyse view
   it?" → **Equation model** — sourced formulas with units, scenarios,
   sweeps and Monte Carlo.
 
-One substrate carries across: factors, links, evidence and challenges all
+One model map carries across: factors, links, evidence and challenges all
 stay when you quantify a CLD as FCM/BN/SD later — nothing is redrawn, and
 `latris project select-models` records the choice with its rationale.
-Triangulating (a CLD plus a DAG on the same substrate) is a strength, not a
+Triangulating (a CLD plus a DAG on the same model map) is a strength, not a
 mistake. The fuller guide: https://latris.app/formalisms/ — and the methods
 behind each formalism, with limits, in docs/FOUNDATIONS.md.

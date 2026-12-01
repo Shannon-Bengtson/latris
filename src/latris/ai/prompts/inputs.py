@@ -288,7 +288,7 @@ class EdgeReclassifyInputs(_In):
 
     model_type: ModelTypeStr = Field(
         "cld",
-        description="Active model type — reclassify always reasons against the substrate, but the framing is per model.",  # noqa: E501
+        description="Active model type — reclassify always reasons against the model map, but the framing is per model.",  # noqa: E501
     )
 
 

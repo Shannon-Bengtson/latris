@@ -21,7 +21,7 @@ PROMPTS: dict[str, PromptSpec] = {
             "Find foundational, seminal, or canonical references on the "
             "topic, suitable for anchoring a fresh literature base. "
             "Focus area (optional): {focus_area}\n"
-            "Do NOT bias toward the current substrate — propose breadth, "
+            "Do NOT bias toward the current model map — propose breadth, "
             "not gap-filling. Return 3-6 search queries with rationales.\n\n"
             + _NO_FABRICATION_GUIDANCE
         ),

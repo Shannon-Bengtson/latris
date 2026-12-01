@@ -848,7 +848,7 @@ register(Formalism(
     source_label="Network",
     factor_states=_factor_states,
     empty_scope_gap=("empty_network", "No factor is in the Bayesian network yet. A factor joins it when it gets "
-                     "states (set_states); the rest of the map stays in the loop map."),
+                     "states (set_states); the rest stay in the model map, outside the network."),
     parameterised_nodes=_parameterised_nodes,
     scenario_store="latris.operations.bn_scenarios",
     spec_field="bn",

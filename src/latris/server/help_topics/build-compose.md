@@ -19,7 +19,7 @@ After nodes are accepted, review candidate relationships between them. Edges can
 
 ## Applying to the model
 
-Accepted candidates remain staged until you apply them. Applying creates real substrate entities and edges, records provenance where available, and refreshes the model workspace.
+Accepted candidates remain staged until you apply them. Applying adds the factors and links to the model map, records provenance where available, and refreshes the model workspace.
 
 ## When to use it
 

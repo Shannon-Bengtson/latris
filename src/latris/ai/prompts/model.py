@@ -40,13 +40,14 @@ PROMPTS: dict[str, PromptSpec] = {
         inputs=DraftConceptualModelInputs,
         template=(
             "You are drafting candidate conceptual models (framings) for a "
-            "modelling question. The focus, the existing substrate, and any "
+            "modelling question. The focus, the existing model map, and any "
             "grounding references are provided in the user message.\n\n"
             "Produce the requested number of distinct framings. Each framing "
             "is a list of entities (label, kind, description, and — where "
             "warranted — assumptions / source_bibkeys / confidence) and edges "
-            "(from_label, to_label, kind, a description of the causal "
-            "mechanism, polarity + polarity_rationale for CLDs, and the same "
+            "(from_label, to_label, kind, a description of what the link "
+            "means in the system (a cause, a formula's input, a gate "
+            "input…), polarity + polarity_rationale for CLDs, and the same "
             "per-element provenance fields). Return structured edit "
             "proposals, not prose.\n\n"
             + _SCOPE_CONTRACT_GUIDANCE + "\n\n"
@@ -91,7 +92,7 @@ PROMPTS: dict[str, PromptSpec] = {
             "  - Vague openers ('Tell me more about the system') — narrow to "
             "    one entity, edge, attribute, or boundary.\n"
             "  - Questions whose answer is already in the prior turns or the "
-            "    current substrate.\n\n"
+            "    current model map.\n\n"
             "Example (bad → good):\n"
             "  bad:  'What are the main drivers and how do they interact?'\n"
             "  good: 'You named soil moisture as a driver of crop yield. "
@@ -108,7 +109,7 @@ PROMPTS: dict[str, PromptSpec] = {
         description="Suggest edges that are plausible but absent from the current model.",
         inputs=FindNewConnectionsInputs,
         template=(
-            "Given the current substrate, suggest plausible edges not yet "
+            "Given the current model map, suggest plausible edges not yet "
             "present. This is the *interrogation-phase* connection sweep — "
             "the model already has accepted entities and the goal is to "
             "find load-bearing edges that are missing. (Contrast with "
@@ -121,11 +122,11 @@ PROMPTS: dict[str, PromptSpec] = {
             "not an exhaustive sweep; the reviewer will triage.\n\n"
             "MEDIATOR ROUTING: when proposing a connection from A to Z, first "
             "scan the existing node list for any node M that plausibly "
-            "mediates the relationship — i.e. A causes Z *through* M. If such "
+            "mediates the relationship — i.e. A acts on Z *through* M. If such "
             "an M exists, propose two edges (A → M and M → Z) instead of the "
             "shortcut A → Z. Only propose direct A → Z when no existing node "
-            "sits naturally on the causal path; skipping a present mediator "
-            "misrepresents causality. In each rationale, briefly say WHY you "
+            "sits naturally on the path; skipping a present mediator "
+            "misrepresents the mechanism. In each rationale, briefly say WHY you "
             "chose direct vs mediated so the human reviewer can judge.\n\n"
             + _SCOPE_CONTRACT_GUIDANCE + "\n\n"
             + _LOOP_CLOSURE_GUIDANCE + "\n\n"
@@ -145,10 +146,10 @@ PROMPTS: dict[str, PromptSpec] = {
     "ProjectToFormalView": PromptSpec(
         name="ProjectToFormalView",
         title="Project to a formal view",
-        description="Map the lingua-franca substrate to a specific view (CLD, DAG).",
+        description="Project the model map onto a specific view (CLD, DAG).",
         inputs=ProjectToFormalViewInputs,
         template=(
-            "Project the current substrate to the {view} view. "
+            "Project the current model map to the {view} view. "
             "Respect the view's constraints (DAG acyclicity, CLD polarity, etc.). "
             "Propose the view entity/edge lists and any mappings to Layer 2."
         ),
@@ -196,10 +197,12 @@ PROMPTS: dict[str, PromptSpec] = {
     "FindCounterPathway": PromptSpec(
         name="FindCounterPathway",
         title="Find a missing counter-pathway",
-        description="What causal pathway, if added, would most weaken the headline conclusion?",
+        description=("What missing pathway (a cause, mechanism or dependency), if added, would most weaken the "
+                     "headline conclusion?"),
         inputs=FindCounterPathwayInputs,
         template=(
-            "Identify ONE causal pathway that is MISSING from the current "
+            "Identify ONE pathway (a cause, mechanism or dependency, as the "
+            "model type's links mean) that is MISSING from the current "
             "model and that, if added, would weaken or invert the headline "
             "conclusion. Use the reference library to ground the pathway "
             "in published mechanism. Optional focus: {scope_node_ids}.\n\n"
@@ -342,7 +345,7 @@ PROMPTS: dict[str, PromptSpec] = {
             "  - evidence: what supporting references or assumptions back it, "
             "    if any are attached.\n\n"
             "This is read-only — do NOT propose edits, additions, or "
-            "challenges. Keep the prose grounded in the substrate as it "
+            "challenges. Keep the prose grounded in the model map as it "
             "actually is; do not speculate beyond what the context supplies."
         ),
         output_hint="A plain-prose explanation, no edits proposed.",
@@ -355,7 +358,7 @@ PROMPTS: dict[str, PromptSpec] = {
         description="Produce a structured report (client / audit / review / workshop / publication).",
         inputs=GeneratePackInputs,
         template=(
-            "Generate the {pack} pack using the current substrate, evidence, "
+            "Generate the {pack} pack using the current model map, evidence, "
             "provenance, and challenge history. Every claim must cite a commit "
             "or a provenance entry.\n\n"
             "Return the report as a list of ReportSection items, each with a "

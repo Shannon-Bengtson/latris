@@ -54,7 +54,8 @@ from latris.cli.init_cmd import init as init_command  # noqa: E402
 app = typer.Typer(
     name="latris",
     help=(
-        "Evidence-native causal modelling. New here (or an AI agent)? `latris docs` prints the guide — "
+        "Evidence-native modelling: causal and systems models, equations, risk, decisions and arguments. "
+        "New here (or an AI agent)? `latris docs` prints the guide — "
         "no network needed — and `latris capabilities` lists what Latris can do."
     ),
     no_args_is_help=True,

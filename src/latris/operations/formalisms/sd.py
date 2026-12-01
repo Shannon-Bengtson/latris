@@ -581,7 +581,7 @@ _CHAT_OPS = (
         "adaptive), time_units (e.g. 'month')."),
     ChatOp("formalise.definitions", 'set_sd_role', ('roles',),
         'Classify a factor for the simulation: stock, flow, auxiliary, constant or source_sink. It '
-        'joins the simulation; the rest of the map stays a loop map.'),
+        'joins the simulation; the rest stay in the model map, outside it.'),
     ChatOp("formalise.values", 'set_initial_value', ('stocks',),
         "A stock's initial value, with its units (pint, e.g. 'tonne'); non_negative keeps it at or "
         'above zero.'),

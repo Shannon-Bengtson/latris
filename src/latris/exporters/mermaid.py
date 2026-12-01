@@ -20,7 +20,7 @@ from latris.schema import PolaritySet, Substrate
 
 # Edge kinds that carry mechanism draw solid; everything else (policy,
 # identity, association, ...) draws dotted. Mirrors markdown._CAUSAL_EDGE_KINDS.
-_SOLID_EDGE_KINDS = frozenset({"causal", "temporal", "decomposition", "conditional", "flow"})
+_SOLID_EDGE_KINDS = frozenset({"causal", "dependency", "temporal", "decomposition", "conditional", "flow"})
 
 # Link colours by polarity — mid-tone so they read on light and dark themes.
 _POLARITY_STROKE = {"+": "#2e8b57", "-": "#c0392b"}

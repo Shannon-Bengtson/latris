@@ -20,7 +20,7 @@ PLACE = "build.structure"
 class AddEdgeRequest(BaseModel):
     from_query: str
     to_query: str
-    kind: EdgeKind = "causal"
+    kind: EdgeKind | None = None  # default: the project's (from its model types; see edges.project_default_edge_kind)
 
 
 class RetypeEdgeRequest(BaseModel):

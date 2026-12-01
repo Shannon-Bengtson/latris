@@ -19,7 +19,7 @@ On the Review tab, *Share by link* gives a link to the same pack as a web page. 
 
 ## Per-formalism scope
 
-The review session records which formalism was reviewed. Returned feedback (challenges, questions, sign-offs) still attaches to the shared substrate elements it targets — a sign-off of the CLD view records that scope, but a challenge against a shared node remains a challenge against that node.
+The review session records which formalism was reviewed. Returned feedback (challenges, questions, sign-offs) still attaches to the model-map elements it targets — a sign-off of the CLD view records that scope, but a challenge against a shared node remains a challenge against that node.
 
 ## Reviewer workflow
 

@@ -8,7 +8,7 @@ from latris.cli._agent import CONFIRMED_BY_PERSON, require_person
 from latris.cli._errors import handle_cli_errors
 from latris.operations import mappings as mapping_ops
 
-app = typer.Typer(help="Map substrate elements to formal views.", no_args_is_help=True)
+app = typer.Typer(help="Map model-map elements to formal views.", no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
@@ -21,7 +21,7 @@ console = Console()
 @app.command("add")
 @handle_cli_errors
 def mapping_add(
-    l2_id: str = typer.Argument(..., help="Substrate entity/edge (ID / prefix / label)."),
+    l2_id: str = typer.Argument(..., help="Model-map factor or link (ID / prefix / label)."),
     view: str = typer.Argument(..., help="Model type (e.g. cld, sd)."),
     ai_proposed: bool = typer.Option(False, "--ai-proposed", help="Mark as AI-proposed."),
 ) -> None:
@@ -33,7 +33,7 @@ def mapping_add(
 @app.command("leave-out")
 @handle_cli_errors
 def mapping_leave_out(
-    l2_id: str = typer.Argument(..., help="Substrate entity/edge (ID / prefix / label)."),
+    l2_id: str = typer.Argument(..., help="Model-map factor or link (ID / prefix / label)."),
     view: str = typer.Argument(..., help="Model type to leave it out of (e.g. cld, sd)."),
     reason: str = typer.Option(None, "--reason", "-r", help="Why it doesn't belong in this model type."),
 ) -> None:
@@ -76,7 +76,7 @@ def mapping_list(
 @app.command("approve")
 @handle_cli_errors
 def mapping_approve(
-    l2_id: str = typer.Argument(..., help="Substrate entity/edge (ID / prefix / label)."),
+    l2_id: str = typer.Argument(..., help="Model-map factor or link (ID / prefix / label)."),
     view: str = typer.Argument(..., help="View: cld | dag."),
     confirmed_by_person: bool = CONFIRMED_BY_PERSON,
 ) -> None:

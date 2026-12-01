@@ -361,7 +361,7 @@ def apply_compose_selections(
             edge, _sha = add_edge(
                 edge_def["from_label"],
                 edge_def["to_label"],
-                kind=edge_def.get("kind", "causal"),
+                kind=edge_def.get("kind"),
                 root=paths.root,
             )
             created_ids.append(edge.id)

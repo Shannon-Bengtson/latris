@@ -706,11 +706,14 @@ def build_example(ex: WorkedExample) -> None:
     nodes = list_nodes(ex.root)
     nids = {n.label: n.id for n in nodes}
 
+    ex.note("A link's kind says what it claims. `--kind` names it; left out, the project's model types "
+            "decide (a cause here, where none is chosen yet; a formula's dependency in an equation model, a "
+            "gate input in a fault tree).")
     ex.run(["edge", "add", nids["Vehicle Emissions"], nids["Air Quality Index"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Air Quality Index"], nids["Respiratory Health"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Air Quality Index"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Transport Policy"], nids["Vehicle Emissions"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Respiratory Health"], "--kind", "causal"])
+    ex.run(["edge", "add", nids["Air Quality Index"], nids["Respiratory Health"]])
+    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Air Quality Index"]])
+    ex.run(["edge", "add", nids["Transport Policy"], nids["Vehicle Emissions"]])
+    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Respiratory Health"]])
 
     ex.run(["edge", "list"])
     ex.run(["node", "show", "Vehicle Emissions"])
@@ -2513,13 +2516,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "parameter", "Roughness", "0.035", "s/m**(1/3)", "--min", "0.025", "--max", "0.05",
             "--source", "chow1959", "--verified", "--notes", "Natural stream, some weeds and stones."])
     ex.note("Formulas name the other quantities by label, lower case with underscores, and say the units they "
-            "give. Setting one adds the links it reads to the map.")
+            "give. Setting one adds the links it reads to the model map.")
     ex.run(["eq", "formula", "Flow area", "channel_width * flow_depth", "m**2"])
     ex.run(["eq", "formula", "Hydraulic radius", "flow_area / (channel_width + 2 * flow_depth)", "m"])
     ex.note("Units are checked: this version of Manning's equation leaves out the two-thirds power, so it "
             "doesn't give a velocity, and the check says so.")
     ex.run(["eq", "formula", "Velocity", "hydraulic_radius * SQRT(bed_slope) / roughness", "m/s"])
     ex.run(["eq", "formula", "Discharge", "velocity * flow_area", "m**3/s"])
+    ex.note("The links a formula adds are `dependency` links: the formula reads the quantity, a calculation "
+            "rather than a claimed cause. A link drawn by hand in this project gets the same kind.")
+    ex.run(["edge", "add", "Bed slope", "Bank height"])
+    ex.run(["edge", "list"])
+    ex.run(["edge", "remove", "Bed slope -> Bank height"])
     ex.run(["eq", "check"], expect_fail=True)
     ex.run(["eq", "formula", "Velocity", "hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness", "m/s",
             "--source", "manning1891", "--verified", "--notes", "Uniform, fully turbulent flow."])
@@ -2527,7 +2535,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "check"], expect_fail=True)
     ex.run(["eq", "role", "Discharge", "output"])
     ex.note("Bank height turned out not to be needed. Taking it out of the equation model removes its role "
-            "and value; the factor itself stays on the map.")
+            "and value; the factor itself stays on the model map.")
     ex.run(["eq", "remove", "Bank height"])
     ex.run(["eq", "check"])
     ex.run(["eq", "show"])

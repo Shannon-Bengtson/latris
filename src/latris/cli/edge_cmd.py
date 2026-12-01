@@ -21,11 +21,13 @@ console = Console()
 def add(
     from_node: str = typer.Argument(..., help="Source: node ID, prefix, or label."),
     to_node: str = typer.Argument(..., help="Target: node ID, prefix, or label."),
-    kind: str = typer.Option(
-        "causal",
+    kind: str | None = typer.Option(
+        None,
         "--kind",
         "-k",
-        help="causal | temporal | decomposition | conditional | informational | flow | support | logical | association",
+        help="causal | dependency | temporal | decomposition | conditional | informational | flow | support | "
+        "logical | association. Default: the project's model type decides (dependency in an equation model, "
+        "logical in a fault tree, support in an argument map, causal otherwise).",
     ),
 ) -> None:
     """Add an edge between two existing nodes."""

@@ -197,7 +197,7 @@ def test_markdown_splits_edges_by_kind(tmp_path: Path, git_identity) -> None:
     edge_ops.add_edge(b.id, p.id, kind="decision_rule", root=root)
 
     out = md.render(ProjectPaths(root))
-    causal_idx = out.index("### Causal substrate")
+    causal_idx = out.index("### Mechanisms")
     policy_idx = out.index("### Policy regime")
     assert causal_idx < policy_idx
     # Causal edge appears in the causal block, decision_rule in policy.
@@ -218,7 +218,7 @@ def test_markdown_omits_empty_policy_regime_block(tmp_path: Path, git_identity) 
     edge_ops.add_edge(a.id, b.id, kind="causal", root=root)
 
     out = md.render(ProjectPaths(root))
-    assert "### Causal substrate" in out
+    assert "### Mechanisms" in out
     assert "### Policy regime" not in out
 
 

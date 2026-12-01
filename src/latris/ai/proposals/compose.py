@@ -34,7 +34,7 @@ class ExtractedClaim(_Base):
 
     from_label: str = Field(..., description="Source entity label.")
     to_label: str = Field(..., description="Target entity label.")
-    kind: str = Field("causal", description="Edge kind: causal, temporal, association.")
+    kind: str = Field("causal", description="Edge kind: causal, dependency, temporal, association.")
     description: str = Field(
         "",
         description="One sentence: the mechanism this edge represents.",

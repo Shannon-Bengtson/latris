@@ -75,7 +75,7 @@ def set_state_space(
 def remove_states(
     node: str = typer.Argument(..., help="Node ID, ID prefix, or label."),
 ) -> None:
-    """Take a factor out of the network (its states and table go; it stays in the loop map)."""
+    """Take a factor out of the network (its states and table go; it stays in the model map)."""
     from latris.operations import bn as bn_ops
 
     node_id, removed, sha = bn_ops.remove_states(node)

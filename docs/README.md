@@ -209,7 +209,7 @@ latris init demo --question "Does X cause Y in context Z?"
 cd demo
 latris node add "Price"
 latris node add "Demand"
-latris edge add <price-id> <demand-id> --kind causal
+latris edge add <price-id> <demand-id>   # its kind comes from the model type (causal here)
 latris status
 latris log
 ```

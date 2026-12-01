@@ -111,7 +111,7 @@ def formula(
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(False, "--verified", help="A person has checked it against its source."),
     notes: str = typer.Option(None, "--notes", help="The conditions the formula holds under."),
-    no_link: bool = typer.Option(False, "--no-link", help="Don't add the links the formula needs to the map."),
+    no_link: bool = typer.Option(False, "--no-link", help="Don't add the links the formula reads to the model map."),
 ) -> None:
     """Make a factor a computed quantity (or, with --output, a result) and set its formula.
 

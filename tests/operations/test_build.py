@@ -186,3 +186,14 @@ def test_building_the_same_spec_again_reusing_adds_nothing(project: Path) -> Non
     assert (result.factors, result.links, result.sources, result.citations) == (0, [], 0, 0)
     after = (paths.conceptual_yaml.read_text(encoding="utf-8"), paths.evidence_links_yaml.read_text(encoding="utf-8"))
     assert after == before  # the links keep their values and each source is cited once
+
+
+def test_a_link_without_a_kind_takes_the_model_types(project: Path) -> None:
+    """A spec's links mean what the model type's links mean: causes here, gate inputs in a fault tree."""
+    build_ops.build_from_spec(build_ops.load_spec(SPEC), root=project)
+    assert {e.kind for e in load_model(Substrate, ProjectPaths(project).conceptual_yaml).edges} == {"causal"}
+    spec = build_ops.load_spec("model_type: fault_tree\nfactors: [{label: Pump fails}, {label: No flow}]\n"
+                               "links: [{from: Pump fails, to: No flow}, {from: No flow, to: Pump fails, kind: temporal}]")
+    build_ops.build_from_spec(spec, root=project)
+    kinds = {e.kind for e in load_model(Substrate, ProjectPaths(project).conceptual_yaml).edges}
+    assert {"logical", "temporal"} <= kinds

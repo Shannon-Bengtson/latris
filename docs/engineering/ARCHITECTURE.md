@@ -26,6 +26,12 @@ predictions register, maturity state per attribute, version history
 
 ### Layer 2 — Typed conceptual layer (the lingua franca)
 
+People and the AI see this layer as the **model map**: the factors and links every model type is
+drawn from. Use that name in anything a person or a prompt reads (help topics, CLI help, reports,
+prompts). In code it is `Substrate` (`schema/substrate.py`, stored under `substrate/conceptual.yaml`
+— a frozen on-disk name); "substrate" in these engineering docs means this layer unless it says
+"Layer 1".
+
 A **structured pre-formal model**: general enough to sit upstream of any
 specific formalism, but disciplined enough that downstream formalisation is
 not a fantasy. It is not a CLD. It is not a free-form concept map. It is a

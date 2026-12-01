@@ -46,7 +46,7 @@ def _build_draft(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
         f"# Project foundation\n"
         f"{_foundation_summary(foundation)}"
         f"# Focus\n{focus}\n\n"
-        f"# Existing substrate\n"
+        f"# Existing model map\n"
         + _format_block("Entities", entity_summary)
         + _format_block("Edges", edge_summary)
         + _format_kv_block("Reference library", [{"bibkey": r.bibkey, "title": r.title} for r in references])
@@ -135,7 +135,7 @@ def _build_find_counter_pathway(paths: ProjectPaths, inputs: dict[str, Any]) -> 
             [{"bibkey": r.bibkey, "title": r.title} for r in references],
         )
         + "\n# Task\n"
-        "Identify ONE missing causal pathway that, if added to this model, "
+        "Identify ONE missing pathway (a cause, mechanism or dependency) that, if added to this model, "
         "would weaken or invert its headline conclusion. Ground the "
         "pathway in a reference from the library when possible. "
         "Return a CounterPathwayResult."
@@ -171,7 +171,7 @@ def _build_scope_check(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPa
         + _format_block("Current edges", edge_lines)
         + _format_block("Exclusions", [e.statement for e in exclusions])
         + "\n# Task\n"
-        "Does the current substrate adequately address the project foundation "
+        "Does the current model map adequately address the project foundation "
         "and stay within the model boundary (if defined)? "
         "Is the scope too narrow, too broad, or well-matched? "
         "Flag any elements that fall outside the stated boundary. Justify. "
@@ -372,7 +372,7 @@ def _build_project_view(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextP
         + _format_block("Edges", edge_lines)
         + _format_block("Polarity assignments", polarity_lines)
         + "\n# Task\n"
-        f"Recommend how to project the substrate to the {view} view. "
+        f"Recommend how to project the model map to the {view} view. "
         "For each entity/edge, say whether it maps, needs modification, or "
         "should be excluded. Flag any constraint violations. "
         "Return a FormalViewProjectionResult."

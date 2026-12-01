@@ -8,6 +8,7 @@ use the registry to gate view switching and compute readiness.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -32,8 +33,8 @@ class ModelFamily:
 
 # In the order a picker shows them.
 MODEL_FAMILIES: tuple[ModelFamily, ...] = (
-    ModelFamily("causal", "Causal & Systems Thinking",
-                "Map causal structure, feedback, and accumulation over time; compute with sourced formulas; "
+    ModelFamily("causal", "Systems, Causes & Equations",
+                "Map how a system works: causes, feedback, and accumulation over time; compute with sourced formulas; "
                 "lay out programme logic."),
     ModelFamily("risk", "Risk & Safety",
                 "Quantify uncertainty, analyse failures and barriers, and build assurance cases."),
@@ -75,6 +76,9 @@ class ModelTypeSpec:
     # Edge kind constraints (substrate-level relationship types).
     required_edge_kinds: tuple[str, ...] = ()
     allowed_edge_kinds: tuple[str, ...] = ()
+    # The kind a new link gets in this type when nobody names one: what a link usually means here (a cause, a
+    # formula reading a quantity, a gate input, a reason). See ``default_edge_kind``.
+    default_edge_kind: str = "causal"
 
     roadmap: RoadmapStatus = "not_planned"
 
@@ -118,6 +122,16 @@ def list_model_types(*, include_planned: bool = False) -> list[ModelTypeSpec]:
     if not include_planned:
         specs = [s for s in specs if s.availability == "stable"]
     return specs
+
+
+def default_edge_kind(model_types: Iterable[str]) -> str:
+    """The kind a new link gets when nobody names one: the first of *model_types* (a project's selected types,
+    in order) that is registered decides; ``causal`` when none is."""
+    for mt in model_types:
+        spec = MODEL_TYPE_REGISTRY.get(mt)
+        if spec is not None:
+            return spec.default_edge_kind
+    return "causal"
 
 
 # ---------------------------------------------------------------------------
@@ -384,6 +398,7 @@ register_model_type(
             "Monte Carlo over the basic events' uncertainty",
         ),
         roadmap="built",
+        default_edge_kind="logical",
         availability="stable",
         # Acyclicity is checked within the tree (ft_tree_connected), not over the whole shared substrate.
         structural_validators=("ft_events_classified", "ft_gates_complete", "ft_tree_connected"),
@@ -685,6 +700,7 @@ register_model_type(
             "Whether the conclusion stands, its linchpins, and unanswered objections",
         ),
         roadmap="built",
+        default_edge_kind="support",
         availability="stable",
         structural_validators=("am_structure", "am_conclusion_argued"),
         allowed_roles=("conclusion", "claim", "question"),
@@ -719,6 +735,7 @@ register_model_type(
             "Scenarios, input sweeps and Monte Carlo over the ranges",
         ),
         roadmap="built",
+        default_edge_kind="dependency",
         availability="stable",
         structural_validators=("eq_quantities_complete", "eq_formulas_valid", "eq_links_match"),
         allowed_roles=("input", "parameter", "computed", "output"),

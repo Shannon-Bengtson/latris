@@ -1,13 +1,13 @@
 ---
 title: Visualise Mode
 category: build
-summary: Edit the conceptual model directly on the graph canvas.
+summary: Edit the model map directly on the graph canvas.
 place: build.structure
 ---
 
 ## What Visualise mode is for
 
-Visualise mode is the main graph canvas for the conceptual model and selected formal view. It is best for direct editing and spatial reasoning.
+Visualise mode is the main graph canvas for the model map and selected formal view. It is best for direct editing and spatial reasoning.
 
 ## Common actions
 
@@ -18,9 +18,9 @@ Visualise mode is the main graph canvas for the conceptual model and selected fo
 - Arrange the view.
 - Open context actions on graph elements.
 
-## Substrate versus views
+## Model map versus views
 
-The conceptual substrate is the shared model. Formal views such as CLD, DAG, and FCM add model-specific requirements. If an element is not ready for a selected view, use Analyse and Configure to complete the required attributes.
+The model map is the shared base: factors and links that every model type draws from. Formal views such as a CLD, an equation model or a fault tree add model-specific requirements. If an element is not ready for a selected view, use Analyse and Configure to complete the required attributes.
 
 ## Links
 

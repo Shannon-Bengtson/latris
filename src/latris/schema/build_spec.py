@@ -79,9 +79,9 @@ class SpecFactor(_Spec):
 class SpecLink(_Spec):
     from_: str = Field(alias="from")
     to: str
-    kind: EdgeKind = "causal"
+    kind: EdgeKind | None = None  # default: the model type's own (causal; dependency in an equation model…)
     polarity: Literal["+", "-"] | None = None
-    reason: str | None = None  # why the polarity holds (the causal story)
+    reason: str | None = None  # why the polarity holds (the story behind the sign)
     weight: float | None = Field(default=None, ge=-1, le=1)  # FCM edge weight
     description: str | None = None
     confidence: Confidence | None = None  # low | medium | high | quantitative-pending | by-definition

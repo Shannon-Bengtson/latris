@@ -32,6 +32,7 @@ EdgeKind = Literal[
     "temporal",
     "decomposition",
     "conditional",
+    "dependency",  # a formula reads this quantity (Equation Model): a calculation, not a claimed cause
     # -- non-mechanism edges; excluded from loop / centrality analysis --
     # Decision rules, governance dependencies, and definitional
     # identities look like causal arrows in prose but represent

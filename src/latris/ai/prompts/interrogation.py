@@ -173,7 +173,7 @@ PROMPTS: dict[str, PromptSpec] = {
             "misclassification — the bug pattern from the 4DWW capability "
             "run, where policy/decision links and definitional identities "
             "were typed as causal and inflated feedback-loop counts.\n\n"
-            "For each edge in the substrate, decide one of:\n"
+            "For each edge in the model map, decide one of:\n"
             "  - keep: leave the edge as-is.\n"
             "  - retag: change the edge.kind to one of: causal, "
             "    decision_rule, governance, definitional. Use:\n"
@@ -249,11 +249,11 @@ PROMPTS: dict[str, PromptSpec] = {
             "- Do NOT re-propose variables already represented as entities "
             "  in the model. Match case-insensitively on label.\n"
             "- Do NOT speculate beyond what the modelling question, claims, "
-            "  and substrate support. If you cannot articulate a concrete "
+            "  and support in the model map. If you cannot articulate a concrete "
             "  required_for chain, omit the proposal.\n\n"
             "Return a CompletenessGateResult with `entries` (the missing-"
             "variable proposals). The `coverage_ratio` field is populated "
-            "by the application from the substrate — leave it at its "
+            "by the application from the model map — leave it at its "
             "default; do not attempt to compute it yourself."
         ),
         output_hint=(

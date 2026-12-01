@@ -56,42 +56,42 @@
   {
    "from": "The drug works",
    "to": "Fund the new drug",
-   "kind": "causal",
+   "kind": "support",
    "sources": [],
    "contradicts": []
   },
   {
    "from": "We can afford it",
    "to": "Fund the new drug",
-   "kind": "causal",
+   "kind": "support",
    "sources": [],
    "contradicts": []
   },
   {
    "from": "Patients want it",
    "to": "Fund the new drug",
-   "kind": "causal",
+   "kind": "support",
    "sources": [],
    "contradicts": []
   },
   {
    "from": "The trial was small",
    "to": "The drug works",
-   "kind": "causal",
+   "kind": "support",
    "sources": [],
    "contradicts": []
   },
   {
    "from": "A second trial confirmed it",
    "to": "The trial was small",
-   "kind": "causal",
+   "kind": "support",
    "sources": [],
    "contradicts": []
   },
   {
    "from": "The budget is overspent",
    "to": "We can afford it",
-   "kind": "causal",
+   "kind": "support",
    "sources": [],
    "contradicts": []
   }

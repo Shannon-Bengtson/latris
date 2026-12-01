@@ -16,7 +16,7 @@ latris init my-project --question "What drives X?"
 cd my-project
 latris node add "Pressure"
 latris node add "Outcome"
-latris edge add <source> <target> --kind causal
+latris edge add <source> <target>     # kind from the model type; --kind to choose
 latris status
 latris log
 ```

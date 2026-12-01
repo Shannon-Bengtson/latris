@@ -15,7 +15,7 @@ What the model is for. Write the modelling question, its context and boundary, a
 
 ## Build
 
-The shared map every model type is drawn from. Use Compose to stage candidate factors and links, Visualise to edit the canvas, and Detail to review model elements in table form.
+The model map: the factors and links every model type is drawn from. Use Compose to stage candidate factors and links, Visualise to edit the canvas, and Detail to review model elements in table form.
 
 ## Formalise
 

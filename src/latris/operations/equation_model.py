@@ -58,6 +58,9 @@ from latris.schema.equation_model import (
 )
 
 MODEL_TYPE = "equation_model"
+# The links a formula reads along: ``dependency`` (what ``eq formula`` adds), or ``causal`` (projects made
+# before the dependency kind, and links a person drew as causes).
+LINK_KINDS = frozenset({"dependency", "causal"})
 CELL = f"{MODEL_TYPE}:value"
 REFERENCE = "Reference"
 MAX_RUNS = 100_000
@@ -336,9 +339,9 @@ def set_formula(
     touched: list[Path] = []
     added: list[Edge] = []
     if link:
-        have = {(e.from_id, e.to_id) for e in substrate.edges if e.kind == "causal"}
+        have = {(e.from_id, e.to_id) for e in substrate.edges if e.kind in LINK_KINDS}
         need = sorted({i for n in parsed.names for i in known[n]} - {tid})
-        added = [Edge(id=new_id("edge"), from_id=i, to_id=tid, kind="causal", origin=default_origin())
+        added = [Edge(id=new_id("edge"), from_id=i, to_id=tid, kind="dependency", origin=default_origin())
                  for i in need if (i, tid) not in have]
         if added:
             substrate.edges.extend(added)
@@ -472,7 +475,7 @@ def _unclassified(m: Model, substrate: Substrate, add: _Add) -> None:
     labels, roles = m.labels, m.roles
     strays: dict[str, set[str]] = {}
     for e in substrate.edges:
-        if e.kind == "causal" and (e.from_id in roles) != (e.to_id in roles):
+        if e.kind in LINK_KINDS and (e.from_id in roles) != (e.to_id in roles):
             inside, outside = (e.from_id, e.to_id) if e.from_id in roles else (e.to_id, e.from_id)
             if outside in labels:
                 strays.setdefault(outside, set()).add(inside)
@@ -503,9 +506,9 @@ def load(*, root: Path | None = None, check_units: bool = True) -> Model:
                                                   "(`latris eq formula <factor> \"<formula>\" <units> --output`)."))
     by_name = _name_problems(m, add)
     _definition_problems(m, add)
-    causal = [e for e in substrate.edges if e.kind == "causal" and e.from_id in roles and e.to_id in roles]
-    _parse_formulas(m, by_name, {(e.from_id, e.to_id) for e in causal}, add)
-    _unused_links(m, causal, add)
+    reads = [e for e in substrate.edges if e.kind in LINK_KINDS and e.from_id in roles and e.to_id in roles]
+    _parse_formulas(m, by_name, {(e.from_id, e.to_id) for e in reads}, add)
+    _unused_links(m, reads, add)
     m.order = _order(m)
     # A formula left out of the order is waiting on something upstream that has its own problem (no value, no
     # formula); only one that reads itself through other formulas is circular.

@@ -348,7 +348,8 @@ def sd_advisories(ctx: ValidationContext) -> list[ReadinessGap]:
     ]
     out += [
         ReadinessGap(edge_id, f"{a} → {b}", "outside_link",
-                     f"{a} → {b} stays in the loop map: {a} has no SD role, so the simulation doesn't use it.",
+                     f"{a} → {b} stays in the model map, outside the simulation: {a} has no SD role, so the "
+                     "simulation doesn't use it.",
                      "advisory")
         for edge_id, a, b in outside_links(ctx.paths, "sd")  # type: ignore[arg-type]
     ]
@@ -860,7 +861,7 @@ def _assess_build_to_formalise(paths) -> TransitionStatus:
             from_phase="build",
             to_phase="formalise",
             light="red",
-            summary="Build a minimal causal structure before formalising.",
+            summary="Build a minimal model map before formalising.",
             details=[f"Add at least {_MIN_NODES_FOR_FORMALISE} nodes (currently {n_nodes})."],
         )
 

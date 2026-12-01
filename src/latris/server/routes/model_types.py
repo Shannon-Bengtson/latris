@@ -38,6 +38,7 @@ class ModelTypeInfo(BaseModel):
     availability: Literal["stable", "planned"]
     roadmap: Literal["built", "roadmap", "parked", "not_planned"]
     family: str
+    default_edge_kind: str  # the kind a new link gets in this type when none is named
 
 
 class ModelFamilyInfo(BaseModel):

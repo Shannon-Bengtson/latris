@@ -419,6 +419,6 @@ def set_weighted(body: WeightedTableRequest, root: Root) -> dict[str, Any]:
 @router.delete("/state-space/{node}")
 def remove_states(node: str, root: Root) -> dict[str, Any]:
     """Take a factor out of the network: its states, table and the table's uncertainty go; it stays in the
-    loop map. Refused while another table uses it as a parent."""
+    model map. Refused while another table uses it as a parent."""
     entity_id, removed, sha = bn_ops.remove_states(node, root=root)
     return {"result": {"target_id": entity_id, "removed": removed}, "commit_sha": sha}

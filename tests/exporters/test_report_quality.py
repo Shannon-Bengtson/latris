@@ -235,7 +235,7 @@ def test_no_contested_section_without_disagreement(project: Path) -> None:
 
 def test_tables_drop_columns_that_say_nothing(project: Path) -> None:
     out = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
-    edges = out.split("#### Causal substrate", 1)[1].split("\n### ", 1)[0]
+    edges = out.split("#### Mechanisms", 1)[1].split("\n### ", 1)[0]
     # Every link is causal (the heading says so) and none has a description.
     assert "| From → To | Polarity | Why |" in edges
     assert "Kind" not in edges and "Description" not in edges

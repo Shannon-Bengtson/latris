@@ -30,7 +30,7 @@ PROMPTS: dict[str, PromptSpec] = {
             "You are extracting variables from the project's reference library. "
             "For each variable, return a label (concise name), an entity kind, "
             "a short description, and the bibkey(s) where it appears. "
-            "Exclude variables that already exist in the substrate.\n"
+            "Exclude variables that already exist in the model map.\n"
             "Entity kind MUST be exactly one of: concept, variable, event, "
             "actor, state, decision, hazard. Do not invent other kinds. "
             "Map CLD-style roles (driver, lever, outcome, stock) to "
@@ -48,14 +48,17 @@ PROMPTS: dict[str, PromptSpec] = {
     ),
     "ExtractCausalClaims": PromptSpec(
         name="ExtractCausalClaims",
-        title="Extract causal claims from evidence",
-        description="Identify causal relationships stated or implied in references, between the accepted node set.",
+        title="Extract relationships from evidence",
+        description=("Identify relationships (causes, formulas, dependencies, associations) stated or implied in "
+                     "references, between the accepted node set."),
         inputs=ExtractCausalClaimsInputs,
         template=(
-            "You are extracting causal claims from the project's reference library. "
-            "Focus on relationships between the given node labels. "
+            "You are extracting the relationships the project's reference "
+            "library states between the given node labels: a cause, a formula "
+            "or dependency (one quantity computed from another), a sequence in "
+            "time, or an association. Only claim a cause where the source does. "
             "For each claim, return from_label, to_label, edge kind "
-            "(causal, temporal, association), a description (one sentence "
+            "(causal, dependency, temporal, association), a description (one sentence "
             "stating the mechanism this edge represents — what the connection "
             "means in the system), a rationale (why you extracted this claim "
             "from the evidence), the bibkey(s), and the supporting quote or "
@@ -104,12 +107,14 @@ PROMPTS: dict[str, PromptSpec] = {
         template=(
             "You are helping build a conceptual model. This is the "
             "*Compose-phase* connection suggester: nodes have been accepted "
-            "into the substrate but the edge set is still being built up "
+            "into the model map but the edge set is still being built up "
             "from evidence. (Contrast with FindNewConnections, which runs "
             "during interrogation on a more-mature model and focuses on "
             "load-bearing omissions.)\n\n"
             "Given the accepted nodes and any available evidence, suggest "
-            "plausible causal or associative connections between them. "
+            "plausible connections between them: causes, dependencies "
+            "(one quantity computed from another) or associations, whichever "
+            "the model type's links mean. "
             "Propose 3-8 high-value candidates — not an exhaustive pairwise "
             "sweep. For each, provide from_label, to_label, kind, a "
             "description (one sentence stating what this connection means — "

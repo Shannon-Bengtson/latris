@@ -24,6 +24,7 @@ from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string, load_model_or_default
 from latris.schema import ProjectFoundation, ReferenceLibrary, Substrate
 from latris.schema.build_spec import LINK_ARROWS, BuildSpec, SpecAssumption, SpecCheck, SpecCitation
+from latris.schema.model_types import default_edge_kind
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
 if TYPE_CHECKING:
@@ -187,7 +188,7 @@ class _SpecCheck:
             else {(labels.get(e.from_id), labels.get(e.to_id), e.kind) for e in self.substrate.edges}
         )
         for i, link in enumerate(spec.links, 1):
-            key = (link.from_.casefold(), link.to.casefold(), link.kind)
+            key = (link.from_.casefold(), link.to.casefold(), link.kind or "causal")  # kinds are filled by now
             if key in seen_links:
                 problems.append(f"link {i}: {link.from_} -> {link.to} ({link.kind}) is already a link")
             seen_links.add(key)
@@ -287,6 +288,10 @@ def build_from_spec(
     )
     foundation = load_model(ProjectFoundation, paths.project_yaml)
     model_type = spec.model_type or next(iter(foundation.selected_model_types), "cld")
+    # A link without a kind takes the model type's own: a formula's dependency, a gate's logical input, a cause.
+    kind = default_edge_kind([model_type])
+    spec = spec.model_copy(update={"links": [ln if ln.kind else ln.model_copy(update={"kind": kind})
+                                             for ln in spec.links]})
     reuse = existing == "reuse"
     ref_keys = {r.bibkey for r in library.entries}
     _check(spec, substrate, ref_keys, model_type, reuse=reuse)
@@ -443,7 +448,7 @@ class _Build:
         node_ids = self.node_ids
         for link in self.spec.links:
             ends = (node_ids[link.from_.casefold()], node_ids[link.to.casefold()]) if self.reuse else None
-            reused = self.edge_by_kind.get((*ends, link.kind)) if ends else None
+            reused = self.edge_by_kind.get((*ends, link.kind or "causal")) if ends else None  # filled by now
             edge_id = reused or add_edge(link.from_, link.to, kind=link.kind, root=self.root)[0].id
             self.edge_ids[(link.from_.casefold(), link.to.casefold())] = edge_id
             self._set_link_values(link, edge_id, has=_link_values(edge_id, self.paths) if reused else set())

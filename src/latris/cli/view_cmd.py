@@ -34,7 +34,7 @@ def view_project(
 def view_auto_project(
     kind: str = typer.Argument(..., help="View kind: cld | dag."),
 ) -> None:
-    """Map all substrate elements to a view and project it."""
+    """Map all model-map elements to a view and project it."""
     created = view_ops.auto_project(kind)
     console.print(f"Auto-projected {kind} view: {len(created)} new mappings created")
 

@@ -27,7 +27,7 @@ def add(
         help="concept | variable | event | actor | state | decision | hazard",
     ),
 ) -> None:
-    """Add a node to the substrate."""
+    """Add a node (a factor) to the model map."""
     entity, sha = ops.add_node(label, kind=kind)  # type: ignore[arg-type]
     emit(
         entity,

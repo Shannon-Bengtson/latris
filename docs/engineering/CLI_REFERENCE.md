@@ -159,10 +159,15 @@ latris node show <id>
 latris node rename <id> <new-label>      # labels are unique (case-insensitive)
 latris node remove <id>                  # also removes its links and every row about them
 
-latris edge add <from-id> <to-id> [--kind causal|temporal|decomposition|conditional|informational|flow|support|logical|association]
+latris edge add <from-id> <to-id> [--kind causal|dependency|temporal|decomposition|conditional|informational|flow|support|logical|association]
 latris edge list
 latris edge remove <id>
 ```
+
+Without `--kind`, a link takes the project's default, from its first selected model type
+(`ModelTypeSpec.default_edge_kind`): `dependency` in an equation model, `logical` in a fault
+tree, `support` in an argument map, `causal` otherwise. A build spec's link without a `kind`
+takes the spec's model type's default the same way.
 
 `edge add` refuses a second link of the same kind between the same two
 nodes. Removal deletes descriptions, confidence, polarity, citations,
@@ -681,7 +686,7 @@ and `monte-carlo` are recorded (`eq-evaluation`, `eq-sweep`,
 ```bash
 latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
 latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
-latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [--verified] [--notes] [--no-link]
+latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [--verified] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
 latris eq show | check

@@ -359,7 +359,7 @@ def set_noisy_or(
 
 def remove_states(node: str, *, root: Path | None = None) -> tuple[str, int, str]:
     """Take a factor out of the network: drop its states, its table and the table's uncertainty. The
-    factor, its links and citations stay (in the loop map). Refused while another table uses it as a
+    factor, its links and citations stay (in the model map). Refused while another table uses it as a
     parent. Returns ``(entity_id, rows_removed, commit_sha)``.
     """
     from latris.operations._cascade import cascade_model_type
@@ -468,7 +468,7 @@ def structure_problems(*, root: Path | None = None) -> list[BNProblem]:
             target_id=None,
             gap_type="bn_no_nodes",
             message="No factor is in the Bayesian network yet — a factor joins it when it gets states; "
-            "the rest of the map stays in the loop map.",
+            "the rest stay in the model map, outside the network.",
         ))
     elif not any(e.kind == "causal" for e in substrate.edges):
         problems.append(BNProblem(

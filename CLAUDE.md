@@ -95,6 +95,11 @@ pull-request text are public too.
   documentation stays accurate.
 - **Commit after changes.** Commit work before finishing a session;
   don't leave modified or untracked work uncommitted.
+- **Model map, not substrate; not everything is causal.** Anything a person or a
+  prompt reads calls the shared factors-and-links layer the **model map** (it is
+  `Substrate` in code). Latris has fifteen model types, most of them not causal
+  maps: don't describe the product, a link or a model as causal unless it is. A
+  link's meaning comes from its model type (`ModelTypeSpec.default_edge_kind`).
 - **Frozen constants.** The per-project state directory `.graph-tooling`
   and the keyring service name `latris-sync` are data-format constants —
   renaming them breaks existing users' projects/credentials. Never

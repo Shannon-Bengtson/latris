@@ -13,7 +13,7 @@ Model types sit on a **ladder** within each method family — qualitative →
 semi-quantitative → quantitative, all on one shared substrate — so a model
 climbs a rung without being redrawn. (These families are ladders of method.
 They are not the three groups a model picker shows — `MODEL_FAMILIES` in
-`schema/model_types.py`: Causal & Systems Thinking, Risk & Safety, Decisions &
+`schema/model_types.py`: Systems, Causes & Equations, Risk & Safety, Decisions &
 Evidence — which sort the same types more coarsely for someone choosing one; a
 Bayesian network, for instance, sits on the causal-inference ladder here and
 under Risk & Safety in the picker.) What's registered today is `latris
