@@ -251,6 +251,26 @@ def test_flow_plumbing_errors():
     assert f
 
 
+def test_an_unconnected_flow_is_told_how_to_connect_and_which_causal_links_were_meant():
+    """A loop map quantified in place has causal links where the simulation needs flow links: the gap
+    names them, and says which way a flow link runs."""
+    m = M()
+    w = m.stock("Water", 1, "liter")
+    f = m.flow("Inflow", "1", "liter/year")
+    m.edge(f, w, "causal")
+    details = {p.target_id: p.message for p in analyse(*m.args())[1]}
+    assert "links of kind 'flow'" in details[f] and "flow → stock fills the stock" in details[f]
+    assert "Inflow → Water is an information link" in details[f]
+    link = next(d for t, d in details.items() if t not in (f, w))
+    assert "It comes from a flow" in link and "kind 'flow'" in link
+
+    loose = M()
+    loose.stock("Water", 1, "liter")
+    g = loose.flow("Drift", "1", "liter/year")
+    said = {p.target_id: p.message for p in analyse(*loose.args())[1]}[g]
+    assert "kind 'flow'" in said and "causal link" not in said  # nothing joins it to a stock at all
+
+
 def test_flow_with_two_sources_is_ambiguous():
     m = M()
     a = m.stock("A", 1, "liter")

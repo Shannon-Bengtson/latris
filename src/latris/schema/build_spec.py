@@ -38,7 +38,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import ConfigDict, Field, model_validator
 
 from latris.schema._base import SchemaModel
-from latris.schema.attributes import Confidence
+from latris.schema.attributes import PARAMS_HELP, Confidence
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.references import SourceSnapshotKind
 from latris.schema.substrate import EdgeKind, EntityKind
@@ -209,7 +209,7 @@ class SpecUncertainty(_SpecParam):
 
     node: str
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
-    params: dict[str, float]
+    params: dict[str, float] = Field(description=PARAMS_HELP)
     reason: str = ""
 
 
@@ -309,7 +309,7 @@ class SpecRiskUncertainty(_SpecParam):
 
     node: str
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
-    params: dict[str, float]
+    params: dict[str, float] = Field(description=PARAMS_HELP)
     given: dict[str, Literal["yes", "no"]] = Field(default_factory=dict)  # event trees only
     reason: str = ""
     verified: bool = False
@@ -467,7 +467,7 @@ class SpecEquationUncertainty(_SpecParam):
 
     node: str
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
-    params: dict[str, float]
+    params: dict[str, float] = Field(description=PARAMS_HELP)
     reason: str = ""
     verified: bool = False
 
@@ -567,7 +567,7 @@ class SpecPsaRange(_SpecParam):
     quantity: str | None = None
     strategy: str | None = None  # Markov: the range is on this strategy's own value
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma", "dirichlet"]
-    params: dict[str, float]
+    params: dict[str, float] = Field(description=PARAMS_HELP)
     reason: str = ""
     verified: bool = False
 

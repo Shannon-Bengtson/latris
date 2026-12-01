@@ -809,8 +809,12 @@ def set_uncertainty(
     verification: ProvenanceVerification = "unverified",
     root: Path | None = None,
 ) -> tuple[ParameterUncertainty, str]:
-    """Give an input or parameter a distribution over its value, in its units (replacing any earlier one)."""
+    """Give an input or parameter a distribution over its value, in its units (replacing any earlier one).
+
+    ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
+    """
     paths = require_project(root)
+    params, reason = smp.from_mean_sd(distribution, params, reason)
     tid, label = _factor(paths, target)
     _require_role(paths, tid, label, VALUE_ROLES, "an uncertainty range")
     current = next((e for e in get_values(root=paths.root).entries if e.target_id == tid), None)

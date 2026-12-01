@@ -395,16 +395,32 @@ class _Analysis:
             ups, downs = upstream.get(n, []), downstream.get(n, [])
             if not any(roles_of.get(s) == "stock" for s in ups + downs):
                 add(n, "flow_not_connected",
-                    "Flow does not fill or drain any stock. Connect it with flow edges (stock → flow → stock).")
+                    "Flow does not fill or drain any stock. Connect it with links of kind 'flow' "
+                    "(`latris edge add --kind flow`): flow → stock fills the stock, stock → flow drains it."
+                    + self._causal_to_stock(n))
             if len(ups) > 1 or len(downs) > 1:
                 add(n, "flow_ambiguous",
                     "A flow moves material from at most one place to at most one place; split it into separate flows.")
         for e in self.causal:
             if roles_of.get(e.to_id) == "stock":
+                is_flow = roles_of.get(e.from_id) == "flow"
                 add(e.id, "stock_causal_input",
                     f"Stocks change only through flows; {edge_label[e.id]} points an information link at a stock. "
-                    f"Route the influence through a flow's equation instead.")
+                    + ("It comes from a flow: if the flow fills or drains this stock, add a link of kind 'flow' "
+                       "between them (flow → stock fills, stock → flow drains)." if is_flow else
+                       "Route the influence through a flow's equation instead."))
         self.inflows, self.outflows = inflows, outflows
+
+    def _causal_to_stock(self, flow: str) -> str:
+        """For an unconnected flow: the information links (causal or general) that already join it to a stock,
+        which usually mean the flow link was drawn as one (a loop map quantified in place)."""
+        joined = [self.edge_label[e.id] for e in self.causal
+                  if (e.from_id == flow and self.roles_of.get(e.to_id) == "stock")
+                  or (e.to_id == flow and self.roles_of.get(e.from_id) == "stock")]
+        if not joined:
+            return ""
+        return (f" {', '.join(joined)} {'is an information link' if len(joined) == 1 else 'are information links'}"
+                ": it carries information for an equation, not material, so add the flow link beside it.")
 
     def names(self) -> None:
         """3. Names: the name each variable goes by in equations, and that no two share one."""

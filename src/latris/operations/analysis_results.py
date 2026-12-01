@@ -86,6 +86,7 @@ def fingerprint(
     *,
     scenarios: list[str] | None = None,
     uncertainty: bool = False,
+    fitted: dict[str, list[str]] | None = None,
     version: int = 0,
 ) -> str:
     """Hash of everything a ``model_type`` result depends on.
@@ -98,6 +99,10 @@ def fingerprint(
     (``operations/membership.py``), so editing the loop map doesn't age a
     simulation or network result sharing its map. Version 1 (runs recorded
     before) hashed the whole map; a run is judged by the version it recorded.
+
+    ``fitted`` (parameter attribute → target ids) names the values an estimate fits: their entries are left
+    out, so writing the fit into the model doesn't make it out of date by its own writing. The result is then
+    fingerprinted on what it reads (the dataset, the structure, the values it held fixed).
     """
     version = version or FINGERPRINT_VERSION
     h = hashlib.sha256()
@@ -123,8 +128,10 @@ def fingerprint(
     scenario_file = paths.view_attribute_path(model_type, "scenarios")
     if paths.parameters_dir.exists():
         for f in sorted(paths.parameters_dir.glob(f"{model_type}-*.yaml")):
-            if f != scenario_file:
-                h.update(f.name.encode() + b"\n" + f.read_bytes())
+            if f == scenario_file:
+                continue
+            ids = (fitted or {}).get(f.stem[len(model_type) + 1:])
+            h.update(_without(f, ids) if ids else f.name.encode() + b"\n" + f.read_bytes())
     if scenarios:
         h.update(json.dumps(_scenario_defs(model_type, scenarios, paths), sort_keys=True).encode())
     if uncertainty:
@@ -140,6 +147,19 @@ def fingerprint(
         if tied:
             h.update(json.dumps(tied, sort_keys=True).encode())
     return h.hexdigest()[:16]
+
+
+def _without(path: Path, target_ids: list[str]) -> bytes:
+    """A parameter file's hash input without the entries on ``target_ids``; nothing if none remain, so the file
+    hashes alike whether the fitted value was never written or has been."""
+    from latris.repo.yaml_io import load_raw
+
+    data = dict(load_raw(path) or {})
+    drop = set(target_ids)
+    data["entries"] = [e for e in data.get("entries") or [] if e.get("target_id") not in drop]
+    if not any(data.values()):
+        return b""
+    return path.name.encode() + b"\n" + json.dumps(data, sort_keys=True, default=str).encode()
 
 
 def _scenario_defs(model_type: str, names: list[str], paths: ProjectPaths) -> dict[str, Any]:
@@ -178,7 +198,7 @@ def is_stale(run: AnalysisRun, paths: ProjectPaths) -> bool:
     model_type = inputs.get("model_type") or KIND_MODEL_TYPE.get(run.result_kind, run.target_view or "")
     current = fingerprint(
         paths, model_type, scenarios=inputs.get("scenarios") or None, uncertainty=bool(inputs.get("uncertainty")),
-        version=int(inputs.get("version") or 1),
+        fitted=inputs.get("fitted") or None, version=int(inputs.get("version") or 1),
     )
     return current != run.model_fingerprint
 
@@ -199,6 +219,7 @@ def record_result(
     hyperparameters: dict | None = None,
     scenarios: list[str] | None = None,
     uncertainty: bool = False,
+    fitted: dict[str, list[str]] | None = None,
     seed: int | None = None,
     input_dataset_ids: list[str] | None = None,
     metrics: dict | None = None,
@@ -209,7 +230,8 @@ def record_result(
 ) -> tuple[str, AnalysisRun]:
     """Write ``payload`` to ``analysis/outputs/<run_id>.json``, log the run, commit both.
 
-    Returns (commit_sha, run).
+    ``fitted`` (parameter attribute → target ids, e.g. ``{"constant": [...]}``) names the values an estimate
+    fits, which its fingerprint leaves out (see :func:`fingerprint`). Returns (commit_sha, run).
     """
     paths = require_project(root)
     run_id = new_id("analysis-run")
@@ -219,6 +241,9 @@ def record_result(
     rel = artifact.relative_to(paths.root).as_posix()
     inputs = {"model_type": model_type, "scenarios": sorted(scenarios or []), "uncertainty": uncertainty,
               "version": FINGERPRINT_VERSION}
+    if fitted:
+        fitted = {a: sorted(set(ids)) for a, ids in sorted(fitted.items()) if ids}
+        inputs["fitted"] = fitted
     run, _ = record_run(
         run_id=run_id,
         purpose=purpose,
@@ -235,7 +260,8 @@ def record_result(
         duration_seconds=duration_seconds,
         result_kind=kind,
         analysis_key=key,
-        model_fingerprint=fingerprint(paths, model_type, scenarios=scenarios, uncertainty=uncertainty),
+        model_fingerprint=fingerprint(paths, model_type, scenarios=scenarios, uncertainty=uncertainty,
+                                      fitted=fitted),
         commit=False,
         root=paths.root,
     )

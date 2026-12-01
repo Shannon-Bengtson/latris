@@ -53,10 +53,15 @@ def set_uncertainty(
     origin: ProvenanceOrigin = "human-direct",
     root: Path | None = None,
 ) -> tuple[ParameterUncertainty, str]:
-    """Give an SD constant or stock initial value a distribution (replacing any previous one)."""
+    """Give an SD constant or stock initial value a distribution (replacing any previous one).
+
+    ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
+    """
     from latris.operations import sd as sd_ops
+    from latris.operations._sampling import from_mean_sd
 
     paths = require_project(root)
+    params, reason = from_mean_sd(distribution, params, reason)
     _, target_id, label = sd_ops._resolve(paths, target)
     role = sd_ops._require_role(paths, target_id, label, ("constant", "stock"), "an uncertainty range")
     cell = SD_CELLS[role]

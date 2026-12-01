@@ -23,6 +23,45 @@ from latris.schema.attributes import ParameterUncertainty
 PERCENTILES: tuple[float, ...] = (0.0, 2.5, 12.5, 25.0, 50.0, 75.0, 87.5, 97.5, 100.0)
 
 
+def moments(distribution: str, mean: float, sd: float) -> dict[str, float]:
+    """A beta's or gamma's parameters from its mean and standard deviation (method of moments)."""
+    if sd <= 0:
+        raise ValueError("the standard deviation must be positive")
+    var = sd * sd
+    if distribution == "beta":
+        if not 0 < mean < 1:
+            raise ValueError("a beta's mean must lie strictly between 0 and 1")
+        if var >= mean * (1 - mean):
+            raise ValueError(f"a beta with mean {mean:g} needs a standard deviation below "
+                             f"{math.sqrt(mean * (1 - mean)):.3g}")
+        k = mean * (1 - mean) / var - 1
+        return {"alpha": mean * k, "beta": (1 - mean) * k}
+    if distribution == "gamma":
+        if mean <= 0:
+            raise ValueError("a gamma's mean must be positive")
+        return {"shape": mean * mean / var, "scale": var / mean}
+    raise ValueError("a mean and standard deviation convert for beta or gamma; a normal or lognormal takes them "
+                     "as they are")
+
+
+def from_mean_sd(distribution: str, params: dict[str, float], reason: str = "") -> tuple[dict[str, float], str]:
+    """``params`` and ``reason`` for a beta or gamma given as ``{mean, sd}``: converted to the distribution's
+    own parameters (:func:`moments`), with the mean and sd as given kept at the front of the reason. A beta
+    with ``min``/``max`` takes its mean and sd on that range. Anything else comes back unchanged."""
+    if distribution not in ("beta", "gamma") or not {"mean", "sd"} <= set(params):
+        return dict(params), reason
+    p = dict(params)
+    mean, sd = p.pop("mean"), p.pop("sd")
+    if distribution == "beta" and ("min" in p or "max" in p):
+        lo, hi = p.get("min", 0.0), p.get("max", 1.0)
+        if not lo < hi:
+            raise ValueError("min must be less than max")
+        p.update(moments("beta", (mean - lo) / (hi - lo), sd / (hi - lo)))
+    else:
+        p.update(moments(distribution, mean, sd))
+    return p, f"mean {mean:g}, sd {sd:g}" + (f"; {reason}" if reason else "")
+
+
 def _scipy_dist(spec: ParameterUncertainty) -> Any | None:
     try:
         from scipy import stats

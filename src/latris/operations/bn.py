@@ -475,7 +475,7 @@ def structure_problems(*, root: Path | None = None) -> list[BNProblem]:
         problems.append(BNProblem(
             target_id=None,
             gap_type="bn_no_nodes",
-            message="No Bayesian-network nodes yet — a BN node is a factor on a causal link; "
+            message="No Bayesian-network nodes yet — a BN node is a factor on a link; "
             "add factors, link them, then give each a state space.",
         ))
     return problems

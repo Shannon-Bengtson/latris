@@ -418,7 +418,7 @@ latris bn set-cpt <node> ...                   # set a conditional probability t
 latris bn set-noisy-or <node> -c "Cause=yes:0.6" [--leak 0.02] [--active yes]   # Noisy-OR; --active = the effect state
 latris bn set-weighted <node> --base 0.02,0.98 -w "Parent=state:3" ... [--toward STATE] [--origin] [--source]
                                                # a table from a base distribution and a weight (in logits) per parent state
-latris bn remove-states <node>                 # take a factor out of the network (its states and table go; it stays in the loop map)
+latris bn remove-states <node>                 # take a factor out of the network (its states and table go; it stays in the model map)
 latris bn learn <dataset>                      # learn parameters from data (provenance-protecting merge); in a spec: bn.learn
 latris bn state-spaces                         # list defined state spaces
 latris bn cpts                                 # list defined CPTs
@@ -464,7 +464,7 @@ Simulations are logged as `AnalysisRun` records (`purpose: simulation`).
 latris sd set-settings [--time-units month] [--final-time 36] [--initial-time] [--dt] [--saveper] [--method]
 latris sd settings                             # the stored clock and the defaults for anything unset
 latris sd set-role <node> <stock|flow|auxiliary|constant|source_sink>
-latris sd unset-role <node>                    # take a factor out of the simulation (its role and SD values go; it stays in the loop map)
+latris sd unset-role <node>                    # take a factor out of the simulation (its role and SD values go; it stays in the model map)
 latris sd set-initial-value <stock> <value> --units <u> [--non-negative]
 latris sd set-constant <node> <value> --units <u>
 latris sd set-equation <flow|aux> "<expression>" --units <u>   # names = slugified labels; TIME; MIN MAX ABS IF_THEN_ELSE STEP TABLE EXP LN SQRT
@@ -475,7 +475,7 @@ latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--fina
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--reason] [--source] [--origin]
 latris sd scenarios | remove-scenario NAME
-latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]
+latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]   # beta and gamma also take --mean --sd (method of moments)
 latris sd uncertainty | clear-uncertainty <node>
 latris sd monte-carlo [--runs 200] [--seed 1234] [--sampling lhs|random] [--var V ...] [--scenario NAME] [--max-seconds 60]
 latris sd sensitivity <variable> [--metric final|peak|peak-time|min|mean|at:T] [--pct 10] [--scenario NAME]

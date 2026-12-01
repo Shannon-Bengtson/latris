@@ -266,3 +266,23 @@ def test_a_fit_can_count_time_in_the_state_and_travels_in_a_spec(project, tmp_pa
     assert out.exit_code == 0, out.output
     assert CliRunner().invoke(app, ["markov", "fit-survival", "trial", "--time", "years", "--event", "event",
                                     "--clock", "state"]).exit_code != 0  # --clock needs --link
+
+
+def test_writing_the_fit_onto_a_link_doesnt_make_it_out_of_date(project):
+    """#119: the hazards written onto the link (the reference group's and each strategy's ratio) are what the
+    fit fits, so they don't age it; a value it didn't write does."""
+    from latris.operations.analysis_replay import definitions
+    from latris.operations.analysis_results import is_stale
+    from latris.operations.analysis_runs import iter_runs
+    from latris.repo.project import require_project
+
+    p, _ = survival.run("trial", time="years", event="event", group="arm", link="Well -> Ill",
+                        strategies={"treated": "Treatment"}, root=project)
+    run = next(r for r in iter_runs(root=project) if r.id == p["run_id"])
+    paths = require_project(project)
+    assert not is_stale(run, paths)
+    assert [a.kind for a in definitions(root=project)] == ["markov_fit_survival"]
+    markov.set_hazard("Well -> Ill", "exponential", 0.5, root=project)  # a hand edit of the fitted hazard
+    assert not is_stale(run, paths)
+    markov.set_reward("Ill", cost=100, root=project)
+    assert is_stale(run, paths)
