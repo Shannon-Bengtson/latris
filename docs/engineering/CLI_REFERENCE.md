@@ -464,7 +464,7 @@ latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--fina
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--reason] [--source] [--origin]
 latris sd scenarios | remove-scenario NAME
-latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]
+latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]   # beta and gamma also take --mean --sd (method of moments)
 latris sd uncertainty | clear-uncertainty <node>
 latris sd monte-carlo [--runs 200] [--seed 1234] [--sampling lhs|random] [--var V ...] [--scenario NAME] [--max-seconds 60]
 latris sd sensitivity <variable> [--metric final|peak|peak-time|min|mean|at:T] [--pct 10] [--scenario NAME]

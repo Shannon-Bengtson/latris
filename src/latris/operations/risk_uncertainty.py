@@ -181,7 +181,8 @@ def set_uncertainty(
 ) -> tuple[ParameterUncertainty, str]:
     """Give a risk model's probability or frequency a distribution (replacing any previous one).
 
-    ``params`` may be ``{"median": m, "error_factor": ef}`` for a lognormal, converted to mean and sd.
+    ``params`` may be ``{"median": m, "error_factor": ef}`` for a lognormal, converted to mean and sd, or
+    ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
     """
     if model_type not in MODEL_TYPES:
         raise ValueError(f"Monte Carlo uncertainty here is for {', '.join(MODEL_TYPES)}")
@@ -196,6 +197,7 @@ def set_uncertainty(
         m, ef = params.pop("median"), params.pop("error_factor")
         params.update(error_factor_lognormal(m, ef))
         reason = f"median {m:g}, error factor {ef:g}" + (f"; {reason}" if reason else "")
+    params, reason = smp.from_mean_sd(distribution, params, reason)
     params = _bounded(distribution, params, t["quantity"])
     entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
                                  parameter_cell_id=t["cell"], reason=reason, source_id=source_id, origin=origin,

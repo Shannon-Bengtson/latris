@@ -124,6 +124,24 @@ DISTRIBUTION_PARAMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 
 
+def _params_help() -> str:
+    parts = []
+    for name, (required, optional) in DISTRIBUTION_PARAMS.items():
+        if name in ("unknown", "dirichlet"):
+            continue
+        parts.append(f"{name}: {', '.join(required)}" + (f" (optional {', '.join(optional)})" if optional else ""))
+    return "; ".join(parts)
+
+
+PARAMS_HELP = (
+    f"The distribution's parameters by name, in the value's own units. {_params_help()}. A lognormal's mean and "
+    "sd are of the value itself, not of its log; a beta or gamma also takes mean and sd in place of its own "
+    "parameters. E.g. triangular {\"min\": 80, \"mode\": 120, \"max\": 150}."
+)
+"""What ``params`` holds for each distribution, in words: the description the build spec, the CLI and the
+chat connector show beside it, so nobody has to find out from an error."""
+
+
 class ParameterUncertainty(EntryBase):
     """How uncertain a quantitative parameter is: a distribution over its value.
 

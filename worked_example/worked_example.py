@@ -1398,6 +1398,22 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A range on the starting load, then taken off again: the initial value stays fixed.")
     ex.run(["sd", "set-uncertainty", "PM2.5 Load", "uniform", "--min", "15", "--max", "25"])
     ex.run(["sd", "clear-uncertainty", "PM2.5 Load"])
+    ex.note("A beta or gamma also takes the mean and standard deviation a study reports, converted to its "
+            "own parameters (the method of moments), with the mean and sd as given kept in the reason.")
+    ex.run(["sd", "set-uncertainty", "PM2.5 Load", "gamma", "--mean", "20", "--sd", "2",
+            "--reason", "Monitoring network's reported spread"])
+    ex.run(["sd", "clear-uncertainty", "PM2.5 Load"])
+    ex.note("Units that parse but are almost certainly a slip get a warning when a build applies them: "
+            "`megametre ** 3` reads like megalitres and is a cube a thousand kilometres a side. The value is "
+            "still set, so the factor is taken out again here.")
+    ex.run(["build", "--spec", "-"], input=textwrap.dedent("""\
+        factors: [{label: Airshed volume}]
+        sd:
+          roles: [{node: Airshed volume, role: constant}]
+          constants: [{node: Airshed volume, value: 4, units: megametre ** 3}]
+        """))
+    ex.run(["sd", "unset-role", "Airshed volume"])
+    ex.run(["node", "remove", "Airshed volume"])
     ex.run(["sd", "monte-carlo", "--runs", "100", *_sd_run, "--saveper", "0.5"])
 
     # ── 7.13 SD sensitivity ───────────────────────────────────────────

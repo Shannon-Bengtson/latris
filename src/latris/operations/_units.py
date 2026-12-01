@@ -86,5 +86,42 @@ def with_units(number: str, spec: str) -> str:
     return f"{number} {shown}" if shown else number
 
 
+# Prefixes that turn a metre into a length no model of ordinary things squares or cubes.
+_HUGE_LENGTH_PREFIXES = frozenset({"mega", "giga", "tera", "peta", "exa", "zetta", "yotta", "ronna", "quetta"})
+_LITER_PREFIX_FOR = {"mega": "megaliter (a million litres, 1,000 m³)", "giga": "gigaliter (a million m³)"}
+
+
+def caution(spec: str) -> str | None:
+    """A plain warning when a unit string parses but is very likely not what was meant, else None.
+
+    One case today: a mega- or larger metre, squared or cubed. ``megametre ** 3`` is a cube a thousand
+    kilometres a side (10¹⁸ m³), which reads like "megalitre" and is off by eighteen orders of magnitude;
+    the model still runs and its numbers are quietly wrong.
+    """
+    try:
+        unit = parse_unit(spec)
+    except UnitError:
+        return None  # not this function's to report
+    for name, power in dict(unit._units).items():  # noqa: SLF001 — pint has no public way to list a unit's parts
+        if abs(power) not in (2, 3):
+            continue
+        for prefix, base, _suffix in _ureg.parse_unit_name(name):
+            if base == "meter" and prefix in _HUGE_LENGTH_PREFIXES:
+                side = _ureg.Quantity(1, name).to("kilometer").magnitude
+                cubed = abs(power) == 3
+                shape = "the volume of a cube" if cubed else "the area of a square"
+                meant = _LITER_PREFIX_FOR.get(prefix, "megaliter or gigaliter") if cubed else "hectare or kilometer**2"
+                return (
+                    f"units {spec!r}: {name}**{3 if cubed else 2} is {shape} {side:,.0f} km on a side. If you meant "
+                    f"{meant}, change the units; results that use this will be off by many orders of magnitude."
+                )
+    return None
+
+
+def cautions(specs: list[str]) -> list[str]:
+    """``caution`` for each distinct unit string that has one, in order."""
+    return [c for c in dict.fromkeys(c for s in specs if s for c in [caution(s)] if c)]
+
+
 def library_version() -> str:
     return pint.__version__

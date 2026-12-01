@@ -305,11 +305,14 @@ def _check(block: Any, known: Any, outcome: str | None) -> list[str]:
 
 
 def _info(block: Any, root: Path) -> list[str]:
-    """Which factor each formula's names resolve to, so a misspelt name shows at once."""
+    """Which factor each formula's names resolve to, so a misspelt name shows at once, and a warning
+    for units that parse but are very likely a slip (``_units.caution``)."""
     from latris.operations import equation_model as eq
+    from latris.operations._units import cautions
 
-    return [f"{f.node} reads: " + (", ".join(f"{k} = {v}" for k, v in reads.items()) or "nothing")
-            for f in block.formulas for reads in [eq.formula_reads(f.expression, root=root)]]
+    reads = [f"{f.node} reads: " + (", ".join(f"{k} = {v}" for k, v in reads.items()) or "nothing")
+             for f in block.formulas for reads in [eq.formula_reads(f.expression, root=root)]]
+    return reads + cautions([x.units for group in (block.values, block.formulas) for x in group])
 
 
 def _apply(block: Any, verified_by: str, root: Path) -> int:
