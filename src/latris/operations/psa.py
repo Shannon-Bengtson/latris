@@ -66,25 +66,7 @@ DT_QUANTITIES = ("payoff", "value", "probability", "probabilities")
 MARKOV_QUANTITIES = ("transition", "cost", "utility", "leaving", "rate", "shape", "hazard_ratio")  # a hazard's
 
 
-def moments(distribution: str, mean: float, sd: float) -> dict[str, float]:
-    """A beta's or gamma's parameters from its mean and standard deviation (method of moments)."""
-    if sd <= 0:
-        raise ValueError("the standard deviation must be positive")
-    var = sd * sd
-    if distribution == "beta":
-        if not 0 < mean < 1:
-            raise ValueError("a beta's mean must lie strictly between 0 and 1")
-        if var >= mean * (1 - mean):
-            raise ValueError(f"a beta with mean {mean:g} needs a standard deviation below "
-                             f"{math.sqrt(mean * (1 - mean)):.3g}")
-        k = mean * (1 - mean) / var - 1
-        return {"alpha": mean * k, "beta": (1 - mean) * k}
-    if distribution == "gamma":
-        if mean <= 0:
-            raise ValueError("a gamma's mean must be positive")
-        return {"shape": mean * mean / var, "scale": var / mean}
-    raise ValueError("a mean and standard deviation convert for beta or gamma; a normal or lognormal takes them "
-                     "as they are")
+moments = smp.moments  # a beta's or gamma's parameters from its mean and sd (method of moments)
 
 
 # ── what can be uncertain ────────────────────────────────────────────
@@ -266,10 +248,7 @@ def set_range(
     elif distribution == "dirichlet":
         raise ValueError("a Dirichlet goes on a whole set of probabilities: a chance node, or a Markov state with "
                          "--quantity leaving")
-    if distribution in ("beta", "gamma") and {"mean", "sd"} <= set(params):
-        mean, sd = params.pop("mean"), params.pop("sd")
-        params.update(moments(distribution, mean, sd))
-        reason = f"mean {mean:g}, sd {sd:g}" + (f"; {reason}" if reason else "")
+    params, reason = smp.from_mean_sd(distribution, params, reason)
     params = _bounded(distribution, params, t["bounded"] and distribution != "dirichlet")
     entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
                                  parameter_cell_id=t["cell"], reason=reason, source_id=source_id, origin=origin,

@@ -371,11 +371,16 @@ def _check(block: Any, known: Any, outcome: str | None) -> list[str]:
 
 
 def _info(block: Any, root: Path) -> list[str]:
-    """Which factor each equation's names resolve to, so a misspelt name shows at once."""
+    """Which factor each equation's names resolve to, so a misspelt name shows at once, and a warning
+    for units that parse but are very likely a slip (``_units.caution``)."""
     from latris.operations import sd as sd_ops
+    from latris.operations._units import cautions
 
-    return [f"{e.node} reads: " + (", ".join(f"{k} = {v}" for k, v in reads.items()) or "nothing")
-            for e in block.equations for reads in [sd_ops.equation_reads(e.expression, root=root)]]
+    units = [x.units for group in (block.stocks, block.constants, block.equations) for x in group]
+    units += [u for t in getattr(block, "tables", []) for u in (getattr(t, "x_units", ""), getattr(t, "y_units", ""))]
+    reads = [f"{e.node} reads: " + (", ".join(f"{k} = {v}" for k, v in reads.items()) or "nothing")
+             for e in block.equations for reads in [sd_ops.equation_reads(e.expression, root=root)]]
+    return reads + cautions(units)
 
 
 def _apply(block: Any, verified_by: str, root: Path) -> int:
@@ -581,7 +586,9 @@ _CHAT_OPS = (
         "adaptive), time_units (e.g. 'month')."),
     ChatOp("formalise.definitions", 'set_sd_role', ('roles',),
         'Classify a factor for the simulation: stock, flow, auxiliary, constant or source_sink. It '
-        'joins the simulation; the rest of the map stays a loop map.'),
+        'joins the simulation; the rest of the map stays a loop map. A flow fills or drains a stock '
+        "through a link of kind 'flow' (flow → stock fills it, stock → flow drains it); a causal link "
+        'into a stock moves nothing.'),
     ChatOp("formalise.values", 'set_initial_value', ('stocks',),
         "A stock's initial value, with its units (pint, e.g. 'tonne'); non_negative keeps it at or "
         'above zero.'),

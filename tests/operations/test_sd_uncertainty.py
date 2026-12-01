@@ -107,6 +107,39 @@ def test_set_uncertainty_checks_target_and_value(sd_bathtub_root):
     assert len(uncertainty.list_uncertainty(root=root)) == 1
 
 
+def test_a_beta_or_gamma_takes_a_mean_and_sd(sd_bathtub_root):
+    """As a decision tree's or Markov model's ranges already do (``psa``): converted by the method of
+    moments, with the mean and sd as given kept in the reason."""
+    entry, _ = uncertainty.set_uncertainty("Drain Rate", "gamma", {"mean": 0.1, "sd": 0.02}, reason="guess",
+                                           root=sd_bathtub_root)
+    assert entry.params == pytest.approx({"shape": 25.0, "scale": 0.004})
+    assert entry.reason == "mean 0.1, sd 0.02; guess"
+    dist = _sampling._scipy_dist(entry)
+    assert dist.mean() == pytest.approx(0.1) and dist.std() == pytest.approx(0.02)
+
+    # A beta on a range other than 0 to 1 takes its mean and sd on that range.
+    params, reason = _sampling.from_mean_sd("beta", {"mean": 30, "sd": 10, "min": 0, "max": 100})
+    assert params == pytest.approx({"min": 0, "max": 100, "alpha": 6.0, "beta": 14.0}) and reason == "mean 30, sd 10"
+    scaled = _sampling._scipy_dist(_spec("beta", **params))
+    assert scaled.mean() == pytest.approx(30) and scaled.std() == pytest.approx(10)
+
+    # Its own parameters, and every other distribution, pass through untouched.
+    assert _sampling.from_mean_sd("beta", {"alpha": 2, "beta": 5}, "r") == ({"alpha": 2, "beta": 5}, "r")
+    assert _sampling.from_mean_sd("normal", {"mean": 1, "sd": 2}) == ({"mean": 1, "sd": 2}, "")
+    with pytest.raises(ValueError, match="standard deviation below"):
+        _sampling.from_mean_sd("beta", {"mean": 0.5, "sd": 0.6})
+
+
+def test_the_schema_says_what_each_distribution_takes():
+    from latris.schema.attributes import PARAMS_HELP
+    from latris.schema.build_spec import SpecEquationUncertainty, SpecRiskUncertainty, SpecUncertainty
+
+    for words in ("triangular: min, mode, max", "beta: alpha, beta", "gamma: shape, scale", "mean and sd"):
+        assert words in PARAMS_HELP
+    for model in (SpecUncertainty, SpecEquationUncertainty, SpecRiskUncertainty):
+        assert model.model_fields["params"].description == PARAMS_HELP
+
+
 # ── Monte Carlo ──────────────────────────────────────────────────────
 
 
