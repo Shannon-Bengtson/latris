@@ -27,7 +27,7 @@ from latris.operations.activation import (
 )
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import (
     Substrate,
 )
@@ -96,7 +96,7 @@ def set_view_attribute(
         return entry
 
     # Every attribute set has ``entries``; the registry types it only as a pydantic model.
-    store: Any = load_model(set_model, file_path)
+    store: Any = load_model_or_default(set_model, file_path)  # a type's file is written when first used
     # What was there before, copied: the upsert below changes the entry in place.
     before = next(
         (e.model_copy() for e in store.entries if e.target_id == target_id and e.attribute == attribute),
@@ -200,4 +200,4 @@ def get_view_attributes(
     set_model = ATTR_SET_MODELS.get(attribute)
     if set_model is None:
         raise ValueError(f"No set model for view attribute: {attribute!r}")
-    return load_model(set_model, file_path)
+    return load_model_or_default(set_model, file_path)

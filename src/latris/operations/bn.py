@@ -37,6 +37,7 @@ from latris.schema.bn import (
     StateSpaceSet,
 )
 from latris.schema.common import ProvenanceOrigin, default_origin
+from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 _MODEL_TYPE = "bn"
 
@@ -470,7 +471,7 @@ def structure_problems(*, root: Path | None = None) -> list[BNProblem]:
             message="No factor is in the Bayesian network yet — a factor joins it when it gets states; "
             "the rest stay in the model map, outside the network.",
         ))
-    elif not any(e.kind == "causal" for e in substrate.edges):
+    elif not any(e.kind in MECHANISM_EDGE_KINDS for e in substrate.edges):
         problems.append(BNProblem(
             target_id=None,
             gap_type="bn_no_nodes",

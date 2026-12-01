@@ -88,7 +88,7 @@ _INTERPRETATION_REST = "<!-- interpretation continues -->"
 # Findings before what to do about them (a board reads what was found, then the implications).
 _ANSWER_FIRST = ("answer_to_question", "key_findings", "implications", "confidence_assessment", "open_questions")
 
-_MECHANISM_EDGE_KINDS = frozenset({"causal", "dependency", "temporal", "decomposition", "conditional"})
+_MECHANISM_EDGE_KINDS = frozenset({"relation", "causal", "dependency", "temporal", "decomposition", "conditional"})
 _POLICY_EDGE_KINDS = frozenset({"decision_rule", "governance", "definitional"})
 
 

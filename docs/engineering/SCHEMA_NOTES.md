@@ -397,7 +397,7 @@ workflows. Several model classes outside the v1 roadmap (CLD / DAG / BN
 structure / fault trees / bow ties) plausibly fit the same architecture
 with **additive** changes only — no schema migration. We've designed for
 that explicitly: `EntityKind` (7 substrate values: concept, variable,
-event, actor, state, decision, hazard) and `EdgeKind` (13 values) are
+event, actor, state, decision, hazard) and `EdgeKind` (14 values) are
 `Literal[...]` enums and new view kinds inherit from `_ViewBase`.
 **Formalism-specific entity classifications** (stock, chance, goal, gate,
 barrier, place, transition, etc.) live in a separate **view role layer**
@@ -406,13 +406,32 @@ barrier, place, transition, etc.) live in a separate **view role layer**
 each formalism assign its own semantic roles. Each future formalism adds
 a role mapping and (if needed) a `ViewX` with its own constraint validator.
 
+**The model map is formalism-free; no model type is its default.** A project with no model type
+selected is a model map and nothing more. It is never read as a causal loop diagram (or any type) by
+default:
+
+- `init` writes no model type's files; a type's view, roles and parameters are written when first used,
+  and every reader treats a missing one as empty.
+- A new link is a **general link** (`kind: relation`): it says one factor bears on another and claims
+  nothing about how. An unrecognised kind coerces to it too, never to `causal`.
+- Per-type operations (a finding, the completeness gate, a share link, a spec's outcome, findings and
+  interpretation) take the type named, else the project's first selected type
+  (`operations/project.active_model_type`), and otherwise refuse, saying how to choose one. The handover
+  check reports `no_model_type` instead of checking some type.
+- `latris build` with a spec that names its `model_type`, on a project with none, selects that type.
+- A per-type AI prompt called without a `model_type` gets the project's first selected type
+  (`ai/context._with_active_model_type`).
+
 **What a link means, per model type.** A link's `kind` says what it claims, and that differs by
 model type: a cause in a causal map, a formula reading a quantity in an equation model (`dependency`),
 a gate input in a fault tree (`logical`), a reason in an argument map (`support`). Each
-`ModelTypeSpec` names its `default_edge_kind`; a link created without a kind (CLI, server, build spec)
-takes the project's first selected type's default, and `causal` when no type is selected. Loop,
-centrality and acyclicity analysis use the mechanism kinds, `causal` and `dependency`
-(`graph_analysis.causal_edges`).
+`ModelTypeSpec` names its `default_edge_kind`: once a type is selected, a link created without a kind
+(CLI, server, build spec) takes the first selected type's. Types that read a link by the roles at its
+ends (decision tree, Markov, event tree) leave it general. Every type reads a general link as its own,
+so a map drawn before a type is chosen needs no retyping: loop, centrality and acyclicity analysis
+follow the mechanism kinds, `relation`, `causal` and `dependency` (`schema.substrate.MECHANISM_EDGE_KINDS`,
+`graph_analysis.causal_edges`), and the Bayesian network, simulation, equation model, fault tree and
+bow-tie accept it alongside their own.
 
 **Contracts.** A model type that can be run on a caller's values may carry a contract,
 `views/contracts/<model_type>.yaml` (`schema/contract.py`): named inputs (a value with units, or a

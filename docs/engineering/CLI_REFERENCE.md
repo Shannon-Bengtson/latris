@@ -159,15 +159,21 @@ latris node show <id>
 latris node rename <id> <new-label>      # labels are unique (case-insensitive)
 latris node remove <id>                  # also removes its links and every row about them
 
-latris edge add <from-id> <to-id> [--kind causal|dependency|temporal|decomposition|conditional|informational|flow|support|logical|association]
+latris edge add <from-id> <to-id> [--kind relation|causal|dependency|temporal|decomposition|conditional|informational|flow|support|logical|association]
 latris edge list
 latris edge remove <id>
 ```
 
-Without `--kind`, a link takes the project's default, from its first selected model type
-(`ModelTypeSpec.default_edge_kind`): `dependency` in an equation model, `logical` in a fault
-tree, `support` in an argument map, `causal` otherwise. A build spec's link without a `kind`
-takes the spec's model type's default the same way.
+Without `--kind`, a link is a general one (`relation`) while the project has no model type: it
+says one factor bears on another, and whichever type is chosen later reads it as its own. Once a
+type is selected, a new link takes the first selected type's kind
+(`ModelTypeSpec.default_edge_kind`): `causal` in the causal types, `dependency` in an equation
+model, `logical` in a fault tree, `support` in an argument map. A build spec's link without a
+`kind` takes the spec's model type's kind the same way.
+
+A project with no model type is a model map and nothing more. Commands that work on one type
+(`finding add`, `completeness`, `link`) use the project's first selected type unless told
+otherwise, and say to choose one (`latris project select-models <type>`) when there is none.
 
 `edge add` refuses a second link of the same kind between the same two
 nodes. Removal deletes descriptions, confidence, polarity, citations,

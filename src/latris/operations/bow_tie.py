@@ -42,7 +42,7 @@ from latris.schema.bow_tie import BT_ELEMENTS, BTBarrierEntry, BTBarrierSet, BTF
 from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
 
 MODEL_TYPE = "bow_tie"
-EDGE_KINDS = ("causal", "logical")
+EDGE_KINDS = ("causal", "relation", "logical")  # a line of the diagram, however the link was drawn
 ELEMENT_NAMES = {
     "hazard": "Hazard", "top_event": "Top event", "threat": "Threat", "consequence": "Consequence",
     "barrier": "Barrier", "escalation_factor": "Escalation factor",

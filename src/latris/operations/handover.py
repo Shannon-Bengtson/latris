@@ -38,7 +38,7 @@ Area = Literal["links", "sources", "findings", "interpretation", "results", "mod
 class HandoverItem:
     # unsourced_links | unchecked_citations | unread_sources | unfound_quotes | unapproved_findings
     # | findings_about_removed | missing_prose | stale_prose | contradictions | stale_results
-    # | exploratory_results | model_incomplete | missing_rationale | integrity
+    # | exploratory_results | model_incomplete | no_model_type | missing_rationale | integrity
     kind: str
     count: int
     message: str
@@ -99,7 +99,9 @@ def handover_check(*, model_type: str | None = None, root: Path | None = None) -
 
     paths = require_project(root)
     foundation = load_model(ProjectFoundation, paths.project_yaml)
-    types = [model_type] if model_type else (list(foundation.selected_model_types) or ["cld"])
+    # No model type chosen: the project is a model map and nothing more, and the check says so (it isn't
+    # quietly read as a causal loop diagram).
+    types = [model_type] if model_type else list(foundation.selected_model_types)
     project = _Project(
         paths=paths,
         types=types,
@@ -117,6 +119,15 @@ def handover_check(*, model_type: str | None = None, root: Path | None = None) -
 # lists them in the order of ``_CHECKS``, at the foot of this section.
 
 
+def _link_claim(project: _Project) -> str:
+    """The claim a link's source is cited for: its polarity where a selected type's links carry one, else its
+    description."""
+    from latris.operations import formalisms
+
+    signed = any((f := formalisms.get(t)) and f.polarity_labels for t in project.types)
+    return "polarity" if signed else "description"
+
+
 def _unsourced_links(project: _Project) -> list[HandoverItem]:
     from latris.operations.interpret import _coverage_ids, _element_names, _for_ids
 
@@ -128,7 +139,8 @@ def _unsourced_links(project: _Project) -> list[HandoverItem]:
         "unsourced_links", len(unsourced),
         f"{len(unsourced)} of {len(covered)} {noun} {'has' if len(unsourced) == 1 else 'have'} no source",
         fix="cite a source for each, mark one true by definition, or record it as an assumption",
-        command="`latris evidence add <link> polarity <key>`; `latris attr set <link> confidence by-definition`",
+        command=f"`latris evidence add <link> {_link_claim(project)} <key>`; "
+        "`latris attr set <link> confidence by-definition`",
         area="links",
         examples=_element_names(project.substrate, unsourced)[:5],
         target_ids=unsourced,
@@ -209,7 +221,7 @@ def _unapproved_findings(project: _Project) -> list[HandoverItem]:
 
     types, several = project.types, project.several
     waiting = [
-        f for f in list_findings(model_type=None if several else types[0], root=project.paths.root)
+        f for f in list_findings(model_type=None if several or not types else types[0], root=project.paths.root)
         if f.maturity in ("proposed", "reviewed") and f.model_type in types
     ]
     if not waiting:
@@ -384,6 +396,20 @@ def _incomplete_models(project: _Project) -> list[HandoverItem]:
     return items
 
 
+def _no_model_type(project: _Project) -> list[HandoverItem]:
+    if project.types:
+        return []
+    return [HandoverItem(
+        "no_model_type", 1,
+        "no model type chosen: so far this is a model map (factors and links), with nothing said about how to "
+        "read it",
+        fix="choose the model type the question needs, and say why",
+        command="`latris project select-models <type> ...` (`latris capabilities` lists them), then "
+        "`latris project choose <type> --why \"...\"`",
+        area="approach",
+    )]
+
+
 def _missing_rationale(project: _Project) -> list[HandoverItem]:
     from latris.operations.project import current_model_choices
     from latris.schema.model_types import get_model_type
@@ -434,6 +460,7 @@ _CHECKS: tuple[Callable[[_Project], list[HandoverItem]], ...] = (
     _stale_results,
     _exploratory_results,
     _incomplete_models,
+    _no_model_type,
     _missing_rationale,
     _broken_references,
 )

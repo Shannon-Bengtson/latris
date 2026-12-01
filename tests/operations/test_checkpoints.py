@@ -68,11 +68,15 @@ def test_framing_closes_when_context_is_on_record(root: Path, ai) -> None:
 
 
 def test_structure_names_factors_drivers_and_weakest_link(root: Path, ai) -> None:
+    from latris.operations.project import update_selected_models
     from latris.operations.view_roles import set_role
 
     _framed(root)
     _map(root)
     set_role("Volunteers", "cld", "outcome", root=root)
+    # An outcome is a model type's; with no type chosen the map has none (it isn't read as a loop map).
+    assert "around 'Volunteers'" not in cp.open_checkpoint(root=root).questions[0]
+    update_selected_models(["cld"], root=root)
     c = cp.open_checkpoint(root=root)
     assert c is not None and c.id == "structure"
     assert "4 factors and 4 links around 'Volunteers'" in c.questions[0]

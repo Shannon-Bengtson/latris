@@ -214,8 +214,7 @@ def test_mappings_views_and_data_links_pointing_at_nothing(project: Path) -> Non
     gone = "node_01J0000000000000000000000Z"
     dump_raw({"entries": [{"l2_id": gone}], "left_out": [{"l2_id": "edge_01J0000000000000000000000Z"}]},
              paths.mappings_yaml)
-    view = load_raw(paths.view_yaml("cld"))
-    view["entity_ids"] = [*(view.get("entity_ids") or []), gone]
+    view = {"kind": "cld", "entity_ids": [gone], "edge_ids": []}
     dump_raw(view, paths.view_yaml("cld"))
     dump_raw(["not", "a", "view"], paths.view_yaml("fcm"))  # not a mapping: nothing to check
     dump_raw({"entries": [{"target_id": gone, "dataset_id": "dataset_01J0000000000000000000000Z"}]},

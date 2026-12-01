@@ -56,7 +56,7 @@ def test_substrate_from_nothing_adds_everything() -> None:
     assert _kinds(events) == ["node_added"] * 3 + ["edge_added"] * 2
     assert events[0].summary == 'Added node "Rain" (variable)'
     assert events[0].target_id == "node_a" and events[0].change == "added" and events[0].path == P
-    assert events[3].summary == 'Added edge "Rain" → "Flow" (causal)'
+    assert events[3].summary == 'Added edge "Rain" → "Flow" (relation)'
 
 
 def test_substrate_to_nothing_removes_everything() -> None:
@@ -105,7 +105,7 @@ def test_substrate_node_field_changes(field, value, kind, summary) -> None:
 @pytest.mark.parametrize(
     ("field", "value", "kind", "summary"),
     [
-        ("kind", "temporal", "edge_kind_changed", 'Changed edge kind "Rain" → "Flow": causal → temporal'),
+        ("kind", "temporal", "edge_kind_changed", 'Changed edge kind "Rain" → "Flow": relation → temporal'),
         ("maturity", "reviewed", "edge_maturity_changed", 'Edge "Rain" → "Flow" maturity: proposed → reviewed'),
         ("origin", "ai-proposed", "edge_origin_changed", 'Edge "Rain" → "Flow" origin: human-direct → ai-proposed'),
         (
@@ -142,7 +142,7 @@ def test_substrate_edge_to_unknown_node_uses_short_id() -> None:
     new = _base()
     new.edges.append(Edge(id="edge_zz", from_id="node_a", to_id="node_01HZZZZZZZZZZZZZZZZZZZZZZZ"))
     (event,) = _diff_substrate(_base(), new, P)
-    assert event.summary == 'Added edge "Rain" → "node_01HZZZZZZZ…" (causal)'
+    assert event.summary == 'Added edge "Rain" → "node_01HZZZZZZZ…" (relation)'
 
 
 def test_substrate_reordering_is_not_a_change() -> None:

@@ -30,6 +30,9 @@ def _mock(monkeypatch):
 def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
     root = tmp_path / "proj"
     init_project(root, statement="What drives demand?")
+    from latris.operations.project import update_selected_models
+
+    update_selected_models(["cld"], root=root)  # these tests are about a loop map: say so
     monkeypatch.chdir(root)
     return root
 

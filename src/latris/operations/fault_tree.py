@@ -45,7 +45,7 @@ from latris.schema.fault_tree import (
 )
 
 MODEL_TYPE = "fault_tree"
-EDGE_KINDS = ("causal", "logical")
+EDGE_KINDS = ("logical", "relation", "causal")  # a gate input, however the link was drawn
 LEAVES = ("basic_event", "undeveloped_event")
 GATED = ("top_event", "intermediate_event")
 EVENT_NAMES = {

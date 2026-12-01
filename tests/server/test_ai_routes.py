@@ -106,9 +106,9 @@ def test_ai_call_bad_inputs_return_422(client: TestClient) -> None:
 
 
 def test_ai_call_tolerates_missing_cld_polarity_file(client: TestClient, project: Path) -> None:
-    """Legacy projects may predate views/parameters/cld-polarity.yaml."""
+    """A project has no views/parameters/cld-polarity.yaml until a polarity is set."""
     paths = ProjectPaths(project)
-    paths.view_attribute_path("cld", "polarity").unlink()
+    assert not paths.view_attribute_path("cld", "polarity").exists()
 
     nodes = client.get("/api/nodes").json()
     node_id = nodes[0]["id"]

@@ -59,7 +59,7 @@ def loop_model_types(loops: list[ga.Loop], root: Path | None = None) -> list[lis
     from latris.schema import ProjectFoundation
 
     paths = require_project(root)
-    selected = load_model(ProjectFoundation, paths.project_yaml).selected_model_types or ["cld"]
+    selected = load_model(ProjectFoundation, paths.project_yaml).selected_model_types
     scopes = {mt: members(paths, mt) for mt in selected}
     return [
         [mt for mt, scope in scopes.items() if scope is None or set(loop.node_ids) <= scope.entity_ids]

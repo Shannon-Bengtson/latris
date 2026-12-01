@@ -41,7 +41,7 @@ class ComposeNodeDef(BaseModel):
 class ComposeEdgeDef(BaseModel):
     from_label: str
     to_label: str
-    kind: str = "causal"
+    kind: str | None = None  # None: the project's default (its model types decide)
     origin: str = "human-direct"
     source_detail: str = ""
     description: str = ""

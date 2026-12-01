@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations.formalisms import ChatOp, ChatTool, Formalism, ResultKind, default_origin, register
+from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 _REVIEWED = "human-verified"
 
@@ -718,7 +719,7 @@ def _mermaid(paths, entities, edges) -> str:
         else:
             lines.append(f'    {alias[e.id]}["{text}"]')
     for e in edges:
-        if e.kind == "causal":
+        if e.kind in MECHANISM_EDGE_KINDS:
             lines.append(f"    {alias[e.from_id]} --> {alias[e.to_id]}")
         else:
             lines.append(f'    {alias[e.from_id]} -.->|"{_mermaid_text(e.kind)}"| {alias[e.to_id]}')

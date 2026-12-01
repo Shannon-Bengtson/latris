@@ -308,7 +308,10 @@ def apply_compose_selections(
                 }
             )
     for edge_def in edges:
-        raw = edge_def.get("kind", "causal")
+        raw = edge_def.get("kind")
+        if not raw:  # no kind given: add_edge takes the project's default
+            edge_def.pop("kind", None)
+            continue
         new_kind, changed = coerce_edge_kind(raw)
         if changed:
             edge_def["kind"] = new_kind

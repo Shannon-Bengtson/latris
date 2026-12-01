@@ -36,7 +36,9 @@ def add_cmd(
         "-c",
         help="structure | dynamics | sensitivity | inference | diagnostics | recommendations",
     ),
-    model_type: str = typer.Option("cld", "--model-type", "-m", help="Model type the finding is about."),
+    model_type: str = typer.Option(
+        None, "--model-type", "-m", help="Model type the finding is about (default: the project's first)."
+    ),
     detail: str = typer.Option("", "--detail", help="Supporting detail or reasoning."),
     target: list[str] = typer.Option(
         None, "--target", "-t", help="Node or edge the finding concerns (ID, or a node label). Repeatable."
@@ -60,7 +62,7 @@ def add_cmd(
         substrate = load_model(Substrate, require_project().conceptual_yaml)
         target_ids = [resolve_target(t, substrate) for t in target]
     finding, sha = record_new_finding(
-        statement, category, model_type, detail=detail, target_ids=target_ids  # type: ignore[arg-type]
+        statement, category, model_type or None, detail=detail, target_ids=target_ids  # type: ignore[arg-type]
     )
     emit(
         finding,

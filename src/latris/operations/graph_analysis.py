@@ -14,6 +14,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
 
+from latris.schema.substrate import MECHANISM_EDGE_KINDS
+
 # ── Protocols ────────────────────────────────────────────────────────────
 
 
@@ -41,12 +43,9 @@ class _HasKind(Protocol):
 _EdgeT = TypeVar("_EdgeT", bound=_HasKind)
 
 
-# The link kinds that carry mechanism through a model: a claimed cause, or a formula reading a quantity.
-MECHANISM_EDGE_KINDS: frozenset[str] = frozenset({"causal", "dependency"})
-
-
 def causal_edges(edges: Iterable[_EdgeT]) -> list[_EdgeT]:
-    """Filter to edges representing mechanisms: causal links, and a formula's ``dependency`` links.
+    """Filter to edges representing mechanisms: causal links, a formula's ``dependency`` links, and
+    general (``relation``) links, which a model type reads as its own (``schema.substrate``).
 
     Loop counts, centrality, and acyclicity checks must use this.
     Non-causal kinds (decision_rule, governance, flow, support, ...)

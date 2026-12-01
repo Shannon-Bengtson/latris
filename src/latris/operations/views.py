@@ -22,7 +22,7 @@ from latris.operations.activation import (
 from latris.operations.commit import auto_commit, bookkeeping
 from latris.operations.mappings import map_to_view
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import (
     Mapping,
     MappingRegistry,
@@ -41,7 +41,7 @@ def _check_model_attribute(paths, view_kind: str, edge_ids: list[str], attr_name
     model_cls = ATTR_SET_MODELS.get(attr_name)
     if model_cls is None:
         return []
-    store = load_model(model_cls, paths.view_attribute_path(view_kind, attr_name))
+    store = load_model_or_default(model_cls, paths.view_attribute_path(view_kind, attr_name))
     has_attr = {e.target_id for e in store.entries if e.attribute == attr_name}
     missing = [eid for eid in edge_ids if eid not in has_attr]
     if missing:

@@ -20,7 +20,7 @@ Visualise mode is the main graph canvas for the model map and selected formal vi
 
 ## Model map versus views
 
-The model map is the shared base: factors and links that every model type draws from. Formal views such as a CLD, an equation model or a fault tree add model-specific requirements. If an element is not ready for a selected view, use Analyse and Configure to complete the required attributes.
+The model map is the shared base: factors and links that every model type draws from. It is not a causal loop diagram, or any type, by default: until you choose a model type a new link is a general one (`relation`), and whichever type you choose reads it as its own. Formal views such as a CLD, an equation model or a fault tree add model-specific requirements. If an element is not ready for a selected view, use Analyse and Configure to complete the required attributes.
 
 ## Links
 

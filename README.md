@@ -109,7 +109,7 @@ cd air-quality
 # 2. Build a model: nodes, then edges
 latris node add "Traffic volume" --kind variable
 latris node add "NO2 concentration" --kind variable
-latris edge add <traffic-id> <no2-id>   # its kind comes from the model type (causal here)
+latris edge add <traffic-id> <no2-id>   # a general link, until you choose a model type
 
 # 3. Inspect — every step above was a git commit
 latris status
@@ -340,10 +340,13 @@ redrawing. A link means what the model type says it means — a cause in a
 causal map, a formula's input in an equation model (`dependency`), a gate
 input in a fault tree (`logical`), a reason in an argument map
 (`support`) — and `latris edge add` gives a new link that kind unless you
-name one. More than one formalism can be right — triangulating (say, a
-CLD plus a DAG on the same model map) is a strength, not a mistake. The
-human-facing version of this guide lives at
-<https://latris.app/formalisms/>.
+name one. With no model type chosen the project is a model map and nothing
+more (it is not a CLD by default): a new link is a general one (`relation`)
+that whichever type you choose reads as its own, and commands that need a
+type (`finding add`, `link`, a spec's `outcome`) ask you to choose one. More
+than one formalism can be right — triangulating (say, a CLD plus a DAG on
+the same model map) is a strength, not a mistake. The human-facing version
+of this guide lives at <https://latris.app/formalisms/>.
 
 A causal loop diagram, end to end (works in a sandbox with no API key):
 

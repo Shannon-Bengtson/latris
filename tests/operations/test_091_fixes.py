@@ -96,8 +96,13 @@ def test_link_output_says_it_is_the_report(sd_bathtub_root, monkeypatch):
     from typer.testing import CliRunner
 
     from latris.cli.app import app
+    from latris.operations.project import update_selected_models
 
     monkeypatch.chdir(sd_bathtub_root)
+    # No model type chosen: the model isn't sent as a causal loop diagram it never claimed to be.
+    refused = CliRunner().invoke(app, ["link"])
+    assert refused.exit_code != 0 and "no model type yet" in " ".join(refused.output.split())
+    update_selected_models(["sd"], root=sd_bathtub_root)
     out = CliRunner().invoke(app, ["link"]).stdout
     assert "This link is the shareable report" in " ".join(out.split())
 

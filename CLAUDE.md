@@ -100,6 +100,11 @@ pull-request text are public too.
   `Substrate` in code). Latris has fifteen model types, most of them not causal
   maps: don't describe the product, a link or a model as causal unless it is. A
   link's meaning comes from its model type (`ModelTypeSpec.default_edge_kind`).
+- **No model type is the default.** A project with no type selected is a model
+  map and nothing more: its links are general (`relation`), `init` writes no
+  type's files, and per-type code takes the type named or the project's first
+  (`operations/project.active_model_type`) or refuses. Never fall back to
+  `"cld"` (SCHEMA_NOTES.md → "The model map is formalism-free").
 - **Frozen constants.** The per-project state directory `.graph-tooling`
   and the keyring service name `latris-sync` are data-format constants —
   renaming them breaks existing users' projects/credentials. Never

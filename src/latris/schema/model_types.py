@@ -76,9 +76,10 @@ class ModelTypeSpec:
     # Edge kind constraints (substrate-level relationship types).
     required_edge_kinds: tuple[str, ...] = ()
     allowed_edge_kinds: tuple[str, ...] = ()
-    # The kind a new link gets in this type when nobody names one: what a link usually means here (a cause, a
-    # formula reading a quantity, a gate input, a reason). See ``default_edge_kind``.
-    default_edge_kind: str = "causal"
+    # The kind a new link gets in this type when nobody names one: what a link means here (a cause, a formula
+    # reading a quantity, a gate input, a reason). Left as the general kind where the type reads a link by the
+    # roles at its ends (a decision tree's branch, a Markov transition). See ``default_edge_kind``.
+    default_edge_kind: str = "relation"
 
     roadmap: RoadmapStatus = "not_planned"
 
@@ -126,12 +127,13 @@ def list_model_types(*, include_planned: bool = False) -> list[ModelTypeSpec]:
 
 def default_edge_kind(model_types: Iterable[str]) -> str:
     """The kind a new link gets when nobody names one: the first of *model_types* (a project's selected types,
-    in order) that is registered decides; ``causal`` when none is."""
+    in order) that is registered decides. With no model type the link is a general one (``relation``): the
+    model map is formalism-free, so nothing is claimed about what the link means."""
     for mt in model_types:
         spec = MODEL_TYPE_REGISTRY.get(mt)
         if spec is not None:
             return spec.default_edge_kind
-    return "causal"
+    return "relation"
 
 
 # ---------------------------------------------------------------------------
@@ -162,6 +164,7 @@ register_model_type(
             "Start here by default — the cheapest honest answer; every other formalism builds on it",
         ),
         roadmap="built",
+        default_edge_kind="causal",
         availability="stable",
         model_attributes=("polarity",),
         allowed_roles=("outcome",),
@@ -191,6 +194,7 @@ register_model_type(
             "Effect estimates from data, adjusting for what the DAG requires",
         ),
         roadmap="built",
+        default_edge_kind="causal",
         availability="stable",
         allowed_roles=("outcome",),
         structural_validators=("acyclicity",),
@@ -219,6 +223,7 @@ register_model_type(
             "How sure a probability is (Monte Carlo over the tables); learning tables from data",
         ),
         roadmap="built",
+        default_edge_kind="causal",
         availability="stable",
         structural_validators=("acyclicity", "state_space_defined", "cpt_complete"),
     )
@@ -251,6 +256,7 @@ register_model_type(
             "Loop dominance: which feedback loop drives the behaviour, and when",
         ),
         roadmap="built",
+        default_edge_kind="causal",
         availability="stable",
         structural_validators=(
             "sd_classification_complete",
@@ -294,6 +300,7 @@ register_model_type(
             "d-separation and conditional independence testing",
         ),
         roadmap="not_planned",
+        default_edge_kind="causal",
         availability="planned",
         structural_validators=("acyclicity",),
     )
@@ -365,6 +372,7 @@ register_model_type(
             "Line frequencies and Monte Carlo over the uncertainty",
         ),
         roadmap="built",
+        default_edge_kind="causal",
         availability="stable",
         structural_validators=("bt_elements_classified", "bt_links_valid", "bt_lines_complete"),
         # One per element; the top event is the outcome of interest, so there is no separate "outcome" role.
@@ -603,6 +611,7 @@ register_model_type(
             "Impact from data: interrupted time series or difference-in-differences",
         ),
         roadmap="built",
+        default_edge_kind="causal",
         availability="stable",
         structural_validators=("acyclicity", "toc_levels_complete", "toc_links_forward", "toc_pathways_complete"),
         # Logic-model levels (W.K. Kellogg Foundation 2004). One per factor; the
@@ -762,6 +771,7 @@ register_model_type(
             "An extension of the causal loop diagram",
         ),
         roadmap="built",
+        default_edge_kind="causal",
         availability="stable",
         model_attributes=("weight",),
         allowed_roles=("outcome",),

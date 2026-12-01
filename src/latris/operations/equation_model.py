@@ -56,11 +56,12 @@ from latris.schema.equation_model import (
     EquationValueEntry,
     EquationValueSet,
 )
+from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 MODEL_TYPE = "equation_model"
-# The links a formula reads along: ``dependency`` (what ``eq formula`` adds), or ``causal`` (projects made
-# before the dependency kind, and links a person drew as causes).
-LINK_KINDS = frozenset({"dependency", "causal"})
+# The links a formula reads along: ``dependency`` (what ``eq formula`` adds), a general link, or ``causal``
+# (projects made before the dependency kind, and links a person drew as causes).
+LINK_KINDS = MECHANISM_EDGE_KINDS
 CELL = f"{MODEL_TYPE}:value"
 REFERENCE = "Reference"
 MAX_RUNS = 100_000
