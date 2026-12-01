@@ -737,7 +737,7 @@ class TestEdgeReclassifyProposal:
         affected = proposal.apply(paths)
         assert affected == []
         # Edge unchanged.
-        assert next(e for e in edge_ops.list_edges(project) if e.id == edge.id).kind == "causal"
+        assert next(e for e in edge_ops.list_edges(project) if e.id == edge.id).kind == "relation"
 
     def test_approved_indices_filters_subset(self, project: Path, paths: ProjectPaths) -> None:
         from latris.ai.proposals import (
@@ -759,7 +759,7 @@ class TestEdgeReclassifyProposal:
         )
         proposal.apply(paths)
         edges = {e.id: e.kind for e in edge_ops.list_edges(project)}
-        assert edges[e_ab.id] == "causal"
+        assert edges[e_ab.id] == "relation"
         assert edges[e_bc.id] == "definitional"
 
     def test_invalid_action_raises(self, paths: ProjectPaths) -> None:

@@ -120,7 +120,7 @@ def _build_suggest_edge_polarities(paths: ProjectPaths, inputs: dict[str, Any]) 
         + evidence_block
         + f"# Task\n"
         f"For each edge above, determine the {attr_label} based on the "
-        "causal relationship between the from and to variables. "
+        "relationship between the from and to variables. "
         "Consider the variable names, descriptions, and any attached evidence. "
         "For each edge, return: edge_id, value, rationale, and confidence "
         "(high/medium/low). Return an AttributeSuggestionsResult."
@@ -153,9 +153,9 @@ def _build_recommend_approach(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
         f"Current model structure: {len(substrate.entities)} node(s), "
         f"{len(substrate.edges)} edge(s); "
         + (
-            f"the causal structure contains {len(loops)} feedback loop(s)."
+            f"the model map contains {len(loops)} feedback loop(s)."
             if has_loops
-            else "the causal structure is acyclic (no feedback loops)."
+            else "the model map is acyclic (no feedback loops)."
         )
     )
 

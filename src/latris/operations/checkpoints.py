@@ -171,7 +171,7 @@ def _outcomes(m: _Model) -> list[str]:
     from latris.operations import formalisms
 
     ids: set[str] = set()
-    for t in m.foundation.selected_model_types or ["cld"]:  # an unselected project is a loop map
+    for t in m.foundation.selected_model_types:  # no type chosen: a model map, with no outcome marked yet
         f = formalisms.get(t)
         if f is not None:
             try:

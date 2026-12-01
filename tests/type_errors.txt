@@ -5,7 +5,6 @@ src/latris/ai/context/_shared.py 1
 src/latris/ai/context/references.py 1
 src/latris/ai/proposals/_shared.py 1
 src/latris/ai/proposals/configure.py 1
-src/latris/ai/proposals/model.py 1
 src/latris/ai/proposals/references.py 1
 src/latris/ai/registry.py 1
 src/latris/ai/render.py 1

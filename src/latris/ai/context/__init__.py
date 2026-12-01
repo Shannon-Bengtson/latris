@@ -177,10 +177,35 @@ def build_context(
     builder = _BUILDERS.get(prompt_name)
     if builder is None:
         raise ValueError(f"no context builder for prompt {prompt_name!r}. Available: {sorted(_BUILDERS)}")
+    inputs = _with_active_model_type(prompt_name, inputs, paths)
     with span("build_context", prompt=prompt_name):
         pack = builder(paths, inputs)
     _inject_steer(pack, inputs.get("steer"))
     return pack
+
+
+# Prompts whose ``model_type`` names the type an attribute belongs to, not the model being worked on.
+_OWN_MODEL_TYPE = frozenset({"SuggestEdgePolarities"})
+
+
+def _with_active_model_type(prompt_name: str, inputs: dict[str, Any], paths: ProjectPaths) -> dict[str, Any]:
+    """A prompt that takes the active model type, called without one, gets the project's own (its first
+    selected type) rather than a built-in default: a fault tree isn't interrogated as a loop map."""
+    if inputs.get("model_type") or prompt_name in _OWN_MODEL_TYPE:
+        return inputs
+    from latris.ai import prompts
+
+    try:
+        takes = "model_type" in prompts.get(prompt_name).inputs.model_fields
+    except (KeyError, ValueError, AttributeError):
+        return inputs
+    if not takes or not paths.project_yaml.exists():
+        return inputs
+    from latris.repo.yaml_io import load_model
+    from latris.schema import ProjectFoundation
+
+    selected = load_model(ProjectFoundation, paths.project_yaml).selected_model_types
+    return {**inputs, "model_type": selected[0]} if selected else inputs
 
 
 def _inject_steer(pack: ContextPack, steer: Any) -> None:

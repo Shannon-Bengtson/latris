@@ -82,6 +82,9 @@ class LinkPayload(BaseModel):
     v: int = PAYLOAD_VERSION
     name: str
     question: str
+    # A wire-format default, not a claim about untyped projects: links leave out values equal to their default,
+    # so every causal-loop-diagram link already in circulation carries no model_type. ``make_link`` refuses a
+    # project with no model type rather than send it under this one.
     model_type: str = "cld"
     # Every model type the project uses, when it's more than ``model_type`` alone (e.g. a bow-tie with
     # its event trees); empty means just ``model_type``, as links made before this field read.
@@ -194,7 +197,7 @@ def _extract(reference) -> dict[str, Any]:  # noqa: ANN001
     return {"extract": snap.extract, "extract_url": snap.retrieval_url or None, "extract_kind": snap.kind}
 
 
-def _spec_records(paths: ProjectPaths, model_type: str, name: Callable[[str | None], str | None]
+def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[str | None], str | None]
                   ) -> dict[str, Any]:
     """Assumptions, open questions, findings, open challenges, decisions and interpretation, as spec fields."""
     from latris.operations.findings import list_findings
@@ -212,7 +215,7 @@ def _spec_records(paths: ProjectPaths, model_type: str, name: Callable[[str | No
                 statement=f.statement, category=f.category, detail=f.detail,
                 targets=[n for n in (name(t) for t in f.target_ids) if n],
             )
-            for f in list_findings(model_type=model_type, root=paths.root)
+            for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
             if f.maturity in ("proposed", "reviewed", "approved")
         ],
         "challenges": [
@@ -234,7 +237,7 @@ def _spec_records(paths: ProjectPaths, model_type: str, name: Callable[[str | No
     }
 
 
-def _spec_outcome(paths: ProjectPaths, model_type: str, labels: dict[str, str]) -> str | None:
+def _spec_outcome(paths: ProjectPaths, model_type: str | None, labels: dict[str, str]) -> str | None:
     plugin = formalisms.get(model_type)
     # Only a type that takes an outcome (SD, the causal types, ToC, …) writes one; an event tree's end
     # states are its outcomes but aren't given as a spec's ``outcome``.
@@ -258,7 +261,8 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
     if model_type and formalisms.get(model_type) is None:
         known = ", ".join(sorted(f.model_type for f in formalisms.all_formalisms()))
         raise ValueError(f"unknown model type {model_type[:60]!r}. Model types: {known}")
-    model_type = model_type or next(iter(foundation.selected_model_types), "cld")
+    # No model type chosen: the spec is the model map alone (factors, links, sources), not read as any type.
+    model_type = model_type or next(iter(foundation.selected_model_types), None)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
     _require_unique_labels(substrate)
@@ -322,7 +326,13 @@ def make_link(
 ) -> ShareLink:
     foundation, spec = export_spec(model_type=model_type, root=root)
     paths = require_project(root)
-    primary = spec.model_type or "cld"
+    primary = spec.model_type
+    if not primary:
+        # The app draws a shared report by its model type; a model map with none isn't sent as a causal loop
+        # diagram it never claimed to be.
+        raise ValueError("this project has no model type yet, and a shared report is drawn by its model type: "
+                         "choose one first (`latris project select-models <type>`; `latris capabilities` "
+                         "lists them)")
     others = [mt for mt in foundation.selected_model_types if mt != primary]
     payload = LinkPayload(
         name=foundation.name or paths.root.name, question=foundation.statement,

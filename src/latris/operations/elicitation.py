@@ -11,7 +11,7 @@ from pathlib import Path
 
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import (
     ElicitationIndexEntry,
     ElicitationLog,
@@ -191,7 +191,7 @@ def finalise_session(
         (paths.confidence_yaml, ConfidenceSet),
         (paths.view_attribute_path("cld", "polarity"), PolaritySet),
     ):
-        store = load_model(model_cls, attr_file)
+        store = load_model_or_default(model_cls, attr_file)
         modified = False
         for ta in session.target_attributes:
             for entry in store.entries:

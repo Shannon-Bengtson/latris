@@ -24,6 +24,7 @@ from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string, load_model_or_default
 from latris.schema import ProjectFoundation, ReferenceLibrary, Substrate
 from latris.schema.build_spec import LINK_ARROWS, BuildSpec, SpecAssumption, SpecCheck, SpecCitation
+from latris.schema.model_types import default_edge_kind
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
 if TYPE_CHECKING:
@@ -89,7 +90,9 @@ def split_link(name: str) -> tuple[str, str] | None:
     return None
 
 
-def _check(spec: BuildSpec, substrate: Substrate, ref_keys: set[str], model_type: str, *, reuse: bool = False) -> None:
+def _check(
+    spec: BuildSpec, substrate: Substrate, ref_keys: set[str], model_type: str | None, *, reuse: bool = False
+) -> None:
     """Raise ValueError listing every reference the spec can't resolve. With ``reuse``, a factor, link or
     source already in the project is fine (it is used as it is); otherwise it is refused."""
     check = _SpecCheck(spec, substrate, ref_keys, reuse)
@@ -187,7 +190,7 @@ class _SpecCheck:
             else {(labels.get(e.from_id), labels.get(e.to_id), e.kind) for e in self.substrate.edges}
         )
         for i, link in enumerate(spec.links, 1):
-            key = (link.from_.casefold(), link.to.casefold(), link.kind)
+            key = (link.from_.casefold(), link.to.casefold(), link.kind or "causal")  # kinds are filled by now
             if key in seen_links:
                 problems.append(f"link {i}: {link.from_} -> {link.to} ({link.kind}) is already a link")
             seen_links.add(key)
@@ -201,8 +204,16 @@ class _SpecCheck:
                 if c.key not in self.keys:
                     self.problems.append(f"{where}: no source with key {c.key!r} (add it under sources)")
 
-    def outcome(self, model_type: str) -> None:
+    def outcome(self, model_type: str | None) -> None:
         spec, problems = self.spec, self.problems
+        if model_type is None:
+            needs = [name for name, given in (("outcome", spec.outcome), ("findings", spec.findings),
+                                              ("interpretation", spec.interpretation)) if given]
+            if needs:
+                problems.append(f"{', '.join(needs)}: no model type to read {'it' if len(needs) == 1 else 'them'} "
+                                "by. Add `model_type:` to the spec, or choose one first "
+                                "(`latris project select-models <type>`)")
+            return
         if spec.outcome and not self.known_factor(spec.outcome):
             problems.append(f"outcome: no factor named {spec.outcome!r}")
         if spec.outcome:
@@ -286,7 +297,14 @@ def build_from_spec(
         load_model_or_default(ReferenceLibrary, paths.references_yaml)
     )
     foundation = load_model(ProjectFoundation, paths.project_yaml)
-    model_type = spec.model_type or next(iter(foundation.selected_model_types), "cld")
+    # No model type in the spec or the project: the spec builds a model map and nothing more (it isn't read
+    # as a causal loop diagram). What needs a type to mean anything is refused by ``_check``.
+    model_type = spec.model_type or next(iter(foundation.selected_model_types), None)
+    # A link without a kind takes the model type's own (a formula's dependency, a gate's logical input, a
+    # cause), or stays a general link when there is no type.
+    kind = default_edge_kind([model_type] if model_type else [])
+    spec = spec.model_copy(update={"links": [ln if ln.kind else ln.model_copy(update={"kind": kind})
+                                             for ln in spec.links]})
     reuse = existing == "reuse"
     ref_keys = {r.bibkey for r in library.entries}
     _check(spec, substrate, ref_keys, model_type, reuse=reuse)
@@ -295,13 +313,15 @@ def build_from_spec(
     build = _Build(spec, paths, substrate, ref_keys, model_type, verified_by, reuse, result)
 
     with batch(paths.root, subject=subject):
+        if spec.model_type and not foundation.selected_model_types:
+            _select_spec_type(spec.model_type, paths.root, result)
         build.context()
         build.sources()
         build.factors()
         build.links()
         build.outcome_and_model_blocks()
         build.records()
-        if spec.interpretation:
+        if spec.interpretation and model_type:
             _apply_interpretation(spec, model_type, paths.root, result)
     if result.carried_checks:
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
@@ -316,11 +336,26 @@ def build_from_spec(
     return result
 
 
+def _select_spec_type(model_type: str, root: Path, result: BuildResult) -> None:
+    """The spec names its model type and the project has chosen none: the project takes the spec's, so what
+    was built says what it is (the handover check and a shared report read the project's types)."""
+    from latris.operations.project import update_selected_models
+    from latris.schema.model_types import MODEL_TYPE_REGISTRY
+
+    known = MODEL_TYPE_REGISTRY.get(model_type)
+    if known is None or known.availability != "stable":
+        return
+    update_selected_models([model_type], root=root)
+    result.info.append(f"the project had no model type; it is now {known.display_name} ({model_type}), as the "
+                       "spec says")
+
+
 class _Build:
     """Applying a checked spec to the project, a part at a time; ``result`` counts what each part did."""
 
     def __init__(
-        self, spec: BuildSpec, paths: ProjectPaths, substrate: Substrate, ref_keys: set[str], model_type: str,
+        self, spec: BuildSpec, paths: ProjectPaths, substrate: Substrate, ref_keys: set[str],
+        model_type: str | None,
         verified_by: str, reuse: bool, result: BuildResult,
     ) -> None:
         self.spec = spec
@@ -443,7 +478,7 @@ class _Build:
         node_ids = self.node_ids
         for link in self.spec.links:
             ends = (node_ids[link.from_.casefold()], node_ids[link.to.casefold()]) if self.reuse else None
-            reused = self.edge_by_kind.get((*ends, link.kind)) if ends else None
+            reused = self.edge_by_kind.get((*ends, link.kind or "causal")) if ends else None  # filled by now
             edge_id = reused or add_edge(link.from_, link.to, kind=link.kind, root=self.root)[0].id
             self.edge_ids[(link.from_.casefold(), link.to.casefold())] = edge_id
             self._set_link_values(link, edge_id, has=_link_values(edge_id, self.paths) if reused else set())
@@ -484,7 +519,7 @@ class _Build:
                 result.parameters += f.spec_apply(block, self.verified_by, self.root)
                 if f.spec_info:
                     result.info += f.spec_info(block, self.root)
-        if spec.outcome and not plugin:
+        if spec.outcome and not plugin and self.model_type:
             set_role(spec.outcome, self.model_type, "outcome", root=self.root)
             result.outcome = spec.outcome
 
@@ -501,7 +536,7 @@ class _Build:
         for text in spec.questions:
             add_question(text, root=self.root)
             result.questions += 1
-        for f in spec.findings:
+        for f in spec.findings if self.model_type else ():  # refused by the check when there is no type
             record_new_finding(
                 f.statement, f.category, self.model_type, detail=f.detail,
                 target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,

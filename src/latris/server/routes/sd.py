@@ -416,6 +416,6 @@ def set_settings(body: SettingsRequest, root: Root) -> dict[str, Any]:
 
 @router.delete("/role/{target}")
 def unset_role(target: str, root: Root) -> dict[str, Any]:
-    """Take a factor out of the simulation: its SD role and values go; the factor stays in the loop map."""
+    """Take a factor out of the simulation: its SD role and values go; the factor stays in the model map."""
     entity_id, removed, sha = sd_ops.unset_role(target, root=root)
     return {"result": {"target_id": entity_id, "removed": removed}, "commit_sha": sha}

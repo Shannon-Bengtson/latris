@@ -156,7 +156,7 @@ class TestApplyComposeSelections:
         assert by_label["Nitrogen Inputs"] == "variable"  # driver → variable
         assert by_label["Algae Bloom"] == "concept"  # unknown → concept
         assert by_label["Rainfall"] == "variable"  # unchanged
-        assert substrate.edges[0].kind == "causal"  # unknown edge kind → causal
+        assert substrate.edges[0].kind == "relation"  # unknown edge kind → a general link
 
         # Only the three coerced items are reported; the valid one is not.
         remapped_labels = {r["label"] for r in remapped}

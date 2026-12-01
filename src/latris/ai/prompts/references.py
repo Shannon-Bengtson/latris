@@ -60,7 +60,7 @@ PROMPTS: dict[str, PromptSpec] = {
             "Summarize reference {bibkey} and assess its relevance to the "
             "current model. Write 2-3 short paragraphs covering:\n"
             "  - relevance: what the reference is about and how it bears on "
-            "    the project's modelling question and substrate.\n"
+            "    the project's modelling question and model map.\n"
             "  - supported elements: which existing entities, edges, or "
             "    attributes the reference plausibly supports (cite by label). "
             "    Distinguish elements it directly addresses from elements it "

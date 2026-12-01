@@ -20,6 +20,21 @@ def load_foundation(start: Path | None = None) -> tuple[ProjectPaths, ProjectFou
     return paths, load_model(ProjectFoundation, paths.project_yaml)
 
 
+def active_model_type(model_type: str | None = None, *, root: Path | None = None) -> str:
+    """The model type a per-type command works on: the one named, else the project's first selected type.
+
+    A project with no model type is a model map and nothing more; it is never read as some type by default,
+    so with neither this raises, saying how to choose one.
+    """
+    if model_type:
+        return model_type
+    _, foundation = load_foundation(root)
+    if foundation.selected_model_types:
+        return foundation.selected_model_types[0]
+    raise ValueError("this project has no model type yet, so there is none to do this for: choose one "
+                     "(`latris project select-models <type>`; `latris capabilities` lists them) or name one")
+
+
 def update_selected_models(
     model_type_ids: list[str],
     *,

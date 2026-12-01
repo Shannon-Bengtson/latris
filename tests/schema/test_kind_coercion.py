@@ -45,11 +45,12 @@ class TestCoerceEdgeKind:
         assert coerce_edge_kind("causal") == ("causal", False)
         assert coerce_edge_kind("association") == ("association", False)
 
-    def test_unknown_kind_falls_back_to_causal(self):
-        assert coerce_edge_kind("drives") == ("causal", True)
+    def test_unknown_kind_falls_back_to_a_general_link(self):
+        """An unrecognised kind never becomes a claim of cause the input didn't make."""
+        assert coerce_edge_kind("drives") == ("relation", True)
 
     def test_is_case_insensitive(self):
         assert coerce_edge_kind("Causal") == ("causal", True)
 
     def test_none_falls_back(self):
-        assert coerce_edge_kind(None) == ("causal", True)
+        assert coerce_edge_kind(None) == ("relation", True)

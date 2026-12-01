@@ -14,6 +14,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
 
+from latris.schema.substrate import MECHANISM_EDGE_KINDS
+
 # ── Protocols ────────────────────────────────────────────────────────────
 
 
@@ -42,7 +44,8 @@ _EdgeT = TypeVar("_EdgeT", bound=_HasKind)
 
 
 def causal_edges(edges: Iterable[_EdgeT]) -> list[_EdgeT]:
-    """Filter to edges representing causal mechanisms.
+    """Filter to edges representing mechanisms: causal links, a formula's ``dependency`` links, and
+    general (``relation``) links, which a model type reads as its own (``schema.substrate``).
 
     Loop counts, centrality, and acyclicity checks must use this.
     Non-causal kinds (decision_rule, governance, flow, support, ...)
@@ -51,7 +54,7 @@ def causal_edges(edges: Iterable[_EdgeT]) -> list[_EdgeT]:
     mechanism. Counting them as such was the capability-run inflation
     bug the AI interrogation layer is built to fix.
     """
-    return [e for e in edges if e.kind == "causal"]
+    return [e for e in edges if e.kind in MECHANISM_EDGE_KINDS]
 
 
 # ── Result dataclasses ───────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 """Coherence-check CLI commands.
 
 Surfaces cross-store contradictions a partner reviewer would catch on
-the second read of the report — e.g. an edge whose substrate description
+the second read of the report — e.g. an edge whose description
 and CLD polarity rationale tell opposite causal stories.
 """
 

@@ -13,8 +13,9 @@ Where Latris borrows an idea as inspiration rather than implementation, the
 text says so. If you find a citation here that overclaims, that is a bug:
 please report it.
 
-**One substrate, several formalisms.** Every model type in Latris shares the
-same evidentiary substrate: links are claims, claims carry sources, sources
+**One model map, several formalisms.** Every model type in Latris is drawn
+from the same model map — the factors and the links between them — under the
+same evidence discipline: links are claims, claims carry sources, sources
 are checked against what they are claimed to support, and disagreement is
 recorded rather than resolved silently. The formalisms below differ in what
 kind of reasoning they support; the evidence discipline does not.
@@ -562,11 +563,11 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   Process tracing is only as good as its probability judgements; it treats
   tests on a link as independent given the link, and links on a pathway as
   independent of each other. Feedback within a programme (a ToC is kept
-  acyclic) belongs in a CLD on the same substrate.
+  acyclic) belongs in a CLD on the same model map.
 
 ## The evidence discipline
 
-- **Lineage.** The substrate's vocabulary — claims, warrants, rebuttals — is
+- **Lineage.** The evidence layer's vocabulary — claims, warrants, rebuttals — is
   Toulmin's (1958), *The Uses of Argument*. The wider tradition of marshalling
   evidence for and against a claim includes Wigmore (1937) and Schum (1994).
   The practice of recording *which part of a source was read* and *whether it
@@ -583,9 +584,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   (title, abstract, extract, full text). Contested links keep sources for and
   against on the same link and report both. Challenges are an adversarial
   review log with a conversation and a terminal state.
-- **Limits.** A Toulmin/IBIS argument-map model type is registered
-  (`latris capabilities` lists it) but not planned; the substrate borrows the
-  vocabulary, it does not implement the formalism. Checks are only as good as
+- **Limits.** The evidence layer borrows Toulmin's vocabulary for every
+  link; it does not make every model an argument map (that is its own model
+  type, above). Checks are only as good as
   the stored source text — a check against an abstract cannot speak for the
   full text.
 

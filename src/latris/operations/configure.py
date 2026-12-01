@@ -22,7 +22,7 @@ from latris.operations.activation import (
 from latris.operations.batch import batch
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import Substrate
 from latris.schema.model_types import get_model_type
 
@@ -72,7 +72,7 @@ def batch_set_view_attributes(
     substrate = load_model(Substrate, paths.conceptual_yaml)
 
     file_path = paths.view_attribute_path(model_type, attribute)
-    store = load_model(set_model, file_path)
+    store = load_model_or_default(set_model, file_path)
 
     applied_ids: list[str] = []
     n = len(entries)

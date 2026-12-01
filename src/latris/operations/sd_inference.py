@@ -43,6 +43,7 @@ from latris.schema.sd import (
     SDTableSet,
 )
 from latris.schema.settings import SDSettings
+from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 logger = logging.getLogger(__name__)
 
@@ -337,7 +338,7 @@ class _Analysis:
         # of a CLD on the same substrate), is outside the SD view and ignored.
         roles_of = self.roles_of = {k: v for k, v in role_map(roles).items() if k in in_view}
         members = set(roles_of) | {n for e in self.flow_edges for n in (e.from_id, e.to_id)}
-        causal = [e for e in edges if e.kind == "causal" and e.to_id in members]
+        causal = [e for e in edges if e.kind in MECHANISM_EDGE_KINDS and e.to_id in members]
         if lenient:  # links from loop-map factors aren't the simulation's (membership.outside_links reports them)
             causal = [e for e in causal if e.from_id in members]
         self.causal = causal
@@ -411,15 +412,15 @@ class _Analysis:
         self.inflows, self.outflows = inflows, outflows
 
     def _causal_to_stock(self, flow: str) -> str:
-        """For an unconnected flow: the causal links that already join it to a stock, which usually mean the
-        flow link was drawn as a causal one (a loop map quantified in place)."""
+        """For an unconnected flow: the information links (causal or general) that already join it to a stock,
+        which usually mean the flow link was drawn as one (a loop map quantified in place)."""
         joined = [self.edge_label[e.id] for e in self.causal
                   if (e.from_id == flow and self.roles_of.get(e.to_id) == "stock")
                   or (e.to_id == flow and self.roles_of.get(e.from_id) == "stock")]
         if not joined:
             return ""
-        return (f" {', '.join(joined)} {'is a causal link' if len(joined) == 1 else 'are causal links'}: a causal "
-                "link carries information for an equation, not material, so add the flow link beside it.")
+        return (f" {', '.join(joined)} {'is an information link' if len(joined) == 1 else 'are information links'}"
+                ": it carries information for an equation, not material, so add the flow link beside it.")
 
     def names(self) -> None:
         """3. Names: the name each variable goes by in equations, and that no two share one."""

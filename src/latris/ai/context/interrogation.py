@@ -448,7 +448,7 @@ def _build_completeness_gate(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
         + _format_block("Project-wide scope exclusions (respect)", project_exclusions)
         + "\n# Task\n"
         + "Identify variables required to answer the modelling question "
-        "that are MISSING from the substrate. For each, return a "
+        "that are MISSING from the model map. For each, return a "
         "MissingVariableProposal (name, rationale, required_for, "
         "severity, confidence). Set the result's `model_type` to "
         f"'{model_type}' and the `coverage_ratio` to {ratio:.4f}. "

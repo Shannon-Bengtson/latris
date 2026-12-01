@@ -79,9 +79,9 @@ class SpecFactor(_Spec):
 class SpecLink(_Spec):
     from_: str = Field(alias="from")
     to: str
-    kind: EdgeKind = "causal"
+    kind: EdgeKind | None = None  # default: the model type's own (causal; dependency in an equation model…)
     polarity: Literal["+", "-"] | None = None
-    reason: str | None = None  # why the polarity holds (the causal story)
+    reason: str | None = None  # why the polarity holds (the story behind the sign)
     weight: float | None = Field(default=None, ge=-1, le=1)  # FCM edge weight
     description: str | None = None
     confidence: Confidence | None = None  # low | medium | high | quantitative-pending | by-definition
@@ -1313,7 +1313,9 @@ class SpecCarriedResult(_Spec):
 class BuildSpec(_Spec):
     """Everything ``latris build`` adds, applied as one commit."""
 
-    model_type: str | None = None  # view for polarity and roles; default: the project's first selected type
+    # The type the spec's outcome, findings and interpretation are read by; default: the project's first
+    # selected type. With neither, the spec builds a model map alone (factors, links, sources).
+    model_type: str | None = None
     context: SpecContext | None = None
     outcome: str | None = None  # factor the model explains (gets the outcome role)
     factors: list[SpecFactor] = Field(default_factory=list)

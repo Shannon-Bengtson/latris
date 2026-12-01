@@ -29,6 +29,9 @@ from latris.repo.layout import ProjectPaths
 def project(tmp_path: Path, git_identity) -> Path:
     root = tmp_path / "vol"
     init_project(root, statement="Why do volunteers leave?")
+    from latris.operations.project import update_selected_models
+
+    update_selected_models(["cld"], root=root)  # these tests are about a loop map: say so
     a, _ = node_ops.add_node("Workload", kind="variable", root=root)
     b, _ = node_ops.add_node("Burnout", kind="state", root=root)
     e, _ = edge_ops.add_edge(a.id, b.id, kind="causal", root=root)
@@ -235,7 +238,7 @@ def test_no_contested_section_without_disagreement(project: Path) -> None:
 
 def test_tables_drop_columns_that_say_nothing(project: Path) -> None:
     out = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
-    edges = out.split("#### Causal substrate", 1)[1].split("\n### ", 1)[0]
+    edges = out.split("#### Mechanisms", 1)[1].split("\n### ", 1)[0]
     # Every link is causal (the heading says so) and none has a description.
     assert "| From → To | Polarity | Why |" in edges
     assert "Kind" not in edges and "Description" not in edges

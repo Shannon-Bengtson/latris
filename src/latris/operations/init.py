@@ -24,9 +24,7 @@ from latris.schema import (
     ElicitationLog,
     EvidenceLinkSet,
     ExclusionLog,
-    FloatSet,
     MappingRegistry,
-    PolaritySet,
     PredictionLog,
     ProjectFoundation,
     QuestionLog,
@@ -34,10 +32,8 @@ from latris.schema import (
     SessionLog,
     SignoffLog,
     Substrate,
-    View,
 )
 from latris.schema.project import SCHEMA_VERSION
-from latris.schema.roles import RoleSet
 
 _GITIGNORE_TEMPLATE = """\
 # latris: generated exports are regenerable output, not source.
@@ -115,14 +111,8 @@ def init_project(
     dump_model(DescriptionSet(), paths.descriptions_yaml)
     dump_model(ConfidenceSet(), paths.confidence_yaml)
     dump_model(EvidenceLinkSet(), paths.evidence_links_yaml)
-    dump_model(PolaritySet(), paths.view_attribute_path("cld", "polarity"))
-    dump_model(RoleSet(), paths.role_path("cld"))
-    dump_model(RoleSet(), paths.role_path("dag"))
-    dump_model(RoleSet(), paths.role_path("fcm"))
-    dump_model(FloatSet(), paths.view_attribute_path("fcm", "weight"))
-    dump_model(View(kind="cld"), paths.view_yaml("cld"))
-    dump_model(View(kind="dag"), paths.view_yaml("dag"))
-    dump_model(View(kind="fcm"), paths.view_yaml("fcm"))
+    # No model type's files: a new project is a model map and nothing more. A type's view, roles and
+    # parameters are written when it is first used.
     dump_model(AssumptionLog(), paths.assumptions_yaml)
     dump_model(DecisionLog(), paths.decisions_yaml)
     dump_model(SignoffLog(), paths.signoffs_yaml)

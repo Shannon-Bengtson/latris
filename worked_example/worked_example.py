@@ -431,7 +431,7 @@ def _register_mock_responses(node_ids: dict[str, str], edge_ids: dict[str, str])
                     "Several edges lack polarity attributes required for CLD.",
                 ],
                 rationale=(
-                    "The substrate maps well to a CLD but polarity must be assigned "
+                    "The model map maps well to a CLD but polarity must be assigned "
                     "to all edges before the projection is valid."
                 ),
             ),
@@ -691,7 +691,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["project", "show"])
 
     # ── 2. Building the substrate ─────────────────────────────────────
-    ex.section("Building the Model", "Add entities (nodes) and causal relationships (edges).")
+    ex.section("Building the Model", "Add factors (nodes) and the links between them (edges): the model map, with "
+               "no model type chosen yet.")
 
     ex.run(["node", "add", "Vehicle Emissions", "--kind", "variable"])
     ex.run(["node", "add", "Air Quality Index", "--kind", "variable"])
@@ -706,11 +707,15 @@ def build_example(ex: WorkedExample) -> None:
     nodes = list_nodes(ex.root)
     nids = {n.label: n.id for n in nodes}
 
+    ex.note("A link's kind says what it claims. `--kind` names it. Left out, the link is a general one "
+            "(`relation`) while the project has no model type: the model map claims nothing about what a link "
+            "means, and whichever type is chosen later reads it as its own. Once a type is chosen, a new link "
+            "takes that type's kind (a cause, a formula's dependency, a gate input).")
     ex.run(["edge", "add", nids["Vehicle Emissions"], nids["Air Quality Index"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Air Quality Index"], nids["Respiratory Health"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Air Quality Index"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Transport Policy"], nids["Vehicle Emissions"], "--kind", "causal"])
-    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Respiratory Health"], "--kind", "causal"])
+    ex.run(["edge", "add", nids["Air Quality Index"], nids["Respiratory Health"]])
+    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Air Quality Index"]])
+    ex.run(["edge", "add", nids["Transport Policy"], nids["Vehicle Emissions"]])
+    ex.run(["edge", "add", nids["Green Infrastructure"], nids["Respiratory Health"]])
 
     ex.run(["edge", "list"])
     ex.run(["node", "show", "Vehicle Emissions"])
@@ -733,9 +738,9 @@ def build_example(ex: WorkedExample) -> None:
     # ── 2b. Formalise: select model types ─────────────────────────────
     ex.section(
         "Model Selection (Formalise)",
-        "With the causal structure in place, choose the formalisms to "
-        "apply. This mirrors the GUI's Build -> Formalise spine: build "
-        "the substrate first, then select model types (CLD and DAG here) "
+        "With the model map in place, choose the model types to read it "
+        "by. This mirrors the GUI's Build -> Formalise spine: build "
+        "the model map first, then select model types (CLD and DAG here) "
         "and parameterise each. The model-specific attributes that follow "
         "— CLD polarity, FCM weights, BN CPTs — and the formal views all "
         "hang off this selection.",
@@ -991,7 +996,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.section("Sign-off", "Record a formal review sign-off.")
 
     ex.run(["signoff", "record", "--role", "Lead modeller",
-            "--scope", "Substrate v0.1: core causal structure",
+            "--scope", "Model map v0.1: core structure",
             "--notes", "Structure approved for stakeholder review."])
 
     # ── 7.5 Bayesian Network ──────────────────────────────────────────
@@ -1000,13 +1005,13 @@ def build_example(ex: WorkedExample) -> None:
         "Quantify the validated causal core as a discrete Bayesian "
         "Network: declare each node's state space, fill in conditional "
         "probability tables (CPTs) with per-cell provenance, then run "
-        "exact inference. BN reads the `causal` substrate directly — no "
+        "exact inference. BN reads the model map's links directly — no "
         "view projection or model selection required.",
     )
 
     ex.note(
         "The readiness gate first. `bn check` derives the node set from "
-        "the causal edges and reports what's missing — every node needs "
+        "the links and reports what's missing — every node needs "
         "a state space and a complete, normalised CPT before inference "
         "can run."
     )
@@ -1265,8 +1270,8 @@ def build_example(ex: WorkedExample) -> None:
         "System Dynamics",
         "A stock-and-flow model of the urban PM2.5 load: emissions fill it, "
         "dispersal drains it in proportion to its size. SD lives on the same "
-        "substrate as the CLD above — stocks, flows and constants are ordinary "
-        "variables with an SD role; `flow` edges carry material, `causal` edges "
+        "model map as the CLD above — stocks, flows and constants are ordinary "
+        "variables with an SD role; `flow` edges carry material, the other links "
         "are information links. The rest of the CLD is outside the SD model's "
         "boundary and doesn't need classifying.",
     )
@@ -1721,7 +1726,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ai", "interactions", "show", _last.id])
 
     # ── 9. Views & mappings ───────────────────────────────────────────
-    ex.section("Views and Mappings", "Map substrate elements to formal views and project them.")
+    ex.section("Views and Mappings", "Map model-map elements to formal views and project them.")
 
     ex.run(["view", "auto-project", "cld"])
     ex.run(["view", "auto-project", "dag"])
@@ -2529,13 +2534,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "parameter", "Roughness", "0.035", "s/m**(1/3)", "--min", "0.025", "--max", "0.05",
             "--source", "chow1959", "--verified", "--notes", "Natural stream, some weeds and stones."])
     ex.note("Formulas name the other quantities by label, lower case with underscores, and say the units they "
-            "give. Setting one adds the links it reads to the map.")
+            "give. Setting one adds the links it reads to the model map.")
     ex.run(["eq", "formula", "Flow area", "channel_width * flow_depth", "m**2"])
     ex.run(["eq", "formula", "Hydraulic radius", "flow_area / (channel_width + 2 * flow_depth)", "m"])
     ex.note("Units are checked: this version of Manning's equation leaves out the two-thirds power, so it "
             "doesn't give a velocity, and the check says so.")
     ex.run(["eq", "formula", "Velocity", "hydraulic_radius * SQRT(bed_slope) / roughness", "m/s"])
     ex.run(["eq", "formula", "Discharge", "velocity * flow_area", "m**3/s"])
+    ex.note("The links a formula adds are `dependency` links: the formula reads the quantity, a calculation "
+            "rather than a claimed cause. A link drawn by hand in this project gets the same kind.")
+    ex.run(["edge", "add", "Bed slope", "Bank height"])
+    ex.run(["edge", "list"])
+    ex.run(["edge", "remove", "Bed slope -> Bank height"])
     ex.run(["eq", "check"], expect_fail=True)
     ex.run(["eq", "formula", "Velocity", "hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness", "m/s",
             "--source", "manning1891", "--verified", "--notes", "Uniform, fully turbulent flow."])
@@ -2543,7 +2553,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "check"], expect_fail=True)
     ex.run(["eq", "role", "Discharge", "output"])
     ex.note("Bank height turned out not to be needed. Taking it out of the equation model removes its role "
-            "and value; the factor itself stays on the map.")
+            "and value; the factor itself stays on the model map.")
     ex.run(["eq", "remove", "Bank height"])
     ex.run(["eq", "check"])
     ex.run(["eq", "show"])
@@ -2615,7 +2625,7 @@ def build_example(ex: WorkedExample) -> None:
     # setting we leave off for the worked example.
     ex.note(
         "Run the completeness gate to surface variables required by the "
-        "modelling question that are missing from the substrate. The "
+        "modelling question that are missing from the model map. The "
         "demo overrides one entry to show the Exclusion link, then "
         "lists remaining open entries."
     )
@@ -2700,7 +2710,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.section(
         "Export",
         "Export the project as Markdown and Graphviz DOT. Reports can be "
-        "scoped to a single formalism with --model-type (substrate, findings, and "
+        "scoped to a single formalism with --model-type (model map, findings, and "
         "interpretation are filtered to that formalism's view). The Markdown report "
         "opens with a Mermaid sketch of the model, which renders on GitHub and in "
         "most chat UIs. Word, review-pack and the scrollytelling story are part "
@@ -2815,6 +2825,7 @@ def build_example(ex: WorkedExample) -> None:
         ex.run(["init", str(ask_root), "--question", "Why are food bank volunteers leaving?"])
         os.chdir(ask_root)
         ask_spec = textwrap.dedent("""\
+            model_type: cld
             outcome: Volunteers
             factors: [{label: Shift length}, {label: Burnout}, {label: Volunteers}, {label: Recognition}]
             links:

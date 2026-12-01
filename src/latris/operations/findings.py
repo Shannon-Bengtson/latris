@@ -38,6 +38,7 @@ from latris.schema.findings import (
 )
 from latris.schema.ids import new_id
 from latris.schema.maturity import Maturity
+from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 # ── CRUD operations ─────────────────────────────────────────────────────
 
@@ -65,7 +66,7 @@ def record_finding(
 def record_new_finding(
     statement: str,
     category: FindingCategory,
-    model_type: str,
+    model_type: str | None,
     *,
     detail: str = "",
     payload: dict | None = None,
@@ -82,7 +83,10 @@ def record_new_finding(
     Left out, ``source_type`` follows the origin: an AI-proposed finding came
     from an AI interaction, not from a person.
     """
+    from latris.operations.project import active_model_type
+
     paths = require_project(root)
+    model_type = active_model_type(model_type, root=paths.root)  # None: the project's own first type
     origin = origin or default_origin()
     if source_type is None:
         source_type = "ai-interaction" if origin == "ai-proposed" else "human-direct"
@@ -352,7 +356,7 @@ def check_staleness(
     old_edge_kinds = {e.id: e.kind for e in old_substrate.edges}
     for edge_id, edge in target_edges_now.items():
         old_kind = old_edge_kinds.get(edge_id)
-        if old_kind == "causal" and edge.kind != "causal":
+        if old_kind in MECHANISM_EDGE_KINDS and edge.kind not in MECHANISM_EDGE_KINDS:
             return True
     return False
 

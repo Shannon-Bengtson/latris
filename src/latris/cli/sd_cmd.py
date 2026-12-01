@@ -85,7 +85,7 @@ def set_role(
 def unset_role(
     target: str = typer.Argument(..., help="Node ID, ID prefix, or label."),
 ) -> None:
-    """Take a factor out of the simulation (its role and SD values go; it stays in the loop map)."""
+    """Take a factor out of the simulation (its role and SD values go; it stays in the model map)."""
     from latris.operations import sd as sd_ops
 
     target_id, removed, sha = sd_ops.unset_role(target)

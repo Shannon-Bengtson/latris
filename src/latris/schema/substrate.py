@@ -28,10 +28,16 @@ EntityKind = Literal[
 # live in the view role layer — see schema/roles.py.
 
 EdgeKind = Literal[
+    # A general link: it says only that one factor bears on another, and takes its meaning from the model
+    # type that reads it (a cause in a causal map, a formula's input in an equation model, a gate input in a
+    # fault tree). The default: the model map is formalism-free, so a link claims nothing more until a person
+    # or a model type says so.
+    "relation",
     "causal",
     "temporal",
     "decomposition",
     "conditional",
+    "dependency",  # a formula reads this quantity (Equation Model): a calculation, not a claimed cause
     # -- non-mechanism edges; excluded from loop / centrality analysis --
     # Decision rules, governance dependencies, and definitional
     # identities look like causal arrows in prose but represent
@@ -50,6 +56,12 @@ EdgeKind = Literal[
     "logical",  # AND/OR gate input (Fault Tree, Event Tree)
     "association",  # undirected/bidirectional (Concept Map, FCM)
 ]
+
+# What a new link is when nobody says: a general link (see ``EdgeKind``).
+GENERAL_EDGE_KIND: EdgeKind = "relation"
+# The kinds that carry mechanism through a model, so loop, centrality and acyclicity analysis follow them: a
+# claimed cause, a formula reading a quantity, and a general link (read as the model type's own).
+MECHANISM_EDGE_KINDS: frozenset[str] = frozenset({"relation", "causal", "dependency"})
 
 # Canonical value sets, derived from the Literals so they never drift.
 _ENTITY_KINDS: frozenset[str] = frozenset(EntityKind.__args__)  # type: ignore[attr-defined]
@@ -101,14 +113,15 @@ def coerce_edge_kind(value: str | None) -> tuple[EdgeKind, bool]:
     """Map an arbitrary ``kind`` string onto a valid :data:`EdgeKind`.
 
     Returns ``(kind, changed)``. Valid kinds pass through (case-insensitive);
-    anything unrecognised falls back to ``"causal"``.
+    anything unrecognised falls back to the general kind, ``"relation"`` (never
+    to a claim of cause the input didn't make).
     """
     if value in _EDGE_KINDS:
         return value, False  # type: ignore[return-value]
     key = (value or "").strip().lower()
     if key in _EDGE_KINDS:
         return key, True  # type: ignore[return-value]
-    return "causal", True
+    return GENERAL_EDGE_KIND, True
 
 
 class _Base(SchemaModel):
@@ -129,7 +142,7 @@ class Edge(_Base):
     id: str
     from_id: str
     to_id: str
-    kind: EdgeKind = "causal"
+    kind: EdgeKind = GENERAL_EDGE_KIND
     maturity: Maturity = "proposed"
     origin: ProvenanceOrigin = "human-direct"
     verification: ProvenanceVerification = "unverified"

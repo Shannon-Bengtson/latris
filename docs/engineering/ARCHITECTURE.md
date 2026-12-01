@@ -26,6 +26,18 @@ predictions register, maturity state per attribute, version history
 
 ### Layer 2 — Typed conceptual layer (the lingua franca)
 
+People and the AI see this layer as the **model map**: the factors and links every model type is
+drawn from. Use that name in anything a person or a prompt reads (help topics, CLI help, reports,
+prompts). In code it is `Substrate` (`schema/substrate.py`, stored under `substrate/conceptual.yaml`
+— a frozen on-disk name); "substrate" in these engineering docs means this layer unless it says
+"Layer 1".
+
+**No model type is the base layer.** The model map is not a causal loop diagram with other types on
+top: a project with no type selected is read as none, its links are general (`relation`), and nothing
+falls back to CLD. The causal types (CLD, DAG, FCM) are *whole-map* types — once selected, they read
+every factor and mechanism link on the map — which is a property of those views, not of the map.
+Never write `selected_model_types or ["cld"]`; see SCHEMA_NOTES.md → "The model map is formalism-free".
+
 A **structured pre-formal model**: general enough to sit upstream of any
 specific formalism, but disciplined enough that downstream formalisation is
 not a fantasy. It is not a CLD. It is not a free-form concept map. It is a

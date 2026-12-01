@@ -159,10 +159,21 @@ latris node show <id>
 latris node rename <id> <new-label>      # labels are unique (case-insensitive)
 latris node remove <id>                  # also removes its links and every row about them
 
-latris edge add <from-id> <to-id> [--kind causal|temporal|decomposition|conditional|informational|flow|support|logical|association]
+latris edge add <from-id> <to-id> [--kind relation|causal|dependency|temporal|decomposition|conditional|informational|flow|support|logical|association]
 latris edge list
 latris edge remove <id>
 ```
+
+Without `--kind`, a link is a general one (`relation`) while the project has no model type: it
+says one factor bears on another, and whichever type is chosen later reads it as its own. Once a
+type is selected, a new link takes the first selected type's kind
+(`ModelTypeSpec.default_edge_kind`): `causal` in the causal types, `dependency` in an equation
+model, `logical` in a fault tree, `support` in an argument map. A build spec's link without a
+`kind` takes the spec's model type's kind the same way.
+
+A project with no model type is a model map and nothing more. Commands that work on one type
+(`finding add`, `completeness`, `link`) use the project's first selected type unless told
+otherwise, and say to choose one (`latris project select-models <type>`) when there is none.
 
 `edge add` refuses a second link of the same kind between the same two
 nodes. Removal deletes descriptions, confidence, polarity, citations,
@@ -407,7 +418,7 @@ latris bn set-cpt <node> ...                   # set a conditional probability t
 latris bn set-noisy-or <node> -c "Cause=yes:0.6" [--leak 0.02] [--active yes]   # Noisy-OR; --active = the effect state
 latris bn set-weighted <node> --base 0.02,0.98 -w "Parent=state:3" ... [--toward STATE] [--origin] [--source]
                                                # a table from a base distribution and a weight (in logits) per parent state
-latris bn remove-states <node>                 # take a factor out of the network (its states and table go; it stays in the loop map)
+latris bn remove-states <node>                 # take a factor out of the network (its states and table go; it stays in the model map)
 latris bn learn <dataset>                      # learn parameters from data (provenance-protecting merge); in a spec: bn.learn
 latris bn state-spaces                         # list defined state spaces
 latris bn cpts                                 # list defined CPTs
@@ -453,7 +464,7 @@ Simulations are logged as `AnalysisRun` records (`purpose: simulation`).
 latris sd set-settings [--time-units month] [--final-time 36] [--initial-time] [--dt] [--saveper] [--method]
 latris sd settings                             # the stored clock and the defaults for anything unset
 latris sd set-role <node> <stock|flow|auxiliary|constant|source_sink>
-latris sd unset-role <node>                    # take a factor out of the simulation (its role and SD values go; it stays in the loop map)
+latris sd unset-role <node>                    # take a factor out of the simulation (its role and SD values go; it stays in the model map)
 latris sd set-initial-value <stock> <value> --units <u> [--non-negative]
 latris sd set-constant <node> <value> --units <u>
 latris sd set-equation <flow|aux> "<expression>" --units <u>   # names = slugified labels; TIME; MIN MAX ABS IF_THEN_ELSE STEP TABLE EXP LN SQRT
@@ -681,7 +692,7 @@ and `monte-carlo` are recorded (`eq-evaluation`, `eq-sweep`,
 ```bash
 latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
 latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
-latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [--verified] [--notes] [--no-link]
+latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [--verified] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
 latris eq show | check

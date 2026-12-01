@@ -21,7 +21,7 @@
   {
    "from": "B",
    "to": "A",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -29,7 +29,7 @@
   {
    "from": "C",
    "to": "B",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -37,7 +37,7 @@
   {
    "from": "D",
    "to": "C",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]

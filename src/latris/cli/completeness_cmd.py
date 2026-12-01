@@ -8,6 +8,7 @@ from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
 from latris.operations import completeness as ops
+from latris.operations.project import active_model_type
 
 app = typer.Typer(
     help="Run the AI completeness gate and manage missing-variable records.",
@@ -58,7 +59,7 @@ def _print_report(report) -> None:
 @app.command("check")
 @handle_cli_errors
 def check(
-    model_type: str = typer.Argument("cld", help="Model type (cld, dag, fcm, …)."),
+    model_type: str = typer.Argument(None, help="Model type (default: the project's first)."),
     claim: list[str] = typer.Option(
         None,
         "--claim",
@@ -66,14 +67,14 @@ def check(
     ),
 ) -> None:
     """Run the AI completeness gate for a model type."""
-    report, _ = ops.run_completeness_gate(model_type, claims=claim or [])
+    report, _ = ops.run_completeness_gate(active_model_type(model_type), claims=claim or [])
     _print_report(report)
 
 
 @app.command("list")
 @handle_cli_errors
 def list_(
-    model_type: str = typer.Argument("cld", help="Model type to list records for."),
+    model_type: str = typer.Argument(None, help="Model type to list records for (default: the project's first)."),
     disposition: str = typer.Option(
         None,
         "--disposition",
@@ -81,6 +82,7 @@ def list_(
     ),
 ) -> None:
     """List missing-variable records for a model type."""
+    model_type = active_model_type(model_type)
     if disposition is not None:
         entries = ops.list_missing_variables(model_type, disposition_filter=disposition)
     else:

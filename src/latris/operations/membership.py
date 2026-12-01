@@ -1,8 +1,9 @@
 """Which factors and links belong to each model type — one rule for every reader.
 
-A project is one map (the substrate) that can be several model types at once: a
-causal loop diagram, a system dynamics simulation and a Bayesian network can
-share it. Readiness, result staleness, interpretation claims, the handover
+A project is one model map (the substrate) that can be several model types at
+once: a causal loop diagram, a system dynamics simulation and a Bayesian network
+can share it. The map itself is no model type: with none selected, nothing here
+reads it as one. Readiness, result staleness, interpretation claims, the handover
 check and the report's diagrams all ask the same question — *what is this model
 type made of?* — and they must get the same answer, or a loop-map edit ages a
 simulation result and the loop map's feedback loops count as cycles in the
@@ -18,7 +19,8 @@ The rule:
 - The qualitative types (CLD, DAG, FCM) are the whole map.
 
 So a factor joins the simulation when it gets an SD role and the network when
-it gets states; everything else stays in the loop map.
+it gets states; everything else stays in the model map (and in the loop map,
+where the project has one).
 
 :func:`members` is what a model type *computes on*. :func:`check_scope` is what
 its readiness checks look at: the same set when the model shares its map with a

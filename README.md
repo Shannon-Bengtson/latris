@@ -32,8 +32,9 @@ report in the app. Send it as it is — no wrapper page or separate document.
   citations, assumptions, decisions, challenges, sign-offs.
 - AI assistance returns **structured proposals**, never free-form
   mutations; a human approves before anything commits.
-- One substrate, fifteen model types in seven method families — pick by
-  the question, and add another without redrawing:
+- One **model map** (the shared factors and links), fifteen model types in
+  seven method families — pick by the question, and add another without
+  redrawing:
   - **Systems:** causal loop diagrams, fuzzy cognitive maps, and **system
     dynamics** (unit-checked equations, delays, scenarios, Monte Carlo
     bands, sensitivity, loop dominance and calibration to data). A causal loop diagram and an SD
@@ -108,7 +109,7 @@ cd air-quality
 # 2. Build a model: nodes, then edges
 latris node add "Traffic volume" --kind variable
 latris node add "NO2 concentration" --kind variable
-latris edge add <traffic-id> <no2-id> --kind causal
+latris edge add <traffic-id> <no2-id>   # a general link, until you choose a model type
 
 # 3. Inspect — every step above was a git commit
 latris status
@@ -298,9 +299,11 @@ question — guide the choice by the kind of answer needed, and record the
 reasoning with `latris project select-models` so the report's modelling
 approach shows it:
 
-- "How does this work — what feeds back on what?" → `cld`. Start here by
-  default: the cheapest honest answer, and every other formalism builds
-  on it.
+- "How does this work — what feeds back on what?" → `cld`. The cheapest
+  honest answer when the question is about feedback and nobody has the
+  equations; other types can be added on the same model map later. Not
+  every question is causal: if the person has formulas, data, options or
+  a failure to analyse, start with the type below that fits.
 - "Can this effect actually be estimated, and from what data?" → `dag`.
   Adjustment sets and d-separation; with a dataset, `latris analyse
   estimate` gives the effect size under the DAG's stated assumptions. No
@@ -310,7 +313,8 @@ approach shows it:
 - "Which forces dominate, roughly?" → `fcm`. Signed, weighted links and
   steady-state tendencies — not year-three numbers.
 - "How will it behave over time if we intervene?" → `sd`. Stocks, flows,
-  units, scenarios — the most commitment; build the CLD first.
+  units, scenarios — the most commitment. Sketch a CLD first when the
+  structure is unclear; with the equations in hand, go straight to `sd`.
 - "How is this programme supposed to work, and which steps are taken on
   trust?" → `theory_of_change` (`latris toc`).
 - "What stands between this hazard and harm?" → `bow_tie` (`latris
@@ -329,12 +333,20 @@ approach shows it:
 
 [`llms.txt`](llms.txt) has the commands for each (`latris docs llms`).
 
-The same substrate carries across: factors, links, evidence and
+The same **model map** carries across: its factors (the things in the
+model — quantities, events, options, claims), links, evidence and
 challenges all stay, and quantifying a CLD as FCM/BN/SD later never means
-redrawing. More than one formalism can be right — triangulating (say, a
-CLD plus a DAG on the same substrate) is a strength, not a mistake. The
-human-facing version of this guide lives at
-<https://latris.app/formalisms/>.
+redrawing. A link means what the model type says it means — a cause in a
+causal map, a formula's input in an equation model (`dependency`), a gate
+input in a fault tree (`logical`), a reason in an argument map
+(`support`) — and `latris edge add` gives a new link that kind unless you
+name one. With no model type chosen the project is a model map and nothing
+more (it is not a CLD by default): a new link is a general one (`relation`)
+that whichever type you choose reads as its own, and commands that need a
+type (`finding add`, `link`, a spec's `outcome`) ask you to choose one. More
+than one formalism can be right — triangulating (say, a CLD plus a DAG on
+the same model map) is a strength, not a mistake. The human-facing version
+of this guide lives at <https://latris.app/formalisms/>.
 
 A causal loop diagram, end to end (works in a sandbox with no API key):
 
@@ -444,8 +456,8 @@ Tips for agents:
   `bn`, `dag`, `sd`) keeps the same factors and links and adds a quantitative
   view — set FCM weights or BN probability tables on the diagram you already
   have instead of starting again. A factor joins a simulation when it gets an
-  SD role and a network when it gets states; the rest stays in the loop map,
-  and loop-map links into them need no parameters (`sd check` lists them as
+  SD role and a network when it gets states; the rest stays in the model map,
+  and the CLD's links into them need no parameters (`sd check` lists them as
   advisories). Convert factors in place rather than duplicating them;
   `sd unset-role` / `bn remove-states` take one back out. A model of several
   types gets one answer in its report, with claims labelled by source.

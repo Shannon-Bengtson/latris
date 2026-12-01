@@ -39,7 +39,7 @@ class FeedbackEdge:
     id: str
     from_id: str
     to_id: str
-    kind: str = "causal"
+    kind: str = "relation"
 
 
 def _sd_roles(paths: ProjectPaths) -> dict[str, str]:

@@ -27,7 +27,7 @@
   {
    "from": "Nixon is not a pacifist",
    "to": "Nixon is a pacifist",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -35,7 +35,7 @@
   {
    "from": "Nixon is a pacifist",
    "to": "Nixon is not a pacifist",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -43,7 +43,7 @@
   {
    "from": "Odd A",
    "to": "Odd B",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -51,7 +51,7 @@
   {
    "from": "Odd B",
    "to": "Odd C",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -59,7 +59,7 @@
   {
    "from": "Odd C",
    "to": "Odd A",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -67,7 +67,7 @@
   {
    "from": "Odd A",
    "to": "Nixon will refuse the draft",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]
@@ -75,7 +75,7 @@
   {
    "from": "Nixon is a pacifist",
    "to": "Nixon will refuse the draft",
-   "kind": "causal",
+   "kind": "support",
    "sources": [
     "dung1995"
    ]

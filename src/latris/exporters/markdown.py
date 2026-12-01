@@ -88,7 +88,7 @@ _INTERPRETATION_REST = "<!-- interpretation continues -->"
 # Findings before what to do about them (a board reads what was found, then the implications).
 _ANSWER_FIRST = ("answer_to_question", "key_findings", "implications", "confidence_assessment", "open_questions")
 
-_CAUSAL_EDGE_KINDS = frozenset({"causal", "temporal", "decomposition", "conditional"})
+_MECHANISM_EDGE_KINDS = frozenset({"relation", "causal", "dependency", "temporal", "decomposition", "conditional"})
 _POLICY_EDGE_KINDS = frozenset({"decision_rule", "governance", "definitional"})
 
 
@@ -118,7 +118,7 @@ def _audit_text(key: str, value: str) -> str:
 
 # Columns a table can do without: dropped when every cell is blank, and
 # (for "Kind") when every row says the same thing — a column of "causal"
-# under "Causal substrate" tells the reader nothing.
+# under "Mechanisms" tells the reader nothing.
 _OPTIONAL_COLUMNS = {"Kind", "Polarity", "Why", "Confidence", "Description"}
 
 
@@ -498,15 +498,15 @@ def _section_edges(rep: _Report) -> None:
             rep.out.append("_No edges yet._")
         else:
             # Split by edge kind so policy / governance / definitional edges
-            # don't visually inflate the causal substrate. See
+            # don't visually inflate the mechanisms. See
             # schema/substrate.py:27-34 — these kinds look like causal
             # arrows in prose but represent policy or identity links and
             # are excluded from loop / centrality analysis.
-            causal_edges = [e for e in rep.substrate.edges if e.kind in _CAUSAL_EDGE_KINDS]
+            mechanism_edges = [e for e in rep.substrate.edges if e.kind in _MECHANISM_EDGE_KINDS]
             policy_edges = [e for e in rep.substrate.edges if e.kind in _POLICY_EDGE_KINDS]
             other_edges = [
                 e for e in rep.substrate.edges
-                if e.kind not in _CAUSAL_EDGE_KINDS and e.kind not in _POLICY_EDGE_KINDS
+                if e.kind not in _MECHANISM_EDGE_KINDS and e.kind not in _POLICY_EDGE_KINDS
             ]
 
             def _emit_edge_table(edges_list) -> None:
@@ -534,10 +534,10 @@ def _section_edges(rep: _Report) -> None:
                 headers = ["Kind", "From → To", "Polarity", "Why", "Confidence", "Description"]
                 rep.out.extend(_table((["ID"] if rep.show_ids else []) + headers, rows))
 
-            if causal_edges:
-                rep.out.append("### Causal substrate")
+            if mechanism_edges:
+                rep.out.append("### Mechanisms")
                 rep.out.append("")
-                _emit_edge_table(causal_edges)
+                _emit_edge_table(mechanism_edges)
                 rep.out.append("")
             if policy_edges:
                 rep.out.append("### Policy regime")
@@ -545,7 +545,7 @@ def _section_edges(rep: _Report) -> None:
                 if not rep.reader:
                     rep.out.append(
                     "_Decision-rule, governance, and definitional edges. "
-                    "These describe how the firm responds to outcomes or "
+                    "These describe how decision-makers respond to outcomes or "
                     "how variables are identity-related; they are "
                     "**excluded from loop and centrality analysis** "
                     "because they are not feedback-bearing mechanisms._"

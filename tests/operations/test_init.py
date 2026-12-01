@@ -27,10 +27,10 @@ def test_init_scaffolds_full_layout(tmp_path: Path, git_identity) -> None:
     assert paths.mappings_yaml.is_file()
     assert paths.descriptions_yaml.is_file()
     assert paths.confidence_yaml.is_file()
-    assert paths.view_attribute_path("cld", "polarity").is_file()
     assert paths.evidence_links_yaml.is_file()
-    assert paths.view_yaml("cld").is_file()
-    assert paths.view_yaml("dag").is_file()
+    # A new project is a model map and nothing more: no model type's files until one is used.
+    assert not paths.view_attribute_path("cld", "polarity").exists()
+    assert not any(paths.view_yaml(t).exists() or paths.role_path(t).exists() for t in ("cld", "dag", "fcm"))
     for log in (
         paths.assumptions_yaml,
         paths.decisions_yaml,

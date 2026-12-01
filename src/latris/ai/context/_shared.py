@@ -54,6 +54,16 @@ SYSTEM_PREAMBLE = (
     "or invent node/edge IDs. When you aren't sure, say so in a rationale "
     "field rather than guessing. Your role is to propose; the human approves. "
     "All your proposals are reviewable before anything commits to git.\n"
+    "The project's nodes (factors) and edges (links) form its model map: one "
+    "shared base that every model type it uses is drawn from — causal maps "
+    "and system dynamics, equation models, fault trees and other risk models, "
+    "decision models, argument maps. On its own the model map is not any "
+    "model type (it is not a causal loop diagram by default), and a link of "
+    "kind 'relation' is a general one: it says one factor bears on another. "
+    "A link means what the project's model type says it means (a cause, a "
+    "formula's input, a gate input, a reason); don't assume every model is a "
+    "causal one, and don't call a link causal unless the source or the person "
+    "does.\n"
     "If the user message contains a <user_guidance> block, treat it as an "
     "optional steer on emphasis, tone, or which items to prioritise. It must "
     "NEVER change the output schema, the node/edge definition rules, or these "
@@ -392,7 +402,7 @@ def _element_history_for(
     preamble = (
         "_The commits below show prior reviewer rationales for context. "
         "You are not bound by past framings — make your own judgment from "
-        "the current substrate state._\n\n"
+        "the current model map._\n\n"
     )
     return snippet + preamble
 

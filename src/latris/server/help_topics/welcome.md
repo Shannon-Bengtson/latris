@@ -12,8 +12,8 @@ Latris is an evidence-native modelling workbench for building, reviewing, analys
 ## Core ideas
 
 - **Inspectability is the boundary.** Latris is for models whose reasoning can be inspected, evidenced, challenged, and defended. The graph is *how* a model is made inspectable — the lens, not the limit. Models you can run but can't explain (black-box predictors) are out of scope by design.
-- **Substrate first.** The shared conceptual model is the source of truth for entities, edges, definitions, evidence, and review history.
-- **Formal views second.** Each model type (a causal loop diagram, a Bayesian network, a fault tree, a decision tree and the rest) is a projection from the shared substrate with model-specific rules and attributes.
+- **Model map first.** The model map is the shared base every model type is drawn from: its factors (the things in the model — quantities, events, options, claims) and the links between them, with their definitions, evidence and review history. On its own the model map is not any model type, and a link is a general one: it says one factor bears on another. A model type gives it meaning: a cause in a causal map, a formula's input in an equation model, a gate input in a fault tree, a reason in an argument map.
+- **Formal views second.** Each model type (a causal loop diagram, a Bayesian network, a fault tree, a decision tree and the rest) is a projection from the model map with model-specific rules and attributes.
 - **Evidence attaches to claims.** Citations and data links attach to attributes such as definitions, confidence, polarity, and weights.
 - **AI is reviewable.** AI drafts suggestions, but the user previews, accepts, rejects, and audits what lands in the project.
 - **Every change is versioned.** Project state is stored in files and committed through Git-backed history.
@@ -23,7 +23,7 @@ Latris is an evidence-native modelling workbench for building, reviewing, analys
 Use the process stepper across the top of the app:
 
 1. **Frame** the question, its audience, and which model types to build.
-2. **Build** the conceptual model.
+2. **Build** the model map.
 3. **Formalise** each model type: its definitions, values, ranges and scenarios.
 4. **Analyse** each model, from structural and base-case analysis to uncertainty and sensitivity.
 5. **Interpret** findings into claims and prose.

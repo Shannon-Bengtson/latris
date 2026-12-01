@@ -48,7 +48,7 @@ class DraftEdge(_Base):
 
     from_label: str
     to_label: str
-    kind: str = "causal"
+    kind: str | None = Field(None, description="Edge kind; leave out to take the model type's own.")
     polarity: str | None = None
     polarity_rationale: str = Field("", description="Causal story for the polarity; must match the description.")
     description: str = Field("", description="The mechanism or rationale for this connection.")
@@ -135,7 +135,7 @@ class DraftModelProposal(_Base):
                 to_id = label_to_id.get(edg.to_label) or norm_to_id.get(_norm(edg.to_label))
                 if from_id is None or to_id is None:
                     continue  # skip edges referencing unknown labels
-                edge_kind, _ = coerce_edge_kind(edg.kind)
+                edge_kind = coerce_edge_kind(edg.kind)[0] if edg.kind else None  # None: the project's default
                 try:
                     edge, _ = add_edge(from_id, to_id, kind=edge_kind, root=paths.root)
                 except DuplicateEdgeError:
@@ -175,7 +175,7 @@ class EdgeProposal(_Base):
 
     from_id: str
     to_id: str
-    kind: str = "causal"
+    kind: str | None = Field(None, description="Edge kind; leave out to take the model type's own.")
     rationale: str = ""
     description: str = Field("", description="The mechanism or rationale for this connection.")
     polarity: str | None = None
@@ -207,7 +207,8 @@ class NewConnectionsProposal(_Base):
                     continue
                 p = self.proposals[i]
                 try:
-                    edge, _ = add_edge(p.from_id, p.to_id, kind=p.kind, root=paths.root)
+                    kind = coerce_edge_kind(p.kind)[0] if p.kind else None  # None: the project's default
+                    edge, _ = add_edge(p.from_id, p.to_id, kind=kind, root=paths.root)
                 except DuplicateEdgeError:
                     continue  # already in the model; never overwrite it with a parallel link
                 created_ids.append(edge.id)

@@ -100,6 +100,7 @@ def test_a_formula_adds_the_links_it_reads(project):
     assert links == {("Width", "Hydraulic radius"), ("Depth", "Hydraulic radius"), ("Hydraulic radius", "Velocity"),
                      ("Slope", "Velocity"), ("Roughness", "Velocity"), ("Velocity", "Discharge"),
                      ("Width", "Discharge"), ("Depth", "Discharge")}
+    assert {e.kind for e in list_edges(root=project)} == {"dependency"}  # a calculation, not a claimed cause
     eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", root=project)  # again: nothing to add
     assert len(list_edges(root=project)) == 8
     assert eq.formula_reads("velocity * widht", root=project) == {"velocity": "Velocity", "widht": "widht"}
@@ -650,3 +651,14 @@ def test_a_stored_formula_that_no_longer_parses_or_reads_itself(small):
     assert [(p.gap_type, p.message) for p in problems] == [("eq_unknown_reference", "The formula refers to itself.")]
     m = eq.load(root=small)
     assert m.parsed == {} and m.order == []
+
+
+def test_a_link_drawn_as_a_cause_still_counts_for_a_formula(project):
+    """Projects made before the dependency kind have causal formula links; the model still reads them."""
+    from latris.operations.edges import add_edge, list_edges
+
+    add_edge("Velocity", "Discharge", kind="causal", root=project)
+    _build(project)
+    kinds = {e.kind for e in list_edges(root=project)}
+    assert kinds == {"causal", "dependency"} and len(list_edges(root=project)) == 8
+    assert not [p for p in eq.load(root=project).problems if p.gap_type in ("eq_unused_link", "eq_unclassified")]

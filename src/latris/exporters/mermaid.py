@@ -20,7 +20,7 @@ from latris.schema import PolaritySet, Substrate
 
 # Edge kinds that carry mechanism draw solid; everything else (policy,
 # identity, association, ...) draws dotted. Mirrors markdown._CAUSAL_EDGE_KINDS.
-_SOLID_EDGE_KINDS = frozenset({"causal", "temporal", "decomposition", "conditional", "flow"})
+_SOLID_EDGE_KINDS = frozenset({"relation", "causal", "dependency", "temporal", "decomposition", "conditional", "flow"})
 
 # Link colours by polarity — mid-tone so they read on light and dark themes.
 _POLARITY_STROKE = {"+": "#2e8b57", "-": "#c0392b"}
@@ -94,7 +94,7 @@ def render(paths: ProjectPaths, *, model_type: str | None = None) -> str:
         if e.id not in levels:
             lines.append(f'    {alias[e.id]}["{_mermaid_text(e.label)}"]')
     for e in edges:
-        label = polarity.get(e.id) or ("" if e.kind == "causal" else e.kind)
+        label = polarity.get(e.id) or ("" if e.kind in ("relation", "causal") else e.kind)
         arrow = "-->" if e.kind in _SOLID_EDGE_KINDS else "-.->"
         if label:
             lines.append(f'    {alias[e.from_id]} {arrow}|"{_mermaid_text(label)}"| {alias[e.to_id]}')

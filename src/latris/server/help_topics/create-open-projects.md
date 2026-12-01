@@ -19,8 +19,8 @@ A Latris project contains:
 
 - `project.yaml` for the foundation and selected model types.
 - `research-base/` for references and notes.
-- `substrate/` for conceptual entities, edges, attributes, mappings, and evidence links.
-- `views/` for formal views such as CLD, DAG, and FCM.
+- `substrate/` for the model map: its factors, links, attributes, mappings, and evidence links.
+- `views/` for each model type you use: its view, roles and values. Empty until you choose a type; the model map is not any type by default.
 - `data/` for registered datasets, versions, and data action logs.
 - `provenance/` for assumptions, decisions, questions, sign-offs, sessions, predictions, and exclusions.
 - `ai/` for AI interactions and challenge records.
@@ -30,5 +30,5 @@ A Latris project contains:
 
 1. Create or open a project from the landing page.
 2. Set the modelling question in Frame (or on Project Home).
-3. Build the conceptual model.
+3. Build the model map.
 4. Move through the stages: Frame, Build, Formalise, Analyse, Interpret, Communicate and Use. Data and References are always available as the evidence basis.

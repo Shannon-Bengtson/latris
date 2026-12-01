@@ -260,7 +260,7 @@ def test_an_unconnected_flow_is_told_how_to_connect_and_which_causal_links_were_
     m.edge(f, w, "causal")
     details = {p.target_id: p.message for p in analyse(*m.args())[1]}
     assert "links of kind 'flow'" in details[f] and "flow → stock fills the stock" in details[f]
-    assert "Inflow → Water is a causal link" in details[f]
+    assert "Inflow → Water is an information link" in details[f]
     link = next(d for t, d in details.items() if t not in (f, w))
     assert "It comes from a flow" in link and "kind 'flow'" in link
 
