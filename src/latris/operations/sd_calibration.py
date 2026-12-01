@@ -307,6 +307,9 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         input_dataset_ids=[payload["dataset"]["id"]],
         metrics={"n": payload["n"], "sse": payload["sse"]},
         affected_target_ids=[q["id"] for q in payload["parameters"]],
+        # What it fits isn't what it reads: writing the estimates in (apply) mustn't age the fit.
+        fitted={"constant": [q["id"] for q in payload["parameters"] if q["kind"] == "constant"],
+                "initial_value": [q["id"] for q in payload["parameters"] if q["kind"] != "constant"]},
         commit_subject=f"Analysis: calibrate {names} to {payload['dataset']['name']}",
         root=root,
     )

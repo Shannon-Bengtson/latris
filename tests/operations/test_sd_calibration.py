@@ -203,3 +203,22 @@ def test_run_calibrates_records_and_applies_in_one_call(project):
     assert sha and p["run_id"] and len(p["applied"]) == 1
     rate = next(e for e in sd_ops.get_constants(root=project).entries if e.source_id == p["run_id"])
     assert rate.value == _q(p, "Growth rate")["estimate"] and rate.origin == "data-derived"
+
+
+def test_applying_the_fit_doesnt_make_it_out_of_date(project):
+    """#119: writing the estimates into the model changes the parameter files, but not what the fit read."""
+    from latris.operations.analysis_replay import definitions
+    from latris.operations.analysis_results import is_stale
+    from latris.operations.analysis_runs import iter_runs
+    from latris.repo.project import require_project
+
+    p, _ = cal.run("counts", time="year", fit=["Growth rate", "Population"], scale="log", apply=True, root=project)
+    run = next(r for r in iter_runs(root=project) if r.id == p["run_id"])
+    paths = require_project(project)
+    assert not is_stale(run, paths)
+    assert [a.kind for a in definitions(root=project)] == ["sd_calibrate"]  # a spec replays it
+    # Editing a fitted value by hand doesn't age it either; a value it held fixed does.
+    sd_ops.set_constant("Growth rate", 0.3, "1/year", root=project)
+    assert not is_stale(run, paths)
+    sd_ops.set_constant("Rate multiplier", 2, "dimensionless", root=project)
+    assert is_stale(run, paths)
