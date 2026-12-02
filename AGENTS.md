@@ -31,4 +31,5 @@ changes behaviour without its docs isn't ready.
 - This repo is public (GitHub, PyPI): never add business or sensitive information (strategy, pricing, customers, competitive positioning, founder details, internal infrastructure, secrets, the private app's code or plans); CLAUDE.md lists it. Commit messages and PR text are public too.
 - Open work (to-dos, bugs, backlog) is GitHub issues, not lists in Markdown; docs link to issues.
 - No secrets on disk. Never rename the frozen constants (`.graph-tooling`, `latris-sync`).
+- No CI for doc fixes: `[skip ci]` in every commit and the merge title of a docs-only change (CLAUDE.md → "Running tests"); run the tests that read the docs locally.
 - Version bumps go through `scripts/bump-version.sh` — normally via the Publish workflow (`gh workflow run publish.yml -f version=X.Y.Z`), which also tags and publishes. Releasing is the founder's call: never start one without their go-ahead, and confirm the number.
