@@ -91,7 +91,12 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   `data-derived`; one-way (tornado) sensitivity of a target node over CPT
   cells, with a provenance overlay; probabilistic sensitivity analysis by
   Monte Carlo over uncertain CPT rows (`bn set-uncertainty --n` with
-  `bn monte-carlo`) (`latris bn …`).
+  `bn monte-carlo`); interventions (`--set`): setting a factor to a state
+  by Pearl's (2009) do-operator — its table becomes certainty in that state,
+  cutting the links from its causes — taken by query, explanation,
+  sensitivity and Monte Carlo; saved scenarios (changed table rows,
+  observations and set factors, leaving the model's own tables untouched),
+  compared as options on the same Monte Carlo draws (`latris bn …`).
 - **Limits.** Variable elimination only — no junction tree or belief
   propagation. Marginals, not joints. Noisy-OR requires binary nodes and
   parents. Tornado sensitivity is one-way; probabilistic sensitivity analysis
@@ -559,7 +564,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   how large an effect is. The impact estimate attributes a change to the
   intervention only under its design's assumptions (no other change at the
   same time; parallel trends), which the data test only in part; it has no
-  seasonal terms, covariates, staggered starts or synthetic controls.
+  covariates, staggered starts or synthetic controls.
   Process tracing is only as good as its probability judgements; it treats
   tests on a link as independent given the link, and links on a pathway as
   independent of each other. Feedback within a programme (a ToC is kept
@@ -610,7 +615,7 @@ Pearl & Mackenzie (2018) order causal questions as association → intervention
 | Markov model | Expected costs and outcomes under stated transition probabilities — not causal estimation |
 | Argument map | Whether a conclusion stands given the reasons and objections stated, and what it rests on — qualitative, not a probability |
 | Equation model | Quantitative mechanism, computed from stated formulas; changing an input intervenes *on the model*, and the answer is only as causal as the formulas' sources make it |
-| DAG / BN | Observational queries and identification — what to measure; with data, an average effect by back-door adjusted regression, valid only under the DAG's assumptions; no counterfactuals |
+| DAG / BN | Observational queries and identification — what to measure; with data, an average effect by back-door adjusted regression, valid only under the DAG's assumptions. A BN can also be asked what follows from *setting* a factor (the do-operator): that intervenes *on the model*, computed from its tables, and is causal only if its arrows are. No counterfactuals |
 
 A CLD arrow is not a structural equation and carries no do-semantics; a
 successful scenario run says what the model does under an assumed change, not
