@@ -120,6 +120,14 @@ deterministic output ordering — pass `-n0`. Targeted runs
 tested, every command in the worked example — their gap lists only shrink), the coverage floor, and
 **what "done" means** for a change. Follow it.
 
+**No CI for doc fixes.** A change that only touches documentation (Markdown
+docs, help topics, `llms.txt`, these notes) doesn't run CI: put `[skip ci]` in
+every commit message on its branch and in the squash-merge commit title, so
+neither the pull request nor the push to `main` starts a run. Some tests read
+docs (`FOUNDATIONS.md` through `latris foundations`, the help topics, the
+places guard on `CLI_REFERENCE.md`), so run the affected ones locally before
+pushing, e.g. `pytest tests/operations/test_foundations.py`.
+
 ## Open work lives in GitHub issues
 
 To-dos, bugs and backlog are GitHub issues on this repo (public: engineering
