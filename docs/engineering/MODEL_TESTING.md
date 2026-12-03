@@ -99,16 +99,18 @@ either holds or doesn't, and the record of each time it was run.
     scenario: null                # or a named scenario to start from
   observe: {target: node_…infected, measure: peak}
   criterion: {expect: increases}
-  rationale: More contacts per day means faster spread.
-  origin: human-direct            # the standard provenance fields, as on a finding:
-  maturity: proposed              #   origin, maturity, informants
-  informants: {proposed_by: [{kind: human, name: …}]}
+  why: More contacts per day means faster spread.
+  origin: human-direct            # the provenance fields everything authored carries
+  source_id: null                 #   (PROVENANCE.md): origin, source_id, verification, why
+  verification: unverified
+  by: {kind: human, name: …}
+  maturity: proposed              # a test is a unit of review, as a finding is
   status: active                  # active | retired
 ```
 
 Sources, assumptions, open questions, decisions and challenges are not
-fields of the test. They are the project's existing records, pointing at
-it: see [Provenance on a test](#provenance-on-a-test).
+fields of the test. They are provenance entries about it: see
+[Provenance on a test](#provenance-on-a-test).
 
 Each run of a test is recorded the way an analysis result is
 (`operations/analysis_results.py`): the fingerprint of what it read, the
@@ -152,52 +154,48 @@ scenarios, written in Formalise and run in Analyse.
 
 A test's criterion is a claim, as a link's reasoning is: someone asserts
 that the model must behave a certain way, or that a threshold is good
-enough. It deserves the same record a link gets, and the same record, not
-a copy of it. Today an assumption, question, decision, challenge, sign-off
-or citation can point at a factor, a link, or the project
-(`operations/_resolve.resolve_target`). A test becomes a fourth thing they
-can point at.
+enough. It gets the provenance everything else gets, by the one rule in
+[PROVENANCE.md](PROVENANCE.md): a test is a target, so any of the seven
+kinds of provenance entry can be about it.
 
-| Record | What it says about a test | Example |
+| Entry | What it says about a test | Example |
 |---|---|---|
-| **Citation** (`evidence add`, with its source check) | Where the expectation or the bounds come from | The 1–50 per 100,000 range is from the national surveillance report; a person has checked the source supports it |
+| **Evidence** | Where the expectation or the bounds come from | The 1–50 per 100,000 range is from the national surveillance report; a person has checked the source supports it |
 | **Assumption** | What the test takes for granted; where its verdict stops applying | The held-out sites are like the sites the model will be used for. Observation error is small beside the threshold |
 | **Open question** | What the test left unsettled | Why does the model over-predict in winter? |
 | **Decision** | An unforced choice in setting or reading the test | Split by site, not at random, because rows within a site are not independent. **A waiver is a decision** |
-| **Challenge** | A reviewer disputes the test itself | This threshold is too lax to mean anything |
-| **Sign-off** | A reviewer accepts the tests as a whole | Scope "Model testing", by someone who did not build the model |
 | **Exclusion** | A test deliberately not done, and why | No test against data: no observations exist for this catchment |
+| **Challenge** | A reviewer disputes the test itself | This threshold is too lax to mean anything |
+| **Sign-off** | A reviewer accepts the testing as a whole | By someone who did not build the model |
 
-Three things follow, and each makes the design smaller:
+What this means for the design here:
 
-- **No new records.** A waiver is a decision. Confirming an AI's test is
-  the maturity ladder (`proposed → reviewed → approved`), as for a finding.
-  Who set a test is `origin` and `informants`. `latris test waive` and
-  `latris test confirm` are shorthands that write those.
+- **No new kinds of entry.** A waiver is a decision about the test.
+  Confirming an AI's test is the maturity ladder
+  (`proposed → reviewed → approved`), as for a finding. `latris test
+  waive` and `latris test confirm` are shorthands that write those.
 - **Failures raise their own question.** A failed or inconclusive test
-  opens a question targeting it, as a link whose sign changed under a
-  written reason does today (`Question.concerns`). Latris closes it when
-  the test passes or is waived. So a failure reaches the interpretation's
-  open questions by the path every other open question takes.
-- **"Not tested" has two meanings, and the report keeps them apart.** An
-  output with no test and no exclusion was not considered. One with an
-  exclusion was considered and left, for a stated reason.
+  opens a question about it, as a link whose sign changed under a written
+  reason does today. Latris closes it when the test passes or is waived.
+  So a failure reaches the interpretation's open questions by the path
+  every other open question takes.
+- **A test deliberately not done is on the record.** The report's list of
+  what was not tested names an exclusion where there is one, with its
+  reason.
 
 Every method also has assumptions nobody chose. A holdout assumes the
 held-out rows resemble future ones; AUROC says nothing about calibration.
 Those belong to the test kind, in its foundations entry (as `sd calibrate`
-states its own today), and the report prints them with the test. The
-assumption log holds what is particular to this model.
+states its own today), and the report prints them with the test. An
+assumption entry holds what is particular to this model.
 
 A test also **reads through** to what it touches: the report shows, beside
-a test, the open questions and unverified values on the factors it changes
+a test, the open questions and unchecked values on the factors it changes
 and observes. A test that passes on an input nobody has checked has not
 tested much. Nothing is copied.
 
-None of these is required. A required assumption field gets filled with
-boilerplate, and boilerplate hides the two tests where the assumption
-matters. The one thing a test must have beyond its criterion is a
-rationale.
+Nothing here is required beyond the test's own `why`, and Latris never
+asks for an entry that isn't there.
 
 ## The stage and its steps
 
@@ -554,9 +552,9 @@ stage, as each other stage has.
   recorded through the existing result machinery (a `ResultKind` per test
   kind with a `test.*` step, so fingerprints, staleness, payloads and
   report hooks are reused). `Prediction` gains its optional fields.
-- **Targets**: `resolve_target` accepts a test's id; the removal cascade,
-  the semantic diff, the share link and the build spec carry records that
-  point at a test, as they do for a link.
+- **Targets**: a test is registered as a target kind (PROVENANCE.md), so
+  the resolver, the removal rule, the semantic diff, the share link and
+  the build spec carry entries about a test with no code of their own.
 - **Operations**: `operations/model_tests.py` for the register and its
   rules; test kinds as plugins beside the formalisms, each declaring which
   model types it applies to through fields on `Formalism`, never by
@@ -595,15 +593,6 @@ stage, as each other stage has.
 Each becomes an issue when this proposal is agreed.
 
 ## Left for later
-
-- **Provenance on other things that make claims.** The same gap exists
-  beyond tests. A scenario is a set of assumptions with nowhere to state
-  them. A dataset carries assumptions about how it was collected and whom
-  it represents. A recorded result can't be challenged directly. The
-  general rule would be that anything with an id that makes a claim can be
-  a target. This proposal extends targets to tests only; widening them to
-  scenarios, datasets and results is its own change, and is better judged
-  once tests have shown how the records read in a report.
 
 - **Contamination across versions.** The first build detects held-out rows
   being fitted on within one line of history, and the report says that is

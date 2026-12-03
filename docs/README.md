@@ -184,6 +184,11 @@ agents: read these before changing code.
     behaviour tests, tests against data, comparison tests, tests against
     outcomes), what moves into it, and what the report shows when a model has
     no tests.
+16. [`PROVENANCE.md`](engineering/PROVENANCE.md) — proposal, not built:
+    one rule for provenance. Anything that asserts something can be the
+    target of an entry (evidence, assumption, decision, exclusion, open
+    question, challenge, sign-off); everything authored carries the same
+    four fields; and the guards that keep new features to the rule.
 
 ### The worked example (`../worked_example/`)
 
