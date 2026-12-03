@@ -58,6 +58,38 @@ def test_adjusted_estimate_recovers_the_effect(project):
     assert "Effect of Exercise on Heart health" in est.describe(p)
 
 
+def test_model_based_standard_errors(project):
+    """``se="model"`` gives the classical OLS errors and a t interval; the estimate itself doesn't move."""
+    import statsmodels.api as sm
+
+    robust = est.estimate("Exercise", "Heart health", "survey", columns=COLS, root=project)
+    model = est.estimate("Exercise", "Heart health", "survey", columns=COLS, se="model", root=project)
+    assert model["se_type"] == "model-based" and model["se"] == "model" and robust["se"] == "hc3"
+    assert model["effect"]["estimate"] == pytest.approx(robust["effect"]["estimate"], rel=1e-12)
+    d = _data()
+    X = sm.add_constant(d[["exercise_hours", "Age"]])
+    classical = sm.OLS(d["Heart health"], X).fit()
+    assert model["effect"]["se"] == pytest.approx(classical.bse["exercise_hours"], rel=1e-10)
+    assert model["effect"]["ci_low"] == pytest.approx(classical.conf_int().loc["exercise_hours", 0], rel=1e-10)
+    assert model["effect"]["se"] != pytest.approx(robust["effect"]["se"], rel=1e-6)
+    # A logistic model's errors are its maximum-likelihood ones whatever is asked.
+    logit = est.estimate("Exercise", "Heart attack", "survey", columns=COLS, se="model", root=project)
+    assert logit["se"] is None and logit["se_type"] == "maximum likelihood"
+    with pytest.raises(est.EstimationError, match="'hc3' or 'model'"):
+        est.estimate("Exercise", "Heart health", "survey", columns=COLS, se="hc1", root=project)  # type: ignore[arg-type]
+
+
+def test_model_based_estimate_records_beside_the_robust_one(project):
+    from latris.operations.formalisms.dag_estimation import _definition
+
+    robust = est.estimate("Exercise", "Heart health", "survey", columns=COLS, root=project)
+    model = est.estimate("Exercise", "Heart health", "survey", columns=COLS, se="model", root=project)
+    _, r1 = est.record(robust, root=project)
+    _, r2 = est.record(model, root=project)
+    assert {r.run.id for r in report_results(model_types=["dag"], root=project)} == {r1, r2}
+    assert _definition(model).se == "model" and _definition(robust).se is None
+
+
 def test_no_adjustment_needed(project):
     p = est.estimate("Age", "Exercise", "survey", columns=COLS, root=project)
     assert p["adjustment"] == []
@@ -213,6 +245,9 @@ def test_cli_data_and_estimate(project, tmp_path):
     out = runner.invoke(app, ["analyse", "estimate", "Exercise", "Heart health", "--dataset", "second",
                               "--column", "Exercise=exercise_hours", "--no-adjust"])
     assert out.exit_code != 0 and "backdoor" in out.output
+    out = runner.invoke(app, ["analyse", "estimate", "Exercise", "Heart health", "--dataset", "second",
+                              "--column", "Exercise=exercise_hours", "--se", "model", "--no-record"])
+    assert out.exit_code == 0 and "model-based standard errors" in out.output, out.output
 
 
 def test_build_spec_runs_and_share_link_replays(project, tmp_path, git_identity):
@@ -223,14 +258,17 @@ def test_build_spec_runs_and_share_link_replays(project, tmp_path, git_identity)
 analyses:
   - {kind: dag_estimate, treatment: Exercise, outcome: Heart health, dataset: survey,
      columns: {Exercise: exercise_hours}}
+  - {kind: dag_estimate, treatment: Exercise, outcome: Heart health, dataset: survey,
+     columns: {Exercise: exercise_hours}, se: model}
 """)
     result = build_from_spec(spec, root=project)
     assert result.analyses and not result.notes
     _, exported = export_spec(model_type="dag", root=project)
     # It read a dataset a link can't carry, so the link carries the result as the sender's instead.
     assert not [a for a in exported.analyses if a.kind == "dag_estimate"]
-    (carried,) = [c for c in exported.carried_results if c.kind == "dag-estimate"]
-    assert carried.datasets[0]["name"] == "survey"
+    carried, model_based = sorted((c for c in exported.carried_results if c.kind == "dag-estimate"),
+                                  key=lambda c: c.key)
+    assert carried.datasets[0]["name"] == "survey" and model_based.key.endswith("|se=model")
     copy = tmp_path / "copy"
     init_project(copy, statement="copy")
     out = build_from_spec(exported, root=copy)

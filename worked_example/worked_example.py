@@ -2162,6 +2162,28 @@ def build_example(ex: WorkedExample) -> None:
             "estimated.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
             "--column", "Exercise=exercise_hours", "--no-adjust", "--no-record"], expect_fail=True)
+    ex.note("Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; "
+            "--se model gives those, recorded beside the robust estimate.")
+    ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
+            "--column", "Exercise=exercise_hours", "--se", "model"])
+    ex.note("Latris fits outcome regression only. For IP weighting, the g-formula or g-estimation, it writes a "
+            "brief for an analyst or agent to run elsewhere: the estimand, the adjustment set and the backdoor "
+            "path each member blocks, what not to adjust for, the column mapping, the links with their sources, "
+            "and the model's commit. Markdown for a person; --format json for an agent.")
+    ex.run(["analyse", "brief", "Exercise", "Heart health", "--dataset", "survey",
+            "--column", "Exercise=exercise_hours"])
+    _brief = Path(_tempfile.gettempdir()) / "latris_demo_brief.json"
+    ex.run(["analyse", "brief", "Exercise", "Heart health", "--dataset", "survey",
+            "--column", "Exercise=exercise_hours", "--format", "json", "-o", str(_brief)])
+    ex.note("The estimate made elsewhere comes back with its estimator, interval and software. It is recorded as "
+            "external and unverified, beside Latris's own, and out of date once the DAG changes from the one the "
+            "brief described.")
+    _out = ex.run(["analyse", "record-estimate", "Exercise", "Heart health", "--estimate", "1.98",
+                   "--ci-low", "1.84", "--ci-high", "2.12", "--estimator", "IPW",
+                   "--software", "R 4.4, WeightIt 1.3", "--measure", "points per hour", "--brief", str(_brief)])
+    _run = re.search(r"run (analysis-run_\w+)", _out)
+    ex.note("A person who has checked how it was made marks it reviewed.")
+    ex.run(["analyse", "review-estimate", _run.group(1) if _run else "missing"])
     ex.note("The estimate becomes interpretation claims, with its assumptions stated beside it.")
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "assumptions_limitations", "--model-type", "dag"])

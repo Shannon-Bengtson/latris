@@ -226,12 +226,16 @@ def record_result(
     affected_target_ids: list[str] | None = None,
     duration_seconds: float | None = None,
     commit_subject: str | None = None,
+    model_fingerprint: str | None = None,
     root: Path | None = None,
 ) -> tuple[str, AnalysisRun]:
     """Write ``payload`` to ``analysis/outputs/<run_id>.json``, log the run, commit both.
 
     ``fitted`` (parameter attribute → target ids, e.g. ``{"constant": [...]}``) names the values an estimate
-    fits, which its fingerprint leaves out (see :func:`fingerprint`). Returns (commit_sha, run).
+    fits, which its fingerprint leaves out (see :func:`fingerprint`). ``model_fingerprint`` records the
+    fingerprint of an earlier state of the model instead of the current one: a result computed elsewhere from
+    that state (an external estimate answering a brief) is then out of date if the model has changed since.
+    Returns (commit_sha, run).
     """
     paths = require_project(root)
     run_id = new_id("analysis-run")
@@ -260,8 +264,8 @@ def record_result(
         duration_seconds=duration_seconds,
         result_kind=kind,
         analysis_key=key,
-        model_fingerprint=fingerprint(paths, model_type, scenarios=scenarios, uncertainty=uncertainty,
-                                      fitted=fitted),
+        model_fingerprint=model_fingerprint or fingerprint(paths, model_type, scenarios=scenarios,
+                                                           uncertainty=uncertainty, fitted=fitted),
         commit=False,
         root=paths.root,
     )

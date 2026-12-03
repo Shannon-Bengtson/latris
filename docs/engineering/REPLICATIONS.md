@@ -174,8 +174,17 @@ notes and `where`, and the check uses the value the source's own inputs give.
   hazard ratio per group and PSA ranges (correlated, from the fit's covariance). A strategy's hazard
   can now be a hazard ratio on the shared one (proportional hazards), as Briggs's NP1 is. `flexsurv-bc`
   reproduces flexsurv's Weibull fit to every printed digit and carries it into a Markov model.
-- [#103](https://github.com/Shannon-Bengtson/latris/issues/103): the effect estimate reports HC3 robust standard errors only. Hernán & Robins's
-  interval uses model-based errors, so `hernan-nhefs` checks their estimate but not their interval.
+- [#103](https://github.com/Shannon-Bengtson/latris/issues/103) (fixed): the effect estimate reported HC3
+  robust standard errors only. Hernán & Robins's interval uses model-based errors, so `hernan-nhefs` checked
+  their estimate but not their interval. `latris analyse estimate --se model` now gives the model-based
+  errors, and `hernan-nhefs` checks the book's (2.6, 4.3) and the unadjusted difference's (1.7, 3.4).
+- [#104](https://github.com/Shannon-Bengtson/latris/issues/104) (fixed): the book's other estimates of the
+  same effect (IP weighting, standardization, g-estimation) use methods Latris doesn't build. Rather than
+  build them, Latris now hands the estimate off: `latris analyse brief` writes the estimand, the adjustment
+  set and why it is valid, and the column mapping, and `latris analyse record-estimate` records what comes
+  back, unverified, beside Latris's own. The test suite checks the round trip on NHEFS: IP weighting run from
+  the brief alone gives the book's 3.4. Building it turned up a limit: the adjustment-set search stops at 10
+  factors, below Hernán & Robins's 18, so the brief falls back to the treatment's parents, always a valid set.
 
 ## Not yet covered
 
@@ -186,6 +195,8 @@ These have no seminal replication yet.
 - **Analyses:**
   - FCM steady states, and SD loop dominance and uncertainty ([#105](https://github.com/Shannon-Bengtson/latris/issues/105));
   - IP weighting, standardization and g-estimation: Latris estimates effects by outcome
-    regression only. These run outside Latris instead, from an estimation brief, with the
-    estimate recorded back on the effect ([#104](https://github.com/Shannon-Bengtson/latris/issues/104), not built yet);
+    regression only. These run outside Latris instead, from an estimation brief (`latris analyse
+    brief`), and the estimate is recorded back beside Latris's own (`latris analyse record-estimate`,
+    [#104](https://github.com/Shannon-Bengtson/latris/issues/104)). A replication checks Latris's part, not
+    the external estimator;
   - structure learning, which Latris leaves out by design.

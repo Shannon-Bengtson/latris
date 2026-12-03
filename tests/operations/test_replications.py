@@ -539,11 +539,14 @@ def test_three_motor_by_enumeration() -> None:
 
 
 def test_hernan_nhefs_by_least_squares() -> None:
-    """Hernán & Robins's outcome regression solved with numpy: the estimate, and the HC3 interval."""
+    """Hernán & Robins's outcome regression solved with numpy: the estimate, the HC3 interval (analysis 0) and
+    the model-based one (analysis 1, the book's)."""
     import numpy as np
     import pandas as pd
+    from scipy.stats import t as student_t
 
-    analysis = _spec("hernan-nhefs")["analyses"][0]
+    analysis, model_based = _spec("hernan-nhefs")["analyses"]
+    assert model_based["se"] == "model" and {k: v for k, v in model_based.items() if k != "se"} == analysis
     cols = analysis["columns"]
     data = pd.read_csv(ops.data_files("hernan-nhefs")[0]).dropna()
     assert len(data) == _check("hernan-nhefs", "n").expected
@@ -556,6 +559,24 @@ def test_hernan_nhefs_by_least_squares() -> None:
         h = np.einsum("ij,jk,ik->i", X, bread, X)  # leverages
         meat = X.T @ (X * ((y - X @ beta) / (1 - h))[:, None] ** 2)
         return float(beta[1]), float(np.sqrt((bread @ meat @ bread)[1, 1]))  # HC3 (MacKinnon & White 1985)
+
+    def classical(terms: list[str]) -> tuple[float, float]:
+        """The estimate's 95% interval from model-based errors: sigma^2 (X'X)^-1, t on n - k degrees of freedom."""
+        X = np.column_stack([np.ones(len(data)), *(data[cols[t]].to_numpy(float) for t in terms)])
+        beta = np.linalg.lstsq(X, y, rcond=None)[0]
+        dof = len(y) - X.shape[1]
+        sigma2 = float(((y - X @ beta) ** 2).sum()) / dof
+        half = float(student_t.ppf(0.975, dof)) * math.sqrt(sigma2 * np.linalg.inv(X.T @ X)[1, 1])
+        return float(beta[1]) - half, float(beta[1]) + half
+
+    low, high = classical([analysis["treatment"], *analysis["adjust"]])
+    assert _check("hernan-nhefs", "model-ci-low-exact").expected == pytest.approx(low, rel=1e-10)
+    assert _check("hernan-nhefs", "model-ci-high-exact").expected == pytest.approx(high, rel=1e-10)
+    assert (round(low, 1), round(high, 1)) == (_check("hernan-nhefs", "model-ci-low").expected,
+                                               _check("hernan-nhefs", "model-ci-high").expected)  # (2.6, 4.3)
+    low, high = classical([analysis["treatment"]])
+    assert (round(low, 1), round(high, 1)) == (_check("hernan-nhefs", "unadjusted-ci-low").expected,
+                                               _check("hernan-nhefs", "unadjusted-ci-high").expected)  # (1.7, 3.4)
 
     est, se = fit([analysis["treatment"], *analysis["adjust"]])
     assert _check("hernan-nhefs", "effect-exact").expected == pytest.approx(est, rel=1e-10)

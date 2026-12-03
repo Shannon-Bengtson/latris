@@ -1,4 +1,5 @@
-"""Analysis CLI commands — loops, propagation, d-separation, blanket, paths, adjustment sets, effect estimates."""
+"""Analysis CLI commands — loops, propagation, d-separation, blanket, paths, adjustment sets, effect estimates,
+and the hand-off of an estimate to another tool (brief out, external estimate back)."""
 
 from __future__ import annotations
 
@@ -15,6 +16,9 @@ app = typer.Typer(help="Graph analysis operations.", no_args_is_help=True)
 PLACE = {
     "*": "analyse.structural",
     "estimate_cmd": "analyse.estimation",
+    "brief_cmd": "analyse.estimation",
+    "record_estimate_cmd": "analyse.estimation",
+    "review_estimate_cmd": "analyse.estimation",
     "global_sensitivity_cmd": "analyse.sensitivity",
 }
 console = Console()
@@ -291,6 +295,8 @@ def estimate_cmd(
     column: list[str] = typer.Option(None, "--column", help="'Factor=column' where the names differ; repeatable."),
     estimator: str = typer.Option("auto", "--model", help="auto | linear | logistic (auto: logistic for a "
                                                          "two-valued outcome)."),
+    se: str = typer.Option("hc3", "--se", help="A linear model's standard errors: hc3 (robust, default) or model "
+                                                "(classical, model-based, as most textbooks report)."),
     no_adjust: bool = typer.Option(False, "--no-adjust", help="Adjust for nothing (checked: only valid when no "
                                                               "backdoor path is open)."),
     no_record: bool = typer.Option(False, "--no-record", help="Show the estimate without recording it."),
@@ -301,8 +307,8 @@ def estimate_cmd(
     --column. The adjustment set is the smallest valid backdoor set the
     dataset measures, unless you give one; if every valid set needs
     something the dataset lacks, it says what to measure instead of
-    estimating something biased. Linear regression (robust standard errors)
-    for a numeric outcome, logistic for a yes/no one; the unadjusted
+    estimating something biased. Linear regression (HC3 robust standard
+    errors, or model-based ones with --se model) for a numeric outcome, logistic for a yes/no one; the unadjusted
     association is shown beside it. The estimate is causal only under the
     DAG's assumptions, which the output repeats.
     """
@@ -315,7 +321,8 @@ def estimate_cmd(
         k, v = c.split("=", 1)
         columns[k.strip()] = v.strip()
     payload = estimation.estimate(treatment, outcome, dataset, adjust=[] if no_adjust else (adjust or None),
-                                  columns=columns or None, estimator=estimator)  # type: ignore[arg-type]
+                                  columns=columns or None, estimator=estimator,  # type: ignore[arg-type]
+                                  se=se)  # type: ignore[arg-type]
     sha = None
     if not no_record:
         sha, payload["run_id"] = estimation.record(payload)
@@ -426,5 +433,128 @@ def global_sensitivity_cmd(
         console.print(f"[dim]{payload['runs']} model runs, seed {payload['seed']}[/dim]")
         if sha:
             console.print(f"\nrecorded · commit [cyan]{sha[:10]}[/cyan]")
+
+    emit(payload, human=human, commit_sha=sha)
+
+
+def _column_map(column: list[str] | None) -> dict[str, str]:
+    columns = {}
+    for c in column or []:
+        if "=" not in c:
+            raise typer.BadParameter(f"--column takes 'Factor=column', not {c!r}")
+        k, v = c.split("=", 1)
+        columns[k.strip()] = v.strip()
+    return columns
+
+
+@app.command("brief")
+@handle_cli_errors
+def brief_cmd(
+    treatment: str = typer.Argument(..., help="The factor whose effect is to be estimated."),
+    outcome: str = typer.Argument(..., help="The factor it affects."),
+    dataset: str = typer.Option(None, "--dataset", "-d", help="A registered dataset: the brief then recommends a "
+                                                             "set it measures and maps factors to columns."),
+    column: list[str] = typer.Option(None, "--column", help="'Factor=column' where the names differ; repeatable."),
+    contrast: str = typer.Option(None, "--contrast", help="The contrast to estimate, in words (default: the "
+                                                         "average causal effect)."),
+    fmt: str = typer.Option("markdown", "--format", help="markdown (for a person) or json (for an agent)."),
+    out: str = typer.Option(None, "--out", "-o", help="Write the brief to this file instead of printing it."),
+) -> None:
+    """Write a brief for estimating TREATMENT → OUTCOME outside Latris (IPW, g-formula, …).
+
+    The brief is self-contained: the estimand; the adjustment set the DAG
+    identifies, the alternatives, and which backdoor path each member blocks;
+    the factors not to adjust for and why (mediators, other descendants of
+    the treatment, colliders); the column mapping with --dataset; the links
+    it rests on with their sources; and the model's commit and fingerprint.
+    Record the result with `latris analyse record-estimate --brief`.
+    """
+    import json
+    from pathlib import Path
+
+    from latris.operations import estimation_brief
+
+    if fmt not in ("markdown", "json"):
+        raise typer.BadParameter("--format is markdown or json")
+    b = estimation_brief.brief(treatment, outcome, dataset=dataset, columns=_column_map(column) or None,
+                               contrast=contrast)
+    text = json.dumps(b, indent=1, ensure_ascii=False) + "\n" if fmt == "json" else estimation_brief.render_markdown(b)
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+
+    def human() -> None:
+        if out:
+            rec = b["adjustment"]["recommended"]["set"]
+            console.print(f"Brief written to {out}: adjust for {', '.join(rec) or 'nothing'}.")
+        else:
+            console.print(text, markup=False, highlight=False)
+
+    emit(b, human=human)
+
+
+@app.command("record-estimate")
+@handle_cli_errors
+def record_estimate_cmd(
+    treatment: str = typer.Argument(..., help="The treatment the estimate is of."),
+    outcome: str = typer.Argument(..., help="The outcome."),
+    estimate: float = typer.Option(..., "--estimate", help="The estimated effect."),
+    estimator: str = typer.Option(..., "--estimator", help="The method, e.g. IPW, g-formula, g-estimation, AIPW."),
+    ci_low: float = typer.Option(None, "--ci-low", help="Lower end of the 95% interval."),
+    ci_high: float = typer.Option(None, "--ci-high", help="Upper end of the 95% interval."),
+    software: str = typer.Option(None, "--software", help="The software, e.g. 'R 4.4, WeightIt 1.3'."),
+    measure: str = typer.Option(None, "--measure", help="What the number is, e.g. 'mean difference (kg)'."),
+    n: int = typer.Option(None, "--n", help="The number of units it was made from."),
+    data_source: str = typer.Option(None, "--data", help="The data it was made from (a name, file or citation)."),
+    adjust: list[str] = typer.Option(None, "--adjust", help="What it adjusted for (default: the brief's set); "
+                                                            "checked against the DAG. Repeatable."),
+    brief: str = typer.Option(None, "--brief", help="The JSON brief it answers (`latris analyse brief --format "
+                                                    "json`): it then reads as out of date once the DAG changes."),
+    code_ref: str = typer.Option(None, "--code", help="Where its code or run record is (a URL, commit or path)."),
+    note: str = typer.Option(None, "--note", help="Anything a reader needs to know about how it was made."),
+) -> None:
+    """Record an estimate of TREATMENT → OUTCOME made outside Latris.
+
+    It is recorded as external and unverified (until a person runs
+    `latris analyse review-estimate`), and the report shows it beside
+    Latris's own regression estimate of the same effect, never in its place.
+    """
+    from latris.operations import estimation_brief
+
+    sha, run_id, payload = estimation_brief.record_external(
+        treatment, outcome, estimate, estimator=estimator, ci_low=ci_low, ci_high=ci_high, software=software,
+        measure=measure, n=n, data_source=data_source, adjust=adjust or None, brief=brief, code_ref=code_ref,
+        notes=note)
+    payload["run_id"] = run_id
+
+    def human() -> None:
+        console.print(estimation_brief.describe(payload) + ".")
+        own = payload["latris_estimate"]
+        if own:
+            console.print(f"Latris's own estimate ({own['model']} regression, {own['se_type']} errors): "
+                          f"{own['estimate']:.4g} (95% CI {own['ci_low']:.4g} to {own['ci_high']:.4g})")
+        for w in payload["warnings"]:
+            console.print(f"[yellow]caution:[/yellow] {w}")
+        console.print(f"recorded as unverified · run {run_id} · commit [cyan]{sha[:10]}[/cyan]")
+
+    emit(payload, human=human, commit_sha=sha)
+
+
+@app.command("review-estimate")
+@handle_cli_errors
+def review_estimate_cmd(
+    run_id: str = typer.Argument(..., help="The external estimate's run id (or its start)."),
+) -> None:
+    """Mark an external estimate reviewed by you: you have checked how it was made.
+
+    The run log is append-only, so this records the estimate again, marked
+    human-verified and naming you. An AI-driven session can't review.
+    """
+    from latris.operations import estimation_brief
+
+    sha, new_id, payload = estimation_brief.review_external(run_id)
+    payload["run_id"] = new_id
+
+    def human() -> None:
+        console.print(estimation_brief.describe(payload) + f".\nrun {new_id} · commit [cyan]{sha[:10]}[/cyan]")
 
     emit(payload, human=human, commit_sha=sha)

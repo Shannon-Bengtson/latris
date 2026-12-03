@@ -38,7 +38,7 @@ def test_analysis_classification() -> None:
         "analyse.options": 5,
         "analyse.uncertainty": 8,
         "analyse.sensitivity": 10,
-        "analyse.estimation": 4,
+        "analyse.estimation": 5,
     }
 
 
@@ -55,6 +55,7 @@ def test_analysis_classification() -> None:
         ("bn-gsa", "analyse.sensitivity"),
         ("eq-sweep", "analyse.sensitivity"),
         ("dag-estimate", "analyse.estimation"),
+        ("dag-external-estimate", "analyse.estimation"),  # records an estimate made from a dataset elsewhere
     ],
 )
 def test_rules_applied_to_borderline_analyses(kind: str, step: str) -> None:

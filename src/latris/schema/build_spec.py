@@ -824,7 +824,19 @@ ANALYSIS_OPTION_DOCS: dict[str, str] = {
     "dataset": "A dataset registered with `latris data add`, by name.",
     "adjust": "Factors to adjust for (default: the smallest valid set the model identifies).",
     "columns": "Factor label → dataset column, where names differ.",
-    "estimator": "auto | linear | logistic.",
+    "estimator": "Effect estimate: auto | linear | logistic. External estimate: the method used elsewhere, e.g. "
+                 "IPW, g-formula, g-estimation, AIPW.",
+    "estimate": "External estimate: the effect estimated outside Latris.",
+    "ci_low": "External estimate: the lower end of its 95% interval.",
+    "ci_high": "External estimate: the upper end of its 95% interval.",
+    "software": "External estimate: the software that made it, e.g. 'R 4.4, WeightIt 1.3'.",
+    "measure": "External estimate: what the number is, e.g. 'mean difference (kg)' or 'risk ratio'.",
+    "sample_size": "External estimate: the number of units it was made from.",
+    "data_source": "External estimate: the data it was made from (a name, file or citation).",
+    "code_ref": "External estimate: where its code or run record is (a URL, commit or path).",
+    "notes": "External estimate: anything a reader needs to know about how it was made.",
+    "se": "Effect estimate: a linear model's standard errors, hc3 (robust, default) or model (classical "
+          "model-based, as most textbooks report).",
     "time": "The dataset's time column (numbers or dates).",
     "at": "The first period the intervention could affect.",
     "group": "The column saying which group a row is in (difference-in-differences; survival: each group gets a "
@@ -902,7 +914,10 @@ ANALYSIS_OPTION_TITLES: dict[str, str] = {
     "interventions": "Set (intervene)", "query": "Factors to report", "over": "Explain over",
     "target": "Target", "state": "State", "max_order": "Largest cut set", "treatment": "Treatment",
     "outcome": "Outcome", "dataset": "Dataset", "adjust": "Adjust for", "columns": "Dataset columns",
-    "estimator": "Estimator", "time": "Time column", "at": "Intervention starts", "group": "Group column",
+    "estimator": "Estimator", "se": "Standard errors",
+    "estimate": "Estimate", "ci_low": "95% CI from", "ci_high": "95% CI to", "software": "Software",
+    "measure": "Measure", "sample_size": "Sample size", "data_source": "Data", "code_ref": "Code or run record",
+    "notes": "Notes", "time": "Time column", "at": "Intervention starts", "group": "Group column",
     "treated": "Treated groups", "family": "Model family", "impact_model": "Form of the effect",
     "offset": "Population at risk", "fit": "Values to fit", "scale": "Fitting scale", "seasons": "Seasonal terms",
     "period": "Seasonal period", "clamp": "Hold at", "event": "Event column", "reference_group": "Reference group",
@@ -1158,6 +1173,29 @@ class DagEstimateAnalysis(_Analysis):
     adjust: list[str] = Field(default_factory=list)  # empty: the smallest valid set of measured factors
     columns: dict[str, str] = Field(default_factory=dict)  # factor label → dataset column, where names differ
     estimator: Literal["auto", "linear", "logistic"] | None = None
+    se: Literal["hc3", "model"] | None = None  # a linear model's standard errors; None: hc3
+
+
+class DagExternalEstimateAnalysis(_Analysis):
+    """DAG: an effect estimate made outside Latris (IPW, g-formula, …), recorded beside Latris's own.
+
+    Running it records the numbers given, as external and unverified; nothing is estimated.
+    """
+
+    kind: Literal["dag_external_estimate"]
+    treatment: str | None = None
+    outcome: str | None = None
+    estimate: float | None = None
+    ci_low: float | None = None
+    ci_high: float | None = None
+    estimator: str | None = None  # e.g. "IPW", "g-formula", "AIPW"
+    software: str | None = None
+    measure: str | None = None
+    sample_size: int | None = Field(default=None, ge=1)
+    data_source: str | None = None
+    adjust: list[str] = Field(default_factory=list)  # what the analyst adjusted for (checked, not trusted)
+    code_ref: str | None = None
+    notes: str | None = None
 
 
 class FcmInferAnalysis(_Analysis):
@@ -1256,7 +1294,8 @@ ANALYSIS_MODELS: tuple[type[_Analysis], ...] = (
     SimulateAnalysis, MonteCarloAnalysis, CompareAnalysis, SensitivityAnalysis, LoopsAnalysis,
     BnQueryAnalysis, BnExplainAnalysis, BnMonteCarloAnalysis, BnCompareAnalysis, BnSensitivityAnalysis,
     TocCheckAnalysis, TocTraceAnalysis, TocImpactAnalysis, FtAnalyseAnalysis, BowtieAnalyseAnalysis,
-    EtAnalyseAnalysis, RiskMonteCarloAnalysis, DagEstimateAnalysis, FcmInferAnalysis, McdaAnalyseAnalysis,
+    EtAnalyseAnalysis, RiskMonteCarloAnalysis, DagEstimateAnalysis, DagExternalEstimateAnalysis,
+    FcmInferAnalysis, McdaAnalyseAnalysis,
     SdCalibrateAnalysis, MarkovFitSurvivalAnalysis, AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis,
     PsaAnalysis, GsaAnalysis, ArgumentAnalyseAnalysis,
     EqEvaluateAnalysis, EqSweepAnalysis, EqMonteCarloAnalysis,
@@ -1266,7 +1305,8 @@ SpecAnalysis = Annotated[
     SimulateAnalysis | MonteCarloAnalysis | CompareAnalysis | SensitivityAnalysis | LoopsAnalysis
     | BnQueryAnalysis | BnExplainAnalysis | BnMonteCarloAnalysis | BnCompareAnalysis | BnSensitivityAnalysis
     | TocCheckAnalysis | TocTraceAnalysis | TocImpactAnalysis | FtAnalyseAnalysis | BowtieAnalyseAnalysis
-    | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | FcmInferAnalysis | McdaAnalyseAnalysis
+    | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | DagExternalEstimateAnalysis
+    | FcmInferAnalysis | McdaAnalyseAnalysis
     | SdCalibrateAnalysis | MarkovFitSurvivalAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis
     | PsaAnalysis | GsaAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis | EqMonteCarloAnalysis,
     Field(discriminator="kind"),

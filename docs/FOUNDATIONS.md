@@ -54,20 +54,36 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   average effect of one factor on another by back-door adjustment (Pearl
   2009): the smallest valid back-door set made only of measured factors (or
   a set you give, checked against the DAG), then outcome regression
-  (Hernán & Robins 2020, ch. 15) — ordinary least squares with HC3 robust
-  standard errors (MacKinnon & White 1985) for a numeric outcome, logistic
-  regression (odds ratio and average marginal effect) for a two-valued one,
-  via statsmodels (Seabold & Perktold 2010). The unadjusted association is
-  reported beside it. If every valid set needs a factor the dataset doesn't
-  measure, Latris names what to measure and estimates nothing.
+  (Hernán & Robins 2020, ch. 15) — ordinary least squares for a numeric
+  outcome, with HC3 robust standard errors (MacKinnon & White 1985) by
+  default or the classical model-based ones on request (`--se model`, a t
+  interval, as most textbooks report), logistic regression (odds ratio and
+  average marginal effect) for a two-valued one, via statsmodels (Seabold &
+  Perktold 2010). The unadjusted association is reported beside it. If every
+  valid set needs a factor the dataset doesn't measure, Latris names what to
+  measure and estimates nothing.
+- **Estimates made elsewhere** (`latris analyse brief`, `record-estimate`).
+  Other estimators (inverse-probability weighting, the parametric g-formula,
+  g-estimation, doubly robust ones) run outside Latris. The brief hands them
+  the step only Latris has: the estimand, the adjustment set the DAG
+  identifies and the backdoor path each member blocks, the alternatives, what
+  not to adjust for (mediators, other descendants of the treatment, colliders
+  that would open a path), the column mapping and the links with their
+  sources. When the search for a set stops at its limit, the treatment's
+  parents, which are always a valid set (Pearl 2009, sec. 3.3). The estimate
+  that comes back is recorded as external and unverified until a person
+  reviews it, shown beside Latris's own regression estimate, and out of date
+  once the DAG differs from the one its brief described. Latris records it;
+  it doesn't check the computation.
 - **Limits — read this before citing Pearl.** An estimate is causal only if
   the DAG leaves out no common cause of treatment and outcome, the model's
   form is right (linear or logistic, additive in the adjustment variables,
   no effect modification), and positivity holds; the report states these
   every time. Complete cases only. One numeric or two-valued treatment at a
   time. No g-computation, inverse-probability weighting, instrumental
-  variables or front-door estimation, and no counterfactual computation
-  anywhere in the package. Every minimal adjustment set is enumerated, of any
+  variables or front-door estimation inside Latris (they run elsewhere, from a
+  brief, and are recorded back), and no counterfactual computation anywhere
+  in the package. Every minimal adjustment set is enumerated, of any
   size, among the ancestors of treatment and outcome (Tian, Paz & Pearl 1998,
   Theorem 2), up to 10 factors or 50,000 d-separation tests; past that the
   result says the search was incomplete. The search for a measured set goes to

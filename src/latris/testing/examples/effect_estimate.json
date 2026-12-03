@@ -34,6 +34,20 @@
    "columns": {
     "Exercise": "exercise_hours"
    }
+  },
+  {
+   "kind": "dag_external_estimate",
+   "treatment": "Exercise",
+   "outcome": "Heart health",
+   "estimate": 1.98,
+   "ci_low": 1.84,
+   "ci_high": 2.12,
+   "estimator": "IPW",
+   "software": "R 4.4, WeightIt 1.3",
+   "measure": "points per hour",
+   "adjust": [
+    "Age"
+   ]
   }
  ]
 }

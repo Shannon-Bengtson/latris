@@ -1,5 +1,5 @@
-"""Graph analysis routes — loops, propagation, d-separation, blanket, paths, effect estimates, global
-sensitivity."""
+"""Graph analysis routes — loops, propagation, d-separation, blanket, paths, effect estimates (and their
+hand-off: a brief out, an external estimate back), global sensitivity."""
 
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 PLACE = {
     "*": "analyse.structural",
     "global_sensitivity": "analyse.sensitivity",
+    "estimation_brief": "analyse.estimation",
+    "record_external_estimate": "analyse.estimation",
+    "review_external_estimate": "analyse.estimation",
 }
 
 
@@ -148,3 +151,60 @@ def global_sensitivity(body: GlobalSensitivityRequest, root: Root) -> dict[str, 
     if body.record:
         sha, payload["run_id"] = gs.record(payload, root=root)
     return {"result": payload, "commit_sha": sha}
+
+
+@router.get("/estimation-brief")
+def estimation_brief(
+    root: Root,
+    treatment: str = Query(...),
+    outcome: str = Query(...),
+    dataset: str | None = Query(None),
+    adjust: list[str] | None = Query(None),
+    contrast: str | None = Query(None),
+    format: str = Query("json", pattern="^(json|markdown)$"),
+) -> dict[str, Any]:
+    """A brief for estimating ``treatment`` → ``outcome`` outside Latris: the estimand, the adjustment set and
+    why it is valid, what not to adjust for, the column mapping (with ``dataset``), the links it rests on and
+    the model's commit. ``format=markdown`` adds the brief for a person as ``markdown``."""
+    from latris.operations import estimation_brief as eb
+
+    b = eb.brief(treatment, outcome, dataset=dataset, adjust=adjust, contrast=contrast, root=root)
+    return {"result": b, **({"markdown": eb.render_markdown(b)} if format == "markdown" else {})}
+
+
+class ExternalEstimateRequest(BaseModel):
+    treatment: str
+    outcome: str
+    estimate: float
+    estimator: str
+    ci_low: float | None = None
+    ci_high: float | None = None
+    software: str | None = None
+    measure: str | None = None
+    n: int | None = None
+    data_source: str | None = None
+    adjust: list[str] | None = None
+    brief: dict[str, Any] | None = None  # the brief it answers, as GET /estimation-brief returned it
+    code_ref: str | None = None
+    notes: str | None = None
+
+
+@router.post("/external-estimates")
+def record_external_estimate(body: ExternalEstimateRequest, root: Root) -> dict[str, Any]:
+    """Record an effect estimate made outside Latris, external and unverified, beside Latris's own."""
+    from latris.operations import estimation_brief as eb
+
+    sha, run_id, payload = eb.record_external(
+        body.treatment, body.outcome, body.estimate, estimator=body.estimator, ci_low=body.ci_low,
+        ci_high=body.ci_high, software=body.software, measure=body.measure, n=body.n, data_source=body.data_source,
+        adjust=body.adjust, brief=body.brief, code_ref=body.code_ref, notes=body.notes, root=root)
+    return {"result": {**payload, "run_id": run_id}, "commit_sha": sha}
+
+
+@router.post("/external-estimates/{run_id}/review")
+def review_external_estimate(run_id: str, root: Root) -> dict[str, Any]:
+    """A person marks an external estimate reviewed (recorded again, human-verified)."""
+    from latris.operations import estimation_brief as eb
+
+    sha, new_id, payload = eb.review_external(run_id, root=root)
+    return {"result": {**payload, "run_id": new_id}, "commit_sha": sha}
