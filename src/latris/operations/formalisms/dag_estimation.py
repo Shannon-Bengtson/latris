@@ -75,7 +75,8 @@ def _run(a, root: Path) -> str:
     if not (a.treatment and a.outcome and a.dataset):
         raise ValueError("an effect estimate needs treatment, outcome and dataset")
     payload = estimation.estimate(a.treatment, a.outcome, a.dataset, adjust=a.adjust or None,
-                                  columns=a.columns or None, estimator=a.estimator or "auto", root=root)
+                                  columns=a.columns or None, estimator=a.estimator or "auto", se=a.se or "hc3",
+                                  root=root)
     return estimation.record(payload, root=root)[1]
 
 
@@ -86,6 +87,7 @@ def _definition(p: dict[str, Any]):
         kind="dag_estimate", treatment=p["treatment"], outcome=p["outcome"], dataset=p["dataset"]["name"],
         adjust=p["adjustment"] if p["adjustment_how"] == "given" else [],
         columns={k: v for k, v in p["columns"].items() if v != k}, estimator=p["model"],
+        se=p.get("se") if p.get("se") == "model" else None,
     )
 
 
@@ -111,4 +113,94 @@ register_analysis(Analysis(
                       run=_run, definition=_definition, claims=_claims, charts=_charts,
                       chart_kinds=("estimate-forest",), needs_dataset=True),
     fingerprint_files=_fingerprint,
+))
+
+
+# ── external estimates (operations/estimation_brief.py) ──────────────
+
+
+def _ext_render(p: dict[str, Any]) -> list[str]:
+    from latris.exporters import md
+    from latris.operations.estimation_brief import describe
+
+    out = [describe(p) + ".", ""]
+    status = ("Reviewed by " + p["reviewed_by"] if p.get("verification") == "human-verified"
+              else "Not yet reviewed by a person")
+    made = "; ".join(x for x in (
+        f"from {p['data_source']}" if p.get("data_source") else "",
+        f"n = {p['n']}" if p.get("n") else "",
+        f"adjusting for {', '.join(p['adjustment'])}" if p.get("adjustment") else
+        ("adjusting for nothing" if p.get("adjustment") == [] else ""),
+        f"code: {p['code_ref']}" if p.get("code_ref") else "",
+    ) if x)
+    out += [f"Made outside Latris{': ' + made if made else ''}. {status}; recorded as "
+            f"{p.get('origin', 'human-direct')}.", ""]
+    own = p.get("latris_estimate")
+    if own:
+        def ci(r: dict[str, Any]) -> str:
+            return f"{md.fmt(r['ci_low'])} – {md.fmt(r['ci_high'])}" if r.get("ci_low") is not None else "—"
+
+        rows = [[f"{p['estimator']} (external)", md.fmt(p["estimate"]), ci(p)],
+                [f"Latris: {own['model']} regression, {own['se_type']} errors", md.fmt(own["estimate"]), ci(own)]]
+        out += md.table(["Estimator", f"Effect of {p['treatment']} on {p['outcome']}", "95% CI"], rows)
+    if p.get("brief"):
+        out += [f"Answers the brief written at commit {(p['brief'].get('commit') or '')[:10] or 'unknown'}.", ""]
+    if p.get("notes"):
+        out += [p["notes"], ""]
+    if p.get("warnings"):
+        out += ["Cautions: " + "; ".join(p["warnings"]) + ".", ""]
+    return out
+
+
+def _ext_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations.estimation_brief import describe
+
+    out["answer_to_question"].append(describe(p) + ".")
+    own = p.get("latris_estimate")
+    if own and own.get("ci_low") is not None and not own["ci_low"] <= p["estimate"] <= own["ci_high"]:
+        out["confidence_assessment"].append(
+            f"The external {p['estimator']} estimate of {p['treatment']} → {p['outcome']} lies outside the 95% "
+            f"interval of Latris's own regression estimate; the two methods disagree.")
+    if p.get("verification") != "human-verified":
+        out["open_questions"].append(f"The external {p['estimator']} estimate of {p['treatment']} → {p['outcome']} "
+                                     "hasn't been reviewed by a person.")
+    for w in p.get("warnings") or []:
+        out["open_questions"].append(f"External estimate of {p['treatment']} → {p['outcome']}: {w}.")
+
+
+def _ext_run(a, root: Path) -> str:
+    from latris.operations.estimation_brief import record_external
+
+    if not (a.treatment and a.outcome and a.estimate is not None and a.estimator):
+        raise ValueError("an external estimate needs treatment, outcome, estimate and estimator")
+    return record_external(a.treatment, a.outcome, a.estimate, estimator=a.estimator, ci_low=a.ci_low,
+                           ci_high=a.ci_high, software=a.software, measure=a.measure, n=a.sample_size,
+                           data_source=a.data_source, adjust=a.adjust or None, code_ref=a.code_ref,
+                           notes=a.notes, root=root)[1]
+
+
+def _ext_definition(p: dict[str, Any]):
+    from latris.schema.build_spec import make_analysis
+
+    return make_analysis(
+        kind="dag_external_estimate", treatment=p["treatment"], outcome=p["outcome"], estimate=p["estimate"],
+        ci_low=p.get("ci_low"), ci_high=p.get("ci_high"), estimator=p["estimator"], software=p.get("software"),
+        measure=p.get("measure"), sample_size=p.get("n"), data_source=p.get("data_source"),
+        adjust=p.get("adjustment") or [], code_ref=p.get("code_ref"), notes=p.get("notes"),
+    )
+
+
+_TOOLS['dag-external-estimate'] = (
+    'record_external_estimate',
+    'Record an effect of treatment on outcome estimated outside Latris (estimator, e.g. IPW, g-formula, '
+    'g-estimation, AIPW), with its interval, software and code_ref. It is recorded as unverified and shown '
+    'beside Latris\'s own regression estimate. Write the brief the analysis follows first '
+    '(latris analyse brief).')
+
+register_analysis(Analysis(
+    model_type="dag",
+    result=ResultKind(step="analyse.estimation", tool=ChatTool(*_TOOLS['dag-external-estimate']),
+                      kind="dag-external-estimate", title="External effect estimate", render=_ext_render,
+                      analysis="dag_external_estimate", run=_ext_run, definition=_ext_definition,
+                      claims=_ext_claims),
 ))

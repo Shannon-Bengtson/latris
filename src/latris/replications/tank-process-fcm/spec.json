@@ -1,0 +1,218 @@
+{
+ "model_type": "fcm",
+ "context": {
+  "background": "A process-control problem from the fuzzy cognitive map literature (Stylios & Groumpos 2000; Papageorgiou & Groumpos 2004): two tanks in series, three valves and a heating element. A supervisor keeps the height and temperature of the liquid in each tank within limits. Eight concepts stand for the heights, the valve states, the temperatures and the heater; experts gave the thirteen weights. Each concept's next value adds its own current value to what its links bring (the rule with memory), through a sigmoid."
+ },
+ "factors": [
+  {
+   "label": "Liquid height in tank 1",
+   "description": "C1: The height of the liquid in tank 1."
+  },
+  {
+   "label": "Liquid height in tank 2",
+   "description": "C2: The height of the liquid in tank 2."
+  },
+  {
+   "label": "Valve 1",
+   "description": "C3: The state of valve 1, which lets liquid into tank 1."
+  },
+  {
+   "label": "Valve 2",
+   "description": "C4: The state of valve 2, between the two tanks."
+  },
+  {
+   "label": "Valve 3",
+   "description": "C5: The state of valve 3, the outlet of tank 2."
+  },
+  {
+   "label": "Temperature in tank 1",
+   "description": "C6: The temperature of the liquid in tank 1."
+  },
+  {
+   "label": "Temperature in tank 2",
+   "description": "C7: The temperature of the liquid in tank 2."
+  },
+  {
+   "label": "Heating element",
+   "description": "C8: The operation of the heating element, which warms tank 1."
+  }
+ ],
+ "links": [
+  {
+   "from": "Liquid height in tank 1",
+   "to": "Valve 1",
+   "polarity": "+",
+   "weight": 0.21,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Liquid height in tank 1",
+   "to": "Valve 2",
+   "polarity": "+",
+   "weight": 0.38,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Liquid height in tank 2",
+   "to": "Valve 2",
+   "polarity": "+",
+   "weight": 0.7,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Liquid height in tank 2",
+   "to": "Valve 3",
+   "polarity": "+",
+   "weight": 0.6,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Valve 1",
+   "to": "Liquid height in tank 1",
+   "polarity": "+",
+   "weight": 0.76,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Valve 2",
+   "to": "Liquid height in tank 1",
+   "polarity": "-",
+   "weight": -0.8,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Valve 2",
+   "to": "Liquid height in tank 2",
+   "polarity": "+",
+   "weight": 0.7,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Valve 2",
+   "to": "Temperature in tank 2",
+   "polarity": "+",
+   "weight": 0.09,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Valve 3",
+   "to": "Liquid height in tank 2",
+   "polarity": "-",
+   "weight": -0.42,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Temperature in tank 1",
+   "to": "Valve 1",
+   "polarity": "+",
+   "weight": 0.4,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Temperature in tank 1",
+   "to": "Heating element",
+   "polarity": "+",
+   "weight": 0.5,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Temperature in tank 2",
+   "to": "Valve 2",
+   "polarity": "+",
+   "weight": 0.3,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  },
+  {
+   "from": "Heating element",
+   "to": "Temperature in tank 1",
+   "polarity": "+",
+   "weight": 0.4,
+   "sources": [
+    "papageorgiou2004"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "papageorgiou2004",
+   "title": "A Weight Adaptation Method for Fuzzy Cognitive Maps to a Process Control Problem",
+   "authors": [
+    "Papageorgiou, E.",
+    "Groumpos, P."
+   ],
+   "year": 2004,
+   "container": "Computational Science - ICCS 2004, Lecture Notes in Computer Science 3037, pp. 515-522. Springer"
+  },
+  {
+   "key": "stylios2000",
+   "title": "Fuzzy Cognitive Maps in Modeling Supervisory Control Systems",
+   "authors": [
+    "Stylios, C. D.",
+    "Groumpos, P. P."
+   ],
+   "year": 2000,
+   "container": "Journal of Intelligent & Fuzzy Systems 8(2), 83-98"
+  }
+ ],
+ "analyses": [
+  {
+   "kind": "fcm_infer",
+   "initial": {
+    "Liquid height in tank 1": 0.48,
+    "Liquid height in tank 2": 0.57,
+    "Valve 1": 0.58,
+    "Valve 2": 0.68,
+    "Valve 3": 0.59,
+    "Temperature in tank 1": 0.59,
+    "Temperature in tank 2": 0.52,
+    "Heating element": 0.58
+   },
+   "transfer_function": "sigmoid",
+   "lambda_steepness": 1,
+   "memory": true,
+   "convergence_threshold": 1e-07,
+   "max_iterations": 200
+  },
+  {
+   "kind": "fcm_infer",
+   "initial": {
+    "Liquid height in tank 1": 0.48,
+    "Liquid height in tank 2": 0.57,
+    "Valve 1": 0.58,
+    "Valve 2": 0.68,
+    "Valve 3": 0.59,
+    "Temperature in tank 1": 0.59,
+    "Temperature in tank 2": 0.52,
+    "Heating element": 0.58
+   },
+   "transfer_function": "sigmoid",
+   "lambda_steepness": 1,
+   "convergence_threshold": 1e-07,
+   "max_iterations": 200
+  }
+ ]
+}

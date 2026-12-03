@@ -1,0 +1,275 @@
+{
+ "model_type": "sd",
+ "context": {
+  "background": "The Bass diffusion model as Schoenberg, Davidsen and Eberlein (2020) use it to introduce the Loops That Matter method: a market of 1,000,000 people of whom one has adopted, a contact rate of 100 people per person per year and an adoption fraction of 0.015. Two loops share the adoption flow. Word of mouth is reinforcing: more adopters make more contacts. Market saturation is balancing: fewer potential adopters make each contact less likely to reach one. The paper scores both loops at every step and finds that dominance passes from the first to the second at the inflection of the adoption curve."
+ },
+ "factors": [
+  {
+   "label": "Potential adopters"
+  },
+  {
+   "label": "Adopters"
+  },
+  {
+   "label": "Adopting"
+  },
+  {
+   "label": "Adopter contacts"
+  },
+  {
+   "label": "Probability of contact with potentials"
+  },
+  {
+   "label": "Potentials contacts with adopters"
+  },
+  {
+   "label": "Adoption from word of mouth"
+  },
+  {
+   "label": "Contact rate"
+  },
+  {
+   "label": "Adoption fraction"
+  },
+  {
+   "label": "Market size"
+  }
+ ],
+ "links": [
+  {
+   "from": "Potential adopters",
+   "to": "Adopting",
+   "kind": "flow"
+  },
+  {
+   "from": "Adopting",
+   "to": "Adopters",
+   "kind": "flow"
+  },
+  {
+   "from": "Adopters",
+   "to": "Adopter contacts",
+   "polarity": "+",
+   "reason": "More adopters make more contacts.",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Contact rate",
+   "to": "Adopter contacts",
+   "polarity": "+",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Potential adopters",
+   "to": "Probability of contact with potentials",
+   "polarity": "+",
+   "reason": "The share of the market still to adopt.",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Market size",
+   "to": "Probability of contact with potentials",
+   "polarity": "-",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Adopter contacts",
+   "to": "Potentials contacts with adopters",
+   "polarity": "+",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Probability of contact with potentials",
+   "to": "Potentials contacts with adopters",
+   "polarity": "+",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Potentials contacts with adopters",
+   "to": "Adoption from word of mouth",
+   "polarity": "+",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Adoption fraction",
+   "to": "Adoption from word of mouth",
+   "polarity": "+",
+   "sources": [
+    "schoenberg2020"
+   ]
+  },
+  {
+   "from": "Adoption from word of mouth",
+   "to": "Adopting",
+   "polarity": "+",
+   "sources": [
+    "schoenberg2020"
+   ]
+  }
+ ],
+ "sd": {
+  "settings": {
+   "time_units": "year",
+   "initial_time": 0,
+   "final_time": 15,
+   "dt": 0.0625,
+   "saveper": 0.0625,
+   "integration_method": "euler"
+  },
+  "roles": [
+   {
+    "node": "Potential adopters",
+    "role": "stock"
+   },
+   {
+    "node": "Adopters",
+    "role": "stock"
+   },
+   {
+    "node": "Adopting",
+    "role": "flow"
+   },
+   {
+    "node": "Adopter contacts",
+    "role": "auxiliary"
+   },
+   {
+    "node": "Probability of contact with potentials",
+    "role": "auxiliary"
+   },
+   {
+    "node": "Potentials contacts with adopters",
+    "role": "auxiliary"
+   },
+   {
+    "node": "Adoption from word of mouth",
+    "role": "auxiliary"
+   },
+   {
+    "node": "Contact rate",
+    "role": "constant"
+   },
+   {
+    "node": "Adoption fraction",
+    "role": "constant"
+   },
+   {
+    "node": "Market size",
+    "role": "constant"
+   }
+  ],
+  "stocks": [
+   {
+    "node": "Potential adopters",
+    "value": 999999,
+    "units": "person",
+    "source": "schoenberg2020"
+   },
+   {
+    "node": "Adopters",
+    "value": 1,
+    "units": "person",
+    "source": "schoenberg2020"
+   }
+  ],
+  "constants": [
+   {
+    "node": "Contact rate",
+    "value": 100,
+    "units": "1/year",
+    "source": "schoenberg2020"
+   },
+   {
+    "node": "Adoption fraction",
+    "value": 0.015,
+    "units": "1",
+    "source": "schoenberg2020"
+   },
+   {
+    "node": "Market size",
+    "value": 1000000,
+    "units": "person",
+    "source": "schoenberg2020"
+   }
+  ],
+  "equations": [
+   {
+    "node": "Adopter contacts",
+    "expression": "adopters * contact_rate",
+    "units": "person/year"
+   },
+   {
+    "node": "Probability of contact with potentials",
+    "expression": "potential_adopters / market_size",
+    "units": "1"
+   },
+   {
+    "node": "Potentials contacts with adopters",
+    "expression": "adopter_contacts * probability_of_contact_with_potentials",
+    "units": "person/year"
+   },
+   {
+    "node": "Adoption from word of mouth",
+    "expression": "potentials_contacts_with_adopters * adoption_fraction",
+    "units": "person/year"
+   },
+   {
+    "node": "Adopting",
+    "expression": "adoption_from_word_of_mouth",
+    "units": "person/year"
+   }
+  ]
+ },
+ "sources": [
+  {
+   "key": "schoenberg2020",
+   "title": "Understanding model behavior using loops that matter",
+   "authors": [
+    "Schoenberg, W.",
+    "Davidsen, P.",
+    "Eberlein, R."
+   ],
+   "year": 2020,
+   "container": "System Dynamics Review 36(2)",
+   "url": "https://arxiv.org/abs/1908.11434"
+  }
+ ],
+ "analyses": [
+  {
+   "kind": "loops",
+   "settings": {
+    "initial_time": 0,
+    "final_time": 15,
+    "dt": 0.0625,
+    "saveper": 0.0625,
+    "method": "euler",
+    "time_units": "year"
+   }
+  },
+  {
+   "kind": "loops",
+   "settings": {
+    "initial_time": 0,
+    "final_time": 12,
+    "dt": 0.0625,
+    "saveper": 0.0625,
+    "method": "euler",
+    "time_units": "year"
+   }
+  }
+ ]
+}

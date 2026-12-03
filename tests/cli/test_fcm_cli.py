@@ -81,3 +81,32 @@ def test_set_weight_out_of_range(project):
     result = runner.invoke(app, ["fcm", "set-weight", e1.id, "2.5"])
     assert result.exit_code != 0
     assert "[-1" in result.stdout or "error" in result.stdout.lower() or "must be" in result.stdout.lower()
+
+
+def test_infer_with_memory_is_its_own_result(project):
+    """--memory, --initial and --threshold reach the inference; the two rules are recorded side by side."""
+    import json
+
+    from latris.operations import analysis_results
+
+    root, _, _, _, e1, _, _ = project
+    runner.invoke(app, ["fcm", "set-weight", e1.id, "0.8"])
+    plain = runner.invoke(app, ["--json", "fcm", "infer", "--threshold", "1e-7"])
+    memory = runner.invoke(app, ["--json", "fcm", "infer", "--memory", "--initial", "Investment=0.9",
+                                 "--threshold", "1e-7"])
+    assert plain.exit_code == 0 and memory.exit_code == 0, memory.stdout
+    level = {name: {a["variable"]: a["activation"] for a in json.loads(out.stdout)["result"]["activations"]}
+             for name, out in (("plain", plain), ("memory", memory))}
+    assert level["plain"]["Growth"] != level["memory"]["Growth"]
+    keys = [run.analysis_key for run, _, _ in analysis_results.list_results(root=root)]
+    assert len(keys) == len(set(keys)) == 2 and sum("|memory" in k for k in keys) == 1
+    bad = runner.invoke(app, ["fcm", "infer", "--initial", "Investment"])
+    assert bad.exit_code != 0
+
+
+def test_the_report_names_the_memory_rule(project):
+    from latris.operations.formalisms.fcm_steady_state import _render
+
+    payload = {"activations": [], "converged": True, "iterations": 3, "clamp": {}, "initial": {}, "settings": {}}
+    assert not any("Stylios" in line for line in _render(payload))
+    assert any("Stylios" in line for line in _render({**payload, "settings": {"memory": True}}))

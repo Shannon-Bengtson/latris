@@ -11,9 +11,11 @@ This takes the next step with a dataset:
    the smallest valid backdoor set made only of measured factors is chosen.
    If every valid set needs something the dataset doesn't have, it says
    what to measure instead of estimating something biased.
-3. **Model.** Ordinary least squares with heteroskedasticity-robust (HC3)
-   standard errors for a numeric outcome; logistic regression for a two-
-   valued outcome (odds ratio, and the average change in probability).
+3. **Model.** Ordinary least squares for a numeric outcome, with
+   heteroskedasticity-robust (HC3) standard errors by default or the
+   classical model-based ones on request (as textbook analyses often
+   report, e.g. Hernán & Robins's); logistic regression for a two-valued
+   outcome (odds ratio, and the average change in probability).
    Complete cases only; rows with a missing value are counted and dropped.
 4. **Comparison.** The same model without adjustment, so a reader sees how
    much the adjustment moved the estimate.
@@ -42,6 +44,10 @@ from latris.schema import Substrate
 
 MODEL_TYPE = "dag"
 Estimator = Literal["auto", "linear", "logistic"]
+StandardErrors = Literal["hc3", "model"]
+# How each choice is named in the payload, the report and the run log. A logistic model's errors are always
+# the maximum-likelihood ones.
+SE_TYPES = {"hc3": "HC3 robust", "model": "model-based"}
 MAX_SEARCH_SIZE = 6
 MAX_SEARCH_CHECKS = 50_000
 ASSUMPTIONS = (
@@ -160,7 +166,7 @@ def _two_valued(series) -> bool:
 # ── estimation ───────────────────────────────────────────────────────
 
 
-def _fit(y, X, logistic: bool):
+def _fit(y, X, logistic: bool, se: StandardErrors = "hc3"):
     import statsmodels.api as sm
 
     X = sm.add_constant(X, has_constant="add")
@@ -170,7 +176,9 @@ def _fit(y, X, logistic: bool):
         except Exception as exc:  # perfect separation, singular matrix, …
             raise EstimationError(f"the logistic model couldn't be fitted ({exc}); the treatment or an "
                                   "adjustment variable may predict the outcome perfectly") from exc
-    return sm.OLS(y, X).fit(cov_type="HC3")
+    # Model-based: the classical OLS errors, with a t-based interval (as R's lm and statsmodels report them).
+    # HC3: the sandwich errors, with a normal interval.
+    return sm.OLS(y, X).fit(cov_type="HC3" if se == "hc3" else "nonrobust")
 
 
 def _coef(res, term: str, logistic: bool) -> dict[str, float]:
@@ -280,13 +288,17 @@ def estimate(
     adjust: list[str] | None = None,
     columns: dict[str, str] | None = None,
     estimator: Estimator = "auto",
+    se: StandardErrors = "hc3",
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Estimate the effect of ``treatment`` on ``outcome`` from ``dataset``, adjusting as the DAG requires.
 
     ``adjust`` overrides the chosen adjustment set (it is checked, not trusted); ``columns`` maps factor
-    labels to dataset columns where the names differ.
+    labels to dataset columns where the names differ. ``se`` picks a linear model's standard errors:
+    ``hc3`` (robust, the default) or ``model`` (classical, model-based).
     """
+    if se not in SE_TYPES:
+        raise EstimationError(f"standard errors are 'hc3' or 'model', not {se!r}")
     import pandas as pd
     import statsmodels
 
@@ -337,8 +349,8 @@ def estimate(
     def design(cols: list[str]):
         return pd.DataFrame({labels[c]: data[c] for c in cols}, index=frame.index)
 
-    adjusted = _fit(yv, design([x, *sorted(z, key=lambda n: labels[n])]), logistic)
-    unadjusted = _fit(yv, design([x]), logistic)
+    adjusted = _fit(yv, design([x, *sorted(z, key=lambda n: labels[n])]), logistic, se)
+    unadjusted = _fit(yv, design([x]), logistic, se)
     term = labels[x]
     main = _main_effect(adjusted, term, logistic)
     warnings = _warnings(data[x], len(frame), len(order), dropped, n_rows)
@@ -354,7 +366,8 @@ def estimate(
         "minimal_sets": [[labels[n] for n in s] for s in search.get("minimal_sets", [])],
         "measured": sorted(labels[n] for n in measured),
         "model": "logistic" if logistic else "linear",
-        "se_type": "maximum likelihood" if logistic else "HC3 robust",
+        "se": None if logistic else se,
+        "se_type": "maximum likelihood" if logistic else SE_TYPES[se],
         "effect": main,
         "unadjusted": _coef(unadjusted, term, logistic),
         "covariates": {c: _coef(adjusted, c, logistic) for c in adjusted.params.index if c not in ("const", term)},
@@ -385,7 +398,10 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
 
     sha, run = record_result(
         kind="dag-estimate",
-        key=f"dag-estimate|{payload['treatment_id']}|{payload['outcome_id']}|{payload['dataset']['id']}",
+        # Model-based errors are their own analysis, so a report can show both intervals; the default keeps the
+        # key it always had.
+        key=f"dag-estimate|{payload['treatment_id']}|{payload['outcome_id']}|{payload['dataset']['id']}"
+            + ("|se=model" if payload.get("se") == "model" else ""),
         payload=payload,
         purpose="parameter-estimation",
         algorithm=f"backdoor adjustment; {payload['model']} regression ({payload['se_type']} standard errors)",
@@ -393,7 +409,8 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         summary=describe(payload),
         model_type=MODEL_TYPE,
         hyperparameters={"adjustment": payload["adjustment"], "adjustment_how": payload["adjustment_how"],
-                         "columns": payload["columns"], "model": payload["model"]},
+                         "columns": payload["columns"], "model": payload["model"],
+                         **({"se": payload["se"]} if payload.get("se") == "model" else {})},
         input_dataset_ids=[payload["dataset"]["id"]],
         metrics={"n": payload["n"], "estimate": payload["effect"]["estimate"], "p": payload["effect"]["p"]},
         affected_target_ids=[payload["treatment_id"], payload["outcome_id"]],

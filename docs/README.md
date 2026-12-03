@@ -25,7 +25,9 @@ repository. Start at the repo-root [README](../README.md).
   type registry with readiness gating, graph analysis (CLD loop
   detection + polarity propagation; DAG d-separation, Markov blanket,
   path enumeration, adjustment sets) and, with a dataset, effect
-  estimates by backdoor-adjusted regression (`latris analyse estimate`).
+  estimates by backdoor-adjusted regression (`latris analyse estimate`), or
+  a brief for estimating them elsewhere and the result recorded back
+  (`latris analyse brief`, `record-estimate`).
 - A discrete Bayesian Network engine: state spaces, CPTs with per-cell
   provenance, exact inference (pgmpy), Noisy-OR canonical models,
   parameter learning from data, provenance-aware sensitivity analysis —

@@ -1,0 +1,225 @@
+id: ltm-bass
+title: 'Schoenberg, Davidsen and Eberlein: loop dominance in the Bass diffusion model'
+model_type: sd
+question: When does the saturation loop take over from word of mouth?
+summary: 'The Bass diffusion example of the Loops That Matter paper (Schoenberg, Davidsen & Eberlein 2020): a market of
+  a million with one adopter, where a reinforcing word-of-mouth loop drives growth until a balancing loop, the shrinking
+  pool of potential adopters, takes over at the inflection point. Latris''s loop dominance analysis must give the relative
+  loop scores the paper''s Table 3 prints and the same moment of the shift.'
+source:
+  citation: Schoenberg, W., Davidsen, P. & Eberlein, R. (2020). Understanding model behavior using the Loops that Matter
+    method. System Dynamics Review 36(2). Read in the authors' arXiv copy (arXiv:1908.11434v2), whose page numbers the checks
+    cite.
+  url: https://arxiv.org/abs/1908.11434
+checks:
+- id: r1-t1
+  claim: 'R1''s relative loop score at the paper''s T1: 1.000'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: loops[id=R1].relative_score.14
+  expected: 1.0
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T1: row ''R1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (1.0625).'
+  checked: ai
+- id: b1-t1
+  claim: 'B1''s relative loop score at the paper''s T1: 0.000'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: loops[id=B1].relative_score.14
+  expected: 0.0
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T1: row ''B1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (1.0625).'
+  checked: ai
+- id: r1-t9_5
+  claim: 'R1''s relative loop score at the paper''s T9.5: 0.535'
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=R1].relative_score.153
+  expected: 0.535
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T9.5: row ''R1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (9.5625).'
+  checked: ai
+- id: b1-t9_5
+  claim: 'B1''s relative loop score at the paper''s T9.5: -0.465'
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=B1].relative_score.153
+  expected: -0.465
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T9.5: row ''B1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (9.5625).'
+  checked: ai
+- id: r1-t9_5625
+  claim: 'R1''s relative loop score at the paper''s T9.5625: 0.512'
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=R1].relative_score.154
+  expected: 0.512
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T9.5625: row ''R1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (9.625).'
+  checked: ai
+- id: b1-t9_5625
+  claim: 'B1''s relative loop score at the paper''s T9.5625: -0.488'
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=B1].relative_score.154
+  expected: -0.488
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T9.5625: row ''B1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (9.625).'
+  checked: ai
+- id: r1-t9_625
+  claim: 'R1''s relative loop score at the paper''s T9.625: 0.488'
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=R1].relative_score.155
+  expected: 0.488
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T9.625: row ''R1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (9.6875).'
+  checked: ai
+- id: b1-t9_625
+  claim: 'B1''s relative loop score at the paper''s T9.625: -0.512'
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=B1].relative_score.155
+  expected: -0.512
+  abs_tol: 0.0005
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), Table 3 (pp. 18-19 of the arXiv copy, v2), column T9.625: row ''B1 Relative
+    Loop Score''. The paper labels a column by the time a step starts; Latris labels the same step by the time it ends (9.6875).'
+  checked: ai
+- id: dominance-shift
+  claim: 'Dominance passes from the reinforcing loop to the balancing loop between the step that starts at 9.5625 and the
+    step that starts at 9.625: the last step R1 dominates ends at 9.625'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sets.0.dominant_periods.0.end
+  expected: 9.625
+  abs_tol: 1.0e-09
+  basis: published
+  where: 'Schoenberg, Davidsen & Eberlein (2020), p. 18 of the arXiv copy: ''the two loops shift in dominance during the
+    time between time 9.5625 and 9.625 which is when the inflection occurs''; Table 3 has R1 at 0.512 in column T9.5625
+    and at 0.488 in column T9.625.'
+  checked: ai
+- id: r1-9_5625-exact
+  claim: R1's relative loop score over the step ending at 9.5625
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=R1].relative_score.153
+  expected: 0.535008855675507
+  rel_tol: 1.0e-05
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: forward Euler at dt = 0.0625 and the link scores of the paper''s
+    equation 1, written out for this model.'
+  checked: ai
+- id: r1-9_625-exact
+  claim: R1's relative loop score over the step ending at 9.625
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=R1].relative_score.154
+  expected: 0.5116862575482289
+  rel_tol: 1.0e-05
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: forward Euler at dt = 0.0625 and the link scores of the paper''s
+    equation 1, written out for this model.'
+  checked: ai
+- id: b1-9_6875-exact
+  claim: B1's relative loop score over the step ending at 9.6875
+  measure:
+    kind: result_value
+    analysis: 1
+    path: loops[id=B1].relative_score.155
+  expected: -0.5117384391440688
+  rel_tol: 1.0e-05
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: forward Euler at dt = 0.0625 and the link scores of the paper''s
+    equation 1, written out for this model.'
+  checked: ai
+- id: r1-end-exact
+  claim: R1's relative loop score over the last step, ending at 15 (the paper's T15, the step after, prints 0.000)
+  measure:
+    kind: result_value
+    analysis: 0
+    path: loops[id=R1].relative_score.199
+  expected: 0.00023727291407203425
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: forward Euler at dt = 0.0625 and the link scores of the paper''s
+    equation 1, written out for this model.'
+  checked: ai
+- id: b1-end-exact
+  claim: B1's relative loop score over the last step, ending at 15 (the paper's T15 prints -1.000)
+  measure:
+    kind: result_value
+    analysis: 0
+    path: loops[id=B1].relative_score.199
+  expected: -0.999762727085928
+  rel_tol: 1.0e-05
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: forward Euler at dt = 0.0625 and the link scores of the paper''s
+    equation 1, written out for this model.'
+  checked: ai
+- id: r1-average-share
+  claim: R1's share of the loop scores, averaged over the 240 steps to 15
+  measure:
+    kind: result_value
+    analysis: 0
+    path: loops[id=R1].average_share
+  expected: 0.6403751806255703
+  rel_tol: 1.0e-05
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: forward Euler at dt = 0.0625 and the link scores of the paper''s
+    equation 1, written out for this model.'
+  checked: ai
+- id: b1-average-share
+  claim: B1's share of the loop scores, averaged over the 240 steps to 15
+  measure:
+    kind: result_value
+    analysis: 0
+    path: loops[id=B1].average_share
+  expected: 0.3596248193744297
+  rel_tol: 1.0e-05
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: forward Euler at dt = 0.0625 and the link scores of the paper''s
+    equation 1, written out for this model.'
+  checked: ai
+notes:
+- 'The paper prints the parameters (market of 1,000,000 with 1 adopter, contact rate 100, adoption fraction 0.015, time
+  0 to 15) and the variables in each loop, but not the equations (''the standard formulation'') and not the time step. The
+  equations here are the standard ones over the variables it names; Euler integration at dt = 0.0625 was found by trying
+  step sizes: it reproduces all eight middle entries of Table 3 to the three digits printed, and puts the inflection where
+  the paper says.'
+- The paper labels a column by the time its step starts; Latris labels a step by the time it ends. Its T9.5 is Latris's
+  9.5625, and so on. The first analysis runs to 15, where Latris keeps at most 200 points of the series and drops the step
+  ending at 9.6875; the second runs the same model to 12 (193 points, none dropped) so every step around the shift can be
+  checked.
+- The paper's T15 column (R1 0.000, B1 -1.000) is the step from 15 to 15.0625, one past the end of the run. Latris's last
+  step, ending at 15, gives 0.0002 and -0.9998; these are checked against the recomputation, not against the paper.
+- 'The paper''s raw loop scores (11.46, 9806, 10.41 for R1) are not checked: Latris reports relative scores and shares only.'
+- Every stock here has one flow, so the 2020 paper's flow-to-stock link score and the revised one Latris uses (Schoenberg,
+  Hayward & Eberlein 2023) agree; this replication does not test the difference between them.
+- The checks were compared with the source by an AI, not yet by a person. The journal's typeset version was not read; the
+  arXiv copy is the authors' own.

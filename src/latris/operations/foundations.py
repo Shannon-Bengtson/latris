@@ -83,7 +83,9 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         used_for=(
             "the average effect of one factor on another from a dataset: the smallest valid backdoor set made "
             "only of measured factors (or a given set, checked against the DAG), linear regression with robust "
-            "standard errors or logistic regression for a yes/no outcome, beside the unadjusted association"
+            "(HC3) or model-based standard errors, or logistic regression for a yes/no outcome, beside the "
+            "unadjusted association; and a brief that hands the estimate to other estimators (IPW, g-formula, "
+            "g-estimation) run outside Latris, whose result is recorded back, unverified, beside Latris's own"
         ),
         limits=(
             "Causal only under the DAG's assumptions (no common cause left out), the model's linear, additive "
@@ -168,10 +170,11 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         id="fcm-steady-state",
         applies_to=("fcm",),
         method="Fuzzy cognitive map inference",
-        citation='Kosko (1986), "Fuzzy Cognitive Maps", *Int. J. Man-Machine Studies* 24(1)',
+        citation='Kosko (1986), "Fuzzy Cognitive Maps", *Int. J. Man-Machine Studies* 24(1); the rule with memory '
+                 'is Stylios & Groumpos (2000), *J. Intelligent & Fuzzy Systems* 8(2)',
         used_for=(
             "weighted matrix iteration to a steady state with sigmoid, tanh, or step "
-            "transfer functions and clamped scenario nodes"
+            "transfer functions and clamped scenario nodes; optionally each factor keeps its own previous level"
         ),
         limits="Fixed-point only — non-convergence is flagged; limit cycles are not analysed.",
     ),
@@ -612,6 +615,7 @@ _ANALYSIS_KIND_TO_ID = {
     "bn-monte-carlo": "bn-psa",
     "bn-options": "bn-psa",
     "dag-estimate": "dag-estimation",
+    "dag-external-estimate": "dag-estimation",
     "fcm-inference": "fcm-steady-state",
     "toc-process-trace": "toc-process-tracing",
     "toc-impact": "toc-impact",

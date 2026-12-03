@@ -388,6 +388,56 @@
     "Weight in 1971": "wt71",
     "Weight in 1971 squared": "wt71_sq"
    }
+  },
+  {
+   "kind": "dag_estimate",
+   "treatment": "Quit smoking",
+   "outcome": "Weight gain",
+   "dataset": "nhefs",
+   "adjust": [
+    "Sex (female)",
+    "Race (not white)",
+    "Age",
+    "Age squared",
+    "Education: 9-11 years",
+    "Education: high school",
+    "Education: some college",
+    "Education: college or more",
+    "Cigarettes a day",
+    "Cigarettes a day squared",
+    "Years smoking",
+    "Years smoking squared",
+    "Exercise: moderate",
+    "Exercise: little or none",
+    "Activity: moderately active",
+    "Activity: inactive",
+    "Weight in 1971",
+    "Weight in 1971 squared"
+   ],
+   "estimator": "linear",
+   "columns": {
+    "Quit smoking": "qsmk",
+    "Weight gain": "wt82_71",
+    "Sex (female)": "sex",
+    "Race (not white)": "race",
+    "Age": "age",
+    "Age squared": "age_sq",
+    "Education: 9-11 years": "education_2",
+    "Education: high school": "education_3",
+    "Education: some college": "education_4",
+    "Education: college or more": "education_5",
+    "Cigarettes a day": "smokeintensity",
+    "Cigarettes a day squared": "smokeintensity_sq",
+    "Years smoking": "smokeyrs",
+    "Years smoking squared": "smokeyrs_sq",
+    "Exercise: moderate": "exercise_1",
+    "Exercise: little or none": "exercise_2",
+    "Activity: moderately active": "active_1",
+    "Activity: inactive": "active_2",
+    "Weight in 1971": "wt71",
+    "Weight in 1971 squared": "wt71_sq"
+   },
+   "se": "model"
   }
  ]
 }

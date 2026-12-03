@@ -191,13 +191,16 @@ def record_fcm(payload: dict[str, Any], *, root: Path | None = None) -> tuple[st
 
     from latris.operations.analysis_results import record_result
 
+    rule = "Stylios-Groumpos update with memory" if payload["settings"].get("memory") else "Kosko update"
     sha, run = record_result(
         kind="fcm-inference",
-        key="fcm-inference:" + json.dumps(payload["clamp"], sort_keys=True),
+        # The rule with memory is its own analysis, so a report can show both; Kosko's keeps the key it had.
+        key="fcm-inference:" + json.dumps(payload["clamp"], sort_keys=True)
+            + ("|memory" if payload["settings"].get("memory") else ""),
         payload=payload,
         purpose="simulation",
         algorithm=f"FCM iteration to steady state ({payload['settings'].get('transfer_function', 'sigmoid')} "
-                  "transfer, Kosko update)",
+                  f"transfer, {rule})",
         library_version="latris",
         summary=describe_fcm(payload),
         model_type="fcm",

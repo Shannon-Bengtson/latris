@@ -36,7 +36,7 @@ one are by command group.
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
-| Analyse: Estimation from data | `analyse estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
+| Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
@@ -370,7 +370,14 @@ latris analyse global-sensitivity <fault_tree|bow_tie|event_tree|decision_tree|m
     # Sobol S1/ST with bootstrap 95% (n base samples, a power of two) or Morris μ*/σ (n trajectories),
     # over every input with a range; recorded (ft-gsa, bt-gsa, et-gsa, dt-gsa, markov-gsa, sd-gsa, bn-gsa)
 latris analyse estimate <treatment> <outcome> --dataset NAME [--adjust F ...] [--no-adjust]
-                        [--column "Factor=column" ...] [--model auto|linear|logistic] [--no-record]
+                        [--column "Factor=column" ...] [--model auto|linear|logistic] [--se hc3|model]
+                        [--no-record]
+latris analyse brief <treatment> <outcome> [--dataset NAME] [--column "Factor=column" ...]
+                     [--contrast TEXT] [--format markdown|json] [-o FILE]
+latris analyse record-estimate <treatment> <outcome> --estimate X --estimator NAME
+                     [--ci-low L --ci-high H] [--software S] [--measure M] [--n N] [--data SOURCE]
+                     [--adjust F ...] [--brief brief.json] [--code REF] [--note TEXT]
+latris analyse review-estimate <run-id>
 ```
 
 Qualitative computation on the existing stable views. `loops` finds all
@@ -383,8 +390,22 @@ all paths between two variables with node classification
 (backdoor criterion), of any size; the search stops at 10 factors or 50,000
 checks and says so (`complete` and `searched_to` in the JSON). `estimate` fits the effect from a dataset, adjusting
 for the smallest valid backdoor set the data measures (or a given set,
-checked), and records it (`dag-estimate`). Variables resolve by ID, label,
-or prefix.
+checked), and records it (`dag-estimate`). A linear model's standard errors
+are HC3 robust by default; `--se model` gives the classical model-based ones
+(a t interval), as most textbooks report, recorded as an analysis of its own
+so a report can show both.
+
+Other estimators (IP weighting, the g-formula, g-estimation, doubly robust)
+run outside Latris. `brief` writes what they need: the estimand, the
+adjustment set the DAG identifies with the backdoor path each member blocks,
+the alternatives, what not to adjust for (mediators, other descendants of the
+treatment, colliders), the column mapping with `--dataset`, the links with
+their sources, and the model's commit and fingerprint; Markdown for a person,
+JSON for an agent. `record-estimate` records the result as external and
+unverified (`dag-external-estimate`), beside Latris's own regression estimate;
+with `--brief` it goes out of date once the DAG changes. `review-estimate`
+marks it reviewed by you (`human-verified`); an AI-driven session can't.
+Variables resolve by ID, label, or prefix.
 
 ## Data
 
@@ -403,6 +424,9 @@ operations (`/api/datasets/*`).
 latris fcm set-weight <edge> <value>     # set weight in [-1, +1]
 latris fcm weights                       # list all edge weights
 latris fcm infer [--clamp entity=value]  # run inference to steady state
+                 [--initial entity=value] # start a factor at a value (the rest start at 0.5)
+                 [--memory]               # A ← f(A + A·W): each factor keeps its own level (Stylios & Groumpos)
+                 [--threshold 1e-5]       # settled when no activation moves by more than this
 ```
 
 ## BN (Bayesian Networks)

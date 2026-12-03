@@ -27,7 +27,7 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   [`docs/engineering/ROADMAP.md`](./docs/engineering/ROADMAP.md).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
   (Asia, Bass, SIR, Lotka-Volterra, Pearl's examples from 1985 and 2009, Korb &
-  Nicholson's networks, Kosko's cognitive map, DAGitty's example DAGs, Senge's
+  Nicholson's networks, Kosko's cognitive map, Stylios & Groumpos's tank-process map, the FME bacterial growth uncertainty, loop dominance in the Bass model, DAGitty's example DAGs, Senge's
   archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
   semantics, the NRC pressure tank and three-motor system, Ishigami, Manning,
   Van Evera's tests, Hernán & Robins's NHEFS estimate, Briggs's hip replacement, Bernal's interrupted

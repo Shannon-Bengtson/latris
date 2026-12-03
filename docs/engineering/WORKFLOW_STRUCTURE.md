@@ -202,7 +202,7 @@ ISPOR-SMDM Task Force report 6.
 
 Each placement follows from the rules.
 
-### Analyses (38 result kinds, plus three that record nothing)
+### Analyses (41 result kinds, plus three that record nothing)
 
 | Step | Result kinds |
 |---|---|
@@ -211,9 +211,9 @@ Each placement follows from the rules.
 | Option comparison | `mcda-analysis`, `dt-analysis`, `markov-analysis`, `sd-options`, `bn-options` |
 | Uncertainty analysis | `sd-monte-carlo`, `bn-monte-carlo`, `ft-monte-carlo`, `bt-monte-carlo`, `et-monte-carlo`, `eq-monte-carlo`, `dt-psa`, `markov-psa` |
 | Sensitivity analysis | `sd-sensitivity`, `bn-sensitivity`, `eq-sweep`, `sd-gsa`, `bn-gsa`, `ft-gsa`, `bt-gsa`, `et-gsa`, `dt-gsa`, `markov-gsa` |
-| Estimation from data | `dag-estimate`, `toc-impact` |
+| Estimation from data | `dag-estimate`, `dag-external-estimate`, `toc-impact`, `sd-calibration`, `markov-survival` |
 
-1 + 12 + 5 + 8 + 10 + 2 = 38.
+1 + 12 + 5 + 8 + 10 + 5 = 41.
 
 - MCDA, decision trees and Markov cost-effectiveness compare strategies, so
   they are option comparison. Competing hypotheses are not choices, so that

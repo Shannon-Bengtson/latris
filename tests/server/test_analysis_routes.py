@@ -107,6 +107,29 @@ def test_paths(client: TestClient, dag):
     assert resp.json()["count"] == 2  # Direct z→y and z→x→y
 
 
+def test_estimation_brief_and_external_estimates(client: TestClient, dag):
+    """The hand-off: a brief out (JSON, and Markdown on request), an external estimate back, a review."""
+    resp = client.get("/api/analysis/estimation-brief", params={"treatment": "Exposure", "outcome": "Outcome"})
+    assert resp.status_code == 200
+    brief = resp.json()["result"]
+    assert brief["adjustment"]["recommended"]["set"] == ["Confounder"] and "markdown" not in resp.json()
+    md = client.get("/api/analysis/estimation-brief",
+                    params={"treatment": "Exposure", "outcome": "Outcome", "format": "markdown",
+                            "adjust": ["Confounder"]}).json()["markdown"]
+    assert md.startswith("# Estimation brief")
+    assert client.get("/api/analysis/estimation-brief",
+                      params={"treatment": "Outcome", "outcome": "Exposure"}).status_code == 422
+    resp = client.post("/api/analysis/external-estimates",
+                       json={"treatment": "Exposure", "outcome": "Outcome", "estimate": 1.2, "ci_low": 0.9,
+                             "ci_high": 1.5, "estimator": "IPW", "brief": brief})
+    assert resp.status_code == 200 and resp.json()["commit_sha"]
+    run_id = resp.json()["result"]["run_id"]
+    assert resp.json()["result"]["verification"] == "unverified"
+    resp = client.post(f"/api/analysis/external-estimates/{run_id}/review")
+    assert resp.status_code == 200 and resp.json()["result"]["verification"] == "human-verified"
+    assert client.post("/api/analysis/external-estimates/analysis-run_nope/review").status_code == 404
+
+
 def test_adjustment_sets(client: TestClient, dag):
     z, x, y = dag
     resp = client.get(

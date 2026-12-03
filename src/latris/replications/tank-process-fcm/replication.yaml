@@ -1,0 +1,160 @@
+id: tank-process-fcm
+title: "Papageorgiou and Groumpos: the two-tank process-control map"
+model_type: fcm
+question: "Where do the liquid heights, valves and temperatures of a two-tank process settle?"
+summary: >-
+  A process-control fuzzy cognitive map from the literature: two tanks, three valves and a heater, eight
+  concepts and thirteen expert weights. Latris must iterate it from the published starting values, with the
+  rule in which each concept keeps its own previous value, to the published equilibrium.
+source:
+  citation: "Papageorgiou, E. & Groumpos, P. (2004). A Weight Adaptation Method for Fuzzy Cognitive Maps to a Process Control Problem. In Bubak, M. et al. (eds), Computational Science - ICCS 2004, LNCS 3037, pp. 515-522. Springer. The map is from Stylios, C. D. & Groumpos, P. P. (2000). Fuzzy Cognitive Maps in Modeling Supervisory Control Systems. Journal of Intelligent & Fuzzy Systems 8(2), 83-98."
+checks:
+- id: c2
+  claim: "Liquid height in tank 2 (C2) at equilibrium: 0.733"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Liquid height in tank 2].activation"}
+  expected: 0.733
+  abs_tol: 0.0005
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: 'After 10 iterations the equilibrium state is reached', A_equil = [0.6256 0.733 0.7675 0.860 0.7704 0.739 0.681 0.7548]."
+  checked: ai
+- id: c3
+  claim: "Valve 1 (C3) at equilibrium: 0.7675"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Valve 1].activation"}
+  expected: 0.7675
+  abs_tol: 0.0005
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: 'After 10 iterations the equilibrium state is reached', A_equil = [0.6256 0.733 0.7675 0.860 0.7704 0.739 0.681 0.7548]."
+  checked: ai
+- id: c4
+  claim: "Valve 2 (C4) at equilibrium: 0.860"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Valve 2].activation"}
+  expected: 0.860
+  abs_tol: 0.0005
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: 'After 10 iterations the equilibrium state is reached', A_equil = [0.6256 0.733 0.7675 0.860 0.7704 0.739 0.681 0.7548]."
+  checked: ai
+- id: c5
+  claim: "Valve 3 (C5) at equilibrium: 0.7704"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Valve 3].activation"}
+  expected: 0.7704
+  abs_tol: 0.0005
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: 'After 10 iterations the equilibrium state is reached', A_equil = [0.6256 0.733 0.7675 0.860 0.7704 0.739 0.681 0.7548]."
+  checked: ai
+- id: c6
+  claim: "Temperature in tank 1 (C6) at equilibrium: 0.739"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Temperature in tank 1].activation"}
+  expected: 0.739
+  abs_tol: 0.0005
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: 'After 10 iterations the equilibrium state is reached', A_equil = [0.6256 0.733 0.7675 0.860 0.7704 0.739 0.681 0.7548]."
+  checked: ai
+- id: c7
+  claim: "Temperature in tank 2 (C7) at equilibrium: 0.681"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Temperature in tank 2].activation"}
+  expected: 0.681
+  abs_tol: 0.0005
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: 'After 10 iterations the equilibrium state is reached', A_equil = [0.6256 0.733 0.7675 0.860 0.7704 0.739 0.681 0.7548]."
+  checked: ai
+- id: c8
+  claim: "Heating element (C8) at equilibrium: 0.7548"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Heating element].activation"}
+  expected: 0.7548
+  abs_tol: 0.0005
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: 'After 10 iterations the equilibrium state is reached', A_equil = [0.6256 0.733 0.7675 0.860 0.7704 0.739 0.681 0.7548]."
+  checked: ai
+- id: c1-exact
+  claim: "Liquid height in tank 1 (C1) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Liquid height in tank 1].activation"}
+  expected: 0.627898
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c2-exact
+  claim: "Liquid height in tank 2 (C2) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Liquid height in tank 2].activation"}
+  expected: 0.733399
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c3-exact
+  claim: "Valve 1 (C3) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Valve 1].activation"}
+  expected: 0.767657
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c4-exact
+  claim: "Valve 2 (C4) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Valve 2].activation"}
+  expected: 0.860136
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c5-exact
+  claim: "Valve 3 (C5) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Valve 3].activation"}
+  expected: 0.770372
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c6-exact
+  claim: "Temperature in tank 1 (C6) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Temperature in tank 1].activation"}
+  expected: 0.739033
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c7-exact
+  claim: "Temperature in tank 2 (C7) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Temperature in tank 2].activation"}
+  expected: 0.681011
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c8-exact
+  claim: "Heating element (C8) at the fixed point of the rule with memory"
+  measure: {kind: result_value, analysis: 0, path: "activations[label=Heating element].activation"}
+  expected: 0.754786
+  abs_tol: 0.00006
+  basis: exact
+  where: "The printed matrix (eq. 8), rule (eq. 1: A_i <- f(A_i + sum of A_j w_ji), f the sigmoid with lambda 1) and starting values iterated to a fixed point, independently in the test suite. Latris reports four decimals."
+  checked: ai
+- id: c1-kosko
+  claim: "Liquid height in tank 1 (C1) at the fixed point of Kosko's rule, without memory"
+  measure: {kind: result_value, analysis: 1, path: "activations[label=Liquid height in tank 1].activation"}
+  expected: 0.475477
+  abs_tol: 0.00006
+  basis: exact
+  where: "The same matrix and starting values under A_i <- f(sum of A_j w_ji), iterated to a fixed point independently in the test suite: a different equilibrium, so the rule matters."
+  checked: ai
+- id: c4-kosko
+  claim: "Valve 2 (C4) at the fixed point of Kosko's rule, without memory"
+  measure: {kind: result_value, analysis: 1, path: "activations[label=Valve 2].activation"}
+  expected: 0.673653
+  abs_tol: 0.00006
+  basis: exact
+  where: "The same matrix and starting values under A_i <- f(sum of A_j w_ji), iterated to a fixed point independently in the test suite: a different equilibrium, so the rule matters."
+  checked: ai
+- id: settled
+  claim: "The map settles (it does not cycle)"
+  measure: {kind: result_value, analysis: 0, path: "converged"}
+  expected: true
+  basis: published
+  where: "Papageorgiou & Groumpos (2004), p. 521: an equilibrium state is reached."
+  checked: ai
+notes:
+- "The paper prints C1 = 0.6256. Its own matrix, rule and starting values give 0.6279, and its other seven values to the precision printed, so C1 is not checked against the printed value; the exact fixed point is checked instead."
+- "The paper's rule adds each concept's own previous value to what its links bring. Latris's inference had only Kosko's rule, which gives a different equilibrium (analysis 1); the rule with memory was added for this replication (`memory: true`; https://github.com/Shannon-Bengtson/latris/issues/105)."
+- "The paper stops after 10 iterations; Latris runs to a fixed point (no activation moving by more than 1e-7), which agrees with the printed values to within 0.0002."
+- "The matrix was read from a text extraction of the paper, in which eq. 8's columns are interleaved, and reassembled; it has the same non-zero cells as the paper's eq. 9 and reproduces the printed equilibrium. The typeset paper and Stylios & Groumpos (2000), where the map was first published, have not been read."
+- An AI compared the numbers with the paper's text; no person has yet.

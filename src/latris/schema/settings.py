@@ -49,6 +49,9 @@ class FCMSettings(_SettingsBase):
     lambda_steepness: float = 1.0
     convergence_threshold: float = 0.001
     max_iterations: int = 100
+    # Each factor's own previous activation is added to what its links bring: A ← f(A + A·W), the rule of
+    # Stylios & Groumpos (2000, 2004), against Kosko's A ← f(A·W). A factor then keeps some of its level.
+    memory: bool = False
 
 
 class MarkovSettings(_SettingsBase):
