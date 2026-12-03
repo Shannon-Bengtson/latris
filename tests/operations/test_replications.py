@@ -1224,13 +1224,126 @@ def test_angelis_mcda_by_weighted_sum() -> None:
     assert _check(rep, "switch-ma").expected == pytest.approx(0.333)
 
 
+def test_dclg_toaster_by_weighted_sum() -> None:
+    rep, m = "dclg-toaster-mcda", _spec("dclg-toaster-mcda")["mcda"]
+    crit = {c["node"]: c for c in m["criteria"]}
+    weight = {c: x["weight"] for c, x in crit.items()}
+    assert weight == {"Price": 30, "Reheat setting": 5, "Warming rack": 15, "Adjustable slot width": 25,
+                      "Evenness of toasting": 15, "Drawbacks": 10}  # the 100 points of section 6.2.10
+    value: dict[str, dict[str, float]] = {}  # each score on its criterion's 0-100 scale, worst to best
+    for s in m["scores"]:
+        c = crit[s["criterion"]]
+        value.setdefault(s["option"], {})[s["criterion"]] = 100 * (s["value"] - c["worst"]) / (c["best"] - c["worst"])
+    boots, k350, ms, mr, philips, k825, tefal = value
+    # Table 6.3, as printed: price, reheat, warming rack, slot width, evenness, drawbacks, total.
+    table_6_3 = {boots: (100, 0, 0, 0, 0, 50, 35), k350: (25, 100, 100, 100, 0, 80, 61),
+                 ms: (42, 100, 100, 0, 100, 50, 53), mr: (67, 0, 0, 0, 0, 100, 30),
+                 philips: (67, 100, 0, 0, 100, 90, 49), k825: (0, 0, 0, 0, 0, 90, 9),
+                 tefal: (84, 100, 0, 100, 100, 0, 70)}
+    for option, row in table_6_3.items():
+        ours = [value[option][c] for c in weight]
+        assert ours[1:] == list(row[1:6])
+        assert abs(ours[0] - row[0]) <= (0.5 if option != tefal else 0.7)  # the Tefal's 83.3 is printed 84
+    assert round(value[tefal]["Price"], 1) == 83.3 and round(value[ms]["Price"], 1) == 41.7
+
+    def totals(w: dict[str, float], scores: dict[str, dict[str, float]] = value) -> dict[str, float]:
+        return {o: sum(w[c] * row[c] for c in w) / sum(w.values()) for o, row in scores.items()}
+
+    total = totals(weight)
+    short = {tefal: "tefal", k350: "kenwood-350", ms: "marks-spencer", philips: "philips", boots: "boots",
+             mr: "morphy-richards", k825: "kenwood-825"}
+    for option, key in short.items():
+        check = _check(rep, f"total-{key}")
+        assert check.expected == table_6_3[option][6] and abs(total[option] - check.expected) <= check.abs_tol  # type: ignore[operator]
+    # From the manual's own whole-number price scores, every total rounds to the one it prints.
+    printed = {o: dict(zip(weight, row[:6], strict=True)) for o, row in table_6_3.items()}
+    assert {o: math.floor(x + 0.5) for o, x in totals(weight, printed).items()} == {o: r[6] for o, r in table_6_3.items()}
+    order = sorted(total, key=lambda o: -total[o])
+    assert order[:3] == [tefal, k350, ms]
+    assert [_check(rep, f"rank-{i}").expected for i in (1, 2, 3)] == [70, 61, 53]
+    assert _check(rep, "margin").expected == pytest.approx(total[tefal] - total[k350])
+    assert _check(rep, "price-scale-tefal").expected == pytest.approx(0.30 * value[tefal]["Price"])
+    assert _check(rep, "price-scale-marks-spencer").expected == pytest.approx(0.30 * value[ms]["Price"])
+
+    def dominates(a: str, b: str) -> bool:
+        return all(value[a][c] >= value[b][c] for c in weight) and any(value[a][c] > value[b][c] for c in weight)
+
+    dominated = {b: [a for a in value if dominates(a, b)] for b in value}
+    assert {b: by for b, by in dominated.items() if by} == {k825: [mr, philips]}  # section 6.2.12 names the Philips
+    assert sum(value[philips][c] > value[k825][c] for c in weight) == 3  # "on three criteria better"
+    assert _check(rep, "dominated").expected == mr
+
+    def switch(criterion: str, riser: str, over: str) -> float:
+        rest = {c: w for c, w in weight.items() if c != criterion}
+        gap_rest = sum(w * (value[riser][c] - value[over][c]) for c, w in rest.items()) / sum(rest.values())
+        return gap_rest / (gap_rest - (value[riser][criterion] - value[over][criterion]))
+
+    assert _check(rep, "switch-price-up").expected == pytest.approx(switch("Price", boots, tefal), abs=1e-12)
+    assert _check(rep, "switch-price-down").expected == pytest.approx(switch("Price", k350, tefal), abs=1e-12)
+    # Section 6.2.14: doubling the weight on evenness lifts the Philips, and the Tefal with it.
+    doubled = totals({**weight, "Evenness of toasting": 30})
+    assert doubled[philips] > total[philips] and doubled[tefal] > total[tefal] and max(doubled, key=doubled.get) == tefal  # type: ignore[arg-type]
+    assert all(value[tefal]["Evenness of toasting"] >= value[o]["Evenness of toasting"] for o in value)
+    assert _check(rep, "evenness-cannot-displace").expected == 1.0
+    # The two graphs of benefit against cost: the Tefal "dominates" a toaster with less benefit at a higher price.
+    price = {s["option"]: s["value"] for s in m["scores"] if s["criterion"] == "Price"}
+
+    def beaten(w: dict[str, float]) -> set[str]:
+        benefit = totals({c: x for c, x in w.items() if c != "Price"})
+        return {o for o in value if benefit[o] < benefit[tefal] and price[o] > price[tefal]}
+
+    assert beaten(weight) == {ms, mr, philips, k825}  # "the remaining four" (p. 68)
+    assert beaten({**weight, "Evenness of toasting": 30}) == set(value) - {tefal, boots}  # "all ... except the Boots"
+
+
+def test_nasa_lunar_base_by_products() -> None:
+    rep, tree = "nasa-lunar-base-smoldering", _spec("nasa-lunar-base-smoldering")["event_tree"]
+    fail = {p["node"]: 1 - p["p_yes"] for p in tree["probabilities"]}
+    tr, td, cu, sd, ce, ee = tree["order"]
+    # Tables D-5, D-7 and D-8: two air filters (0.05 each), the mass spectrometer, crew injury, shorts, critical
+    # equipment, escape.
+    assert [round(fail[h], 9) for h in tree["order"]] == [0.05 + 0.05, 0.1, 0.5, 0.2, 0.3, 0.01]
+    f0 = tree["frequency"]["frequency"]
+    assert f0 == 2.0
+
+    def frequency(answers: dict[str, str], cut_set: bool = False) -> float:
+        """``cut_set``: failures only, as SAPHIRE's cut sets multiply them."""
+        out = f0
+        for heading, answer in answers.items():
+            out *= fail[heading] if answer == "no" else 1.0 if cut_set else 1 - fail[heading]
+        return out
+
+    seqs = tree["sequences"]
+    ours = [frequency(s["answers"]) for s in seqs]
+    assert len(ours) == 13 and sum(ours) == pytest.approx(f0, rel=1e-12)
+    assert [s["end_state"] for s in seqs] == ["OK", "OK", "Loss of mission", "Loss of crew"] * 3 + ["Loss of crew"]
+    by_end: dict[str, float] = {}
+    for s, f in zip(seqs, ours, strict=True):
+        by_end[s["end_state"]] = by_end.get(s["end_state"], 0.0) + f
+    # Table D-7: sequence 4's cut set, 1.200E-003; Table D-8: the filters' two cut sets, 5.000E-003 each.
+    assert frequency(seqs[3]["answers"], cut_set=True) == pytest.approx(1.2e-3, rel=1e-12)
+    assert ours[3] == pytest.approx(0.9 * 1.2e-3, rel=1e-12)
+    assert f0 * 0.05 * fail[td] * fail[cu] == pytest.approx(5e-3, rel=1e-12)
+    published = 5e-3 + 5e-3 + 1.2e-3
+    assert ours[3] + ours[7] + ours[11] == pytest.approx(1.2e-3 * 0.995, rel=1e-12)  # the third cut set's sequences
+    check = _check(rep, "loss-of-crew")
+    assert check.expected == pytest.approx(published) and abs(by_end["Loss of crew"] / published - 1) < check.rel_tol  # type: ignore[operator]
+    assert _check(rep, "sequence-13").expected == pytest.approx(ours[12], rel=1e-12) == pytest.approx(1e-2)
+    for n in (4, 8, 12):
+        assert _check(rep, f"sequence-{n}-exact").expected == pytest.approx(ours[n - 1], rel=1e-12)
+    assert _check(rep, "loss-of-mission-exact").expected == pytest.approx(by_end["Loss of mission"], rel=1e-12)
+    assert _check(rep, "ok-exact").expected == pytest.approx(by_end["OK"] / f0, rel=1e-12)
+    assert _check(rep, "complete").expected == pytest.approx(sum(ours) / f0, rel=1e-12)
+    assert pytest.approx(0.0975) == 1 - 0.95**2  # at least one of two filters, against the cut sets' 0.1
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "alarm-learning", "angelis-colorectal-mcda", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "alarm-learning", "angelis-colorectal-mcda", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dclg-toaster-mcda", "dung-grounded", "dung-nixon-diamond",
         "flexsurv-bc", "fme-bacterial-growth", "ltm-bass", "tank-process-fcm",
         "harsono-lopa-drainage", "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
-        "ngnp-hx-leak", "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
+        "nasa-lunar-base-smoldering", "ngnp-hx-leak", "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",
     }

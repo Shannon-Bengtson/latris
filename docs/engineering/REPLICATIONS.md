@@ -90,6 +90,7 @@ the original itself hasn't been read.
 | `bernal-its` | Theory of change, interrupted time series | Bernal, Cummins & Gasparrini (2017): copy read (open access, CC BY 4.0); its three rate ratios. Data from its Supplementary Appendix 1 |
 | `briggs-thr` | Markov cohort, time-varying (Weibull) | Reproduction: Briggs, Claxton & Sculpher (2006), section 3.5, as heemod's vignette 'Reproducing Exact Results from DMHEE' reproduces it (Filipović-Pierucci et al., CRAN). The book not read |
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5 (the cohort, the totals and the ICER), as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
+| `dclg-toaster-mcda` | MCDA | DCLG (2009), *Multi-criteria analysis: a manual*, chapter 6: copy read (the UK government's publishing site), Tables 6.2 to 6.4 and the text of section 6.2; all seven totals, the dominated toaster, and what the text says of its two sensitivity graphs |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
 | `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial), fetched from flexsurv's repository, not shipped: flexsurv is GPL |
@@ -104,6 +105,7 @@ the original itself hasn't been read.
 | `ltm-bass` | System dynamics, loop dominance | Schoenberg, Davidsen & Eberlein (2020): the authors' arXiv copy read (v2), not the journal's typeset one; Table 3's relative loop scores and the moment of the shift. Its equations and time step aren't printed: see the notes |
 | `lynx-hare-calibration` | System dynamics, calibration | Carpenter (2018), the Stan case study: copy read (open access); its posterior means and sds. Howard's data as the case study distributes them |
 | `manning-channel` | Equation model | Not yet read: Manning (1891) and Chow (1959) as commonly cited; values closed-form |
+| `nasa-lunar-base-smoldering` | Event tree | Stamatelatos & Dezfuli (2011), NASA/SP-2011-3421, Appendix D.1: copy read (NASA's Technical Reports Server), Figure D-9 as an image, Tables D-5, D-7, D-8 and D-10; the loss-of-crew cut sets |
 | `ngnp-hx-leak` | Event tree | Idaho National Laboratory (2011), INL/EXT-11-21270: copy read (from a public code repository, not the laboratory's site), Figures 3-8 and 3-9 as images; every sequence frequency, to the one digit printed |
 | `nureg-pressure-tank` | Fault tree | NUREG-0492 (1981), chapter VIII: copy read; also NASA's 2002 handbook, which reprints it |
 | `nureg-three-motor` | Fault tree | NUREG-0492 (1981), chapter IX: copy read |
@@ -147,6 +149,13 @@ notes and `where`, and the check uses the value the source's own inputs give.
     (7.2×10⁻², 6.8×10⁻⁸, 5.3×10⁻³);
   - one failure branch of the filtration is labelled 1×10⁻² where the others are 5×10⁻²;
   - Figure 3-9 prints 8×10⁻⁴ for eight modules, eight times the rounded 1×10⁻⁴, not eight times 1.2×10⁻⁴.
+- **DCLG (2009), Table 6.3** prints the Tefal's price score as 84. The straight line it describes, from
+  £30 (0) to £18 (100), gives 83.3 for £20. Its check of consistency (p. 62) rests on the 84: the two
+  £5 gaps it calls equal at 42 points are 41.7 each. No total changes.
+- **NASA/SP-2011-3421 (2011), Table D-7** gives event sequence 4 of the smoldering-wire tree as
+  1.2×10⁻³ a year, the product of its failures. The sequence also needs the toxics to have been removed
+  (0.9), so it is 1.08×10⁻³; the rest of the 1.2×10⁻³ belongs to sequences 8 and 12. That is how cut
+  sets are reported, not a slip, and the end state's total agrees to 0.05%.
 - **Angelis et al. (2017), Table 6** prints its weights as whole numbers, which give totals of 14.5, 45.8
   and 42.7, not the 14.4, 45.7 and 42.3 printed beside them. The one-decimal weights in the text's
   sensitivity analysis give 14.3, 45.7 and 42.3.
@@ -235,16 +244,22 @@ notes and `where`, and the check uses the value the source's own inputs give.
     contribution, and has no target frequency to compare with (the LOPA's last step).
   - An event tree's branches are complements, so it can't reproduce a figure that multiplies by "~1".
     That is the source's inconsistency, not a gap; `ngnp-hx-leak` records it.
+  - Two classic sources followed: `dclg-toaster-mcda` (the UK government's manual, with scores scaled
+    by Latris from the prices and features) and `nasa-lunar-base-smoldering` (NASA's PRA Procedures
+    Guide). They turned up two more limits. MCDA names one option that dominates a dominated one, not
+    all of them (the manual names another). An event tree takes each heading's probability as a
+    number: it doesn't link a heading to a fault tree, as the guide's SAPHIRE model does, so the
+    replication enters the sum of each heading's cut sets.
 
 ## Not yet covered
 
 These have no seminal replication yet.
 
-- **Sources not reached.** The MCDA and risk replications use recent open-access papers and a
-  national laboratory report, because the classic sources couldn't be opened: the UK government's
-  *Multi-criteria analysis: a manual*, the NASA and NRC PRA procedures guides, and the CCPS and HSE
-  layers-of-protection examples. A replication of a textbook swing-weighting example, with scores
-  derived from raw measures, would add to `angelis-colorectal-mcda`.
+- **A classic layers-of-protection example.** `harsono-lopa-drainage` is a recent open-access paper.
+  The CCPS book's worked examples aren't open, and HSE's reports on tank overfill (RR716, and the
+  Buncefield guidance on fuel storage sites) have moved to the National Archives' web archive and
+  haven't been read. NUREG/CR-2300 and WASH-1400 (the NRC's site refused the download) would add an
+  older event tree to the two here.
 - **Analyses:**
   - IP weighting, standardization and g-estimation: Latris estimates effects by outcome
     regression only. These run outside Latris instead, from an estimation brief (`latris analyse
