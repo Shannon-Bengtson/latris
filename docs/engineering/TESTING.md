@@ -57,7 +57,9 @@ that **only shrinks**:
 - `tests/server/untested_routes.txt` — routes with no test yet. Empty since 2026-11-28: every route has a
   test, and the guard keeps it that way.
 - `worked_example/not_in_worked_example.txt` — commands not in the worked example yet (some can't be:
-  they need real keys or a network).
+  they need real keys or a network). The `sync` commands that talk to the hosted service run there
+  against `tests/sync/fake_control_plane.py`, so the worked example needs the repository's `tests/`
+  package and pytest.
 - `tests/complexity_exceptions.txt` — functions past the complexity limit, each with its score. A listed
   function must not grow; split it into smaller ones and take it off.
 - `tests/type_errors.txt` — type errors per file. A file not listed has none; a listed file must not

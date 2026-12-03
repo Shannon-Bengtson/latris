@@ -544,6 +544,7 @@ def _fixtures() -> dict[str, BaseModel]:
             maturity="proposed",
             created_by=ALICE,
             notes="Stable state before Tuesday's session.",
+            latris_version="0.23.0",
         ),
         "milestone_log_empty": MilestoneLog(),
         "milestone_log_populated": MilestoneLog(

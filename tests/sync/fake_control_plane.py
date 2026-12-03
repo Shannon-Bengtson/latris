@@ -150,7 +150,8 @@ class FakeControlPlane:
             return httpx.Response(200, json=acct)
         if path == "/api/me":
             mine = [p for p in self.projects.values() if self._role(p, acct)]
-            return httpx.Response(200, json={**acct, "projects": [{"id": p["id"], "name": p["name"]} for p in mine]})
+            return httpx.Response(200, json={**acct, "projects": [
+                {"id": p["id"], "name": p["name"], "role": self._role(p, acct)} for p in mine]})
         if path == "/api/projects" and method == "POST":
             return self._create(body, acct)
         m = re.fullmatch(r"/api/projects/([^/]+)(/.*)?", path)

@@ -14,7 +14,7 @@ from latris.operations import equation_model as eq
 from latris.operations import nodes as node_ops
 from latris.operations.init import init_project
 from latris.repo import git
-from latris.repo.layout import pinned_cache_dir
+from latris.repo.layout import ProjectPaths, pinned_cache_dir
 
 # 8 m wide, 1.5 m deep, 0.9 m/s.
 Q = 0.9 * 8 * 1.5
@@ -369,6 +369,17 @@ def test_routes(project):
     assert c.post("/api/predict", json={"require": "approved"}).status_code == 422
     assert _commits(project) == before
 
+    # pinned exactly, by a version's name and a milestone's
+    from latris.operations import lineage
+
+    milestone, _ = lineage.create_milestone("Signed off", root=project)
+    name = c.post("/api/predict", json={}).json()["provenance"]["review"]["version"]
+    r = c.post("/api/predict", json={"version": name, "milestone": "Signed off"}).json()
+    assert r["provenance"]["commit"] == milestone.commit_sha and r["provenance"]["written_with"] == latris.__version__
+    shown = c.get("/api/contract", params={"milestone": "Signed off"}).json()
+    assert shown["provenance"]["commit"] == milestone.commit_sha and shown["latris_version"] == latris.__version__
+    assert c.post("/api/predict", json={"version": "Nope"}).status_code == 422
+
 
 def test_cli(project, tmp_path):
     from typer.testing import CliRunner
@@ -403,6 +414,14 @@ def test_cli(project, tmp_path):
     assert "20 m³/s" in out and "Nothing was recorded" in out and "depth = 2.5 m" in out
     assert "extrapolation" in run("predict", "--set", "speed=3")
     assert "10.8 m³/s" in run("predict", "--ref", v1)
+    assert f"written with latris {latris.__version__}" in run("predict", "--ref", v1)
+    assert f"written with latris {latris.__version__}" in run("contract", "show")
+    run("version", "milestone", "Signed off")
+    name = json.loads(run("--json", "predict"))["result"]["provenance"]["review"]["version"]
+    out = run("predict", "--version", name, "--milestone", "Signed off")
+    assert "(Signed off)" in out and "20 m³/s" not in out
+    assert "milestone 'Signed off' (proposed)" in run("contract", "show", "--milestone", "Signed off")
+    assert "no milestone called" in run("predict", "--version", name, "--milestone", "Nope", code=2)
     inputs = tmp_path / "inputs.json"
     inputs.write_text(json.dumps({"depth": 1}))
     data = json.loads(run("--json", "predict", "--inputs", str(inputs), "-s", "speed=2"))["result"]
@@ -560,3 +579,116 @@ def test_predict_refuses_a_malformed_value_and_reads_an_empty_ref_as_none(projec
     assert r.status_code == 200 and r.json()["provenance"]["ref"] is None  # the working folder, not a pin
     assert r.json()["outputs"]["discharge"]["value"] == pytest.approx(0.9 * 8 * 2)
     assert c.get("/api/contract", params={"ref": ""}).status_code == 200
+
+
+# ── naming exactly what to run: version, milestone, latris ───────────
+
+
+def _two_versions(project: Path):
+    """main with a "Signed off" milestone; an alternative "Wider channel" (width 12) with its own."""
+    from latris.operations import lineage
+
+    contract.init("equation_model", root=project)
+    main_ms, _ = lineage.create_milestone("Signed off", maturity="approved", root=project)
+    lineage.create_alternative("Wider channel", root=project)
+    eq.set_value("Width", 12, "m", root=project)
+    wide_ms, _ = lineage.create_milestone("Wide signed off", maturity="reviewed", root=project)
+    eq.set_value("Width", 20, "m", root=project)  # the version moves on past its milestone
+    wide_tip = git.head_sha(project)
+    lineage.switch_version("main", root=project)
+    return main_ms, wide_ms, wide_tip
+
+
+def test_a_version_and_a_milestone_name_exactly_what_runs(project):
+    main_ms, wide_ms, wide_tip = _two_versions(project)
+
+    exact = predict.predict(version="Wider channel", milestone="Wide signed off", root=project)
+    assert exact["provenance"]["commit"] == wide_ms.commit_sha
+    assert exact["outputs"]["discharge"]["value"] == pytest.approx(0.9 * 12 * 1.5)
+    assert exact["provenance"]["review"]["milestone"] == {"name": "Wide signed off", "maturity": "reviewed"}
+    assert exact["provenance"]["review"]["version"] == "Wider channel"
+    # a version alone is its latest save; a milestone alone is found on whichever version has it
+    assert predict.predict(version="Wider channel", root=project)["provenance"]["commit"] == wide_tip
+    assert predict.predict(milestone="Wide signed off", root=project)["provenance"]["commit"] == wide_ms.commit_sha
+    assert predict.predict(milestone="Signed off", root=project)["provenance"]["commit"] == main_ms.commit_sha
+
+    # a milestone belongs to the version it was marked on: an alternative starts with none of its parent's
+    with pytest.raises(ValueError, match="no milestone called 'Signed off' on version 'Wider channel'"):
+        predict.predict(version="Wider channel", milestone="Signed off", root=project)
+    with pytest.raises(ValueError, match="no milestone called 'Wide signed off' on version"):
+        predict.predict(version=predict._review(ProjectPaths(project), None)["version"],
+                        milestone="Wide signed off", root=project)
+    with pytest.raises(ValueError, match="no version called 'Narrower'"):
+        predict.predict(version="Narrower", root=project)
+    with pytest.raises(ValueError, match="not both"):
+        predict.predict(ref="Signed off", version="Wider channel", root=project)
+    assert latris.load(project, version="Wider channel", milestone="Wide signed off").commit == wide_ms.commit_sha
+
+
+def test_two_milestones_with_one_name_need_the_version(project):
+    from latris.operations import lineage
+
+    main_ms, _, _ = _two_versions(project)
+    lineage.switch_version("Wider channel", root=project)
+    clash, _ = lineage.create_milestone("Signed off", root=project)  # a second one, on the other version
+    lineage.switch_version("main", root=project)
+    for kwargs in ({"ref": "Signed off"}, {"milestone": "Signed off"}):
+        with pytest.raises(ValueError, match="more than one milestone is called 'Signed off'"):
+            predict.predict(root=project, **kwargs)
+    main_name = predict._review(ProjectPaths(project), None)["version"]
+    assert predict.predict(version=main_name, milestone="Signed off",
+                           root=project)["provenance"]["commit"] == main_ms.commit_sha
+    assert predict.predict(ref=clash.id, root=project)["provenance"]["commit"] == clash.commit_sha  # or its id
+
+
+def test_a_fresh_clone_finds_the_same_versions_and_milestones(project, tmp_path):
+    """A clone has only its default branch locally: the other versions are under origin/."""
+    main_ms, wide_ms, wide_tip = _two_versions(project)
+    clone = tmp_path / "clone"
+    git.clone(str(project), clone)
+    assert git.list_branches(clone) == ["main"]
+
+    assert predict.predict(ref="Signed off", root=clone)["provenance"]["commit"] == main_ms.commit_sha
+    assert predict.predict(ref="Wide signed off", root=clone)["provenance"]["commit"] == wide_ms.commit_sha
+    assert predict.predict(ref="Wider channel", root=clone)["provenance"]["commit"] == wide_tip
+    model = latris.load(clone, version="Wider channel", milestone="Wide signed off")
+    assert model.commit == wide_ms.commit_sha
+    assert model.predict()["outputs"]["discharge"]["value"] == pytest.approx(0.9 * 12 * 1.5)
+    assert contract.compare("Wide signed off", "Wider channel", root=clone)["verdict"] == "internal"
+
+
+def test_a_version_says_which_latris_it_was_written_with(project, monkeypatch):
+    from latris.operations import lineage
+    from latris.repo.yaml_io import dump_model, load_model
+    from latris.schema.contract import Contract
+
+    made, _ = contract.init("equation_model", root=project)
+    paths = ProjectPaths(project)
+    stored = load_model(Contract, paths.contract_path("equation_model"))
+    assert stored.latris_version == latris.__version__  # every write stamps it
+    assert contract.contract_hash(stored) == contract.contract_hash(stored.model_copy(update={"latris_version": "9.9"}))
+    run = predict.predict(root=project)
+    assert run["provenance"]["written_with"] == latris.__version__ and run["warnings"] == []
+    assert latris.load(project).written_with == latris.__version__
+    assert contract.describe(root=project)["latris_version"] == latris.__version__
+
+    # a milestone marked with a newer latris than the contract was written with is what was signed off
+    monkeypatch.setattr(latris, "__version__", "99.1.0")
+    milestone, _ = lineage.create_milestone("Signed off", root=project)
+    assert milestone.latris_version == "99.1.0"
+    monkeypatch.undo()
+    monkeypatch.chdir(project)
+    pinned = predict.predict(milestone="Signed off", root=project)
+    assert pinned["provenance"]["written_with"] == "99.1.0"
+    assert pinned["provenance"]["latris_version"] == latris.__version__
+    (warning,) = pinned["warnings"]  # running an older latris than it was signed off with: said, not refused
+    assert "written with latris 99.1.0" in warning and "install latris==99.1.0" in warning
+    assert pinned["outputs"]["discharge"]["value"] == pytest.approx(Q)
+    assert predict.predict(root=project)["warnings"] == []  # unpinned: the contract's own version
+
+    # written before latris recorded it: reported as unknown, never guessed
+    dump_model(stored.model_copy(update={"latris_version": None}), paths.contract_path("equation_model"))
+    assert predict.load(root=project).provenance["written_with"] is None
+    assert not predict._older("0.22.1", None) and not predict._older("dev", "0.23.0")
+    assert predict._older("0.22.1", "0.23.0") and not predict._older("0.23.0.dev1", "0.23.0")
+    assert predict._older("0.9.0", "0.10.0") and not predict._older("1.0.0", "0.23.0")

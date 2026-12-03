@@ -29,6 +29,10 @@ console = Console()
 _MODEL_TYPES = ("A model type that computes outputs: equation_model, sd, bn, fcm, fault_tree, bow_tie, event_tree, "
                 "decision_tree, markov or mcda")
 _TYPE = typer.Option(None, "--model-type", "-m", help="Which model, when the project has contracts for several.")
+_VERSION = typer.Option(None, "--version", help="Pin exactly: the version's name (its latest save, or with "
+                                                "--milestone a milestone on it).")
+_MILESTONE = typer.Option(None, "--milestone", help="Pin exactly: the milestone's name (with --version, the one "
+                                                    "on that version).")
 
 
 def _sha(sha: str) -> str:
@@ -96,17 +100,29 @@ def init(
 def show(
     model_type: str = _TYPE,
     ref: str = typer.Option(None, "--ref", help="A commit, a milestone's name or a version's name (default: now)."),
+    version: str = _VERSION,
+    milestone: str = _MILESTONE,
 ) -> None:
-    """Print the contract as a caller reads it: inputs, outputs, its hash, and whether it fits the model."""
+    """Print the contract as a caller reads it: inputs, outputs, its hash, whether it fits the model, and
+    what a pipeline pins to run exactly this (the commit and the latris it was written with)."""
     from latris.operations import predict
 
-    d = predict.load(model_type=model_type, ref=ref).describe()
+    d = predict.load(model_type=model_type, ref=ref, version=version, milestone=milestone).describe()
 
     def human() -> None:
         _print_contract(d)
         p = d["provenance"]
-        console.print(f"[dim]at commit {(p['commit'] or '(none)')[:10]}"
-                      + (" with unsaved changes" if p["uncommitted_changes"] else "") + "[/dim]")
+        review = p["review"]
+        # what a pipeline writes down to run exactly this: the version, the milestone, the commit, the latris
+        for line in (
+            f"version {review['version']!r}" if review["version"] else "",
+            f"milestone {review['milestone']['name']!r} ({review['milestone']['maturity']})"
+            if review["milestone"] else "",
+            f"commit {(p['commit'] or '(none)')[:10]}" + (" with unsaved changes" if p["uncommitted_changes"] else "")
+            + f" · written with latris {p['written_with'] or '(not recorded)'}",
+        ):
+            if line:
+                console.print(f"[dim]{escape(line)}[/dim]", soft_wrap=True)
 
     emit(d, human=human)
 
@@ -278,13 +294,17 @@ def predict(
     model_type: str = _TYPE,
     ref: str = typer.Option(None, "--ref", help="Run a pinned version: a commit, a milestone's name or a "
                                                 "version's name (default: the project as it is now)."),
+    version: str = _VERSION,
+    milestone: str = _MILESTONE,
     require: str = typer.Option(None, "--require", help="Refuse a version that isn't at least: reviewed | approved."),
 ) -> None:
     """Run the model on inputs you give and print its outputs. Nothing is recorded.
 
     Inputs are the names in the model's contract (`latris contract show`); one
-    you leave out takes its default. The result says which commit produced it,
-    and warns when an input is outside its valid range. With --json the whole
+    you leave out takes its default. The result says which commit produced it
+    and which latris it was written with, and warns when an input is outside
+    its valid range. Pin a version exactly with --version and --milestone, or
+    loosely with --ref. With --json the whole
     result is one JSON object, for a pipeline.
     """
     from latris.operations import predict as ops
@@ -298,7 +318,8 @@ def predict(
             raise ValueError("the inputs file must hold one JSON object: {name: value}")
         given.update(loaded)
     given.update(dict(ops.parse_assignment(s) for s in set_))
-    result = ops.predict(given, model_type=model_type, ref=ref, require=require)
+    result = ops.predict(given, model_type=model_type, ref=ref, version=version, milestone=milestone,
+                         require=require)
 
     def human() -> None:
         t = Table(show_header=True, header_style="bold")
@@ -330,6 +351,8 @@ def predict(
         stood = (review["milestone"] or {}).get("maturity") or review["maturity"]
         console.print(f"[dim]{escape(p['project'] or '')} at commit {(p['commit'] or '(none)')[:10]}"
                       + (f" ({escape(p['ref'])})" if p["ref"] else "") + f", contract {p['contract_hash']}"
-                      + (f", {stood}" if stood else "") + ". Nothing was recorded.[/dim]")
+                      + (f", {stood}" if stood else "")
+                      + (f", written with latris {p['written_with']}" if p["written_with"] else "")
+                      + ". Nothing was recorded.[/dim]")
 
     emit(result, human=human)

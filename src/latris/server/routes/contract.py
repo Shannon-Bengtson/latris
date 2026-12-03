@@ -59,6 +59,8 @@ class PredictRequest(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)  # contract input name → number, "250 cm" or a state
     model_type: str | None = None
     ref: str | None = None  # a commit, a milestone's name or a version's name; omit for the project as it is
+    version: str | None = None  # or exactly: a version's name…
+    milestone: str | None = None  # …and/or a milestone's name (on that version when one is given)
     require: Literal["reviewed", "approved"] | None = None
 
 
@@ -73,8 +75,9 @@ def types(root: Root) -> dict[str, Any]:
 
 
 @router.get("/contract")
-def show(root: Root, model_type: str | None = None, ref: str | None = None) -> dict[str, Any]:
-    return predict.load(model_type=model_type, ref=ref, root=root).describe()
+def show(root: Root, model_type: str | None = None, ref: str | None = None, version: str | None = None,
+         milestone: str | None = None) -> dict[str, Any]:
+    return predict.load(model_type=model_type, ref=ref, version=version, milestone=milestone, root=root).describe()
 
 
 @router.get("/contract/candidates")
@@ -124,4 +127,5 @@ def remove(model_type: str, name: str, root: Root) -> dict[str, Any]:
 
 @router.post("/predict")
 def run(body: PredictRequest, root: Root) -> dict[str, Any]:
-    return predict.predict(body.inputs, model_type=body.model_type, ref=body.ref, require=body.require, root=root)
+    return predict.predict(body.inputs, model_type=body.model_type, ref=body.ref, version=body.version,
+                           milestone=body.milestone, require=body.require, root=root)

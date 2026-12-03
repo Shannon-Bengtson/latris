@@ -221,6 +221,57 @@ def test_clone_project_not_a_member_or_unknown(shared: tuple[Path, str], world: 
     assert not (tmp_path / "eve").exists()
 
 
+def test_clone_by_name_into_a_folder_named_after_the_project(
+    shared: tuple[Path, str], world: SyncWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, pid = shared
+    sync.add_member("bob@example.org", "collaborator", root=root)
+    world.sign_in("bob@example.org")
+    assert sync.find_remote_project("Coastal")["id"] == pid
+    assert sync.find_remote_project("coastal")["id"] == pid  # ignoring case
+    assert sync.find_remote_project(pid)["name"] == "Coastal"  # or by its id
+    with pytest.raises(sync.SyncError, match="no project called 'Inland'.*it can open: 'Coastal'"):
+        sync.find_remote_project("Inland")
+
+    monkeypatch.chdir(tmp_path)
+    proj, dest = sync.clone_named("Coastal")
+    assert proj["id"] == pid and dest == tmp_path / "coastal"
+    assert _labels(dest) >= {"Price", "Demand"} and sync.project_id(root=dest) == pid
+    with pytest.raises(sync.SyncError, match="already exists and isn't empty"):
+        sync.clone_named("Coastal")
+    _, named = sync.clone_named(pid, tmp_path / "elsewhere")
+    assert named == tmp_path / "elsewhere" and _labels(named) >= {"Price", "Demand"}
+
+
+def test_two_projects_with_one_name_need_the_id(shared: tuple[Path, str], world: SyncWorld, tmp_path: Path) -> None:
+    _, pid = shared
+    second = sync._client().create_project("Coastal")
+    with pytest.raises(sync.SyncError, match="more than one of your projects is called 'Coastal'"):
+        sync.find_remote_project("Coastal")
+    assert sync.find_remote_project(second["id"])["id"] == second["id"] != pid
+
+
+def test_clone_brings_every_version_and_its_milestones(
+    shared: tuple[Path, str], world: SyncWorld, tmp_path: Path
+) -> None:
+    """What a pipeline needs from a clone: a milestone on a version other than the default one resolves."""
+    from latris.operations import predict
+
+    root, pid = shared
+    lineage.create_alternative("Option B", root=root)
+    add_node("Subsidy", root=root)
+    milestone, _ = lineage.create_milestone("B signed off", maturity="approved", root=root)
+    sync.authed_publish_version("Option B", root=root)
+    lineage.switch_version("main", root=root)
+    sync.add_member("bob@example.org", "collaborator", root=root)
+    world.sign_in("bob@example.org")
+    _, dest = sync.clone_named("Coastal", tmp_path / "bob")
+    assert git.list_branches(dest) == ["main"]
+    pinned = predict.pin(None, ProjectPaths(dest), version="Option B", milestone="B signed off")
+    assert pinned.commit == milestone.commit_sha and pinned.milestone == {"name": "B signed off", "maturity": "approved"}
+    assert pinned.written_with
+
+
 def test_clone_project_offline(world: SyncWorld, tmp_path: Path) -> None:
     world.sign_in()
     world.plane.offline = True

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit
@@ -103,7 +106,8 @@ def login(
         organisation=organisation, country=country, role=role, industry=industry,
     )
     console.print(f"[green]signed in[/green] as {account.get('display_name')} <{account['email']}>")
-    console.print('[dim]next: `latris sync share "<project name>"` to put a project online[/dim]')
+    console.print('[dim]next: `latris sync share "<project name>"` to put a project online, or '
+                  '`latris sync clone "<project name>"` to get one that is shared with you[/dim]')
 
 
 @app.command("share")
@@ -125,6 +129,41 @@ def share(
     console.print(f"[dim]open in the app:[/dim] {app_url}/{email_hint}")
     if proj.get("report_url"):
         console.print(f"[dim]report link:[/dim] {proj['report_url']}")
+
+
+@app.command("projects")
+@handle_cli_errors
+def projects() -> None:
+    """List the shared projects this account can open (and clone with `latris sync clone`)."""
+    found = ops.list_remote_projects()
+
+    def human() -> None:
+        if not found:
+            console.print("[dim](no shared projects: `latris sync share` puts one online)[/dim]")
+        for p in found:
+            console.print(f"{escape(p.get('name') or '')}  [dim]{p['id']} · {p.get('role') or ''}[/dim]")
+
+    emit({"projects": found}, human=human)
+
+
+@app.command("clone")
+@handle_cli_errors
+def clone(
+    project: str = typer.Argument(..., help="The shared project: its name or its id (`latris sync projects`)."),
+    folder: Path = typer.Argument(None, help="Where to put it (default: a folder named after the project)."),
+) -> None:
+    """Get a project that is shared with you, as a folder on this machine.
+
+    Requires `latris sync login` first. What arrives is an ordinary Latris
+    project (a git repository) with every published version and milestone, so
+    `latris predict --version … --milestone …` and `latris.load(folder, …)` work
+    on it straight away, and `latris sync pull` brings it up to date.
+    """
+    proj, dest = ops.clone_named(project, folder)
+    emit(
+        {"project": proj, "path": str(dest)},
+        human=lambda: console.print(f'[green]cloned[/green] "{escape(proj["name"])}" ({proj["id"]}) → {dest}'),
+    )
 
 
 @app.command("link")

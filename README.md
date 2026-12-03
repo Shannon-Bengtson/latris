@@ -147,8 +147,9 @@ latris predict --set flow_depth=2.5   # run it once from the terminal
 ```python
 import latris
 
-# Pin the version a person signed off: a milestone's name, or a commit.
-model = latris.load("path/to/project", ref="Signed off")
+# Pin exactly what a person signed off: the version of the model, and the milestone on it.
+model = latris.load("path/to/project", version="Wider channel", milestone="Signed off")
+model.written_with                        # the latris it was signed off with: the one to install
 
 result = model.predict({"flow_depth": 2.5})
 result["outputs"]["discharge"]["value"]   # 21.6
@@ -271,7 +272,10 @@ rather than reading terminal output, the path is: `latris sync login
 back, then re-run with `--code`), then
 `latris sync share "<project name>"`, which pushes the project and
 prints where to open it (the human signs in at that address and picks
-the project from their list). Nothing to install.
+the project from their list). Nothing to install. The other way round,
+`latris sync clone "<project name>"` fetches a project that is shared with
+the signed-in account (`latris sync projects` lists them), with every
+published version and milestone.
 
 Setup (one shot):
 
@@ -497,7 +501,8 @@ Tips for agents:
   prediction, pass on its warnings (a value outside its valid range makes the
   result an extrapolation) and say which version it came from
   (`provenance.commit`). For a pipeline, pin a version with
-  `--ref <milestone or commit>` or `latris.load(path, ref=...)`, and check
+  `--version <name> --milestone <name>` or `latris.load(path, version=..., milestone=...)`,
+  install the latris it was written with (`provenance.written_with`), and check
   `latris contract diff <old> <new>` before moving to a newer one.
 - **No API key?** Checks and drafting that use AI (e.g. the completeness check)
   can be answered by you: `latris ai task emit <PromptName> --inputs '<json>'`,
