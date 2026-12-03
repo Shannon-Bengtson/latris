@@ -675,7 +675,7 @@ Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
 principle), Kosko's (1986) Kissinger cognitive map, the steady state of Stylios & Groumpos's tank-process cognitive map (Papageorgiou & Groumpos 2004), the FME package's bacterial growth model with an uncertain rate (Soetaert & Petzoldt 2010), loop dominance in the Bass diffusion model (Schoenberg, Davidsen & Eberlein 2020), Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Briggs et al.'s (2006) hip replacement model with its Weibull revision hazard, Chancellor et al.'s (1997) HIV Markov
 model, flexsurv's Weibull fit to the German breast cancer data (Jackson 2016), Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
-the NRC Fault Tree Handbook's pressure tank and three-motor system, the Idaho National Laboratory's example event tree for a heat exchanger leak (2011), the smoldering-wire event tree of NASA's PRA Procedures Guide (Stamatelatos & Dezfuli 2011), Harsono et al.'s (2025) layers of protection analysis as a bow-tie, Angelis et al.'s (2017) MCDA of three cancer treatments, the toaster example of the UK government's MCA manual (DCLG 2009), Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
+the NRC Fault Tree Handbook's pressure tank and three-motor system, the Idaho National Laboratory's example event tree for a heat exchanger leak (2011), the smoldering-wire event tree of NASA's PRA Procedures Guide (Stamatelatos & Dezfuli 2011), Harsono et al.'s (2025) layers of protection analysis as a bow-tie, a tank overfill LOPA from HSE's post-Buncefield review (Chambers, Wilday & Turner 2009), Angelis et al.'s (2017) MCDA of three cancer treatments, the toaster example of the UK government's MCA manual (DCLG 2009), Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
 three of DAGitty's published example
 diagrams (every minimal adjustment set), Korb & Nicholson's (2011)
@@ -755,6 +755,9 @@ the code it describes win, and this page is wrong.
   Book for Process Safety*. AIChE / Wiley.
 - CCPS — Center for Chemical Process Safety (2001). *Layer of Protection
   Analysis: Simplified Process Risk Assessment*. AIChE.
+- Chambers, C., Wilday, J., & Turner, S. (2009). *A review of Layers of
+  Protection Analysis (LOPA) analyses of overfill of fuel storage tanks*
+  (Research Report RR716). Health and Safety Executive.
 - Claxton, K. (1999). "The irrelevance of inference: a decision-making
   approach to the stochastic evaluation of health care technologies."
   *Journal of Health Economics*, 18(3), 341–364.

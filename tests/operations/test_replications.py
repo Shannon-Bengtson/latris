@@ -1126,6 +1126,40 @@ def test_harsono_lopa_by_products() -> None:
     assert (_check(rep, "threats").expected, _check(rep, "barriers").expected) == (4, 4)
 
 
+def test_hse_tank_overfill_lopa_by_products() -> None:
+    rep, spec = "hse-tank-overfill-lopa", _spec("hse-tank-overfill-lopa")
+    freq = {x["node"]: x["frequency"] for x in spec["bowtie"]["frequencies"]}
+    pfd = {x["node"]: x["pfd"] for x in spec["bowtie"]["barriers"]}
+    assert list(freq.values()) == [0.05, 0.2, 0.5, 0.2]  # RR716 Table 22; Table 25, row 8
+    assert list(pfd.values()) == [0.4, 0.3, 0.42, 0.4, 1.0, 0.2, 0.5]  # section 8.5, then Table 23
+    nxt: dict[str, list[str]] = {}
+    for link in spec["links"]:
+        nxt.setdefault(link["from"], []).append(link["to"])
+
+    def through(start: str, stop: str) -> float:
+        product, at = 1.0, start
+        while at != stop:
+            (at,) = nxt[at]
+            product *= pfd.get(at, 1.0)
+        return product
+
+    top, consequence = spec["outcome"], "Fatality from fire"
+    layers, modifiers = through(next(iter(freq)), top), through(top, consequence)
+    # The appendix's own totals for row 8: Table 25 (initiating events), 26 (layers), 24 (modifiers).
+    assert sum(freq.values()) == pytest.approx(9.50e-1) and layers == pytest.approx(5.04e-2) and modifiers == pytest.approx(4.00e-2)
+    overfill = sum(f * through(cause, top) for cause, f in freq.items())
+    mitigated = overfill * modifiers
+    assert f"{sum(freq.values()) * modifiers:.2E}" == "3.80E-02"  # Table 27: 'Freq of Unmitigated Consequence'
+    assert f"{mitigated:.2E}" == "1.92E-03"  # Table 27: 'Freq of Mitigated Consequence'
+    published = _check(rep, "mitigated-frequency")
+    assert published.expected == 1.92e-3 and abs(mitigated - published.expected) <= published.abs_tol  # type: ignore[operator]
+    assert _check(rep, "mitigated-frequency-exact").expected == pytest.approx(mitigated, rel=1e-12)
+    assert _check(rep, "overfill-frequency").expected == pytest.approx(overfill, rel=1e-12)
+    for n, f in enumerate(freq.values(), start=1):
+        assert _check(rep, f"initiating-event-{n}").expected == f
+    assert (_check(rep, "threats").expected, _check(rep, "barriers").expected) == (4, 7)
+
+
 def test_ngnp_event_tree_by_products() -> None:
     rep, tree = "ngnp-hx-leak", _spec("ngnp-hx-leak")["event_tree"]
     fail = {p["node"]: 1 - p["p_yes"] for p in tree["probabilities"]}
@@ -1342,7 +1376,7 @@ def test_every_replication_is_recomputed_here() -> None:
     assert set(REPS) == {
         "alarm-learning", "angelis-colorectal-mcda", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dclg-toaster-mcda", "dung-grounded", "dung-nixon-diamond",
         "flexsurv-bc", "fme-bacterial-growth", "ltm-bass", "tank-process-fcm",
-        "harsono-lopa-drainage", "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
+        "harsono-lopa-drainage", "hernan-nhefs", "heuer-ach", "hse-tank-overfill-lopa", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
         "nasa-lunar-base-smoldering", "ngnp-hx-leak", "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",

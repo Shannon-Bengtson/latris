@@ -98,6 +98,7 @@ the original itself hasn't been read.
 | `harsono-lopa-drainage` | Bow-tie | Harsono et al. (2025), *Scientific Reports* 15:4428: the full text PubMed Central serves read; Table 4, its worked LOPA |
 | `hernan-nhefs` | DAG, effect estimation | Hernán & Robins (2025), *What If*: copy read; sections 12.1 and 15.1. NHEFS data as distributed with the book |
 | `heuer-ach` | ACH | Heuer (1999), Figure 15: copy read (open access) |
+| `hse-tank-overfill-lopa` | Bow-tie (LOPA) | Chambers, Wilday & Turner (2009), HSE Research Report RR716: copy read (a PDF a person supplied from the National Archives' copy of HSE's site), chapter 8 and Appendix A, Tables 24 to 27; the mitigated frequency of its row 8 |
 | `ishigami` | SD, global sensitivity | Not yet read: Ishigami & Homma (1990) as commonly cited; values closed-form |
 | `kn-cancer`, `kn-earthquake` | Bayesian network | Korb & Nicholson (2011): copy read; every belief in Table 2.2 |
 | `kosko-kissinger` | FCM | Kosko (1986): copy read |
@@ -156,6 +157,10 @@ notes and `where`, and the check uses the value the source's own inputs give.
   1.2×10⁻³ a year, the product of its failures. The sequence also needs the toxics to have been removed
   (0.9), so it is 1.08×10⁻³; the rest of the 1.2×10⁻³ belongs to sequences 8 and 12. That is how cut
   sets are reported, not a slip, and the end state's total agrees to 0.05%.
+- **RR716 (2009)** numbers its cases differently in the chapters and the appendix: chapter 8's
+  "LOPA ID 7" is row 8 of Tables 24 to 27. The review itself lists what is wrong with that LOPA
+  (double counting, layers that aren't independent, modifiers that aren't valid); the replication
+  repeats its arithmetic and records the criticisms.
 - **Angelis et al. (2017), Table 6** prints its weights as whole numbers, which give totals of 14.5, 45.8
   and 42.7, not the 14.4, 45.7 and 42.3 printed beside them. The one-decimal weights in the text's
   sensitivity analysis give 14.3, 45.7 and 42.3.
@@ -250,16 +255,15 @@ notes and `where`, and the check uses the value the source's own inputs give.
     all of them (the manual names another). An event tree takes each heading's probability as a
     number: it doesn't link a heading to a fault tree, as the guide's SAPHIRE model does, so the
     replication enters the sum of each heading's cut sets.
+  - `hse-tank-overfill-lopa` followed, from one of the tank overfill LOPAs HSE's laboratory reviewed
+    after Buncefield (RR716). It needed nothing new, and shows the same two limits as the first
+    bow-tie: no frequency without the protection layers (the review's "unmitigated" figure) and no
+    target to compare with.
 
 ## Not yet covered
 
 These have no seminal replication yet.
 
-- **A classic layers-of-protection example.** `harsono-lopa-drainage` is a recent open-access paper.
-  The CCPS book's worked examples aren't open, and HSE's reports on tank overfill (RR716, and the
-  Buncefield guidance on fuel storage sites) have moved to the National Archives' web archive and
-  haven't been read. NUREG/CR-2300 and WASH-1400 (the NRC's site refused the download) would add an
-  older event tree to the two here.
 - **Analyses:**
   - IP weighting, standardization and g-estimation: Latris estimates effects by outcome
     regression only. These run outside Latris instead, from an estimation brief (`latris analyse
