@@ -23,7 +23,7 @@ guards that keep the rule from eroding.
    **One ladder** says how far any of them has been accepted: proposed,
    checked, signed off.
 3. **There are seven kinds of provenance entry, and they share one shape**:
-   evidence, assumption, decision, exclusion, open question, challenge,
+   evidence, assumption, decision, exclusion, question, challenge,
    sign-off. Any of them can be about any target.
 4. **Entries are about parts of the model, never about each other.**
 5. **An entry is closed, not deleted**, by a person, with a reason.
@@ -78,7 +78,7 @@ was no rule to follow, so each feature made its own choice.
 |---|---|---|
 | **Target** | Anything in the project an entry can be about | a registered target kind |
 | **Provenance fields** | The four fields on every thing and every entry | `Provenanced` |
-| **Provenance entry** | A note about a target: evidence, an assumption, a decision, an exclusion, an open question, a challenge, a sign-off | `Entry` and its seven subclasses |
+| **Provenance entry** | A note about a target: evidence, an assumption, a decision, an exclusion, a question, a challenge, a sign-off | `Entry` and its seven subclasses |
 | **A thing's provenance** | Its provenance fields and the entries about it | `provenance_of(target)` |
 
 "Record" is dropped as a term: it was used for entries, for runs and for
@@ -326,7 +326,7 @@ A model started from the library, opened from a share link or brought in
 from another project arrives with work already in it. **It keeps the
 provenance it has.** A value a person wrote and checked arrives as written
 by a person and checked; one an AI proposed and nobody checked arrives as
-that. Its entries (evidence, assumptions, decisions, open questions,
+that. Its entries (evidence, assumptions, decisions, questions,
 sign-offs) come with it unchanged, and so do its tests.
 
 Today a library load does the opposite: it marks everything it creates as
@@ -391,7 +391,7 @@ class Entry(Provenanced):         # schema/provenance.py
 | **Assumption** | This is taken as true without being shown | | withdrawn |
 | **Decision** | This was chosen where something else could have been | | reversed |
 | **Exclusion** | This was left out on purpose | | lifted |
-| **Open question** | This isn't settled | what raised it, when Latris did | answered, or abandoned |
+| **Question** | This isn't settled; open until it is answered or abandoned | what raised it, when Latris did | answered, or abandoned |
 | **Challenge** | Someone disputes this | the exchange of turns | as today, by what happened to the thing challenged (kept, kept with a caveat, changed, split, removed), or unresolved |
 | **Sign-off** | A named person accepts this | their role, the date signed, the fingerprint of what it covered | withdrawn |
 
@@ -548,6 +548,7 @@ Settled with the founder while planning (2026-12-03):
 | Taken from a library or another model | It keeps the provenance fields and entries it has, so its place on the ladder comes with it. The import is recorded once, and a check says whose model it was made in |
 | How far a thing is accepted | One ladder on everything: proposed, checked, signed off. It replaces `verification` and the stored `maturity`; who checked or signed, and in what role, says whether it was independent or external |
 | Evidence | Checked by the citation check; no second step |
+| The kind's name | "Question". Open is its state while it stands, so a closed one reads "Question, answered" |
 | The records a `source_id` points at | One shared shape and one resolver |
 
 ## Order of work
