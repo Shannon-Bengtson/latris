@@ -101,10 +101,9 @@ either holds or doesn't, and the record of each time it was run.
   criterion: {expect: increases}
   rationale: More contacts per day means faster spread.
   origin: human-direct            # the provenance fields everything authored carries
-  source_id: null                 #   (PROVENANCE.md): origin, source_id, verification, rationale
-  verification: unverified
+  source_id: null                 #   (PROVENANCE.md): origin, source_id, checked, rationale
+  checked: null                   # who checked it and when; empty while it is only proposed
   author: {kind: human, name: …}
-  maturity: proposed              # a test is a unit of review, as a finding is
   retired: null                   # when retired: rationale, author, at
 ```
 
@@ -171,9 +170,9 @@ kinds of provenance entry can be about it.
 What this means for the design here:
 
 - **No new kinds of entry.** A waiver is a decision about the test.
-  Confirming an AI's test is the maturity ladder
-  (`proposed → reviewed → approved`), as for a finding. `latris test
-  waive` and `latris test confirm` are shorthands that write those.
+  Confirming an AI's test is checking it, the second rung of the one
+  ladder (proposed, checked, signed off), as for anything else. `latris
+  test waive` and `latris test confirm` are shorthands that write those.
 - **Failures raise their own question.** A failed or inconclusive test
   opens a question about it, as a link whose sign changed under a written
   reason does today. Latris closes it when the test passes or is waived.
@@ -467,9 +466,9 @@ Nothing is refused for want of a test, and nothing is quiet about it.
   tested range. It already warns outside the valid range; this is the same
   idea with evidence behind it. The contract records the test state at the
   version it pins.
-- **Maturity and sign-off.** Approval is not blocked. The approval records
-  the test state it was given under, so "approved with one failing test,
-  waived by …" is on the record.
+- **Sign-off.** A sign-off is not blocked. It records the test state it
+  was given under, so "signed off with one failing test, waived by …" is
+  on the record.
 - **Share links.** A link carries the tests. Behaviour, verification and
   comparison tests re-run where it opens. Data tests travel as the
   sender's, with the dataset's name and hash, as data-dependent results do
@@ -483,7 +482,7 @@ An expectation written after seeing the result proves little, and an agent
 building a model sees everything. So:
 
 - An AI may **propose** tests; they are recorded as AI-proposed and
-  unconfirmed (origin `ai-proposed`, maturity `proposed`). It may **run** any test. It may not waive a failure, and
+  unconfirmed (origin `ai-proposed`, not checked). It may **run** any test. It may not waive a failure, and
   editing the criterion of a confirmed test returns it to unconfirmed.
 - A person **confirms** a proposed test (`latris test confirm`). The report
   keeps three groups apart: set or confirmed by a person before the first
