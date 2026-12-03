@@ -47,7 +47,8 @@ def _render(p: dict[str, Any]) -> list[str]:
     out += md.table(["Option", "Total (of 100)", *crits], rows)
     rows = [[w["criterion"], f"{w['weight']:.0%}", f"{w['direction']} is better",
              f"{w['worst']:g} → {w['best']:g}" + (f" {w['units']}" if w["units"] else "")
-             + (" (options' range)" if w["local_scale"] else ""),
+             + (" (options' range)" if w["local_scale"] else "")
+             + (" (reference levels; scores may go beyond)" if w.get("extend") else ""),
              (w["source"] or "—") + ("; not verified" if w["weak"] else "")] for w in p["weights"]]
     out += ["Swing weights: how much moving from the worst to the best of each scale matters, relative to the "
             "other criteria's swings.", ""]
@@ -67,6 +68,9 @@ def _render(p: dict[str, Any]) -> list[str]:
     if p["outside"]:
         out += ["Scores outside the stated scale, clamped to its end: " + ", ".join(p["outside"]) + ". "
                 "Check the score or widen the scale.", ""]
+    if p.get("extended"):
+        out += ["Scores beyond a scale whose ends are reference levels, counted below 0 or above 100: "
+                + ", ".join(p["extended"]) + ".", ""]
     if any(w["local_scale"] for w in p["weights"]):
         out += ["Scales taken from the options' own range change when an option is added or removed, and the "
                 "weights then need revisiting.", ""]
@@ -177,7 +181,8 @@ def _apply(block, verified_by: str, root: Path) -> int:
         n += 1
     for c in block.criteria:
         fields = {k: v for k, v in (("weight", c.weight), ("direction", c.direction), ("worst", c.worst),
-                                    ("best", c.best), ("units", c.units), ("notes", c.notes)) if v is not None}
+                                    ("best", c.best), ("extend", c.extend or None), ("units", c.units),
+                                    ("notes", c.notes)) if v is not None}
         mcda.set_criterion(c.node, **fields, origin=c.origin or default_origin(verified_by), source_id=c.source,
                            verification=spec_verification(c.verified, verified_by), root=root)
         n += 1
@@ -198,7 +203,8 @@ def _export(paths, labels: dict[str, str]):
     if not elements:
         return None
     crits = [SpecMCDACriterion(node=labels[c.target_id], weight=c.weight, direction=c.direction, worst=c.worst,
-                               best=c.best, units=c.units, notes=c.notes, source=c.source_id, origin=c.origin,
+                               best=c.best, extend=c.extend, units=c.units, notes=c.notes, source=c.source_id,
+                               origin=c.origin,
                                verified=c.verification == "human-verified")
              for c in mcda.get_criteria(root=paths.root).entries if c.target_id in labels]
     scores = [SpecMCDAScore(option=labels[s.target_id], criterion=labels[s.criterion], value=s.value, notes=s.notes,

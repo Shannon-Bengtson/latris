@@ -1,0 +1,439 @@
+{
+ "model_type": "mcda",
+ "context": {
+  "background": "The worked example of chapter 6 of the UK government's manual on multi-criteria analysis (2009, first published 2000): Fred Jones's family choose a toaster from seven on a short list drawn from Which? magazine, on six criteria, with relative preference scales (0 for the least preferred toaster on a criterion, 100 for the most) and 100 points of weight shared between the criteria by comparing their swings. Price, the three features and evenness are entered here as the manual's performance matrix gives them (Table 6.2) and scaled by Latris; the drawbacks are the family's direct preference scores (Table 6.3)."
+ },
+ "factors": [
+  {
+   "label": "Boots 2-slice"
+  },
+  {
+   "label": "Kenwood TT350"
+  },
+  {
+   "label": "Marks & Spencer 2235"
+  },
+  {
+   "label": "Morphy Richards Coolstyle"
+  },
+  {
+   "label": "Philips HD4807"
+  },
+  {
+   "label": "Kenwood TT825"
+  },
+  {
+   "label": "Tefal Thick'n'Thin 8780"
+  },
+  {
+   "label": "Price",
+   "description": "The price in Which?; the family's preferences are linear over the 18 to 30 pound range on their list."
+  },
+  {
+   "label": "Reheat setting",
+   "description": "Warms toast that has gone cold without toasting it further."
+  },
+  {
+   "label": "Warming rack",
+   "description": "A rack above the slots for warming rolls."
+  },
+  {
+   "label": "Adjustable slot width",
+   "description": "Takes bread of different thicknesses."
+  },
+  {
+   "label": "Evenness of toasting",
+   "description": "Which?'s five-point rating; every toaster on the short list has one of the top two."
+  },
+  {
+   "label": "Drawbacks",
+   "description": "The family's direct judgement of how serious each toaster's listed drawbacks are (100 the least serious), not a count of them."
+  }
+ ],
+ "links": [],
+ "sources": [
+  {
+   "key": "dclg2009",
+   "title": "Multi-criteria analysis: a manual",
+   "authors": [
+    "Dodgson, J. S.",
+    "Spackman, M.",
+    "Pearman, A.",
+    "Phillips, L. D."
+   ],
+   "year": 2009,
+   "container": "London: Department for Communities and Local Government"
+  }
+ ],
+ "mcda": {
+  "elements": [
+   {
+    "node": "Boots 2-slice",
+    "type": "option"
+   },
+   {
+    "node": "Kenwood TT350",
+    "type": "option"
+   },
+   {
+    "node": "Marks & Spencer 2235",
+    "type": "option"
+   },
+   {
+    "node": "Morphy Richards Coolstyle",
+    "type": "option"
+   },
+   {
+    "node": "Philips HD4807",
+    "type": "option"
+   },
+   {
+    "node": "Kenwood TT825",
+    "type": "option"
+   },
+   {
+    "node": "Tefal Thick'n'Thin 8780",
+    "type": "option"
+   },
+   {
+    "node": "Price",
+    "type": "criterion"
+   },
+   {
+    "node": "Reheat setting",
+    "type": "criterion"
+   },
+   {
+    "node": "Warming rack",
+    "type": "criterion"
+   },
+   {
+    "node": "Adjustable slot width",
+    "type": "criterion"
+   },
+   {
+    "node": "Evenness of toasting",
+    "type": "criterion"
+   },
+   {
+    "node": "Drawbacks",
+    "type": "criterion"
+   }
+  ],
+  "criteria": [
+   {
+    "node": "Price",
+    "weight": 30,
+    "direction": "lower",
+    "worst": 30,
+    "best": 18,
+    "units": "pounds",
+    "source": "dclg2009"
+   },
+   {
+    "node": "Reheat setting",
+    "weight": 5,
+    "direction": "higher",
+    "worst": 0,
+    "best": 1,
+    "units": "present (1) or absent (0)",
+    "source": "dclg2009"
+   },
+   {
+    "node": "Warming rack",
+    "weight": 15,
+    "direction": "higher",
+    "worst": 0,
+    "best": 1,
+    "units": "present (1) or absent (0)",
+    "source": "dclg2009"
+   },
+   {
+    "node": "Adjustable slot width",
+    "weight": 25,
+    "direction": "higher",
+    "worst": 0,
+    "best": 1,
+    "units": "present (1) or absent (0)",
+    "source": "dclg2009"
+   },
+   {
+    "node": "Evenness of toasting",
+    "weight": 15,
+    "direction": "higher",
+    "worst": 4,
+    "best": 5,
+    "units": "Which? rating out of five",
+    "source": "dclg2009"
+   },
+   {
+    "node": "Drawbacks",
+    "weight": 10,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "units": "preference points",
+    "source": "dclg2009"
+   }
+  ],
+  "scores": [
+   {
+    "option": "Boots 2-slice",
+    "criterion": "Price",
+    "value": 18,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT350",
+    "criterion": "Price",
+    "value": 27,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Marks & Spencer 2235",
+    "criterion": "Price",
+    "value": 25,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Morphy Richards Coolstyle",
+    "criterion": "Price",
+    "value": 22,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Philips HD4807",
+    "criterion": "Price",
+    "value": 22,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT825",
+    "criterion": "Price",
+    "value": 30,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Tefal Thick'n'Thin 8780",
+    "criterion": "Price",
+    "value": 20,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Boots 2-slice",
+    "criterion": "Reheat setting",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT350",
+    "criterion": "Reheat setting",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Marks & Spencer 2235",
+    "criterion": "Reheat setting",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Morphy Richards Coolstyle",
+    "criterion": "Reheat setting",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Philips HD4807",
+    "criterion": "Reheat setting",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT825",
+    "criterion": "Reheat setting",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Tefal Thick'n'Thin 8780",
+    "criterion": "Reheat setting",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Boots 2-slice",
+    "criterion": "Warming rack",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT350",
+    "criterion": "Warming rack",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Marks & Spencer 2235",
+    "criterion": "Warming rack",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Morphy Richards Coolstyle",
+    "criterion": "Warming rack",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Philips HD4807",
+    "criterion": "Warming rack",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT825",
+    "criterion": "Warming rack",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Tefal Thick'n'Thin 8780",
+    "criterion": "Warming rack",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Boots 2-slice",
+    "criterion": "Adjustable slot width",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT350",
+    "criterion": "Adjustable slot width",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Marks & Spencer 2235",
+    "criterion": "Adjustable slot width",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Morphy Richards Coolstyle",
+    "criterion": "Adjustable slot width",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Philips HD4807",
+    "criterion": "Adjustable slot width",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT825",
+    "criterion": "Adjustable slot width",
+    "value": 0,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Tefal Thick'n'Thin 8780",
+    "criterion": "Adjustable slot width",
+    "value": 1,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Boots 2-slice",
+    "criterion": "Evenness of toasting",
+    "value": 4,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT350",
+    "criterion": "Evenness of toasting",
+    "value": 4,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Marks & Spencer 2235",
+    "criterion": "Evenness of toasting",
+    "value": 5,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Morphy Richards Coolstyle",
+    "criterion": "Evenness of toasting",
+    "value": 4,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Philips HD4807",
+    "criterion": "Evenness of toasting",
+    "value": 5,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT825",
+    "criterion": "Evenness of toasting",
+    "value": 4,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Tefal Thick'n'Thin 8780",
+    "criterion": "Evenness of toasting",
+    "value": 5,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Boots 2-slice",
+    "criterion": "Drawbacks",
+    "value": 50,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT350",
+    "criterion": "Drawbacks",
+    "value": 80,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Marks & Spencer 2235",
+    "criterion": "Drawbacks",
+    "value": 50,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Morphy Richards Coolstyle",
+    "criterion": "Drawbacks",
+    "value": 100,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Philips HD4807",
+    "criterion": "Drawbacks",
+    "value": 90,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Kenwood TT825",
+    "criterion": "Drawbacks",
+    "value": 90,
+    "source": "dclg2009"
+   },
+   {
+    "option": "Tefal Thick'n'Thin 8780",
+    "criterion": "Drawbacks",
+    "value": 0,
+    "source": "dclg2009"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "mcda_analyse"
+  }
+ ]
+}

@@ -1,0 +1,301 @@
+{
+ "model_type": "bow_tie",
+ "context": {
+  "background": "One of the layers of protection analyses (LOPA) that operators of fuel storage sites sent to the UK Health and Safety Executive after the Buncefield explosion of 2005, as the Health and Safety Laboratory's review reports it (RR716, 2009; 'Company G'): two tanks of a flammable liquid filled by pipeline from a process plant. Four initiating events, three protection layers before the tank overfills, and four conditional modifiers between the overfill and a death, drawn here as a bow-tie. The review criticises this analysis and does not endorse its numbers; they are entered as the company gave them."
+ },
+ "outcome": "Tank overfills",
+ "factors": [
+  {
+   "label": "Flammable liquid stored in bulk"
+  },
+  {
+   "label": "Tank overfills",
+   "description": "The tank is filled past its capacity and the liquid spills."
+  },
+  {
+   "label": "Operator fails to monitor the tank contents",
+   "description": "IE1: 0.05 a year; 'operator not considered being under stress'."
+  },
+  {
+   "label": "Level instrument fails",
+   "description": "IE2: a hydrostatic transmitter's failure rate, 0.2 a year."
+  },
+  {
+   "label": "Tank gauging system fails",
+   "description": "IE3: the automatic tank gauging (ATG) system; 5 failures a year from all causes, a tenth of them dangerous."
+  },
+  {
+   "label": "Inlet valve fails",
+   "description": "IE4: the unselected tank's valve is partly open; mean time between failures 5 years."
+  },
+  {
+   "label": "Manual emergency shutdown",
+   "description": "PL1: from the control room only."
+  },
+  {
+   "label": "Gauging alarms and operator response",
+   "description": "PL2: the operator's response to the ATG's alarms."
+  },
+  {
+   "label": "Valve trip",
+   "description": "PL3: float switches close the plant valves."
+  },
+  {
+   "label": "Spill does not ignite",
+   "description": "CM1: probability of ignition 0.4."
+  },
+  {
+   "label": "Nobody in the affected area",
+   "description": "CM2: probability of personnel being in the affected area, taken as 1."
+  },
+  {
+   "label": "Staff training and familiarisation",
+   "description": "CM3: 0.2. The reviewers say credit for training doesn't belong in a LOPA."
+  },
+  {
+   "label": "Site fire alarm and emergency procedures",
+   "description": "CM4: 0.5. The reviewers say credit for emergency response doesn't belong in a LOPA."
+  },
+  {
+   "label": "Fatality from fire",
+   "description": "One person killed by a fire after the overfill."
+  }
+ ],
+ "links": [
+  {
+   "from": "Flammable liquid stored in bulk",
+   "to": "Tank overfills",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Operator fails to monitor the tank contents",
+   "to": "Manual emergency shutdown",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Level instrument fails",
+   "to": "Manual emergency shutdown",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Tank gauging system fails",
+   "to": "Manual emergency shutdown",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Inlet valve fails",
+   "to": "Manual emergency shutdown",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Manual emergency shutdown",
+   "to": "Gauging alarms and operator response",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Gauging alarms and operator response",
+   "to": "Valve trip",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Valve trip",
+   "to": "Tank overfills",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Tank overfills",
+   "to": "Spill does not ignite",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Spill does not ignite",
+   "to": "Nobody in the affected area",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Nobody in the affected area",
+   "to": "Staff training and familiarisation",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Staff training and familiarisation",
+   "to": "Site fire alarm and emergency procedures",
+   "sources": [
+    "hsl2009"
+   ]
+  },
+  {
+   "from": "Site fire alarm and emergency procedures",
+   "to": "Fatality from fire",
+   "sources": [
+    "hsl2009"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "hsl2009",
+   "title": "A review of Layers of Protection Analysis (LOPA) analyses of overfill of fuel storage tanks (Research Report RR716)",
+   "authors": [
+    "Chambers, C.",
+    "Wilday, J.",
+    "Turner, S."
+   ],
+   "year": 2009,
+   "container": "Health and Safety Laboratory, for the Health and Safety Executive. Sudbury: HSE Books"
+  }
+ ],
+ "bowtie": {
+  "elements": [
+   {
+    "node": "Flammable liquid stored in bulk",
+    "type": "hazard"
+   },
+   {
+    "node": "Tank overfills",
+    "type": "top_event"
+   },
+   {
+    "node": "Operator fails to monitor the tank contents",
+    "type": "threat"
+   },
+   {
+    "node": "Level instrument fails",
+    "type": "threat"
+   },
+   {
+    "node": "Tank gauging system fails",
+    "type": "threat"
+   },
+   {
+    "node": "Inlet valve fails",
+    "type": "threat"
+   },
+   {
+    "node": "Manual emergency shutdown",
+    "type": "barrier"
+   },
+   {
+    "node": "Gauging alarms and operator response",
+    "type": "barrier"
+   },
+   {
+    "node": "Valve trip",
+    "type": "barrier"
+   },
+   {
+    "node": "Spill does not ignite",
+    "type": "barrier"
+   },
+   {
+    "node": "Nobody in the affected area",
+    "type": "barrier"
+   },
+   {
+    "node": "Staff training and familiarisation",
+    "type": "barrier"
+   },
+   {
+    "node": "Site fire alarm and emergency procedures",
+    "type": "barrier"
+   },
+   {
+    "node": "Fatality from fire",
+    "type": "consequence"
+   }
+  ],
+  "barriers": [
+   {
+    "node": "Manual emergency shutdown",
+    "type": "human",
+    "pfd": 0.4,
+    "source": "hsl2009"
+   },
+   {
+    "node": "Gauging alarms and operator response",
+    "type": "active_hardware_human",
+    "pfd": 0.3,
+    "source": "hsl2009"
+   },
+   {
+    "node": "Valve trip",
+    "type": "active_hardware",
+    "pfd": 0.42,
+    "source": "hsl2009"
+   },
+   {
+    "node": "Spill does not ignite",
+    "pfd": 0.4,
+    "source": "hsl2009",
+    "notes": "A conditional modifier, not a protection layer: entered as a barrier whose 'failure' is the condition holding."
+   },
+   {
+    "node": "Nobody in the affected area",
+    "pfd": 1.0,
+    "source": "hsl2009",
+    "notes": "A conditional modifier, not a protection layer: entered as a barrier whose 'failure' is the condition holding."
+   },
+   {
+    "node": "Staff training and familiarisation",
+    "pfd": 0.2,
+    "source": "hsl2009",
+    "notes": "A conditional modifier, not a protection layer: entered as a barrier whose 'failure' is the condition holding."
+   },
+   {
+    "node": "Site fire alarm and emergency procedures",
+    "pfd": 0.5,
+    "source": "hsl2009",
+    "notes": "A conditional modifier, not a protection layer: entered as a barrier whose 'failure' is the condition holding."
+   }
+  ],
+  "frequencies": [
+   {
+    "node": "Operator fails to monitor the tank contents",
+    "frequency": 0.05,
+    "source": "hsl2009"
+   },
+   {
+    "node": "Level instrument fails",
+    "frequency": 0.2,
+    "source": "hsl2009"
+   },
+   {
+    "node": "Tank gauging system fails",
+    "frequency": 0.5,
+    "source": "hsl2009"
+   },
+   {
+    "node": "Inlet valve fails",
+    "frequency": 0.2,
+    "source": "hsl2009"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "bowtie_analyse"
+  }
+ ]
+}

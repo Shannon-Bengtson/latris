@@ -2222,6 +2222,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["mcda", "criterion", "Travel time", "--weight", "30", "--direction", "lower", "--worst", "40",
             "--best", "10", "--units", "min", "--source", "board-workshop-2026-03"])
     ex.run(["mcda", "criterion", "Bed capacity", "--weight", "20", "--direction", "higher"])
+    ex.note("A score beyond a stated scale counts as the end of the scale. `--extend` says the scale's ends are "
+            "reference levels, not limits: a site quicker to reach than the best of the scale then scores above "
+            "100 on it. `--hold` turns it back.")
+    ex.run(["mcda", "criterion", "Travel time", "--extend"])
     for _o, _cost, _travel, _beds in (("Riverside", 45, 25, 300), ("North Park", 55, 15, 320),
                                       ("Old Depot", 60, 30, 250)):
         ex.run(["mcda", "score", _o, "Build cost", str(_cost), "--source", "cost-plan-v2", "--verified"])

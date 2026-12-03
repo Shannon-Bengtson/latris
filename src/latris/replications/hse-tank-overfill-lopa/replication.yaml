@@ -1,0 +1,134 @@
+id: hse-tank-overfill-lopa
+title: Overfilling a fuel storage tank (a LOPA from HSE's post-Buncefield review)
+model_type: bow_tie
+question: How often would overfilling a tank of flammable liquid kill someone, with the protection claimed?
+summary: 'One of the layers of protection analyses of tank overfill that the Health and Safety Laboratory reviewed for the
+  UK Health and Safety Executive after Buncefield (RR716, 2009), drawn as a bow-tie: four initiating events, three protection
+  layers and four conditional modifiers. Latris must give the frequency the review''s summary table prints, 1.92 × 10⁻³ a
+  year.'
+source:
+  citation: Chambers, C., Wilday, J. & Turner, S. (2009). A review of Layers of Protection Analysis (LOPA) analyses of overfill
+    of fuel storage tanks. Research Report RR716. Health and Safety Laboratory, for the Health and Safety Executive. Chapter
+    8 ('Company G') and Appendix A, Tables 24 to 27, row 8.
+  url: https://webarchive.nationalarchives.gov.uk/ukgwa/20220701154114mp_/https:/www.hse.gov.uk/research/rrhtm/rr716.htm
+checks:
+- id: mitigated-frequency
+  claim: 'Frequency of the mitigated consequence: 1.92E-03 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.consequences.Fatality from fire
+  expected: 0.00192
+  abs_tol: 5.0e-06
+  basis: published
+  where: 'RR716 (2009), Table 27 (''Table to summarise key figures from the LOPA case analysis'', p. 55), row 8, column ''Freq
+    of Mitigated Consequence'': 1.92E-03. The tolerance is half a unit of the last digit printed.'
+  checked: ai
+- id: mitigated-frequency-exact
+  claim: 'The same, unrounded: 0.95 x 0.0504 x 0.04 = 1.9152E-03'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.consequences.Fatality from fire
+  expected: 0.0019152
+  rel_tol: 1.0e-09
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py.
+  checked: ai
+- id: overfill-frequency
+  claim: 'The tank overfills 0.048 times a year: the four initiating events through the three protection layers'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.top
+  expected: 0.04787999999999999
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: Table 25''s total of the initiating events (9.50E-01) times
+    Table 26''s product of the protection layers (5.04E-02). The report doesn''t print the product.'
+  checked: ai
+- id: initiating-event-1
+  claim: 'Operator fails to monitor the tank contents: 0.05 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Operator fails to monitor the tank contents
+  expected: 0.05
+  rel_tol: 1.0e-09
+  basis: published
+  where: RR716 (2009), Table 22 (p. 43), IE1, and Table 25 (p. 53), row 8.
+  checked: ai
+- id: initiating-event-2
+  claim: 'Level instrument fails: 0.2 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Level instrument fails
+  expected: 0.2
+  rel_tol: 1.0e-09
+  basis: published
+  where: RR716 (2009), Table 22 (p. 43), IE2, and Table 25 (p. 53), row 8.
+  checked: ai
+- id: initiating-event-3
+  claim: 'Tank gauging system fails: 0.5 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Tank gauging system fails
+  expected: 0.5
+  rel_tol: 1.0e-09
+  basis: published
+  where: RR716 (2009), Table 22 (p. 43), IE3, and Table 25 (p. 53), row 8.
+  checked: ai
+- id: initiating-event-4
+  claim: 'Inlet valve fails: 0.2 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Inlet valve fails
+  expected: 0.2
+  rel_tol: 1.0e-09
+  basis: published
+  where: RR716 (2009), Table 22 (p. 43), IE4, and Table 25 (p. 53), row 8.
+  checked: ai
+- id: threats
+  claim: Four initiating events
+  measure:
+    kind: result_value
+    analysis: 0
+    path: counts.threat
+  expected: 4
+  abs_tol: 1.0e-09
+  basis: published
+  where: RR716 (2009), Table 22 (pp. 43-44).
+  checked: ai
+- id: barriers
+  claim: 'Seven barriers: three protection layers and four conditional modifiers'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: counts.barrier
+  expected: 7
+  abs_tol: 1.0e-09
+  basis: published
+  where: RR716 (2009), section 8.5 (p. 45) and Table 23 (p. 44).
+  checked: ai
+notes:
+- 'The report says of all its data: ''not endorsed by HSL or HSE; they are subject to criticisms as detailed in the body text''.
+  Its criticisms of this analysis: the gauging system is counted as an initiating event and again as a protection layer; the
+  layers share too many components to be independent; staff training and emergency procedures are not valid conditional modifiers;
+  and none of the values is supported by data. The replication checks that Latris does the arithmetic the review did, not
+  that the analysis is sound.'
+- 'The case is ''Company G; LOPA ID 7'' in chapter 8 and row 8 of the appendix''s tables: the values of Tables 22 and 23 and
+  section 8.5 are those of row 8 (initiating events summing to 0.95, modifiers multiplying to 0.04, layers to 0.0504), not
+  row 7.'
+- 'Table 27 also prints a ''frequency of unmitigated consequence'' of 3.80E-02: the initiating events times the conditional
+  modifiers, without the protection layers (0.95 x 0.04). A bow-tie has no such figure; the test recomputes it.'
+- The company's own figure, 4.8 x 10^-5 a year, is the frequency after the improvements it proposed, which the report doesn't
+  itemise. It is not checked.
+- 'A conditional modifier is entered as a barrier whose probability of failure on demand is the modifier''s probability. ''Nobody
+  in the affected area'' has a probability of 1: the analysis takes someone to be there.'
+- The target the review infers for this case is an individual risk of 10^-6 a year; a bow-tie has no target frequency to compare
+  with.
+- Read from the report's PDF, supplied by a person from the UK National Archives' copy of HSE's site. An AI compared the numbers;
+  no person has yet.

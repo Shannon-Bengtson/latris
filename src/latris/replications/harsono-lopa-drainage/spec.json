@@ -1,0 +1,240 @@
+{
+ "model_type": "bow_tie",
+ "context": {
+  "background": "The worked example of Harsono, Waters, Tearle & Harkess (2025): a layers of protection analysis (LOPA) of a blocked drainage network in a high-containment biological facility, drawn as a bow-tie. Four initiating causes each pass the same three protection layers before the building floods; one conditional modifier, the probability of infection, stands between the flood and an outbreak. The authors say all the numbers are illustrative."
+ },
+ "outcome": "Building flooded by contaminated effluent",
+ "factors": [
+  {
+   "label": "Untreated effluent carrying a SAPO4 pathogen"
+  },
+  {
+   "label": "Building flooded by contaminated effluent",
+   "description": "The hazardous scenario: the drainage backs up and untreated effluent spills over the ground floor."
+  },
+  {
+   "label": "Blockage in the drainage header",
+   "description": "Initiating cause 1: gradual build-up of material; about once every decade."
+  },
+  {
+   "label": "Operator closes a valve in error",
+   "description": "Initiating cause 2: could happen once a year."
+  },
+  {
+   "label": "Control system failure",
+   "description": "Initiating cause 3: the route to all downstream tanks becomes unavailable."
+  },
+  {
+   "label": "Blockage in one of the building's drains",
+   "description": "Initiating cause 4: about once every 5 years."
+  },
+  {
+   "label": "Drainage level switches",
+   "description": "Layer A: switches in every drain indicate that flooding is imminent."
+  },
+  {
+   "label": "Valve position feedback",
+   "description": "Layer B: notifies the control room if valves are in the wrong position."
+  },
+  {
+   "label": "Daily washdown procedure",
+   "description": "Layer C: competent personnel clear larger debris before washdown."
+  },
+  {
+   "label": "Infection of susceptible animals unlikely",
+   "description": "Conditional modifier D: the probability that the release infects susceptible animals."
+  },
+  {
+   "label": "Infection of susceptible animals",
+   "description": "Contaminated water leaves the building, reaches the nearby meadow and infects susceptible animals with a SAPO4 pathogen; may lead to a national outbreak."
+  }
+ ],
+ "links": [
+  {
+   "from": "Untreated effluent carrying a SAPO4 pathogen",
+   "to": "Building flooded by contaminated effluent",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Blockage in the drainage header",
+   "to": "Drainage level switches",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Operator closes a valve in error",
+   "to": "Drainage level switches",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Control system failure",
+   "to": "Drainage level switches",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Blockage in one of the building's drains",
+   "to": "Drainage level switches",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Drainage level switches",
+   "to": "Valve position feedback",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Valve position feedback",
+   "to": "Daily washdown procedure",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Daily washdown procedure",
+   "to": "Building flooded by contaminated effluent",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Building flooded by contaminated effluent",
+   "to": "Infection of susceptible animals unlikely",
+   "sources": [
+    "harsono2025"
+   ]
+  },
+  {
+   "from": "Infection of susceptible animals unlikely",
+   "to": "Infection of susceptible animals",
+   "sources": [
+    "harsono2025"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "harsono2025",
+   "title": "Applying the layers of protection analysis (LOPA) method to high containment level biological facilities",
+   "authors": [
+    "Harsono, A.",
+    "Waters, R.",
+    "Tearle, J.",
+    "Harkess, G."
+   ],
+   "year": 2025,
+   "container": "Scientific Reports 15(1), 4428",
+   "doi": "10.1038/s41598-025-88546-8"
+  }
+ ],
+ "bowtie": {
+  "elements": [
+   {
+    "node": "Untreated effluent carrying a SAPO4 pathogen",
+    "type": "hazard"
+   },
+   {
+    "node": "Building flooded by contaminated effluent",
+    "type": "top_event"
+   },
+   {
+    "node": "Blockage in the drainage header",
+    "type": "threat"
+   },
+   {
+    "node": "Operator closes a valve in error",
+    "type": "threat"
+   },
+   {
+    "node": "Control system failure",
+    "type": "threat"
+   },
+   {
+    "node": "Blockage in one of the building's drains",
+    "type": "threat"
+   },
+   {
+    "node": "Drainage level switches",
+    "type": "barrier"
+   },
+   {
+    "node": "Valve position feedback",
+    "type": "barrier"
+   },
+   {
+    "node": "Daily washdown procedure",
+    "type": "barrier"
+   },
+   {
+    "node": "Infection of susceptible animals unlikely",
+    "type": "barrier"
+   },
+   {
+    "node": "Infection of susceptible animals",
+    "type": "consequence"
+   }
+  ],
+  "barriers": [
+   {
+    "node": "Drainage level switches",
+    "type": "active_hardware",
+    "pfd": 0.1,
+    "source": "harsono2025"
+   },
+   {
+    "node": "Valve position feedback",
+    "type": "active_hardware_human",
+    "pfd": 0.1,
+    "source": "harsono2025"
+   },
+   {
+    "node": "Daily washdown procedure",
+    "type": "human",
+    "pfd": 0.1,
+    "source": "harsono2025"
+   },
+   {
+    "node": "Infection of susceptible animals unlikely",
+    "pfd": 0.01,
+    "source": "harsono2025",
+    "notes": "A conditional modifier, not a protection layer: entered as a barrier whose 'failure' is the infection happening."
+   }
+  ],
+  "frequencies": [
+   {
+    "node": "Blockage in the drainage header",
+    "frequency": 0.1,
+    "source": "harsono2025"
+   },
+   {
+    "node": "Operator closes a valve in error",
+    "frequency": 1,
+    "source": "harsono2025"
+   },
+   {
+    "node": "Control system failure",
+    "frequency": 0.1,
+    "source": "harsono2025"
+   },
+   {
+    "node": "Blockage in one of the building's drains",
+    "frequency": 0.2,
+    "source": "harsono2025"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "bowtie_analyse"
+  }
+ ]
+}

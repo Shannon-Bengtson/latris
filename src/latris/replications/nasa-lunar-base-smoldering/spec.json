@@ -1,0 +1,276 @@
+{
+ "model_type": "event_tree",
+ "context": {
+  "background": "The smoldering-wire event tree of the lunar base example in NASA's PRA Procedures Guide (second edition 2011, Appendix D.1, Figure D-9): a wire smolders in a crewed lunar base, giving off toxic gases and perhaps causing short circuits; six questions decide whether the base carries on, the mission is lost or the crew are lost. The guide quantifies it with SAPHIRE and prints the inputs and the cut sets (Tables D-5, D-7, D-8 and D-10). Each heading's probability here is the sum of the failures the cut sets name for it."
+ },
+ "factors": [
+  {
+   "label": "Smoldering wire",
+   "description": "Initiating event (SM): two a year."
+  },
+  {
+   "label": "Toxics removed",
+   "description": "The life support system's air filters remove the toxic gases (TR). Fails if either air filter fails: 0.05 + 0.05."
+  },
+  {
+   "label": "Problem detected",
+   "description": "The crew detect the toxics, by smell or by instrument (TD). Fails on a failure to calibrate the mass spectrometer: 0.1."
+  },
+  {
+   "label": "Crew OK",
+   "description": "The toxics do not injure the crew (CU). Crew injury due to toxic exposure: 0.5."
+  },
+  {
+   "label": "No shorts develop",
+   "description": "The smoldering causes no short circuits (SD). Short circuits develop: 0.2."
+  },
+  {
+   "label": "Critical equipment OK",
+   "description": "Critical equipment keeps working despite the shorts (CE). Critical equipment failure: 0.3."
+  },
+  {
+   "label": "Crew evacuation",
+   "description": "The crew escape the base (EE). Crew fails to escape lunar base: 0.01."
+  },
+  {
+   "label": "OK",
+   "description": "The base carries on."
+  },
+  {
+   "label": "Loss of mission",
+   "description": "The crew evacuate and the mission ends (LOM)."
+  },
+  {
+   "label": "Loss of crew",
+   "description": "The crew are injured by the toxics, or fail to escape (LOC)."
+  }
+ ],
+ "links": [],
+ "sources": [
+  {
+   "key": "nasa2011",
+   "title": "Probabilistic Risk Assessment Procedures Guide for NASA Managers and Practitioners, second edition (NASA/SP-2011-3421)",
+   "authors": [
+    "Stamatelatos, M.",
+    "Dezfuli, H."
+   ],
+   "year": 2011,
+   "container": "Washington, DC: National Aeronautics and Space Administration"
+  }
+ ],
+ "event_tree": {
+  "elements": [
+   {
+    "node": "Smoldering wire",
+    "type": "initiating_event"
+   },
+   {
+    "node": "Toxics removed",
+    "type": "functional_event"
+   },
+   {
+    "node": "Problem detected",
+    "type": "functional_event"
+   },
+   {
+    "node": "Crew OK",
+    "type": "functional_event"
+   },
+   {
+    "node": "No shorts develop",
+    "type": "functional_event"
+   },
+   {
+    "node": "Critical equipment OK",
+    "type": "functional_event"
+   },
+   {
+    "node": "Crew evacuation",
+    "type": "functional_event"
+   },
+   {
+    "node": "OK",
+    "type": "end_state"
+   },
+   {
+    "node": "Loss of mission",
+    "type": "end_state"
+   },
+   {
+    "node": "Loss of crew",
+    "type": "end_state"
+   }
+  ],
+  "order": [
+   "Toxics removed",
+   "Problem detected",
+   "Crew OK",
+   "No shorts develop",
+   "Critical equipment OK",
+   "Crew evacuation"
+  ],
+  "sequences": [
+   {
+    "answers": {
+     "Toxics removed": "yes",
+     "No shorts develop": "yes"
+    },
+    "end_state": "OK"
+   },
+   {
+    "answers": {
+     "Toxics removed": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "yes"
+    },
+    "end_state": "OK"
+   },
+   {
+    "answers": {
+     "Toxics removed": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "no",
+     "Crew evacuation": "yes"
+    },
+    "end_state": "Loss of mission"
+   },
+   {
+    "answers": {
+     "Toxics removed": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "no",
+     "Crew evacuation": "no"
+    },
+    "end_state": "Loss of crew"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "yes",
+     "No shorts develop": "yes"
+    },
+    "end_state": "OK"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "yes"
+    },
+    "end_state": "OK"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "no",
+     "Crew evacuation": "yes"
+    },
+    "end_state": "Loss of mission"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "no",
+     "Crew evacuation": "no"
+    },
+    "end_state": "Loss of crew"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "no",
+     "Crew OK": "yes",
+     "No shorts develop": "yes"
+    },
+    "end_state": "OK"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "no",
+     "Crew OK": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "yes"
+    },
+    "end_state": "OK"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "no",
+     "Crew OK": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "no",
+     "Crew evacuation": "yes"
+    },
+    "end_state": "Loss of mission"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "no",
+     "Crew OK": "yes",
+     "No shorts develop": "no",
+     "Critical equipment OK": "no",
+     "Crew evacuation": "no"
+    },
+    "end_state": "Loss of crew"
+   },
+   {
+    "answers": {
+     "Toxics removed": "no",
+     "Problem detected": "no",
+     "Crew OK": "no"
+    },
+    "end_state": "Loss of crew"
+   }
+  ],
+  "probabilities": [
+   {
+    "node": "Toxics removed",
+    "p_yes": 0.9,
+    "source": "nasa2011"
+   },
+   {
+    "node": "Problem detected",
+    "p_yes": 0.9,
+    "source": "nasa2011"
+   },
+   {
+    "node": "Crew OK",
+    "p_yes": 0.5,
+    "source": "nasa2011"
+   },
+   {
+    "node": "No shorts develop",
+    "p_yes": 0.8,
+    "source": "nasa2011"
+   },
+   {
+    "node": "Critical equipment OK",
+    "p_yes": 0.7,
+    "source": "nasa2011"
+   },
+   {
+    "node": "Crew evacuation",
+    "p_yes": 0.99,
+    "source": "nasa2011"
+   }
+  ],
+  "frequency": {
+   "node": "Smoldering wire",
+   "frequency": 2.0,
+   "source": "nasa2011"
+  }
+ },
+ "analyses": [
+  {
+   "kind": "et_analyse"
+  }
+ ]
+}

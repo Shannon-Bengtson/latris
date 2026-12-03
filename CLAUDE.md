@@ -29,7 +29,7 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   (Asia, Bass, SIR, Lotka-Volterra, Pearl's examples from 1985 and 2009, Korb &
   Nicholson's networks, Kosko's cognitive map, Stylios & Groumpos's tank-process map, the FME bacterial growth uncertainty, loop dominance in the Bass model, DAGitty's example DAGs, Senge's
   archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
-  semantics, the NRC pressure tank and three-motor system, Ishigami, Manning,
+  semantics, the NRC pressure tank and three-motor system, INL's heat exchanger leak event tree, NASA's lunar base event tree, Harsono's LOPA bow-tie, HSE's tank overfill LOPA, Angelis's colorectal MCDA, the DCLG manual's toaster MCDA, Ishigami, Manning,
   Van Evera's tests, Hernán & Robins's NHEFS estimate, Briggs's hip replacement, Bernal's interrupted
   time series, ALARM learned from data, the lynx-hare calibration, flexsurv's breast cancer survival fit) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library

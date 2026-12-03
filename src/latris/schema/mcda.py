@@ -30,6 +30,10 @@ class MCDACriterionEntry(EntryBase):
     A swing weight says how much moving from ``worst`` to ``best`` on this criterion matters compared with
     the others' swings — so a weight means nothing without its scale. Without ``worst``/``best`` the scale
     is the range of the options' scores (a *local* scale), which changes when an option is added.
+
+    A score beyond a stated scale counts as the end of the scale unless ``extend`` is set: then the line
+    through worst (0) and best (100) carries on, so a score can be below 0 or above 100. That is for scales
+    whose ends are reference levels (a "neutral" and a "good" level, as in MACBETH), not limits.
     """
 
     attribute: str = "criterion"
@@ -37,11 +41,14 @@ class MCDACriterionEntry(EntryBase):
     direction: Direction | None = None
     worst: float | None = None
     best: float | None = None
+    extend: bool = False
     units: str | None = None
     notes: str | None = None
 
     @model_validator(mode="after")
     def _scale(self) -> MCDACriterionEntry:
+        if self.extend and self.worst is None:
+            raise ValueError("extend needs a stated scale: give worst and best")
         if (self.worst is None) != (self.best is None):
             raise ValueError("give both worst and best, or neither (then the options' range is used)")
         if self.worst is not None and self.worst == self.best:
