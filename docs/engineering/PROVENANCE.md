@@ -240,6 +240,57 @@ questions and apply to fewer things:
   quote) stay on evidence, where `verification` alone would say too
   little.
 
+### Taken from somewhere else
+
+A model started from the library, opened from a share link or brought in
+from another project arrives with work already in it. Today a library load
+marks everything it creates as AI-proposed, because nobody has read it for
+this project
+([#114](https://github.com/Shannon-Bengtson/latris/issues/114)). That is
+cautious, but it says the wrong thing and hides what was checked before.
+The two fields already say the right thing:
+
+| The thing | `origin` | `verification` |
+|---|---|---|
+| arrived from elsewhere, and nobody here has looked at it | `imported` | `unverified` |
+| arrived from elsewhere, and a person here has taken it on | `imported` | `human-verified` |
+| was changed here by a person after it arrived | `mixed` | as for anything a person writes |
+| was added here | any other origin | as for anything else |
+
+- **Nothing arrives checked.** Whatever was checked where it came from,
+  here it starts `unverified`. Trust that was given to someone else's
+  model, for their question, isn't carried over as if it were given to
+  this one.
+- **Taking it on is the step there already is.** A person marks it as
+  checked, and is on record as having done so. There is no separate
+  "adopt" step and no fourth state. Review of a factor or a link is still
+  `maturity`, as for anything written here.
+- **`source_id` points at the import**: one record for each load, as an
+  elicitation session is one record. It holds what was loaded (the library
+  model and the Latris version, or the sender's project and version), who
+  loaded it and when, and each thing's id where it came from.
+  `provenance/library-origin.yaml` becomes this record; it is a registered
+  id kind and not a target.
+- **What was checked there is shown as that.** The block for an imported
+  thing has a second line, read through the import: "Imported from *Asia*
+  (library). There: result compared with the original by a person. Here:
+  not checked." It is read from the source and never copied into
+  `verification`.
+- **Entries come too.** The source model's evidence, assumptions,
+  decisions and open questions arrive as entries with origin `imported`,
+  about the same things. Its tests arrive as tests, and a library model's
+  expected results as its first comparison tests (MODEL_TESTING.md).
+- **When the source changes, Latris raises a question.** If the installed
+  library model differs from the one loaded (a corrected value, an
+  erratum), each imported thing that differs gets an open question saying
+  what changed, with origin `computed`. Nothing in the project is changed.
+  The person takes the correction or keeps theirs, and the question closes
+  with which. A failed test raises its question the same way.
+
+So the report and the register can count three groups apart with no new
+field: imported and not looked at here, imported and taken on here (by
+whom), and made here.
+
 ## 3. Entries
 
 Seven kinds, one base class:
@@ -368,6 +419,7 @@ Each starts as a ratchet where today's code falls short (TESTING.md →
 | **One writer** | Anything outside `operations/provenance.py` constructs an entry or writes a file in `provenance/`. (A sixth chokepoint, beside the five in the package notes.) |
 | **One resolver** | An operation, route or chat operation takes a target and doesn't pass it through `resolve_target`. |
 | **One vocabulary** | A CLI command has an option named `--reason`, `--why`, `--because` or `--target-attribute`; a request model or build-spec block uses a field name the schema doesn't. Read from the Typer app and the OpenAPI schema, as the places guard reads them. |
+| **Nothing arrives checked** | A library load, an opened share link or an import writes a thing or an entry whose origin isn't `imported`, or whose `verification` isn't `unverified`. |
 | **Integrity** | `check integrity` passes a project holding an entry whose target is not a resolved address. |
 
 The second and third are the ones that matter most. They turn "remember to
@@ -412,6 +464,7 @@ Settled with the founder while planning (2026-12-03):
 | An agent at the command line | Named on the entry, beside the responsible person |
 | Renaming a scenario | Results refer to a scenario by id and follow a rename, as they follow a renamed factor |
 | A dataset's columns | Not targets yet: the dataset as a whole first |
+| Taken from a library or another model | Proposed, not yet settled with the founder: `imported` and `unverified` on arrival; marking as checked is how a person takes it on; no separate step |
 
 ## Order of work
 
@@ -430,6 +483,16 @@ Schema version 7, one hard break, so the renames land together.
 6. The new target kinds, one at a time, each passing the guard: values
    and ranges, scenarios (with ids), datasets, results, findings, sources,
    the choice of model type. Tests arrive with MODEL_TESTING.md.
+7. The import record, and library loads and share links writing
+   `imported`; the second line of the block; the question raised when the
+   source has changed (#114).
+
+Every step changes the documents it makes wrong, in the same pull
+request: the help topics (`provenance-records`, `evidence-claims`,
+`challenges`, `verify-claim-against-source`, `ai-assistance`, `library`,
+and a new one that explains origin and checking in one place),
+CLI_REFERENCE.md, SCHEMA_NOTES.md, AI_LAYER.md, `llms.txt` and the worked
+example.
 
 Each becomes an issue when this proposal is agreed.
 
