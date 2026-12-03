@@ -105,7 +105,7 @@ either holds or doesn't, and the record of each time it was run.
   verification: unverified
   author: {kind: human, name: …}
   maturity: proposed              # a test is a unit of review, as a finding is
-  status: active                  # active | retired
+  retired: null                   # when retired: rationale, author, at
 ```
 
 Sources, assumptions, open questions, decisions and challenges are not

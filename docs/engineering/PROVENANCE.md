@@ -336,7 +336,11 @@ Contact rate = 0.3 per day                     proposed by an AI · checked by M
   anything the resolver finds. The entry commands take the same two
   options everywhere: `--target` (with `--attribute`) and `--rationale`.
 - **API.** `GET /api/provenance?target=…` returns the block as data, so an
-  editor built on the server draws one panel for every kind of thing.
+  editor built on the server draws one panel for every kind of thing. With
+  no target it returns every entry, each with the name of what it is about:
+  the whole register in one list, which `latris provenance` prints too. Who
+  checked a thing, and when, is in the block; for a value it is read from
+  the history, where "who" already lives.
 - **Build spec and chat tools.** One spelling per entry (`statement`,
   `target`, `attribute`, `rationale`), so an agent writes an assumption about a scenario
   exactly as it writes one about a link.
