@@ -24,6 +24,7 @@ from typing import Any
 
 from latris.operations import contract as contract_ops
 from latris.operations._units import with_units
+from latris.operations.errors import NotFoundError
 from latris.operations.predictors import Candidate, Predictor
 from latris.repo import git
 from latris.repo.layout import ProjectPaths, pinned_cache_dir
@@ -157,7 +158,7 @@ def pin(ref: str | None, paths: ProjectPaths, *, version: str | None = None,
                                    [(n, r) for n, r in refs if r in mine])
             if found is None:
                 where = f" on version {version!r}" if version else ""
-                raise ValueError(f"no milestone called {milestone!r}{where} in this project")
+                raise NotFoundError(f"no milestone called {milestone!r}{where} in this project")
             return found
         assert version is not None and mine is not None
         return Pin(git.resolve_commit(paths.root, mine[0]), version)
@@ -172,7 +173,7 @@ def pin(ref: str | None, paths: ProjectPaths, *, version: str | None = None,
     try:
         return Pin(git.resolve_commit(paths.root, _refs_of_version(ref, refs)[0]), ref)
     except (git.GitError, ValueError, IndexError) as exc:
-        raise ValueError(f"no commit, milestone or version called {ref!r} in this project") from exc
+        raise NotFoundError(f"no commit, milestone or version called {ref!r} in this project") from exc
 
 
 def resolve_ref(ref: str, paths: ProjectPaths) -> str:

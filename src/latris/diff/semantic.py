@@ -207,6 +207,15 @@ def _diff_substrate(
                     {"id": new_e.id},
                 )
             )
+        if old_e.source_id != new_e.source_id:
+            events.append(
+                SemanticEvent(
+                    "node_source_changed",
+                    f'Node "{new_e.label}" source: {old_e.source_id or "none"} → {new_e.source_id or "none"}',
+                    path,
+                    {"id": new_e.id},
+                )
+            )
 
     # The new label wins: an edge on a renamed node is named as it now reads.
     labels = {e.id: e.label for e in list(old_sub.entities) + list(new_sub.entities)}
@@ -273,6 +282,15 @@ def _diff_substrate(
                     {"id": new_e.id},
                 )
             )
+        if old_e.source_id != new_e.source_id:
+            events.append(
+                SemanticEvent(
+                    "edge_source_changed",
+                    f'Edge "{src}" → "{dst}" source: {old_e.source_id or "none"} → {new_e.source_id or "none"}',
+                    path,
+                    {"id": new_e.id},
+                )
+            )
 
     return events
 
@@ -324,6 +342,11 @@ def _diff_attribute_set(
             parts.append(f"contested: {o.contested} → {n.contested}")
         if o.informants != n.informants:
             parts.append("informants updated")
+        # Shared with entries that don't carry these fields: read them softly.
+        if getattr(o, "quote_location", None) != getattr(n, "quote_location", None):
+            parts.append("quote location updated" if n.quote_location else "quote location removed")
+        if getattr(o, "notes", None) != getattr(n, "notes", None):
+            parts.append("notes updated" if n.notes else "notes removed")
         if o.origin != n.origin:
             parts.append(f"origin: {o.origin} → {n.origin}")
         if o.verification != n.verification:
@@ -389,6 +412,11 @@ def _diff_evidence(
             parts.append(f"quote_verified: {o.quote_verified} → {n.quote_verified}")
         if o.informants != n.informants:
             parts.append("informants updated")
+        # Shared with entries that don't carry these fields: read them softly.
+        if getattr(o, "quote_location", None) != getattr(n, "quote_location", None):
+            parts.append("quote location updated" if n.quote_location else "quote location removed")
+        if getattr(o, "notes", None) != getattr(n, "notes", None):
+            parts.append("notes updated" if n.notes else "notes removed")
         if parts:
             events.append(
                 SemanticEvent(
@@ -657,13 +685,21 @@ def _working_tree_changes(root: Path) -> list[tuple[str, str]]:
     )
     out: list[tuple[str, str]] = []
     # Each record is "XY path\0" — X is index, Y is worktree; both space means clean.
-    for chunk in result.stdout.split("\x00"):
-        if not chunk:
-            continue
+    # A rename or copy is "XY new\0old\0": the source path is its own chunk,
+    # with no status in front, so skip it rather than read it as a record.
+    chunks = result.stdout.split("\x00")
+    i = 0
+    while i < len(chunks):
+        chunk = chunks[i]
+        i += 1
         if len(chunk) < 4:
             continue
         xy = chunk[:2]
         path = chunk[3:]
+        if "R" in xy or "C" in xy:
+            i += 1
+            out.append((xy.strip()[0], path))
+            continue
         status = xy.strip() or "?"
         out.append((status, path))
     return out

@@ -26,3 +26,5 @@ Data does not automatically prove a model claim. Link a dataset, column, statist
 ## Audit trail
 
 Dataset operations are recorded as data actions. Reports can include datasets and data action history so reviewers can see what changed before the model used the data.
+
+Operations that add a column (a ratio, a percentage change, a derived column, split text, date parts and the like) won't write over a column that already has that name: choose another target, or pass `overwrite: true` to replace it on purpose. Date parts can't be read from plain numbers; cast written dates such as `20240517` to text first. A column's statistics summarise its finite values and count how many are infinite (a ratio divided by zero), rather than showing an empty maximum or mean.

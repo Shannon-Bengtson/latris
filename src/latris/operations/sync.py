@@ -361,6 +361,12 @@ def read_members(*, root: Path | None = None) -> list[MemberRecord]:
     return load_model(MembersFile, paths.members_yaml).members
 
 
+def _read_members(paths: ProjectPaths) -> list[MemberRecord]:
+    if not paths.members_yaml.exists():
+        return []
+    return load_model(MembersFile, paths.members_yaml).members
+
+
 def _write_members(paths: ProjectPaths, records: list[MemberRecord]) -> None:
     dump_model(MembersFile(members=records), paths.members_yaml)
 
@@ -724,12 +730,23 @@ def _refresh_members_mirror(paths: ProjectPaths, client: SyncClient, pid: str) -
     except SyncClientError:
         return
     me = _account_actor()
+    # Keep who added a member and when from the existing record: rewriting
+    # them on each refresh lost the original date and committed members.yaml
+    # even when membership hadn't changed.
+    existing = _read_members(paths)
+    previous = {r.actor.email.lower(): r for r in existing if r.actor.email}
     records: list[MemberRecord] = []
     for m in detail.get("members", []):
         if not m.get("email"):
             continue
         actor = HumanActor(name=m.get("display_name") or m["email"], email=m["email"])
-        records.append(MemberRecord(actor=actor, account_id=m.get("account_id"), role=m["role"], added_by=me))
+        record = MemberRecord(actor=actor, account_id=m.get("account_id"), role=m["role"], added_by=me)
+        before = previous.get(m["email"].lower())
+        if before is not None:
+            record = record.model_copy(update={"added_by": before.added_by, "added_at": before.added_at})
+        records.append(record)
+    if records == existing:
+        return
     _write_members(paths, records)
     if git.has_uncommitted_changes(paths.root):
         auto_commit(paths.root, subject="Updated project membership", body="", paths=[paths.members_yaml])

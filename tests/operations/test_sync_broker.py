@@ -300,6 +300,19 @@ def test_member_ops_mirror_membership_into_members_yaml(shared: tuple[Path, str]
     assert [m.actor.email for m in sync.read_members(root=root)] == ["alice@example.org"]
 
 
+def test_mirror_refresh_keeps_added_at_and_commits_nothing_when_unchanged(
+    shared: tuple[Path, str], world: SyncWorld
+) -> None:
+    root, pid = shared
+    sync.add_member("bob@example.org", "collaborator", root=root)
+    before = {m.actor.email: (m.added_at, m.added_by) for m in sync.read_members(root=root)}
+    head = git.recent_commits(root, 1)[0]["sha"]
+    sync._refresh_members_mirror(ProjectPaths(root), sync._client(), pid)
+    assert {m.actor.email: (m.added_at, m.added_by) for m in sync.read_members(root=root)} == before
+    assert git.recent_commits(root, 1)[0]["sha"] == head
+    assert not git.has_uncommitted_changes(root)
+
+
 def test_mirror_refresh_skips_members_without_email(
     shared: tuple[Path, str], world: SyncWorld
 ) -> None:

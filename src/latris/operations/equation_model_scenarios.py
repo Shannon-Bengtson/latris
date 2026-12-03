@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from latris.operations.errors import NotFoundError
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model_or_default
 from latris.schema.equation_model import EquationScenario, EquationScenarioSet
@@ -27,5 +28,5 @@ def chain(name: str, scenarios: list[EquationScenario]) -> list[EquationScenario
     found = [s for s in scenarios if s.name.casefold() == name.casefold()]
     if not found:
         known = ", ".join(s.name for s in scenarios) or "(none saved)"
-        raise ValueError(f"no scenario named {name!r}. Saved: {known}")
+        raise NotFoundError(f"no scenario named {name!r}. Saved: {known}")
     return found[:1]

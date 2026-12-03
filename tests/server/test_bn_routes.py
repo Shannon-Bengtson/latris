@@ -199,6 +199,6 @@ def test_remove_scenario(client: TestClient, project: Path):
     assert [s.name for s in bn_scenarios.list_scenarios(root=project)] == ["Storm"]
 
     missing = client.delete("/api/bn/scenario/Flood")
-    assert missing.status_code == 422 and "no BN scenario named" in missing.json()["detail"]
+    assert missing.status_code == 404 and "no BN scenario named" in missing.json()["detail"]
     assert client.delete("/api/bn/scenario/baseline").status_code == 422
     assert [s.name for s in bn_scenarios.list_scenarios(root=project)] == ["Storm"]

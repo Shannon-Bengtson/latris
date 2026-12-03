@@ -95,5 +95,5 @@ def test_length_and_complexity_limits(df: pd.DataFrame) -> None:
 
 
 def test_original_dataframe_untouched(df: pd.DataFrame) -> None:
-    _apply_derived_column(df, {"expression": "a + 1", "target": "a"})
+    _apply_derived_column(df, {"expression": "a + 1", "target": "a", "overwrite": True})
     assert df["a"].tolist() == [1.0, 2.0, 4.0]
