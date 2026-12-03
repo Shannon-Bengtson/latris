@@ -16,9 +16,10 @@ guards that keep the rule from eroding.
    a link, a single value, a range, a scenario, a dataset, a test, a
    result, a finding, a source, the choice of model type, the project
    itself. Each has an address, and one resolver finds it.
-2. **Everything a person or an AI writes carries the same four fields**:
-   how it came to be (`origin`), what produced it (`source_id`), whether a
-   person has checked it (`verification`), and the reason for it (`why`).
+2. **Every thing and every entry carries the same four fields**: how it
+   came to be (`origin`), what produced it (`source_id`), whether a person
+   has checked it (`verification`), and the reason for it (`why`). A
+   result carries them too: its origin is `computed`.
 3. **There are seven kinds of provenance entry, and they share one shape**:
    evidence, assumption, decision, exclusion, open question, challenge,
    sign-off. Any of them can be about any target.
@@ -74,7 +75,7 @@ was no rule to follow, so each feature made its own choice.
 | Word | Meaning | In code |
 |---|---|---|
 | **Target** | Anything in the project an entry can be about | a registered target kind |
-| **Provenance fields** | The four fields on anything authored | `Authored` |
+| **Provenance fields** | The four fields on every thing and every entry | `Provenanced` |
 | **Provenance entry** | A note about a target: evidence, an assumption, a decision, an exclusion, an open question, a challenge, a sign-off | `Entry` and its seven subclasses |
 | **A thing's provenance** | Its provenance fields and the entries about it | `provenance_of(target)` |
 
@@ -149,10 +150,26 @@ context's resolver and the contract's `model` case become calls to it.
 
 ### Results
 
-A result is computed, not written, so it has no provenance fields: it has
-what it read (the model's fingerprint, the datasets, the seed) and who ran
-it. Its trust comes from its inputs, as today (a claim drawn from a result
-says when an influential value is unchecked).
+A result carries the provenance fields like everything else, with an
+origin of its own:
+
+| A result that was… | `origin` | `source_id` |
+|---|---|---|
+| computed here, by running the model | `computed` | none: the run is itself the activity, and records what it read (the model's fingerprint, the datasets, the seed) |
+| computed elsewhere and recorded here (an external estimate) | `imported` | none |
+| carried in a share link as the sender's | `imported` | the sender's run |
+
+`verification` on a result means a person has looked at it and accepts it.
+An external estimate already records this, inside its own payload, with
+its own `origin`, `verification` and `reviewed_by` keys
+(`operations/estimation_brief.py`): the need was real and had no standard
+place. A run that replaces an older one starts unchecked, since nobody has
+looked at the new numbers. `why` is why the analysis was run.
+
+`computed` is not `data-derived`. A value fitted from a dataset is
+`data-derived` and points at the run that fitted it; the run is
+`computed`. A result's trust still depends on its inputs, as today: a
+claim drawn from a result says when an influential value is unchecked.
 
 A result can be the target of an entry: a question about a surprising
 number, an assumption the analysis made, a challenge to it. The entry
@@ -178,10 +195,10 @@ apart today: a target that was never anything is an error, not history.
 
 ## 2. Provenance fields
 
-One block, on everything a person or an AI writes:
+One block, on every thing and every entry:
 
 ```python
-class Authored(SchemaModel):      # schema/common.py
+class Provenanced(SchemaModel):   # schema/common.py
     origin: ProvenanceOrigin = "human-direct"
     source_id: str | None = None  # the AI interaction, analysis run or elicitation session that produced it
     verification: ProvenanceVerification = "unverified"
@@ -190,13 +207,15 @@ class Authored(SchemaModel):      # schema/common.py
 
 | Field | Question it answers | Unchanged? |
 |---|---|---|
-| `origin` | Did a person write this, an AI propose it, data produce it, an expert give it? | Yes |
+| `origin` | Did a person write this, an AI propose it, data produce it, an expert give it, or was it computed from the model? | Yes, with one value added: `computed` |
 | `source_id` | Which AI call, analysis run or elicitation session? | Yes |
 | `verification` | Has a person checked it? | Yes; now also on entries, so a person can confirm an assumption an AI proposed |
 | `why` | Why is it this, and not something else? | Replaces `rationale`, `reason`, and `notes` where notes meant a reason |
 
 Carried by: a factor, a link, every value and range, every scenario, a
-model type's settings, a dataset, a test, a finding, and every entry. A
+model type's settings, a dataset, a test, a result, a finding, and every
+entry. There is no exception, so a surface can show the same two labels
+("where it came from", "checked by a person or not") on anything. A
 factor's and a link's own text stays their description; the reason given
 for a link, and for its polarity, is its `why`.
 
@@ -221,7 +240,7 @@ questions and apply to fewer things:
 Seven kinds, one base class:
 
 ```python
-class Entry(Authored):            # schema/provenance.py
+class Entry(Provenanced):         # schema/provenance.py
     id: str
     target_id: str | None = None
     attribute: str | None = None
@@ -333,7 +352,7 @@ Each starts as a ratchet where today's code falls short (TESTING.md →
 
 | Guard | Fails when |
 |---|---|
-| **One block** | A schema model declares `origin`, `source_id`, `verification` or `why` without inheriting `Authored`; or any schema model has a field named `rationale`, `reason`, `authored_by`, `raised_by`, `opened_by`, `set_by`, `created_by`, `registered_by`, `informants`, `target_attribute`, `parameter_cell_id` or `cell`. `notes` is allowed only on a short list with reasons (a session's notes are its content). |
+| **One block** | A schema model declares `origin`, `source_id`, `verification` or `why` without inheriting `Provenanced`; a target kind's model, or an entry's, doesn't inherit it; or any schema model has a field named `rationale`, `reason`, `authored_by`, `raised_by`, `opened_by`, `set_by`, `created_by`, `registered_by`, `informants`, `target_attribute`, `parameter_cell_id` or `cell`. `notes` is allowed only on a short list with reasons (a session's notes are its content). |
 | **Every id kind placed** | An `IDKind` is neither a target kind nor listed as not one, with a reason. `new_id` refuses a kind that isn't registered. |
 | **Every entry on every target** | For each entry kind and each target kind, in a small project: the entry is added by name, resolves, appears in `latris provenance`, appears beside its target in the report, survives a build-spec round trip and a share link, shows in the semantic diff, and is kept or removed with its target as the registry says. A new target kind gets all of this by being registered, or the guard names what is missing. |
 | **One writer** | Anything outside `operations/provenance.py` constructs an entry or writes a file in `provenance/`. (A sixth chokepoint, beside the five in the package notes.) |
@@ -386,7 +405,7 @@ Schema version 7, one hard break, so the renames land together.
 1. The guards, as ratchets with today's gaps listed.
 2. The target registry and the one resolver; every existing caller moved
    to it. Fixes the unresolved targets and the unregistered id kind.
-3. `Authored` and `Entry`: the renames (`why`, `by`, `text`,
+3. `Provenanced` and `Entry`: the renames (`why`, `by`, `text`,
    `attribute`), `informants` removed, entries given `origin`, the files
    moved under `provenance/`. Library models, examples and the worked
    example rebuilt.
