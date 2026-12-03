@@ -18,7 +18,7 @@ guards that keep the rule from eroding.
    itself. Each has an address, and one resolver finds it.
 2. **Every thing and every entry carries the same four fields**: how it
    came to be (`origin`), what produced it (`source_id`), whether a person
-   has checked it (`verification`), and the reason for it (`why`). A
+   has checked it (`verification`), and the reason for it (`rationale`). A
    result carries them too: its origin is `computed`.
 3. **There are seven kinds of provenance entry, and they share one shape**:
    evidence, assumption, decision, exclusion, open question, challenge,
@@ -114,8 +114,8 @@ happens to entries about it when it is removed.
 | Factor | `node_…` | `description`, and each value it holds | its label |
 | Link | `edge_…` | `description`, `polarity`, `confidence`, and each value it holds | "A → B" |
 | Value or range | its factor's or link's id, with the attribute | | "the contact rate's value", "the range on …" |
-| Scenario | `scenario_…` (new: scenarios get ids) | `values` | its name |
-| Dataset | `dataset_…` | `description`, `column:<name>` | its name |
+| Scenario | `scenario_…` (new: scenarios get ids, and results refer to them by id, so a rename keeps its results) | `values` | its name |
+| Dataset | `dataset_…` | `description` | its name |
 | Test | `test_…` (new, MODEL_TESTING.md) | `criterion`, `split` | its statement |
 | Result | `analysis-run_…` | | the analysis's name |
 | Finding | `finding_…` | `statement` | its statement |
@@ -164,7 +164,7 @@ An external estimate already records this, inside its own payload, with
 its own `origin`, `verification` and `reviewed_by` keys
 (`operations/estimation_brief.py`): the need was real and had no standard
 place. A run that replaces an older one starts unchecked, since nobody has
-looked at the new numbers. `why` is why the analysis was run.
+looked at the new numbers. `rationale` is why the analysis was run.
 
 `computed` is not `data-derived`. A value fitted from a dataset is
 `data-derived` and points at the run that fitted it; the run is
@@ -202,7 +202,7 @@ class Provenanced(SchemaModel):   # schema/common.py
     origin: ProvenanceOrigin = "human-direct"
     source_id: str | None = None  # the AI interaction, analysis run or elicitation session that produced it
     verification: ProvenanceVerification = "unverified"
-    why: str = ""
+    rationale: str = ""
 ```
 
 | Field | Question it answers | Unchanged? |
@@ -210,20 +210,25 @@ class Provenanced(SchemaModel):   # schema/common.py
 | `origin` | Did a person write this, an AI propose it, data produce it, an expert give it, or was it computed from the model? | Yes, with one value added: `computed` |
 | `source_id` | Which AI call, analysis run or elicitation session? | Yes |
 | `verification` | Has a person checked it? | Yes; now also on entries, so a person can confirm an assumption an AI proposed |
-| `why` | Why is it this, and not something else? | Replaces `rationale`, `reason`, and `notes` where notes meant a reason |
+| `rationale` | Why is it this, and not something else? | The one name: replaces `reason`, and `notes` where notes meant a reason |
 
 Carried by: a factor, a link, every value and range, every scenario, a
 model type's settings, a dataset, a test, a result, a finding, and every
 entry. There is no exception, so a surface can show the same two labels
 ("where it came from", "checked by a person or not") on anything. A
 factor's and a link's own text stays their description; the reason given
-for a link, and for its polarity, is its `why`.
+for a link, and for its polarity, is its `rationale`.
 
-**Who** is one field, `by`, wherever the schema records a person: the
-author of an entry, who registered a dataset, who ran an analysis. It
-replaces the eight names above. For values the answer stays with git, as
-SCHEMA_NOTES.md → "Layer ownership" has it. `informants` is removed: it
-is on every value in every file and has never been written.
+**Who** is one field, `author`, wherever the schema records a person: who
+wrote an entry, who registered a dataset, who ran an analysis. It replaces
+the eight names above. Beside it, `agent` names the AI agent that did the
+writing when one did. An agent driving the command line leaves no recorded
+AI call for `source_id` to point at, only a trailer on the commit, so
+without this the file can say "AI-proposed" and not by what. The report
+then reads "proposed by *agent*, for *person*". For values the answer
+stays with git, as SCHEMA_NOTES.md → "Layer ownership" has it.
+`informants` is removed: it is on every value in every file and has never
+been written.
 
 **Two fields are not in the block**, because they answer different
 questions and apply to fewer things:
@@ -244,9 +249,10 @@ class Entry(Provenanced):         # schema/provenance.py
     id: str
     target_id: str | None = None
     attribute: str | None = None
-    text: str                     # the assumption, the decision, the question, the argument
-    by: Actor
-    closed: Closure | None = None # outcome, why, by, at; absent while the entry stands
+    statement: str                # the assumption, the decision, the question, the argument
+    author: HumanActor            # the responsible person
+    agent: str | None = None      # the AI agent that wrote it, when one did
+    closed: Closure | None = None # outcome, rationale, author, at; absent while the entry stands
 ```
 
 | Kind | It says | Adds to the base | Closed as |
@@ -259,7 +265,7 @@ class Entry(Provenanced):         # schema/provenance.py
 | **Challenge** | Someone disputes this | the exchange of turns | as today, by what happened to the thing challenged (kept, kept with a caveat, changed, split, removed), or unresolved |
 | **Sign-off** | A named person accepts this | their role, the date signed | withdrawn |
 
-- **A decision and an exclusion need a `why`**, as today: without one
+- **A decision and an exclusion need a `rationale`**, as today: without one
   neither says anything. Nothing else is required.
 - **All seven live in `provenance/`**, one file per kind. Evidence moves
   there from `substrate/attributes/` (it is no longer only about the
@@ -286,12 +292,12 @@ a value, a link or a finding. A decision someone disagrees with is
 disputed by challenging the thing the decision is about.
 
 A closed question or challenge says how it was closed in its own words
-(`closed.why`), not by pointing at another entry.
+(`closed.rationale`), not by pointing at another entry.
 
 ### What this folds in
 
 - **The model-choice log** becomes decisions about the project's
-  `model_type:<id>`. `project choose bn --why "…"` writes one; the
+  `model_type:<id>`. `project choose bn --rationale "…"` writes one; the
   report's Modelling Approach section reads them. One fewer bespoke log,
   and the unregistered id kind goes with it.
 - **A model type's settings** drop `set_by` and `rationale` for the block.
@@ -328,11 +334,11 @@ Contact rate = 0.3 per day                     proposed by an AI · checked by M
   each line now names what it is about.
 - **Command line.** `latris provenance <thing>` prints the block for
   anything the resolver finds. The entry commands take the same two
-  options everywhere: `--target` (with `--attribute`) and `--why`.
+  options everywhere: `--target` (with `--attribute`) and `--rationale`.
 - **API.** `GET /api/provenance?target=…` returns the block as data, so an
   editor built on the server draws one panel for every kind of thing.
-- **Build spec and chat tools.** One spelling per entry (`text`, `target`,
-  `attribute`, `why`), so an agent writes an assumption about a scenario
+- **Build spec and chat tools.** One spelling per entry (`statement`,
+  `target`, `attribute`, `rationale`), so an agent writes an assumption about a scenario
   exactly as it writes one about a link.
 
 ### Never prompting
@@ -352,12 +358,12 @@ Each starts as a ratchet where today's code falls short (TESTING.md →
 
 | Guard | Fails when |
 |---|---|
-| **One block** | A schema model declares `origin`, `source_id`, `verification` or `why` without inheriting `Provenanced`; a target kind's model, or an entry's, doesn't inherit it; or any schema model has a field named `rationale`, `reason`, `authored_by`, `raised_by`, `opened_by`, `set_by`, `created_by`, `registered_by`, `informants`, `target_attribute`, `parameter_cell_id` or `cell`. `notes` is allowed only on a short list with reasons (a session's notes are its content). |
+| **One block** | A schema model declares `origin`, `source_id`, `verification` or `rationale` without inheriting `Provenanced`; a target kind's model, or an entry's, doesn't inherit it; or any schema model has a field named `reason`, `why`, `question`, `argument`, `authored_by`, `raised_by`, `opened_by`, `set_by`, `created_by`, `registered_by`, `informants`, `target_attribute`, `parameter_cell_id` or `cell`. `notes` is allowed only on a short list with reasons (a session's notes are its content). |
 | **Every id kind placed** | An `IDKind` is neither a target kind nor listed as not one, with a reason. `new_id` refuses a kind that isn't registered. |
 | **Every entry on every target** | For each entry kind and each target kind, in a small project: the entry is added by name, resolves, appears in `latris provenance`, appears beside its target in the report, survives a build-spec round trip and a share link, shows in the semantic diff, and is kept or removed with its target as the registry says. A new target kind gets all of this by being registered, or the guard names what is missing. |
 | **One writer** | Anything outside `operations/provenance.py` constructs an entry or writes a file in `provenance/`. (A sixth chokepoint, beside the five in the package notes.) |
 | **One resolver** | An operation, route or chat operation takes a target and doesn't pass it through `resolve_target`. |
-| **One vocabulary** | A CLI command has an option named `--rationale`, `--reason`, `--because` or `--target-attribute`; a request model or build-spec block uses a field name the schema doesn't. Read from the Typer app and the OpenAPI schema, as the places guard reads them. |
+| **One vocabulary** | A CLI command has an option named `--reason`, `--why`, `--because` or `--target-attribute`; a request model or build-spec block uses a field name the schema doesn't. Read from the Typer app and the OpenAPI schema, as the places guard reads them. |
 | **Integrity** | `check integrity` passes a project holding an entry whose target is not a resolved address. |
 
 The second and third are the ones that matter most. They turn "remember to
@@ -368,7 +374,7 @@ test.
 
 - **W3C PROV** (2013) describes provenance as entities, the activities
   that generated them and the agents responsible. Latris's `origin` and
-  `source_id` are the activity, `by` the agent, evidence the derivation.
+  `source_id` are the activity, `author` the agent, evidence the derivation.
 - **Goal Structuring Notation** (GSN Community Standard) lets context, an
   assumption or a justification attach to any claim or strategy in an
   assurance case, and defines an assumption as intentionally
@@ -377,12 +383,12 @@ test.
   its rebuttal. The block's order follows it: why, evidence, assumptions,
   challenges.
 - **ALCOA** (the data-integrity principles in regulated record-keeping):
-  attributable, legible, contemporaneous, original, accurate. `by`, the
+  attributable, legible, contemporaneous, original, accurate. `author`, the
   id's timestamp and the git history give the first and third for every
   entry.
 - **ISPOR-SMDM** (Eddy et al. 2012) asks a model's documentation to give,
   for each input and structural choice, its source and its justification.
-  That is a `why` and evidence on every value, scenario and decision.
+  That is a `rationale` and evidence on every value, scenario and decision.
 
 Written from memory; to be checked against the originals before they are
 cited in help or foundations.
@@ -397,6 +403,11 @@ Settled with the founder while planning (2026-12-03):
 | What can be a target | Values and ranges; scenarios, datasets and tests; results and findings; sources and the choice of model type |
 | Entries about entries | Never |
 | Prompting | Never |
+| Results | Carry the provenance fields like everything else, with the origin `computed` |
+| Names | The formal words: `rationale`, `author`, `statement`; the address stays `target_id` with `attribute` |
+| An agent at the command line | Named on the entry, beside the responsible person |
+| Renaming a scenario | Results refer to a scenario by id and follow a rename, as they follow a renamed factor |
+| A dataset's columns | Not targets yet: the dataset as a whole first |
 
 ## Order of work
 
@@ -405,8 +416,8 @@ Schema version 7, one hard break, so the renames land together.
 1. The guards, as ratchets with today's gaps listed.
 2. The target registry and the one resolver; every existing caller moved
    to it. Fixes the unresolved targets and the unregistered id kind.
-3. `Provenanced` and `Entry`: the renames (`why`, `by`, `text`,
-   `attribute`), `informants` removed, entries given `origin`, the files
+3. `Provenanced` and `Entry`: the renames (`rationale`, `author`,
+   `statement`, `attribute`), `informants` removed, entries given `origin`, the files
    moved under `provenance/`. Library models, examples and the worked
    example rebuilt.
 4. The uniform verbs, with `close` and `remove` for every kind.
@@ -427,15 +438,9 @@ Each becomes an issue when this proposal is agreed.
 - **Evidence's audit axes.**
 - **The `.graph-tooling` directory and the keyring name.**
 
-## Open questions
+## Left for later
 
-- **Scenario ids.** Analyses and results name scenarios by name today.
-  Giving scenarios ids means those references change too; whether a
-  rename should then keep its results is decided with that work.
-- **An agent at the command line.** With an AI call, `source_id` names
-  it. An agent driving the CLI leaves no AI call, only the commit's
-  `Recorded-by-agent` trailer. Whether `by` should then carry the agent as
-  well as the person is open.
-- **Columns as attributes of a dataset.** Listed above; cleaning steps
-  rename and drop columns, so an entry about a column needs the same
-  "since removed" treatment a factor's gets.
+- **A dataset's columns as attributes.** An entry is about a dataset as a
+  whole; a note about one column says so in its statement. Cleaning steps
+  rename and drop columns, so column-level entries wait until those steps
+  can carry them.

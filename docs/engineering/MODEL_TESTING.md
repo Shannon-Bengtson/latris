@@ -99,11 +99,11 @@ either holds or doesn't, and the record of each time it was run.
     scenario: null                # or a named scenario to start from
   observe: {target: node_…infected, measure: peak}
   criterion: {expect: increases}
-  why: More contacts per day means faster spread.
+  rationale: More contacts per day means faster spread.
   origin: human-direct            # the provenance fields everything authored carries
-  source_id: null                 #   (PROVENANCE.md): origin, source_id, verification, why
+  source_id: null                 #   (PROVENANCE.md): origin, source_id, verification, rationale
   verification: unverified
-  by: {kind: human, name: …}
+  author: {kind: human, name: …}
   maturity: proposed              # a test is a unit of review, as a finding is
   status: active                  # active | retired
 ```
@@ -194,7 +194,7 @@ a test, the open questions and unchecked values on the factors it changes
 and observes. A test that passes on an input nobody has checked has not
 tested much. Nothing is copied.
 
-Nothing here is required beyond the test's own `why`, and Latris never
+Nothing here is required beyond the test's own `rationale`, and Latris never
 asks for an entry that isn't there.
 
 ## The stage and its steps
@@ -529,13 +529,13 @@ tests against outcomes with re-runs.
 A sketch; names follow the existing groups.
 
 ```bash
-latris test add direction --change "contact rate" +20% --observe "infected:peak" --expect increases --why "..."
-latris test add data --dataset cases --observe infected --split holdout:0.2 --fit "contact rate" --measure rmse [--threshold 50 --why "..."]
+latris test add direction --change "contact rate" +20% --observe "infected:peak" --expect increases --rationale "..."
+latris test add data --dataset cases --observe infected --split holdout:0.2 --fit "contact rate" --measure rmse [--threshold 50 --rationale "..."]
 latris test list | show <id>
 latris test run [<id> ...] [--all] [--stale]
 latris test confirm <id>                      # a person confirms an AI-proposed test
-latris test waive <id> --why "..."            # a person accepts a failure
-latris test retire <id> --why "..."
+latris test waive <id> --rationale "..."            # a person accepts a failure
+latris test retire <id> --rationale "..."
 latris test outcome <id> --observed 41.2      # the outcome of a test against outcomes arrives (alias: prediction resolve)
 ```
 
