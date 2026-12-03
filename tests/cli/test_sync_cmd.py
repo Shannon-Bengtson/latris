@@ -92,3 +92,38 @@ def test_share_requires_login(empty_project_root: Path, monkeypatch) -> None:
     )
     result = runner.invoke(app, ["sync", "share", "My Project"])
     assert result.exit_code == 1
+
+
+def test_clone_names_the_project_and_says_where_it_went(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    calls = {}
+
+    def clone_named(project, folder):
+        calls.update(project=project, folder=folder)
+        return {"id": "proj_123", "name": "Channel capacity"}, tmp_path / "channel"
+
+    monkeypatch.setattr(ops, "clone_named", clone_named)
+    result = runner.invoke(app, ["sync", "clone", "Channel capacity", "channel"])
+    assert result.exit_code == 0, result.output
+    assert calls == {"project": "Channel capacity", "folder": Path("channel")}
+    assert "cloned" in result.stdout and "proj_123" in result.stdout
+    result = runner.invoke(app, ["sync", "clone", "Channel capacity"])
+    assert result.exit_code == 0 and calls["folder"] is None
+
+
+def test_clone_failure_exits_cleanly(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        ops, "clone_named", lambda project, folder: (_ for _ in ()).throw(ops.SyncError("not signed in to Latris"))
+    )
+    result = runner.invoke(app, ["sync", "clone", "Channel capacity"])
+    assert result.exit_code == 1 and "not signed in" in result.output
+
+
+def test_projects_lists_what_can_be_cloned(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ops, "list_remote_projects", lambda: [{"id": "proj_1", "name": "Coastal", "role": "owner"}])
+    result = runner.invoke(app, ["sync", "projects"])
+    assert result.exit_code == 0 and "Coastal" in result.stdout and "proj_1" in result.stdout
+    monkeypatch.setattr(ops, "list_remote_projects", lambda: [])
+    assert "no shared projects" in runner.invoke(app, ["sync", "projects"]).stdout

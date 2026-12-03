@@ -12,6 +12,7 @@ call time without persisting secrets in the remote URL or git config.
 from __future__ import annotations
 
 import contextlib
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -391,8 +392,40 @@ def share(name: str, *, root: Path | None = None) -> dict:
     return proj
 
 
+def find_remote_project(query: str) -> dict:
+    """The one project the signed-in account can open that ``query`` names: its id, else its name (exactly,
+    else ignoring case). Raises ``SyncError`` listing the candidates when none or several match."""
+    projects = list_remote_projects()
+    wanted = (query or "").strip()
+    for match in (lambda p: p.get("id") == wanted, lambda p: p.get("name") == wanted,
+                  lambda p: (p.get("name") or "").casefold() == wanted.casefold()):
+        found = [p for p in projects if match(p)]
+        if len(found) == 1:
+            return found[0]
+        if len(found) > 1:
+            ids = ", ".join(p["id"] for p in found)
+            raise SyncError(f"more than one of your projects is called {wanted!r}: use its id ({ids})")
+    names = ", ".join(sorted(repr(p.get("name")) for p in projects)) or "none"
+    raise SyncError(f"no project called {wanted!r} is shared with this account; it can open: {names}")
+
+
+def clone_named(query: str, dest: Path | None = None) -> tuple[dict, Path]:
+    """Clone the shared project ``query`` names (:func:`find_remote_project`) into ``dest`` (default: a
+    folder named after it, here). Returns the project and where it went."""
+    proj = find_remote_project(query)
+    if dest is None:
+        dest = Path.cwd() / (proj.get("slug") or re.sub(r"[^0-9a-z]+", "-", proj["name"].lower()).strip("-")
+                             or proj["id"])
+    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+        raise SyncError(f"{dest} already exists and isn't empty: name another folder")
+    return proj, clone_project(proj["id"], dest)
+
+
 def clone_project(remote_project_id: str, dest: Path) -> Path:
-    """Clone a shared project into *dest* and stamp its sync identity."""
+    """Clone a shared project into *dest* and stamp its sync identity.
+
+    Every published version comes down as a remote-tracking branch; only the default one is checked out.
+    ``operations/predict`` and the version tree read the others from there."""
     client = _client()
     try:
         proj = client.get_project(remote_project_id)

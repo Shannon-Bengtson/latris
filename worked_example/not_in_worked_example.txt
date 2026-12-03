@@ -1,13 +1,10 @@
 # CLI commands not (yet) in the worked example, as of the coverage guard (tests/test_worked_example_coverage.py).
 # Only shrinks. Some can't run there (real keys, a network); the rest are owed.
 # The ones below can't: `ai key *` reads or writes the machine's real OS keyring; `ref fetch` downloads a
-# reference's metadata; `sync login/link/share` need the hosted control plane and an emailed sign-in code;
-# `doctor` prints the machine's own global git identity, which must not land in the public transcript.
+# reference's metadata; `doctor` prints the machine's own global git identity, which must not land in the public
+# transcript. (`sync login/share/link/projects/clone` run against the test suite's stand-in for the hosted service.)
 ai key list
 ai key set
 ai key unset
 doctor
 ref fetch
-sync link
-sync login
-sync share

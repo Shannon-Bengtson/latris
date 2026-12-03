@@ -67,6 +67,10 @@ The project owner manages who can access a shared project:
 
 Invite someone by **email** from **People** (in a project's **⋯** menu on Your projects, or in the Versions view). They get an account the first time they sign in, then the project appears in their list. (Until you publish a version, a collaborator who opens the project sees nothing yet.)
 
+## From a terminal
+
+Someone on the project can fetch it without the app: `latris sync login --email you@example.com` (a code is emailed; run it again with `--code`), then `latris sync clone "Project name"`. `latris sync projects` lists the projects the account can open. The folder that arrives is the whole project, with every published version and milestone. This is how a developer gets a model to run from a script: see **Using a Model Elsewhere**.
+
 ## Report link
 
 Under **People**, the owner can turn on a **report link**: a read-only web page of the project's report (with its diagram) that anyone with the link can open — no account needed, and it isn't indexed by search engines. Pick which report pack it shows; the page has a contents list beside it (at the top on a phone). It's off by default. Turning it off and on again issues a new link, so an old one stops working.

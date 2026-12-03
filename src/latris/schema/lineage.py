@@ -54,6 +54,9 @@ class Milestone(_Base):
     maturity: Maturity = "proposed"
     created_by: HumanActor
     notes: str | None = None
+    # The latris the milestone was marked with: what a pipeline pinned to it should install
+    # (``operations/predict``). None on a milestone marked before 0.23.
+    latris_version: str | None = None
 
 
 class MilestoneLog(_Base):

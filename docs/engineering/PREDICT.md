@@ -54,6 +54,10 @@ model runs over; `contract output` and `contract check` both refuse one that doe
 a name that already stands for a different factor (remove it first), so a caller is never silently
 handed something else.
 
+**The contract records the latris that wrote it** (`latris_version`, stamped on every write), and a
+milestone the latris it was marked with. Neither is part of the contract's hash: a latris upgrade alone
+doesn't change what a caller must send. See "Pinning a version".
+
 The contract lives outside `views/parameters/` on purpose: editing it must not make recorded analysis
 results look out of date. If a factor it names is deleted, the contract is not silently trimmed:
 `contract check` reports the dangling entry.
@@ -100,14 +104,15 @@ Never: CLDs, DAGs, theory of change, ACH and argument maps, which have no forwar
 
 ## Predict
 
-`predict.load(model_type=, ref=, root=)` returns a `LoadedModel`; `LoadedModel.predict(inputs)` returns
+`predict.load(model_type=, ref=, version=, milestone=, root=)` returns a `LoadedModel`;
+`LoadedModel.predict(inputs)` returns
 
 ```
 outputs     {name: {value | series | distribution, units, label}}
 inputs      {name: {value, units, source: given | default | model}}
 warnings    [an input outside its valid range, unsaved changes, the model's own notes]
 provenance  {project, model_type, ref, commit, uncommitted_changes, contract_hash,
-             latris_version, review: {version, maturity, milestone}}
+             latris_version, written_with, review: {version, maturity, milestone}}
 ```
 
 A given value is a number in the input's units, a string with units (`"250 cm"`), or
@@ -123,15 +128,36 @@ decision to the caller. A pipeline that wants a gate passes `require="approved"`
 
 ## Pinning a version
 
-`ref` is a milestone's name, anything git can name (a commit, a prefix, a branch), or a version's name.
+A pipeline names three things, and each is recorded so that it can:
+
+| What | How it is named | Where it is recorded |
+|---|---|---|
+| The **version** of the model (a line of work: a git branch) | `version="Wider channel"` | `.graph-tooling/lineage-node.yaml` on its branch |
+| The **milestone** on it (the save someone signed off) | `milestone="Signed off"` | `milestones.yaml` on that branch |
+| The **latris** it was written with | `latris==0.23.0` in the pipeline's own requirements | the milestone's `latris_version`, else the contract's |
+
+`version` and `milestone` are the exact form (`pin` in `operations/predict.py`). A version alone is its
+latest save. A milestone alone is found on whichever version has it, and refused when two versions have
+one of that name: silently picking one is the mistake pinning exists to prevent. `ref` is the loose
+form: a milestone's name, else anything git can name (a commit, a prefix, a branch), else a version's
+name. `ref` can't be combined with the other two.
+
+**A clone resolves the same names.** A fresh clone has only its default branch locally; the other
+versions are remote-tracking branches. Versions and milestones are looked up on local branches first,
+then on every remote's `main` and `lineage/*`, so `latris.load(clone, version=..., milestone=...)` works
+straight after `git clone` or `latris sync clone`, with no checkout.
+
+**Which latris.** `provenance.written_with` is the latris the pinned milestone was marked with (what was
+signed off), else the one that last wrote the contract; `None` when neither recorded it (written before
+0.23). `provenance.latris_version` is the one running now. When the running one is older, `predict`
+adds a warning naming the version to install; it does not refuse. A version written by a much older or
+newer latris may still fail to load, and the error says so. `latris contract show` prints the version,
+milestone, commit and `written_with` together: what a pipeline writes down.
+
 Everything in Latris reads a project from a folder, so a pinned run exports that commit once into a
 cache folder (`~/.cache/latris/pinned/<commit>`, or `LATRIS_CACHE_DIR`) and loads from there
 (`git.export_commit`: a local clone with no checkout, then a detached checkout; the source repository
 is not touched). A commit never changes, so the cache is never stale.
-
-A version written by a much older or newer latris may not load; the error says so. Projects don't
-record the latris version that wrote them, so a pipeline should pin its latris version as well as the
-model's commit.
 
 ## What changed between two versions
 
@@ -154,12 +180,16 @@ recorded by an earlier latris differs from the one computed now for the same con
 
 ## Surfaces
 
-- **Python:** `latris.load(path, ref=...)` returns a `latris.Model` with `.contract`, `.predict(inputs)`
-  and `.predict_many(rows)`. This is the library's first public API; everything under
+- **Python:** `latris.load(path, version=..., milestone=...)` (or `ref=...`) returns a `latris.Model`
+  with `.contract`, `.written_with`, `.predict(inputs)` and `.predict_many(rows)`. This is the library's first public API; everything under
   `latris.operations` and `latris.schema` stays internal.
 - **CLI:** `latris contract init | show | available | input | output | remove | check | diff` and
   `latris predict`.
 - **Server:** `/api/contract*` and `POST /api/predict`.
+- **Getting the project:** a project made with `latris init` is already a git repository: push it
+  wherever the pipeline can clone it. One shared through the hosted service is fetched with
+  `latris sync clone "<name>"` after `latris sync login` (`operations/sync.clone_named`). A CI job can't
+  answer an emailed sign-in code; non-interactive credentials are not built yet.
 
 ## Not in the first cut
 
@@ -168,5 +198,5 @@ recorded by an earlier latris differs from the one computed now for the same con
 - **Uncertainty bands** on a prediction, from the model's stated ranges.
 - **A hosted endpoint.** Pipelines clone the project and call the library. A hosted one needs API keys
   and read-only project access, neither of which exists.
-- **Git tags for milestones.** A milestone is still a record in the project; `--ref` finds it by name.
+- **Git tags for milestones.** A milestone is still a record in the project; `--milestone` (or `--ref`) finds it by name.
 - **The model types listed above as "not yet".**

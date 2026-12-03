@@ -50,7 +50,7 @@ one are by command group.
 | *Review and challenge* (track) | `challenge list`, `challenge open`, `challenge resolve`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff record` |
 | *Verification and validation* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
-| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate check`, `replicate list`, `sync fetch`, `sync login`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
+| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
 | Composite | `build` |
 
 <!-- commands-by-place:end -->
@@ -714,7 +714,7 @@ and Bayesian networks. Design: [PREDICT.md](PREDICT.md).
 
 ```bash
 latris contract init <model_type> [--replace]     # draft it from the model
-latris contract show [-m TYPE] [--ref REF]        # inputs, outputs, hash, whether it fits the model
+latris contract show [-m TYPE] [PIN]              # inputs, outputs, hash, whether it fits the model, what to pin
 latris contract available <model_type>            # everything the model could expose
 latris contract input <model_type> <node> [--name] [--units] [--default V|none] [--min] [--max]
                       [--set|--observe] [--required|--optional] [-d DESCRIPTION]
@@ -723,11 +723,18 @@ latris contract output <model_type> <node> [--name] [--kind value|series|distrib
 latris contract remove <model_type> <name>
 latris contract check [-m TYPE]                   # exit 1 if it no longer fits the model
 latris contract diff <base> [head] [-m TYPE]      # breaking / compatible / internal; exit 1 if breaking
-latris predict [--set name=value …] [--inputs FILE|-] [-m TYPE] [--ref REF] [--require reviewed|approved]
+latris predict [--set name=value …] [--inputs FILE|-] [-m TYPE] [PIN] [--require reviewed|approved]
 ```
 
-`REF` is a milestone's name, a commit (or prefix, or branch) or a version's
-name. `latris --json predict …` prints the whole result as one JSON object.
+`PIN` names the version to run. Exactly: `--version NAME` and/or
+`--milestone NAME` (a version's name, and a milestone on it; a version alone
+is its latest save; a milestone alone must be the only one of that name).
+Loosely: `--ref REF`, a milestone's name, a commit (or prefix, or branch) or
+a version's name. Names resolve the same in a fresh clone. `contract show`
+ends with what a pipeline writes down to run exactly that: the version, the
+milestone, the commit, and the latris it was written with (the one to
+install). `latris --json predict …` prints the whole result as one JSON
+object.
 
 ## Results
 
@@ -799,6 +806,8 @@ latris sync login --email you@x.com            # request a one-time code
 latris sync login --email you@x.com --code ... # finish signing in
 latris sync share "Project name"                # create + push a remote project
 latris sync link on|off [--pack client]         # public report link (owner only)
+latris sync projects                            # the shared projects this account can open
+latris sync clone "Project name"|<id> [folder]  # get one as a folder here: every published version and milestone
 latris sync remote      # configure / show the project's sync remote
 latris sync push        # push local commits to the shared project
 latris sync pull        # pull + integrate remote commits

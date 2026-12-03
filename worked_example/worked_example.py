@@ -2608,6 +2608,11 @@ def build_example(ex: WorkedExample) -> None:
             "`--json` the whole result is one object for a pipeline to read.")
     ex.run(["predict", "--ref", "Signed off", "--require", "approved", "--set", "bed_slope=0.002"])
     ex.run(["--json", "predict", "--ref", "Signed off", "--set", "flow_depth=2"])
+    ex.note("`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone "
+            "on it. `contract show` prints the rest of what to write down: the commit, and the latris that "
+            "version was written with, which is the one to install.")
+    ex.run(["contract", "show", "--version", "main", "--milestone", "Signed off"])
+    ex.run(["predict", "--version", "main", "--milestone", "Signed off", "--require", "approved"])
     os.chdir(ex.root)
 
     # ── 12. Interpret phase ───────────────────────────────────────────
@@ -2929,18 +2934,6 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("After pushing, the branch is up to date with the remote.")
     ex.run(["sync", "status"])
 
-    ex.note(
-        "Two more `sync` commands exist — `login` and `share` — that bridge "
-        "a local project to the hosted Latris control plane: `sync login "
-        "--email you@x.com` emails a one-time code (run again with --code "
-        "to finish), then `sync share \"name\"` creates a remote project and "
-        "pushes it, printing a link to open the project in the hosted app. "
-        "Not exercised live here: unlike the bare-repo stand-in above, these "
-        "need a real control-plane server and a real emailed code — neither "
-        "is something this hermetic transcript can fake deterministically. "
-        "See tests/cli/test_sync_cmd.py for coverage with a mocked SyncClient."
-    )
-
     # ── Per-version sync (publish-per-version) ────────────────────────
     ex.note("Sync state is also tracked per version. Once the project is "
             "shared, you publish a single version so collaborators can see it — "
@@ -2990,6 +2983,33 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["version", "sync-status"])
     ex.run(["version", "add", _alt_branch])
     ex.run(["sync", "pull"])
+
+    # ── The hosted service: sign in, share, clone ─────────────────────
+    ex.note("The hosted Latris service adds accounts to this: sign in, share a project under a name, and "
+            "anyone you add can clone it by that name. Here the test suite's stand-in plays the service "
+            "(`tests/sync/fake_control_plane.py`: an in-memory server, a dict for the keyring, a local bare "
+            "repository per project), so nothing leaves this machine. Signing in takes two calls: the first "
+            "emails a code, the second gives it back.")
+    import pytest as _pytest
+
+    from tests.sync.fake_control_plane import GOOD_CODE as _CODE
+    from tests.sync.fake_control_plane import SERVER as _SERVER
+    from tests.sync.fake_control_plane import SyncWorld as _SyncWorld
+
+    with _pytest.MonkeyPatch.context() as _mp:
+        _SyncWorld.install(ex.root.parent, _mp)
+        ex.run(["sync", "login", "--email", "demo@example.org", "--server", _SERVER])
+        ex.run(["sync", "login", "--email", "demo@example.org", "--code", _CODE, "--server", _SERVER])
+        ex.run(["sync", "share", "Air quality"])
+        ex.note("The owner can turn on a public, read-only link to the project's report, and off again.")
+        ex.run(["sync", "link", "on"])
+        ex.run(["sync", "link", "off"])
+        ex.note("On another machine, someone the project is shared with lists what they can open and clones "
+                "it by name. What arrives is an ordinary Latris project with every published version and "
+                "milestone: `latris predict --version … --milestone …` and `latris.load(folder, …)` work on "
+                "it straight away. This is how a pipeline gets a model that was built in the app.")
+        ex.run(["sync", "projects"])
+        ex.run(["sync", "clone", "Air quality", str(ex.root.parent / "pipeline-checkout")])
 
 
 _AGENT_ENV = ("LATRIS_AGENT", "AI_AGENT", "CLAUDECODE", "LATRIS_RECORDED_BY_AGENT", "LATRIS_FOR_PERSON",

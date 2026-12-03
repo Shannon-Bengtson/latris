@@ -102,6 +102,8 @@ def create_milestone(
     root = paths.root
     ensure_root_lineage(root)
 
+    import latris
+
     sha = git.head_sha(root)
     milestone = Milestone(
         id=new_id("milestone"),
@@ -110,6 +112,7 @@ def create_milestone(
         maturity=maturity,
         created_by=_author(root),
         notes=notes,
+        latris_version=latris.__version__,
     )
 
     log = load_model_or_default(MilestoneLog, paths.milestones_yaml)

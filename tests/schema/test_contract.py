@@ -47,7 +47,7 @@ def test_contract_rules_and_round_trip(tmp_path: Path):
     with pytest.raises(ValidationError, match="one input only"):
         Contract(model_type="sd", inputs=[a, ContractInput(name="depth_again", target_id="n1", units="cm")])
     # One factor can be several outputs, under different names.
-    c = Contract(model_type="sd", description="Channel capacity", inputs=[a], outputs=[
+    c = Contract(model_type="sd", description="Channel capacity", latris_version="0.23.0", inputs=[a], outputs=[
         ContractOutput(name="load", target_id="s", kind="series", units="tonne"),
         ContractOutput(name="peak_load", target_id="s", units="tonne", metric="peak"),
     ])
@@ -55,3 +55,6 @@ def test_contract_rules_and_round_trip(tmp_path: Path):
         Contract(model_type="sd", outputs=[c.outputs[0], c.outputs[0]])
     dump_model(c, tmp_path / "c.yaml")
     assert load_model(Contract, tmp_path / "c.yaml") == c
+    # a contract written before latris recorded its version still loads
+    old = Contract.model_validate({k: v for k, v in c.model_dump().items() if k != "latris_version"})
+    assert old.latris_version is None and old.inputs == c.inputs

@@ -655,7 +655,7 @@ docs):
   preserving its existing surface.
 - The GUI's Python API server imports the same
   `latris.operations` — same invariants, same tests.
-- External pipelines and notebooks `import latris`: `latris.load(path, ref=...)` returns a model
+- External pipelines and notebooks `import latris`: `latris.load(path, version=..., milestone=...)` returns a model
   pinned to a version, with its contract and a stateless `predict` (`src/latris/api.py`, the only
   public Python surface so far; design in [PREDICT.md](PREDICT.md)).
 

@@ -158,6 +158,14 @@ proprietary deployment; the open-source side ships the sync *client*
 discussed here are superseded. The collaboration design doc and the
 as-built deployment notes live in the private app repo.
 
+`latris sync clone "<name>"` fetches a shared project into a folder
+(`operations/sync.clone_named`). Like any clone, it has only the default
+version checked out; the others are remote-tracking branches
+(`origin/lineage/<id>`). The version tree shows those as versions to add
+(`version add`), and `operations/predict` reads versions and milestones
+from them directly, so a pipeline can pin any published version without
+checking it out ([PREDICT.md](PREDICT.md) → "Pinning a version").
+
 ### Collaboration model
 
 Auth is the easy part. The harder question is what happens when two

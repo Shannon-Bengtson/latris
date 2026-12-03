@@ -2,11 +2,12 @@
 
     import latris
 
-    model = latris.load("path/to/project", ref="Client deliverable v1")
+    model = latris.load("path/to/project", version="Wider channel", milestone="Signed off")
     result = model.predict({"flow_depth": 2.5})
     result["outputs"]["discharge"]["value"]      # the number
     result["warnings"]                           # e.g. an input outside its valid range
     result["provenance"]["commit"]               # exactly which version produced it
+    result["provenance"]["written_with"]         # the latris it was signed off with: the one to install
 
 This is the whole supported surface for now (``docs/engineering/PREDICT.md``). Everything under
 ``latris.operations`` and ``latris.schema`` is internal and may change between releases.
@@ -49,16 +50,29 @@ class Model:
         """``predict`` for each set of inputs."""
         return self._loaded.predict_many(rows, require=require)
 
+    @property
+    def written_with(self) -> str | None:
+        """The latris this version was signed off with (its milestone's, else its contract's): the one a
+        pipeline should install. None when it was written before latris recorded it."""
+        return self._loaded.provenance["written_with"]
+
     def __repr__(self) -> str:
         return f"<latris.Model {self.model_type} at {(self.commit or 'working folder')[:10]}>"
 
 
-def load(path: str | Path = ".", *, ref: str | None = None, model_type: str | None = None) -> Model:
+def load(path: str | Path = ".", *, ref: str | None = None, version: str | None = None,
+         milestone: str | None = None, model_type: str | None = None) -> Model:
     """Load the model in the project at ``path``.
 
-    ``ref`` pins it: a commit, a milestone's name or a version's name. Without it, the project's files as
-    they are now. ``model_type`` says which model when the project has contracts for several.
+    Pin it exactly with ``version`` (a version's name) and ``milestone`` (a milestone's name on it): either
+    alone works too, a version alone being its latest save. ``ref`` is the loose form: a commit, or a
+    milestone's or a version's name. With none of them, the project's files as they are now. A project
+    cloned from elsewhere resolves the same names. ``model_type`` says which model when the project has
+    contracts for several.
+
+    Pin the third thing in your own requirements: ``Model.written_with`` is the latris this version was
+    signed off with.
     """
     from latris.operations import predict as ops
 
-    return Model(ops.load(model_type=model_type, ref=ref, root=Path(path)))
+    return Model(ops.load(model_type=model_type, ref=ref, version=version, milestone=milestone, root=Path(path)))

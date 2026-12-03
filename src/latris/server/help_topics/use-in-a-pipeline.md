@@ -32,25 +32,45 @@ Every model type that computes something from inputs can have a contract: equati
 - the **outputs**, with units. A *choice* output (a decision tree's best option, an MCDA's top option) is the option's name;
 - the **inputs** it used, and where each came from;
 - **warnings**: a value outside its valid range is used as given, and the result is flagged as an extrapolation. A value the model can't take at all, such as a probability above 1, is refused;
-- **provenance**: the commit that produced it, the contract's hash, and the review state of that version.
+- **provenance**: the commit that produced it, the contract's hash, the review state of that version, and the latris it was written with.
 
 This is different from an analysis. An analysis (a simulation, a query, an evaluation) is recorded for the report. A prediction is a call: make as many as you like.
 
+## Getting the project
+
+A pipeline runs the model from a copy of the project on its own machine.
+
+- A project **shared from the app**: whoever runs the pipeline is added to the project, signs in once with `latris sync login --email you@example.com`, and fetches it with `latris sync clone "Project name"` (`latris sync projects` lists what the account can open). `latris sync pull` brings it up to date later.
+- A project **made with `latris init`** is already a git repository: push it wherever the pipeline can clone it from.
+
+Either way the copy has every published version and milestone.
+
 ## Pinning a version
 
-`latris predict --ref "Signed off"` runs the model exactly as it was at that milestone, whatever has changed since. `--ref` takes a milestone's name, a version's name or a commit. Predict never refuses an unreviewed version: it reports the review state. A pipeline that wants a gate adds `--require approved`.
+A pipeline names exactly what it runs, in three parts:
+
+- the **version** of the model (a line of work in Share & History), by its name;
+- the **milestone** on it: the save someone signed off;
+- the **latris** that version was written with, which is the one to install.
+
+`latris predict --version "Wider channel" --milestone "Signed off"` runs the model exactly as it was at that milestone, whatever has changed since. A version alone means its latest save. A milestone alone works when only one version has a milestone of that name. `--ref` is the loose form: a milestone's name, a version's name or a commit.
+
+`latris contract show --version "Wider channel" --milestone "Signed off"` prints what to write down: the version, the milestone, the commit, and "written with latris 0.23.0". Put that latris version in the pipeline's requirements (`latris==0.23.0`). If the pipeline runs an older latris than the model was signed off with, every result carries a warning saying which to install. A model written before latris recorded this shows "(not recorded)".
+
+Predict never refuses an unreviewed version: it reports the review state. A pipeline that wants a gate adds `--require approved`.
 
 From Python:
 
 ```
 import latris
-model = latris.load("path/to/project", ref="Signed off")
-result = model.predict({"depth": 2.5})
+model = latris.load("path/to/project", version="Wider channel", milestone="Signed off")
+model.written_with            # "0.23.0": the latris to install
+result = model.predict({"depth": 2.5}, require="approved")
 ```
 
 ## Moving to a newer version
 
-`latris contract diff "Signed off"` compares that version's contract with the latest:
+`latris contract diff "Signed off"` compares that milestone's contract with the latest:
 
 - **Breaking**: an input or output was removed or renamed, now stands for a different factor, its units changed, or an input became required. A caller written against the old version may fail.
 - **Compatible**: something optional was added, or a default or range changed. The caller still works.
@@ -58,7 +78,7 @@ result = model.predict({"depth": 2.5})
 
 ## In the app
 
-**Use** (the last stage on the stepper) shows the contract for the model you have open. **Draft the contract** fills it from the model; the tables set each input's default and valid range and add or remove inputs and outputs. **Try it** runs the model on values you type and shows the outputs, any warnings and the commit they came from. The pane on the right gives the Python and command-line code for a pipeline. Choose a milestone there to pin the code to it and to see whether the model as it is now would break a caller written against that milestone.
+**Use** (the last stage on the stepper) shows the contract for the model you have open. **Draft the contract** fills it from the model; the tables set each input's default and valid range and add or remove inputs and outputs. **Try it** runs the model on values you type and shows the outputs, any warnings and the commit they came from. The pane on the right gives the Python and command-line code for a pipeline. For a shared project it starts with the commands that get the project: install latris, sign in, and clone. Choose a milestone there to pin the code to it, by version and milestone, and to see whether the model as it is now would break a caller written against that milestone.
 
 ## Practical caution
 

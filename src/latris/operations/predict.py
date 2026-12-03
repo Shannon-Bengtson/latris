@@ -8,13 +8,15 @@ hash, the review state of that version).
 Nothing is written to the project. That is the difference from an analysis, which is recorded for the
 report: a prediction is a call, made by a pipeline or a person, as many times as they like.
 
-A **pinned** run (``ref``: a commit, a milestone's name, a version's name) reads that commit's files, not
+A **pinned** run (``version`` and ``milestone`` by name, or ``ref``: a commit, a milestone's name, a
+version's name) reads that commit's files, not
 the working folder: the commit is exported once to a cache folder and loaded from there
 (:func:`materialise`). :class:`LoadedModel` keeps the compiled model, so many calls cost one load.
 """
 
 from __future__ import annotations
 
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,48 +58,120 @@ def _refuse_impossible(i: ContractInput, c: Candidate, shown: float, value: floa
 class Pin:
     commit: str
     ref: str
-    milestone: dict[str, Any] | None = None  # {name, maturity} when the ref named a milestone
+    milestone: dict[str, Any] | None = None  # {name, maturity} when a milestone was named
+    written_with: str | None = None  # the latris that milestone was marked with, when it recorded one
 
 
-def _milestone(ref: str, paths: ProjectPaths) -> dict[str, Any] | None:
-    """The milestone called ``ref`` (by name or id), on any version."""
+_LINEAGE_NODE = ".graph-tooling/lineage-node.yaml"
+
+
+def _version_refs(paths: ProjectPaths) -> list[tuple[Any, str]]:
+    """Every version git has here, as (its lineage node or None, the ref to read it at): local branches
+    first, then remote-tracking ones. A fresh clone has only its default branch locally; the other
+    versions, and the milestones on them, are under ``origin/``."""
+    from latris.schema.lineage import LineageNode
+
+    refs = [b for b in ("main", *git.list_branches(paths.root, pattern="lineage/*"))]
+    for remote in git.run_git(["remote"], cwd=paths.root, check=False).stdout.split():
+        refs += [f"{remote}/{b}" for b in git.list_remote_branches(paths.root, remote)
+                 if b == "main" or b.startswith("lineage/")]
+    out: list[tuple[Any, str]] = []
+    for ref in refs:
+        if git.run_git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=paths.root,
+                       check=False).returncode != 0:
+            continue
+        try:
+            node = load_model_from_string(LineageNode, git.show_file(paths.root, ref, _LINEAGE_NODE))
+        except (git.GitError, ValueError):  # a project from before versions had a record, or an unreadable one
+            node = None
+        out.append((node, ref))
+    return out
+
+
+def _refs_of_version(version: str, refs: list[tuple[Any, str]]) -> list[str]:
+    """The refs (local first) of the version called ``version``: its name, its id, or its branch."""
     from latris.operations import lineage
+
+    nodes: dict[str, Any] = {}
+    for node, _ in refs:
+        if node is not None:
+            nodes.setdefault(node.id, node)
+    try:
+        wanted = lineage._resolve_version(version, list(nodes.values()))
+    except (ValueError, LookupError) as exc:
+        names = ", ".join(sorted(repr(n.name) for n in nodes.values())) or "(none)"
+        raise ValueError(f"no version called {version!r} in this project; it has: {names}") from exc
+    return [ref for node, ref in refs if node is not None and node.id == wanted.id]
+
+
+def _milestones(name: str, paths: ProjectPaths, refs: list[tuple[Any, str]]) -> list[dict[str, Any]]:
+    """The milestones called ``name`` (by name or id) on those versions, each once (a branch is listed
+    locally and again under its remote). A milestone belongs to the version it was marked on."""
     from latris.schema.lineage import MilestoneLog
 
     rel = paths.milestones_yaml.relative_to(paths.root).as_posix()
-    try:
-        tree = lineage.get_lineage_tree(paths.root)
-    except (git.GitError, ValueError, OSError):
-        return None
-    for node in tree["nodes"]:
+    found: dict[str, dict[str, Any]] = {}
+    for node, ref in refs:
         try:
-            branch = lineage._branch_for_version(node, tree)
-            log = load_model_from_string(MilestoneLog, git.show_file(paths.root, branch, rel))
-        except git.GitError:
+            log = load_model_from_string(MilestoneLog, git.show_file(paths.root, ref, rel))
+        except (git.GitError, ValueError):
             continue
         for m in log.entries:
-            if ref in (m.id, m.name):
-                return {"name": m.name, "maturity": m.maturity, "commit": m.commit_sha}
-    return None
+            if name in (m.id, m.name) and m.id not in found:
+                found[m.id] = {"name": m.name, "maturity": m.maturity, "commit": m.commit_sha,
+                               "latris_version": m.latris_version, "version": node.name if node else "main"}
+    return list(found.values())
 
 
-def pin(ref: str, paths: ProjectPaths) -> Pin:
-    """The commit ``ref`` stands for: a milestone (by name), else anything git can name (a commit, a branch),
-    else a version by its name."""
-    found = _milestone(ref, paths)
+def _milestone_pin(name: str, shown: str, paths: ProjectPaths, refs: list[tuple[Any, str]]) -> Pin | None:
+    found = _milestones(name, paths, refs)
+    if not found:
+        return None
+    if len(found) > 1:
+        on = ", ".join(sorted({repr(m["version"]) for m in found}))
+        raise ValueError(f"more than one milestone is called {name!r} (on {on}): name the version too "
+                         "(version=..., milestone=...), or give the commit")
+    m = found[0]
+    return Pin(m["commit"], shown, {"name": m["name"], "maturity": m["maturity"]}, m["latris_version"])
+
+
+def pin(ref: str | None, paths: ProjectPaths, *, version: str | None = None,
+        milestone: str | None = None) -> Pin:
+    """The commit a caller named.
+
+    Exactly: ``version`` (a version's name, id or branch) and/or ``milestone`` (a milestone's name, on that
+    version when one is given). Loosely: ``ref``, which is a milestone's name, else anything git can name (a
+    commit, a branch), else a version's name. Versions and milestones are found on remote-tracking branches
+    too, so a fresh clone resolves the same names as the folder it was cloned from.
+    """
+    if ref and (version or milestone):
+        raise ValueError("give ref, or version and/or milestone, not both")
+    try:
+        refs = _version_refs(paths)
+    except git.GitError:
+        refs = []
+    if version or milestone:
+        mine = _refs_of_version(version, refs) if version else None
+        if milestone:
+            found = _milestone_pin(milestone, milestone, paths, refs if mine is None else
+                                   [(n, r) for n, r in refs if r in mine])
+            if found is None:
+                where = f" on version {version!r}" if version else ""
+                raise ValueError(f"no milestone called {milestone!r}{where} in this project")
+            return found
+        assert version is not None and mine is not None
+        return Pin(git.resolve_commit(paths.root, mine[0]), version)
+    assert ref is not None
+    found = _milestone_pin(ref, ref, paths, refs)
     if found:
-        return Pin(found["commit"], ref, {"name": found["name"], "maturity": found["maturity"]})
+        return found
     try:
         return Pin(git.resolve_commit(paths.root, ref), ref)
     except git.GitError:
         pass
-    from latris.operations import lineage
-
     try:
-        tree = lineage.get_lineage_tree(paths.root)
-        node = lineage._resolve_version(ref, tree["nodes"])
-        return Pin(git.resolve_commit(paths.root, lineage._branch_for_version(node, tree)), ref)
-    except (git.GitError, ValueError, LookupError) as exc:
+        return Pin(git.resolve_commit(paths.root, _refs_of_version(ref, refs)[0]), ref)
+    except (git.GitError, ValueError, IndexError) as exc:
         raise ValueError(f"no commit, milestone or version called {ref!r} in this project") from exc
 
 
@@ -140,6 +214,23 @@ def _review(paths: ProjectPaths, milestone: dict[str, Any] | None) -> dict[str, 
     return out
 
 
+def _release(version: str | None) -> tuple[int, ...] | None:
+    """``"0.23.1"`` → (0, 23, 1); None for anything that isn't dotted numbers (a dev build's suffix is dropped)."""
+    parts = []
+    for piece in (version or "").split("."):
+        digits = re.match(r"\d+", piece)
+        if not digits:
+            break
+        parts.append(int(digits.group()))
+    return tuple(parts) if len(parts) >= 2 else None
+
+
+def _older(running: str | None, written_with: str | None) -> bool:
+    """Is the running latris older than the one the model was written with? False when either is unknown."""
+    a, b = _release(running), _release(written_with)
+    return a is not None and b is not None and a < b
+
+
 class LoadedModel:
     """A model of one type, at one commit (or the working folder), compiled and ready to be called.
 
@@ -168,11 +259,19 @@ class LoadedModel:
             commit, dirty = (pinned.commit, False) if pinned else (git.head_sha(source.root), git.is_dirty(source.root))
         except git.GitError:
             commit, dirty = None, False
+        # Which latris to install for this version: the one the milestone was marked with (what was signed
+        # off), else the one that wrote the contract. None when neither recorded it (written before 0.23).
+        written_with = (pinned.written_with if pinned else None) or self.contract.latris_version
         self.provenance: dict[str, Any] = {
             "project": project.name, "model_type": model_type, "ref": pinned.ref if pinned else None,
             "commit": commit, "uncommitted_changes": dirty, "contract_hash": contract_ops.contract_hash(self.contract),
-            "latris_version": latris.__version__, "review": _review(paths, pinned.milestone if pinned else None),
+            "latris_version": latris.__version__, "written_with": written_with,
+            "review": _review(paths, pinned.milestone if pinned else None),
         }
+        self.notes: list[str] = []
+        if _older(latris.__version__, written_with):
+            self.notes.append(f"this version of the model was written with latris {written_with} and is being "
+                              f"run with {latris.__version__}, which is older: install latris=={written_with}")
 
     @property
     def commit(self) -> str | None:
@@ -227,6 +326,7 @@ class LoadedModel:
         run = self.predictor.run(values, modes, list(self.contract.outputs))
         declared = {contract_ops.entry_key(i) for i in self.contract.inputs}
         notes = warnings + [text for target, text in run.warnings if target not in declared]
+        notes += self.notes
         if self.provenance["uncommitted_changes"]:
             notes.append("the model has changes that aren't saved yet, so this result can't be traced to a commit")
         return {"outputs": self._outputs(run.outputs), "inputs": used, "warnings": notes,
@@ -297,22 +397,36 @@ class LoadedModel:
             raise ValueError(f"{what} is {have}, not {level}")
 
 
-def load(*, model_type: str | None = None, ref: str | None = None, root: Path | None = None) -> LoadedModel:
-    """Load a model for calling: the working folder's, or (``ref``) a pinned version's."""
+def _named(value: Any, what: str) -> str | None:
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"{what} must be text, got {value!r}")
+    return (value or "").strip() or None  # an empty one (a form left blank) is none
+
+
+def load(*, model_type: str | None = None, ref: str | None = None, version: str | None = None,
+         milestone: str | None = None, root: Path | None = None) -> LoadedModel:
+    """Load a model for calling: the working folder's, or a pinned version's.
+
+    Pin it exactly with ``version`` (a version's name) and/or ``milestone`` (a milestone's name, on that
+    version when one is given), or loosely with ``ref`` (a commit, a milestone's name or a version's name).
+    """
     paths = require_project(root)
     if ref is not None and not isinstance(ref, str):
         raise ValueError(f"ref must be the name of a commit, milestone or version, got {ref!r}")
-    if not (ref or "").strip():  # no ref, or an empty one (a form left blank): the working folder
+    ref, version, milestone = _named(ref, "ref"), _named(version, "version"), _named(milestone, "milestone")
+    if not (ref or version or milestone):  # nothing named: the working folder
         return LoadedModel(paths, contract_ops.default_model_type(model_type, paths))
-    pinned = pin(ref, paths)
+    pinned = pin(ref, paths, version=version, milestone=milestone)
     at = ProjectPaths(materialise(pinned.commit, paths))
     return LoadedModel(at, contract_ops.default_model_type(model_type, at), source=paths, pinned=pinned)
 
 
 def predict(inputs: dict[str, Any] | None = None, *, model_type: str | None = None, ref: str | None = None,
-            require: str | None = None, root: Path | None = None) -> dict[str, Any]:
+            version: str | None = None, milestone: str | None = None, require: str | None = None,
+            root: Path | None = None) -> dict[str, Any]:
     """One call: load (see :func:`load`) and run. For many calls, keep the loaded model."""
-    return load(model_type=model_type, ref=ref, root=root).predict(inputs, require=require)
+    return load(model_type=model_type, ref=ref, version=version, milestone=milestone,
+                root=root).predict(inputs, require=require)
 
 
 def parse_assignment(text: str) -> tuple[str, Any]:

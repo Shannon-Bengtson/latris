@@ -191,7 +191,8 @@ def _describe(contract: Contract, predictor: Predictor) -> dict[str, Any]:
                         "metric": o.metric, "states": list(c.states) if c else [], "description": o.description,
                         "target_id": o.target_id, "cell": o.cell})
     return {"model_type": contract.model_type, "description": contract.description, "hash": contract_hash(contract),
-            "inputs": inputs, "outputs": outputs, "problems": _problems(contract, predictor)}
+            "latris_version": contract.latris_version, "inputs": inputs, "outputs": outputs,
+            "problems": _problems(contract, predictor)}
 
 
 def _in_units(value: Any, have: str | None, want: str | None) -> Any:
@@ -332,7 +333,10 @@ def check(model_type: str | None = None, *, root: Path | None = None) -> list[st
 
 
 def _save(paths: ProjectPaths, contract: Contract, subject: str, body: str = "") -> str:
-    contract = Contract.model_validate(contract.model_dump())  # the whole contract's rules (unique names…)
+    import latris
+
+    # the whole contract's rules (unique names…), stamped with the latris that wrote it
+    contract = Contract.model_validate({**contract.model_dump(), "latris_version": latris.__version__})
     path = paths.contract_path(contract.model_type)
     path.parent.mkdir(parents=True, exist_ok=True)
     dump_model(contract, path)
