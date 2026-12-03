@@ -4,8 +4,11 @@ Pure functions — no file I/O, no commits.  Callers load
 substrate, weights, and settings, then pass them in.
 
 FCM inference iterates ``A_new[j] = f(Σ_i A[i] × W[i,j])``
-until convergence (or max iterations).  Transfer functions
-squash the weighted sum into [0, 1].
+(Kosko 1986) until convergence (or max iterations).  Transfer
+functions squash the weighted sum into [0, 1].  With
+``settings.memory`` the factor's own previous activation is added:
+``A_new[j] = f(A[j] + Σ_i A[i] × W[i,j])`` (Stylios & Groumpos 2000,
+2004), so a factor keeps some of its level from step to step.
 """
 
 from __future__ import annotations
@@ -124,6 +127,7 @@ def fcm_infer(
     lam = settings.lambda_steepness
     threshold = settings.convergence_threshold
     max_iter = settings.max_iterations
+    memory = settings.memory
     clamped = clamped or {}
 
     n = len(entity_ids)
@@ -180,7 +184,7 @@ def fcm_infer(
             if entity_ids[j] in clamped:
                 A_new[j] = clamped[entity_ids[j]]
             else:
-                weighted_sum = sum(A[i] * W[i][j] for i in range(n))
+                weighted_sum = sum(A[i] * W[i][j] for i in range(n)) + (A[j] if memory else 0.0)
                 A_new[j] = transfer_fn(weighted_sum, lam)
 
         history.append({entity_ids[i]: A_new[i] for i in range(n)})

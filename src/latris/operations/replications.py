@@ -474,6 +474,12 @@ def _at_path(payload: Any, path: str) -> Any:
                 raise ValueError(f"the result has no list {key!r} at {path!r}")
             rest = ".".join(steps[i + 1 :])
             return [_at_path(item, rest) if rest else item for item in value[key]]
+        if step.startswith("@"):  # a factor by label, where the result keys it by id
+            key = _node_id(payload, step[1:])
+            if not isinstance(value, dict) or key not in value:
+                raise ValueError(f"the result has nothing for {step[1:]!r} at {path!r}")
+            value = value[key]
+            continue
         if step.isdigit() and isinstance(value, list):  # a list index
             if int(step) >= len(value):
                 raise ValueError(f"index {step} is past the end at {path!r}")

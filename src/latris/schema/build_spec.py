@@ -867,6 +867,9 @@ ANALYSIS_OPTION_DOCS: dict[str, str] = {
     "transfer_function": "sigmoid (default), tanh or step.",
     "lambda_steepness": "Steepness of the transfer function (default 1).",
     "max_iterations": "Stop after this many steps if it hasn't settled (default 100).",
+    "memory": "Add each factor's own previous activation to what its links bring, A ← f(A + A·W) (Stylios & "
+              "Groumpos's rule), so a factor keeps some of its level; default off (Kosko's A ← f(A·W)).",
+    "convergence_threshold": "Settled when no activation moves by more than this in a step (default 0.001).",
     "method": "Global sensitivity: sobol (each input's share of the variance, alone and in total) or morris "
               "(a cheaper screen of elementary effects).",
     "n": "Global sensitivity: Sobol base samples, a power of two (runs = n × (inputs + 2)), or Morris "
@@ -925,6 +928,7 @@ ANALYSIS_OPTION_TITLES: dict[str, str] = {
     "strategies": "Strategy for each group", "ranges": "Add PSA ranges", "clock": "Hazard's clock",
     "initial": "Start from",
     "transfer_function": "Transfer function", "lambda_steepness": "Steepness", "max_iterations": "Most steps",
+    "memory": "Factors remember their level", "convergence_threshold": "Settled within",
     "method": "Method", "n": "Samples", "output": "Headline result",
     "input": "Input to vary", "low": "From", "high": "To", "steps": "Points",
 }
@@ -1207,6 +1211,8 @@ class FcmInferAnalysis(_Analysis):
     transfer_function: Literal["sigmoid", "tanh", "step"] | None = None
     lambda_steepness: float | None = Field(default=None, gt=0)
     max_iterations: int | None = Field(default=None, ge=1)
+    memory: bool | None = None  # add each factor's own previous activation (Stylios & Groumpos's rule)
+    convergence_threshold: float | None = Field(default=None, gt=0)
 
 
 class McdaAnalyseAnalysis(_Analysis):

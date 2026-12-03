@@ -174,3 +174,28 @@ class TestFCMInference:
         result = fcm_infer(edges, weights, ["a", "b", "c"], settings=FCMSettings(lambda_steepness=10.0))
         for val in result.activations.values():
             assert 0.0 <= val <= 1.0
+
+
+def test_memory_rule_adds_each_factors_own_level():
+    """A ← f(A + A·W) (Stylios & Groumpos): a factor with no inputs keeps climbing towards f's fixed point."""
+    import math
+
+    edges, weights = [E("e1", "a", "b")], {"e1": 0.5}
+    kosko = fcm_infer(edges, weights, ["a", "b"], settings=FCMSettings(convergence_threshold=1e-9))
+    memory = fcm_infer(edges, weights, ["a", "b"], settings=FCMSettings(memory=True, convergence_threshold=1e-9,
+                                                                        max_iterations=500))
+    assert kosko.activations["a"] == pytest.approx(0.5)  # f(0): nothing feeds a
+    a = 0.5
+    for _ in range(500):
+        a = 1 / (1 + math.exp(-a))
+    assert memory.converged and memory.activations["a"] == pytest.approx(a, abs=1e-8)  # a = f(a) ≈ 0.659
+    assert memory.activations["b"] == pytest.approx(1 / (1 + math.exp(-(memory.activations["b"] + 0.5 * a))), abs=1e-8)
+    assert memory.activations["b"] > kosko.activations["b"]
+
+
+def test_a_tighter_threshold_takes_more_steps():
+    edges = [E("e1", "a", "b"), E("e2", "b", "c"), E("e3", "c", "a")]
+    weights = {"e1": 0.9, "e2": 0.9, "e3": 0.9}
+    loose = fcm_infer(edges, weights, ["a", "b", "c"], settings=FCMSettings(convergence_threshold=0.01))
+    tight = fcm_infer(edges, weights, ["a", "b", "c"], settings=FCMSettings(convergence_threshold=1e-8))
+    assert loose.converged and tight.converged and tight.iterations > loose.iterations

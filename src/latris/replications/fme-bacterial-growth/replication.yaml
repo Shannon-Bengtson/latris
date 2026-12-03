@@ -1,0 +1,315 @@
+id: fme-bacterial-growth
+title: "Soetaert and Petzoldt: bacterial growth with an uncertain respiration rate"
+model_type: sd
+question: "How far does uncertainty in the respiration rate spread the bacteria's growth?"
+summary: >-
+  The example model of the FME package (Soetaert & Petzoldt 2010): bacteria growing on a substrate in a closed
+  vessel. With the respiration rate anywhere from 0 to 0.02 per hour, Latris's Monte Carlo must give the mean,
+  range and quartiles of the bacteria over the first hours that the package's vignette prints.
+source:
+  citation: "Soetaert, K. & Petzoldt, T. (2010). Inverse Modelling, Sensitivity and Monte Carlo Analysis in R Using Package FME. Journal of Statistical Software 33(3), 1-28; the model and the table are in the package's vignette 'R Package FME: Inverse Modelling, Sensitivity, Monte Carlo - Applied to a Dynamic Simulation Model' (Soetaert, FME 1.3.6.4), which takes the model from Soetaert & Herman (2009), A Practical Guide to Ecological Modelling."
+  doi: 10.18637/jss.v033.i03
+  url: https://cran.r-project.org/web/packages/FME/vignettes/FMEdyna.pdf
+checks:
+- id: mean-t0_5
+  claim: "Bacteria at 0.5 hours, mean over the respiration rate's range: 0.1121194"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.mean.1"}
+  expected: 0.1121194
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact0.5, column Mean."
+  checked: ai
+- id: min-t0_5
+  claim: "Bacteria at 0.5 hours, lowest over the respiration rate's range: 0.1115597"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.0.1"}
+  expected: 0.1115597
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact0.5, column Min."
+  checked: ai
+- id: max-t0_5
+  claim: "Bacteria at 0.5 hours, highest over the respiration rate's range: 0.1126809"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.100.1"}
+  expected: 0.1126809
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact0.5, column Max."
+  checked: ai
+- id: q25-t0_5
+  claim: "Bacteria at 0.5 hours, 25th percentile over the respiration rate's range: 0.1118390"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.25.1"}
+  expected: 0.1118390
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact0.5, column q25."
+  checked: ai
+- id: q50-t0_5
+  claim: "Bacteria at 0.5 hours, median over the respiration rate's range: 0.1121189"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.50.1"}
+  expected: 0.1121189
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact0.5, column q50."
+  checked: ai
+- id: q75-t0_5
+  claim: "Bacteria at 0.5 hours, 75th percentile over the respiration rate's range: 0.1123996"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.75.1"}
+  expected: 0.1123996
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact0.5, column q75."
+  checked: ai
+- id: mean-t1_0
+  claim: "Bacteria at 1 hours, mean over the respiration rate's range: 0.1257062"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.mean.2"}
+  expected: 0.1257062
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1, column Mean."
+  checked: ai
+- id: min-t1_0
+  claim: "Bacteria at 1 hours, lowest over the respiration rate's range: 0.1244532"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.0.2"}
+  expected: 0.1244532
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1, column Min."
+  checked: ai
+- id: max-t1_0
+  claim: "Bacteria at 1 hours, highest over the respiration rate's range: 0.1269674"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.100.2"}
+  expected: 0.1269674
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1, column Max."
+  checked: ai
+- id: q25-t1_0
+  claim: "Bacteria at 1 hours, 25th percentile over the respiration rate's range: 0.1250770"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.25.2"}
+  expected: 0.1250770
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1, column q25."
+  checked: ai
+- id: q50-t1_0
+  claim: "Bacteria at 1 hours, median over the respiration rate's range: 0.1257040"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.50.2"}
+  expected: 0.1257040
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1, column q50."
+  checked: ai
+- id: q75-t1_0
+  claim: "Bacteria at 1 hours, 75th percentile over the respiration rate's range: 0.1263341"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.75.2"}
+  expected: 0.1263341
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1, column q75."
+  checked: ai
+- id: mean-t1_5
+  claim: "Bacteria at 1.5 hours, mean over the respiration rate's range: 0.1409422"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.mean.3"}
+  expected: 0.1409422
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1.5, column Mean."
+  checked: ai
+- id: min-t1_5
+  claim: "Bacteria at 1.5 hours, lowest over the respiration rate's range: 0.1388384"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.0.3"}
+  expected: 0.1388384
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1.5, column Min."
+  checked: ai
+- id: max-t1_5
+  claim: "Bacteria at 1.5 hours, highest over the respiration rate's range: 0.1430668"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.100.3"}
+  expected: 0.1430668
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1.5, column Max."
+  checked: ai
+- id: q25-t1_5
+  claim: "Bacteria at 1.5 hours, 25th percentile over the respiration rate's range: 0.1398836"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.25.3"}
+  expected: 0.1398836
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1.5, column q25."
+  checked: ai
+- id: q50-t1_5
+  claim: "Bacteria at 1.5 hours, median over the respiration rate's range: 0.1409367"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.50.3"}
+  expected: 0.1409367
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1.5, column q50."
+  checked: ai
+- id: q75-t1_5
+  claim: "Bacteria at 1.5 hours, 75th percentile over the respiration rate's range: 0.1419978"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.75.3"}
+  expected: 0.1419978
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact1.5, column q75."
+  checked: ai
+- id: mean-t2_0
+  claim: "Bacteria at 2 hours, mean over the respiration rate's range: 0.1580263"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.mean.4"}
+  expected: 0.1580263
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2, column Mean."
+  checked: ai
+- id: min-t2_0
+  claim: "Bacteria at 2 hours, lowest over the respiration rate's range: 0.1548863"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.0.4"}
+  expected: 0.1548863
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2, column Min."
+  checked: ai
+- id: max-t2_0
+  claim: "Bacteria at 2 hours, highest over the respiration rate's range: 0.1612075"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.100.4"}
+  expected: 0.1612075
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2, column Max."
+  checked: ai
+- id: q25-t2_0
+  claim: "Bacteria at 2 hours, 25th percentile over the respiration rate's range: 0.1564430"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.25.4"}
+  expected: 0.1564430
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2, column q25."
+  checked: ai
+- id: q50-t2_0
+  claim: "Bacteria at 2 hours, median over the respiration rate's range: 0.1580153"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.50.4"}
+  expected: 0.1580153
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2, column q50."
+  checked: ai
+- id: q75-t2_0
+  claim: "Bacteria at 2 hours, 75th percentile over the respiration rate's range: 0.1596034"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.75.4"}
+  expected: 0.1596034
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2, column q75."
+  checked: ai
+- id: mean-t2_5
+  claim: "Bacteria at 2.5 hours, mean over the respiration rate's range: 0.1771819"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.mean.5"}
+  expected: 0.1771819
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2.5, column Mean."
+  checked: ai
+- id: min-t2_5
+  claim: "Bacteria at 2.5 hours, lowest over the respiration rate's range: 0.1727886"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.0.5"}
+  expected: 0.1727886
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2.5, column Min."
+  checked: ai
+- id: max-t2_5
+  claim: "Bacteria at 2.5 hours, highest over the respiration rate's range: 0.1816476"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.100.5"}
+  expected: 0.1816476
+  rel_tol: 1.0e-4
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2.5, column Max."
+  checked: ai
+- id: q25-t2_5
+  claim: "Bacteria at 2.5 hours, 25th percentile over the respiration rate's range: 0.1749620"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.25.5"}
+  expected: 0.1749620
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2.5, column q25."
+  checked: ai
+- id: q50-t2_5
+  claim: "Bacteria at 2.5 hours, median over the respiration rate's range: 0.1771627"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.50.5"}
+  expected: 0.1771627
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2.5, column q50."
+  checked: ai
+- id: q75-t2_5
+  claim: "Bacteria at 2.5 hours, 75th percentile over the respiration rate's range: 0.1793911"
+  measure: {kind: result_value, analysis: 0, path: "bands.@Bacteria.series.75.5"}
+  expected: 0.1793911
+  rel_tol: 5.0e-5
+  basis: published
+  where: "FME vignette 'FMEdyna', section 3 (Global sensitivity), the printed head(summary(sR)): row Bact2.5, column q75."
+  checked: ai
+- id: end-min
+  claim: "Bacteria at 10 hours, lowest (respiration rate 0.02)"
+  measure: {kind: result_value, analysis: 0, path: "end.@Bacteria.p0"}
+  expected: 0.8912807403981425
+  rel_tol: 3.0e-4
+  basis: exact
+  where: "The bacteria fall as the respiration rate rises, so each percentile of the bacteria is the model solved at the matching percentile of the rate; solved with a separate Runge-Kutta integrator in the test suite."
+  checked: ai
+- id: end-q25
+  claim: "Bacteria at 10 hours, 25th percentile (respiration rate 0.015)"
+  measure: {kind: result_value, analysis: 0, path: "end.@Bacteria.p25"}
+  expected: 0.9369760370278815
+  rel_tol: 3.0e-4
+  basis: exact
+  where: "The bacteria fall as the respiration rate rises, so each percentile of the bacteria is the model solved at the matching percentile of the rate; solved with a separate Runge-Kutta integrator in the test suite."
+  checked: ai
+- id: end-median
+  claim: "Bacteria at 10 hours, median (respiration rate 0.01)"
+  measure: {kind: result_value, analysis: 0, path: "end.@Bacteria.p50"}
+  expected: 0.9850140426613408
+  rel_tol: 3.0e-4
+  basis: exact
+  where: "The bacteria fall as the respiration rate rises, so each percentile of the bacteria is the model solved at the matching percentile of the rate; solved with a separate Runge-Kutta integrator in the test suite."
+  checked: ai
+- id: end-q75
+  claim: "Bacteria at 10 hours, 75th percentile (respiration rate 0.005)"
+  measure: {kind: result_value, analysis: 0, path: "end.@Bacteria.p75"}
+  expected: 1.0355148585423224
+  rel_tol: 3.0e-4
+  basis: exact
+  where: "The bacteria fall as the respiration rate rises, so each percentile of the bacteria is the model solved at the matching percentile of the rate; solved with a separate Runge-Kutta integrator in the test suite."
+  checked: ai
+- id: end-max
+  claim: "Bacteria at 10 hours, highest (respiration rate 0)"
+  measure: {kind: result_value, analysis: 0, path: "end.@Bacteria.p100"}
+  expected: 1.0886047425741572
+  rel_tol: 3.0e-4
+  basis: exact
+  where: "The bacteria fall as the respiration rate rises, so each percentile of the bacteria is the model solved at the matching percentile of the rate; solved with a separate Runge-Kutta integrator in the test suite."
+  checked: ai
+- id: end-mean
+  claim: "Bacteria at 10 hours, mean"
+  measure: {kind: result_value, analysis: 0, path: "end.@Bacteria.mean"}
+  expected: 0.9866564
+  rel_tol: 5.0e-5
+  basis: exact
+  where: "The mean over the uniform range: the model solved at 2,001 respiration rates and averaged by the trapezium rule, in the test suite."
+  checked: ai
+- id: end-substrate-mean
+  claim: "Substrate at 10 hours, mean"
+  measure: {kind: result_value, analysis: 0, path: "end.@Substrate.mean"}
+  expected: 98.11226019
+  rel_tol: 1.0e-5
+  basis: exact
+  where: "As end-mean, for the substrate."
+  checked: ai
+notes:
+- "The vignette varies the respiration rate over a regular grid of 50 values (sensRange, dist = 'grid'); Latris draws 1,000 values from a uniform distribution on the same range by Latin hypercube. The mean, extremes and quartiles of the two agree to the tolerances here (the grid's quartiles are the uniform distribution's, by interpolation). Its standard deviation is the grid's, about 2% above the uniform distribution's, and its 5th and 95th percentiles are not ones Latris reports (it gives 2.5, 12.5, 87.5 and 97.5), so those three columns are not checked."
+- "The vignette's text says the model is run 100 times; its code, and the printed table, use 50."
+- "The vignette solves to 50 hours and prints the table's first 2.5. The analysis here runs 10 hours: enough for the printed rows and exact checks at its end, in a few seconds. The model's own clock is the vignette's 50 hours, with a step small enough for the hours after the substrate runs out, when the equations are stiff."
+- "The vignette solves with lsoda at its default tolerance (1e-6); Latris with fourth-order Runge-Kutta."
+- An AI compared the numbers with the vignette; no person has yet.

@@ -623,6 +623,12 @@ def test_result_value_paths() -> None:
     assert ops._at_path(payload, "a.b") == 2.0
     assert ops._at_path(payload, "rows[k=y].v") == 2.0
     assert ops._at_path(payload, "sets[*].e") == [["p"], ["q", "r"]]
+    keyed = {"labels": {"node_1": "Stock A"}, "end": {"node_1": {"mean": 3}}}
+    assert ops._at_path(keyed, "end.@stock a.mean") == 3.0
+    with pytest.raises(ValueError, match="no factor"):
+        ops._at_path(keyed, "end.@Stock B.mean")
+    with pytest.raises(ValueError, match="nothing for"):
+        ops._at_path({"labels": {"node_2": "Stock B"}, "end": {}}, "end.@Stock B.mean")
     with pytest.raises(ValueError, match="no 'c'"):
         ops._at_path(payload, "a.c")
     with pytest.raises(ValueError, match="0 items"):
@@ -951,11 +957,151 @@ def test_flexsurv_bc_by_survregs_parameterisation() -> None:
     assert spec["markov"]["settings"]["discount_rate"] == 0
 
 
+def _tank_fcm(memory: bool, steps: int) -> dict[str, float]:
+    spec = _spec("tank-process-fcm")
+    names = [x["label"] for x in spec["factors"]]
+    w = {(e["from"], e["to"]): (-1 if e["polarity"] == "-" else 1) * abs(e["weight"]) for e in spec["links"]}
+    a = dict(spec["analyses"][0]["initial"])
+    for _ in range(steps):
+        a = {j: 1 / (1 + math.exp(-(sum(a[i] * w.get((i, j), 0.0) for i in names) + (a[j] if memory else 0.0))))
+             for j in names}
+    return a
+
+
+def test_tank_process_fcm_by_iteration() -> None:
+    spec = _spec("tank-process-fcm")
+    assert [a.get("memory", False) for a in spec["analyses"]] == [True, False]
+    assert len(spec["links"]) == 13  # the non-zero cells of the paper's eq. 9
+    names = [x["label"] for x in spec["factors"]]
+    ten, fixed, kosko = _tank_fcm(True, 10), _tank_fcm(True, 500), _tank_fcm(False, 500)
+    assert fixed == pytest.approx(_tank_fcm(True, 501), abs=1e-14)
+    for n, name in enumerate(names, start=1):
+        assert _check("tank-process-fcm", f"c{n}-exact").expected == pytest.approx(fixed[name], abs=5e-7)
+        if n > 1:  # the paper's ten iterations, to the digits it prints
+            printed = _check("tank-process-fcm", f"c{n}").expected
+            assert ten[name] == pytest.approx(printed, abs=0.0005) and fixed[name] == pytest.approx(printed, abs=0.0005)
+    # The printed C1 (0.6256) is not what the paper's own matrix gives after its ten iterations.
+    assert round(ten[names[0]], 4) == 0.6279
+    assert _check("tank-process-fcm", "c1-kosko").expected == pytest.approx(kosko[names[0]], abs=5e-7)
+    assert _check("tank-process-fcm", "c4-kosko").expected == pytest.approx(kosko[names[3]], abs=5e-7)
+
+
+def _bacteria(respiration: float, hours: float, h: float = 0.005) -> list[tuple[float, float]]:
+    """(bacteria, substrate) every half hour, by a Runge-Kutta of our own on the FME vignette's equations."""
+    k = _constants("fme-bacterial-growth")
+    gmax, eff, ks, mort = k["Maximum growth rate"], k["Growth efficiency"], k["Half-saturation"], k["Mortality rate"]
+
+    def f(b: float, s: float) -> tuple[float, float]:
+        uptake = gmax * s / (s + ks) * b
+        return eff * uptake - mort * b - respiration * b, -uptake + mort * b
+
+    b, s, out = k["Bacteria"], k["Substrate"], []
+    per = round(0.5 / h)
+    for i in range(1, round(hours / h) + 1):
+        k1 = f(b, s)
+        k2 = f(b + h / 2 * k1[0], s + h / 2 * k1[1])
+        k3 = f(b + h / 2 * k2[0], s + h / 2 * k2[1])
+        k4 = f(b + h * k3[0], s + h * k3[1])
+        b += h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0])
+        s += h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
+        if i % per == 0:
+            out.append((b, s))
+    return out
+
+
+def test_fme_bacterial_growth_by_runge_kutta() -> None:
+    rep, k = "fme-bacterial-growth", _constants("fme-bacterial-growth")
+    assert (k["Maximum growth rate"], k["Growth efficiency"], k["Half-saturation"]) == (0.5, 0.5, 0.5)
+    assert (k["Respiration rate"], k["Mortality rate"], k["Bacteria"], k["Substrate"]) == (0.01, 0.01, 0.1, 100)
+    (unc,) = _spec(rep)["sd"]["uncertainty"]
+    assert (unc["node"], unc["distribution"]) == ("Respiration rate", "uniform")
+    lo, hi = unc["params"]["min"], unc["params"]["max"]
+    assert (lo, hi) == (0, 0.02)
+
+    # The vignette's table: sensRange over 50 evenly spaced respiration rates, summarised with R's quantile().
+    grid = [_bacteria(lo + (hi - lo) * i / 49, 2.5) for i in range(50)]
+    for n, t in enumerate(("0_5", "1_0", "1_5", "2_0", "2_5")):
+        col = sorted(run[n][0] for run in grid)
+
+        def q(p: float, col: list[float] = col) -> float:
+            at = p * (len(col) - 1)
+            return col[int(at)] + (at - int(at)) * (col[min(int(at) + 1, len(col) - 1)] - col[int(at)])
+
+        got = {"mean": sum(col) / 50, "min": col[0], "max": col[-1], "q25": q(0.25), "q50": q(0.5), "q75": q(0.75)}
+        for name, value in got.items():
+            # The vignette's lsoda (default tolerances) sits about 1.2e-5 above the exact solution throughout.
+            assert _check(rep, f"{name}-t{t}").expected == pytest.approx(value, rel=2e-5), (name, t)
+
+    # At 10 hours: bacteria fall as the respiration rate rises, so a quantile of the bacteria is the bacteria at
+    # the mirrored quantile of the rate; the mean is the integral over the rate (Simpson's rule).
+    at10 = {r: _bacteria(r, 10)[-1] for r in (0.0, 0.005, 0.01, 0.015, 0.02)}
+    for check, r in (("end-max", 0.0), ("end-q75", 0.005), ("end-median", 0.01), ("end-q25", 0.015), ("end-min", 0.02)):
+        assert _check(rep, check).expected == pytest.approx(at10[r][0], rel=1e-7)
+    n = 40
+    runs = [_bacteria(lo + (hi - lo) * i / n, 10, h=0.01)[-1] for i in range(n + 1)]
+    weights = [1 if i in (0, n) else 4 if i % 2 else 2 for i in range(n + 1)]
+    for check, which in (("end-mean", 0), ("end-substrate-mean", 1)):
+        mean = sum(w * run[which] for w, run in zip(weights, runs, strict=True)) / (3 * n)
+        assert _check(rep, check).expected == pytest.approx(mean, rel=1e-6)
+
+
+def _bass_loop_shares(final: float) -> dict[float, tuple[float, float]]:
+    """(R1, B1) relative loop scores by the end time of each Euler step, from the paper's link-score definition:
+    the change in a variable that one input alone would have made, over the change it did make."""
+    k = _constants("ltm-bass")
+    market, contact, fraction, dt = k["Market size"], k["Contact rate"], k["Adoption fraction"], 0.0625
+    adopters, potential = k["Adopters"], k["Potential adopters"]
+    prev: tuple[float, float, float] | None = None
+    out: dict[float, tuple[float, float]] = {}
+    for step in range(round(final / dt) + 1):
+        contacts, chance = adopters * contact, potential / market
+        meetings = contacts * chance
+        if prev:
+            contacts0, chance0, meetings0 = prev
+            change = meetings - meetings0
+            # Every other link in either loop is its target's only input (score 1); each stock has one flow.
+            r1, b1 = abs((contacts * chance0 - meetings0) / change), abs((contacts0 * chance - meetings0) / change)
+            out[step * dt] = (r1 / (r1 + b1), -b1 / (r1 + b1))
+        prev = (contacts, chance, meetings)
+        adopters, potential = adopters + meetings * fraction * dt, potential - meetings * fraction * dt
+    return out
+
+
+def test_ltm_bass_by_link_scores() -> None:
+    rep, k = "ltm-bass", _constants("ltm-bass")
+    assert (k["Market size"], k["Adopters"], k["Potential adopters"]) == (1_000_000, 1, 999_999)
+    assert (k["Contact rate"], k["Adoption fraction"]) == (100, 0.015)
+    settings = [a["settings"] for a in _spec(rep)["analyses"]]
+    assert [(s["final_time"], s["dt"], s["method"]) for s in settings] == [(15, 0.0625, "euler"), (12, 0.0625, "euler")]
+    shares = _bass_loop_shares(15)
+    assert len(_bass_loop_shares(12)) == 192  # under the 200 points Latris keeps: step n is at index n
+    # Table 3, by the paper's column (the start of a step): R1, B1 to three decimals.
+    table = {"t1": (1.0, 1.000, 0.000), "t9_5": (9.5, 0.535, -0.465), "t9_5625": (9.5625, 0.512, -0.488),
+             "t9_625": (9.625, 0.488, -0.512)}
+    for col, (start, r1, b1) in table.items():
+        ours = shares[start + 0.0625]
+        assert (round(ours[0], 3), round(ours[1], 3)) == (r1, b1)
+        assert (_check(rep, f"r1-{col}").expected, _check(rep, f"b1-{col}").expected) == (r1, b1)
+        path = _check(rep, f"r1-{col}").measure.path  # type: ignore[union-attr]
+        if start > 1:
+            assert path.endswith(f".{round((start + 0.0625) / 0.0625)}")
+    assert _check(rep, "r1-t1").measure.path.endswith(".14")  # type: ignore[union-attr]  # thinned: 1.0625 is 14th
+    last_r1 = max(t for t, (r, _) in shares.items() if r > 0.5)
+    assert last_r1 == _check(rep, "dominance-shift").expected == 9.625
+    assert all((r > 0.5) == (t <= last_r1) for t, (r, _) in shares.items())
+    exact = {"r1-9_5625-exact": shares[9.5625][0], "r1-9_625-exact": shares[9.625][0],
+             "b1-9_6875-exact": shares[9.6875][1], "r1-end-exact": shares[15.0][0], "b1-end-exact": shares[15.0][1],
+             "r1-average-share": sum(r for r, _ in shares.values()) / len(shares),
+             "b1-average-share": sum(-b for _, b in shares.values()) / len(shares)}
+    for check, value in exact.items():
+        assert _check(rep, check).expected == pytest.approx(value, rel=1e-12)
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
         "alarm-learning", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
-        "flexsurv-bc",
+        "flexsurv-bc", "fme-bacterial-growth", "ltm-bass", "tank-process-fcm",
         "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
         "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",

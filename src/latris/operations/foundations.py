@@ -170,10 +170,11 @@ FOUNDATIONS: tuple[Foundation, ...] = (
         id="fcm-steady-state",
         applies_to=("fcm",),
         method="Fuzzy cognitive map inference",
-        citation='Kosko (1986), "Fuzzy Cognitive Maps", *Int. J. Man-Machine Studies* 24(1)',
+        citation='Kosko (1986), "Fuzzy Cognitive Maps", *Int. J. Man-Machine Studies* 24(1); the rule with memory '
+                 'is Stylios & Groumpos (2000), *J. Intelligent & Fuzzy Systems* 8(2)',
         used_for=(
             "weighted matrix iteration to a steady state with sigmoid, tanh, or step "
-            "transfer functions and clamped scenario nodes"
+            "transfer functions and clamped scenario nodes; optionally each factor keeps its own previous level"
         ),
         limits="Fixed-point only — non-convergence is flagged; limit cycles are not analysed.",
     ),

@@ -14,6 +14,9 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **SIR epidemic** (system dynamics, Kermack & McKendrick 1927): the threshold at which the epidemic turns, and its final size and peak from the paper's relation.
 - **Lotka-Volterra predator and prey** (system dynamics, Lotka 1924 and Volterra 1926, as in Gatto 2009 and Baigent 2010): the quantity that stays constant around the cycle, and Volterra's principle that each population averages its equilibrium value over a cycle.
 - **Kosko's Kissinger cognitive map** (fuzzy cognitive map, Kosko 1986): the signs of indirect effects, including the one his rule makes indeterminate, and each concept's centrality.
+- **The tank process** (fuzzy cognitive map, Papageorgiou & Groumpos 2004, on Stylios & Groumpos's map of two tanks and three valves): the steady state the paper prints, under the rule in which each concept remembers its own level.
+- **Bacterial growth with an uncertain rate** (system dynamics, uncertainty; Soetaert & Petzoldt 2010): the mean, range and quartiles of the bacteria as the respiration rate varies, as the FME package's vignette prints them.
+- **Loop dominance in the Bass model** (system dynamics, Schoenberg, Davidsen & Eberlein 2020): each loop's share of the behaviour through the inflection point, and the step at which saturation takes over from word of mouth.
 - **DAGitty's example diagrams** (DAG, from published studies via DAGitty): every minimal sufficient adjustment set, including sets of four, six and eight variables.
 - **Pearl's back-door example** (DAG, Pearl 2009): which adjustment sets are sufficient, and every minimal one.
 - **Pearl's front-door example** (Bayesian network, Pearl 2009): whether smoking causes cancer when a hidden genotype might drive both; intervening on smoking must give Pearl's 45.25% and 49.75%.

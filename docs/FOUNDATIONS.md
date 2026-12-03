@@ -126,7 +126,11 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   of Man-Machine Studies* 24(1) — weighted matrix iteration to a steady state.
 - **Implemented.** `A ← f(A·W)` iterated to convergence with sigmoid (default),
   tanh-rescaled, or step transfer functions; clamped scenario nodes; weights
-  validated to [−1, +1] (`latris fcm …`).
+  validated to [−1, +1] (`latris fcm …`). With `--memory`, each factor's own
+  previous activation is added, `A ← f(A + A·W)`: the rule of Stylios &
+  Groumpos (2000, 2004) that most applied FCM work uses. The two rules settle
+  at different levels; the `tank-process-fcm` replication reproduces
+  Papageorgiou & Groumpos's (2004) equilibrium with the second.
 - **Limits.** Fixed-point analysis only. A run that does not converge is
   flagged `converged=False`; limit cycles are not detected or classified.
 
@@ -661,7 +665,7 @@ original. Today: the Asia network (every probability Lauritzen & Spiegelhalter
 worked examples (the back-door and front-door criteria and d-separation in
 Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
-principle), Kosko's (1986) Kissinger cognitive map, Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Briggs et al.'s (2006) hip replacement model with its Weibull revision hazard, Chancellor et al.'s (1997) HIV Markov
+principle), Kosko's (1986) Kissinger cognitive map, the steady state of Stylios & Groumpos's tank-process cognitive map (Papageorgiou & Groumpos 2004), the FME package's bacterial growth model with an uncertain rate (Soetaert & Petzoldt 2010), loop dominance in the Bass diffusion model (Schoenberg, Davidsen & Eberlein 2020), Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Briggs et al.'s (2006) hip replacement model with its Weibull revision hazard, Chancellor et al.'s (1997) HIV Markov
 model, flexsurv's Weibull fit to the German breast cancer data (Jackson 2016), Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
 the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
@@ -830,6 +834,9 @@ the code it describes win, and this page is wrong.
   Correlation*. Cowles Commission Discussion Paper No. 383.
 - Raiffa, H. (1968). *Decision Analysis: Introductory Lectures on Choices
   under Uncertainty*. Addison-Wesley.
+- Papageorgiou, E. I., & Groumpos, P. P. (2004). "A Weight Adaptation Method
+  for Fuzzy Cognitive Maps to a Process Control Problem." *Computational
+  Science — ICCS 2004*, LNCS 3037, 515–522. Springer.
 - Rauzy, A. (1993). "New Algorithms for Fault Trees Analysis."
   *Reliability Engineering & System Safety*, 40(3), 203–211.
 - Saltelli, A., Annoni, P., Azzini, I., Campolongo, F., Ratto, M., &
@@ -838,9 +845,9 @@ the code it describes win, and this page is wrong.
 - Saltelli, A., Ratto, M., Andres, T., Campolongo, F., Cariboni, J.,
   Gatelli, D., Saisana, M., & Tarantola, S. (2008). *Global Sensitivity
   Analysis: The Primer*. Wiley.
-- Schoenberg, S., Davidsen, P., & Eberlein, R. (2020). "Loops That Matter."
+- Schoenberg, W., Davidsen, P., & Eberlein, R. (2020). "Loops That Matter."
   *System Dynamics Review*.
-- Schoenberg, S., Hayward, J., & Eberlein, R. (2023). Revised flow-to-stock
+- Schoenberg, W., Hayward, J., & Eberlein, R. (2023). Revised flow-to-stock
   link score for Loops That Matter. *System Dynamics Review*.
 - Schum, D. A. (1994). *Evidential Foundations of Probabilistic Reasoning*.
   Wiley.
@@ -852,6 +859,9 @@ the code it describes win, and this page is wrong.
 - Sobol, I. M. (2001). "Global sensitivity indices for nonlinear
   mathematical models and their Monte Carlo estimates." *Mathematics and
   Computers in Simulation*, 55(1–3), 271–280.
+- Soetaert, K., & Petzoldt, T. (2010). "Inverse Modelling, Sensitivity and
+  Monte Carlo Analysis in R Using Package FME." *Journal of Statistical
+  Software*, 33(3), 1–28.
 - Sonnenberg, F. A., & Beck, J. R. (1993). "Markov Models in Medical
   Decision Making: A Practical Guide." *Medical Decision Making*, 13(4),
   322–338.
@@ -861,6 +871,9 @@ the code it describes win, and this page is wrong.
   multiparameter partial expected value of perfect information from a
   probabilistic sensitivity analysis sample: a nonparametric regression
   approach." *Medical Decision Making*, 34(3), 311–326.
+- Stylios, C. D., & Groumpos, P. P. (2000). "Fuzzy Cognitive Maps in Modeling
+  Supervisory Control Systems." *Journal of Intelligent & Fuzzy Systems*,
+  8(2), 83–98.
 - Tian, J., Paz, A., & Pearl, J. (1998). "Finding Minimal D-separators."
   Technical Report R-254, Cognitive Systems Laboratory, UCLA, February 1998.
 - Toulmin, S. E. (1958). *The Uses of Argument*. Cambridge University Press.

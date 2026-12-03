@@ -79,19 +79,29 @@ def weights() -> None:
 @handle_cli_errors
 def infer(
     clamp: list[str] | None = typer.Option(None, "--clamp", "-c", help="Clamp entity=value (e.g. 'Price=1.0')."),
+    initial: list[str] | None = typer.Option(None, "--initial", "-i", help="Start entity=value (the rest start "
+                                                                           "at 0.5); repeatable."),
+    memory: bool = typer.Option(False, "--memory", help="Add each factor's own previous activation to what its "
+                                                        "links bring (Stylios & Groumpos's rule)."),
+    threshold: float = typer.Option(None, "--threshold", help="Settled when no activation moves by more than "
+                                                              "this in a step (default 0.001)."),
     record: bool = typer.Option(True, "--record/--no-record", help="Save the result for reports + log a run."),
 ) -> None:
     """Run FCM inference to steady state (recorded for reports, one result per clamp scenario)."""
     from latris.operations.analysis import fcm_steady_state, record_fcm
 
-    clamped: dict[str, float] = {}
-    for c in clamp or []:
-        if "=" not in c:
-            raise typer.BadParameter(f"Clamp must be 'entity=value', got {c!r}")
-        name, val_str = c.rsplit("=", 1)
-        clamped[name.strip()] = float(val_str.strip())
+    def pairs(items: list[str] | None, what: str) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for c in items or []:
+            if "=" not in c:
+                raise typer.BadParameter(f"{what} must be 'entity=value', got {c!r}")
+            name, val_str = c.rsplit("=", 1)
+            out[name.strip()] = float(val_str.strip())
+        return out
 
-    payload = fcm_steady_state(clamp=clamped)
+    clamped = pairs(clamp, "Clamp")
+    payload = fcm_steady_state(clamp=clamped, initial=pairs(initial, "Initial"),
+                               settings={"memory": memory or None, "convergence_threshold": threshold})
     recorded = record_fcm(payload) if record else None
     if json_mode():
         emit({"converged": payload["converged"], "iterations": payload["iterations"], "activations": [

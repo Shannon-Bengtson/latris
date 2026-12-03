@@ -1,0 +1,324 @@
+{
+ "model_type": "sd",
+ "context": {
+  "background": "The example model of the FME package's dynamic-model vignette (Soetaert & Petzoldt 2010): bacteria growing on a substrate in a closed vessel. Bacteria take up substrate with Monod kinetics and turn a fraction of it into biomass; they die (returning carbon to the substrate) and respire (losing it). The vignette asks how uncertainty in the respiration rate, anywhere from 0 to 0.02 per hour, carries through to the bacteria over time."
+ },
+ "factors": [
+  {
+   "label": "Bacteria"
+  },
+  {
+   "label": "Substrate"
+  },
+  {
+   "label": "Uptake"
+  },
+  {
+   "label": "Growth"
+  },
+  {
+   "label": "Mortality"
+  },
+  {
+   "label": "Respiration"
+  },
+  {
+   "label": "Maximum growth rate"
+  },
+  {
+   "label": "Growth efficiency"
+  },
+  {
+   "label": "Half-saturation"
+  },
+  {
+   "label": "Respiration rate"
+  },
+  {
+   "label": "Mortality rate"
+  }
+ ],
+ "links": [
+  {
+   "from": "Substrate",
+   "to": "Uptake",
+   "kind": "flow"
+  },
+  {
+   "from": "Growth",
+   "to": "Bacteria",
+   "kind": "flow"
+  },
+  {
+   "from": "Bacteria",
+   "to": "Mortality",
+   "kind": "flow"
+  },
+  {
+   "from": "Mortality",
+   "to": "Substrate",
+   "kind": "flow"
+  },
+  {
+   "from": "Bacteria",
+   "to": "Respiration",
+   "kind": "flow"
+  },
+  {
+   "from": "Bacteria",
+   "to": "Uptake",
+   "polarity": "+",
+   "reason": "More bacteria take up more substrate.",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Substrate",
+   "to": "Uptake",
+   "polarity": "+",
+   "reason": "Monod kinetics: uptake rises with substrate and saturates.",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Maximum growth rate",
+   "to": "Uptake",
+   "polarity": "+",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Half-saturation",
+   "to": "Uptake",
+   "polarity": "-",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Uptake",
+   "to": "Growth",
+   "polarity": "+",
+   "reason": "A fraction of the substrate taken up becomes biomass.",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Growth efficiency",
+   "to": "Growth",
+   "polarity": "+",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Bacteria",
+   "to": "Mortality",
+   "polarity": "+",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Mortality rate",
+   "to": "Mortality",
+   "polarity": "+",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Bacteria",
+   "to": "Respiration",
+   "polarity": "+",
+   "sources": [
+    "soetaert2010"
+   ]
+  },
+  {
+   "from": "Respiration rate",
+   "to": "Respiration",
+   "polarity": "+",
+   "sources": [
+    "soetaert2010"
+   ]
+  }
+ ],
+ "sd": {
+  "settings": {
+   "time_units": "hour",
+   "initial_time": 0,
+   "final_time": 50,
+   "dt": 0.03125,
+   "saveper": 0.5,
+   "integration_method": "rk4"
+  },
+  "roles": [
+   {
+    "node": "Bacteria",
+    "role": "stock"
+   },
+   {
+    "node": "Substrate",
+    "role": "stock"
+   },
+   {
+    "node": "Uptake",
+    "role": "flow"
+   },
+   {
+    "node": "Growth",
+    "role": "flow"
+   },
+   {
+    "node": "Mortality",
+    "role": "flow"
+   },
+   {
+    "node": "Respiration",
+    "role": "flow"
+   },
+   {
+    "node": "Maximum growth rate",
+    "role": "constant"
+   },
+   {
+    "node": "Growth efficiency",
+    "role": "constant"
+   },
+   {
+    "node": "Half-saturation",
+    "role": "constant"
+   },
+   {
+    "node": "Respiration rate",
+    "role": "constant"
+   },
+   {
+    "node": "Mortality rate",
+    "role": "constant"
+   }
+  ],
+  "stocks": [
+   {
+    "node": "Bacteria",
+    "value": 0.1,
+    "units": "mol/m^3",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Substrate",
+    "value": 100,
+    "units": "mol/m^3",
+    "source": "soetaert2010"
+   }
+  ],
+  "constants": [
+   {
+    "node": "Maximum growth rate",
+    "value": 0.5,
+    "units": "1/hour",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Growth efficiency",
+    "value": 0.5,
+    "units": "1",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Half-saturation",
+    "value": 0.5,
+    "units": "mol/m^3",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Respiration rate",
+    "value": 0.01,
+    "units": "1/hour",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Mortality rate",
+    "value": 0.01,
+    "units": "1/hour",
+    "source": "soetaert2010"
+   }
+  ],
+  "equations": [
+   {
+    "node": "Uptake",
+    "expression": "maximum_growth_rate * substrate / (substrate + half_saturation) * bacteria",
+    "units": "mol/m^3/hour",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Growth",
+    "expression": "growth_efficiency * uptake",
+    "units": "mol/m^3/hour",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Mortality",
+    "expression": "mortality_rate * bacteria",
+    "units": "mol/m^3/hour",
+    "source": "soetaert2010"
+   },
+   {
+    "node": "Respiration",
+    "expression": "respiration_rate * bacteria",
+    "units": "mol/m^3/hour",
+    "source": "soetaert2010"
+   }
+  ],
+  "uncertainty": [
+   {
+    "node": "Respiration rate",
+    "distribution": "uniform",
+    "params": {
+     "min": 0.0,
+     "max": 0.02
+    },
+    "reason": "The vignette's range for rB: 0 to 0.02 per hour.",
+    "source": "soetaert2010"
+   }
+  ]
+ },
+ "sources": [
+  {
+   "key": "soetaert2010",
+   "title": "Inverse Modelling, Sensitivity and Monte Carlo Analysis in R Using Package FME",
+   "authors": [
+    "Soetaert, K.",
+    "Petzoldt, T."
+   ],
+   "year": 2010,
+   "container": "Journal of Statistical Software 33(3), 1-28",
+   "doi": "10.18637/jss.v033.i03"
+  }
+ ],
+ "analyses": [
+  {
+   "kind": "monte_carlo",
+   "runs": 1000,
+   "seed": 1234,
+   "sampling": "lhs",
+   "variables": [
+    "Bacteria",
+    "Substrate"
+   ],
+   "settings": {
+    "initial_time": 0,
+    "final_time": 10,
+    "dt": 0.125,
+    "saveper": 0.5,
+    "method": "rk4",
+    "time_units": "hour"
+   }
+  }
+ ]
+}

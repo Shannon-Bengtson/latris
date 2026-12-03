@@ -27,7 +27,7 @@ FCM analysis depends on edge weights and, for simulation, node activation settin
 
 ## Base-case analysis
 
-- **`latris fcm infer`** — run the map to its steady state (which factors end up high or low); `--clamp 'Factor=1.0'` holds a factor at a value as a scenario. Each run is recorded (one result per scenario) and shows in the report and under **Recorded results**; `--no-record` only shows it. In the editor, Analyse → **Steady state** runs it, with the factors to hold picked from the map.
+- **`latris fcm infer`** — run the map to its steady state (which factors end up high or low); `--clamp 'Factor=1.0'` holds a factor at a value as a scenario, and `--initial 'Factor=0.8'` starts one there and lets it move. `--memory` adds each factor's own previous level to what its links bring (Stylios & Groumpos's rule, common in applied work; it settles at different levels from Kosko's, so say which you used), and `--threshold` sets how still the map must be to count as settled (default 0.001). Each run is recorded (one result per scenario) and shows in the report and under **Recorded results**; `--no-record` only shows it. In the editor, Analyse → **Steady state** runs it, with the factors to hold picked from the map.
 
 ## Calling it from a script (contract and predict)
 

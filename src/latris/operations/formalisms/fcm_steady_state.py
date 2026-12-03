@@ -21,6 +21,9 @@ def _render(p: dict[str, Any]) -> list[str]:
     rows = [[a["label"], md.fmt(a["activation"]), "held" if a["clamped"] else ""] for a in p["activations"]]
     out = [describe_fcm(p) + ".", ""]
     out += md.table(["Factor", "Activation (0–1)", "Scenario"], rows)
+    if p.get("settings", {}).get("memory"):
+        out += ["Each factor's own previous level is added to what its links bring (the rule of Stylios & Groumpos); "
+                "Kosko's rule, without it, settles at different levels.", ""]
     if not p["converged"]:
         out += ["It hadn't settled when the run stopped: the map may cycle; read the activations as a snapshot.", ""]
     return out
@@ -44,7 +47,8 @@ def _run(a, root: Path) -> str:
     from latris.operations.analysis import fcm_steady_state, record_fcm
 
     settings = {"transfer_function": a.transfer_function, "lambda_steepness": a.lambda_steepness,
-                "max_iterations": a.max_iterations}
+                "max_iterations": a.max_iterations, "memory": a.memory,
+                "convergence_threshold": a.convergence_threshold}
     return record_fcm(fcm_steady_state(clamp=a.clamp, initial=a.initial, settings=settings, root=root), root=root)[1]
 
 

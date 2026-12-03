@@ -424,6 +424,9 @@ operations (`/api/datasets/*`).
 latris fcm set-weight <edge> <value>     # set weight in [-1, +1]
 latris fcm weights                       # list all edge weights
 latris fcm infer [--clamp entity=value]  # run inference to steady state
+                 [--initial entity=value] # start a factor at a value (the rest start at 0.5)
+                 [--memory]               # A ← f(A + A·W): each factor keeps its own level (Stylios & Groumpos)
+                 [--threshold 1e-5]       # settled when no activation moves by more than this
 ```
 
 ## BN (Bayesian Networks)

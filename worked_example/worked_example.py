@@ -1784,6 +1784,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["fcm", "weights"])
     ex.run(["fcm", "infer"])
     ex.run(["fcm", "infer", "--clamp", "Transport Policy=1.0"])
+    ex.note("`--memory` adds each factor's own previous level to what its links bring (Stylios & Groumpos's rule, "
+            "the usual one in applied work); it settles at different levels, and is recorded as its own result. "
+            "`--initial` starts a factor at a level, and `--threshold` sets how still the map must be to count as "
+            "settled.")
+    ex.run(["fcm", "infer", "--memory", "--initial", "Transport Policy=0.9", "--threshold", "1e-6"])
     ex.note("The same scenario as a call (see Contract and Predict below): what nothing drives is drafted as "
             "something a caller holds at a level, what drives nothing as the result. Activations are relative: "
             "compare scenarios rather than reading the levels as amounts.")

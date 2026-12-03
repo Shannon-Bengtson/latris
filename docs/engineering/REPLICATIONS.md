@@ -92,12 +92,14 @@ the original itself hasn't been read.
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
 | `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial), fetched from flexsurv's repository, not shipped: flexsurv is GPL |
+| `fme-bacterial-growth` | System dynamics, uncertainty | Soetaert & Petzoldt (2010), the FME package's vignette 'FMEdyna': copy read (open access); the first five printed rows of its sensitivity-range table (mean, range, quartiles). The model is Soetaert & Herman's (2009), which wasn't read |
 | `hernan-nhefs` | DAG, effect estimation | Hernán & Robins (2025), *What If*: copy read; sections 12.1 and 15.1. NHEFS data as distributed with the book |
 | `heuer-ach` | ACH | Heuer (1999), Figure 15: copy read (open access) |
 | `ishigami` | SD, global sensitivity | Not yet read: Ishigami & Homma (1990) as commonly cited; values closed-form |
 | `kn-cancer`, `kn-earthquake` | Bayesian network | Korb & Nicholson (2011): copy read; every belief in Table 2.2 |
 | `kosko-kissinger` | FCM | Kosko (1986): copy read |
 | `lotka-volterra` | System dynamics | Gatto (2009) and Baigent (2010): copies read |
+| `ltm-bass` | System dynamics, loop dominance | Schoenberg, Davidsen & Eberlein (2020): the authors' arXiv copy read (v2), not the journal's typeset one; Table 3's relative loop scores and the moment of the shift. Its equations and time step aren't printed: see the notes |
 | `lynx-hare-calibration` | System dynamics, calibration | Carpenter (2018), the Stan case study: copy read (open access); its posterior means and sds. Howard's data as the case study distributes them |
 | `manning-channel` | Equation model | Not yet read: Manning (1891) and Chow (1959) as commonly cited; values closed-form |
 | `nureg-pressure-tank` | Fault tree | NUREG-0492 (1981), chapter VIII: copy read; also NASA's 2002 handbook, which reprints it |
@@ -106,6 +108,7 @@ the original itself hasn't been read.
 | `pearl-backdoor`, `pearl-front-door`, `pearl-sprinkler` | DAG, Bayesian network | Pearl (2009), *Causality*: copy read |
 | `sir-epidemic` | System dynamics | Kermack & McKendrick (1927): copy read |
 | `system-archetypes` | CLD | Senge (2006), Appendix 2: copy read |
+| `tank-process-fcm` | FCM, steady state | Papageorgiou & Groumpos (2004), *ICCS 2004*, LNCS 3037, pp. 515-522: a text extraction read, not the typeset paper; the equilibrium printed on p. 521. The map is Stylios & Groumpos's (2000), which wasn't read |
 | `texaco-pennzoil` | Decision tree | Not yet read: Clemen & Reilly's case as commonly cited; values exact |
 | `van-evera-tests` | Theory of change | Not yet read: Van Evera (1997) and Bennett (2015) as commonly cited; values exact |
 
@@ -129,6 +132,11 @@ notes and `where`, and the check uses the value the source's own inputs give.
   disagrees with the network it is published with. Given VENTALV = ZERO, ARTCO2 is 89% LOW in the
   sample, where the network says 98% HIGH, and the NORMAL column differs too. Every other table
   agrees. `alarm-learning` draws its own sample from the network instead.
+- **Papageorgiou & Groumpos (2004), p. 521** prints the first concept's equilibrium as 0.6256. The
+  paper's own matrix, rule and starting values give 0.6279 after its ten iterations, and its other
+  seven values to the digits printed.
+- **The FME vignette** ('FMEdyna', section 3) says the model is run 100 times; the code beside it,
+  which made the printed table, runs it 50 times (`num = 50`).
 - **Lauritzen & Spiegelhalter (1988)** and **Bass (1969)** round by hand in places. The notes give
   the tolerance this needs.
 
@@ -185,6 +193,20 @@ notes and `where`, and the check uses the value the source's own inputs give.
   back, unverified, beside Latris's own. The test suite checks the round trip on NHEFS: IP weighting run from
   the brief alone gives the book's 3.4. Building it turned up a limit: the adjustment-set search stops at 10
   factors, below Hernán & Robins's 18, so the brief falls back to the treatment's parents, always a valid set.
+- [#105](https://github.com/Shannon-Bengtson/latris/issues/105) (fixed): three analyses had no replication.
+  Building them turned up one gap and three limits:
+  - FCM inference had only Kosko's rule, `A ← f(A·W)`. Papageorgiou & Groumpos, like most of the applied
+    FCM literature after Stylios & Groumpos, add each concept's own previous value, `A ← f(A + A·W)`, which
+    settles somewhere else. `latris fcm infer --memory` (`memory: true` in a build spec) now runs that rule,
+    and `--threshold` sets how still the map must be to count as settled. `tank-process-fcm` checks both
+    rules.
+  - Monte Carlo on a system dynamics model reports the mean, range and seven percentiles, but not the
+    standard deviation or the 5th and 95th percentiles. `fme-bacterial-growth` checks the mean, range and
+    quartiles of the FME table and leaves its other three columns unchecked.
+  - Loop dominance keeps at most 200 points of each loop's score, so a long run drops steps.
+    `ltm-bass` runs the model a second time over a shorter horizon to check every step around the shift.
+  - Loop dominance reports each loop's share of the total (the relative loop score), not the raw loop
+    scores the paper also prints.
 
 ## Not yet covered
 
@@ -193,7 +215,6 @@ These have no seminal replication yet.
 - **Model types** ([#106](https://github.com/Shannon-Bengtson/latris/issues/106)): event trees, bow-ties and MCDA. No openly available seminal
   worked example has been found yet.
 - **Analyses:**
-  - FCM steady states, and SD loop dominance and uncertainty ([#105](https://github.com/Shannon-Bengtson/latris/issues/105));
   - IP weighting, standardization and g-estimation: Latris estimates effects by outcome
     regression only. These run outside Latris instead, from an estimation brief (`latris analyse
     brief`), and the estimate is recorded back beside Latris's own (`latris analyse record-estimate`,
