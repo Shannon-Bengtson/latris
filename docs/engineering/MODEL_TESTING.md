@@ -1,0 +1,569 @@
+# Model testing: the Test stage
+
+*Proposed 2026-12-03. Nothing here is built. It changes
+[`WORKFLOW_STRUCTURE.md`](WORKFLOW_STRUCTURE.md) (a new stage, a renamed
+track, one register moved), so that doc is updated when the registry
+changes, not before.*
+
+A model in Latris can be shown to be well-formed, and its result can be shown
+with its uncertainty. Neither says whether the model has been held against
+anything outside itself: what a person expected it to do, data it was not
+fitted to, a result someone else got, or what later happened. This proposal
+adds that as a stage of its own, **Test**, between Analyse and Interpret.
+
+## Why
+
+What exists today, and where it stops:
+
+- **The "Verification and validation" track only verifies.** Its commands
+  are the per-type `check`s (`bn check`, `sd check`, `eq check`…), `check
+  coherence | integrity | handover`, `contract check` and `completeness`.
+  Each asks whether the model is well-formed and ready to run. The track's
+  description also names "fit to data" and "refutation", and nothing in the
+  track does either.
+- **Fit to data is reported on the data fitted to.** `sd calibrate` reports
+  RMSE and R² per series, `analyse estimate` and `toc impact` an R²,
+  `markov fit-survival` AIC and BIC. All are computed on the rows the values
+  came from. No command holds rows back, and no measure of discrimination or
+  calibration (AUROC, Brier score, a reliability diagram) exists.
+- **Expectations are not recorded as something the model must meet.** A
+  person can run a scenario and look at it. Nothing records "if the contact
+  rate doubles, the peak comes earlier, and is less than twice as high" and
+  holds every later version of the model to it.
+- **The prediction register is never scored.** `prediction add` records a
+  statement and a horizon, later marked confirmed or refuted by hand. It is
+  not tied to a model output.
+- **Refutation tests are planned and unplaced**
+  ([#54](https://github.com/Shannon-Bengtson/latris/issues/54)).
+
+A track is the wrong home for this. A track holds what can happen at any
+point; testing a model against the world is a phase with a before and an
+after, and a reader of the report asks about it as one question: *how was
+this model tested, and what happened?* Today the report has no place to
+answer, so it cannot even say "it wasn't".
+
+## Decisions taken
+
+Settled with the founder while planning (2026-12-03):
+
+| Question | Decision |
+|---|---|
+| Name and position | **Test**, after Analyse and before Interpret |
+| What moves | Readiness and well-formedness stay a track, renamed **Checks**. Tests against expectations, data, other results and later outcomes are the stage. Sensitivity and uncertainty analysis stay in Analyse; tests read their results |
+| Gating | The stage never blocks. The report always shows it, including "No tests recorded" |
+| AI | An AI may propose and run tests. A person confirms them, and is asked what they expect before results are shown |
+| Held-out data | Enforced: fitting never sees held-out rows, and every evaluation of them is counted |
+| Thresholds | The person's. Latris ships none; a data test with no threshold defaults to "beats the naive baseline" and says so |
+| The prediction register | Moves into the stage and gains optional scoring, under a name that isn't "prediction" (see [Prospective tests](#5-prospective-tests)) |
+| First build | Behaviour tests for every model type with a forward calculation |
+
+## What "tested" means, and what it never means
+
+Latris never calls a model valid or validated. No set of tests establishes
+that, and the word invites a reader to stop reading. It reports what was
+tested, by whom, against what, and what happened:
+
+> 11 tests: 8 passed, 1 failed, 1 waived, 1 not run since the model
+> changed. No tests against data. Outputs with no test: *Cost per case*.
+
+The frameworks this follows all separate the same kinds of test, and the
+stage's steps are those kinds:
+
+| Latris step | ISPOR-SMDM (Eddy et al. 2012) | TRACE (Grimm et al. 2014) | System dynamics (Forrester & Senge 1980; Sterman 2000) |
+|---|---|---|---|
+| Verification | Verification (internal validity) | Implementation verification | Dimensional consistency, integration error |
+| Behaviour tests | (part of face validity) | Model output verification | Extreme conditions, behaviour anomaly, behaviour sensitivity |
+| Tests against data | External validity | Model output corroboration | Behaviour reproduction |
+| Comparison tests | Cross validity | | Family member |
+| Prospective tests | Predictive validity | | Behaviour prediction |
+| *(Review and challenge track)* | Face validity | | Structure assessment, boundary adequacy |
+
+Face validity (does it look right to someone who knows the system?) is a
+person's judgment of the work. It is already the Review and challenge track
+(challenges, review, sign-offs) and stays there; the report's testing
+section points to it.
+
+## A test
+
+A **test** is a recorded expectation about the model, with a criterion that
+either holds or doesn't, and the record of each time it was run.
+
+```yaml
+# tests/tests.yaml (path owned by repo/layout.py)
+- id: test_01J…
+  model_type: sd
+  kind: direction                 # one of the kinds below
+  statement: Raising the contact rate raises peak infections
+  setup:                          # what to do to the model
+    change: {target: node_…contact_rate, by: "+20%"}
+    scenario: null                # or a named scenario to start from
+  observe: {target: node_…infected, measure: peak}
+  criterion: {expect: increases}
+  rationale: More contacts per day means faster spread.
+  sources: [kermack1927]          # optional citations, as on a link
+  set_by: {kind: human, name: …}  # or kind: ai
+  confirmed_by: null              # a person, when set_by is an AI
+  status: active                  # active | retired
+```
+
+Each run of a test is recorded the way an analysis result is
+(`operations/analysis_results.py`): the fingerprint of what it read, the
+measured value, and the outcome. A test run is one of:
+
+| Outcome | Meaning |
+|---|---|
+| **passed** | The criterion held |
+| **failed** | It didn't |
+| **inconclusive** | The test could not decide: too few rows, too few events, the model failed to run |
+| **not run** | Never run, or not since something it reads changed (stale, by fingerprint, as results are) |
+
+Rules that make the record defensible:
+
+- **A failure is never deleted.** A failing test is fixed (the model
+  changes and the test passes), or **waived**: a person records why the
+  failure is accepted, and the report shows the waiver beside the failure.
+  An AI cannot waive.
+- **A test with runs is retired, not removed.** It leaves the active list
+  and stays in the record.
+- **Changing a criterion is recorded as a change.** The report states, for
+  each test, facts read from the history, not claims:
+  - whether the criterion was committed before the test's first run;
+  - whether any result for the output it observes had been recorded in the
+    project before the criterion was committed;
+  - whether the criterion was edited after a run, and the run before the
+    edit.
+
+  Latris cannot know what a person had seen. It can show the order things
+  were written down, and it does.
+- **Who set it, and who built the model.** Each test carries its author;
+  the report says when the person who set a test also authored the values
+  it tests.
+
+Tests can be **written at any stage**: an expectation is best written
+before the result exists. They are **run** in Test. The same holds for
+scenarios, written in Formalise and run in Analyse.
+
+## The stage and its steps
+
+| Stage | Step | Id | The model is held against |
+|---|---|---|---|
+| **Test** | Verification | `test.verification` | Its own specification: units, numerical settings, conservation |
+| | Behaviour tests | `test.behaviour` | What a person says it must do, with no data |
+| | Tests against data | `test.data` | Observations it was not fitted to |
+| | Comparison tests | `test.comparison` | A result from somewhere else: a publication, another model, another version |
+| | Prospective tests | `test.prospective` | An outcome that has not happened yet |
+
+### 1. Verification
+
+Does the model compute what was specified? These need no criterion from a
+person, so every model that can have them has them without being asked.
+
+| Kind | What it checks | Model types |
+|---|---|---|
+| `units` | Every equation is dimensionally consistent | System dynamics, equation model |
+| `step-size` | Halving the time step leaves the result within a tolerance | System dynamics |
+| `convergence` | A sampled result is stable across seeds and at twice the sample size | Every Monte Carlo and probabilistic analysis |
+| `conservation` | Quantities that must be conserved are: cohort proportions sum to one, a stock declared non-negative stays so, a probability table's rows sum to one | Markov, system dynamics, Bayesian network, event tree |
+| `reproduces` | Re-running a recorded result from the recorded inputs gives the recorded numbers | Every type with recorded results |
+
+Dimensional consistency is computed today inside `sd check` and `eq check`,
+where a mismatch stops the model running. That stays: it is one
+computation with two readers. The check refuses the run; the stage reports
+"units: consistent across 14 equations" as a test the model passed.
+
+### 2. Behaviour tests
+
+The first build. A behaviour test changes inputs and holds an output to a
+stated expectation. For every model type with a forward calculation this is
+one mechanism, built on the predictor each already has
+(`operations/predictors/`, [PREDICT.md](PREDICT.md)): set inputs, read
+outputs, compare. Ten types have one today: equation model, system
+dynamics, Bayesian network, fault tree, bow-tie, event tree, decision tree,
+Markov, MCDA and fuzzy cognitive map.
+
+| Kind | Criterion | Example |
+|---|---|---|
+| `direction` | Changing an input moves an output up, down, or not at all | Raising the discount rate lowers lifetime cost |
+| `monotonic` | Across a stated range of an input, the output only rises (or only falls) | Flood depth rises with flow across 10–500 m³/s |
+| `magnitude` | The output lies within stated bounds, with where the bounds come from | Annual incidence is between 1 and 50 per 100,000 |
+| `response-size` | The output changes by no more (or no less) than a stated factor when an input changes by a stated amount | Doubling demand less than doubles waiting time |
+| `extreme-condition` | With inputs at a limit, the output takes a known value | No susceptible people, no new infections |
+| `limiting-case` | Under stated conditions the model reduces to a known result | With no competition term, growth is exponential at rate *r* |
+| `ordering` | One output, option or scenario ranks above another | The do-nothing option never has the lowest cost |
+
+What each kind means for types whose output is not one number:
+
+- **Bayesian network.** The change is evidence or an intervention on a
+  node; the observed measure is a state's posterior probability.
+- **Decision tree, Markov, MCDA.** `ordering` is the natural test: which
+  option is preferred, and whether a change in an input may or may not
+  reverse it.
+- **Fault tree, bow-tie, event tree.** A coherent tree is monotone by
+  construction, so `direction` says little. `magnitude` (is the top-event
+  frequency within the range operating experience gives?) and
+  `extreme-condition` (a perfect barrier) are the useful ones.
+- **Types with no forward calculation** (causal loop diagram, causal DAG,
+  theory of change, competing hypotheses, argument map). A causal loop
+  diagram gets `direction` from the sign that `analyse propagate` already
+  computes. The others have no behaviour to test. Their stage shows the
+  comparison and prospective tests they do have and says plainly that the
+  type has no behaviour tests.
+
+A `monotonic` test and a one-at-a-time sweep (`eq sweep`, `sd
+sensitivity`) are the same computation. The sweep reports the curve; the
+test holds it to an expectation and records whether it held.
+
+### 3. Tests against data
+
+A data test compares the model's outputs with observations and reports a
+measure. Three parts: the split, the measure, the criterion.
+
+**The split** says which rows the model may learn from.
+
+| Design | Rows held out | Use |
+|---|---|---|
+| `holdout` | A fraction (20% by default), sampled with a recorded seed, stratified on request | The default with enough rows |
+| `k-fold` | Each of *k* parts in turn | Fewer rows |
+| `leave-one-out` | Each row in turn (jackknife) | Very few rows; also shows which single observation moves the fit most |
+| `temporal` | Everything after a stated time | Time series: fit on the past, test on the future |
+| `grouped` | Whole groups (sites, patients) | Rows that are not independent within a group |
+| `none` | Nothing: the model's values did not come from this dataset | An elicited model checked against data it never saw |
+
+**Held-out rows are enforced, not trusted**:
+
+- A test owns its split: the dataset version (content hash, already
+  recorded by `data`), the seed and a hash of the held-out rows.
+- Fitting for the test (`sd calibrate`, `bn learn`, `markov fit-survival`,
+  the estimators) runs inside it and receives the training rows only.
+- Fitting *outside* the test that reads the same dataset version, and
+  writes values the test's output depends on, marks the test
+  **contaminated**. The report says so; the outcome stands but is no longer
+  reported as out-of-sample.
+- Every evaluation of the held-out rows is counted. The report shows the
+  count and whether any value changed between evaluations. One evaluation
+  is a test; twenty with tuning in between is a fit.
+
+**The measure** depends on what the output is.
+
+| Output | Measures |
+|---|---|
+| A quantity | RMSE, mean absolute error, bias (mean error), out-of-sample R². For a time series also Theil's inequality statistics, which split the error into bias, unequal variation and unequal covariation (Sterman 1984): a model can miss by a constant offset or by getting the dynamics wrong, and one number hides which |
+| A probability of an event | Discrimination: AUROC. Overall accuracy: Brier score, log loss. Calibration: the reliability diagram (predicted against observed frequency, by bin), with calibration slope and intercept. At a stated decision threshold: sensitivity, specificity and the confusion matrix |
+| A probability over several states | Log loss, multi-class Brier score, per-state reliability |
+| Time to an event | Concordance (C-index), Brier score over time, observed against predicted survival at stated times |
+| An interval or distribution | **Coverage**: the share of held-out observations inside the model's 50% and 90% intervals. Also the probability integral transform histogram and CRPS (Gneiting & Raftery 2007) |
+
+Coverage is where this stage meets uncertainty analysis. Monte Carlo says
+how wide the result's interval is. Coverage tests whether that interval is
+right: if a 90% interval contains 60% of what was later observed, the
+ranges are too narrow, whatever the point estimate does.
+
+Every measure is reported with:
+
+- **the same measure for a naive baseline**: the training mean for a
+  quantity, the last value for a time series, the observed frequency for an
+  event, the Kaplan-Meier curve for survival. An RMSE of 12 means nothing
+  alone; "12, against 31 for predicting the mean" does;
+- **how sure the measure is**: the spread across folds, or a bootstrap
+  interval;
+- **how many rows and events** it rests on. Below a stated minimum the
+  outcome is `inconclusive`, not a pass.
+
+**The criterion** is the person's: a threshold on a measure, with a
+rationale ("RMSE under 5 mg/L: the regulator's reporting precision").
+Latris ships no thresholds; conventional cut-offs differ by field and
+Latris would be endorsing them. A data test recorded with no threshold
+takes the default criterion, *better than the naive baseline*, and the
+report states that the default was used.
+
+Two families of data test belong to causal DAGs and need no split:
+
+- **Implied independences.** A DAG implies that some pairs of variables are
+  independent given others (`analyse d-sep` already derives them). Each can
+  be tested against a dataset, as DAGitty does (Textor et al. 2016). A
+  clear violation says the structure is wrong, before any effect is
+  estimated.
+- **Refutations**
+  ([#54](https://github.com/Shannon-Bengtson/latris/issues/54)): a placebo
+  treatment, a random common cause, a subset of the data, a negative
+  control outcome. Each has a built-in expectation (the estimate vanishes,
+  or does not move).
+
+### 4. Comparison tests
+
+The model's result against a result from somewhere else, within a stated
+tolerance:
+
+- **A published value**, with its citation: the model reproduces the
+  outbreak size the source reports.
+- **Another model of the same thing**: a version, an alternative
+  (`version compare` already computes the difference), or another tool's
+  output brought in as a dataset.
+- **A library model's own checks.** A project started with `init --from`
+  comes with the results the original must reproduce
+  ([REPLICATIONS.md](REPLICATIONS.md)). Those become its first comparison
+  tests, so the project keeps reproducing its source as it is changed, or
+  shows where it stopped.
+
+### 5. Prospective tests
+
+A claim about the world, written down before the outcome is known, and
+checked when it arrives. This is the register behind `prediction add`,
+moved from the Evidence track.
+
+"Prediction" means three things in Latris today, and after this change it
+means one:
+
+| Today | What it is | After |
+|---|---|---|
+| `latris predict` (Use › Prediction) | The model computing outputs for given inputs | Unchanged. The only thing called prediction |
+| `project set predictions` (Frame) | Free text: what the person expects the answer to be | Unchanged; the framing checkpoint offers to turn it into a behaviour test |
+| `prediction add` (Evidence track) | A claim about the world to check later | **Test › Prospective tests** |
+
+The model *making* a prediction is Use. A claim being *checked against what
+happened* is Test.
+
+The entry keeps its statement, horizon and hand-marked resolution, and
+gains optional fields: the model output it is about, the value, interval or
+probability claimed, the date it is due, and the observed value. With
+those, a resolved entry is scored (inside the interval or not; a Brier
+score across resolved probability claims) and the report lists entries past
+their due date with no outcome recorded. `prediction add` stays as an
+alias; `provenance/predictions.yaml` keeps its name and shape, so existing
+projects need no migration.
+
+The step name avoids "forecast", which has a specific meaning in some
+fields. "Prospective" is the general term for a test registered ahead of
+its outcome.
+
+## What moves
+
+| Today | After | Why |
+|---|---|---|
+| Track "Verification and validation" (`validation`) | Track **Checks** (`checks`): "Whether the model is well-formed and ready to run" | It never held validation. Place ids are declared in code, not stored in projects; an app reading an older latris treats `validation` as `checks` |
+| Per-type `check`, `check coherence`, `check integrity`, `check handover`, `contract check`, `completeness`, `finding check-stale` | Stay in Checks | Needed at every stage, while building |
+| Dimensional consistency inside `sd check`, `eq check` | Still refuses a run there; also reported as a Verification test | One computation, two readers |
+| In-sample fit statistics (`sd-calibration` RMSE and R², `dag-estimate` and `toc-impact` R², `markov-survival` AIC and BIC) | Stay on their results; also listed in the report's testing section under "Fit to the data used for fitting", never counted as a test passed | They are true and useful, and they are not tests |
+| `prediction add` (Evidence track) | Test › Prospective tests | A test whose data has not arrived |
+| Refutation tests (#54), a path model's fit statistics ([#47](https://github.com/Shannon-Bengtson/latris/issues/47)) | Test › Tests against data | Were assigned to the track |
+| Sensitivity and uncertainty analysis | Stay in Analyse | They describe the result. Tests read them (`monotonic`, coverage) |
+| `toc test` (process tracing) | Stays in Formalise › Values | It records a test of a *hypothesis* against evidence, which is the content of that model type, not a test of the model. Help says so, since the word is shared |
+| `replicate check` | Stays in Project | It tests Latris, not a person's model |
+
+### Placement rules
+
+The rules in WORKFLOW_STRUCTURE.md change in three places.
+
+*Track or stage*, test 5 becomes: "A check that the model is well-formed or
+ready to run → Checks."
+
+*Which stage* gains a test before "computes a result from the model → Analyse":
+
+> It holds the model against a criterion and records whether the criterion
+> held → Test.
+
+*Which Test step*, first that holds:
+
+1. The criterion is an outcome not yet observed → Prospective tests.
+2. It reads a dataset → Tests against data.
+3. The criterion is a result from another source or model → Comparison
+   tests.
+4. The criterion is a person's stated expectation → Behaviour tests.
+5. Otherwise (the criterion follows from the model's own specification) →
+   Verification.
+
+## What every surface shows
+
+Nothing is refused for want of a test, and nothing is quiet about it.
+
+- **Report.** A **Model testing** section, always present, after the
+  results and before the interpretation:
+  1. the summary line (counts by outcome; "No tests recorded" when so);
+  2. one table per step: test, criterion, who set it and when relative to
+     the result, outcome, measured value against baseline, the model
+     version it ran at;
+  3. failures and waivers in full, with the waiver's author and reason;
+  4. **what was not tested**: outputs named in the question, the outcome or
+     the contract with no test; steps with no test, and whether the model
+     type could have had one; held-out data that was contaminated or
+     evaluated repeatedly;
+  5. the **tested range**: for each input, the range over which behaviour
+     and data tests exercised it;
+  6. fit to the data used for fitting, labelled as that;
+  7. a pointer to the review record (challenges, sign-offs).
+- **Findings and interpretation.** A claim drawn from a result whose output
+  has a failed, unwaived test carries that fact, and it reaches the
+  interpretation's limits and open questions the way an unreviewed
+  influential value does today (`operations/result_claims.py`).
+- **Use.** `predict` output gains a `testing` block: the counts, any failed
+  test on a requested output, and a warning when an input is outside the
+  tested range. It already warns outside the valid range; this is the same
+  idea with evidence behind it. The contract records the test state at the
+  version it pins.
+- **Maturity and sign-off.** Approval is not blocked. The approval records
+  the test state it was given under, so "approved with one failing test,
+  waived by …" is on the record.
+- **Share links.** A link carries the tests. Behaviour, verification and
+  comparison tests re-run where it opens. Data tests travel as the
+  sender's, with the dataset's name and hash, as data-dependent results do
+  ([SHARE_LINK.md](SHARE_LINK.md)).
+- **Build spec.** `tests` is a block of the spec, so a model built by
+  `latris build` or a chat tool arrives with its tests.
+
+## AI and tests
+
+An expectation written after seeing the result proves little, and an agent
+building a model sees everything. So:
+
+- An AI may **propose** tests; they are recorded as AI-proposed and
+  unconfirmed. It may **run** any test. It may not waive a failure, and
+  editing the criterion of a confirmed test returns it to unconfirmed.
+- A person **confirms** a proposed test (`latris test confirm`). The report
+  keeps three groups apart: set or confirmed by a person before the first
+  run; confirmed after; never confirmed.
+- **Checkpoints** (`operations/checkpoints.py`) ask at the right moment:
+  - `framing` already asks what the person expects the answer to be. It
+    offers to record the reply as a `magnitude` or `direction` test.
+  - `values`, which closes Formalise, gains expectation questions built
+    from the model ("if *staffing* falls by a fifth, should *waiting time*
+    rise by more or less than a fifth?"), asked before any result is shown.
+    Each answer becomes a test set by a person.
+  - A new checkpoint, `testing`, closes Test: it shows what failed and asks
+    whether to fix or waive, and asks the person to confirm or reject the
+    tests the AI proposed.
+  - `surprise` stays where it is, closing Analyse.
+
+## For a scientist, and for an auditor
+
+A scientist asks whether the model is right enough for the question. An
+auditor asks whether the testing can be shown to have been done properly.
+The second is where Latris has something most tools lack, because every
+change is a commit by a named person.
+
+| An auditor asks | The record shows |
+|---|---|
+| Was the test plan set before the results? | For each test, the order in which criterion, results and runs were committed |
+| Were thresholds moved after the fact? | Every criterion edit, and the run before it |
+| Was the test data really unseen? | The split's seed and row hash, what was fitted on which rows, contamination, the evaluation count |
+| Which model and data was this run on? | The model fingerprint and dataset content hash on every run |
+| Can it be repeated? | Seeds and inputs are recorded; `reproduces` re-runs them |
+| What failed, and who accepted it? | Failures are kept; a waiver names a person and a reason |
+| Who tested, and were they independent of the builder? | The author of each test and of the values it tests |
+| What was not tested, and over what range does the testing hold? | The report's untested outputs and tested range |
+| Is it still true? | Staleness by fingerprint; prospective tests past due; tests re-run on change |
+
+This lines up with the three parts of model validation in model-risk
+guidance such as SR 11-7 (conceptual soundness, outcomes analysis, ongoing
+monitoring): review and behaviour tests, tests against data, and
+prospective tests with re-runs.
+
+## Commands
+
+A sketch; names follow the existing groups.
+
+```bash
+latris test add direction --change "contact rate" +20% --observe "infected:peak" --expect increases --why "..."
+latris test add data --dataset cases --observe infected --split holdout:0.2 --fit "contact rate" --measure rmse [--threshold 50 --why "..."]
+latris test list | show <id>
+latris test run [<id> ...] [--all] [--stale]
+latris test confirm <id>                      # a person confirms an AI-proposed test
+latris test waive <id> --why "..."            # a person accepts a failure
+latris test retire <id> --why "..."
+latris test outcome <id> --observed 41.2      # a prospective test's outcome arrives (alias: prediction resolve)
+```
+
+Routes mirror them under `/api/tests`. Chat tools get one tool for the
+stage, as each other stage has.
+
+## What changes in the code
+
+- **Registry** (`schema/workflow.py`): the `test` stage with five steps
+  between `analyse` and `interpret`; the track renamed. Every surface that
+  reads the registry (capabilities, `/api/workflow`, report grouping, help
+  places, the CLI index) follows without its own change.
+- **Schema**: `ModelTest`, its criterion and split models, and a test run
+  recorded through the existing result machinery (a `ResultKind` per test
+  kind with a `test.*` step, so fingerprints, staleness, payloads and
+  report hooks are reused). `Prediction` gains its optional fields.
+- **Operations**: `operations/model_tests.py` for the register and its
+  rules; test kinds as plugins beside the formalisms, each declaring which
+  model types it applies to through fields on `Formalism`, never by
+  branching on a type's name.
+- **Guards**: `test_workflow_declarations.py` pins the new places; the
+  places guard and the worked example cover the new commands.
+- **Readiness and checkpoints**: both read stages from the registry; the
+  transitions gain `analyse → test → interpret`, and `CLOSES` gains
+  `testing`.
+- **Foundations**: each measure and test family is a registry entry with
+  its citation and stated limits, so it appears in the report's Methods
+  section.
+- **Help**: a topic for the stage, the workflow overview's eight stages,
+  each model type's topic listing the tests it has.
+- **Existing projects** need no migration: no tests file means no tests,
+  and the report says so.
+
+## Order of work
+
+1. The registry change, the `ModelTest` schema and register, the report
+   section (which starts by saying "No tests recorded" for every existing
+   model), and the track rename.
+2. Behaviour tests for the ten types with a predictor, the build-spec
+   block, and the checkpoint questions.
+3. Verification tests: units surfaced, step size, convergence,
+   conservation, reproduces.
+4. Comparison tests, with a library model's checks carried into its
+   project.
+5. Tests against data: splits with enforcement, the measures for
+   quantities and time series (system dynamics calibration first), then
+   probabilities (Bayesian networks), then survival.
+6. Coverage of intervals, tying Monte Carlo ranges to held-out data.
+7. Prospective tests: the register moved and scored.
+8. A DAG's implied independences, and refutations (#54).
+
+Each becomes an issue when this proposal is agreed.
+
+## Open questions
+
+- **The step name "Prospective tests".** General, and not "forecast" or
+  "prediction". "Outcome tracking" is the alternative, and is what the
+  register's own help text says today.
+- **Contamination across versions.** If a person fits on all the data in
+  one version and tests on a holdout in another, the history shows it, but
+  detecting it automatically across alternatives is harder than within one
+  line of history. First build: within one line of history; say so in the
+  report.
+- **Tests on a model with several types.** A test names its model type.
+  Whether a test may compare two types of the same project (the Bayesian
+  network and the system dynamics model agree on a direction) is a
+  comparison test and is left for after the first build.
+- **Minimum rows and events** for each measure before it reports
+  `inconclusive` need defaults with sources.
+
+## Sources
+
+- Eddy, Hollingworth, Caro, Tsevat, McDonald & Wong (2012). Model
+  transparency and validation: ISPOR-SMDM Modeling Good Research Practices
+  Task Force report 7. *Value in Health* 15(6).
+- Grimm et al. (2014). Towards better modelling and decision support:
+  documenting model development, testing, and analysis using TRACE.
+  *Ecological Modelling* 280.
+- Forrester & Senge (1980). Tests for building confidence in system
+  dynamics models. *TIMS Studies in the Management Sciences* 14.
+- Sterman (1984). Appropriate summary statistics for evaluating the
+  historical fit of system dynamics models. *Dynamica* 10(2).
+- Sterman (2000). *Business Dynamics*, chapter 21.
+- Barlas (1996). Formal aspects of model validity and validation in system
+  dynamics. *System Dynamics Review* 12(3).
+- Steyerberg et al. (2010). Assessing the performance of prediction
+  models: a framework for traditional and novel measures. *Epidemiology*
+  21(1).
+- Gneiting & Raftery (2007). Strictly proper scoring rules, prediction,
+  and estimation. *Journal of the American Statistical Association* 102.
+- Textor, van der Zander, Gilthorpe, Liśkiewicz & Ellison (2016). Robust
+  causal inference using directed acyclic graphs: the R package 'dagitty'.
+  *International Journal of Epidemiology* 45(6).
+- Board of Governors of the Federal Reserve System & OCC (2011).
+  Supervisory Guidance on Model Risk Management (SR 11-7).
+
+These were written from memory and need checking against the originals
+before any becomes a foundations entry.

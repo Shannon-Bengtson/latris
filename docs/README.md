@@ -179,6 +179,11 @@ agents: read these before changing code.
     (contract and predict, the public Python API),
     [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
     [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md).
+15. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — proposal, not
+    built: a Test stage between Analyse and Interpret (verification,
+    behaviour tests, tests against data, comparison tests, prospective
+    tests), what moves into it, and what the report shows when a model has
+    no tests.
 
 ### The worked example (`../worked_example/`)
 
