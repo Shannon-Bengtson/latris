@@ -157,7 +157,7 @@ origin of its own:
 |---|---|---|
 | computed here, by running the model | `computed` | none: the run is itself the activity, and records what it read (the model's fingerprint, the datasets, the seed) |
 | computed elsewhere and recorded here (an external estimate) | `imported` | none |
-| carried in a share link as the sender's | `imported` | the sender's run |
+| carried in a share link as the sender's | `computed`, as it was | the sender's run, through the import |
 
 `verification` on a result means a person has looked at it and accepts it.
 An external estimate already records this, inside its own payload, with
@@ -243,53 +243,53 @@ questions and apply to fewer things:
 ### Taken from somewhere else
 
 A model started from the library, opened from a share link or brought in
-from another project arrives with work already in it. Today a library load
-marks everything it creates as AI-proposed, because nobody has read it for
-this project
-([#114](https://github.com/Shannon-Bengtson/latris/issues/114)). That is
-cautious, but it says the wrong thing and hides what was checked before.
-The two fields already say the right thing:
+from another project arrives with work already in it. **It keeps the
+provenance it has.** A value a person wrote and checked arrives as written
+by a person and checked; one an AI proposed and nobody checked arrives as
+that. Its entries (evidence, assumptions, decisions, open questions,
+sign-offs) and its `maturity` come with it unchanged, and so do its tests.
 
-| The thing | `origin` | `verification` |
-|---|---|---|
-| arrived from elsewhere, and nobody here has looked at it | `imported` | `unverified` |
-| arrived from elsewhere, and a person here has taken it on | `imported` | `human-verified` |
-| was changed here by a person after it arrived | `mixed` | as for anything a person writes |
-| was added here | any other origin | as for anything else |
+Today a library load does the opposite: it marks everything it creates as
+AI-proposed, whatever the model's own state
+([#114](https://github.com/Shannon-Bengtson/latris/issues/114)). A library
+model's files state almost none of it (a factor is a label, a link its
+sources), so there is nothing to carry.
 
-- **Nothing arrives checked.** Whatever was checked where it came from,
-  here it starts `unverified`. Trust that was given to someone else's
-  model, for their question, isn't carried over as if it were given to
-  this one.
-- **Taking it on is the step there already is.** A person marks it as
-  checked, and is on record as having done so. There is no separate
-  "adopt" step and no fourth state. Review of a factor or a link is still
-  `maturity`, as for anything written here.
-- **`source_id` points at the import**: one record for each load, as an
-  elicitation session is one record. It holds what was loaded (the library
-  model and the Latris version, or the sender's project and version), who
-  loaded it and when, and each thing's id where it came from.
-  `provenance/library-origin.yaml` becomes this record; it is a registered
-  id kind and not a target.
-- **What was checked there is shown as that.** The block for an imported
-  thing has a second line, read through the import: "Imported from *Asia*
-  (library). There: result compared with the original by a person. Here:
-  not checked." It is read from the source and never copied into
-  `verification`.
-- **Entries come too.** The source model's evidence, assumptions,
-  decisions and open questions arrive as entries with origin `imported`,
-  about the same things. Its tests arrive as tests, and a library model's
-  expected results as its first comparison tests (MODEL_TESTING.md).
+- **An import changes nothing.** The provenance fields and the entries of
+  every thing are the same after the load as in the source. The build
+  spec already carries `origin` and whether a thing was checked, and a
+  share link already carries a citation's check; the spec gains what is
+  missing (`verification` in full, `rationale`, who checked) so that
+  nothing is lost on the way.
+- **A library model states its own provenance.** Each textbook model's
+  files say, for every factor, link, value and citation, who wrote it and
+  who checked it, as its expected results already do (`checked: person`,
+  `ai` or `no`). A load then shows the model as it truly stands, including
+  the parts no person has checked.
+- **The import is recorded once**, as an elicitation session is: what was
+  loaded (the library model and the Latris version, or the sender's
+  project and version), who loaded it and when, and which things came with
+  it. `provenance/library-origin.yaml` becomes this record; it is a
+  registered id kind and not a target. A `source_id` on a thing that came
+  with an import may point into the source project and need not resolve
+  here.
+- **A check says where it was made.** The history that names who checked
+  a value stays in the source, so the import record keeps it, and the
+  block reads "Checked by R. Haddad, in *Asia* (library)". The label is
+  inherited; the line says whose model it was given in.
+- **What happens next follows the usual rules.** Changing a thing here is
+  an edit like any other. Nothing about having been imported is a state
+  of its own.
 - **When the source changes, Latris raises a question.** If the installed
   library model differs from the one loaded (a corrected value, an
-  erratum), each imported thing that differs gets an open question saying
-  what changed, with origin `computed`. Nothing in the project is changed.
-  The person takes the correction or keeps theirs, and the question closes
+  erratum), each thing that differs gets an open question saying what
+  changed, with origin `computed`. Nothing in the project is changed. The
+  person takes the correction or keeps theirs, and the question closes
   with which. A failed test raises its question the same way.
 
-So the report and the register can count three groups apart with no new
-field: imported and not looked at here, imported and taken on here (by
-whom), and made here.
+`imported` keeps the one meaning it has: the thing came from outside
+Latris with no provenance of its own, such as a model read from another
+tool's file or an estimate computed elsewhere.
 
 ## 3. Entries
 
@@ -419,7 +419,7 @@ Each starts as a ratchet where today's code falls short (TESTING.md →
 | **One writer** | Anything outside `operations/provenance.py` constructs an entry or writes a file in `provenance/`. (A sixth chokepoint, beside the five in the package notes.) |
 | **One resolver** | An operation, route or chat operation takes a target and doesn't pass it through `resolve_target`. |
 | **One vocabulary** | A CLI command has an option named `--reason`, `--why`, `--because` or `--target-attribute`; a request model or build-spec block uses a field name the schema doesn't. Read from the Typer app and the OpenAPI schema, as the places guard reads them. |
-| **Nothing arrives checked** | A library load, an opened share link or an import writes a thing or an entry whose origin isn't `imported`, or whose `verification` isn't `unverified`. |
+| **An import changes nothing** | After a library load, an opened share link or a build-spec round trip, a thing's provenance fields, `maturity` or entries differ from the source's; or a library model's files leave a thing's provenance unstated. |
 | **Integrity** | `check integrity` passes a project holding an entry whose target is not a resolved address. |
 
 The second and third are the ones that matter most. They turn "remember to
@@ -464,7 +464,7 @@ Settled with the founder while planning (2026-12-03):
 | An agent at the command line | Named on the entry, beside the responsible person |
 | Renaming a scenario | Results refer to a scenario by id and follow a rename, as they follow a renamed factor |
 | A dataset's columns | Not targets yet: the dataset as a whole first |
-| Taken from a library or another model | Proposed, not yet settled with the founder: `imported` and `unverified` on arrival; marking as checked is how a person takes it on; no separate step |
+| Taken from a library or another model | It keeps the provenance fields, maturity and entries it has. The import is recorded once, and a check says whose model it was made in |
 
 ## Order of work
 
@@ -483,9 +483,9 @@ Schema version 7, one hard break, so the renames land together.
 6. The new target kinds, one at a time, each passing the guard: values
    and ranges, scenarios (with ids), datasets, results, findings, sources,
    the choice of model type. Tests arrive with MODEL_TESTING.md.
-7. The import record, and library loads and share links writing
-   `imported`; the second line of the block; the question raised when the
-   source has changed (#114).
+7. Imports keep what they bring: the build spec carries the whole block,
+   each library model states its own provenance, the import record, and
+   the question raised when the source has changed (#114).
 
 Every step changes the documents it makes wrong, in the same pull
 request: the help topics (`provenance-records`, `evidence-claims`,
