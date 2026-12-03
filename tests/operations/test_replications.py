@@ -1097,13 +1097,287 @@ def test_ltm_bass_by_link_scores() -> None:
         assert _check(rep, check).expected == pytest.approx(value, rel=1e-12)
 
 
+def test_harsono_lopa_by_products() -> None:
+    rep, spec = "harsono-lopa-drainage", _spec("harsono-lopa-drainage")
+    freq = {x["node"]: x["frequency"] for x in spec["bowtie"]["frequencies"]}
+    pfd = {x["node"]: x["pfd"] for x in spec["bowtie"]["barriers"]}
+    assert sorted(freq.values()) == [0.1, 0.1, 0.2, 1] and sorted(pfd.values()) == [0.01, 0.1, 0.1, 0.1]  # Table 4
+    # Follow each cause along its links to the top event, then on to the consequence.
+    nxt: dict[str, list[str]] = {}
+    for link in spec["links"]:
+        nxt.setdefault(link["from"], []).append(link["to"])
+
+    def through(start: str, stop: str) -> float:
+        product, at = 1.0, start
+        while at != stop:
+            (at,) = nxt[at]
+            product *= pfd.get(at, 1.0)
+        return product
+
+    top, consequence = spec["outcome"], "Infection of susceptible animals"
+    to_top = {cause: f * through(cause, top) for cause, f in freq.items()}
+    mitigated = sorted(v * through(top, consequence) for v in to_top.values())
+    assert mitigated == pytest.approx([1e-6, 1e-6, 2e-6, 1e-5], rel=1e-12)  # the table's last column
+    assert _check(rep, "top-event-frequency").expected == pytest.approx(sum(to_top.values()), rel=1e-12)
+    assert _check(rep, "consequence-frequency").expected == pytest.approx(sum(mitigated), rel=1e-12)
+    assert 1e-6 / sum(mitigated) == pytest.approx(7.14e-2, rel=1e-3)  # the paper's PFD target; Latris has none
+    for n, f in enumerate((0.1, 1, 0.1, 0.2), start=1):
+        assert _check(rep, f"cause-{n}").expected == f
+    assert (_check(rep, "threats").expected, _check(rep, "barriers").expected) == (4, 4)
+
+
+def test_hse_tank_overfill_lopa_by_products() -> None:
+    rep, spec = "hse-tank-overfill-lopa", _spec("hse-tank-overfill-lopa")
+    freq = {x["node"]: x["frequency"] for x in spec["bowtie"]["frequencies"]}
+    pfd = {x["node"]: x["pfd"] for x in spec["bowtie"]["barriers"]}
+    assert list(freq.values()) == [0.05, 0.2, 0.5, 0.2]  # RR716 Table 22; Table 25, row 8
+    assert list(pfd.values()) == [0.4, 0.3, 0.42, 0.4, 1.0, 0.2, 0.5]  # section 8.5, then Table 23
+    nxt: dict[str, list[str]] = {}
+    for link in spec["links"]:
+        nxt.setdefault(link["from"], []).append(link["to"])
+
+    def through(start: str, stop: str) -> float:
+        product, at = 1.0, start
+        while at != stop:
+            (at,) = nxt[at]
+            product *= pfd.get(at, 1.0)
+        return product
+
+    top, consequence = spec["outcome"], "Fatality from fire"
+    layers, modifiers = through(next(iter(freq)), top), through(top, consequence)
+    # The appendix's own totals for row 8: Table 25 (initiating events), 26 (layers), 24 (modifiers).
+    assert sum(freq.values()) == pytest.approx(9.50e-1) and layers == pytest.approx(5.04e-2) and modifiers == pytest.approx(4.00e-2)
+    overfill = sum(f * through(cause, top) for cause, f in freq.items())
+    mitigated = overfill * modifiers
+    assert f"{sum(freq.values()) * modifiers:.2E}" == "3.80E-02"  # Table 27: 'Freq of Unmitigated Consequence'
+    assert f"{mitigated:.2E}" == "1.92E-03"  # Table 27: 'Freq of Mitigated Consequence'
+    published = _check(rep, "mitigated-frequency")
+    assert published.expected == 1.92e-3 and abs(mitigated - published.expected) <= published.abs_tol  # type: ignore[operator]
+    assert _check(rep, "mitigated-frequency-exact").expected == pytest.approx(mitigated, rel=1e-12)
+    assert _check(rep, "overfill-frequency").expected == pytest.approx(overfill, rel=1e-12)
+    for n, f in enumerate(freq.values(), start=1):
+        assert _check(rep, f"initiating-event-{n}").expected == f
+    assert (_check(rep, "threats").expected, _check(rep, "barriers").expected) == (4, 7)
+
+
+def test_ngnp_event_tree_by_products() -> None:
+    rep, tree = "ngnp-hx-leak", _spec("ngnp-hx-leak")["event_tree"]
+    fail = {p["node"]: 1 - p["p_yes"] for p in tree["probabilities"]}
+    assert [round(fail[h], 9) for h in tree["order"]] == [0.1, 1e-6, 3e-3, 1e-6, 0.3, 5e-2]  # Figure 3-8's branches
+    f0 = tree["frequency"]["frequency"]
+    assert f0 == 0.08
+
+    def frequency(answers: dict[str, str], approximate: bool) -> float:
+        """``approximate``: the figure's own arithmetic, every "~1" branch taken as exactly 1."""
+        out = f0
+        for heading, answer in answers.items():
+            near_one = fail[heading] < 0.2  # every heading but the pump-down (0.7 / 0.3)
+            out *= fail[heading] if answer == "no" else 1.0 if approximate and near_one else 1 - fail[heading]
+        return out
+
+    ours = [frequency(s["answers"], False) for s in tree["sequences"]]
+    theirs = [frequency(s["answers"], True) for s in tree["sequences"]]
+    assert len(ours) == 14 and sum(ours) == pytest.approx(f0, rel=1e-12)
+    assert sum(theirs) == pytest.approx(0.0886, abs=5e-5)  # the figure's sequences overshoot the initiating event
+
+    def one_digit(x: float) -> str:
+        return f"{x:.0e}"
+
+    printed = {1: "8e-02", 2: "2e-04", 4: "8e-08", 8: "6e-03", 9: "3e-04", 10: "2e-03", 11: "1e-04"}
+    for n, digit in printed.items():
+        assert one_digit(theirs[n - 1]) == digit  # the figure's convention gives every digit it prints
+    assert {n for n in printed if one_digit(ours[n - 1]) != printed[n]} == {1, 4, 8}  # the three the notes record
+    for n in (2, 9, 10, 11):
+        check = _check(rep, f"sequence-{n}")
+        assert one_digit(check.expected) == printed[n] and abs(ours[n - 1] - check.expected) <= check.abs_tol  # type: ignore[arg-type,operator]
+    for n in (3, 5, 6, 7, 12, 13):
+        assert ours[n - 1] < 1e-8 and theirs[n - 1] < 1e-8
+        assert _check(rep, f"sequence-{n}-below").expected == _check(rep, f"sequence-{n}-below").abs_tol == 5e-9
+    # Figure 3-9: eight modules, eight times the frequency, printed to one digit.
+    assert (one_digit(8 * ours[4]), one_digit(8 * ours[11])) == ("3e-08", "6e-08")
+    assert _check(rep, "sequence-5-eight-modules").expected == 3e-8 / 8
+    assert _check(rep, "sequence-12-eight-modules").expected == 6e-8 / 8
+    assert one_digit(8 * ours[10]) == "1e-03" and one_digit(8 * 1e-4) == "8e-04"  # its sequence 11 is 8 x the rounded
+    for n in (1, 4, 8, 11):
+        assert _check(rep, f"sequence-{n}-exact").expected == pytest.approx(ours[n - 1], rel=1e-12)
+    assert _check(rep, "undeveloped").expected == pytest.approx(ours[13], rel=1e-12)
+    assert _check(rep, "complete").expected == pytest.approx(sum(ours) / f0, rel=1e-12)
+
+
+def test_angelis_mcda_by_weighted_sum() -> None:
+    rep, m = "angelis-colorectal-mcda", _spec("angelis-colorectal-mcda")["mcda"]
+    weight = {c["node"]: c["weight"] for c in m["criteria"]}
+    assert sum(weight.values()) == pytest.approx(100) and len(weight) == 9
+    assert all((c["worst"], c["best"], c["extend"]) == (0, 100, True) for c in m["criteria"])
+    table_6 = dict(zip(weight, (29, 13, 5, 23, 6, 2, 3, 7, 12), strict=True))  # its weights, as whole numbers
+    assert all(abs(weight[c] - w) <= 0.5 for c, w in table_6.items())
+    score: dict[str, dict[str, float]] = {}
+    for s in m["scores"]:
+        score.setdefault(s["option"], {})[s["criterion"]] = s["value"]
+    afl, cet, pan = "Aflibercept with FOLFIRI", "Cetuximab", "Panitumumab"
+    assert score[afl]["Grade 4 adverse events"] == -117.9
+
+    def totals(w: dict[str, float]) -> dict[str, float]:
+        return {o: sum(w[c] * x for c, x in row.items()) / sum(w.values()) for o, row in score.items()}
+
+    total = totals(weight)
+    for option, short in ((afl, "aflibercept"), (cet, "cetuximab"), (pan, "panitumumab")):
+        assert _check(rep, f"total-{short}-exact").expected == pytest.approx(total[option], abs=1e-9)
+        published = _check(rep, f"total-{short}")
+        assert abs(total[option] - published.expected) <= published.abs_tol  # type: ignore[operator]
+    assert (round(total[cet], 1), round(total[pan], 1), round(total[afl], 1)) == (45.7, 42.3, 14.3)  # printed 14.4
+    whole = totals(table_6)
+    assert (round(whole[afl], 1), round(whole[cet], 1), round(whole[pan], 1)) == (14.5, 45.8, 42.7)  # not as printed
+    assert [_check(rep, f"rank-{i}").expected for i in (1, 2, 3)] == [45.7, 42.3, 14.4]
+    assert _check(rep, "beyond-the-scale").expected == pytest.approx(-117.9 * 23.3 / 100)
+
+    def switch(criterion: str, riser: str, over: str) -> float:
+        """The weight of one criterion, the rest keeping their proportions, at which ``riser`` draws level."""
+        rest = {c: w for c, w in weight.items() if c != criterion}
+        gap_rest = sum(w * (score[riser][c] - score[over][c]) for c, w in rest.items()) / sum(rest.values())
+        gap_here = score[riser][criterion] - score[over][criterion]
+        return 100 * gap_rest / (gap_rest - gap_here)
+
+    # Every switching weight the paper prints, within what weights rounded to one decimal allow.
+    printed = {
+        (pan, cet): {"Overall survival": 59.8, "Progression-free survival": 47.7, "Grade 4 adverse events": 7.5,
+                     "ATC level 4 novelty": 2.5, "Posology": 11.8, "Medical costs impact": 21.0},
+        (afl, cet): {"Overall survival": 60.3, "Progression-free survival": 47.3, "Grade 4 adverse events": 5.6,
+                     "Marketing authorisation spill-over": 33.3},
+        (afl, pan): {"Overall survival": 60.4, "Progression-free survival": 47.2, "Grade 4 adverse events": 5.4,
+                     "ATC level 4 novelty": 26.4, "Phase 3 spill-over": 49.0,
+                     "Marketing authorisation spill-over": 24.6},
+    }
+    for (riser, over), by_criterion in printed.items():
+        for criterion, value in by_criterion.items():
+            assert switch(criterion, riser, over) == pytest.approx(value, abs=0.6), (riser, over, criterion)
+    checked = {"os": "Overall survival", "pfs": "Progression-free survival", "ae": "Grade 4 adverse events",
+               "atc": "ATC level 4 novelty", "posology": "Posology", "costs": "Medical costs impact"}
+    for key, criterion in checked.items():
+        assert _check(rep, f"switch-{key}").expected == pytest.approx(printed[(pan, cet)][criterion] / 100)
+    assert _check(rep, "switch-ma").expected == pytest.approx(0.333)
+
+
+def test_dclg_toaster_by_weighted_sum() -> None:
+    rep, m = "dclg-toaster-mcda", _spec("dclg-toaster-mcda")["mcda"]
+    crit = {c["node"]: c for c in m["criteria"]}
+    weight = {c: x["weight"] for c, x in crit.items()}
+    assert weight == {"Price": 30, "Reheat setting": 5, "Warming rack": 15, "Adjustable slot width": 25,
+                      "Evenness of toasting": 15, "Drawbacks": 10}  # the 100 points of section 6.2.10
+    value: dict[str, dict[str, float]] = {}  # each score on its criterion's 0-100 scale, worst to best
+    for s in m["scores"]:
+        c = crit[s["criterion"]]
+        value.setdefault(s["option"], {})[s["criterion"]] = 100 * (s["value"] - c["worst"]) / (c["best"] - c["worst"])
+    boots, k350, ms, mr, philips, k825, tefal = value
+    # Table 6.3, as printed: price, reheat, warming rack, slot width, evenness, drawbacks, total.
+    table_6_3 = {boots: (100, 0, 0, 0, 0, 50, 35), k350: (25, 100, 100, 100, 0, 80, 61),
+                 ms: (42, 100, 100, 0, 100, 50, 53), mr: (67, 0, 0, 0, 0, 100, 30),
+                 philips: (67, 100, 0, 0, 100, 90, 49), k825: (0, 0, 0, 0, 0, 90, 9),
+                 tefal: (84, 100, 0, 100, 100, 0, 70)}
+    for option, row in table_6_3.items():
+        ours = [value[option][c] for c in weight]
+        assert ours[1:] == list(row[1:6])
+        assert abs(ours[0] - row[0]) <= (0.5 if option != tefal else 0.7)  # the Tefal's 83.3 is printed 84
+    assert round(value[tefal]["Price"], 1) == 83.3 and round(value[ms]["Price"], 1) == 41.7
+
+    def totals(w: dict[str, float], scores: dict[str, dict[str, float]] = value) -> dict[str, float]:
+        return {o: sum(w[c] * row[c] for c in w) / sum(w.values()) for o, row in scores.items()}
+
+    total = totals(weight)
+    short = {tefal: "tefal", k350: "kenwood-350", ms: "marks-spencer", philips: "philips", boots: "boots",
+             mr: "morphy-richards", k825: "kenwood-825"}
+    for option, key in short.items():
+        check = _check(rep, f"total-{key}")
+        assert check.expected == table_6_3[option][6] and abs(total[option] - check.expected) <= check.abs_tol  # type: ignore[operator]
+    # From the manual's own whole-number price scores, every total rounds to the one it prints.
+    printed = {o: dict(zip(weight, row[:6], strict=True)) for o, row in table_6_3.items()}
+    assert {o: math.floor(x + 0.5) for o, x in totals(weight, printed).items()} == {o: r[6] for o, r in table_6_3.items()}
+    order = sorted(total, key=lambda o: -total[o])
+    assert order[:3] == [tefal, k350, ms]
+    assert [_check(rep, f"rank-{i}").expected for i in (1, 2, 3)] == [70, 61, 53]
+    assert _check(rep, "margin").expected == pytest.approx(total[tefal] - total[k350])
+    assert _check(rep, "price-scale-tefal").expected == pytest.approx(0.30 * value[tefal]["Price"])
+    assert _check(rep, "price-scale-marks-spencer").expected == pytest.approx(0.30 * value[ms]["Price"])
+
+    def dominates(a: str, b: str) -> bool:
+        return all(value[a][c] >= value[b][c] for c in weight) and any(value[a][c] > value[b][c] for c in weight)
+
+    dominated = {b: [a for a in value if dominates(a, b)] for b in value}
+    assert {b: by for b, by in dominated.items() if by} == {k825: [mr, philips]}  # section 6.2.12 names the Philips
+    assert sum(value[philips][c] > value[k825][c] for c in weight) == 3  # "on three criteria better"
+    assert _check(rep, "dominated").expected == mr
+
+    def switch(criterion: str, riser: str, over: str) -> float:
+        rest = {c: w for c, w in weight.items() if c != criterion}
+        gap_rest = sum(w * (value[riser][c] - value[over][c]) for c, w in rest.items()) / sum(rest.values())
+        return gap_rest / (gap_rest - (value[riser][criterion] - value[over][criterion]))
+
+    assert _check(rep, "switch-price-up").expected == pytest.approx(switch("Price", boots, tefal), abs=1e-12)
+    assert _check(rep, "switch-price-down").expected == pytest.approx(switch("Price", k350, tefal), abs=1e-12)
+    # Section 6.2.14: doubling the weight on evenness lifts the Philips, and the Tefal with it.
+    doubled = totals({**weight, "Evenness of toasting": 30})
+    assert doubled[philips] > total[philips] and doubled[tefal] > total[tefal] and max(doubled, key=doubled.get) == tefal  # type: ignore[arg-type]
+    assert all(value[tefal]["Evenness of toasting"] >= value[o]["Evenness of toasting"] for o in value)
+    assert _check(rep, "evenness-cannot-displace").expected == 1.0
+    # The two graphs of benefit against cost: the Tefal "dominates" a toaster with less benefit at a higher price.
+    price = {s["option"]: s["value"] for s in m["scores"] if s["criterion"] == "Price"}
+
+    def beaten(w: dict[str, float]) -> set[str]:
+        benefit = totals({c: x for c, x in w.items() if c != "Price"})
+        return {o for o in value if benefit[o] < benefit[tefal] and price[o] > price[tefal]}
+
+    assert beaten(weight) == {ms, mr, philips, k825}  # "the remaining four" (p. 68)
+    assert beaten({**weight, "Evenness of toasting": 30}) == set(value) - {tefal, boots}  # "all ... except the Boots"
+
+
+def test_nasa_lunar_base_by_products() -> None:
+    rep, tree = "nasa-lunar-base-smoldering", _spec("nasa-lunar-base-smoldering")["event_tree"]
+    fail = {p["node"]: 1 - p["p_yes"] for p in tree["probabilities"]}
+    tr, td, cu, sd, ce, ee = tree["order"]
+    # Tables D-5, D-7 and D-8: two air filters (0.05 each), the mass spectrometer, crew injury, shorts, critical
+    # equipment, escape.
+    assert [round(fail[h], 9) for h in tree["order"]] == [0.05 + 0.05, 0.1, 0.5, 0.2, 0.3, 0.01]
+    f0 = tree["frequency"]["frequency"]
+    assert f0 == 2.0
+
+    def frequency(answers: dict[str, str], cut_set: bool = False) -> float:
+        """``cut_set``: failures only, as SAPHIRE's cut sets multiply them."""
+        out = f0
+        for heading, answer in answers.items():
+            out *= fail[heading] if answer == "no" else 1.0 if cut_set else 1 - fail[heading]
+        return out
+
+    seqs = tree["sequences"]
+    ours = [frequency(s["answers"]) for s in seqs]
+    assert len(ours) == 13 and sum(ours) == pytest.approx(f0, rel=1e-12)
+    assert [s["end_state"] for s in seqs] == ["OK", "OK", "Loss of mission", "Loss of crew"] * 3 + ["Loss of crew"]
+    by_end: dict[str, float] = {}
+    for s, f in zip(seqs, ours, strict=True):
+        by_end[s["end_state"]] = by_end.get(s["end_state"], 0.0) + f
+    # Table D-7: sequence 4's cut set, 1.200E-003; Table D-8: the filters' two cut sets, 5.000E-003 each.
+    assert frequency(seqs[3]["answers"], cut_set=True) == pytest.approx(1.2e-3, rel=1e-12)
+    assert ours[3] == pytest.approx(0.9 * 1.2e-3, rel=1e-12)
+    assert f0 * 0.05 * fail[td] * fail[cu] == pytest.approx(5e-3, rel=1e-12)
+    published = 5e-3 + 5e-3 + 1.2e-3
+    assert ours[3] + ours[7] + ours[11] == pytest.approx(1.2e-3 * 0.995, rel=1e-12)  # the third cut set's sequences
+    check = _check(rep, "loss-of-crew")
+    assert check.expected == pytest.approx(published) and abs(by_end["Loss of crew"] / published - 1) < check.rel_tol  # type: ignore[operator]
+    assert _check(rep, "sequence-13").expected == pytest.approx(ours[12], rel=1e-12) == pytest.approx(1e-2)
+    for n in (4, 8, 12):
+        assert _check(rep, f"sequence-{n}-exact").expected == pytest.approx(ours[n - 1], rel=1e-12)
+    assert _check(rep, "loss-of-mission-exact").expected == pytest.approx(by_end["Loss of mission"], rel=1e-12)
+    assert _check(rep, "ok-exact").expected == pytest.approx(by_end["OK"] / f0, rel=1e-12)
+    assert _check(rep, "complete").expected == pytest.approx(sum(ours) / f0, rel=1e-12)
+    assert pytest.approx(0.0975) == 1 - 0.95**2  # at least one of two filters, against the cut sets' 0.1
+
+
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "alarm-learning", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dung-grounded", "dung-nixon-diamond",
+        "alarm-learning", "angelis-colorectal-mcda", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dclg-toaster-mcda", "dung-grounded", "dung-nixon-diamond",
         "flexsurv-bc", "fme-bacterial-growth", "ltm-bass", "tank-process-fcm",
-        "hernan-nhefs", "heuer-ach", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
-        "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
+        "harsono-lopa-drainage", "hernan-nhefs", "heuer-ach", "hse-tank-overfill-lopa", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
+        "nasa-lunar-base-smoldering", "ngnp-hx-leak", "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
         "pearl-1985-blocking", "pearl-1985-detectors", "pearl-1985-holmes", "pearl-backdoor", "pearl-front-door",
         "pearl-sprinkler", "sir-epidemic", "system-archetypes",
     }

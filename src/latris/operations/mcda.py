@@ -89,6 +89,7 @@ def set_criterion(
     direction: str | object = _UNSET,
     worst: float | None | object = _UNSET,
     best: float | None | object = _UNSET,
+    extend: bool | object = _UNSET,
     units: str | None | object = _UNSET,
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
@@ -101,8 +102,8 @@ def set_criterion(
     tid, label = _require(paths, target, "criterion")
     store = get_criteria(root=paths.root)
     current = next((e for e in store.entries if e.target_id == tid), None)
-    given = {"weight": weight, "direction": direction, "worst": worst, "best": best, "units": units, "notes": notes,
-             "origin": origin, "source_id": source_id, "verification": verification}
+    given = {"weight": weight, "direction": direction, "worst": worst, "best": best, "extend": extend, "units": units,
+             "notes": notes, "origin": origin, "source_id": source_id, "verification": verification}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a weight, direction, scale (worst and best), units, notes or source")
@@ -194,8 +195,10 @@ def structure_problems(*, root: Path | None = None) -> list[MCDAProblem]:
 
 
 def values(scores: dict[tuple[str, str], float], options: list[str], criteria: list[str],
-           direction: dict[str, str], scale: dict[str, tuple[float, float] | None]) -> tuple[dict, dict, list[str]]:
-    """Partial values in [0, 1] on linear scales; returns (values, scales used, warnings as codes)."""
+           direction: dict[str, str], scale: dict[str, tuple[float, float] | None],
+           extend: frozenset[str] | set[str] = frozenset()) -> tuple[dict, dict, list[str]]:
+    """Partial values on linear scales, 0 at worst and 1 at best; returns (values, scales used, warnings as
+    codes). A score beyond the scale is held at its end, unless the criterion is in ``extend``."""
     v: dict[tuple[str, str], float] = {}
     used: dict[str, dict[str, Any]] = {}
     notes: list[str] = []
@@ -217,8 +220,8 @@ def values(scores: dict[tuple[str, str], float], options: list[str], criteria: l
         for o in options:
             raw = (scores[(o, c)] - worst) / (best - worst)
             if raw < 0 or raw > 1:
-                notes.append(f"outside:{o}:{c}")
-            v[(o, c)] = min(1.0, max(0.0, raw))
+                notes.append(f"{'extended' if c in extend else 'outside'}:{o}:{c}")
+            v[(o, c)] = raw if c in extend else min(1.0, max(0.0, raw))
         if len({v[(o, c)] for o in options}) == 1:  # identical scores (or clamped identical): can't separate
             notes.append(f"flat:{c}")
     return v, used, notes
@@ -265,6 +268,16 @@ def rank_reversal(v: dict[tuple[str, str], float], options: list[str], criteria:
 
 
 
+def extending(m: Any) -> set[str]:
+    """The criteria whose scale's ends are reference levels: a score beyond them isn't held at the end."""
+    return {c for c in m.criteria if m.settings[c].extend}
+
+
+def _noted(notes: list[str], prefix: str, lab: dict[str, str]) -> list[str]:
+    """'Option on Criterion' for each ``values`` note with this prefix."""
+    return [f"{lab[n.split(':')[1]]} on {lab[n.split(':')[2]]}" for n in notes if n.startswith(prefix)]
+
+
 def analyse(*, root: Path | None = None) -> dict[str, Any]:
     m = load(root=root)
     lab = m.labels
@@ -282,7 +295,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     scale = {c: (m.settings[c].worst, m.settings[c].best) if m.settings[c].worst is not None else None
              for c in m.criteria}
     x = {k: s.value for k, s in m.scores.items()}
-    v, used, notes = values(x, m.options, m.criteria, direction, scale)  # type: ignore[arg-type]
+    v, used, notes = values(x, m.options, m.criteria, direction, scale, extending(m))  # type: ignore[arg-type]
     total = {o: sum(w[c] * v[(o, c)] for c in m.criteria) for o in m.options}
     order = sorted(m.options, key=lambda o: (-total[o], lab[o]))
     dominated = []
@@ -305,7 +318,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     payload.update(
         weights=[{"criterion": lab[c], "weight": w[c], "raw": raw_w[c], "direction": direction[c],
                   "worst": used[c]["worst"], "best": used[c]["best"], "local_scale": used[c]["local"],
-                  "units": m.settings[c].units, "source": m.settings[c].source_id,
+                  "extend": m.settings[c].extend, "units": m.settings[c].units, "source": m.settings[c].source_id,
                   "weak": m.settings[c].is_weak} for c in m.criteria],
         ranking=[{"option": lab[o], "total": 100 * total[o],
                   "contributions": {lab[c]: 100 * w[c] * v[(o, c)] for c in m.criteria},
@@ -319,7 +332,8 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
                         if r["down"] else None} for c, r in rr.items()],
         margin=margin,
         flat=[lab[n.split(":")[1]] for n in notes if n.startswith("flat:")],
-        outside=[f"{lab[n.split(':')[1]]} on {lab[n.split(':')[2]]}" for n in notes if n.startswith("outside:")],
+        outside=_noted(notes, "outside:", lab),
+        extended=_noted(notes, "extended:", lab),
         unverified_scores=sum(1 for s in m.scores.values() if s.is_weak),
     )
     return payload

@@ -1,0 +1,123 @@
+id: nasa-lunar-base-smoldering
+title: A smoldering wire in a lunar base (NASA's PRA Procedures Guide event tree)
+model_type: event_tree
+question: After a wire smolders in a crewed lunar base, how often are the crew or the mission lost?
+summary: 'The smoldering-wire event tree of the lunar base example in NASA''s ''Probabilistic Risk Assessment Procedures Guide
+  for NASA Managers and Practitioners'' (second edition, 2011): two smoldering events a year, six questions, thirteen sequences.
+  Latris must give the loss-of-crew frequency of the guide''s SAPHIRE cut sets.'
+source:
+  citation: 'Stamatelatos, M. & Dezfuli, H. (eds.) (2011). Probabilistic Risk Assessment Procedures Guide for NASA Managers
+    and Practitioners, second edition (NASA/SP-2011-3421). Washington, DC: National Aeronautics and Space Administration.
+    Appendix D.1: Figures D-5 and D-9, Tables D-5, D-7, D-8 and D-10.'
+  url: https://ntrs.nasa.gov/citations/20120001369
+checks:
+- id: sequence-13
+  claim: 'Sequence 13 (toxics not removed, not detected, crew injured): 1.0x10^-2 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=13].frequency
+  expected: 0.01
+  abs_tol: 5.0e-06
+  basis: published
+  where: 'NASA/SP-2011-3421 (2011), Table D-8 ''Cut Set Report for Loss of Crew'' (p. D-24): cut sets 1 and 2, one for each
+    air filter, 5.000E-003 each. Every branch on this sequence is a failure, so nothing is approximated.'
+  checked: ai
+- id: loss-of-crew
+  claim: 'Loss of crew after a smoldering wire: 1.12x10^-2 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: end_states[end_state=Loss of crew].frequency
+  expected: 0.0112
+  rel_tol: 0.001
+  basis: published
+  where: 'NASA/SP-2011-3421 (2011), Table D-8 ''Cut Set Report for Loss of Crew'' (p. D-24): the three cut sets that start
+    with the smoldering wire, 5.000E-003 + 5.000E-003 + 1.200E-003. Latris''s four sequences give 1.1194e-2: the third cut
+    set stands for sequences 4, 8 and 12 together, which sum to 1.2e-3 x 0.995 (see the notes).'
+  checked: ai
+- id: sequence-4-exact
+  claim: 'Sequence 4 (toxics removed; shorts, equipment lost, crew fail to escape): 1.08x10^-3 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=4].frequency
+  expected: 0.0010800000000000002
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py. Table D-7 (p. D-24) prints 1.200E-003 for this sequence: the
+    cut set leaves out the 0.9 chance that the toxics are removed (see the notes).'
+  checked: ai
+- id: sequence-8-exact
+  claim: 'Sequence 8: 1.08x10^-4 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=8].frequency
+  expected: 0.00010800000000000001
+  rel_tol: 1.0e-09
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py.
+  checked: ai
+- id: sequence-12-exact
+  claim: 'Sequence 12: 6x10^-6 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=12].frequency
+  expected: 6.000000000000002e-06
+  rel_tol: 1.0e-09
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py.
+  checked: ai
+- id: loss-of-mission-exact
+  claim: 'Loss of mission: 0.118 a year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: end_states[end_state=Loss of mission].frequency
+  expected: 0.118206
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: sequences 3, 7 and 11.'
+  checked: ai
+- id: ok-exact
+  claim: The base carries on after 93.5% of smoldering wires
+  measure:
+    kind: result_value
+    analysis: 0
+    path: end_states[end_state=OK].probability
+  expected: 0.9353
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: sequences 1, 2, 5, 6, 9 and 10.'
+  checked: ai
+- id: complete
+  claim: The thirteen sequences' probabilities sum to 1
+  measure:
+    kind: result_value
+    analysis: 0
+    path: total_probability
+  expected: 1.0
+  abs_tol: 1.0e-12
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py.
+  checked: ai
+notes:
+- 'The guide prints the tree as a figure without numbers and quantifies it with SAPHIRE, linking each heading to a fault tree;
+  it prints the basic events and their probabilities in the cut set reports. Each heading''s failure probability here is read
+  from those: toxics not removed 0.1 (either of two air filters failing, 0.05 each, one cut set apiece), problem not detected
+  0.1 (failure to calibrate the mass spectrometer), crew injured by the toxics 0.5, short circuits develop 0.2, critical equipment
+  fails 0.3, crew fail to escape 0.01; the initiating event is 2 a year.'
+- 'A cut set multiplies failures only. Table D-7 gives sequence 4 as 2 x 0.2 x 0.3 x 0.01 = 1.2e-3, leaving out the 0.9 chance
+  that the toxics were removed, which Latris''s branch carries: 1.08e-3. Sequences 8 and 12 end the same way after the toxics
+  are not removed; their cut sets contain sequence 4''s, so the end-state report (Table D-8) absorbs them into it. The three
+  together are 1.2e-3 x (0.9 + 0.09 + 0.005) = 1.194e-3 here, and loss of crew 1.1194e-2 against the cut sets'' 1.12e-2.'
+- The sum of the two filters' cut sets, 0.1, is used for 'toxics removed', as the report's 5.000E-003 + 5.000E-003 implies.
+  The chance that at least one of two independent filters fails is 0.0975.
+- Table D-10 also lists a second mass spectrometer failure (SI-MASPC-FF, 1e-6), too small to appear in the cut sets of Table
+  D-8; it is left out.
+- Table D-8's total for loss of crew, 1.134e-2, includes the base's other initiating events (the energetic hazard and the
+  atmosphere leak), which are separate event trees.
+- The guide's lunar base is a teaching example ('PRA-COURSE' in the SAPHIRE reports); its numbers are illustrative.
+- Read from NASA's Technical Reports Server; Figure D-9 was read as an image. An AI compared the numbers; no person has yet.

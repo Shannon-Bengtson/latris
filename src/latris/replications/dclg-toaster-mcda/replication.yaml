@@ -1,0 +1,248 @@
+id: dclg-toaster-mcda
+title: The Jones family's toaster (the UK government's MCA manual)
+model_type: mcda
+question: Which of seven toasters suits the family best, on price, features, evenness and drawbacks?
+summary: 'The worked example of chapter 6 of the UK government''s ''Multi-criteria analysis: a manual'' (2009, first published
+  2000): seven toasters from Which? magazine, six criteria, relative preference scales and swing weights. Latris must give
+  the manual''s total for every toaster, from the prices and features as its performance matrix lists them, and find the toaster
+  the manual says is dominated.'
+source:
+  citation: 'Department for Communities and Local Government (2009). Multi-criteria analysis: a manual. London: DCLG (written
+    by J. S. Dodgson, M. Spackman, A. Pearman and L. D. Phillips; first published 2000). Chapter 6, section 6.2, Tables 6.2
+    to 6.4.'
+  url: https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/7612/1132618.pdf
+checks:
+- id: total-tefal
+  claim: Tefal Thick'n'Thin 8780 scores 70 overall
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Tefal Thick'n'Thin 8780].total
+  expected: 70.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5).
+  checked: ai
+- id: total-kenwood-350
+  claim: Kenwood TT350 scores 61 overall
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Kenwood TT350].total
+  expected: 61.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5).
+  checked: ai
+- id: total-marks-spencer
+  claim: Marks & Spencer 2235 scores 53 overall
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Marks & Spencer 2235].total
+  expected: 53.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5).
+  checked: ai
+- id: total-philips
+  claim: Philips HD4807 scores 49 overall
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Philips HD4807].total
+  expected: 49.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5).
+  checked: ai
+- id: total-boots
+  claim: Boots 2-slice scores 35 overall
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Boots 2-slice].total
+  expected: 35.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5).
+  checked: ai
+- id: total-morphy-richards
+  claim: Morphy Richards Coolstyle scores 30 overall
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Morphy Richards Coolstyle].total
+  expected: 30.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5).
+  checked: ai
+- id: total-kenwood-825
+  claim: Kenwood TT825 scores 9 overall
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Kenwood TT825].total
+  expected: 9.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5).
+  checked: ai
+- id: rank-1
+  claim: Tefal Thick'n'Thin 8780 ranks first
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking.0.total
+  expected: 70.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5). Place 1 in Latris's ranking must hold this toaster's total. The family 'are surprised to see the Tefal as
+    the overall winner with a total score of 70' (p. 68).
+  checked: ai
+- id: rank-2
+  claim: Kenwood TT350 ranks second
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking.1.total
+  expected: 61.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5). Place 2 in Latris's ranking must hold this toaster's total.
+  checked: ai
+- id: rank-3
+  claim: Marks & Spencer 2235 ranks third
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking.2.total
+  expected: 53.0
+  abs_tol: 0.65
+  basis: published
+  where: DCLG (2009), Table 6.4 'Calculating overall scores' (p. 66), column 'Total', printed as a whole number. The tolerance
+    is half a point for that, and 0.15 more because the manual rounds the price scores to whole numbers before weighting them
+    (0.30 x 0.5). Place 3 in Latris's ranking must hold this toaster's total.
+  checked: ai
+- id: dominated
+  claim: The Kenwood TT825 is dominated
+  measure:
+    kind: result_value
+    analysis: 0
+    path: dominated[option=Kenwood TT825].by
+  expected: Morphy Richards Coolstyle
+  basis: exact
+  where: 'DCLG (2009), section 6.2.12 (p. 66): ''the Philips toaster is in every respect at least as good as the Kenwood TT825,
+    and on three criteria better''. Latris names the first toaster it finds that dominates it, the Morphy Richards, which
+    does too (cheaper, and fewer serious drawbacks); the test confirms both, and that no other toaster is dominated.'
+  checked: ai
+- id: price-scale-tefal
+  claim: The Tefal's 20 pounds is worth 83.3 points between 30 and 18 pounds, 25 of its total
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Tefal Thick'n'Thin 8780].contributions.Price
+  expected: 25.0
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: (30 - 20) / (30 - 18) x 30. The manual prints the price score
+    as 84 (see the notes).'
+  checked: ai
+- id: price-scale-marks-spencer
+  claim: The Marks & Spencer's 25 pounds is worth 41.7 points, 12.5 of its total
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Marks & Spencer 2235].contributions.Price
+  expected: 12.5
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: (30 - 25) / (30 - 18) x 30. The manual prints the price score
+    as 42.'
+  checked: ai
+- id: evenness-cannot-displace
+  claim: No weight on evenness of toasting short of all of it displaces the Tefal
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Evenness of toasting].up.weight
+  expected: 1.0
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'DCLG (2009), section 6.2.14 (p. 69): doubling the weight on evenness from 15 to 30 improves the Philips, ''but ...
+    the Tefal''s overall score increases as well'', the Tefal having the best rating too. Recomputed in tests/operations/test_replications.py,
+    which also doubles the weight as the family do.'
+  checked: ai
+- id: switch-price-up
+  claim: The Boots overtakes the Tefal when price carries 77.4% of the weight
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Price].up.weight
+  expected: 0.7741935483870968
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the weight on price, the rest keeping their proportions, at
+    which the two totals are equal.'
+  checked: ai
+- id: switch-price-down
+  claim: The Kenwood TT350 overtakes the Tefal when price carries less than 16.4% of the weight
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Price].down.weight
+  expected: 0.16382252559726967
+  abs_tol: 1.0e-09
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py, as above.
+  checked: ai
+- id: margin
+  claim: The Tefal leads the Kenwood TT350 by 9.5 points
+  measure:
+    kind: result_value
+    analysis: 0
+    path: margin.points
+  expected: 9.5
+  abs_tol: 1.0e-09
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py. The manual's whole-number totals give 70 - 61 = 9.
+  checked: ai
+notes:
+- 'Price, the three features and evenness of toasting are entered as the performance matrix gives them (Table 6.2: pounds,
+  a tick or none, a solid or an open star) and Latris scales each between its worst and best, which is the manual''s relative
+  scaling. The drawbacks are the family''s direct preference scores (Table 6.3), not the counts in Table 6.2: the manual says
+  the number of drawbacks ''can''t easily be converted to preferences''.'
+- 'The manual prints the price scores as whole numbers: 100, 25, 42, 67, 67, 0 and 84. A straight line from 30 pounds (0)
+  to 18 pounds (100) gives 83.3 for the Tefal''s 20 pounds, which rounds to 83, not 84. The manual''s check of consistency
+  (p. 62) depends on the 84: it says the Kenwood TT825 and the Marks & Spencer differ by 42 points, ''the same as between
+  the Marks & Spencer and the Tefal'', both pairs being 5 pounds apart. On the line each gap is 41.7. No total changes: the
+  Tefal''s is 70.0 here and 70.2 from the 84.'
+- 'Two totals fall on a half before rounding: the Kenwood TT350''s 60.5 (printed 61) and the Marks & Spencer''s 52.5 (printed
+  53, from 52.6 with the price score of 42). The published checks allow for it.'
+- Table 6.2's ticks were lost in the copy read; the features are taken from Table 6.3, where a toaster with the feature scores
+  100 and one without scores 0. Evenness is entered as 5 for a solid star and 4 for an open one.
+- 'The manual''s two graphs of benefits against cost (pp. 68 and 69) are not printed as numbers. The test recomputes what
+  the text says of them: without price the Tefal has more benefit at less cost than four of the others, and with the weight
+  on evenness doubled, than every toaster but the Boots.'
+- 'The family buy the Kenwood TT350 in the end, for its size and its warming rack: ''the final decision was theirs to take''
+  (p. 71).'
+- Read from the manual's PDF on the UK government's publishing site. An AI compared the numbers; no person has yet.

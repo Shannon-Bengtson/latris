@@ -285,8 +285,16 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   at which the top choice changes (exact, since totals are linear in one
   weight). It names the scores the winning margin rests on that nobody has
   verified. Every weight and score keeps its provenance.
+  A criterion whose worst and best are reference levels, not limits (as in
+  MACBETH; Bana e Costa & Vansnick), can extend its line past them
+  (`--extend`), so a score can fall below 0 or above 100; the
+  `angelis-colorectal-mcda` replication reproduces Angelis et al.'s (2017)
+  totals and switching weights that way. `dclg-toaster-mcda` reproduces
+  the manual's own worked example (DCLG 2009, chapter 6) from its prices
+  and features.
 - **Limits.** Assumes preferential independence and linear value between
-  worst and best; scores outside a stated scale are clipped (and flagged).
+  worst and best; scores outside a stated scale are clipped (and flagged)
+  unless the criterion extends it.
   Weights mean nothing apart from their scales, and scales taken from the
   options' range shift when an option is added. One-way weight sensitivity
   only; no probabilistic weights or scores; no AHP, outranking (ELECTRE,
@@ -667,7 +675,7 @@ Causality, 2009; the burglar alarm, multi-valued hypotheses and blocking in his
 1985 report), the Lotka-Volterra predator-prey cycle (its conserved quantity and Volterra's
 principle), Kosko's (1986) Kissinger cognitive map, the steady state of Stylios & Groumpos's tank-process cognitive map (Papageorgiou & Groumpos 2004), the FME package's bacterial growth model with an uncertain rate (Soetaert & Petzoldt 2010), loop dominance in the Bass diffusion model (Schoenberg, Davidsen & Eberlein 2020), Bernal et al.'s (2017) interrupted time series of the Sicilian smoking ban, the ALARM network (Beinlich et al. 1989) learned from data, the Lotka-Volterra model calibrated to the Hudson's Bay pelts (Carpenter 2018), Briggs et al.'s (2006) hip replacement model with its Weibull revision hazard, Chancellor et al.'s (1997) HIV Markov
 model, flexsurv's Weibull fit to the German breast cancer data (Jackson 2016), Clemen's Texaco-Pennzoil decision tree, Heuer's (1999) ACH matrix, Dung's (1995) grounded semantics,
-the NRC Fault Tree Handbook's pressure tank and three-motor system, Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
+the NRC Fault Tree Handbook's pressure tank and three-motor system, the Idaho National Laboratory's example event tree for a heat exchanger leak (2011), the smoldering-wire event tree of NASA's PRA Procedures Guide (Stamatelatos & Dezfuli 2011), Harsono et al.'s (2025) layers of protection analysis as a bow-tie, a tank overfill LOPA from HSE's post-Buncefield review (Chambers, Wilday & Turner 2009), Angelis et al.'s (2017) MCDA of three cancer treatments, the toaster example of the UK government's MCA manual (DCLG 2009), Hernán & Robins's NHEFS effect estimate, the Ishigami function (exact Sobol
 indices), Manning's (1891) formula, Van Evera's (1997) process-tracing tests,
 three of DAGitty's published example
 diagrams (every minimal adjustment set), Korb & Nicholson's (2011)
@@ -687,10 +695,18 @@ the code it describes win, and this page is wrong.
 
 ## References
 
+- Angelis, A., Montibeller, G., Hochhauser, D., & Kanavos, P. (2017).
+  "Multiple criteria decision analysis in the context of health technology
+  assessment: a simulation exercise on metastatic colorectal cancer with
+  multiple stakeholders in the English setting." *BMC Medical Informatics
+  and Decision Making*, 17(1), 149.
 - Angrist, J. D., & Pischke, J.-S. (2009). *Mostly Harmless Econometrics:
   An Empiricist's Companion*. Princeton University Press.
 - Apostolakis, G. (1990). "The Concept of Probability in Safety Assessments
   of Technological Systems." *Science*, 250(4986), 1359–1364.
+- Bana e Costa, C. A., & Vansnick, J.-C. (1994). "MACBETH — an interactive
+  path towards the construction of cardinal value functions."
+  *International Transactions in Operational Research*, 1(4), 489–500.
 - Befani, B., & Mayne, J. (2014). "Process Tracing and Contribution
   Analysis: A Combined Approach to Generative Causal Inference for Impact
   Evaluation." *IDS Bulletin*, 45(6), 17–36.
@@ -739,6 +755,9 @@ the code it describes win, and this page is wrong.
   Book for Process Safety*. AIChE / Wiley.
 - CCPS — Center for Chemical Process Safety (2001). *Layer of Protection
   Analysis: Simplified Process Risk Assessment*. AIChE.
+- Chambers, C., Wilday, J., & Turner, S. (2009). *A review of Layers of
+  Protection Analysis (LOPA) analyses of overfill of fuel storage tanks*
+  (Research Report RR716). Health and Safety Executive.
 - Claxton, K. (1999). "The irrelevance of inference: a decision-making
   approach to the stochastic evaluation of health care technologies."
   *Journal of Health Economics*, 18(3), 341–364.
@@ -769,6 +788,9 @@ the code it describes win, and this page is wrong.
   Society*, 15, 262–263.
 - Guyatt, G., et al. (2008). "GRADE: an emerging consensus on rating quality
   of evidence and strength of recommendations." *BMJ*, 336, 924–926.
+- Harsono, A., Waters, R., Tearle, J., & Harkess, G. (2025). "Applying the
+  layers of protection analysis (LOPA) method to high containment level
+  biological facilities." *Scientific Reports*, 15(1), 4428.
 - Helton, J. C., & Davis, F. J. (2003). "Latin hypercube sampling and the
   propagation of uncertainty in analyses of complex systems." *Reliability
   Engineering & System Safety*, 81(1), 23–69.
@@ -784,6 +806,8 @@ the code it describes win, and this page is wrong.
   Electrotechnical Commission.
 - IEC 62502:2010. *Analysis techniques for dependability — Event tree
   analysis (ETA)*. International Electrotechnical Commission.
+- Idaho National Laboratory (2011). *Next Generation Nuclear Plant
+  Probabilistic Risk Assessment White Paper* (INL/EXT-11-21270).
 - Iman, R. L., & Conover, W. J. (1982). "A distribution-free approach to
   inducing rank correlation among input variables." *Communications in
   Statistics — Simulation and Computation*, 11(3), 311–334.
@@ -865,6 +889,9 @@ the code it describes win, and this page is wrong.
 - Sonnenberg, F. A., & Beck, J. R. (1993). "Markov Models in Medical
   Decision Making: A Practical Guide." *Medical Decision Making*, 13(4),
   322–338.
+- Stamatelatos, M., & Dezfuli, H. (eds.) (2011). *Probabilistic Risk
+  Assessment Procedures Guide for NASA Managers and Practitioners* (2nd
+  ed., NASA/SP-2011-3421). National Aeronautics and Space Administration.
 - Sterman, J. D. (2000). *Business Dynamics: Systems Thinking and Modeling
   for a Complex World*. Irwin/McGraw-Hill.
 - Strong, M., Oakley, J. E., & Brennan, A. (2014). "Estimating

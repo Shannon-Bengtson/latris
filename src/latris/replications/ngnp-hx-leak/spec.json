@@ -1,0 +1,371 @@
+{
+ "model_type": "event_tree",
+ "context": {
+  "background": "The example event tree of the Next Generation Nuclear Plant PRA white paper (Idaho National Laboratory 2011, Figure 3-8): a tube break in the heat exchanger of a single high-temperature gas-cooled reactor module, and what follows as the operator and four systems respond. The report says the frequency and probabilities are examples. It prints a failure probability on each 'no' branch and '~1' on each 'yes' branch; here each 'yes' is one minus the 'no'."
+ },
+ "factors": [
+  {
+   "label": "MPS heat exchanger tube break",
+   "description": "Initiating event: 8e-2 per reactor-year."
+  },
+  {
+   "label": "Operator isolates the break",
+   "description": "Operator isolates break via maintenance valve."
+  },
+  {
+   "label": "Reactor trips",
+   "description": "Reactor trip via the reactor control system or reserve shutdown system (RCS/RSS)."
+  },
+  {
+   "label": "Core heat removed by CCS",
+   "description": "Core heat removal via the core conditioning system."
+  },
+  {
+   "label": "Core heat removed by RCCS",
+   "description": "Core heat removal via the reactor cavity cooling system."
+  },
+  {
+   "label": "Operator pumps down the MPS",
+   "description": "Operator pumps down the module power supply system to reduce helium pressure."
+  },
+  {
+   "label": "Release filtered by HVAC",
+   "description": "Release filtration via the heating, ventilation and air conditioning system."
+  },
+  {
+   "label": "AOO 5a",
+   "description": "Anticipated operational occurrence: release of circulating activity only."
+  },
+  {
+   "label": "DBE 5b",
+   "description": "Design basis event: delayed release from fuel, unfiltered."
+  },
+  {
+   "label": "Sequence 3 (below 1e-8)",
+   "description": ""
+  },
+  {
+   "label": "Sequence 4 (filtered release, no trip)",
+   "description": ""
+  },
+  {
+   "label": "Sequence 5 (below 1e-8)",
+   "description": ""
+  },
+  {
+   "label": "Sequence 6 (below 1e-8)",
+   "description": ""
+  },
+  {
+   "label": "Sequence 7 (below 1e-8)",
+   "description": ""
+  },
+  {
+   "label": "DBE 6a",
+   "description": "Design basis event: delayed fuel release from the MPS, no pressure drop across the release path, filtered."
+  },
+  {
+   "label": "DBE 6b",
+   "description": "As 6a, unfiltered."
+  },
+  {
+   "label": "DBE 6c",
+   "description": "Delayed fuel release from the MPS with a pressure drop across the release path, filtered."
+  },
+  {
+   "label": "DBE 6d",
+   "description": "As 6c, unfiltered."
+  },
+  {
+   "label": "Sequence 12 (below 1e-8)",
+   "description": ""
+  },
+  {
+   "label": "Sequence 13 (below 1e-8)",
+   "description": ""
+  },
+  {
+   "label": "Not developed (no isolation, no trip)",
+   "description": ""
+  }
+ ],
+ "links": [],
+ "sources": [
+  {
+   "key": "inl2011",
+   "title": "Next Generation Nuclear Plant Probabilistic Risk Assessment White Paper (INL/EXT-11-21270)",
+   "authors": [
+    "Idaho National Laboratory"
+   ],
+   "year": 2011,
+   "container": "Idaho National Laboratory, Next Generation Nuclear Plant Project; prepared for the U.S. Department of Energy"
+  }
+ ],
+ "event_tree": {
+  "elements": [
+   {
+    "node": "MPS heat exchanger tube break",
+    "type": "initiating_event"
+   },
+   {
+    "node": "Operator isolates the break",
+    "type": "functional_event"
+   },
+   {
+    "node": "Reactor trips",
+    "type": "functional_event"
+   },
+   {
+    "node": "Core heat removed by CCS",
+    "type": "functional_event"
+   },
+   {
+    "node": "Core heat removed by RCCS",
+    "type": "functional_event"
+   },
+   {
+    "node": "Operator pumps down the MPS",
+    "type": "functional_event"
+   },
+   {
+    "node": "Release filtered by HVAC",
+    "type": "functional_event"
+   },
+   {
+    "node": "AOO 5a",
+    "type": "end_state"
+   },
+   {
+    "node": "DBE 5b",
+    "type": "end_state"
+   },
+   {
+    "node": "Sequence 3 (below 1e-8)",
+    "type": "end_state"
+   },
+   {
+    "node": "Sequence 4 (filtered release, no trip)",
+    "type": "end_state"
+   },
+   {
+    "node": "Sequence 5 (below 1e-8)",
+    "type": "end_state"
+   },
+   {
+    "node": "Sequence 6 (below 1e-8)",
+    "type": "end_state"
+   },
+   {
+    "node": "Sequence 7 (below 1e-8)",
+    "type": "end_state"
+   },
+   {
+    "node": "DBE 6a",
+    "type": "end_state"
+   },
+   {
+    "node": "DBE 6b",
+    "type": "end_state"
+   },
+   {
+    "node": "DBE 6c",
+    "type": "end_state"
+   },
+   {
+    "node": "DBE 6d",
+    "type": "end_state"
+   },
+   {
+    "node": "Sequence 12 (below 1e-8)",
+    "type": "end_state"
+   },
+   {
+    "node": "Sequence 13 (below 1e-8)",
+    "type": "end_state"
+   },
+   {
+    "node": "Not developed (no isolation, no trip)",
+    "type": "end_state"
+   }
+  ],
+  "order": [
+   "Operator isolates the break",
+   "Reactor trips",
+   "Core heat removed by CCS",
+   "Core heat removed by RCCS",
+   "Operator pumps down the MPS",
+   "Release filtered by HVAC"
+  ],
+  "sequences": [
+   {
+    "answers": {
+     "Operator isolates the break": "yes",
+     "Reactor trips": "yes",
+     "Core heat removed by CCS": "yes"
+    },
+    "end_state": "AOO 5a"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "yes",
+     "Reactor trips": "yes",
+     "Core heat removed by CCS": "no",
+     "Core heat removed by RCCS": "yes"
+    },
+    "end_state": "DBE 5b"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "yes",
+     "Reactor trips": "yes",
+     "Core heat removed by CCS": "no",
+     "Core heat removed by RCCS": "no"
+    },
+    "end_state": "Sequence 3 (below 1e-8)"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "yes",
+     "Reactor trips": "no",
+     "Core heat removed by RCCS": "yes",
+     "Release filtered by HVAC": "yes"
+    },
+    "end_state": "Sequence 4 (filtered release, no trip)"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "yes",
+     "Reactor trips": "no",
+     "Core heat removed by RCCS": "yes",
+     "Release filtered by HVAC": "no"
+    },
+    "end_state": "Sequence 5 (below 1e-8)"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "yes",
+     "Reactor trips": "no",
+     "Core heat removed by RCCS": "no",
+     "Release filtered by HVAC": "yes"
+    },
+    "end_state": "Sequence 6 (below 1e-8)"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "yes",
+     "Reactor trips": "no",
+     "Core heat removed by RCCS": "no",
+     "Release filtered by HVAC": "no"
+    },
+    "end_state": "Sequence 7 (below 1e-8)"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "no",
+     "Reactor trips": "yes",
+     "Core heat removed by RCCS": "yes",
+     "Operator pumps down the MPS": "yes",
+     "Release filtered by HVAC": "yes"
+    },
+    "end_state": "DBE 6a"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "no",
+     "Reactor trips": "yes",
+     "Core heat removed by RCCS": "yes",
+     "Operator pumps down the MPS": "yes",
+     "Release filtered by HVAC": "no"
+    },
+    "end_state": "DBE 6b"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "no",
+     "Reactor trips": "yes",
+     "Core heat removed by RCCS": "yes",
+     "Operator pumps down the MPS": "no",
+     "Release filtered by HVAC": "yes"
+    },
+    "end_state": "DBE 6c"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "no",
+     "Reactor trips": "yes",
+     "Core heat removed by RCCS": "yes",
+     "Operator pumps down the MPS": "no",
+     "Release filtered by HVAC": "no"
+    },
+    "end_state": "DBE 6d"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "no",
+     "Reactor trips": "yes",
+     "Core heat removed by RCCS": "no",
+     "Release filtered by HVAC": "yes"
+    },
+    "end_state": "Sequence 12 (below 1e-8)"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "no",
+     "Reactor trips": "yes",
+     "Core heat removed by RCCS": "no",
+     "Release filtered by HVAC": "no"
+    },
+    "end_state": "Sequence 13 (below 1e-8)"
+   },
+   {
+    "answers": {
+     "Operator isolates the break": "no",
+     "Reactor trips": "no"
+    },
+    "end_state": "Not developed (no isolation, no trip)"
+   }
+  ],
+  "probabilities": [
+   {
+    "node": "Operator isolates the break",
+    "p_yes": 0.9,
+    "source": "inl2011"
+   },
+   {
+    "node": "Reactor trips",
+    "p_yes": 0.999999,
+    "source": "inl2011"
+   },
+   {
+    "node": "Core heat removed by CCS",
+    "p_yes": 0.997,
+    "source": "inl2011"
+   },
+   {
+    "node": "Core heat removed by RCCS",
+    "p_yes": 0.999999,
+    "source": "inl2011"
+   },
+   {
+    "node": "Operator pumps down the MPS",
+    "p_yes": 0.7,
+    "source": "inl2011"
+   },
+   {
+    "node": "Release filtered by HVAC",
+    "p_yes": 0.95,
+    "source": "inl2011"
+   }
+  ],
+  "frequency": {
+   "node": "MPS heat exchanger tube break",
+   "frequency": 0.08,
+   "source": "inl2011"
+  }
+ },
+ "analyses": [
+  {
+   "kind": "et_analyse"
+  }
+ ]
+}

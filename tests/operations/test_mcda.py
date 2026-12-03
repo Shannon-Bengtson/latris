@@ -269,3 +269,52 @@ def test_describe_reports_boundary_tie_as_tie():
                "dominated": []}
     text = mcda.describe(payload)
     assert "only draws level" in text and "b first" not in text
+
+
+def test_reference_levels_extend_the_scale(project):
+    """With ``extend``, a score beyond the scale carries on along the line (MACBETH-style reference levels)."""
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.operations.formalisms.mcda import _render
+
+    vals, _, notes = mcda.values({("a", "x"): 21, ("b", "x"): 5}, ["a", "b"], ["x"], {"x": "lower"}, {"x": (10, 0)},
+                                 {"x"})
+    assert vals[("a", "x")] == pytest.approx(-1.1) and vals[("b", "x")] == 0.5 and notes == ["extended:a:x"]
+
+    _build(project)
+    with pytest.raises(ValueError, match="extend needs a stated scale"):
+        mcda.set_criterion("Capacity", extend=True, root=project)
+    mcda.set_criterion("Capacity", worst=0, best=350, root=project)
+    mcda.set_score("Site A", "Capacity", 500, root=project)
+    held = next(r for r in mcda.analyse(root=project)["ranking"] if r["option"] == "Site A")
+    runner = CliRunner()
+    assert runner.invoke(app, ["mcda", "criterion", "Capacity", "--extend"]).exit_code == 0
+    p = mcda.analyse(root=project)
+    a = next(r for r in p["ranking"] if r["option"] == "Site A")
+    assert p["outside"] == [] and p["extended"] == ["Site A on Capacity"]
+    assert held["contributions"]["Capacity"] == pytest.approx(20) and a["contributions"]["Capacity"] == pytest.approx(
+        20 * 500 / 350)
+    assert a["total"] == pytest.approx(held["total"] + 20 * 150 / 350)
+    assert next(w for w in p["weights"] if w["criterion"] == "Capacity")["extend"] is True
+    text = "\n".join(_render(p))
+    assert "reference levels" in text and "below 0 or above 100" in text
+    out = runner.invoke(app, ["mcda", "analyse", "--no-record"])
+    assert "Scores beyond a scale whose ends are reference levels" in " ".join(out.output.split())
+    assert runner.invoke(app, ["mcda", "criterion", "Capacity", "--hold"]).exit_code == 0
+    assert mcda.analyse(root=project)["outside"] == ["Site A on Capacity"]
+
+
+def test_extend_survives_a_build_spec(project, tmp_path, git_identity):
+    from latris.operations.build import build_from_spec
+    from latris.operations.share_link import export_spec
+
+    _build(project)
+    mcda.set_criterion("Capacity", worst=0, best=350, extend=True, root=project)
+    mcda.set_score("Site A", "Capacity", 500, root=project)
+    _, spec = export_spec(model_type="mcda", root=project)
+    assert [c.node for c in spec.mcda.criteria if c.extend] == ["Capacity"]
+    copy = tmp_path / "copy"
+    init_project(copy, statement="copy")
+    build_from_spec(spec, root=copy)
+    assert mcda.analyse(root=copy)["extended"] == ["Site A on Capacity"]

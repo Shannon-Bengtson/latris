@@ -1,0 +1,241 @@
+id: angelis-colorectal-mcda
+title: 'Angelis et al.: three treatments for metastatic colorectal cancer (MCDA)'
+model_type: mcda
+question: Which of three treatments for metastatic colorectal cancer offers the most value?
+summary: 'The decision-conference model of Angelis, Montibeller, Hochhauser & Kanavos (2017): cetuximab, panitumumab and
+  aflibercept with FOLFIRI valued on nine criteria, with swing weights between a lower and a higher reference level. Latris
+  must give the paper''s overall values and ranking from its printed scores and weights, and the weights at which the ranking
+  changes.'
+source:
+  citation: 'Angelis, A., Montibeller, G., Hochhauser, D. & Kanavos, P. (2017). Multiple criteria decision analysis in the
+    context of health technology assessment: a simulation exercise on metastatic colorectal cancer with multiple stakeholders
+    in the English setting. BMC Medical Informatics and Decision Making 17(1), 149.'
+  doi: 10.1186/s12911-017-0524-3
+  url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5658981/
+checks:
+- id: total-cetuximab
+  claim: 'Cetuximab''s overall weighted preference value: 45.7'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Cetuximab].total
+  expected: 45.7
+  abs_tol: 0.06
+  basis: published
+  where: 'Angelis et al. (2017), Table 6 (''Overall weighted preference value scores, partial preference value scores, relative
+    weights, costs and cost per unit of value''): row ''Overall WPV score''.'
+  checked: ai
+- id: total-panitumumab
+  claim: 'Panitumumab''s overall weighted preference value: 42.3'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Panitumumab].total
+  expected: 42.3
+  abs_tol: 0.06
+  basis: published
+  where: 'Angelis et al. (2017), Table 6 (''Overall weighted preference value scores, partial preference value scores, relative
+    weights, costs and cost per unit of value''): row ''Overall WPV score''.'
+  checked: ai
+- id: total-aflibercept
+  claim: 'Aflibercept with FOLFIRI''s overall weighted preference value: 14.4, within the 0.15 that weights rounded to one
+    decimal allow'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Aflibercept with FOLFIRI].total
+  expected: 14.4
+  abs_tol: 0.15
+  basis: published
+  where: 'Angelis et al. (2017), Table 6 (''Overall weighted preference value scores, partial preference value scores, relative
+    weights, costs and cost per unit of value''): row ''Overall WPV score''. With the weights as printed to one decimal
+    the total is 14.29.'
+  checked: ai
+- id: rank-1
+  claim: Cetuximab ranks first
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking.0.total
+  expected: 45.7
+  abs_tol: 0.06
+  basis: published
+  where: Angelis et al. (2017), Table 6 ('Overall weighted preference value scores, partial preference value scores, relative
+    weights, costs and cost per unit of value'), and the text of the Results. Place 1 in Latris's ranking must hold Cetuximab's
+    total.
+  checked: ai
+- id: rank-2
+  claim: Panitumumab ranks second
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking.1.total
+  expected: 42.3
+  abs_tol: 0.06
+  basis: published
+  where: Angelis et al. (2017), Table 6 ('Overall weighted preference value scores, partial preference value scores, relative
+    weights, costs and cost per unit of value'), and the text of the Results. Place 2 in Latris's ranking must hold Panitumumab's
+    total.
+  checked: ai
+- id: rank-3
+  claim: Aflibercept with FOLFIRI ranks third
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking.2.total
+  expected: 14.4
+  abs_tol: 0.15
+  basis: published
+  where: Angelis et al. (2017), Table 6 ('Overall weighted preference value scores, partial preference value scores, relative
+    weights, costs and cost per unit of value'), and the text of the Results. Place 3 in Latris's ranking must hold Aflibercept
+    with FOLFIRI's total.
+  checked: ai
+- id: beyond-the-scale
+  claim: 'Aflibercept''s grade 4 adverse events count against it: -117.9 value points at a weight of 23.3%, so -27.47'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Aflibercept with FOLFIRI].contributions.Grade 4 adverse events
+  expected: -27.470700000000004
+  abs_tol: 1.0e-09
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py from Table 6's -117.9 and the weight of 23.3.
+  checked: ai
+- id: switch-os
+  claim: Panitumumab overtakes cetuximab when the weight of overall survival reaches 59.8%
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Overall survival].up.weight
+  expected: 0.598
+  abs_tol: 0.006
+  basis: published
+  where: 'Angelis et al. (2017), Results, sensitivity analysis of the weights: the weight at which panitumumab becomes better
+    ranked than cetuximab, printed 59.8.'
+  checked: ai
+- id: switch-pfs
+  claim: Panitumumab overtakes cetuximab when the weight of progression-free survival reaches 47.7%
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Progression-free survival].up.weight
+  expected: 0.47700000000000004
+  abs_tol: 0.006
+  basis: published
+  where: 'Angelis et al. (2017), Results, sensitivity analysis of the weights: the weight at which panitumumab becomes better
+    ranked than cetuximab, printed 47.7.'
+  checked: ai
+- id: switch-ae
+  claim: Panitumumab overtakes cetuximab when the weight of grade 4 adverse events reaches 7.5%
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Grade 4 adverse events].down.weight
+  expected: 0.075
+  abs_tol: 0.006
+  basis: published
+  where: 'Angelis et al. (2017), Results, sensitivity analysis of the weights: the weight at which panitumumab becomes better
+    ranked than cetuximab, printed 7.5.'
+  checked: ai
+- id: switch-atc
+  claim: Panitumumab overtakes cetuximab when the weight of atc level 4 novelty reaches 2.5%
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=ATC level 4 novelty].down.weight
+  expected: 0.025
+  abs_tol: 0.006
+  basis: published
+  where: 'Angelis et al. (2017), Results, sensitivity analysis of the weights: the weight at which panitumumab becomes better
+    ranked than cetuximab, printed 2.5.'
+  checked: ai
+- id: switch-posology
+  claim: Panitumumab overtakes cetuximab when the weight of posology reaches 11.8%
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Posology].up.weight
+  expected: 0.11800000000000001
+  abs_tol: 0.006
+  basis: published
+  where: 'Angelis et al. (2017), Results, sensitivity analysis of the weights: the weight at which panitumumab becomes better
+    ranked than cetuximab, printed 11.8.'
+  checked: ai
+- id: switch-costs
+  claim: Panitumumab overtakes cetuximab when the weight of medical costs impact reaches 21.0%
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Medical costs impact].up.weight
+  expected: 0.21
+  abs_tol: 0.006
+  basis: published
+  where: 'Angelis et al. (2017), Results, sensitivity analysis of the weights: the weight at which panitumumab becomes better
+    ranked than cetuximab, printed 21.0.'
+  checked: ai
+- id: switch-ma
+  claim: Aflibercept with FOLFIRI overtakes cetuximab when the weight of marketing authorisation spill-over reaches 33.3%
+  measure:
+    kind: result_value
+    analysis: 0
+    path: rank_reversal[criterion=Marketing authorisation spill-over].up.weight
+  expected: 0.33299999999999996
+  abs_tol: 0.006
+  basis: published
+  where: 'Angelis et al. (2017), Results, sensitivity analysis of the weights: the weight at which aflibercept with folfiri
+    becomes better ranked than cetuximab, printed 33.3.'
+  checked: ai
+- id: total-aflibercept-exact
+  claim: 'Aflibercept with FOLFIRI''s total from the one-decimal weights: 14.2928'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Aflibercept with FOLFIRI].total
+  expected: 14.2928
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the weighted sum of the printed value scores, with the weights
+    as printed to one decimal.'
+  checked: ai
+- id: total-cetuximab-exact
+  claim: 'Cetuximab''s total from the one-decimal weights: 45.6779'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Cetuximab].total
+  expected: 45.6779
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the weighted sum of the printed value scores, with the weights
+    as printed to one decimal.'
+  checked: ai
+- id: total-panitumumab-exact
+  claim: 'Panitumumab''s total from the one-decimal weights: 42.3095'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: ranking[option=Panitumumab].total
+  expected: 42.3095
+  abs_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the weighted sum of the printed value scores, with the weights
+    as printed to one decimal.'
+  checked: ai
+notes:
+- The scores entered are the paper's value scores (Table 6), not the raw performances (Table 5). The paper's value functions
+  were elicited with MACBETH and most are not straight lines, and Latris scores on straight lines only, so it cannot derive
+  them from the raw measures.
+- 'The paper''s scales run between two reference levels, not limits: aflibercept''s rate of grade 4 adverse events is worse
+  than the lower level and scores -117.9. Latris held a score beyond its scale at the end of the scale; a criterion can
+  now say its ends are reference levels (`extend: true`, `latris mcda criterion --extend`), added for this replication (https://github.com/Shannon-Bengtson/latris/issues/106).'
+- Table 6 prints the weights as whole numbers (29, 13, 5, 23, 6, 2, 3, 7, 12), which give totals of 14.5, 45.8 and 42.7,
+  not the printed 14.4, 45.7 and 42.3. The sensitivity analysis prints eight of them to one decimal (28.9, 4.8, 23.3, 5.8,
+  2.3, 3.5, 7, 11.6); those are used, with health-related quality of life as the remainder, 12.8. They give 45.7 and 42.3,
+  and 14.3 for aflibercept.
+- The switching weights agree with the paper's to within 0.6 of a percentage point, as far as weights rounded to one decimal
+  allow. The paper also prints the weights at which aflibercept overtakes panitumumab, and overtakes cetuximab on other
+  criteria; Latris reports only the nearest change of the top option in each direction, so those aren't checked here. They
+  are recomputed in the test suite.
+- 'The paper''s cost per unit of value (2,046, 394 and 638 pounds) isn''t checked: Latris''s MCDA has no cost-value ratio.'
+- Read as the full text PubMed Central serves (PMC5658981; CC BY 4.0), which has the tables but no page numbers or figures.
+  An AI compared the numbers; no person has yet.

@@ -78,7 +78,8 @@ class MCDAPredictor:
         direction = {c: m.settings[c].direction for c in m.criteria}
         scale = {c: (m.settings[c].worst, m.settings[c].best) if m.settings[c].worst is not None else None
                  for c in m.criteria}
-        v, _, notes = self._mcda.values(x, m.options, m.criteria, direction, scale)  # type: ignore[arg-type]
+        v, _, notes = self._mcda.values(x, m.options, m.criteria, direction, scale,  # type: ignore[arg-type]
+                                        self._mcda.extending(m))
         total = {o: 100 * sum(w[c] * v[(o, c)] for c in m.criteria) for o in m.options}
         for c in sorted(local_changed, key=lambda c: lab[c]):
             warnings.append((None, f"{lab[c]} has no fixed scale, so it is scaled to the options' own range: a "
