@@ -259,6 +259,10 @@ notes and `where`, and the check uses the value the source's own inputs give.
     after Buncefield (RR716). It needed nothing new, and shows the same two limits as the first
     bow-tie: no frequency without the protection layers (the review's "unmitigated" figure) and no
     target to compare with.
+  - The limits are now issues: a bow-tie's target ([#138](https://github.com/Shannon-Bengtson/latris/issues/138)), its threats' contributions and the
+    frequency without barriers ([#139](https://github.com/Shannon-Bengtson/latris/issues/139)), MCDA value functions that aren't straight
+    ([#140](https://github.com/Shannon-Bengtson/latris/issues/140)), its other switching weights and dominators ([#141](https://github.com/Shannon-Bengtson/latris/issues/141)), and an event tree
+    heading taken from a fault tree ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)).
 
 ## Not yet covered
 
