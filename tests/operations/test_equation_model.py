@@ -432,7 +432,7 @@ def test_routes(built):
     r = c.post("/api/eq/scenario", json={"name": "Low", "set": ["Depth=0.4 m"]})
     assert r.status_code == 200 and r.json()["result"]["overrides"][0]["value"] == 0.4
     assert c.delete("/api/eq/scenario/Low").json()["result"] == {"removed": "Low"}
-    assert c.delete("/api/eq/scenario/Low").status_code == 422
+    assert c.delete("/api/eq/scenario/Low").status_code == 404
     r = c.post("/api/eq/uncertainty", json={"node": "Depth", "distribution": "uniform",
                                             "params": {"min": 1.0, "max": 1.5}})
     assert r.status_code == 200 and r.json()["result"]["parameter_cell_id"] == "equation_model:value"

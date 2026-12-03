@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from latris.operations.commit import auto_commit
+from latris.operations.errors import NotFoundError
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_raw
@@ -68,7 +69,7 @@ def _find_ref(library: ReferenceLibrary, query: str) -> Reference:
             return matches[0]
         if len(matches) > 1:
             raise ValueError(f"ambiguous prefix {query!r} matches {len(matches)} references")
-    raise ValueError(f"no reference matching {query!r}")
+    raise NotFoundError(f"no reference matching {query!r}")
 
 
 # ── Read ──────────────────────────────────────��──────────────────────

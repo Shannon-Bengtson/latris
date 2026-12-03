@@ -131,7 +131,9 @@ semantic work is versioned, visual work is not, to reduce merge friction.
    `git diff --name-only` to find changed files.
 2. For each changed file, load both sides via `yaml_io` into pydantic models.
 3. Compute a structural diff: added entities, removed entities, attribute
-   flips, edge direction changes, etc.
+   flips, edge direction changes, a factor's or link's source, an evidence
+   link's notes and quote location, etc. A staged rename counts once, under
+   its new path.
 4. Format as a human-readable summary via `diff/semantic.py`.
 
 Layout files and `reports/exports/` are skipped unless `--all` is passed.

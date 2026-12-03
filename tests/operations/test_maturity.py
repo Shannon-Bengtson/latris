@@ -177,6 +177,33 @@ def test_mapping_round_trip(two_node_project_root: Path, setter, level) -> None:
     assert _files_in_head(root) == expected
 
 
+def test_mapping_setter_sets_every_mapping_with_the_l3_id(two_node_project_root: Path) -> None:
+    # l3_id isn't unique across views: like the findings setter, set every match.
+    root = two_node_project_root
+    paths = require_project(root)
+    price, _ = load_model(Substrate, paths.conceptual_yaml).entities
+    mapping_ops.map_to_view(price.id, "fcm", l3_id="shared.price", root=root)
+    mapping_ops.map_to_view(price.id, "cld", l3_id="shared.price", root=root)
+    maturity_ops.mark_reviewed("shared.price", root=root)
+    after = load_model(MappingRegistry, paths.mappings_yaml)
+    assert [m.maturity for m in after.entries if m.l3_id == "shared.price"] == ["reviewed", "reviewed"]
+
+
+def test_ambiguous_label_is_reported_as_ambiguous(two_node_project_root: Path) -> None:
+    from latris.repo.yaml_io import dump_model
+    from latris.schema import Entity
+
+    # Operations refuse a duplicate label, but a hand-edited or merged file can hold one.
+    root = two_node_project_root
+    paths = require_project(root)
+    sub = load_model(Substrate, paths.conceptual_yaml)
+    price = sub.entities[0]
+    sub.entities.append(Entity(id="node_01ZZZZZZZZZZZZZZZZZZZZZZZZ", kind=price.kind, label=price.label.upper()))
+    dump_model(sub, paths.conceptual_yaml)
+    with pytest.raises(ValueError, match="ambiguous"):
+        maturity_ops.mark_reviewed(price.label, root=root)
+
+
 def test_mapping_store_missing(two_node_project_root: Path) -> None:
     root = two_node_project_root
     paths = require_project(root)

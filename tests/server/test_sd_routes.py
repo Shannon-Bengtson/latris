@@ -171,7 +171,7 @@ def test_remove_scenario(client, sd_bathtub_root):
     assert r.json()["commit_sha"] == git.head_sha(sd_bathtub_root)
     assert sd_scenarios.list_scenarios(root=sd_bathtub_root) == []
     missing = client.delete("/api/sd/scenario/Faster")
-    assert missing.status_code == 422 and "no scenario named" in missing.json()["detail"]
+    assert missing.status_code == 404 and "no scenario named" in missing.json()["detail"]
     assert client.delete("/api/sd/scenario/baseline").status_code == 422
 
 

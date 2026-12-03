@@ -128,6 +128,22 @@ def infer_column_specs(df: pd.DataFrame) -> list[ColumnSpec]:
 # ---------------------------------------------------------------------------
 
 
+def _refuse_overwrite(df: pd.DataFrame, targets: list[str], params: dict) -> None:
+    """Refuse to write a new column over an existing one unless asked to.
+
+    Operations that add a column (``target``, or a name built from the
+    source column) used to replace a column of that name without saying so.
+    Pass ``overwrite: true`` to replace it on purpose.
+    """
+    if params.get("overwrite"):
+        return
+    clashes = [t for t in targets if t in df.columns]
+    if clashes:
+        raise ValueError(
+            f"Column(s) {clashes} already exist. Choose another target, or pass overwrite: true to replace them."
+        )
+
+
 def _apply_rename(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     col = params["column"]
     new_name = params["new_name"]
@@ -338,6 +354,7 @@ def _apply_log_transform(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     if col not in df.columns:
         raise ValueError(f"Column {col!r} not found. Available: {list(df.columns)}")
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     result[target] = np.log(pd.to_numeric(result[col], errors="coerce"))
     return result
 
@@ -382,6 +399,7 @@ def _apply_bin(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     if col not in df.columns:
         raise ValueError(f"Column {col!r} not found. Available: {list(df.columns)}")
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     result[target] = pd.cut(
         pd.to_numeric(result[col], errors="coerce"),
         bins=bins,
@@ -418,6 +436,7 @@ def _apply_derived_column(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     expression = params["expression"]
     target = params["target"]
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     try:
         result[target] = evaluate_expression(result, expression)
     except Exception as exc:
@@ -436,6 +455,13 @@ def _apply_date_extract(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     unknown = [p for p in parts if p not in _DATE_PARTS]
     if unknown:
         raise ValueError(f"Unknown date parts {unknown}. Known: {list(_DATE_PARTS)}")
+    if pd.api.types.is_numeric_dtype(df[col]) and not pd.api.types.is_bool_dtype(df[col]):
+        # pandas reads a plain number as nanoseconds since 1970, so every
+        # year would come out as 1970. Refuse rather than guess the unit.
+        raise ValueError(
+            f"Column {col!r} holds plain numbers, not dates. If they are written dates "
+            "(20240517), cast the column to text first."
+        )
     result = df.copy()
     # format="mixed" parses each value on its own: without it pandas guesses
     # the format from the first value and blanks every value written another
@@ -446,6 +472,7 @@ def _apply_date_extract(df: pd.DataFrame, params: dict) -> pd.DataFrame:
         raise ValueError(f"Could not read column {col!r} as dates: {exc}") from exc
     if not pd.api.types.is_datetime64_any_dtype(dt):
         raise ValueError(f"Could not read column {col!r} as dates: its values mix time zones")
+    _refuse_overwrite(df, [f"{col}_{part}" for part in parts], params)
     for part in parts:
         result[f"{col}_{part}"] = getattr(dt.dt, "day_of_week" if part == "dayofweek" else part)
     return result
@@ -458,6 +485,7 @@ def _apply_lag_lead(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     if col not in df.columns:
         raise ValueError(f"Column {col!r} not found. Available: {list(df.columns)}")
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     result[target] = result[col].shift(periods)
     return result
 
@@ -479,6 +507,7 @@ def _apply_rolling_window(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     result = df.copy()
     series = pd.to_numeric(result[col], errors="coerce")
     roller = series.rolling(window=window, min_periods=1)
+    _refuse_overwrite(df, [target], params)
     result[target] = getattr(roller, func)()
     return result
 
@@ -490,6 +519,7 @@ def _apply_difference(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     if col not in df.columns:
         raise ValueError(f"Column {col!r} not found. Available: {list(df.columns)}")
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     result[target] = pd.to_numeric(result[col], errors="coerce").diff(periods)
     return result
 
@@ -500,6 +530,7 @@ def _apply_cumulative_sum(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     if col not in df.columns:
         raise ValueError(f"Column {col!r} not found. Available: {list(df.columns)}")
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     result[target] = pd.to_numeric(result[col], errors="coerce").cumsum()
     return result
 
@@ -510,6 +541,7 @@ def _apply_pct_change(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     if col not in df.columns:
         raise ValueError(f"Column {col!r} not found. Available: {list(df.columns)}")
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     result[target] = pd.to_numeric(result[col], errors="coerce").pct_change()
     return result
 
@@ -522,6 +554,7 @@ def _apply_ratio(df: pd.DataFrame, params: dict) -> pd.DataFrame:
         if c not in df.columns:
             raise ValueError(f"Column {c!r} not found. Available: {list(df.columns)}")
     result = df.copy()
+    _refuse_overwrite(df, [target], params)
     result[target] = pd.to_numeric(result[numerator], errors="coerce") / pd.to_numeric(
         result[denominator], errors="coerce"
     )
@@ -552,6 +585,7 @@ def _apply_string_split(df: pd.DataFrame, params: dict) -> pd.DataFrame:
         raise ValueError(f"Column {col!r} not found. Available: {list(df.columns)}")
     result = df.copy()
     splits = result[col].astype(str).str.split(delimiter, n=max_splits if max_splits > 0 else -1, expand=True)
+    _refuse_overwrite(df, [f"{col}_{i}" for i in range(splits.shape[1])], params)
     for i in range(splits.shape[1]):
         result[f"{col}_{i}"] = splits[i]
     return result
@@ -567,6 +601,7 @@ def _apply_group_aggregate(df: pd.DataFrame, params: dict) -> pd.DataFrame:
             raise ValueError(f"Column {c!r} not found. Available: {list(df.columns)}")
     result = df.copy()
     agg = result.groupby(group_col)[value_col].transform(func)
+    _refuse_overwrite(df, [target], params)
     result[target] = agg
     return result
 
@@ -805,11 +840,21 @@ def compute_column_stats(df: pd.DataFrame, column: str) -> dict[str, Any]:
         "unique": int(series.nunique()),
     }
 
-    if pd.api.types.is_numeric_dtype(series):
-        stats["min"] = series.min() if not series.empty else None
-        stats["max"] = series.max() if not series.empty else None
-        stats["mean"] = series.mean() if not series.empty else None
-        stats["std"] = series.std() if not series.empty else None
+    if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
+        import numpy as np
+
+        # A ratio or percentage change divided by zero gives ±inf, which
+        # serialises as null: summarise the finite values and say how many
+        # were infinite, rather than reporting a null max or mean.
+        values = pd.to_numeric(series, errors="coerce").astype(float)
+        infinite = np.isinf(values)
+        finite = values[~infinite].dropna()
+        stats["infinite"] = int(infinite.sum())
+        stats["min"] = float(finite.min()) if not finite.empty else None
+        stats["max"] = float(finite.max()) if not finite.empty else None
+        stats["mean"] = float(finite.mean()) if not finite.empty else None
+        std = finite.std() if len(finite) > 1 else None
+        stats["std"] = None if std is None or pd.isna(std) else float(std)
 
     return stats
 

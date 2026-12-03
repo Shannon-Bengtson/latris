@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from latris.operations.commit import auto_commit
+from latris.operations.errors import NotFoundError
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -58,7 +59,7 @@ def _find(name: str, scenarios: list[BNScenario]) -> BNScenario:
     if name.strip().lower() == BASELINE:
         raise ValueError("'baseline' is the unchanged network, not a saved scenario")
     known = ", ".join(s.name for s in scenarios) or "(none yet)"
-    raise ValueError(f"no BN scenario named {name!r}; saved scenarios: {known}")
+    raise NotFoundError(f"no BN scenario named {name!r}; saved scenarios: {known}")
 
 
 def chain(name: str, scenarios: list[BNScenario]) -> list[BNScenario]:

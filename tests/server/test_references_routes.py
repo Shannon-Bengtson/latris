@@ -91,6 +91,6 @@ def test_fetch_bad_requests(client: TestClient, project: Path, monkeypatch: pyte
     r = client.post("/api/references/smith2023/fetch", json={"url": "file:///etc/passwd"})
     assert r.status_code == 422 and "only http(s)" in r.json()["detail"]
     missing = client.post("/api/references/nope2020/fetch", json={})
-    assert missing.status_code == 422 and "no reference matching" in missing.json()["detail"]
+    assert missing.status_code == 404 and "no reference matching" in missing.json()["detail"]
     assert client.post("/api/references/smith2023/fetch").status_code == 422  # a body is required
     assert asked == []

@@ -929,3 +929,42 @@ def test_missing_pandas_is_explained(monkeypatch):
     monkeypatch.setattr(engine, "pd", None)
     with pytest.raises(ImportError, match="pip install 'latris\\[data\\]'"):
         engine._require_pandas()
+
+
+# ---------------------------------------------------------------------------
+# Wrong answers that used to pass silently (#79)
+# ---------------------------------------------------------------------------
+
+
+class TestNoSilentWrongAnswers:
+    def test_stats_summarise_finite_values_and_count_infinite(self):
+        out = execute_operation(pd.DataFrame({"a": [3.0, 1.0, 2.0], "b": [0.0, 1.0, 2.0]}), "ratio",
+                                {"numerator": "a", "denominator": "b"})
+        stats = compute_column_stats(out, "a_over_b")
+        assert stats["infinite"] == 1
+        assert stats["min"] == 1.0 and stats["max"] == 1.0 and stats["mean"] == 1.0
+
+    def test_stats_with_no_infinite_values_say_zero(self):
+        assert compute_column_stats(pd.DataFrame({"x": [1, 2]}), "x")["infinite"] == 0
+
+    def test_date_extract_refuses_plain_numbers(self):
+        with pytest.raises(ValueError, match="plain numbers, not dates"):
+            execute_operation(pd.DataFrame({"d": [2024, 2025]}), "date_extract", {"column": "d", "parts": ["year"]})
+
+    @pytest.mark.parametrize(
+        ("frame", "kind", "params"),
+        [
+            ({"x": [1.0, 2.0], "x_pct": [0, 0]}, "pct_change", {"column": "x"}),
+            ({"x": [1.0, 2.0], "y": [0, 0]}, "derived_column", {"expression": "x * 2", "target": "y"}),
+            ({"s": ["a,b"], "s_0": ["keep"]}, "string_split", {"column": "s"}),
+            ({"d": ["2024-05-17"], "d_year": [1]}, "date_extract", {"column": "d", "parts": ["year"]}),
+        ],
+    )
+    def test_new_column_ops_refuse_to_overwrite(self, frame, kind, params):
+        with pytest.raises(ValueError, match="already exist"):
+            execute_operation(pd.DataFrame(frame), kind, params)
+
+    def test_overwrite_true_replaces_on_purpose(self):
+        out = execute_operation(pd.DataFrame({"x": [1.0, 2.0], "y": [0, 0]}), "derived_column",
+                                {"expression": "x * 2", "target": "y", "overwrite": True})
+        assert list(out["y"]) == [2.0, 4.0]

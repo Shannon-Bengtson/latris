@@ -18,6 +18,7 @@ from latris.operations import nodes as node_ops
 from latris.operations import references as ref_ops
 from latris.repo import git
 from latris.schema import EvidenceLink, EvidenceLinkSet, HumanActor, Informants, Substrate
+from latris.schema.common import QuoteLocation
 from latris.schema.substrate import Edge, Entity
 
 P = "substrate/conceptual.yaml"
@@ -239,8 +240,29 @@ def test_evidence_check_reports_every_axis_that_moved() -> None:
     )
 
 
-def test_evidence_notes_only_change_is_not_reported() -> None:
-    assert _diff_evidence(_set(_link()), _set(_link(notes="reread")), E) == []
+def test_evidence_notes_and_quote_location_changes_are_reported() -> None:
+    (notes,) = _diff_evidence(_set(_link()), _set(_link(notes="reread")), E)
+    assert notes.summary.endswith(": notes updated")
+    (located,) = _diff_evidence(_set(_link()), _set(_link(quote_location=QuoteLocation(chunk_hash="h", page=4))), E)
+    assert located.summary.endswith(": quote location updated")
+
+
+def test_substrate_source_change_is_reported() -> None:
+    from latris.schema import Edge, Entity
+
+    a = Entity(id="node_a", kind="variable", label="Rain")
+    b = Entity(id="node_b", kind="variable", label="Flood")
+    edge = Edge(id="edge_ab", from_id="node_a", to_id="node_b")
+    old = Substrate(entities=[a, b], edges=[edge])
+    new = Substrate(
+        entities=[a.model_copy(update={"source_id": "reference_x"}), b],
+        edges=[edge.model_copy(update={"source_id": "reference_y"})],
+    )
+    events = _diff_substrate(old, new, "substrate/conceptual.yaml")
+    assert [(e.kind, e.summary) for e in events] == [
+        ("node_source_changed", 'Node "Rain" source: none → reference_x'),
+        ("edge_source_changed", 'Edge "Rain" → "Flood" source: none → reference_y'),
+    ]
 
 
 # ── end to end, through the operations ──────────────────────────────────
@@ -270,7 +292,7 @@ def test_diff_evidence_detached_and_checked(two_node_project_root: Path) -> None
     )
     (checked,) = [e for e in _diff_last(root) if e.kind.startswith("evidence")]
     assert checked.kind == "evidence_changed"
-    assert checked.summary == 'Evidence "smith2023" on Price/description: support_verdict: unverified → contradicts'
+    assert checked.summary == 'Evidence "smith2023" on Price/description: support_verdict: unverified → contradicts; notes updated'
 
     # The same verdict with a new quote is a new check: the diff shows the quote moved.
     evidence_ops.set_evidence_support_verdict(
@@ -278,7 +300,7 @@ def test_diff_evidence_detached_and_checked(two_node_project_root: Path) -> None
         quote="A passage that Latris does not hold.", checked_by="human", root=root,
     )
     (requoted,) = [e for e in _diff_last(root) if e.kind.startswith("evidence")]
-    assert requoted.summary.endswith("quote updated; quote_verified: None → False")
+    assert requoted.summary.endswith("quote updated; quote_verified: None → False; notes updated")
 
     evidence_ops.remove_evidence(price.id, "description", "smith2023", root=root)
     (detached,) = [e for e in _diff_last(root) if e.kind.startswith("evidence")]
@@ -407,3 +429,14 @@ def test_name_status_parsing_keeps_rename_destination() -> None:
 
     stream = "M\x00a.yaml\x00R100\x00old.yaml\x00new.yaml\x00D\x00gone.yaml\x00"
     assert _parse_name_status_z(stream) == [("M", "a.yaml"), ("R", "new.yaml"), ("D", "gone.yaml")]
+
+
+def test_working_tree_staged_rename_is_one_record(empty_project_root: Path) -> None:
+    from latris.diff.semantic import _working_tree_changes
+
+    root = empty_project_root
+    (root / "old.txt").write_text("hello\n", encoding="utf-8")
+    git.run_git(["add", "old.txt"], cwd=root)
+    git.run_git(["commit", "-qm", "old"], cwd=root)
+    git.run_git(["mv", "old.txt", "new.txt"], cwd=root)
+    assert _working_tree_changes(root) == [("R", "new.txt")]

@@ -24,6 +24,7 @@ from typing import Any
 
 from latris.operations._units import Quantity, UnitError, describe, is_compatible, parse_unit
 from latris.operations.commit import auto_commit
+from latris.operations.errors import NotFoundError
 from latris.operations.sd_inference import SDModel, SDSimulationResult, simulate, with_values
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
@@ -59,7 +60,7 @@ def _find(name: str, scenarios: list[SDScenario]) -> SDScenario:
     if name.strip().lower() == BASELINE:
         raise ValueError("'baseline' is the unchanged model, not a saved scenario")
     known = ", ".join(s.name for s in scenarios) or "(none yet)"
-    raise ValueError(f"no scenario named {name!r}; saved scenarios: {known}")
+    raise NotFoundError(f"no scenario named {name!r}; saved scenarios: {known}")
 
 
 def chain(name: str, scenarios: list[SDScenario]) -> list[SDScenario]:

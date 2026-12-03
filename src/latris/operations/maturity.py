@@ -77,12 +77,15 @@ def _set_maturity_in_mappings(target_id: str, maturity: Maturity, paths) -> Path
     if not paths.mappings_yaml.exists():
         return None
     registry = load_model(MappingRegistry, paths.mappings_yaml)
-    for m in registry.entries:
-        if m.l3_id == target_id:
-            m.maturity = maturity
-            dump_model(registry, paths.mappings_yaml)
-            return paths.mappings_yaml
-    return None
+    # l3_id isn't unique across views: set every mapping with it, as the
+    # findings setter does for its matches.
+    matches = [m for m in registry.entries if m.l3_id == target_id]
+    if not matches:
+        return None
+    for m in matches:
+        m.maturity = maturity
+    dump_model(registry, paths.mappings_yaml)
+    return paths.mappings_yaml
 
 
 def _set_maturity_in_findings(target_id: str, maturity: Maturity, paths) -> Path | None:
@@ -138,20 +141,26 @@ def _resolve_and_set(target: str, maturity: Maturity, paths) -> tuple[str, Path]
         raise ValueError(f"unknown maturity {maturity!r}: expected one of {', '.join(get_args(Maturity))}")
     # Try substrate label/prefix resolution first.
     substrate = load_model(Substrate, paths.conceptual_yaml)
+    # An ambiguous label or prefix is kept and raised if nothing else
+    # matches, rather than ending as a generic "no … matches".
+    ambiguity: ValueError | None = None
     try:
         ent = resolve_entity(target, substrate.entities)
         path = _set_maturity_in_substrate(ent.id, maturity, paths)
         if path is not None:
             return ent.id, path
-    except ValueError:
-        pass
+    except ValueError as exc:
+        if "ambiguous" in str(exc):
+            ambiguity = exc
     try:
         edge = resolve_edge_by_name(target, substrate) or resolve_edge(target, substrate.edges)
         path = _set_maturity_in_substrate(edge.id, maturity, paths)
         if path is not None:
             return edge.id, path
-    except ValueError:
-        pass
+    except ValueError as exc:
+        # "is ambiguous", or "A -> B" matching more than one link.
+        if ambiguity is None and ("ambiguous" in str(exc) or "use an edge ID" in str(exc)):
+            ambiguity = exc
 
     # Fall back to ID-based dispatch across other artifact stores.
     for resolver in (
@@ -164,6 +173,8 @@ def _resolve_and_set(target: str, maturity: Maturity, paths) -> tuple[str, Path]
         if path is not None:
             return target, path
 
+    if ambiguity is not None:
+        raise ambiguity
     raise ValueError(f"no entity, edge, mapping, finding, milestone, or lineage node matches {target!r}")
 
 
