@@ -54,7 +54,7 @@ Settled with the founder while planning (2026-12-03):
 | AI | An AI may propose and run tests. A person confirms them, and is asked what they expect before results are shown |
 | Held-out data | Enforced: fitting never sees held-out rows, and every evaluation of them is counted |
 | Thresholds | The person's. Latris ships none; a data test with no threshold defaults to "beats the naive baseline" and says so |
-| The prediction register | Moves into the stage and gains optional scoring, under a name that isn't "prediction" (see [Prospective tests](#5-prospective-tests)) |
+| The prediction register | Moves into the stage and gains optional scoring, under a name that isn't "prediction" (see [Tests against outcomes](#5-tests-against-outcomes)) |
 | First build | Behaviour tests for every model type with a forward calculation |
 
 ## What "tested" means, and what it never means
@@ -75,7 +75,7 @@ stage's steps are those kinds:
 | Behaviour tests | (part of face validity) | Model output verification | Extreme conditions, behaviour anomaly, behaviour sensitivity |
 | Tests against data | External validity | Model output corroboration | Behaviour reproduction |
 | Comparison tests | Cross validity | | Family member |
-| Prospective tests | Predictive validity | | Behaviour prediction |
+| Tests against outcomes | Predictive validity | | Behaviour prediction |
 | *(Review and challenge track)* | Face validity | | Structure assessment, boundary adequacy |
 
 Face validity (does it look right to someone who knows the system?) is a
@@ -91,7 +91,7 @@ either holds or doesn't, and the record of each time it was run.
 ```yaml
 # tests/tests.yaml (path owned by repo/layout.py)
 - id: test_01J…
-  model_type: sd
+  model_type: sd                  # a test between two types names both
   kind: direction                 # one of the kinds below
   statement: Raising the contact rate raises peak infections
   setup:                          # what to do to the model
@@ -114,7 +114,7 @@ measured value, and the outcome. A test run is one of:
 |---|---|
 | **passed** | The criterion held |
 | **failed** | It didn't |
-| **inconclusive** | The test could not decide: too few rows, too few events, the model failed to run |
+| **inconclusive** | The test could not decide: the measure can't be computed (no events among the held-out rows, say), the rows are fewer than the minimum the person set, or the model failed to run |
 | **not run** | Never run, or not since something it reads changed (stale, by fingerprint, as results are) |
 
 Rules that make the record defensible:
@@ -151,7 +151,7 @@ scenarios, written in Formalise and run in Analyse.
 | | Behaviour tests | `test.behaviour` | What a person says it must do, with no data |
 | | Tests against data | `test.data` | Observations it was not fitted to |
 | | Comparison tests | `test.comparison` | A result from somewhere else: a publication, another model, another version |
-| | Prospective tests | `test.prospective` | An outcome that has not happened yet |
+| | Tests against outcomes | `test.outcomes` | An outcome that has not happened yet |
 
 ### 1. Verification
 
@@ -206,7 +206,7 @@ What each kind means for types whose output is not one number:
   theory of change, competing hypotheses, argument map). A causal loop
   diagram gets `direction` from the sign that `analyse propagate` already
   computes. The others have no behaviour to test. Their stage shows the
-  comparison and prospective tests they do have and says plainly that the
+  comparison tests and tests against outcomes they do have and says plainly that the
   type has no behaviour tests.
 
 A `monotonic` test and a one-at-a-time sweep (`eq sweep`, `sd
@@ -266,8 +266,12 @@ Every measure is reported with:
   alone; "12, against 31 for predicting the mean" does;
 - **how sure the measure is**: the spread across folds, or a bootstrap
   interval;
-- **how many rows and events** it rests on. Below a stated minimum the
-  outcome is `inconclusive`, not a pass.
+- **how many rows and events** it rests on, always. Latris sets no minimum:
+  how few is too few depends on the field and the decision, so, like a
+  threshold, it is the person's to set. A criterion may state one ("at
+  least 30 events"), and below it the outcome is `inconclusive`, not a
+  pass. With none stated, the measure is reported with its counts and its
+  interval, and a measure that can't be computed at all is `inconclusive`.
 
 **The criterion** is the person's: a threshold on a measure, with a
 rationale ("RMSE under 5 mg/L: the regulator's reporting precision").
@@ -299,13 +303,22 @@ tolerance:
 - **Another model of the same thing**: a version, an alternative
   (`version compare` already computes the difference), or another tool's
   output brought in as a dataset.
+- **Another model type in the same project.** Every type in a project is
+  drawn from one model map, so two of them can be held to agree: the
+  Bayesian network and the system dynamics model both say that more
+  staffing lowers waiting time; the decision tree and the Markov model
+  prefer the same option. The test names both types, the output of each,
+  and what must agree (direction, ranking, or a value within a tolerance).
+  A disagreement fails the test and points at a difference in structure or
+  values worth finding. This is a test of structural uncertainty that a
+  single model type cannot give.
 - **A library model's own checks.** A project started with `init --from`
   comes with the results the original must reproduce
   ([REPLICATIONS.md](REPLICATIONS.md)). Those become its first comparison
   tests, so the project keeps reproducing its source as it is changed, or
   shows where it stopped.
 
-### 5. Prospective tests
+### 5. Tests against outcomes
 
 A claim about the world, written down before the outcome is known, and
 checked when it arrives. This is the register behind `prediction add`,
@@ -318,7 +331,7 @@ means one:
 |---|---|---|
 | `latris predict` (Use › Prediction) | The model computing outputs for given inputs | Unchanged. The only thing called prediction |
 | `project set predictions` (Frame) | Free text: what the person expects the answer to be | Unchanged; the framing checkpoint offers to turn it into a behaviour test |
-| `prediction add` (Evidence track) | A claim about the world to check later | **Test › Prospective tests** |
+| `prediction add` (Evidence track) | A claim about the world to check later | **Test › Tests against outcomes** |
 
 The model *making* a prediction is Use. A claim being *checked against what
 happened* is Test.
@@ -333,8 +346,8 @@ alias; `provenance/predictions.yaml` keeps its name and shape, so existing
 projects need no migration.
 
 The step name avoids "forecast", which has a specific meaning in some
-fields. "Prospective" is the general term for a test registered ahead of
-its outcome.
+fields, and reads like its neighbour, Tests against data: the difference is
+only that the outcome has not arrived yet.
 
 ## What moves
 
@@ -344,7 +357,7 @@ its outcome.
 | Per-type `check`, `check coherence`, `check integrity`, `check handover`, `contract check`, `completeness`, `finding check-stale` | Stay in Checks | Needed at every stage, while building |
 | Dimensional consistency inside `sd check`, `eq check` | Still refuses a run there; also reported as a Verification test | One computation, two readers |
 | In-sample fit statistics (`sd-calibration` RMSE and R², `dag-estimate` and `toc-impact` R², `markov-survival` AIC and BIC) | Stay on their results; also listed in the report's testing section under "Fit to the data used for fitting", never counted as a test passed | They are true and useful, and they are not tests |
-| `prediction add` (Evidence track) | Test › Prospective tests | A test whose data has not arrived |
+| `prediction add` (Evidence track) | Test › Tests against outcomes | A test whose data has not arrived |
 | Refutation tests (#54), a path model's fit statistics ([#47](https://github.com/Shannon-Bengtson/latris/issues/47)) | Test › Tests against data | Were assigned to the track |
 | Sensitivity and uncertainty analysis | Stay in Analyse | They describe the result. Tests read them (`monotonic`, coverage) |
 | `toc test` (process tracing) | Stays in Formalise › Values | It records a test of a *hypothesis* against evidence, which is the content of that model type, not a test of the model. Help says so, since the word is shared |
@@ -364,7 +377,7 @@ ready to run → Checks."
 
 *Which Test step*, first that holds:
 
-1. The criterion is an outcome not yet observed → Prospective tests.
+1. The criterion is an outcome not yet observed → Tests against outcomes.
 2. It reads a dataset → Tests against data.
 3. The criterion is a result from another source or model → Comparison
    tests.
@@ -450,12 +463,12 @@ change is a commit by a named person.
 | What failed, and who accepted it? | Failures are kept; a waiver names a person and a reason |
 | Who tested, and were they independent of the builder? | The author of each test and of the values it tests |
 | What was not tested, and over what range does the testing hold? | The report's untested outputs and tested range |
-| Is it still true? | Staleness by fingerprint; prospective tests past due; tests re-run on change |
+| Is it still true? | Staleness by fingerprint; tests against outcomes past due; tests re-run on change |
 
 This lines up with the three parts of model validation in model-risk
 guidance such as SR 11-7 (conceptual soundness, outcomes analysis, ongoing
 monitoring): review and behaviour tests, tests against data, and
-prospective tests with re-runs.
+tests against outcomes with re-runs.
 
 ## Commands
 
@@ -469,7 +482,7 @@ latris test run [<id> ...] [--all] [--stale]
 latris test confirm <id>                      # a person confirms an AI-proposed test
 latris test waive <id> --why "..."            # a person accepts a failure
 latris test retire <id> --why "..."
-latris test outcome <id> --observed 41.2      # a prospective test's outcome arrives (alias: prediction resolve)
+latris test outcome <id> --observed 41.2      # the outcome of a test against outcomes arrives (alias: prediction resolve)
 ```
 
 Routes mirror them under `/api/tests`. Chat tools get one tool for the
@@ -511,33 +524,24 @@ stage, as each other stage has.
    block, and the checkpoint questions.
 3. Verification tests: units surfaced, step size, convergence,
    conservation, reproduces.
-4. Comparison tests, with a library model's checks carried into its
-   project.
+4. Comparison tests: against a published value, between two model types
+   of one project, and a library model's checks carried into its project.
 5. Tests against data: splits with enforcement, the measures for
    quantities and time series (system dynamics calibration first), then
    probabilities (Bayesian networks), then survival.
 6. Coverage of intervals, tying Monte Carlo ranges to held-out data.
-7. Prospective tests: the register moved and scored.
+7. Tests against outcomes: the register moved and scored.
 8. A DAG's implied independences, and refutations (#54).
 
 Each becomes an issue when this proposal is agreed.
 
-## Open questions
+## Left for later
 
-- **The step name "Prospective tests".** General, and not "forecast" or
-  "prediction". "Outcome tracking" is the alternative, and is what the
-  register's own help text says today.
-- **Contamination across versions.** If a person fits on all the data in
-  one version and tests on a holdout in another, the history shows it, but
-  detecting it automatically across alternatives is harder than within one
-  line of history. First build: within one line of history; say so in the
-  report.
-- **Tests on a model with several types.** A test names its model type.
-  Whether a test may compare two types of the same project (the Bayesian
-  network and the system dynamics model agree on a direction) is a
-  comparison test and is left for after the first build.
-- **Minimum rows and events** for each measure before it reports
-  `inconclusive` need defaults with sources.
+- **Contamination across versions.** The first build detects held-out rows
+  being fitted on within one line of history, and the report says that is
+  what was checked. Fitting on all the data in one alternative version and
+  testing on a holdout in another is visible in the history but not
+  detected automatically; that comes later.
 
 ## Sources
 
