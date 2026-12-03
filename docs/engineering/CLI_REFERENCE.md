@@ -607,7 +607,7 @@ roles; weights, directions, scales and scores are stored with provenance.
 
 ```bash
 latris mcda element <node> <option|criterion>
-latris mcda criterion <criterion> [--weight W] [--direction higher|lower] [--worst X --best Y] [--units U]
+latris mcda criterion <criterion> [--weight W] [--direction higher|lower] [--worst X --best Y] [--extend|--hold] [--units U]
                       [--source] [--origin] [--verified] [--notes]      # only what you give changes
 latris mcda score <option> <criterion> <value> [--source] [--origin] [--verified] [--notes]
 latris mcda show                                      # options × criteria matrix with weights

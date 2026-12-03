@@ -413,6 +413,7 @@ class SpecMCDACriterion(_Spec):
     direction: Literal["higher", "lower"] | None = None  # which way is better
     worst: float | None = None  # the scale; omit both to use the options' range
     best: float | None = None
+    extend: bool = False  # worst and best are reference levels: a score beyond them goes below 0 or above 100
     units: str | None = None
     notes: str | None = None
     source: str | None = None

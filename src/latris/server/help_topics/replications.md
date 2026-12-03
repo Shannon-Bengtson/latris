@@ -33,6 +33,9 @@ A replication is a well-known model from the literature, rebuilt in Latris from 
 - **Heuer's ACH matrix** (analysis of competing hypotheses, Heuer 1999): the Iraqi retaliation example, its least-inconsistent hypothesis and the evidence that doesn't discriminate.
 - **The pressure tank** (fault tree, NUREG-0492; reprinted in NASA's 2002 handbook): the minimal cut sets, each one's probability, the top event's, and each single failure's share of it.
 - **The three-motor system** (fault tree, NUREG-0492): the seven minimal cut sets for a motor overrunning, with events shared between gates.
+- **A heat exchanger leak** (event tree, Idaho National Laboratory 2011): thirteen sequences after a tube break in a gas-cooled reactor module, each frequency to the digit the report prints, and the three its own arithmetic gets wrong.
+- **A blocked drain in a containment laboratory** (bow-tie, Harsono et al. 2025): a layers of protection analysis with four causes, three protection layers and the chance of infection, giving the paper's 1.4 × 10⁻⁵ a year.
+- **Three treatments for colorectal cancer** (MCDA, Angelis et al. 2017): the overall values and ranking of a decision-conference model with nine criteria, and the weights at which the ranking changes.
 - **Quitting smoking and weight gain** (DAG effect estimate, Hernán & Robins's *What If*): their 3.5 kg from the NHEFS data, which ships with the replication, and its 95% interval with the book's model-based standard errors.
 - **The Ishigami function** (global sensitivity, Ishigami & Homma 1990): Sobol indices against their exact values.
 - **Lynx and hares** (system dynamics calibration, Carpenter 2018): the Lotka-Volterra model fitted to the Hudson's Bay pelts of 1900-1920, landing within the Stan case study's posterior.

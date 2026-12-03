@@ -40,6 +40,7 @@ class CriterionRequest(BaseModel):
     direction: str | None = None
     worst: float | None = None
     best: float | None = None
+    extend: bool | None = None
     units: str | None = None
     notes: str | None = None
     origin: ProvenanceOrigin | None = None

@@ -1,0 +1,118 @@
+id: harsono-lopa-drainage
+title: 'Harsono et al.: a blocked drain in a high-containment laboratory (LOPA)'
+model_type: bow_tie
+question: How often would a blocked drain end in an animal disease outbreak?
+summary: 'The worked layers of protection analysis of Harsono, Waters, Tearle & Harkess (2025), drawn as a bow-tie: four
+  ways the drainage of a high-containment biological facility can back up, three protection layers before the building floods,
+  and the probability of infection between the flood and an outbreak. Latris must give the paper''s total mitigated event
+  frequency of 1.4 × 10⁻⁵ per year.'
+source:
+  citation: Harsono, A., Waters, R., Tearle, J. & Harkess, G. (2025). Applying the layers of protection analysis (LOPA)
+    method to high containment level biological facilities. Scientific Reports 15(1), 4428.
+  doi: 10.1038/s41598-025-88546-8
+  url: https://pmc.ncbi.nlm.nih.gov/articles/PMC11799415/
+checks:
+- id: consequence-frequency
+  claim: 'Total mitigated event frequency: 1.40E-05 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.consequences.Infection of susceptible animals
+  expected: 1.4e-05
+  rel_tol: 1.0e-09
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): ''Total Mitigated Event Frequency
+    (yr-1) 1.40E-05''; the text gives 1.4 × 10^-5.'
+  checked: ai
+- id: top-event-frequency
+  claim: 'The building floods 1.4E-03 times a year: the four causes through layers A, B and C, before the conditional modifier'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.top
+  expected: 0.0014
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the sum over the four causes of frequency × 0.1 × 0.1 × 0.1.
+    The paper doesn''t print it.'
+  checked: ai
+- id: threats
+  claim: Four initiating causes
+  measure:
+    kind: result_value
+    analysis: 0
+    path: counts.threat
+  expected: 4
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): rows 1 to 4.'
+  checked: ai
+  abs_tol: 1.0e-09
+- id: barriers
+  claim: Three protection layers and one conditional modifier
+  measure:
+    kind: result_value
+    analysis: 0
+    path: counts.barrier
+  expected: 4
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): rows A to D of the lower table.'
+  checked: ai
+  abs_tol: 1.0e-09
+- id: cause-1
+  claim: 'Initiating cause 1: 0.1 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Blockage in the drainage header
+  expected: 0.1
+  rel_tol: 1.0e-12
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 1, column ''Frequency (yr-1)''.'
+  checked: ai
+- id: cause-2
+  claim: 'Initiating cause 2: 1 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Operator closes a valve in error
+  expected: 1.0
+  rel_tol: 1.0e-12
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 2, column ''Frequency (yr-1)''.'
+  checked: ai
+- id: cause-3
+  claim: 'Initiating cause 3: 0.1 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Control system failure
+  expected: 0.1
+  rel_tol: 1.0e-12
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 3, column ''Frequency (yr-1)''.'
+  checked: ai
+- id: cause-4
+  claim: 'Initiating cause 4: 0.2 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.threats.Blockage in one of the building's drains
+  expected: 0.2
+  rel_tol: 1.0e-12
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 4, column ''Frequency (yr-1)''.'
+  checked: ai
+notes:
+- 'The paper''s own caution: the frequencies and probabilities are illustrative, chosen to show the calculation.'
+- 'Latris reports the frequency of the top event and of each consequence, not each cause''s own mitigated frequency (the
+  table''s last column: 1.00E-06, 1.00E-05, 1.00E-06, 2.00E-06). Those are recomputed in the test suite and sum to the total
+  checked here.'
+- The paper goes on to the probability of failure a new safety function would need to reach the target of 10⁻⁶ per year
+  (7.14E-02, SIL 1). Latris has no target frequency on a bow-tie, so that step isn't checked.
+- The conditional modifier D (probability of infection, 0.01) is entered as a mitigation barrier with that probability of
+  failure; a bow-tie has no separate kind for it.
+- 'The paper''s Table 2, a generic example whose layers apply to some causes and not others, is not replicated: its causes
+  and layers are unnamed.'
+- The body text says the worked example is 'illustrated in Table 3'; it is Table 4, as the conclusion says.
+- Read as the full text PubMed Central serves (PMC11799415), which has the tables but no page numbers. An AI compared the
+  numbers; no person has yet.

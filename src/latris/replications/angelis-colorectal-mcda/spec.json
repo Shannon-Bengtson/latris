@@ -1,0 +1,382 @@
+{
+ "model_type": "mcda",
+ "context": {
+  "background": "The decision-conference model of Angelis, Montibeller, Hochhauser & Kanavos (2017): three treatments for metastatic colorectal cancer after oxaliplatin-based chemotherapy, valued on nine criteria by a group of stakeholders in the English setting, with MACBETH value functions and swing weights between a lower and a higher reference level on each criterion. The scores here are the value scores the paper prints (0 at the lower reference level, 100 at the higher), not the raw performances: most of the paper's value functions are not straight lines."
+ },
+ "factors": [
+  {
+   "label": "Aflibercept with FOLFIRI"
+  },
+  {
+   "label": "Cetuximab"
+  },
+  {
+   "label": "Panitumumab"
+  },
+  {
+   "label": "Overall survival",
+   "description": "Median overall survival, months; reference levels 6.2 and 14.9."
+  },
+  {
+   "label": "Health-related quality of life",
+   "description": "EQ-5D utility; reference levels 0.75 and 0.9."
+  },
+  {
+   "label": "Progression-free survival",
+   "description": "Median, months; reference levels 1.9 and 7.6."
+  },
+  {
+   "label": "Grade 4 adverse events",
+   "description": "Percentage of patients; reference levels 10% and 0%. Aflibercept's 21% is beyond the lower level, so its value is negative."
+  },
+  {
+   "label": "ATC level 4 novelty",
+   "description": "Order of market entrance in the ATC level 4 class: first or later."
+  },
+  {
+   "label": "Phase 3 spill-over",
+   "description": "Number of new indications in phase 3 trials; reference levels 0 and 21."
+  },
+  {
+   "label": "Marketing authorisation spill-over",
+   "description": "Number of new indications with marketing authorisation; reference levels 0 and 3."
+  },
+  {
+   "label": "Posology",
+   "description": "Duration and frequency of administration."
+  },
+  {
+   "label": "Medical costs impact",
+   "description": "Impact on other medical costs, GBP; reference levels 7,086 and 0."
+  }
+ ],
+ "links": [],
+ "sources": [
+  {
+   "key": "angelis2017",
+   "title": "Multiple criteria decision analysis in the context of health technology assessment: a simulation exercise on metastatic colorectal cancer with multiple stakeholders in the English setting",
+   "authors": [
+    "Angelis, A.",
+    "Montibeller, G.",
+    "Hochhauser, D.",
+    "Kanavos, P."
+   ],
+   "year": 2017,
+   "container": "BMC Medical Informatics and Decision Making 17(1), 149",
+   "doi": "10.1186/s12911-017-0524-3"
+  }
+ ],
+ "mcda": {
+  "elements": [
+   {
+    "node": "Aflibercept with FOLFIRI",
+    "type": "option"
+   },
+   {
+    "node": "Cetuximab",
+    "type": "option"
+   },
+   {
+    "node": "Panitumumab",
+    "type": "option"
+   },
+   {
+    "node": "Overall survival",
+    "type": "criterion"
+   },
+   {
+    "node": "Health-related quality of life",
+    "type": "criterion"
+   },
+   {
+    "node": "Progression-free survival",
+    "type": "criterion"
+   },
+   {
+    "node": "Grade 4 adverse events",
+    "type": "criterion"
+   },
+   {
+    "node": "ATC level 4 novelty",
+    "type": "criterion"
+   },
+   {
+    "node": "Phase 3 spill-over",
+    "type": "criterion"
+   },
+   {
+    "node": "Marketing authorisation spill-over",
+    "type": "criterion"
+   },
+   {
+    "node": "Posology",
+    "type": "criterion"
+   },
+   {
+    "node": "Medical costs impact",
+    "type": "criterion"
+   }
+  ],
+  "criteria": [
+   {
+    "node": "Overall survival",
+    "weight": 28.9,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "Health-related quality of life",
+    "weight": 12.8,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "Progression-free survival",
+    "weight": 4.8,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "Grade 4 adverse events",
+    "weight": 23.3,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "ATC level 4 novelty",
+    "weight": 5.8,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "Phase 3 spill-over",
+    "weight": 2.3,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "Marketing authorisation spill-over",
+    "weight": 3.5,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "Posology",
+    "weight": 7.0,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   },
+   {
+    "node": "Medical costs impact",
+    "weight": 11.6,
+    "direction": "higher",
+    "worst": 0,
+    "best": 100,
+    "extend": true,
+    "units": "value points",
+    "source": "angelis2017"
+   }
+  ],
+  "scores": [
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Overall survival",
+    "value": 83.9,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Overall survival",
+    "value": 44.4,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Overall survival",
+    "value": 48.9,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Health-related quality of life",
+    "value": 15.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Health-related quality of life",
+    "value": 15.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Health-related quality of life",
+    "value": 15.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Progression-free survival",
+    "value": 90.3,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Progression-free survival",
+    "value": 51.4,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Progression-free survival",
+    "value": 55.6,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Grade 4 adverse events",
+    "value": -117.9,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Grade 4 adverse events",
+    "value": 50.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Grade 4 adverse events",
+    "value": 30.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "ATC level 4 novelty",
+    "value": 100.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "ATC level 4 novelty",
+    "value": 100.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "ATC level 4 novelty",
+    "value": 0.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Phase 3 spill-over",
+    "value": 50.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Phase 3 spill-over",
+    "value": 66.7,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Phase 3 spill-over",
+    "value": 19.4,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Marketing authorisation spill-over",
+    "value": 100.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Marketing authorisation spill-over",
+    "value": 30.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Marketing authorisation spill-over",
+    "value": 0.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Posology",
+    "value": 0.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Posology",
+    "value": 37.5,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Posology",
+    "value": 100.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Aflibercept with FOLFIRI",
+    "criterion": "Medical costs impact",
+    "value": 7.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Cetuximab",
+    "criterion": "Medical costs impact",
+    "value": 50.0,
+    "source": "angelis2017"
+   },
+   {
+    "option": "Panitumumab",
+    "criterion": "Medical costs impact",
+    "value": 78.9,
+    "source": "angelis2017"
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "mcda_analyse"
+  }
+ ]
+}

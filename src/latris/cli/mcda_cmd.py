@@ -51,6 +51,9 @@ def criterion(
     direction: str = typer.Option(None, "--direction", help="higher | lower — which is better."),
     worst: float = typer.Option(None, "--worst", help="The scale's worst value (give with --best)."),
     best: float = typer.Option(None, "--best", help="The scale's best value (give with --worst)."),
+    extend: bool = typer.Option(None, "--extend/--hold", help="A score beyond the scale carries on along the line "
+                                "(below 0, above 100), for a scale whose ends are reference levels; "
+                                "--hold (the default) counts it as the end."),
     units: str = typer.Option(None, "--units"),
     source: str = typer.Option(None, "--source", help="Whose judgement or which document the weight comes from."),
     origin: str = typer.Option(None, "--origin", help=ORIGIN_HELP),
@@ -66,8 +69,8 @@ def criterion(
     """
     from latris.operations import mcda
 
-    given = {"weight": weight, "direction": direction, "worst": worst, "best": best, "units": units,
-             "source_id": source, "origin": origin, "notes": notes}
+    given = {"weight": weight, "direction": direction, "worst": worst, "best": best, "extend": extend,
+             "units": units, "source_id": source, "origin": origin, "notes": notes}
     kwargs = {k: v for k, v in given.items() if v is not None}
     if verified is not None:
         kwargs["verification"] = verification(verified)
@@ -105,7 +108,8 @@ def show() -> None:
     m = mcda.load()
     lab = m.labels
     data = {"options": [lab[o] for o in m.options], "criteria": [
-        {"criterion": lab[c], **(m.settings[c].model_dump(include={"weight", "direction", "worst", "best", "units"})
+        {"criterion": lab[c], **(m.settings[c].model_dump(include={"weight", "direction", "worst", "best", "extend",
+                                                                   "units"})
                                  if c in m.settings else {})} for c in m.criteria],
         "scores": {lab[o]: {lab[c]: m.scores[(o, c)].value for c in m.criteria if (o, c) in m.scores}
                    for o in m.options}}
@@ -197,6 +201,9 @@ def analyse(
         if payload["outside"]:
             console.print("[yellow]Scores outside the stated scale (clamped to its end):[/yellow] "
                           f"{escape(', '.join(payload['outside']))}")
+        if payload.get("extended"):
+            console.print("[dim]Scores beyond a scale whose ends are reference levels (below 0 or above 100): "
+                          f"{escape(', '.join(payload['extended']))}[/dim]")
         if any(w["local_scale"] for w in payload["weights"]):
             console.print("[dim]Some criteria use the options' own range as their scale; adding an option shifts it "
                           "and the weights would need revisiting (set --worst/--best).[/dim]")

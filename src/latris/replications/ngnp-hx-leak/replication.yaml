@@ -1,0 +1,243 @@
+id: ngnp-hx-leak
+title: The NGNP heat exchanger leak (Idaho National Laboratory event tree)
+model_type: event_tree
+question: After a heat exchanger tube breaks, how often does each kind of release follow?
+summary: 'The example event tree of the Next Generation Nuclear Plant PRA white paper (Idaho National Laboratory 2011):
+  a heat exchanger tube break in one module of a gas-cooled reactor, six questions about what the operator and the plant''s
+  systems do next, and thirteen sequences with their frequencies. Latris must give the frequencies the figure prints, to
+  the one digit it prints them to.'
+source:
+  citation: 'Idaho National Laboratory (2011). Next Generation Nuclear Plant Probabilistic Risk Assessment White Paper (INL/EXT-11-21270).
+    Idaho Falls: Next Generation Nuclear Plant Project, for the U.S. Department of Energy. Figures 3-8 and 3-9.'
+checks:
+- id: sequence-2
+  claim: 'Sequence 2: 2x10^-4 per reactor-year, to the one digit printed'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=2].frequency
+  expected: 0.0002
+  abs_tol: 5.0e-05
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): column ''Event Sequence Frequency per R-yr.'', sequence 2, printed
+    2x10^-4. The tolerance is half a unit of the printed digit.'
+  checked: ai
+- id: sequence-9
+  claim: 'Sequence 9: 3x10^-4 per reactor-year, to the one digit printed'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=9].frequency
+  expected: 0.0003
+  abs_tol: 5.0e-05
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): column ''Event Sequence Frequency per R-yr.'', sequence 9, printed
+    3x10^-4. The tolerance is half a unit of the printed digit.'
+  checked: ai
+- id: sequence-10
+  claim: 'Sequence 10: 2x10^-3 per reactor-year, to the one digit printed'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=10].frequency
+  expected: 0.002
+  abs_tol: 0.0005
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): column ''Event Sequence Frequency per R-yr.'', sequence 10, printed
+    2x10^-3. The tolerance is half a unit of the printed digit.'
+  checked: ai
+- id: sequence-11
+  claim: 'Sequence 11: 1x10^-4 per reactor-year, to the one digit printed'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=11].frequency
+  expected: 0.0001
+  abs_tol: 5.0e-05
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): column ''Event Sequence Frequency per R-yr.'', sequence 11, printed
+    1x10^-4. The tolerance is half a unit of the printed digit.'
+  checked: ai
+- id: sequence-3-below
+  claim: 'Sequence 3: below 10^-8 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=3].frequency
+  expected: 5.0e-09
+  abs_tol: 5.0e-09
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): sequence 3, printed ''<10^-8''. Expected 5e-9 ± 5e-9, that is, between
+    0 and 1e-8.'
+  checked: ai
+- id: sequence-5-below
+  claim: 'Sequence 5: below 10^-8 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=5].frequency
+  expected: 5.0e-09
+  abs_tol: 5.0e-09
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): sequence 5, printed ''<10^-8''. Expected 5e-9 ± 5e-9, that is, between
+    0 and 1e-8.'
+  checked: ai
+- id: sequence-6-below
+  claim: 'Sequence 6: below 10^-8 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=6].frequency
+  expected: 5.0e-09
+  abs_tol: 5.0e-09
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): sequence 6, printed ''<10^-8''. Expected 5e-9 ± 5e-9, that is, between
+    0 and 1e-8.'
+  checked: ai
+- id: sequence-7-below
+  claim: 'Sequence 7: below 10^-8 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=7].frequency
+  expected: 5.0e-09
+  abs_tol: 5.0e-09
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): sequence 7, printed ''<10^-8''. Expected 5e-9 ± 5e-9, that is, between
+    0 and 1e-8.'
+  checked: ai
+- id: sequence-12-below
+  claim: 'Sequence 12: below 10^-8 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=12].frequency
+  expected: 5.0e-09
+  abs_tol: 5.0e-09
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): sequence 12, printed ''<10^-8''. Expected 5e-9 ± 5e-9, that is, between
+    0 and 1e-8.'
+  checked: ai
+- id: sequence-13-below
+  claim: 'Sequence 13: below 10^-8 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=13].frequency
+  expected: 5.0e-09
+  abs_tol: 5.0e-09
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-8 (p. 37): sequence 13, printed ''<10^-8''. Expected 5e-9 ± 5e-9, that is, between
+    0 and 1e-8.'
+  checked: ai
+- id: sequence-5-eight-modules
+  claim: 'Sequence 5: 3x10^-8 per plant-year for eight modules, so 3.75e-9 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=5].frequency
+  expected: 3.75e-09
+  abs_tol: 6.25e-10
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-9 (p. 38), column ''Event Sequence Frequency per 8-Module Plant-Year'', which
+    the text says is eight times the single-module frequency: sequence 5, printed 3x10^-8.'
+  checked: ai
+- id: sequence-12-eight-modules
+  claim: 'Sequence 12: 6x10^-8 per plant-year for eight modules, so 7.5e-9 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=12].frequency
+  expected: 7.5e-09
+  abs_tol: 6.25e-10
+  basis: published
+  where: 'INL/EXT-11-21270 (2011), Figure 3-9 (p. 38), column ''Event Sequence Frequency per 8-Module Plant-Year'', which
+    the text says is eight times the single-module frequency: sequence 12, printed 6x10^-8.'
+  checked: ai
+- id: sequence-1-exact
+  claim: 'Sequence 1 (isolated, tripped, cooled): 7.18e-2 per reactor-year. The figure prints 8x10^-2'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=1].frequency
+  expected: 0.071783928216
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the product along the path, each ''yes'' as one minus the
+    printed ''no''.'
+  checked: ai
+- id: sequence-4-exact
+  claim: 'Sequence 4: 6.84e-8 per reactor-year. The figure prints 8x10^-8'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=4].frequency
+  expected: 6.839993160000001e-08
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the product along the path, each ''yes'' as one minus the
+    printed ''no''.'
+  checked: ai
+- id: sequence-8-exact
+  claim: 'Sequence 8: 5.32e-3 per reactor-year. The figure prints 6x10^-3'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=8].frequency
+  expected: 0.005319989360005318
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the product along the path, each ''yes'' as one minus the
+    printed ''no''.'
+  checked: ai
+- id: sequence-11-exact
+  claim: 'Sequence 11: 1.2e-4 per reactor-year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=11].frequency
+  expected: 0.00011999976000011998
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the product along the path, each ''yes'' as one minus the
+    printed ''no''.'
+  checked: ai
+- id: undeveloped
+  claim: 'The branch the figure leaves undeveloped (no isolation, no trip): 8e-9 per reactor-year, below its 10^-8 cut-off'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: sequences[n=14].frequency
+  expected: 8.0e-09
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the product along the path, each ''yes'' as one minus the
+    printed ''no''. The figure prints ''[6 Additional Event Sequences with Frequencies < 10^-8 per reactor year]''.'
+  checked: ai
+- id: complete
+  claim: 'The sequences cover every outcome: their probabilities sum to 1'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: total_probability
+  expected: 1.0
+  abs_tol: 1.0e-12
+  basis: exact
+  where: Recomputed in tests/operations/test_replications.py.
+  checked: ai
+notes:
+- 'The figure prints a failure probability on each ''no'' branch and ''~1'' on each ''yes'' branch, and its frequencies
+  take ''~1'' as exactly 1. A sequence''s probabilities must sum to 1, so Latris takes each ''yes'' as one minus the ''no''.
+  Three printed frequencies then differ in their one digit, all through the 10% chance that the operator fails to isolate
+  the break: sequence 1 (printed 8x10^-2, here 7.2e-2), sequence 4 (8x10^-8, here 6.8e-8) and sequence 8 (6x10^-3, here
+  5.3e-3). They are checked against the recomputation. The figure''s sequences sum to 0.0886 per reactor-year, more than
+  the 0.08 of the initiating event.'
+- Sequence 13's last branch is labelled 1x10^-2 where every other failure of the filtration is 5x10^-2. 5x10^-2 is used;
+  the sequence is below 10^-8 either way.
+- 'Figure 3-9 prints sequence 11 for eight modules as 8x10^-4: eight times the rounded 1x10^-4, not eight times 1.2e-4.'
+- 'The report says the frequency and probabilities are examples, and prints them to one digit, so the published checks are
+  loose: each passes if Latris rounds to the printed digit.'
+- The end states are the report's licensing basis event classes (AOO 5a, DBE 5b, DBE 6a to 6d); sequences it doesn't classify
+  are named by their number.
+- Read from a copy of the report in a public code repository, not from the laboratory's own site; the figures were read
+  as images. An AI compared the numbers; no person has yet.
