@@ -35,7 +35,6 @@ NOT_THE_BLOCK = {
     "substrate.LeftOut": {"rationale"},  # why a factor is left out of a view
     "replication.ReplicationCheck": {"checked"},  # who recomputed an expected value: person, ai or no
     "bn.SensitivityFinding": {"origin", "checked", "source_id"},  # a result row, copying its table row's fields
-    "provenance.ModelChoice": {"origin", "rationale"},  # becomes a decision about the model type
 }
 
 

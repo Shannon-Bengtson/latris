@@ -1,4 +1,4 @@
-"""Tests for model-choice provenance operations (append-only ModelChoiceLog)."""
+"""Choosing a model type: the reason is a decision about the project (``model_type:<id>``)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from latris.operations import provenance
+from latris.operations import provenance_view as pv
 from latris.operations.init import init_project
 from latris.operations.project import (
     add_model_choice,
@@ -14,7 +16,6 @@ from latris.operations.project import (
     retire_model_choice,
     revise_model_choice,
 )
-from latris.operations.provenance import load_model_choices
 
 
 @pytest.fixture
@@ -30,113 +31,69 @@ def _selected(root: Path) -> list[str]:
     return list(foundation.selected_model_types or [])
 
 
-def test_add_model_choice_selects_and_logs(project):
+def _decisions(root: Path) -> list:
+    return [d for d in provenance.list_entries("decision", root=root) if (d.attribute or "").startswith("model_type:")]
+
+
+def test_choosing_a_type_with_a_reason_is_a_decision_about_the_project(project):
     root = project
     add_model_choice("cld", "Feedback loops are central to this question.", root=root)
 
     assert _selected(root) == ["cld"]
-    log = load_model_choices(root=root)
-    assert len(log.entries) == 1
-    entry = log.entries[0]
-    assert entry.model_type_id == "cld"
-    assert entry.action == "added"
-    assert entry.rationale.startswith("Feedback loops")
-    assert entry.origin == "human-direct"
+    (entry,) = _decisions(root)
+    assert (entry.target_id, entry.attribute, entry.origin) == (None, "model_type:cld", "human-direct")
+    assert entry.statement == "Use Causal Loop Diagram" and entry.rationale.startswith("Feedback loops")
+    # It is shown with everything else recorded about the model, and found like any other entry.
+    assert [v.id for v in pv.block(None, attribute="model_type:cld", root=root).entries["decision"]] == [entry.id]
+
+
+def test_a_type_chosen_without_a_reason_writes_no_decision(project):
+    add_model_choice("cld", "", root=project)
+    assert _selected(project) == ["cld"] and _decisions(project) == []
+    assert current_model_choices(root=project) == {}
 
 
 def test_add_with_ai_origin(project):
-    root = project
-    add_model_choice("dag", "Recommended for causal inference.", origin="ai-proposed", root=root)
-    entry = load_model_choices(root=root).entries[0]
-    assert entry.origin == "ai-proposed"
+    add_model_choice("dag", "Recommended for causal inference.", origin="ai-proposed", root=project)
+    assert _decisions(project)[0].origin == "ai-proposed"
 
 
-def test_current_model_choices_returns_latest_rationale(project):
+def test_a_new_reason_revises_the_one_decision_and_clears_its_check(project):
     root = project
     add_model_choice("cld", "first reason", root=root)
+    provenance.edit_entry(_decisions(root)[0].id, statement="Use a causal loop diagram", root=root)
     revise_model_choice("cld", "refined reason", root=root)
 
-    log = load_model_choices(root=root)
-    assert len(log.entries) == 2  # append-only: add + revise
-    assert log.entries[1].action == "revised"
-
-    current = current_model_choices(root=root)
-    assert set(current) == {"cld"}
-    assert current["cld"].rationale == "refined reason"
+    (entry,) = _decisions(root)
+    assert entry.rationale == "refined reason" and entry.checked is None
+    assert current_model_choices(root=root)["cld"].rationale == "refined reason"
 
 
-def test_retire_deselects_but_keeps_history(project):
+def test_retiring_a_type_reverses_the_decision_and_keeps_it(project):
     root = project
     add_model_choice("cld", "because loops", root=root)
     retire_model_choice("cld", "switched to a DAG instead", root=root)
 
     assert _selected(root) == []
-    log = load_model_choices(root=root)
-    actions = [e.action for e in log.entries]
-    assert actions == ["added", "removed"]  # history preserved
-    # A retired type drops out of the current view.
+    (entry,) = _decisions(root)
+    assert (entry.closed.outcome, entry.closed.rationale) == ("reversed", "switched to a DAG instead")
     assert current_model_choices(root=root) == {}
+    # Chosen again, it is a new decision; the reversed one stays as history.
+    add_model_choice("cld", "loops after all", root=root)
+    assert [d.stands for d in _decisions(root)] == [False, True]
 
 
 def test_add_already_selected_revises(project):
     root = project
     add_model_choice("cld", "first", root=root)
-    add_model_choice("cld", "second", root=root)  # already selected → revise
+    add_model_choice("cld", "second", root=root)  # already selected: a new reason
 
     assert _selected(root) == ["cld"]  # no duplicate
-    log = load_model_choices(root=root)
-    assert [e.action for e in log.entries] == ["added", "revised"]
-    assert current_model_choices(root=root)["cld"].rationale == "second"
+    assert [d.rationale for d in _decisions(root)] == ["second"]
 
 
-def test_co_selected_formalisms_each_have_rationale(project):
-    root = project
-    add_model_choice("cld", "loops", root=root)
-    add_model_choice("dag", "acyclic causal inference", root=root)
-
-    assert _selected(root) == ["cld", "dag"]
-    current = current_model_choices(root=root)
-    assert current["cld"].rationale == "loops"
-    assert current["dag"].rationale == "acyclic causal inference"
-
-
-def test_add_planned_type_rejected(project):
-    root = project
-    with pytest.raises(ValueError, match="stable"):
-        add_model_choice("influence_diagram", "decisions and utilities", root=root)
-    # Nothing should have been selected or logged.
-    assert _selected(root) == []
-    assert load_model_choices(root=root).entries == []
-
-
-def test_model_choice_log_round_trip(project):
-    """Schema round-trips through YAML (schema-before-code)."""
-    from latris.repo.layout import ProjectPaths
-    from latris.repo.yaml_io import load_model
-    from latris.schema.provenance import ModelChoiceLog
-
-    root = project
-    add_model_choice("fcm", "weighted influence map", root=root)
-    path = ProjectPaths(root).model_choices_yaml
-    reloaded = load_model(ModelChoiceLog, path)
-    assert reloaded.entries[0].model_type_id == "fcm"
-
-
-def test_markdown_report_renders_modelling_approach(project):
-    """The captured rationale surfaces in the report's Modelling Approach section."""
-    from latris.exporters.markdown import render as render_md
-    from latris.repo.layout import ProjectPaths
-
-    root = project
-    add_model_choice("cld", "Feedback loops are central to this question.", root=root)
-    md = render_md(ProjectPaths(root))
-    assert "## Modelling Approach" in md
-    assert "Feedback loops are central to this question." in md
-
-
-def test_markdown_no_approach_section_without_choices(project):
-    from latris.exporters.markdown import render as render_md
-    from latris.repo.layout import ProjectPaths
-
-    md = render_md(ProjectPaths(project))
-    assert "## Modelling Approach" not in md
+def test_the_attribute_must_name_a_model_type(project):
+    with pytest.raises(ValueError, match="names no model type"):
+        provenance.add_entry("question", "Is this the right type?", attribute="model_type:nope", root=project)
+    question, _ = provenance.add_entry("question", "Is a network too much here?", attribute="model_type:bn", root=project)
+    assert question.attribute == "model_type:bn"

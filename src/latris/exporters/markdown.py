@@ -1412,7 +1412,7 @@ def _has_unmapped_edges(paths: ProjectPaths) -> bool:
 
 
 def _render_modelling_approach(paths: ProjectPaths) -> list[str]:
-    """Render the 'Modelling Approach' section from the ModelChoiceLog — why
+    """Render the 'Modelling Approach' section from the decisions that chose each model type: why
     each selected formalism was chosen. Empty list if no choices recorded."""
     from latris.operations.project import current_model_choices
     from latris.schema.model_types import get_model_type

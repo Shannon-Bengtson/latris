@@ -148,28 +148,6 @@ class DecisionLog(_Base):
     entries: list[Decision] = Field(default_factory=list)
 
 
-class ModelChoice(_Base):
-    """A model-type selection captured as an auditable, append-only decision.
-
-    The live set of active formalisms is ``ProjectFoundation.selected_model_types``;
-    this log is the *narrative* of how that set came to be. ``added`` / ``removed``
-    track selection, ``revised`` records a rationale edit — so the latest entry for
-    a given ``model_type_id`` is its current rationale, and the full history shows
-    how the justification evolved.
-    """
-
-    id: str
-    model_type_id: str
-    action: Literal["added", "revised", "removed"]
-    rationale: str = ""
-    origin: Literal["human-direct", "ai-proposed"] = "human-direct"
-    author: HumanActor
-
-
-class ModelChoiceLog(_Base):
-    entries: list[ModelChoice] = Field(default_factory=list)
-
-
 class Signoff(Entry):
     """A named person, with a role, formally accepts a thing: the top rung of the ladder.
 

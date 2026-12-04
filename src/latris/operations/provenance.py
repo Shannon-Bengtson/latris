@@ -32,7 +32,7 @@ from latris.operations.targets import name_of, resolve_id
 from latris.operations.targets import resolve as _resolve
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
+from latris.repo.yaml_io import dump_model, load_model_or_default
 from latris.schema import (
     ENTRY_KINDS,
     Assumption,
@@ -54,8 +54,6 @@ from latris.schema import (
 from latris.schema.provenance import (
     VERBS_NOT_FOR,
     EntryKind,
-    ModelChoice,
-    ModelChoiceLog,
     entry_kind,
     entry_kind_named,
 )
@@ -188,44 +186,75 @@ def log_decision(
     return add_entry("decision", statement, rationale=rationale, target=target_id, attribute=attribute, root=root)
 
 
-def log_model_choice(
-    model_type_id: str,
-    action: str,
-    rationale: str = "",
-    *,
-    origin: str = "human-direct",
-    root: Path | None = None,
-) -> tuple[ModelChoice, str]:
-    """Append a model-choice entry (selection / retirement / rationale edit).
+# The choice of a model type is a decision about the project, on its ``model_type:<id>`` attribute: one
+# standing decision per chosen type, whose rationale is why that type suits the question.
 
-    Append-only: the latest entry for a ``model_type_id`` is its current
-    rationale; the history shows how the choice and its justification evolved.
-    """
+MODEL_TYPE_CHOICE = "model_type:"
+
+
+def model_type_decisions(root: Path | ProjectPaths | None = None) -> dict[str, Decision]:
+    """The standing decision for each model type that has one, by model type ID."""
+    paths = root if isinstance(root, ProjectPaths) else require_project(root)
+    return {
+        d.attribute.removeprefix(MODEL_TYPE_CHOICE): d
+        for d in load_entries(paths, Decision).entries
+        if d.target_id is None and d.stands and (d.attribute or "").startswith(MODEL_TYPE_CHOICE)
+    }
+
+
+def decide_model_type(
+    model_type_id: str, rationale: str, *, origin: str | None = None, root: Path | None = None
+) -> tuple[Decision | None, str | None]:
+    """Record why a model type was chosen, or give the standing decision a new reason. A decision says
+    nothing without a reason, so with none given nothing is written. Returns (decision, commit_sha)."""
+    from latris.schema.model_types import get_model_type
+
+    rationale = (rationale or "").strip()
+    if not rationale:
+        return None, None
     paths = require_project(root)
-    entry = ModelChoice(
-        id=new_id("model-choice"),
-        model_type_id=model_type_id,
-        action=action,  # type: ignore[arg-type]
-        rationale=rationale,
-        origin=origin,  # type: ignore[arg-type]
-        author=_author(paths.root),
+    name = get_model_type(model_type_id).display_name
+    log = load_entries(paths, Decision)
+    held = model_type_decisions(paths).get(model_type_id)
+    standing = next((d for d in log.entries if held is not None and d.id == held.id), None)
+    if standing is not None:
+        if standing.rationale == rationale:
+            return standing, None
+        was, standing.rationale, standing.checked = standing.rationale, rationale, None
+        if origin:
+            standing.origin = origin  # type: ignore[assignment]
+        file = save_entries(paths, Decision, log)
+        sha = auto_commit(paths.root, subject=f"New reason for choosing {name}",
+                          body=f"id: {standing.id}\nwas: {was}\nnow: {rationale}", paths=[file])
+        return standing, sha
+    entry = new_entry(
+        Decision, paths, statement=f"Use {name}", rationale=rationale, target_id=None,
+        attribute=f"{MODEL_TYPE_CHOICE}{model_type_id}", **({"origin": origin} if origin else {}),
     )
-    _append(ModelChoiceLog, paths.model_choices_yaml, entry)
-    sha = auto_commit(
-        paths.root,
-        subject=f"Model choice: {action} {model_type_id}",
-        body=f"id: {entry.id}\nmodel_type: {model_type_id}\naction: {action}\norigin: {origin}",
-        paths=[paths.model_choices_yaml],
-    )
+    file = append(paths, entry)
+    sha = auto_commit(paths.root, subject=f"Logged decision: use {name}",
+                      body=f"id: {entry.id}\nrationale: {rationale}", paths=[file])
     return entry, sha
 
 
-def load_model_choices(root: Path | None = None) -> ModelChoiceLog:
-    """Load the append-only model-choice log (empty if none recorded yet)."""
+def reverse_model_type_decision(
+    model_type_id: str, rationale: str = "", *, root: Path | None = None
+) -> tuple[Decision | None, str | None]:
+    """Close the standing decision for a model type that is no longer used: it stays on record as
+    reversed, with why. Returns (decision, commit_sha), or nothing when there was none."""
+    from latris.operations._actor import closure
+
     paths = require_project(root)
-    if not paths.model_choices_yaml.exists():
-        return ModelChoiceLog()
-    return load_model(ModelChoiceLog, paths.model_choices_yaml)
+    log = load_entries(paths, Decision)
+    held = model_type_decisions(paths).get(model_type_id)
+    standing = next((d for d in log.entries if held is not None and d.id == held.id), None)
+    if standing is None:
+        return None, None
+    standing.closed = closure(paths.root, "reversed", (rationale or "").strip() or None)
+    file = save_entries(paths, Decision, log)
+    sha = auto_commit(paths.root, subject=f"Closed decision {standing.id[:20]}…: reversed",
+                      body=f"id: {standing.id}\nmodel type no longer used: {model_type_id}", paths=[file])
+    return standing, sha
 
 
 def new_signoff(

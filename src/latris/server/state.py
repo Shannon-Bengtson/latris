@@ -43,7 +43,6 @@ from latris.schema import (
 from latris.schema.findings import Finding
 from latris.schema.interpretation import InterpretationStore
 from latris.schema.maturity import Maturity
-from latris.schema.provenance import ModelChoiceLog
 from latris.schema.references import ReferenceLibrary
 from latris.schema.review import ReviewSessionLog
 
@@ -73,7 +72,6 @@ class ViewAttributeState(BaseModel):
 class ProvenanceState(BaseModel):
     assumptions: AssumptionLog
     decisions: DecisionLog
-    model_choices: ModelChoiceLog
     signoffs: SignoffLog
     sessions: SessionLog
     questions: QuestionLog
@@ -138,11 +136,6 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
 
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml)
     decisions = load_model(DecisionLog, paths.decisions_yaml)
-    model_choices = (
-        load_model(ModelChoiceLog, paths.model_choices_yaml)
-        if paths.model_choices_yaml.exists()
-        else ModelChoiceLog()
-    )
     signoffs = load_model(SignoffLog, paths.signoffs_yaml)
     sessions = load_model(SessionLog, paths.sessions_yaml)
     questions = load_model(QuestionLog, paths.questions_yaml)
@@ -202,7 +195,7 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
             cld=CldAttributes(polarity=polarity), fcm=FcmAttributes(weight=fcm_weight),
         ),
         provenance=ProvenanceState(
-            assumptions=assumptions, decisions=decisions, model_choices=model_choices, signoffs=signoffs,
+            assumptions=assumptions, decisions=decisions, signoffs=signoffs,
             sessions=sessions, questions=questions, exclusions=exclusions, predictions=predictions,
             review_sessions=review_sessions,
         ),

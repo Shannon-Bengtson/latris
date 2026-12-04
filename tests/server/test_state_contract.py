@@ -48,7 +48,6 @@ EXPECTED_PROVENANCE_KEYS = {
     "exclusions",
     "predictions",
     "review_sessions",
-    "model_choices",
 }
 
 EXPECTED_LINEAGE_KEYS = {"current_node", "milestones", "current_branch"}

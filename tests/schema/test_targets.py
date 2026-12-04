@@ -52,4 +52,4 @@ def test_kind_of_id() -> None:
 def test_an_unregistered_kind_gets_no_id() -> None:
     with pytest.raises(ValueError, match="Unknown ID kind 'is'"):
         new_id("is")  # type: ignore[arg-type]
-    assert new_id("model-choice").startswith("model-choice_")
+    assert new_id("decision").startswith("decision_")

@@ -211,10 +211,6 @@ class ProjectPaths:
         return self.provenance_dir / "library-origin.yaml"
 
     @property
-    def model_choices_yaml(self) -> Path:
-        return self.provenance_dir / "model-choices.yaml"
-
-    @property
     def signoffs_yaml(self) -> Path:
         return self.provenance_dir / "signoffs.yaml"
 

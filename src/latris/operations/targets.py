@@ -187,11 +187,19 @@ def check_attribute(kind: TargetKind, attribute: str | None) -> str | None:
         model_type, sep, name = attribute.partition(":")
         if sep and name and model_type in model_types:
             return attribute
+    if kind.per_model_type:
+        name, sep, model_type = attribute.partition(":")
+        if sep and name in kind.per_model_type:
+            if model_type in _value_attributes()[0]:
+                return attribute
+            raise ValueError(f"{attribute!r} names no model type: {model_type!r} isn't one.")
     allowed = ", ".join(kind.attributes) or "none"
     more = (
         "; or a value it holds, named by its model type's attribute (polarity, weight) or written with the "
         "model type (sd:constant)"
         if kind.holds_values
+        else "; or its choice of a model type or that type's settings (model_type:bn, settings:bn)"
+        if kind.per_model_type
         else ""
     )
     raise ValueError(f"{kind.words} has no attribute {attribute!r}. It can be: {allowed}{more}.")

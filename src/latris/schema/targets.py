@@ -32,6 +32,9 @@ class TargetKind:
     # It also holds values, named by a model type's own attribute ("polarity", "weight") or written
     # with the model type ("sd:constant", "bn:cpt"), as ranges already write them.
     holds_values: bool = False
+    # Attributes it has once for each model type, written "<name>:<model type>": the project's choice
+    # of a model type ("model_type:bn") and that type's settings ("settings:bn").
+    per_model_type: tuple[str, ...] = ()
 
 
 PROJECT = TargetKind(
@@ -43,6 +46,7 @@ PROJECT = TargetKind(
         "framing", "statement", "background", "boundary", "exclusions", "predictions",
         "coverage_dimensions", "granularity_level", "audience",
     ),
+    per_model_type=("model_type", "settings"),
 )
 FACTOR = TargetKind(
     name="factor", id_kind="node", words="a factor",
@@ -81,7 +85,6 @@ NOT_TARGETS: dict[IDKind, str] = {
     "signoff": _ENTRY,
     "question": _ENTRY,
     "exclusion": _ENTRY,
-    "model-choice": _ENTRY,
     "prediction": "a claim to check against an outcome: it is tested, not annotated (MODEL_TESTING.md)",
     "interaction": _ORIGIN,
     "elicitation": _ORIGIN,

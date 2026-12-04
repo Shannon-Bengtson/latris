@@ -27,7 +27,6 @@ IDKind = Literal[
     "question",
     "exclusion",
     "prediction",
-    "model-choice",
     "interaction",
     "elicitation",
     "dataset",

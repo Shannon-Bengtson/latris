@@ -75,7 +75,7 @@ Read from the code on 2026-12-03 (`schema/`, `operations/`, `cli/`,
 *Since fixed, by step 1 of "Order of work": every writer resolves its
 target and refuses one that names nothing; a citation's and a challenge's
 attribute is checked; the four ways of finding a target are one;
-`model-choice` is a registered id kind; and the report says what each
+`model-choice` was a registered id kind (and has since gone, with its log: step 4); and the report says what each
 assumption, decision and question is about. The table is kept as the
 record of what was found.*
 
@@ -659,9 +659,11 @@ renames land together.
    parts that wait for step 5 (a build-spec round trip and a share link).
    It found two gaps on the way in: the integrity check called a
    citation on a finding dangling, and didn't know a source, a dataset or
-   a result was there. Still to come in this step: a value's attribute
-   checked against what its model type declares, scenarios, the choice of
-   model type, and the two carried over from step 2.
+   a result was there. The choice of a model type is a decision about
+   the project's `model_type:<id>`; the model-choice log, its file and
+   its id kind are gone. Still to come in this step: a value's attribute
+   checked against what its model type declares, scenarios, and evidence
+   from a dataset as an entry (carried over from step 2).
 5. **Imports keep what they bring** ([#147](https://github.com/Shannon-Bengtson/latris/issues/147)):
    the build spec carries the whole block, each library model states its
    own provenance, the import record, and the question raised when the

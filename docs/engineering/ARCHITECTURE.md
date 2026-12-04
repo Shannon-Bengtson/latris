@@ -174,9 +174,8 @@ project-name/
 ├── provenance/                    # the seven kinds of entry, one file each, and the other logs
 │   ├── evidence.yaml              # citations: the claim layer
 │   ├── assumptions.yaml
-│   ├── decisions.yaml
+│   ├── decisions.yaml             # with why each model type was chosen (project choose)
 │   ├── challenges.yaml
-│   ├── model-choices.yaml         # model types chosen, and why (project select-models)
 │   ├── signoffs.yaml
 │   ├── sessions.yaml
 │   ├── questions.yaml

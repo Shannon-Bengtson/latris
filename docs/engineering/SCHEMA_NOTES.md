@@ -77,7 +77,7 @@ be addressed:
 
 | Kind | `target_id` | Attributes an entry may name |
 |---|---|---|
-| the model | none (`null`) | `framing`, and the project's own text: `statement`, `background`, `boundary`, `exclusions`, `predictions`, `coverage_dimensions`, `granularity_level`, `audience` |
+| the model | none (`null`) | `framing`, the project's own text (`statement`, `background`, `boundary`, `exclusions`, `predictions`, `coverage_dimensions`, `granularity_level`, `audience`), and once for each model type its choice and its settings: `model_type:<id>`, `settings:<id>` |
 | a factor | `node_…` | `description`, `existence`, and a value it holds |
 | a link | `edge_…` | `description`, `existence`, `confidence`, and a value it holds |
 | a finding | `finding_…` | `statement` |
@@ -114,6 +114,14 @@ data operation). A dataset's sign-off covers its file as well as its
 description. A result is `computed`, or `imported` when it was computed
 elsewhere and recorded here (an external estimate, whose review is the
 run's `checked`); a run that replaces an older one starts unchecked.
+
+Why a model type was chosen is a decision about the model, on
+`model_type:<id>`: `project choose <type> --rationale` writes it (or gives
+the standing one a new reason, clearing its check), and retiring the type
+closes it as `reversed`, so it stays on record. A type chosen with no
+reason has no decision. The report's Modelling Approach section and the
+handover check read the standing decisions
+(`operations/project.current_model_choices`). There is no separate log.
 
 An entry about a result names the run it was written about. Shown with
 the newest run of the same analysis (`operations/provenance_view.py`), it
@@ -283,7 +291,7 @@ milestone). These are history and are kept.
 | Equation-model values, formulas and scenarios | see [`EQUATION_MODEL.md`](EQUATION_MODEL.md) | `views/parameters/equation_model-{value,formula,scenarios}.yaml` | **built** |
 | Argument-map links and claims | see [`ARGUMENT_MAP.md`](ARGUMENT_MAP.md) | `views/parameters/argument_map-{link,claim}.yaml` | **built** |
 | Model contracts (inputs and outputs) | see [`PREDICT.md`](PREDICT.md) | `views/contracts/<model_type>.yaml` | **built** |
-| Model-type choices and their reasons | `ModelChoiceLog` | `provenance/model-choices.yaml` | **built** |
+| Model-type choices and their reasons | `Decision` about the project, attribute `model_type:<id>` | `provenance/decisions.yaml` | **built** |
 
 **Parameterized views and the analysis layer.** The `views/parameters/*`
 files hold the quantification of a structure the modeller already drew —
