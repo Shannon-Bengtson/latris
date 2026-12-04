@@ -68,7 +68,7 @@
    "from": "Bacteria",
    "to": "Uptake",
    "polarity": "+",
-   "reason": "More bacteria take up more substrate.",
+   "rationale": "More bacteria take up more substrate.",
    "sources": [
     "soetaert2010"
    ]
@@ -77,7 +77,7 @@
    "from": "Substrate",
    "to": "Uptake",
    "polarity": "+",
-   "reason": "Monod kinetics: uptake rises with substrate and saturates.",
+   "rationale": "Monod kinetics: uptake rises with substrate and saturates.",
    "sources": [
     "soetaert2010"
    ]
@@ -102,7 +102,7 @@
    "from": "Uptake",
    "to": "Growth",
    "polarity": "+",
-   "reason": "A fraction of the substrate taken up becomes biomass.",
+   "rationale": "A fraction of the substrate taken up becomes biomass.",
    "sources": [
     "soetaert2010"
    ]
@@ -283,7 +283,7 @@
      "min": 0.0,
      "max": 0.02
     },
-    "reason": "The vignette's range for rB: 0 to 0.02 per hour.",
+    "rationale": "The vignette's range for rB: 0 to 0.02 per hour.",
     "source": "soetaert2010"
    }
   ]

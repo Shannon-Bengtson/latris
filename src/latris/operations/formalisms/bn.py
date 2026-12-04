@@ -581,7 +581,7 @@ def _apply(block, verified_by: str, root: Path) -> int:
     from latris.operations import uncertainty
 
     for u in block.uncertainty:
-        uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, reason=u.reason, source_id=u.source,
+        uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, rationale=u.rationale, source_id=u.source,
                                           origin=u.origin or origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations import bn_scenarios
@@ -594,7 +594,7 @@ def _apply(block, verified_by: str, root: Path) -> int:
         bn_scenarios.set_scenario(
             sc.name, observe=[f"{k}={v}" for k, v in sc.observe.items()], soft=dist(sc.soft),
             likelihood=dist(sc.likelihood), set_=[f"{k}={v}" for k, v in sc.set.items()], tables=sc.tables,
-            extends=sc.extends, description=sc.description, reason=sc.reason,
+            extends=sc.extends, description=sc.description, rationale=sc.rationale,
             origin=sc.origin or origin, source_id=sc.source, root=root,  # type: ignore[arg-type]
         )
         n += 1
@@ -654,7 +654,7 @@ def _export(paths, labels: dict[str, str]):
             if cell != uncertainty.BN_TABLE:
                 pairs = [part.split("=", 1) for part in cell.split(":", 2)[-1].split(",")]
                 row_key = ",".join(f"{labels.get(pid, pid)}={state}" for pid, state in pairs)
-            ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, reason=e.rationale,
+            ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, rationale=e.rationale,
                                             origin=e.origin, source=e.source_id))
     from latris.operations import bn_scenarios
     from latris.schema.build_spec import SpecBNScenario
@@ -668,7 +668,7 @@ def _export(paths, labels: dict[str, str]):
 
     scenarios = [
         SpecBNScenario(
-            name=s.name, extends=s.extends, description=s.description, reason=s.rationale, origin=s.origin,
+            name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
             source=s.source_id, observe={labels[k]: v for k, v in s.evidence.items()},
             soft={labels[k]: v for k, v in s.soft.items()}, likelihood={labels[k]: v for k, v in s.likelihood.items()},
             set={labels[k]: v for k, v in s.interventions.items()}, tables=[table_text(o) for o in s.tables],

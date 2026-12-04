@@ -53,7 +53,7 @@ class AIApplyRequest(BaseModel):
 class AIRejectRequest(BaseModel):
     """The optional rejection note (the GUI's reason picker, TELEMETRY.md)."""
 
-    reason: str | None = None
+    rationale: str | None = None
 
 
 def _render(parsed: BaseModel) -> str:
@@ -302,7 +302,7 @@ def ai_reject(interaction_id: str, root: Root, body: AIRejectRequest | None = No
 
     name, email = git.ensure_identity(root)
     approver = HumanActor(name=name, email=email)
-    reason = body.reason if body is not None else None
+    reason = body.rationale if body is not None else None
     set_adoption(record.id, adoption="rejected", approved_by=approver, rejection_reason=reason, root=root)
 
     return {"ok": True, "interaction_id": record.id}

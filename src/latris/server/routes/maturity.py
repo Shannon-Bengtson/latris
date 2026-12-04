@@ -22,13 +22,14 @@ class MaturityRequest(BaseModel):
     target: str  # a factor, link or finding (id or label)
     level: Maturity  # the rung to move it to: proposed, checked or signed-off
     role: str = "Reviewer"  # signing off: the signer's role
-    scope: str = "Model"  # signing off: what the sign-off covers
-    notes: str | None = None
+    statement: str = "Model"  # signing off: what the sign-off covers
+    rationale: str | None = None
 
 
 @router.post("")
 def set_maturity(body: MaturityRequest, root: Root) -> dict[str, Any]:
     """Move the target on the ladder: back to proposed (its check cleared, a standing sign-off withdrawn),
     checked by you, or signed off (a sign-off is written). Returns the rung it is now on."""
-    level, sha = ops.set_rung(body.target, body.level, role=body.role, scope=body.scope, notes=body.notes, root=root)
+    level, sha = ops.set_rung(body.target, body.level, role=body.role, scope=body.statement, notes=body.rationale,
+                              root=root)
     return {"result": level, "commit_sha": sha}

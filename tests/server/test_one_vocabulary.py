@@ -3,8 +3,8 @@
 The schema says ``rationale`` for why, ``statement`` for what an entry says, and ``target`` with
 ``attribute`` for what it is about (docs/engineering/PROVENANCE.md → "Guards", "One vocabulary"). A request
 model or a build-spec block that spells one of those another way is listed here, and the list only
-shrinks: the entry routes that take the shared names are ``/api/provenance/entries``; the older
-per-kind routes and the build spec's keys move over with the app and with imports (#147).
+shrinks. It is empty: every request body and every build-spec block takes the shared names (#147). A field
+that means something else by one of these words is in ``DOMAIN_WORDS``, with why.
 
 The command line's half of this guard is ``tests/cli/test_entry_verbs.py``.
 """
@@ -25,41 +25,20 @@ ENTRY_WORDS = {
     "SignoffRequest": {"scope", "notes"},
     "MaturityRequest": {"scope", "notes"},
     "SpecChallenge": {"argument"},
+    "SpecLink": {"reason"},
+}
+
+# A field that says something else by the same word, not the rationale: each one explained.
+DOMAIN_WORDS: dict[str, set[str]] = {
+    # An argument map's link names the reason its premises share (premises under one reason support jointly).
+    "LinkRequest": {"reason"},
+    "SpecArgumentLink": {"reason"},
+    # A response: why a model type has no interpretation yet. Nobody writes it.
+    "SkippedModelType": {"reason"},
 }
 
 # Where today's models fall short. Remove a line when the model is renamed; never add one.
-GAPS: dict[str, set[str]] = {
-    "AIRejectRequest": {"reason"},
-    "CorrelationRequest": {"reason"},
-    "LeaveOutRequest": {"reason"},
-    "LinkRequest": {"reason"},
-    "MaturityRequest": {"notes", "scope"},
-    "OpenChallengeRequest": {"argument"},
-    "QuestionRequest": {"question"},
-    "RangeRequest": {"reason"},
-    "ResolveChallengeRequest": {"state"},
-    "SignoffRequest": {"notes", "scope"},
-    "SkippedModelType": {"reason"},
-    "SpecArgumentLink": {"reason"},
-    "SpecBNScenario": {"reason"},
-    "SpecBNUncertainty": {"reason"},
-    "SpecChallenge": {"argument"},
-    "SpecEquationScenario": {"reason"},
-    "SpecEquationUncertainty": {"reason"},
-    "SpecLink": {"reason"},
-    "SpecPsaCorrelation": {"reason"},
-    "SpecPsaRange": {"reason"},
-    "SpecRiskUncertainty": {"reason"},
-    "SpecScenario": {"reason"},
-    "SpecUncertainty": {"reason"},
-    "TableUncertaintyRequest": {"reason"},
-    "latris__server__routes___risk_mc__UncertaintyRequest": {"reason"},
-    "latris__server__routes__bn__ScenarioRequest": {"reason"},
-    "latris__server__routes__equation_model__ScenarioRequest": {"reason"},
-    "latris__server__routes__equation_model__UncertaintyRequest": {"reason"},
-    "latris__server__routes__sd__ScenarioRequest": {"reason"},
-    "latris__server__routes__sd__UncertaintyRequest": {"reason"},
-}
+GAPS: dict[str, set[str]] = {}
 
 
 def _found(root: Path) -> dict[str, set[str]]:
@@ -67,7 +46,7 @@ def _found(root: Path) -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     for name, schema in schemas.items():
         fields = set(schema.get("properties", {}))
-        hit = (fields & FORBIDDEN) | (fields & ENTRY_WORDS.get(name, set()))
+        hit = ((fields & FORBIDDEN) | (fields & ENTRY_WORDS.get(name, set()))) - DOMAIN_WORDS.get(name, set())
         if hit:
             out[name] = hit
     return out

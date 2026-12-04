@@ -121,7 +121,7 @@ def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
 
     for u in entries:
         ru.set_uncertainty(model_type, u.node, u.distribution, dict(u.params), given=list(u.given.items()) or None,
-                           reason=u.reason, source_id=u.source, origin=u.origin or default_origin(verified_by),
+                           rationale=u.rationale, source_id=u.source, origin=u.origin or default_origin(verified_by),
                            checked=spec_checked(u.verified, verified_by), root=root)
     return len(entries)
 
@@ -140,6 +140,6 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
             continue
         out.append(SpecRiskUncertainty(node=labels[e.target_id], distribution=e.distribution,  # type: ignore[arg-type]
                                        params=dict(e.params), given={labels[h]: a for h, a in given.items()},
-                                       reason=e.rationale, source=e.source_id, origin=e.origin,
+                                       rationale=e.rationale, source=e.source_id, origin=e.origin,
                                        verified=e.checked is not None))
     return sorted(out, key=lambda u: (u.node, sorted(u.given.items())))

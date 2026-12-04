@@ -417,14 +417,14 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
                          origin=t.origin or default_origin, source_id=t.source, root=root)
         n += 1
     for u in sd.uncertainty:
-        uncertainty.set_uncertainty(u.node, u.distribution, u.params, reason=u.reason, source_id=u.source,
+        uncertainty.set_uncertainty(u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
                                     origin=u.origin or default_origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations.build import _parents_first
 
     for sc in _parents_first(sd.scenarios):
         sd_scenarios.set_scenario(sc.name, sc.set, description=sc.description, extends=sc.extends,
-                                  reason=sc.reason, origin=sc.origin or default_origin,  # type: ignore[arg-type]
+                                  rationale=sc.rationale, origin=sc.origin or default_origin,  # type: ignore[arg-type]
                                   source_id=sc.source, root=root)
         n += 1
     return n
@@ -465,11 +465,11 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
                           y_units=e.y_units, extrapolate=e.extrapolate, origin=e.origin, source=e.source_id)
               for e in sd_ops.get_tables(root=paths.root).entries if named(e.target_id)]
     ranges = [SpecUncertainty(node=labels[e.target_id], distribution=e.distribution, params=e.params,
-                              reason=e.rationale, origin=e.origin, source=e.source_id)
+                              rationale=e.rationale, origin=e.origin, source=e.source_id)
               for e in uncertainty.sd_specs(paths).values() if named(e.target_id)]
     scenarios = [
         SpecScenario(
-            name=s.name, extends=s.extends, description=s.description, reason=s.rationale, origin=s.origin,
+            name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
             source=s.source_id,
             set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides if named(o.target_id)],
         )

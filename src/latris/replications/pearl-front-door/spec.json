@@ -11,7 +11,7 @@
   {"from": "Genotype", "to": "Smoking", "polarity": "+", "sources": ["pearl2009"]},
   {"from": "Genotype", "to": "Lung cancer", "polarity": "+", "sources": ["pearl2009"]},
   {"from": "Smoking", "to": "Tar deposits", "polarity": "+", "sources": ["pearl2009"]},
-  {"from": "Tar deposits", "to": "Lung cancer", "polarity": "-", "reason": "In Table 3.1 tar lowers the cancer rate among smokers and non-smokers alike.", "sources": ["pearl2009"]}
+  {"from": "Tar deposits", "to": "Lung cancer", "polarity": "-", "rationale": "In Table 3.1 tar lowers the cancer rate among smokers and non-smokers alike.", "sources": ["pearl2009"]}
  ],
  "sources": [
   {"key": "pearl2009", "title": "Causality: Models, Reasoning, and Inference (2nd ed.)", "authors": ["Pearl, J."], "year": 2009, "container": "Cambridge University Press. ISBN 978-0-521-89560-6"}

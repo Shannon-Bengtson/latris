@@ -496,7 +496,7 @@ class _Build:
         from latris.operations.view_attributes import set_view_attribute
 
         if link.polarity and "polarity" not in has:
-            set_view_attribute(edge_id, "cld", "polarity", link.polarity, rationale=link.reason, root=self.root)
+            set_view_attribute(edge_id, "cld", "polarity", link.polarity, rationale=link.rationale, root=self.root)
         if link.weight is not None and "weight" not in has:
             set_view_attribute(edge_id, "fcm", "weight", str(link.weight), root=self.root)
         if link.description and "description" not in has:
@@ -543,7 +543,7 @@ class _Build:
             )
             result.findings += 1
         for c in spec.challenges:
-            open_challenge(target_id(c.target), c.argument, root=self.root)
+            open_challenge(target_id(c.target), c.statement, root=self.root)
             result.challenges += 1
         for d in spec.decisions:
             log_decision(d.statement, d.rationale, target_id=target_id(d.target), root=self.root)

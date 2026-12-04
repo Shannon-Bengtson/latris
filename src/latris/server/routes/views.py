@@ -24,7 +24,7 @@ class MapRequest(BaseModel):
 
 
 class LeaveOutRequest(MapRequest):
-    reason: str | None = None
+    rationale: str | None = None
 
 
 @router.post("/{view_kind}/auto-project")
@@ -45,6 +45,6 @@ def map_to_view(body: MapRequest, root: Root) -> dict[str, Any]:
 @router.post("/mappings/leave-out")
 def leave_out(body: LeaveOutRequest, root: Root) -> dict[str, Any]:
     """Leave a factor or link out of a model type's view and keep it out; re-project the view."""
-    entry, _ = map_ops.leave_out(body.l2_query, body.view_kind, reason=body.reason, root=root)
+    entry, _ = map_ops.leave_out(body.l2_query, body.view_kind, reason=body.rationale, root=root)
     view_ops.project_view(body.view_kind, root=root)
     return {"result": entry.model_dump(mode="json")}

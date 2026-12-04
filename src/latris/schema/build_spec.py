@@ -13,7 +13,7 @@ server's ``apply_changes`` operations so one vocabulary serves both.
       - from: Workload per volunteer
         to: Volunteer burnout
         polarity: "+"
-        reason: More hours per person, more exhaustion.
+        rationale: More hours per person, more exhaustion.
         confidence: high
         sources: [smith2024]
         contradicts: [tuohy2015]   # sources that argue against this link
@@ -81,7 +81,7 @@ class SpecLink(_Spec):
     to: str
     kind: EdgeKind | None = None  # default: the model type's own (causal; dependency in an equation model…)
     polarity: Literal["+", "-"] | None = None
-    reason: str | None = None  # why the polarity holds (the story behind the sign)
+    rationale: str | None = None  # why the polarity holds (the story behind the sign)
     weight: float | None = Field(default=None, ge=-1, le=1)  # FCM edge weight
     description: str | None = None
     confidence: Confidence | None = None  # low | medium | high | quantitative-pending | by-definition
@@ -138,7 +138,7 @@ class SpecDecision(_Spec):
 class SpecChallenge(_Spec):
     """An open challenge: someone disputes a factor or link."""
 
-    argument: str
+    statement: str
     target: str | None = None  # a factor label, or a link as "From -> To"
 
 
@@ -210,7 +210,7 @@ class SpecUncertainty(_SpecParam):
     node: str
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
-    reason: str = ""
+    rationale: str = ""
 
 
 class SpecScenario(_Spec):
@@ -220,7 +220,7 @@ class SpecScenario(_Spec):
     set: list[str] = Field(min_length=1)
     extends: str | None = None  # another scenario this one builds on (its values apply first)
     description: str = ""
-    reason: str = ""
+    rationale: str = ""
     origin: ProvenanceOrigin | None = None
     source: str | None = None
 
@@ -311,7 +311,7 @@ class SpecRiskUncertainty(_SpecParam):
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
     given: dict[str, Literal["yes", "no"]] = Field(default_factory=dict)  # event trees only
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
 
 
@@ -469,7 +469,7 @@ class SpecEquationUncertainty(_SpecParam):
     node: str
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
 
 
@@ -479,7 +479,7 @@ class SpecEquationScenario(_SpecParam):
     name: str
     set: list[str] = Field(min_length=1)
     description: str = ""
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
 
 
@@ -569,7 +569,7 @@ class SpecPsaRange(_SpecParam):
     strategy: str | None = None  # Markov: the range is on this strategy's own value
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma", "dirichlet"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
 
 
@@ -584,7 +584,7 @@ class SpecPsaCorrelation(_SpecParam):
     other_quantity: str | None = None
     strategy: str | None = None
     other_strategy: str | None = None
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
 
 
@@ -744,7 +744,7 @@ class SpecBNUncertainty(_SpecParam):
     node: str
     n: float = Field(gt=0)
     row: str | None = None  # "Parent=state,Other=state"
-    reason: str = ""
+    rationale: str = ""
 
 
 class SpecBNScenario(_Spec):
@@ -759,7 +759,7 @@ class SpecBNScenario(_Spec):
     set: dict[str, str] = Field(default_factory=dict)
     tables: list[str] = Field(default_factory=list)
     description: str = ""
-    reason: str = ""
+    rationale: str = ""
     origin: ProvenanceOrigin | None = None
     source: str | None = None
 

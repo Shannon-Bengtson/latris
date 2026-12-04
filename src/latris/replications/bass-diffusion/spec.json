@@ -14,8 +14,8 @@
   {"from": "Adoption", "to": "Adopters", "kind": "flow"},
   {"from": "Innovation coefficient", "to": "Adoption", "polarity": "+", "sources": ["bass1969"]},
   {"from": "Imitation coefficient", "to": "Adoption", "polarity": "+", "sources": ["bass1969"]},
-  {"from": "Adopters", "to": "Adoption", "polarity": "+", "reason": "Word of mouth: more adopters, more imitation.", "sources": ["bass1969"]},
-  {"from": "Potential adopters", "to": "Adoption", "polarity": "+", "reason": "Fewer people left to adopt, fewer adoptions.", "sources": ["bass1969"]},
+  {"from": "Adopters", "to": "Adoption", "polarity": "+", "rationale": "Word of mouth: more adopters, more imitation.", "sources": ["bass1969"]},
+  {"from": "Potential adopters", "to": "Adoption", "polarity": "+", "rationale": "Fewer people left to adopt, fewer adoptions.", "sources": ["bass1969"]},
   {"from": "Market size", "to": "Adoption", "polarity": "-", "sources": ["bass1969"]}
  ],
  "sources": [

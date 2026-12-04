@@ -42,9 +42,9 @@ class DecisionRequest(BaseModel):
 
 class SignoffRequest(BaseModel):
     role: str = "Reviewer"
-    scope: str | None = None
+    statement: str | None = None
     target_id: str | None = None
-    notes: str | None = None
+    rationale: str | None = None
 
 
 class SessionRequest(BaseModel):
@@ -55,7 +55,7 @@ class SessionRequest(BaseModel):
 
 
 class QuestionRequest(BaseModel):
-    question: str
+    statement: str
     target_id: str | None = None
 
 
@@ -172,9 +172,9 @@ def log_decision(body: DecisionRequest, root: Root) -> dict[str, Any]:
 def record_signoff(body: SignoffRequest, root: Root) -> dict[str, Any]:
     entry, sha = prov_ops.record_signoff(
         role=body.role,
-        scope=body.scope,
+        scope=body.statement,
         target_id=body.target_id,
-        notes=body.notes,
+        notes=body.rationale,
         root=root,
     )
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
@@ -194,7 +194,7 @@ def record_session(body: SessionRequest, root: Root) -> dict[str, Any]:
 
 @router.post("/questions", status_code=201)
 def add_question(body: QuestionRequest, root: Root) -> dict[str, Any]:
-    entry, sha = prov_ops.add_question(body.question, target_id=body.target_id, root=root)
+    entry, sha = prov_ops.add_question(body.statement, target_id=body.target_id, root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 

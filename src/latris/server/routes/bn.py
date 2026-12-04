@@ -273,7 +273,7 @@ class TableUncertaintyRequest(BaseModel):
     node: str
     n: float
     row: str | None = None
-    reason: str = ""
+    rationale: str = ""
     source_id: str | None = None
     origin: str = "human-direct"
 
@@ -313,7 +313,7 @@ class ScenarioRequest(BaseModel):
     tables: list[str] = []  # "Node[Parent=state]=0.1,0.9" or "Node=0.1,0.9"
     extends: str | None = None
     description: str = ""
-    reason: str = ""
+    rationale: str = ""
     source_id: str | None = None
     origin: str = "human-direct"
 
@@ -332,7 +332,7 @@ def set_scenario(body: ScenarioRequest, root: Root) -> dict[str, Any]:
 
     scenario, sha = bn_scenarios.set_scenario(
         body.name, observe=body.observe, soft=body.soft, likelihood=body.likelihood, set_=body.set,
-        tables=body.tables, extends=body.extends, description=body.description, reason=body.reason,
+        tables=body.tables, extends=body.extends, description=body.description, reason=body.rationale,
         source_id=body.source_id, origin=body.origin, root=root,  # type: ignore[arg-type]
     )
     return {"result": scenario.model_dump(mode="json"), "commit_sha": sha}
@@ -384,7 +384,7 @@ def set_uncertainty(body: TableUncertaintyRequest, root: Root) -> dict[str, Any]
     from latris.operations import uncertainty
 
     entry, sha = uncertainty.set_table_uncertainty(
-        body.node, body.n, row=body.row, reason=body.reason, source_id=body.source_id,
+        body.node, body.n, row=body.row, reason=body.rationale, source_id=body.source_id,
         origin=body.origin, root=root,  # type: ignore[arg-type]
     )
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}

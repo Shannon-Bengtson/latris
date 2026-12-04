@@ -50,7 +50,7 @@
    "from": "Adopters",
    "to": "Adopter contacts",
    "polarity": "+",
-   "reason": "More adopters make more contacts.",
+   "rationale": "More adopters make more contacts.",
    "sources": [
     "schoenberg2020"
    ]
@@ -67,7 +67,7 @@
    "from": "Potential adopters",
    "to": "Probability of contact with potentials",
    "polarity": "+",
-   "reason": "The share of the market still to adopt.",
+   "rationale": "The share of the market still to adopt.",
    "sources": [
     "schoenberg2020"
    ]

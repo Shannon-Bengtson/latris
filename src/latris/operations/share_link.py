@@ -218,7 +218,7 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
             for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
         ],
         "challenges": [
-            SpecChallenge(argument=c.statement, target=name(c.target_id))
+            SpecChallenge(statement=c.statement, target=name(c.target_id))
             for c in load_model_or_default(ChallengeLog, paths.challenges_yaml).entries if c.state == "open"
         ],
         "decisions": [
