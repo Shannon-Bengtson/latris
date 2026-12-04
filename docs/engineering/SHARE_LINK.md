@@ -123,6 +123,14 @@ label carried checks, never import approvals, and run the same prose checks.
 - `PAYLOAD_VERSION` is 2; links of version 1 still open. So do links whose
   spec spells `rationale` as `reason` and a challenge's `statement` as
   `argument`, as every link made before those keys were renamed does.
+- The spec in a link says where each factor, link, source, scenario and
+  value came from and who checked it (`made_in`, `origin`, `checked`), and
+  who wrote each assumption, decision, question, challenge and citation
+  (`by`). The copy keeps them: a check reads as made by that person, on
+  that date, in the sender's model (`build_from_spec(checks_from=…)`;
+  PROVENANCE.md → "Taken from somewhere else"). Names travel, email
+  addresses don't. A source check (the verdict on a citation) is still
+  re-verified against its quote, as above.
 
 Still open: a structured "carried" label on the evidence link and in the
 report (today it's in the check's note); sign-offs (to arrive as "signed off in

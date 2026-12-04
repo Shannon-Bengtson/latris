@@ -148,26 +148,30 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str],
                for e in load_model_or_default(FloatSet, paths.view_attribute_path("fcm", "weight")).entries}
     evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).citations
 
+    def own(thing: Any) -> Any:
+        """A thing's origin, said only when it isn't the spec's."""
+        return thing.origin if thing.origin != spec_origin else None
+
     def cites(target_id: str, *, against: bool) -> list[str | SpecCitation]:
         """Each source cited on the target, with the check made of it (by its key alone when unchecked)."""
         out: dict[str, str | SpecCitation] = {}
         for e in evidence:
             if e.target_id != target_id or e.is_against != against:
                 continue
-            own = e.origin if e.origin != spec_origin else None  # said only when not the spec's
             by = e.author.name if e.author.name != spec_by else None
             if e.support_verdict != "unverified" and not isinstance(out.get(e.bibkey), SpecCitation):
-                out[e.bibkey] = SpecCitation(key=e.bibkey, origin=own, by=by,
+                out[e.bibkey] = SpecCitation(key=e.bibkey, origin=own(e), by=by,
                                              check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
             else:
-                out.setdefault(e.bibkey, SpecCitation(key=e.bibkey, origin=own, by=by) if own or by else e.bibkey)
+                out.setdefault(e.bibkey, SpecCitation(key=e.bibkey, origin=own(e), by=by) if own(e) or by
+                               else e.bibkey)
         return list(out.values())
 
     factors = [
         SpecFactor(
             label=e.label, kind=e.kind, description=descriptions.get(e.id),
             sources=cites(e.id, against=False), contradicts=cites(e.id, against=True),
-            origin=e.origin, checked=formalisms.spec_check_of(e),
+            origin=own(e), checked=formalisms.spec_check_of(e),
         )
         for e in substrate.entities
     ]
@@ -181,12 +185,12 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str],
             "weight": weights.get(edge.id), "description": descriptions.get(edge.id),
             "confidence": confidence.get(edge.id),
             "sources": cites(edge.id, against=False), "contradicts": cites(edge.id, against=True),
-            "origin": edge.origin, "checked": formalisms.spec_check_of(edge),
+            "origin": own(edge), "checked": formalisms.spec_check_of(edge),
         }))
     sources = [
         SpecSource(
             key=r.bibkey, title=r.title, authors=list(r.authors), year=r.year, container=r.container,
-            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via, origin=r.origin,
+            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via, origin=own(r),
             checked=formalisms.spec_check_of(r), **_extract(r),
         )
         for r in load_model_or_default(ReferenceLibrary, paths.references_yaml).entries

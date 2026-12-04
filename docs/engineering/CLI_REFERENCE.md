@@ -159,6 +159,15 @@ created included. Field names match the hosted MCP server's
 written before these keys were renamed spelt a link's or a range's `rationale` as `reason` and
 a challenge's `statement` as `argument`; those still read.
 
+A spec written by `latris export spec` (and so a share link) also says
+where each thing came from and who checked it: `made_in`, `origin` and
+`by` at the top, and `origin`, `checked` (`by`, `at`) and `by` on the
+items that differ or were checked. Building it keeps them, so a check
+reads as made by that person, on that date, in that model. An AI agent's
+own `latris build` keeps the origins and drops the people (it says how
+many checks it left): only an import or a person's build brings a check
+with it.
+
 ## Substrate: Nodes And Edges
 
 ```bash

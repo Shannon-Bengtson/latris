@@ -27,6 +27,9 @@ def test_export_spec_round_trips_through_build(tmp_path, git_identity, monkeypat
     build_from_spec(load_spec(text), root=dest)
     monkeypatch.chdir(dest)
     again = json.loads(runner.invoke(app, ["export", "spec"]).stdout)
+    # The same, but for one thing: a check that came with the spec now says which model it was made in.
+    made_in = {s["checked"].pop("given_in") for s in again["mcda"]["scores"] if s.get("checked")}
+    assert made_in == {spec["made_in"]}
     assert again["mcda"] == spec["mcda"]
 
 

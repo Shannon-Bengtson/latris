@@ -683,6 +683,34 @@ renames land together.
    own provenance, the import record, and the question raised when the
    source has changed (#114). Guard: an import changes nothing.
 
+   Built so far. The spec and the request bodies use the shared words
+   (`rationale`, `statement`); a spec that spells them the old way still
+   reads, so links already in circulation open. And the spec carries the
+   block: `made_in` (the model it was written from), `origin` and `by`
+   for whatever states none of its own, and on each item its `origin`,
+   its `checked` (`by`, `at`, and `given_in` when that model had it from
+   another) and, for an entry, `by`. A build keeps them
+   (`operations/_actor.carry`, `formalisms.spec_checked`): a carried
+   check is stored as that person's, on that date, with `given_in` set,
+   and reads "checked by R. Haddad on 2026-11-02, in Asia (library)". An
+   import (`build_from_spec(checks_from=…)`: a library load, a share
+   link) keeps them whoever opens it; so does a person's own build of a
+   spec; an AI agent's own build drops the people it names and says how
+   many checks it left, since a spec can name anyone. The guard
+   (`tests/operations/test_import_changes_nothing.py`) builds every
+   example model as one person, exports it and opens it in an agent's
+   session under another name, then compares what each thing says of
+   itself.
+
+   What a spec doesn't say per item: a role, a gate or a setting has no
+   origin of its own (it takes the spec's), a description or a polarity
+   takes its factor's or link's, and closed entries and sign-offs don't
+   travel (a share link never carried them). Still to build: library
+   models stating who checked what (no library file states a check yet,
+   so a load still shows everything as proposed by an AI and unchecked,
+   which is what the files can truthfully say today), the import record,
+   and the question when the source has changed.
+
 The Test stage (MODEL_TESTING.md → "Order of work") starts after step 2,
 since a test carries the block and the ladder.
 

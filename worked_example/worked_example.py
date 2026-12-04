@@ -2401,7 +2401,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "implications", "--model-type", "mcda"])
     ex.note("The whole model as a build spec — what `latris link` carries and `latris build --spec` reads back "
-            "(apps and chat connectors write a model type's values through the same blocks).")
+            "(apps and chat connectors write a model type's values through the same blocks). It says where each "
+            "thing came from and who checked it, so a copy keeps both.")
+    ex.run(["mature", "review", "Riverside"])
     exported = ex.run(["export", "spec"])
     ex.note("Importing a spec into a project that already has some of it. By default an overlap is refused; "
             "`--dry-run` says so without changing anything. `--reuse` uses what's already there as it is — "
@@ -2409,6 +2411,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["build", "--spec", "-", "--dry-run"], input=exported, expect_fail=True)
     ex.run(["build", "--spec", "-", "--dry-run", "--reuse"], input=exported)
     ex.run(["build", "--spec", "-", "--reuse"], input=exported)
+    ex.note("Built somewhere else, the model keeps what it said of itself. The check on Riverside is still "
+            "the one made in the first project, by the person and on the date it was made there, and says so; "
+            "it isn't a check by whoever built the copy.")
+    copy_root = ex.root.parent / "site-choice-copy"
+    ex.run(["init", str(copy_root), "--question", "Which site should the new hospital go on?"])
+    os.chdir(copy_root)
+    ex.run(["project", "select-models", "mcda"])
+    ex.run(["build", "--spec", "-"], input=exported)
+    ex.run(["provenance", "Riverside"])
     os.chdir(ex.root)
 
     # ── 11h. Analysis of competing hypotheses ─────────────────────────

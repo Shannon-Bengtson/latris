@@ -568,6 +568,15 @@ types: the CLI's `--rationale`, a build spec's `rationale:` and
 argument map's link, where it names the reason premises share, and the
 `reason` key in result payloads the report words.
 
+### A check that came from another model
+
+`Check.given_in` names the model a check was made in when it arrived with
+an import: "Asia (library)", or the name of the project a spec was
+exported from. It is None for a check made here. The build spec carries a
+check as `checked: {by, at, given_in}` and a build stores it as it was
+made, never as the builder's (PROVENANCE.md → "Taken from somewhere
+else"; `tests/operations/test_import_changes_nothing.py`).
+
 ## Source-id reference pattern
 
 A thing's `origin` says how it came to be; its `source_id` points at the

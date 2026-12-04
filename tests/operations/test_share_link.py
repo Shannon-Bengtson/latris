@@ -96,9 +96,12 @@ def test_the_exported_spec_says_what_was_built(built: Path) -> None:
         "Workload", "Burnout", "+", "More hours, more exhaustion.", "high")
     assert first["sources"] == ["smith2021"] and first["contradicts"] == ["tuohy2015"]
     assert [a.get("target") for a in d["assumptions"]] == [None, "Workload -> Burnout"]
-    assert d["questions"] == ["Does recognition matter independently of workload?"]
+    assert d["questions"] == [{"text": "Does recognition matter independently of workload?",
+                              "origin": "human-direct", "by": "Test Runner"}]
     assert d["findings"][0]["targets"] == ["Workload", "Burnout -> Volunteer departures"]
-    assert d["challenges"] == [{"statement": "Burnout may lag workload by months.", "target": "Workload -> Burnout"}]
+    assert d["challenges"] == [{"statement": "Burnout may lag workload by months.", "target": "Workload -> Burnout",
+                                "origin": "human-direct", "by": "Test Runner"}]
+    assert (d["made_in"], d["origin"], d["by"]) == ("Volunteers", "human-direct", "Test Runner")
     assert [(i["section"], i.get("by", "ai")) for i in d["interpretation"]] == [("answer_to_question", "ai")]
     assert [s["key"] for s in d["sources"]] == ["smith2021", "tuohy2015"]
 
