@@ -961,28 +961,28 @@ Same model map throughout (the shared factors and links every model type is draw
 
 Initialise a new project with a modelling question.
 
-### `latris init /tmp/latris-demo-26cnrr1u/air-quality-model --question What factors drive urban air quality and how do they affect health outcomes?`
+### `latris init /tmp/latris-demo-f1kmvnlk/air-quality-model --question What factors drive urban air quality and how do they affect health outcomes?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/air-quality-model
+initialised project at /tmp/latris-demo-f1kmvnlk/air-quality-model
 ```
 
 ### `latris project set coverage_dimensions emission sources, atmospheric dispersion, exposure, health outcomes, policy levers`
 
 ```
-set coverage_dimensions (6ff0a35c8d)
+set coverage_dimensions (a4ca9d12e6)
 ```
 
 ### `latris project set granularity_level each node a specific measurable variable a city air-quality team could track`
 
 ```
-set granularity_level (08e0d7eb44)
+set granularity_level (a3d7386966)
 ```
 
 ### `latris project set audience a municipal air-quality and public-health team`
 
 ```
-set audience (7f29d42aad)
+set audience (4ea8fce93a)
 ```
 
 _The question can be sharpened at any time; the change is a commit like any other._
@@ -990,19 +990,19 @@ _The question can be sharpened at any time; the change is a commit like any othe
 ### `latris project set-question What factors drive urban air quality, and how do they affect respiratory health outcomes?`
 
 ```
-updated question (66d339182b)
+updated question (7bc47e0cd1)
 ```
 
 ### `latris project show`
 
 ```
-project root: /tmp/latris-demo-26cnrr1u/air-quality-model
+project root: /tmp/latris-demo-f1kmvnlk/air-quality-model
 modelling question: What factors drive urban air quality, and how do they affect
 respiratory health outcomes?
 selected models: (none)
 schema version: 7
-created: 2026-12-04T06:21:17+00:00
-updated: 2026-12-04T06:21:18+00:00
+created: 2026-12-04T06:40:37+00:00
+updated: 2026-12-04T06:40:37+00:00
 ```
 
 
@@ -1013,36 +1013,36 @@ Add factors (nodes) and the links between them (edges): the model map, with no m
 ### `latris node add Vehicle Emissions --kind variable`
 
 ```
-added variable Vehicle Emissions (node_01M8ZVDQ36JTXJGAP1P9BXW3MC) · commit 
-56aec1e5cd
+added variable Vehicle Emissions (node_01M8ZWH3PKWVFM2GY3CM1H1K38) · commit 
+f771a3761e
 ```
 
 ### `latris node add Air Quality Index --kind variable`
 
 ```
-added variable Air Quality Index (node_01M8ZVDQ71H52W691272EXQ32Q) · commit 
-21867f9f90
+added variable Air Quality Index (node_01M8ZWH3T05YVSQMM7GYHB2CCB) · commit 
+f074c09c7d
 ```
 
 ### `latris node add Respiratory Health --kind variable`
 
 ```
-added variable Respiratory Health (node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y) · commit 
-a01580adf5
+added variable Respiratory Health (node_01M8ZWH3XE08J0QAENW1E09XH9) · commit 
+9da39115aa
 ```
 
 ### `latris node add Green Infrastructure --kind concept`
 
 ```
-added concept Green Infrastructure (node_01M8ZVDQETP64AG8AWZM0CD1AZ) · commit 
-7a505cbca0
+added concept Green Infrastructure (node_01M8ZWH412C3ZRDFZX3GA52G0Z) · commit 
+c43d079f27
 ```
 
 ### `latris node add Transport Policy --kind decision`
 
 ```
-added decision Transport Policy (node_01M8ZVDQK04PRYYJBK7WQXCEV8) · commit 
-81637d52e5
+added decision Transport Policy (node_01M8ZWH46HQJJE7F2FNYCM9GGS) · commit 
+1c3d1fa063
 ```
 
 ### `latris node list`
@@ -1051,44 +1051,44 @@ added decision Transport Policy (node_01M8ZVDQK04PRYYJBK7WQXCEV8) · commit
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ ID                              ┃ Kind     ┃ Label                ┃
 ┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━┩
-│ node_01M8ZVDQ36JTXJGAP1P9BXW3MC │ variable │ Vehicle Emissions    │
-│ node_01M8ZVDQ71H52W691272EXQ32Q │ variable │ Air Quality Index    │
-│ node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y │ variable │ Respiratory Health   │
-│ node_01M8ZVDQETP64AG8AWZM0CD1AZ │ concept  │ Green Infrastructure │
-│ node_01M8ZVDQK04PRYYJBK7WQXCEV8 │ decision │ Transport Policy     │
+│ node_01M8ZWH3PKWVFM2GY3CM1H1K38 │ variable │ Vehicle Emissions    │
+│ node_01M8ZWH3T05YVSQMM7GYHB2CCB │ variable │ Air Quality Index    │
+│ node_01M8ZWH3XE08J0QAENW1E09XH9 │ variable │ Respiratory Health   │
+│ node_01M8ZWH412C3ZRDFZX3GA52G0Z │ concept  │ Green Infrastructure │
+│ node_01M8ZWH46HQJJE7F2FNYCM9GGS │ decision │ Transport Policy     │
 └─────────────────────────────────┴──────────┴──────────────────────┘
 ```
 
 _A link's kind says what it claims. `--kind` names it. Left out, the link is a general one (`relation`) while the project has no model type: the model map claims nothing about what a link means, and whichever type is chosen later reads it as its own. Once a type is chosen, a new link takes that type's kind (a cause, a formula's dependency, a gate input)._
 
-### `latris edge add node_01M8ZVDQ36JTXJGAP1P9BXW3MC node_01M8ZVDQ71H52W691272EXQ32Q --kind causal`
+### `latris edge add node_01M8ZWH3PKWVFM2GY3CM1H1K38 node_01M8ZWH3T05YVSQMM7GYHB2CCB --kind causal`
 
 ```
-added edge edge_01M8ZVDQSP5H13ZDV7ERW0F618 (causal) · commit 1f77047c56
+added edge edge_01M8ZWH4D99H47FXV4ANSFC7GT (causal) · commit c3e894d79f
 ```
 
-### `latris edge add node_01M8ZVDQ71H52W691272EXQ32Q node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y`
+### `latris edge add node_01M8ZWH3T05YVSQMM7GYHB2CCB node_01M8ZWH3XE08J0QAENW1E09XH9`
 
 ```
-added edge edge_01M8ZVDQXC6ABSTW98EK99T16E (relation) · commit 03311499a9
+added edge edge_01M8ZWH4H7WHATCZY1B727SV88 (relation) · commit 3c311ed896
 ```
 
-### `latris edge add node_01M8ZVDQETP64AG8AWZM0CD1AZ node_01M8ZVDQ71H52W691272EXQ32Q`
+### `latris edge add node_01M8ZWH412C3ZRDFZX3GA52G0Z node_01M8ZWH3T05YVSQMM7GYHB2CCB`
 
 ```
-added edge edge_01M8ZVDR1NGTVJTJ09A4P16F83 (relation) · commit 04aba1abaf
+added edge edge_01M8ZWH4NV45CYEQ63JQK8TMME (relation) · commit 7ca8f0b9cf
 ```
 
-### `latris edge add node_01M8ZVDQK04PRYYJBK7WQXCEV8 node_01M8ZVDQ36JTXJGAP1P9BXW3MC`
+### `latris edge add node_01M8ZWH46HQJJE7F2FNYCM9GGS node_01M8ZWH3PKWVFM2GY3CM1H1K38`
 
 ```
-added edge edge_01M8ZVDR5GQ652GA2WYA5ECBEX (relation) · commit b454138339
+added edge edge_01M8ZWH4T44NX3NFRMK1B7HMFX (relation) · commit da2842d532
 ```
 
-### `latris edge add node_01M8ZVDQETP64AG8AWZM0CD1AZ node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y`
+### `latris edge add node_01M8ZWH412C3ZRDFZX3GA52G0Z node_01M8ZWH3XE08J0QAENW1E09XH9`
 
 ```
-added edge edge_01M8ZVDRARGSKJSMEW47R2KNBK (relation) · commit 29269934ac
+added edge edge_01M8ZWH4Y0W8NY28MB7HZBMXNZ (relation) · commit 4251a567f9
 ```
 
 ### `latris edge list`
@@ -1097,28 +1097,28 @@ added edge edge_01M8ZVDRARGSKJSMEW47R2KNBK (relation) · commit 29269934ac
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━┳━━━━━━━━━━━━━━━━━━━━┓
 ┃ ID                 ┃ Kind     ┃ From                ┃ → ┃ To                 ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━╇━━━━━━━━━━━━━━━━━━━━┩
-│ edge_01M8ZVDQSP5H… │ causal   │ Vehicle Emissions   │ → │ Air Quality Index  │
-│                    │          │ (node_01M8ZVD…)     │   │ (node_01M8ZVD…)    │
-│ edge_01M8ZVDQXC6A… │ relation │ Air Quality Index   │ → │ Respiratory Health │
-│                    │          │ (node_01M8ZVD…)     │   │ (node_01M8ZVD…)    │
-│ edge_01M8ZVDR1NGT… │ relation │ Green               │ → │ Air Quality Index  │
-│                    │          │ Infrastructure      │   │ (node_01M8ZVD…)    │
-│                    │          │ (node_01M8ZVD…)     │   │                    │
-│ edge_01M8ZVDR5GQ6… │ relation │ Transport Policy    │ → │ Vehicle Emissions  │
-│                    │          │ (node_01M8ZVD…)     │   │ (node_01M8ZVD…)    │
-│ edge_01M8ZVDRARGS… │ relation │ Green               │ → │ Respiratory Health │
-│                    │          │ Infrastructure      │   │ (node_01M8ZVD…)    │
-│                    │          │ (node_01M8ZVD…)     │   │                    │
+│ edge_01M8ZWH4D99H… │ causal   │ Vehicle Emissions   │ → │ Air Quality Index  │
+│                    │          │ (node_01M8ZWH…)     │   │ (node_01M8ZWH…)    │
+│ edge_01M8ZWH4H7WH… │ relation │ Air Quality Index   │ → │ Respiratory Health │
+│                    │          │ (node_01M8ZWH…)     │   │ (node_01M8ZWH…)    │
+│ edge_01M8ZWH4NV45… │ relation │ Green               │ → │ Air Quality Index  │
+│                    │          │ Infrastructure      │   │ (node_01M8ZWH…)    │
+│                    │          │ (node_01M8ZWH…)     │   │                    │
+│ edge_01M8ZWH4T44N… │ relation │ Transport Policy    │ → │ Vehicle Emissions  │
+│                    │          │ (node_01M8ZWH…)     │   │ (node_01M8ZWH…)    │
+│ edge_01M8ZWH4Y0W8… │ relation │ Green               │ → │ Respiratory Health │
+│                    │          │ Infrastructure      │   │ (node_01M8ZWH…)    │
+│                    │          │ (node_01M8ZWH…)     │   │                    │
 └────────────────────┴──────────┴─────────────────────┴───┴────────────────────┘
 ```
 
 ### `latris node show Vehicle Emissions`
 
 ```
-id: node_01M8ZVDQ36JTXJGAP1P9BXW3MC
+id: node_01M8ZWH3PKWVFM2GY3CM1H1K38
 kind: variable
 label: Vehicle Emissions
-created: 2026-12-04T06:21:18.310000+00:00
+created: 2026-12-04T06:40:38.099000+00:00
 ```
 
 _Labels address nodes, so each is unique (ignoring case and spacing), and two nodes are joined by at most one link of each kind. Both are refused rather than silently duplicated._
@@ -1132,7 +1132,7 @@ error: a node is already called "Vehicle Emissions"; labels must be unique
 ### `latris edge add Vehicle Emissions Air Quality Index`
 
 ```
-added edge edge_01M8ZVDRTEA1Z8RPN95FJP3CC1 (relation) · commit fca91cd49e
+added edge edge_01M8ZWH5DJGF7B6V7STR2YHFE6 (relation) · commit c8dd7b5620
 ```
 
 _A node keeps its ID when renamed, so links and evidence follow it. A link is removed by ID or by its 'From -> To' labels; removing a node takes its links with it._
@@ -1140,32 +1140,32 @@ _A node keeps its ID when renamed, so links and evidence follow it. A link is re
 ### `latris node add Road Noise --kind variable`
 
 ```
-added variable Road Noise (node_01M8ZVDRY73JCWZKP4R1XSY292) · commit fe40b0ba7b
+added variable Road Noise (node_01M8ZWH5HCY9T7J43RT8EYHCV3) · commit 625a9003cb
 ```
 
 ### `latris node rename Road Noise Traffic Noise`
 
 ```
-renamed node_01M8ZVDRY73JCWZKP4R1XSY292 → Traffic Noise · commit 6dc7fca4e7
+renamed node_01M8ZWH5HCY9T7J43RT8EYHCV3 → Traffic Noise · commit 4b65692914
 ```
 
 ### `latris edge add Vehicle Emissions Traffic Noise --kind causal`
 
 ```
-added edge edge_01M8ZVDS7F67CWEDRCYDXCWMJ3 (causal) · commit 47ee690fc6
+added edge edge_01M8ZWH5YYPXD370CWFZCCB3GD (causal) · commit 9766e5c0dd
 ```
 
 ### `latris edge remove Vehicle Emissions -> Traffic Noise`
 
 ```
-removed edge edge_01M8ZVDS7F67CWEDRCYDXCWMJ3 · commit 04017abdf4
+removed edge edge_01M8ZWH5YYPXD370CWFZCCB3GD · commit 2e16de2e1f
 ```
 
 ### `latris node remove Traffic Noise`
 
 ```
-removed Traffic Noise (node_01M8ZVDRY73JCWZKP4R1XSY292) + 0 edge(s) · commit 
-ef584a9a8a
+removed Traffic Noise (node_01M8ZWH5HCY9T7J43RT8EYHCV3) + 0 edge(s) · commit 
+392b2b5dcb
 ```
 
 
@@ -1178,19 +1178,19 @@ _Select target model types — CLD and DAG._
 ### `latris project select-models cld dag`
 
 ```
-selected model types: cld, dag (fc647ff67e)
+selected model types: cld, dag (961a36ff34)
 ```
 
 ### `latris project show`
 
 ```
-project root: /tmp/latris-demo-26cnrr1u/air-quality-model
+project root: /tmp/latris-demo-f1kmvnlk/air-quality-model
 modelling question: What factors drive urban air quality, and how do they affect
 respiratory health outcomes?
 selected models: cld, dag
 schema version: 7
-created: 2026-12-04T06:21:17+00:00
-updated: 2026-12-04T06:21:20+00:00
+created: 2026-12-04T06:40:37+00:00
+updated: 2026-12-04T06:40:40+00:00
 ```
 
 
@@ -1198,46 +1198,46 @@ updated: 2026-12-04T06:21:20+00:00
 
 Add descriptions, confidence levels, and polarity to edges.
 
-### `latris attr set node_01M8ZVDQ36JTXJGAP1P9BXW3MC description Total pollutant output from road transport including PM2.5, NOx, and CO.`
+### `latris attr set node_01M8ZWH3PKWVFM2GY3CM1H1K38 description Total pollutant output from road transport including PM2.5, NOx, and CO.`
 
 ```
-set description on node_01M8ZVDQ36JTXJGAP1P9BXW3MC · commit e0cd2b8c5b
+set description on node_01M8ZWH3PKWVFM2GY3CM1H1K38 · commit f25b85adcb
 ```
 
-### `latris attr set node_01M8ZVDQ71H52W691272EXQ32Q description Composite measure of ambient air pollution concentration.`
+### `latris attr set node_01M8ZWH3T05YVSQMM7GYHB2CCB description Composite measure of ambient air pollution concentration.`
 
 ```
-set description on node_01M8ZVDQ71H52W691272EXQ32Q · commit f475d08857
+set description on node_01M8ZWH3T05YVSQMM7GYHB2CCB · commit da341d4ec2
 ```
 
-### `latris attr set node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y description Population-level respiratory morbidity and mortality rates.`
+### `latris attr set node_01M8ZWH3XE08J0QAENW1E09XH9 description Population-level respiratory morbidity and mortality rates.`
 
 ```
-set description on node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y · commit c55031bd21
+set description on node_01M8ZWH3XE08J0QAENW1E09XH9 · commit 8e066c4a1c
 ```
 
-### `latris view set cld edge_01M8ZVDQSP5H13ZDV7ERW0F618 polarity - --rationale More vehicle emissions raise pollutant load, worsening the AQI.`
+### `latris view set cld edge_01M8ZWH4D99H47FXV4ANSFC7GT polarity - --rationale More vehicle emissions raise pollutant load, worsening the AQI.`
 
 ```
-set cld polarity = - on edge_01M8ZVDQSP5H13ZDV7ERW0F618 · commit 71968dfba6
+set cld polarity = - on edge_01M8ZWH4D99H47FXV4ANSFC7GT · commit 953d788b50
 ```
 
-### `latris view set cld edge_01M8ZVDQXC6ABSTW98EK99T16E polarity -`
+### `latris view set cld edge_01M8ZWH4H7WHATCZY1B727SV88 polarity -`
 
 ```
-set cld polarity = - on edge_01M8ZVDQXC6ABSTW98EK99T16E · commit 040686161d
+set cld polarity = - on edge_01M8ZWH4H7WHATCZY1B727SV88 · commit 352ab3dcc6
 ```
 
-### `latris view set cld edge_01M8ZVDR1NGTVJTJ09A4P16F83 polarity +`
+### `latris view set cld edge_01M8ZWH4NV45CYEQ63JQK8TMME polarity +`
 
 ```
-set cld polarity = + on edge_01M8ZVDR1NGTVJTJ09A4P16F83 · commit f98776d9b2
+set cld polarity = + on edge_01M8ZWH4NV45CYEQ63JQK8TMME · commit 9b15b2e883
 ```
 
-### `latris view set cld edge_01M8ZVDR5GQ652GA2WYA5ECBEX polarity -`
+### `latris view set cld edge_01M8ZWH4T44NX3NFRMK1B7HMFX polarity -`
 
 ```
-set cld polarity = - on edge_01M8ZVDR5GQ652GA2WYA5ECBEX · commit f30a98eb36
+set cld polarity = - on edge_01M8ZWH4T44NX3NFRMK1B7HMFX · commit d8e78c682d
 ```
 
 _Any command that supports it can print JSON instead of text with the global --json flag — the form agents and the hosted MCP server use._
@@ -1245,33 +1245,33 @@ _Any command that supports it can print JSON instead of text with the global --j
 ### `latris --json node show Air Quality Index`
 
 ```
-{"result": {"origin": "human-direct", "source_id": null, "checked": null, "rationale": "", "id": "node_01M8ZVDQ71H52W691272EXQ32Q", "kind": "variable", "label": "Air Quality Index"}}
+{"result": {"origin": "human-direct", "source_id": null, "checked": null, "rationale": "", "id": "node_01M8ZWH3T05YVSQMM7GYHB2CCB", "kind": "variable", "label": "Air Quality Index"}}
 ```
 
-### `latris attr set edge_01M8ZVDQSP5H13ZDV7ERW0F618 confidence high`
+### `latris attr set edge_01M8ZWH4D99H47FXV4ANSFC7GT confidence high`
 
 ```
-set confidence on edge_01M8ZVDQSP5H13ZDV7ERW0F618 · commit 20ecfef734
+set confidence on edge_01M8ZWH4D99H47FXV4ANSFC7GT · commit 18108f24c2
 ```
 
-### `latris mature review edge_01M8ZVDQSP5H13ZDV7ERW0F618`
+### `latris mature review edge_01M8ZWH4D99H47FXV4ANSFC7GT`
 
 ```
-checked edge_01M8ZVDQSP5H13ZDV7ERW0F618 · commit e3bd9f9262
+checked edge_01M8ZWH4D99H47FXV4ANSFC7GT · commit e3478ffdbc
 ```
 
 _Marked the Emissions→AQI link checked: the file records who checked it and when. No file stores the rung itself; it is worked out from the check and the sign-offs._
 
-### `latris mature review edge_01M8ZVDQXC6ABSTW98EK99T16E`
+### `latris mature review edge_01M8ZWH4H7WHATCZY1B727SV88`
 
 ```
-checked edge_01M8ZVDQXC6ABSTW98EK99T16E · commit aedab6b6f7
+checked edge_01M8ZWH4H7WHATCZY1B727SV88 · commit bfbfdb9875
 ```
 
-### `latris mature propose edge_01M8ZVDQXC6ABSTW98EK99T16E`
+### `latris mature propose edge_01M8ZWH4H7WHATCZY1B727SV88`
 
 ```
-proposed edge_01M8ZVDQXC6ABSTW98EK99T16E · commit 1b76fc6be2
+proposed edge_01M8ZWH4H7WHATCZY1B727SV88 · commit c2d30453ee
 ```
 
 _A review can be taken back: the AQI→Health edge goes back to proposed._
@@ -1284,13 +1284,13 @@ Add references and attach evidence to attributes.
 ### `latris ref add who2021 --title WHO Global Air Quality Guidelines 2021 --author World Health Organization --year 2021 --doi 10.1186/978-92-4-003422-8`
 
 ```
-added reference who2021 · commit 6b4a1138cc
+added reference who2021 · commit 72184a9cd0
 ```
 
 ### `latris ref add defra2023 --title Air Quality Strategy for England --author DEFRA --year 2023`
 
 ```
-added reference defra2023 · commit 5961bf67b4
+added reference defra2023 · commit b7958f87d5
 ```
 
 ### `latris ref list`
@@ -1318,19 +1318,19 @@ add <bibkey> --title ...` for now.
 ### `latris ref snapshot who2021 --url https://www.who.int/publications/i/item/9789240034228 --extract WHO global air quality guidelines (2021) tighten recommended PM2.5 and NO2 limits based on 2010-2020 evidence linking long-term exposure to cardiovascular and respiratory mortality. --kind abstract`
 
 ```
-snapshot set for who2021 (abstract) · commit 7f83bbb89f
+snapshot set for who2021 (abstract) · commit 66f46a0889
 ```
 
-### `latris evidence add node_01M8ZVDQ36JTXJGAP1P9BXW3MC description who2021 --statement WHO identifies transport as primary urban PM2.5 source.`
+### `latris evidence add node_01M8ZWH3PKWVFM2GY3CM1H1K38 description who2021 --statement WHO identifies transport as primary urban PM2.5 source.`
 
 ```
-attached who2021 → node_01M8ZVDQ36…/description · commit ac105d03d2
+attached who2021 → node_01M8ZWH3PK…/description · commit 94ff93eaad
 ```
 
-### `latris evidence add edge_01M8ZVDQSP5H13ZDV7ERW0F618 polarity who2021 --statement Dose-response relationship established in WHO guidelines.`
+### `latris evidence add edge_01M8ZWH4D99H47FXV4ANSFC7GT polarity who2021 --statement Dose-response relationship established in WHO guidelines.`
 
 ```
-attached who2021 → edge_01M8ZVDQSP…/polarity · commit 36c8ec370e
+attached who2021 → edge_01M8ZWH4D9…/polarity · commit 828c87cd72
 ```
 
 _A source that argues against a link goes on the same link with `--contradicts`; reports list it as evidence against and show the link under 'Contested links'._
@@ -1338,13 +1338,13 @@ _A source that argues against a link goes on the same link with `--contradicts`;
 ### `latris ref add dispersal2024 --title Wind dispersal and local air quality (illustrative source) --year 2024`
 
 ```
-added reference dispersal2024 · commit 34c41cc3d0
+added reference dispersal2024 · commit 2be3efb335
 ```
 
-### `latris evidence add edge_01M8ZVDQSP5H13ZDV7ERW0F618 polarity dispersal2024 --contradicts --statement Strong winds can decouple local emissions from local AQI.`
+### `latris evidence add edge_01M8ZWH4D99H47FXV4ANSFC7GT polarity dispersal2024 --contradicts --statement Strong winds can decouple local emissions from local AQI.`
 
 ```
-attached dispersal2024 → edge_01M8ZVDQSP…/polarity · commit 9a9be27c21
+attached dispersal2024 → edge_01M8ZWH4D9…/polarity · commit e7f5ab5248
 ```
 
 
@@ -1355,57 +1355,57 @@ Record assumptions, decisions, exclusions, questions, predictions, and sessions.
 ### `latris assumption add Linear dose-response between emissions and AQI --rationale Simplification appropriate for policy-level modelling.`
 
 ```
-logged assumption assumption_01M8ZVDWNGQ6YGPNRKRJNAD3G9 · commit 85f31e0c1a
+logged assumption assumption_01M8ZWHA3CK5PVB5C3CCC7X3NN · commit 9956523578
 ```
 
 ### `latris assumption add Indoor air quality is out of scope`
 
 ```
-logged assumption assumption_01M8ZVDWS7KWZ0E5VJ7GHY4T4T · commit 15573200c4
+logged assumption assumption_01M8ZWHA75P1BQN96BT31S4AGA · commit d16d9fce9d
 ```
 
 ### `latris decision add Exclude industrial emissions from initial scope --rationale Focus on transport for Phase 1; industrial sources added in Phase 2.`
 
 ```
-logged decision decision_01M8ZVDWWQPG4WX8WB8M5M9BFE · commit df8d356cb6
+logged decision decision_01M8ZWHAB1Q56VQVCFT2SB8C0B · commit a897d7fc5f
 ```
 
 ### `latris exclusion add Indoor air quality and workplace exposure --rationale Separate regulatory domain; different exposure pathways.`
 
 ```
-logged exclusion exclusion_01M8ZVDX092CXYW252BF6V5MDE · commit 202262207f
+logged exclusion exclusion_01M8ZWHAGBFV16RRW9TY3RWQC0 · commit f2f81f2798
 ```
 
 ### `latris question add Should we model seasonal variation in AQI?`
 
 ```
-logged question question_01M8ZVDX3Q214Z8HT9HQBSP1GP · commit 681cf32339
+logged question question_01M8ZWHANQSQKJSTJJPMJ16FHK · commit b9414f36c8
 ```
 
 ### `latris question add Is green infrastructure effect direct or mediated?`
 
 ```
-logged question question_01M8ZVDX7CDZ9WQENYT3GE7GJ4 · commit a973befa6b
+logged question question_01M8ZWHAV360H1R1AYH47NJESN · commit 2040325567
 ```
 
 _Per-target provenance — assumptions, questions, and decisions about specific elements._
 
-### `latris assumption add Polarity is uniformly negative at city-annual scale --rationale Simplification; spatial heterogeneity noted as caveat. --target edge_01M8ZVDQSP5H13ZDV7ERW0F618`
+### `latris assumption add Polarity is uniformly negative at city-annual scale --rationale Simplification; spatial heterogeneity noted as caveat. --target edge_01M8ZWH4D99H47FXV4ANSFC7GT`
 
 ```
-logged assumption assumption_01M8ZVDXBEZX6PWVM1X82MA3P0 · commit b5f1cc1ec8
+logged assumption assumption_01M8ZWHAZDKF2X44CB3W4AWZHK · commit bc67e073fd
 ```
 
-### `latris question add Should we model non-linear dose-response for this pathway? --target edge_01M8ZVDQXC6ABSTW98EK99T16E`
+### `latris question add Should we model non-linear dose-response for this pathway? --target edge_01M8ZWH4H7WHATCZY1B727SV88`
 
 ```
-logged question question_01M8ZVDXFF5M33N2EAE569FJQA · commit 8595addc9f
+logged question question_01M8ZWHB465MJ2R7ET8KJ4NGDC · commit 7dd5f7b00f
 ```
 
-### `latris decision add Keep as single composite index rather than per-pollutant --rationale Per-pollutant split deferred to Phase 2. --target node_01M8ZVDQ71H52W691272EXQ32Q`
+### `latris decision add Keep as single composite index rather than per-pollutant --rationale Per-pollutant split deferred to Phase 2. --target node_01M8ZWH3T05YVSQMM7GYHB2CCB`
 
 ```
-logged decision decision_01M8ZVDXKHFZKJTG2WAHPGJXYT · commit b22a49c105
+logged decision decision_01M8ZWHB8F426FSWTY6EMX60M8 · commit 319512f551
 ```
 
 _A target is named the way a person would name it: a factor's label, or a link as "From -> To". The record stores the ID it resolves to, so it follows the factor through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing._
@@ -1413,7 +1413,7 @@ _A target is named the way a person would name it: a factor's label, or a link a
 ### `latris question add Is the index weighted by population? --target Air Quality Index`
 
 ```
-logged question question_01M8ZVDXS1F6RW7TTB1Y3QCWM1 · commit 7d336c5435
+logged question question_01M8ZWHBCVCEE4YYEAF5D62A7Y · commit d5a18a18d9
 ```
 
 ### `latris decision add Treat congestion as one factor --rationale No data to split it. --target Congestion levels`
@@ -1427,13 +1427,13 @@ scenario
 ### `latris prediction add AQI will improve 15% in areas with new green corridors --horizon 3 years`
 
 ```
-logged prediction prediction_01M8ZVDY2RN2DXWCWA4J21Z983 · commit 710649cdbc
+logged prediction prediction_01M8ZWHBPDMMTFJNHFR7CYPAQ9 · commit 4275e90ea2
 ```
 
 ### `latris session record --date 2026-04-15 --attendee Alice --attendee Bob --notes Kickoff workshop: identified core causal pathways.`
 
 ```
-recorded session session_01M8ZVDY6C9KPNH5G9JBYA1GFG · commit 8babd23904
+recorded session session_01M8ZWHBTXF8ZYGTVVTWF3KXQH · commit 70cbc62d20
 ```
 
 
@@ -1441,16 +1441,16 @@ recorded session session_01M8ZVDY6C9KPNH5G9JBYA1GFG · commit 8babd23904
 
 Add many factors, links, sources and citations at once from a YAML or JSON spec — checked in full first, applied as one commit. Links name factors by label; shown here on a second, small project so the main model is unchanged.
 
-### `latris init /tmp/latris-demo-26cnrr1u/volunteers --question Why are volunteers leaving?`
+### `latris init /tmp/latris-demo-f1kmvnlk/volunteers --question Why are volunteers leaving?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/volunteers
+initialised project at /tmp/latris-demo-f1kmvnlk/volunteers
 ```
 
 ### `latris project select-models cld`
 
 ```
-selected model types: cld (0598c62b3a)
+selected model types: cld (d9f4193964)
 ```
 
 ```yaml
@@ -1498,7 +1498,7 @@ decisions:
 
 ```
 built 3 factors, 3 links, 1 sources, 1 citations, 1 assumptions, 0 questions · 
-commit 4bf610f1fc
+commit 260f215d65
 ```
 
 ### `latris analyse loops`
@@ -1517,7 +1517,7 @@ commit 4bf610f1fc
 ### `latris --json analyse loops`
 
 ```
-{"result": [{"type": "R", "length": 3, "variables": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "ids": ["node_01M8ZVDYJKAM1NVFVJKANDTV9Y", "node_01M8ZVDYJQWH7MPZTBEA2YR84A", "node_01M8ZVDYJW1FAZBBJYVWPGQCXR"], "model_types": ["cld"]}]}
+{"result": [{"type": "R", "length": 3, "variables": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "ids": ["node_01M8ZWHC9YBDFP55FJZ37FQ9S9", "node_01M8ZWHCA2GQFF74J318RXAWK8", "node_01M8ZWHCA6GS1KJ751WYP1437A"], "model_types": ["cld"]}]}
 ```
 
 _Attaching a citation says only that it was attached. Reading the source and recording what it says is a separate step; links can be named "From -> To"._
@@ -1525,7 +1525,7 @@ _Attaching a citation says only that it was attached. Reading the source and rec
 ### `latris evidence check Workload per volunteer -> Volunteer burnout polarity smith2021 supports --rationale Hours per volunteer predict exhaustion.`
 
 ```
-checked smith2021 on edge_01M8ZVDYK1…/polarity: supports · commit fc4b7b5a2d
+checked smith2021 on edge_01M8ZWHCAA…/polarity: supports · commit 201aefe267
 ```
 
 _An agent's check needs a quote copied from the text Latris holds for the source (here the extract saved by the spec). A paraphrase is refused; the copied passage is found, and the check is recorded as resting on the abstract._
@@ -1544,7 +1544,7 @@ than supports can be recorded without --quote.
 ### `latris evidence check Workload per volunteer -> Volunteer burnout polarity smith2021 supports --by ai --rationale Hours per volunteer predict exhaustion. --quote hours per volunteer predicted emotional exhaustion`
 
 ```
-checked smith2021 on edge_01M8ZVDYK1…/polarity: supports · commit 66cdb00d9b
+checked smith2021 on edge_01M8ZWHCAA…/polarity: supports · commit 3a92e007e6
 ```
 
 _A citation is a provenance entry like an assumption or a question. The person's check is the check: it records who checked and when. The agent's check added the quote and kept the same verdict, so the person's check stands; each check added a line to the entry's rationale._
@@ -1568,31 +1568,31 @@ _A study read only as described in another source is cited via that source; the 
 ### `latris ref add jones2018 --title Rostering and retention (illustrative) --year 2018 --cited-via smith2021`
 
 ```
-added reference jones2018 · commit abfd0d5fc6
+added reference jones2018 · commit 9b115cbb49
 ```
 
 ### `latris ref edit jones2018 --doi https://doi.org/10.5555/rostering.2018`
 
 ```
-updated reference jones2018 · commit 3dbbf33fea
+updated reference jones2018 · commit 0dc021a609
 ```
 
 ### `latris evidence add Volunteer burnout -> Volunteer departures polarity jones2018 --verified-by ai`
 
 ```
-attached jones2018 → edge_01M8ZVDYKG…/polarity · commit b8cfa6db95
+attached jones2018 → edge_01M8ZWHCAW…/polarity · commit 25909a2977
 ```
 
 ### `latris evidence remove Volunteer burnout -> Volunteer departures polarity jones2018 --rationale Only read second-hand; not enough on its own.`
 
 ```
-removed jones2018 from edge_01M8ZVDYKG…/polarity · commit 0b8e9c7ac4
+removed jones2018 from edge_01M8ZWHCAW…/polarity · commit 6bb1a6fe52
 ```
 
 ### `latris ref remove jones2018 --rationale No longer cited.`
 
 ```
-removed reference jones2018 · commit 1f7ace788b
+removed reference jones2018 · commit 605c971a9c
 ```
 
 _Prose written before the model changes is flagged as out of date._
@@ -1600,7 +1600,7 @@ _Prose written before the model changes is flagged as out of date._
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit e5b76ec8e0
+initialised 10 section(s) · commit 095eb1c859
   · interpret-section_01  structural_summary (cld)  state=claims_only
   · interpret-section_01  key_findings (cld)  state=claims_only
   · interpret-section_01  sensitivity (cld)  state=claims_only
@@ -1616,25 +1616,25 @@ initialised 10 section(s) · commit e5b76ec8e0
 ### `latris interpret set-prose structural_summary Three factors form one reinforcing loop. --by ai`
 
 ```
-wrote structural_summary (cld) · commit fd5d4af12f
+wrote structural_summary (cld) · commit 8e420b3504
 ```
 
 ### `latris node add Recognition`
 
 ```
-added concept Recognition (node_01M8ZVE0GB0XF69BS213NSH6KA) · commit 32fa4e1630
+added concept Recognition (node_01M8ZWHE5MNA6H860KW09QAZ4M) · commit 12b0ac84f6
 ```
 
 ### `latris edge add Recognition Volunteer departures`
 
 ```
-added edge edge_01M8ZVE0MZBVYBYR958GMNVMA6 (causal) · commit 5dc5d26095
+added edge edge_01M8ZWHE9S5WFD9BCVVBAVJJMS (causal) · commit 5d559da95f
 ```
 
 ### `latris interpret refresh-claims`
 
 ```
-refreshed 10 section(s) · commit 7681d4b114
+refreshed 10 section(s) · commit c16187d9d1
 out of date (rewrite the prose): structural_summary
 ```
 
@@ -1643,27 +1643,27 @@ _Removing a factor removes its links and everything describing them — descript
 ### `latris node add Seasonal events`
 
 ```
-added concept Seasonal events (node_01M8ZVE11FT0DGXE19P97QHH2J) · commit 
-4d2c8a1aab
+added concept Seasonal events (node_01M8ZWHEJVHXMJ5A5KX6267XS7) · commit 
+3c3c9e4e69
 ```
 
 ### `latris edge add Seasonal events Volunteer burnout`
 
 ```
-added edge edge_01M8ZVE17R43VVYKNKTK7F0C7E (causal) · commit 0a98445105
+added edge edge_01M8ZWHER8ZNB4HH4AWQHFNQPE (causal) · commit c4f7a0bc51
 ```
 
 ### `latris attr set Seasonal events description Festivals and emergencies that spike demand.`
 
 ```
-set description on node_01M8ZVE11FT0DGXE19P97QHH2J · commit c659c3eab3
+set description on node_01M8ZWHEJVHXMJ5A5KX6267XS7 · commit d1c0d90e23
 ```
 
 ### `latris node remove Seasonal events`
 
 ```
-removed Seasonal events (node_01M8ZVE11FT0DGXE19P97QHH2J) + 1 edge(s) · commit 
-4d46518ed0
+removed Seasonal events (node_01M8ZWHEJVHXMJ5A5KX6267XS7) + 1 edge(s) · commit 
+5fb3e823fb
 ```
 
 _Every reference between the project's files should resolve — no link to a missing factor, no citation of a source that isn't in the library, no duplicate labels or links. The handover check includes this; `--fix` clears rows left by older removals or hand edits._
@@ -1726,7 +1726,7 @@ _One item is the reason for the model type — the report's Modelling Approach s
 
 ```
 chose cld: Volunteer departures feed back on the workload of those who stay. 
-(06f60bb10d)
+(656d9e511c)
 ```
 
 _The context opens the report — who it's for, the situation, and the person's own expectation to compare with the answer:_
@@ -1742,37 +1742,37 @@ _The context opens the report — who it's for, the situation, and the person's 
 
 Open, discuss, and resolve challenges against model elements.
 
-### `latris challenge add Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI. --target edge_01M8ZVDQSP5H13ZDV7ERW0F618 --attribute polarity`
+### `latris challenge add Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI. --target edge_01M8ZWH4D99H47FXV4ANSFC7GT --attribute polarity`
 
 ```
-opened challenge challenge_01M8ZVE27W5E0VKVTBBMQ7EEWH · commit 62e4266877
+opened challenge challenge_01M8ZWHFS1W3BNZ238C4DZKYD2 · commit d4dce84dc2
 ```
 
-### `latris challenge turn challenge_01M8ZVE27W5E0VKVTBBMQ7EEWH Valid point. However, for annual averages at city scale, the negative relationship holds strongly.`
+### `latris challenge turn challenge_01M8ZWHFS1W3BNZ238C4DZKYD2 Valid point. However, for annual averages at city scale, the negative relationship holds strongly.`
 
 ```
-added turn to challenge_01M8ZVE27W5E0VKVTBBMQ7EEWH (now 1 turn(s)) · commit 
-b60ed3b278
+added turn to challenge_01M8ZWHFS1W3BNZ238C4DZKYD2 (now 1 turn(s)) · commit 
+9752a30c87
 ```
 
-### `latris challenge close challenge_01M8ZVE27W5E0VKVTBBMQ7EEWH --outcome retained-with-caveat --rationale Negative polarity retained for city-annual scale; spatial heterogeneity noted as caveat.`
+### `latris challenge close challenge_01M8ZWHFS1W3BNZ238C4DZKYD2 --outcome retained-with-caveat --rationale Negative polarity retained for city-annual scale; spatial heterogeneity noted as caveat.`
 
 ```
-closed challenge_01M8ZVE27W5E0VKVTBBMQ7EEWH → retained-with-caveat · commit 
-b5a59370e4
+closed challenge_01M8ZWHFS1W3BNZ238C4DZKYD2 → retained-with-caveat · commit 
+1a779bd711
 ```
 
 ### `latris challenge list`
 
 ```
 Challenges (1)
-  01M8ZVE27W  Vehicle Emissions → Air Quality Index (polarity): Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI.
+  01M8ZWHFS1  Vehicle Emissions → Air Quality Index (polarity): Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI.
 ```
 
-### `latris challenge show challenge_01M8ZVE27W5E0VKVTBBMQ7EEWH`
+### `latris challenge show challenge_01M8ZWHFS1W3BNZ238C4DZKYD2`
 
 ```
-challenge_01M8ZVE27W5E0VKVTBBMQ7EEWH    a challenge about Vehicle Emissions → Air Quality Index (polarity)
+challenge_01M8ZWHFS1W3BNZ238C4DZKYD2    a challenge about Vehicle Emissions → Air Quality Index (polarity)
   Says          Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI.
   By            Demo Runner, 2026-12-04
   State         retained-with-caveat by Demo Runner on 2026-12-04: Negative polarity retained for city-annual scale; spatial heterogeneity noted as caveat.
@@ -1787,7 +1787,7 @@ Record a formal review sign-off.
 ### `latris signoff add Model map v0.1: core structure --role Lead modeller --rationale Structure approved for stakeholder review.`
 
 ```
-recorded signoff signoff_01M8ZVE2XJCB77MVBKCTYVT2W4 · commit 8b94aa8059
+recorded signoff signoff_01M8ZWHGB0TBCTJJZB0CKGSABX · commit c632611755
 ```
 
 
@@ -1795,7 +1795,7 @@ recorded signoff signoff_01M8ZVE2XJCB77MVBKCTYVT2W4 · commit 8b94aa8059
 
 Everything recorded about a thing is shown as one block, in one order: how it came to be and whether a person has checked it, the reason for it, then each kind of entry about it. With no target, `latris provenance` is the register of every entry in the project.
 
-### `latris provenance edge_01M8ZVDQSP5H13ZDV7ERW0F618`
+### `latris provenance edge_01M8ZWH4D99H47FXV4ANSFC7GT`
 
 ```
 Vehicle Emissions → Air Quality Index    written by a person · checked by Demo Runner on 2026-12-04
@@ -1805,7 +1805,7 @@ Vehicle Emissions → Air Quality Index    written by a person · checked by Dem
   Challenges    (polarity) Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI.
 ```
 
-### `latris provenance edge_01M8ZVDQSP5H13ZDV7ERW0F618 --attribute polarity`
+### `latris provenance edge_01M8ZWH4D99H47FXV4ANSFC7GT --attribute polarity`
 
 ```
 Vehicle Emissions → Air Quality Index (polarity)    written by a person · checked by Demo Runner on 2026-12-04
@@ -1831,175 +1831,175 @@ the model    signed off
 
 ```
 Questions (4)
-  01M8ZVDX3Q  the model: Should we model seasonal variation in AQI?
-  01M8ZVDX7C  the model: Is green infrastructure effect direct or mediated?
-  01M8ZVDXFF  Air Quality Index → Respiratory Health: Should we model non-linear dose-response for this pathway?
-  01M8ZVDXS1  Air Quality Index: Is the index weighted by population?
+  01M8ZWHANQ  the model: Should we model seasonal variation in AQI?
+  01M8ZWHAV3  the model: Is green infrastructure effect direct or mediated?
+  01M8ZWHB46  Air Quality Index → Respiratory Health: Should we model non-linear dose-response for this pathway?
+  01M8ZWHBCV  Air Quality Index: Is the index weighted by population?
 ```
 
 ### `latris provenance`
 
 ```
 Evidence (3)
-  01M8ZVDW5S  Vehicle Emissions (description): World Health Organization 2021 (not checked against the source): WHO identifies transport as primary urban PM2.5 source.
-  01M8ZVDW9J  Vehicle Emissions → Air Quality Index (polarity): World Health Organization 2021 (not checked against the source): Dose-response relationship established in WHO guidelines.
-  01M8ZVDWHC  Vehicle Emissions → Air Quality Index (polarity): Wind dispersal and local air quality (illustrative source) (cited against; not checked against the source): Strong winds can decouple local emissions from local AQI.
+  01M8ZWH9CR  Vehicle Emissions (description): World Health Organization 2021 (not checked against the source): WHO identifies transport as primary urban PM2.5 source.
+  01M8ZWH9J4  Vehicle Emissions → Air Quality Index (polarity): World Health Organization 2021 (not checked against the source): Dose-response relationship established in WHO guidelines.
+  01M8ZWH9XA  Vehicle Emissions → Air Quality Index (polarity): Wind dispersal and local air quality (illustrative source) (cited against; not checked against the source): Strong winds can decouple local emissions from local AQI.
 
 Assumptions (3)
-  01M8ZVDWNG  the model: Linear dose-response between emissions and AQI: Simplification appropriate for policy-level modelling.
-  01M8ZVDWS7  the model: Indoor air quality is out of scope
-  01M8ZVDXBE  Vehicle Emissions → Air Quality Index: Polarity is uniformly negative at city-annual scale: Simplification; spatial heterogeneity noted as caveat.
+  01M8ZWHA3C  the model: Linear dose-response between emissions and AQI: Simplification appropriate for policy-level modelling.
+  01M8ZWHA75  the model: Indoor air quality is out of scope
+  01M8ZWHAZD  Vehicle Emissions → Air Quality Index: Polarity is uniformly negative at city-annual scale: Simplification; spatial heterogeneity noted as caveat.
 
 Decisions (2)
-  01M8ZVDWWQ  the model: Exclude industrial emissions from initial scope: Focus on transport for Phase 1; industrial sources added in Phase 2.
-  01M8ZVDXKH  Air Quality Index: Keep as single composite index rather than per-pollutant: Per-pollutant split deferred to Phase 2.
+  01M8ZWHAB1  the model: Exclude industrial emissions from initial scope: Focus on transport for Phase 1; industrial sources added in Phase 2.
+  01M8ZWHB8F  Air Quality Index: Keep as single composite index rather than per-pollutant: Per-pollutant split deferred to Phase 2.
 
 Exclusions (1)
-  01M8ZVDX09  the model: Indoor air quality and workplace exposure: Separate regulatory domain; different exposure pathways.
+  01M8ZWHAGB  the model: Indoor air quality and workplace exposure: Separate regulatory domain; different exposure pathways.
 
 Questions (4)
-  01M8ZVDX3Q  the model: Should we model seasonal variation in AQI?
-  01M8ZVDX7C  the model: Is green infrastructure effect direct or mediated?
-  01M8ZVDXFF  Air Quality Index → Respiratory Health: Should we model non-linear dose-response for this pathway?
-  01M8ZVDXS1  Air Quality Index: Is the index weighted by population?
+  01M8ZWHANQ  the model: Should we model seasonal variation in AQI?
+  01M8ZWHAV3  the model: Is green infrastructure effect direct or mediated?
+  01M8ZWHB46  Air Quality Index → Respiratory Health: Should we model non-linear dose-response for this pathway?
+  01M8ZWHBCV  Air Quality Index: Is the index weighted by population?
 
 Challenges (1)
-  01M8ZVE27W  Vehicle Emissions → Air Quality Index (polarity): Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI. 
+  01M8ZWHFS1  Vehicle Emissions → Air Quality Index (polarity): Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI. 
 
 Sign-offs (1)
-  01M8ZVE2XJ  the model: Demo Runner, Lead modeller, 2026-12-04
+  01M8ZWHGB0  the model: Demo Runner, Lead modeller, 2026-12-04
 ```
 
 _Every kind of entry has the same verbs: `add`, `list`, `show`, `edit`, `close`, `remove`, with the same options (`--target`, `--attribute`, `--rationale`). An entry is named by its ID, or by enough of its start to name one, as `list` prints it. `close` keeps the entry on record with what happened to it and why; `remove` is for a mistake._
 
-### `latris assumption list --target edge_01M8ZVDQSP5H13ZDV7ERW0F618`
+### `latris assumption list --target edge_01M8ZWH4D99H47FXV4ANSFC7GT`
 
 ```
 Assumptions (1)
-  01M8ZVDXBE  Vehicle Emissions → Air Quality Index: Polarity is uniformly negative at city-annual scale: Simplification; spatial heterogeneity noted as caveat.
+  01M8ZWHAZD  Vehicle Emissions → Air Quality Index: Polarity is uniformly negative at city-annual scale: Simplification; spatial heterogeneity noted as caveat.
 ```
 
-### `latris assumption show assumption_01M8ZVDWNGQ6YGPNRKRJNAD3G9`
+### `latris assumption show assumption_01M8ZWHA3CK5PVB5C3CCC7X3NN`
 
 ```
-assumption_01M8ZVDWNGQ6YGPNRKRJNAD3G9    an assumption about the model
+assumption_01M8ZWHA3CK5PVB5C3CCC7X3NN    an assumption about the model
   Says          Linear dose-response between emissions and AQI
   Why           Simplification appropriate for policy-level modelling.
   By            Demo Runner, 2026-12-04
   State         stands
 ```
 
-### `latris assumption edit assumption_01M8ZVDWNGQ6YGPNRKRJNAD3G9 --rationale Appropriate at policy level; revisit if the model is used for local siting.`
+### `latris assumption edit assumption_01M8ZWHA3CK5PVB5C3CCC7X3NN --rationale Appropriate at policy level; revisit if the model is used for local siting.`
 
 ```
-edited assumption_01M8ZVDWNGQ6YGPNRKRJNAD3G9 · commit 38447265a1
+edited assumption_01M8ZWHA3CK5PVB5C3CCC7X3NN · commit a6d0eef1c5
 ```
 
-### `latris assumption close assumption_01M8ZVDXBEZX6PWVM1X82MA3P0 --rationale Superseded: the dose-response question below now carries this.`
+### `latris assumption close assumption_01M8ZWHAZDKF2X44CB3W4AWZHK --rationale Superseded: the dose-response question below now carries this.`
 
 ```
-closed assumption_01M8ZVDXBEZX6PWVM1X82MA3P0 → withdrawn · commit b59cae49b8
+closed assumption_01M8ZWHAZDKF2X44CB3W4AWZHK → withdrawn · commit 5cd6dad482
 ```
 
 ### `latris assumption add Wind is negligible --target Air Quality Index`
 
 ```
-logged assumption assumption_01M8ZVE40ZWNQ5S15HWSY64PS5 · commit 9b4fee78e6
+logged assumption assumption_01M8ZWHHG7A6VK629FMFE5606W · commit 287ac3df6b
 ```
 
-### `latris assumption remove assumption_01M8ZVE40ZWNQ5S15HWSY64PS5`
+### `latris assumption remove assumption_01M8ZWHHG7A6VK629FMFE5606W`
 
 ```
-removed assumption_01M8ZVE40ZWNQ5S15HWSY64PS5 · commit be0ba45bd8
+removed assumption_01M8ZWHHG7A6VK629FMFE5606W · commit eef1124152
 ```
 
 ### `latris decision list`
 
 ```
 Decisions (2)
-  01M8ZVDWWQ  the model: Exclude industrial emissions from initial scope: Focus on transport for Phase 1; industrial sources added in Phase 2.
-  01M8ZVDXKH  Air Quality Index: Keep as single composite index rather than per-pollutant: Per-pollutant split deferred to Phase 2.
+  01M8ZWHAB1  the model: Exclude industrial emissions from initial scope: Focus on transport for Phase 1; industrial sources added in Phase 2.
+  01M8ZWHB8F  Air Quality Index: Keep as single composite index rather than per-pollutant: Per-pollutant split deferred to Phase 2.
 ```
 
-### `latris decision show decision_01M8ZVDWWQPG4WX8WB8M5M9BFE`
+### `latris decision show decision_01M8ZWHAB1Q56VQVCFT2SB8C0B`
 
 ```
-decision_01M8ZVDWWQPG4WX8WB8M5M9BFE    a decision about the model
+decision_01M8ZWHAB1Q56VQVCFT2SB8C0B    a decision about the model
   Says          Exclude industrial emissions from initial scope
   Why           Focus on transport for Phase 1; industrial sources added in Phase 2.
   By            Demo Runner, 2026-12-04
   State         stands
 ```
 
-### `latris decision edit decision_01M8ZVDWWQPG4WX8WB8M5M9BFE --statement Exclude industrial emissions from the Phase 1 scope`
+### `latris decision edit decision_01M8ZWHAB1Q56VQVCFT2SB8C0B --statement Exclude industrial emissions from the Phase 1 scope`
 
 ```
-edited decision_01M8ZVDWWQPG4WX8WB8M5M9BFE · commit 71afe220d6
+edited decision_01M8ZWHAB1Q56VQVCFT2SB8C0B · commit c34e29e302
 ```
 
-### `latris decision close decision_01M8ZVDXKHFZKJTG2WAHPGJXYT --rationale Reversed: the per-pollutant split is now in scope.`
+### `latris decision close decision_01M8ZWHB8F426FSWTY6EMX60M8 --rationale Reversed: the per-pollutant split is now in scope.`
 
 ```
-closed decision_01M8ZVDXKHFZKJTG2WAHPGJXYT → reversed · commit de6f7add50
+closed decision_01M8ZWHB8F426FSWTY6EMX60M8 → reversed · commit 43d1034c1c
 ```
 
 ### `latris decision add Use annual averages --rationale Entered against the wrong model.`
 
 ```
-logged decision decision_01M8ZVE4STVSSQY2GSG2S04Q8J · commit 4716736c0a
+logged decision decision_01M8ZWHJ5P4AAEQR7764B0ZVTE · commit 8d19096b12
 ```
 
-### `latris decision remove decision_01M8ZVE4STVSSQY2GSG2S04Q8J`
+### `latris decision remove decision_01M8ZWHJ5P4AAEQR7764B0ZVTE`
 
 ```
-removed decision_01M8ZVE4STVSSQY2GSG2S04Q8J · commit db70f3bc98
+removed decision_01M8ZWHJ5P4AAEQR7764B0ZVTE · commit 1667315fd2
 ```
 
 ### `latris exclusion list`
 
 ```
 Exclusions (1)
-  01M8ZVDX09  the model: Indoor air quality and workplace exposure: Separate regulatory domain; different exposure pathways.
+  01M8ZWHAGB  the model: Indoor air quality and workplace exposure: Separate regulatory domain; different exposure pathways.
 ```
 
-### `latris exclusion show exclusion_01M8ZVDX092CXYW252BF6V5MDE`
+### `latris exclusion show exclusion_01M8ZWHAGBFV16RRW9TY3RWQC0`
 
 ```
-exclusion_01M8ZVDX092CXYW252BF6V5MDE    an exclusion about the model
+exclusion_01M8ZWHAGBFV16RRW9TY3RWQC0    an exclusion about the model
   Says          Indoor air quality and workplace exposure
   Why           Separate regulatory domain; different exposure pathways.
   By            Demo Runner, 2026-12-04
   State         stands
 ```
 
-### `latris exclusion edit exclusion_01M8ZVDX092CXYW252BF6V5MDE --rationale Separate regulatory domain; different exposure pathways and data.`
+### `latris exclusion edit exclusion_01M8ZWHAGBFV16RRW9TY3RWQC0 --rationale Separate regulatory domain; different exposure pathways and data.`
 
 ```
-edited exclusion_01M8ZVDX092CXYW252BF6V5MDE · commit 2ea0f0ccd4
+edited exclusion_01M8ZWHAGBFV16RRW9TY3RWQC0 · commit 3d4124b883
 ```
 
 ### `latris exclusion add Noise --rationale A different outcome. --target Respiratory Health`
 
 ```
-logged exclusion exclusion_01M8ZVE5BF3S067RQA7P9EZ09W · commit 1650eec73e
+logged exclusion exclusion_01M8ZWHJRQBBB79Z3DA47R644T · commit e9f9d3261b
 ```
 
-### `latris exclusion close exclusion_01M8ZVE5BF3S067RQA7P9EZ09W --rationale Lifted: noise is now a co-benefit we track.`
+### `latris exclusion close exclusion_01M8ZWHJRQBBB79Z3DA47R644T --rationale Lifted: noise is now a co-benefit we track.`
 
 ```
-closed exclusion_01M8ZVE5BF3S067RQA7P9EZ09W → lifted · commit 25a49eff26
+closed exclusion_01M8ZWHJRQBBB79Z3DA47R644T → lifted · commit 2c415ea1b9
 ```
 
 ### `latris exclusion add Odour --rationale Entered by mistake.`
 
 ```
-logged exclusion exclusion_01M8ZVE5KCYWE3KCWK172DB9MC · commit f516aae6f0
+logged exclusion exclusion_01M8ZWHK00MKH8JTVWMMXB8TMX · commit 29be80ea9e
 ```
 
-### `latris exclusion remove exclusion_01M8ZVE5KCYWE3KCWK172DB9MC`
+### `latris exclusion remove exclusion_01M8ZWHK00MKH8JTVWMMXB8TMX`
 
 ```
-removed exclusion_01M8ZVE5KCYWE3KCWK172DB9MC · commit bb8f4e0511
+removed exclusion_01M8ZWHK00MKH8JTVWMMXB8TMX · commit cf0e5f3a43
 ```
 
 _A question is closed as answered or abandoned, so `close` asks which. The rationale is the answer._
@@ -2008,67 +2008,67 @@ _A question is closed as answered or abandoned, so `close` asks which. The ratio
 
 ```
 Questions (4)
-  01M8ZVDX3Q  the model: Should we model seasonal variation in AQI?
-  01M8ZVDX7C  the model: Is green infrastructure effect direct or mediated?
-  01M8ZVDXFF  Air Quality Index → Respiratory Health: Should we model non-linear dose-response for this pathway?
-  01M8ZVDXS1  Air Quality Index: Is the index weighted by population?
+  01M8ZWHANQ  the model: Should we model seasonal variation in AQI?
+  01M8ZWHAV3  the model: Is green infrastructure effect direct or mediated?
+  01M8ZWHB46  Air Quality Index → Respiratory Health: Should we model non-linear dose-response for this pathway?
+  01M8ZWHBCV  Air Quality Index: Is the index weighted by population?
 ```
 
-### `latris question show question_01M8ZVDX3Q214Z8HT9HQBSP1GP`
+### `latris question show question_01M8ZWHANQSQKJSTJJPMJ16FHK`
 
 ```
-question_01M8ZVDX3Q214Z8HT9HQBSP1GP    a question about the model
+question_01M8ZWHANQSQKJSTJJPMJ16FHK    a question about the model
   Says          Should we model seasonal variation in AQI?
   By            Demo Runner, 2026-12-04
   State         open
 ```
 
-### `latris question edit question_01M8ZVDX3Q214Z8HT9HQBSP1GP --statement Should we model seasonal variation in AQI, or annual averages only?`
+### `latris question edit question_01M8ZWHANQSQKJSTJJPMJ16FHK --statement Should we model seasonal variation in AQI, or annual averages only?`
 
 ```
-edited question_01M8ZVDX3Q214Z8HT9HQBSP1GP · commit 02bb831a5a
+edited question_01M8ZWHANQSQKJSTJJPMJ16FHK · commit 878f1ccc52
 ```
 
-### `latris question close question_01M8ZVDX3Q214Z8HT9HQBSP1GP --rationale Annual averages only.`
+### `latris question close question_01M8ZWHANQSQKJSTJJPMJ16FHK --rationale Annual averages only.`
 
 ```
 error: A question is closed as one of: answered, abandoned. Say which.
 ```
 
-### `latris question close question_01M8ZVDX3Q214Z8HT9HQBSP1GP --outcome answered --rationale Annual averages only: the policy question is annual.`
+### `latris question close question_01M8ZWHANQSQKJSTJJPMJ16FHK --outcome answered --rationale Annual averages only: the policy question is annual.`
 
 ```
-closed question_01M8ZVDX3Q214Z8HT9HQBSP1GP → answered · commit 702d0fbbd2
+closed question_01M8ZWHANQSQKJSTJJPMJ16FHK → answered · commit 85c177e872
 ```
 
 ### `latris question add Is this the right city?`
 
 ```
-logged question question_01M8ZVE6ETMKSBNQW78ZHVN63X · commit ba6db2cac4
+logged question question_01M8ZWHKTGTKHDRM79VCS0V6TN · commit d146144738
 ```
 
-### `latris question remove question_01M8ZVE6ETMKSBNQW78ZHVN63X`
+### `latris question remove question_01M8ZWHKTGTKHDRM79VCS0V6TN`
 
 ```
-removed question_01M8ZVE6ETMKSBNQW78ZHVN63X · commit 575c42020b
+removed question_01M8ZWHKTGTKHDRM79VCS0V6TN · commit 89ee7e20c8
 ```
 
 ### `latris challenge add Green space may only move pollution elsewhere. --target Green Infrastructure`
 
 ```
-opened challenge challenge_01M8ZVE6Q3SCMWSHBYE4EMV4SF · commit 8105cc29f7
+opened challenge challenge_01M8ZWHM2E0MMHPZYNH02EP9X5 · commit 189bdd45d5
 ```
 
-### `latris challenge edit challenge_01M8ZVE6Q3SCMWSHBYE4EMV4SF --statement Green space may displace pollution rather than remove it.`
+### `latris challenge edit challenge_01M8ZWHM2E0MMHPZYNH02EP9X5 --statement Green space may displace pollution rather than remove it.`
 
 ```
-edited challenge_01M8ZVE6Q3SCMWSHBYE4EMV4SF · commit 1084c014c8
+edited challenge_01M8ZWHM2E0MMHPZYNH02EP9X5 · commit a05d230314
 ```
 
-### `latris challenge remove challenge_01M8ZVE6Q3SCMWSHBYE4EMV4SF`
+### `latris challenge remove challenge_01M8ZWHM2E0MMHPZYNH02EP9X5`
 
 ```
-removed challenge_01M8ZVE6Q3SCMWSHBYE4EMV4SF · commit a04f4ac9ff
+removed challenge_01M8ZWHM2E0MMHPZYNH02EP9X5 · commit 12999b3c2a
 ```
 
 _Two verbs don't exist, on purpose. A sign-off is a signature: it is withdrawn (`close`) and given again, never edited. A citation is never closed: one that is wrong is removed, by its ID or by its claim and source._
@@ -2077,13 +2077,13 @@ _Two verbs don't exist, on purpose. A sign-off is a signature: it is withdrawn (
 
 ```
 Sign-offs (1)
-  01M8ZVE2XJ  the model: Demo Runner, Lead modeller, 2026-12-04
+  01M8ZWHGB0  the model: Demo Runner, Lead modeller, 2026-12-04
 ```
 
-### `latris signoff show signoff_01M8ZVE2XJCB77MVBKCTYVT2W4`
+### `latris signoff show signoff_01M8ZWHGB0TBCTJJZB0CKGSABX`
 
 ```
-signoff_01M8ZVE2XJCB77MVBKCTYVT2W4    a sign-off about the model
+signoff_01M8ZWHGB0TBCTJJZB0CKGSABX    a sign-off about the model
   Says          Demo Runner, Lead modeller, 2026-12-04
   Why           Structure approved for stakeholder review.
   By            Demo Runner, 2026-12-04
@@ -2093,48 +2093,48 @@ signoff_01M8ZVE2XJCB77MVBKCTYVT2W4    a sign-off about the model
 ### `latris signoff add --role Reviewer --target Air Quality Index`
 
 ```
-recorded signoff signoff_01M8ZVE7D90DBK2K4QM3MNXBP7 · commit f9f4cdad32
+recorded signoff signoff_01M8ZWHMME58F7V77ZQ2H2W2EP · commit 2118ff5bbe
 ```
 
-### `latris signoff close signoff_01M8ZVE7D90DBK2K4QM3MNXBP7 --rationale Signed before the index was redefined.`
+### `latris signoff close signoff_01M8ZWHMME58F7V77ZQ2H2W2EP --rationale Signed before the index was redefined.`
 
 ```
-closed signoff_01M8ZVE7D90DBK2K4QM3MNXBP7 → withdrawn · commit f420e28c98
+closed signoff_01M8ZWHMME58F7V77ZQ2H2W2EP → withdrawn · commit 181e0c552a
 ```
 
 ### `latris signoff add --role Reviewer --target Respiratory Health`
 
 ```
-recorded signoff signoff_01M8ZVE7MZ3BTE1DKZDTW737C6 · commit d5e7f42206
+recorded signoff signoff_01M8ZWHMVTVM6VC3V800MPBQEN · commit c140caef69
 ```
 
-### `latris signoff remove signoff_01M8ZVE7MZ3BTE1DKZDTW737C6`
+### `latris signoff remove signoff_01M8ZWHMVTVM6VC3V800MPBQEN`
 
 ```
-removed signoff_01M8ZVE7MZ3BTE1DKZDTW737C6 · commit 9383f2280a
+removed signoff_01M8ZWHMVTVM6VC3V800MPBQEN · commit 56730abe2d
 ```
 
-### `latris evidence list --target edge_01M8ZVDQSP5H13ZDV7ERW0F618`
+### `latris evidence list --target edge_01M8ZWH4D99H47FXV4ANSFC7GT`
 
 ```
 Evidence (2)
-  01M8ZVDW9J  Vehicle Emissions → Air Quality Index (polarity): World Health Organization 2021 (not checked against the source): Dose-response relationship established in WHO guidelines.
-  01M8ZVDWHC  Vehicle Emissions → Air Quality Index (polarity): Wind dispersal and local air quality (illustrative source) (cited against; not checked against the source): Strong winds can decouple local emissions from local AQI.
+  01M8ZWH9J4  Vehicle Emissions → Air Quality Index (polarity): World Health Organization 2021 (not checked against the source): Dose-response relationship established in WHO guidelines.
+  01M8ZWH9XA  Vehicle Emissions → Air Quality Index (polarity): Wind dispersal and local air quality (illustrative source) (cited against; not checked against the source): Strong winds can decouple local emissions from local AQI.
 ```
 
-### `latris evidence show evidence_01M8ZVDW5S0Y2F8YN3RAV4D2W9`
+### `latris evidence show evidence_01M8ZWH9CRFWXTHKV9MYM0S5ZP`
 
 ```
-evidence_01M8ZVDW5S0Y2F8YN3RAV4D2W9    a citation about Vehicle Emissions (description)
+evidence_01M8ZWH9CRFWXTHKV9MYM0S5ZP    a citation about Vehicle Emissions (description)
   Says          World Health Organization 2021 (not checked against the source): WHO identifies transport as primary urban PM2.5 source.
   By            Demo Runner, 2026-12-04
   State         stands
 ```
 
-### `latris evidence edit evidence_01M8ZVDW5S0Y2F8YN3RAV4D2W9 --statement WHO identifies transport as the primary urban PM2.5 source (section 3).`
+### `latris evidence edit evidence_01M8ZWH9CRFWXTHKV9MYM0S5ZP --statement WHO identifies transport as the primary urban PM2.5 source (section 3).`
 
 ```
-edited evidence_01M8ZVDW5S0Y2F8YN3RAV4D2W9 · commit 4f2aef6d5d
+edited evidence_01M8ZWH9CRFWXTHKV9MYM0S5ZP · commit 95d8a221f5
 ```
 
 
@@ -2155,31 +2155,31 @@ _Declare discrete state spaces (ordinal ranges are marked --ordered)._
 ### `latris bn set-state-space Transport Policy lax,strict`
 
 ```
-set state space on node_01M8ZVDQK0… = lax, strict · commit 47a4a3e550
+set state space on node_01M8ZWH46H… = lax, strict · commit f6da898cac
 ```
 
 ### `latris bn set-state-space Green Infrastructure low,high --ordered`
 
 ```
-set state space on node_01M8ZVDQET… = low, high · commit 155be0319f
+set state space on node_01M8ZWH412… = low, high · commit 33912a6294
 ```
 
 ### `latris bn set-state-space Vehicle Emissions low,high --ordered`
 
 ```
-set state space on node_01M8ZVDQ36… = low, high · commit 9dabe2ddc9
+set state space on node_01M8ZWH3PK… = low, high · commit b672e68aaa
 ```
 
 ### `latris bn set-state-space Air Quality Index good,moderate,poor --ordered`
 
 ```
-set state space on node_01M8ZVDQ71… = good, moderate, poor · commit afb427f620
+set state space on node_01M8ZWH3T0… = good, moderate, poor · commit a86d714e7e
 ```
 
 ### `latris bn set-state-space Respiratory Health good,poor`
 
 ```
-set state space on node_01M8ZVDQAY… = good, poor · commit 5b949e0abe
+set state space on node_01M8ZWH3XE… = good, poor · commit 13677afbcf
 ```
 
 _Fill in the CPTs. Probabilities are row-major with the first parent varying slowest; each conditional distribution sums to 1. --origin and --source stamp provenance on every row of that node's table — note how different nodes draw on different sources (a city policy baseline, WHO guidelines, monitoring data, expert judgement). Finer per-row provenance lives in views/parameters/bn-cpt.yaml._
@@ -2187,34 +2187,34 @@ _Fill in the CPTs. Probabilities are row-major with the first parent varying slo
 ### `latris bn set-cpt Transport Policy --probs 0.6,0.4 --origin human-direct --source defra2023`
 
 ```
-set CPT on node_01M8ZVDQK0… (1 row(s), parents: —) · commit 4d10c24865
+set CPT on node_01M8ZWH46H… (1 row(s), parents: —) · commit 4410836975
 ```
 
 ### `latris bn set-cpt Green Infrastructure --probs 0.5,0.5 --origin human-direct`
 
 ```
-set CPT on node_01M8ZVDQET… (1 row(s), parents: —) · commit a220537f81
+set CPT on node_01M8ZWH412… (1 row(s), parents: —) · commit cff86b9707
 ```
 
 ### `latris bn set-cpt Vehicle Emissions --parents Transport Policy --probs 0.3,0.7,0.8,0.2 --origin human-elicited --source who2021`
 
 ```
-set CPT on node_01M8ZVDQ36… (2 row(s), parents: node_01M8ZVD) · commit 
-9643fb73fc
+set CPT on node_01M8ZWH3PK… (2 row(s), parents: node_01M8ZWH) · commit 
+f38ea02598
 ```
 
 ### `latris bn set-cpt Air Quality Index --parents Vehicle Emissions,Green Infrastructure --probs 0.5,0.35,0.15,0.7,0.25,0.05,0.1,0.3,0.6,0.25,0.4,0.35 --origin data-derived --source who2021`
 
 ```
-set CPT on node_01M8ZVDQ71… (4 row(s), parents: node_01M8ZVD, node_01M8ZVD) · 
-commit 606c6889b7
+set CPT on node_01M8ZWH3T0… (4 row(s), parents: node_01M8ZWH, node_01M8ZWH) · 
+commit 0f52aa24db
 ```
 
 ### `latris bn set-cpt Respiratory Health --parents Air Quality Index,Green Infrastructure --probs 0.9,0.1,0.93,0.07,0.75,0.25,0.8,0.2,0.45,0.55,0.55,0.45 --origin human-elicited`
 
 ```
-set CPT on node_01M8ZVDQAY… (6 row(s), parents: node_01M8ZVD, node_01M8ZVD) · 
-commit 0a7fbeb09d
+set CPT on node_01M8ZWH3XE… (6 row(s), parents: node_01M8ZWH, node_01M8ZWH) · 
+commit 0748662267
 ```
 
 _The model is now fully quantified — the gate passes._
@@ -2313,7 +2313,7 @@ Prior marginals
 │ Respiratory Health   │ good 0.747   poor 0.253                  │
 └──────────────────────┴──────────────────────────────────────────┘
 
-recorded · run analysis-run_01M8Z… · commit 0daaf37080
+recorded · run analysis-run_01M8Z… · commit f821fcaaa6
 ```
 
 _Predictive inference: condition on a strict transport policy and propagate forward. Air Quality Index and Respiratory Health shift toward their better states._
@@ -2330,7 +2330,7 @@ Posterior marginals  (given Transport Policy=strict)
 │ Respiratory Health │ good 0.796   poor 0.204                  │
 └────────────────────┴──────────────────────────────────────────┘
 
-recorded · run analysis-run_01M8Z… · commit a29bb8a643
+recorded · run analysis-run_01M8Z… · commit 61827a0bef
 ```
 
 _Diagnostic inference: condition on poor respiratory health and reason backwards. The posteriors for a lax policy and high emissions rise above their priors — BN reasoning runs in both directions along the causal edges._
@@ -2347,7 +2347,7 @@ Posterior marginals  (given Respiratory Health=poor)
 │ Vehicle Emissions │ low 0.338   high 0.662   │
 └───────────────────┴──────────────────────────┘
 
-recorded · run analysis-run_01M8Z… · commit bb13809ba6
+recorded · run analysis-run_01M8Z… · commit bb02475b14
 ```
 
 _Analyses also speak --json — one object an agent can read instead of a table. The hosted MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it._
@@ -2355,7 +2355,7 @@ _Analyses also speak --json — one object an agent can read instead of a table.
 ### `latris --json bn query --evidence Transport Policy=strict --query Respiratory Health`
 
 ```
-{"result": {"given": {"Transport Policy": "strict"}, "soft": {}, "likelihood": {}, "set": {}, "marginals": {"Respiratory Health": {"good": 0.7964, "poor": 0.2036}}, "run_id": "analysis-run_01M8ZVEC960ERNP15DY50XPPWY"}, "commit_sha": "1cb51a409bfb68744698f7e0ed64003d1fef23e5"}
+{"result": {"given": {"Transport Policy": "strict"}, "soft": {}, "likelihood": {}, "set": {}, "marginals": {"Respiratory Health": {"good": 0.7964, "poor": 0.2036}}, "run_id": "analysis-run_01M8ZWHS766JVJ6A1PB2CYWWWV"}, "commit_sha": "1ab200f352801ad54c9613e10f166035180191be"}
 ```
 
 
@@ -2406,7 +2406,7 @@ _A monitoring dataset whose columns match the node labels is registered (180 row
 ### `latris bn learn monitoring --estimator mle --yes`
 
 ```
-Parameter learning preview — dataset dataset_01M8ZVECG4…, 180 row(s) used, 0 
+Parameter learning preview — dataset dataset_01M8ZWHSF2…, 180 row(s) used, 0 
 dropped (NA)
 
 ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━━┓
@@ -2418,7 +2418,7 @@ dropped (NA)
 │ Green Infrastructure │ data-derived │ 1       │ 0    │              │
 │ Transport Policy     │ data-derived │ 1       │ 0    │              │
 └──────────────────────┴──────────────┴─────────┴──────┴──────────────┘
-applied · run analysis-run_01M8Z… · commit d5886050d8
+applied · run analysis-run_01M8Z… · commit 70bbf1f6ad
 ```
 
 _A build spec can learn too: `"bn": {"learn": [{"dataset": "monitoring", "estimator": "mle"}]}` learns the tables after the spec's states and tables, with the same protection for elicited rows. The dataset must be registered first; if it is missing or doesn't fit the network, the build changes nothing. The ALARM replication below uses it._
@@ -2431,52 +2431,52 @@ For a high-fan-in binary node, a Noisy-OR avoids CPT explosion: each cause contr
 ### `latris node add Service Outage --kind variable`
 
 ```
-added variable Service Outage (node_01M8ZVECTGKS2WP9P2Q71149DS) · commit 
-eccd8ca88f
+added variable Service Outage (node_01M8ZWHSSPRNCGJ9QHDAHNB354) · commit 
+bc6b646b85
 ```
 
 ### `latris node add Grid Failure --kind variable`
 
 ```
-added variable Grid Failure (node_01M8ZVECZP0CKYH86GSMQ95RV2) · commit 
-ec9fc03337
+added variable Grid Failure (node_01M8ZWHSXSCVE76MS0E1PGF0FZ) · commit 
+18326d6969
 ```
 
 ### `latris node add Cyber Attack --kind variable`
 
 ```
-added variable Cyber Attack (node_01M8ZVED40PZ70PGMK1HN7NXPR) · commit 
-3eb76f5504
+added variable Cyber Attack (node_01M8ZWHT423GSNAPKYTNSZTEAF) · commit 
+010a341334
 ```
 
 ### `latris bn set-state-space Service Outage yes,no`
 
 ```
-set state space on node_01M8ZVECTG… = yes, no · commit 5bde8c3f82
+set state space on node_01M8ZWHSSP… = yes, no · commit af14824c15
 ```
 
 ### `latris bn set-state-space Grid Failure yes,no`
 
 ```
-set state space on node_01M8ZVECZP… = yes, no · commit 61cb1d68a9
+set state space on node_01M8ZWHSXS… = yes, no · commit 2120cdcb57
 ```
 
 ### `latris bn set-state-space Cyber Attack yes,no`
 
 ```
-set state space on node_01M8ZVED40… = yes, no · commit 9ee99b3c67
+set state space on node_01M8ZWHT42… = yes, no · commit 613228d6cb
 ```
 
 ### `latris bn set-cpt Grid Failure --probs 0.05,0.95`
 
 ```
-set CPT on node_01M8ZVECZP… (1 row(s), parents: —) · commit f1a3c9e79a
+set CPT on node_01M8ZWHSXS… (1 row(s), parents: —) · commit da160d5576
 ```
 
 ### `latris bn set-cpt Cyber Attack --probs 0.02,0.98`
 
 ```
-set CPT on node_01M8ZVED40… (1 row(s), parents: —) · commit e58b5336b5
+set CPT on node_01M8ZWHT42… (1 row(s), parents: —) · commit 274fd49ac5
 ```
 
 _Two independent causes + a leak — five numbers instead of a full 2-parent table._
@@ -2484,8 +2484,8 @@ _Two independent causes + a leak — five numbers instead of a full 2-parent tab
 ### `latris bn set-noisy-or Service Outage -c Grid Failure=yes:0.8 -c Cyber Attack=yes:0.6 --leak 0.01 --active yes`
 
 ```
-set Noisy-OR on node_01M8ZVECTG… (2 cause(s), leak 0.01, effect = yes) · commit 
-dbdb130351
+set Noisy-OR on node_01M8ZWHSSP… (2 cause(s), leak 0.01, effect = yes) · commit 
+d379e65304
 ```
 
 ### `latris bn cpts`
@@ -2584,7 +2584,7 @@ Posterior marginals
 │ Air Quality Index  │ good 0.150   moderate 0.150   poor 0.700 │
 └────────────────────┴──────────────────────────────────────────┘
 
-recorded · run analysis-run_01M8Z… · commit 14e9a0dbcc
+recorded · run analysis-run_01M8Z… · commit 8d71b592af
 ```
 
 _The single most likely combination of states given poor respiratory health — with how decisive each part is, and where a factor's own favourite differs._
@@ -2615,7 +2615,7 @@ Given Respiratory Health = poor, the most likely explanation is Transport Policy
 │                     │             │                     │ yes                │
 └─────────────────────┴─────────────┴─────────────────────┴────────────────────┘
 
-recorded · run analysis-run_01M8Z… · commit 117c55d016
+recorded · run analysis-run_01M8Z… · commit 8b2f18aed5
 ```
 
 _Say how well each table is known: the respiratory table was elicited from one clinician (worth about 10 observations); the air-quality table was learned from 180 monitoring rows. The other tables stay fixed._
@@ -2623,19 +2623,19 @@ _Say how well each table is known: the respiratory table was elicited from one c
 ### `latris bn set-uncertainty Respiratory Health --n 10 --rationale Elicited from one clinician`
 
 ```
-uncertainty Respiratory Health: worth 10 observations · commit 0d5ce624cc
+uncertainty Respiratory Health: worth 10 observations · commit e774b1b8d2
 ```
 
 ### `latris bn set-uncertainty Air Quality Index --n 180 --rationale Learned from 180 monitoring rows`
 
 ```
-uncertainty Air Quality Index: worth 180 observations · commit b8f22082e2
+uncertainty Air Quality Index: worth 180 observations · commit 76122eb9ed
 ```
 
 ### `latris bn set-uncertainty Vehicle Emissions --n 40 --rationale First guess`
 
 ```
-uncertainty Vehicle Emissions: worth 40 observations · commit f353d6c040
+uncertainty Vehicle Emissions: worth 40 observations · commit 53eea0a90f
 ```
 
 ### `latris bn uncertainty`
@@ -2657,7 +2657,7 @@ _A range set in error comes off again; the table keeps its values._
 ### `latris bn clear-uncertainty Vehicle Emissions`
 
 ```
-cleared uncertainty on Vehicle Emissions · commit 04cc99445d
+cleared uncertainty on Vehicle Emissions · commit 1df6486a5d
 ```
 
 ### `latris bn monte-carlo Respiratory Health --state poor --evidence Transport Policy=strict --runs 300`
@@ -2680,7 +2680,7 @@ clinician
 Transport Policy, Vehicle Emissions
   driven by: Respiratory Health (ρ=-0.49), Air Quality Index (ρ=-0.15)
 
-recorded · run analysis-run_01M8Z… · commit 6b16d7e292
+recorded · run analysis-run_01M8Z… · commit c357036281
 ```
 
 _Which table's uncertainty matters more for that answer? Global sensitivity treats each table as one input — all its rows sampled together — and gives its share of the answer's variance._
@@ -2706,7 +2706,7 @@ Held at their value (no range): Cyber Attack, Green Infrastructure, Grid
 Failure, Service Outage, Transport Policy, Vehicle Emissions
 256 model runs, seed 1234
 
-recorded · commit 4808db4e31
+recorded · commit 25c86cdcf2
 ```
 
 
@@ -2751,7 +2751,7 @@ Posterior marginals
 │ Air Quality Index │ good 0.333   moderate 0.333   poor 0.333 │
 └───────────────────┴──────────────────────────────────────────┘
 
-recorded · run analysis-run_01M8Z… · commit c0b0cf13f6
+recorded · run analysis-run_01M8Z… · commit 4590692e03
 ```
 
 _The other analyses (explain, sensitivity, monte-carlo) take --set too. Explaining poor health that we *made* so leaves the air and its causes at the states their priors favour._
@@ -2787,26 +2787,26 @@ Quality Index = good, Grid Failure = no, Cyber Attack = no, Service Outage = no
 ### `latris node add Clinic Visits --kind variable`
 
 ```
-added variable Clinic Visits (node_01M8ZVEGVMY5B7373EHT9EKBWA) · commit 
-2b660b4f62
+added variable Clinic Visits (node_01M8ZWHXY419CGGDAWS82MXC92) · commit 
+1aec7a06f5
 ```
 
 ### `latris edge add Air Quality Index Clinic Visits --kind causal`
 
 ```
-added edge edge_01M8ZVEH4KJR8XJXEMJZJPF2M2 (causal) · commit 98af0359de
+added edge edge_01M8ZWHY70NC6M2134DSRC96DY (causal) · commit 9d2b8be079
 ```
 
 ### `latris edge add Respiratory Health Clinic Visits --kind causal`
 
 ```
-added edge edge_01M8ZVEH90PNJJ789WQBVARZ6H (causal) · commit 9e82da34e7
+added edge edge_01M8ZWHYAQHR791E0R6FJ48HNB (causal) · commit 8c89804be3
 ```
 
 ### `latris bn set-state-space Clinic Visits low,high --ordered`
 
 ```
-set state space on node_01M8ZVEGVM… = low, high · commit d9bc41433d
+set state space on node_01M8ZWHXY4… = low, high · commit 766e4a33bf
 ```
 
 _Base 80/20 when nothing pushes; moderate air adds 1, poor air 2, poor health 2.5 (logits, toward 'high'). Twelve probabilities from four numbers._
@@ -2814,7 +2814,7 @@ _Base 80/20 when nothing pushes; moderate air adds 1, poor air 2, poor health 2.
 ### `latris bn set-weighted Clinic Visits --base 0.8,0.2 --toward high -w Air Quality Index=moderate:1 -w Air Quality Index=poor:2 -w Respiratory Health=poor:2.5`
 
 ```
-set weighted table on node_01M8ZVEGVM… (6 rows) · commit 591d769aab
+set weighted table on node_01M8ZWHXY4… (6 rows) · commit 0064b75bd9
 ```
 
 ### `latris bn query --evidence Transport Policy=strict --query Clinic Visits --no-record`
@@ -2834,7 +2834,7 @@ _A factor leaves the network without being deleted: its states and table go; it 
 ### `latris bn remove-states Clinic Visits`
 
 ```
-removed node_01M8ZVEGVM… from the network (2 row(s)) · commit 4287536a09
+removed node_01M8ZWHXY4… from the network (2 row(s)) · commit b18eda25df
 ```
 
 
@@ -2845,14 +2845,14 @@ A what-if that changes probabilities is a scenario, not an edit to the model: it
 ### `latris bn set-scenario Street trees --table Green Infrastructure=0.2,0.8 --rationale Canopy programme: most districts reach high green infrastructure`
 
 ```
-scenario Street trees: P(Green Infrastructure) → 0.2, 0.8 · commit 0bc182b4f1
+scenario Street trees: P(Green Infrastructure) → 0.2, 0.8 · commit a3cc7f6ba5
 ```
 
 ### `latris bn set-scenario Street trees and filters --extends Street trees --table Air Quality Index[Vehicle Emissions=high]=0.5,0.35,0.15 --rationale Roadside filters: high-emission streets get the air of low-emission ones`
 
 ```
 scenario Street trees and filters (extends Street trees): P(Air Quality Index | 
-Vehicle Emissions = high) → 0.5, 0.35, 0.15 · commit a070e72740
+Vehicle Emissions = high) → 0.5, 0.35, 0.15 · commit 2a62c0b519
 ```
 
 ### `latris bn scenarios`
@@ -2902,7 +2902,7 @@ lax
 points), lower in 100% of draws, higher in 0%; vs the baseline: 6.7 points 
 lower; given Transport Policy = lax
 
-recorded · run analysis-run_01M8Z… · commit 4032b21784
+recorded · run analysis-run_01M8Z… · commit b883152e73
 ```
 
 _A scenario nobody needs is removed by name (one another scenario extends is refused)._
@@ -2910,13 +2910,13 @@ _A scenario nobody needs is removed by name (one another scenario extends is ref
 ### `latris bn set-scenario Hot week --observe Air Quality Index=poor --rationale Trying a heatwave`
 
 ```
-scenario Hot week: observes Air Quality Index = poor · commit e69e675dce
+scenario Hot week: observes Air Quality Index = poor · commit 58a30caaa3
 ```
 
 ### `latris bn remove-scenario Hot week`
 
 ```
-removed scenario Hot week · commit e3b3e13206
+removed scenario Hot week · commit 0060ec906f
 ```
 
 
@@ -2938,83 +2938,83 @@ A stock-and-flow model of the urban PM2.5 load: emissions fill it, dispersal dra
 ### `latris node add PM2.5 Load --kind variable`
 
 ```
-added variable PM2.5 Load (node_01M8ZVEKY1A72KF64C3S5J512P) · commit 309c2f4cfe
+added variable PM2.5 Load (node_01M8ZWJ0V7NFXXC76HWR22ZZ0F) · commit 94a0e61975
 ```
 
 ### `latris node add Emission --kind variable`
 
 ```
-added variable Emission (node_01M8ZVEM34XKEV5A522CT4MPFE) · commit cc4cc4bf6f
+added variable Emission (node_01M8ZWJ108MDSQ6XXKCFDHAZ78) · commit 33d00a00a9
 ```
 
 ### `latris node add Dispersal --kind variable`
 
 ```
-added variable Dispersal (node_01M8ZVEM78E77AAC2WQ7QP8F0T) · commit 3f20aaafb9
+added variable Dispersal (node_01M8ZWJ14EVHX59XEPX874QKTP) · commit b8cef21432
 ```
 
 ### `latris node add Emission Rate --kind variable`
 
 ```
-added variable Emission Rate (node_01M8ZVEMBT496NVP21D9NXY4K3) · commit 
-0a2fded224
+added variable Emission Rate (node_01M8ZWJ18J1G4QXMWZ6ZPVXSK8) · commit 
+f6246ce279
 ```
 
 ### `latris node add Dispersal Rate --kind variable`
 
 ```
-added variable Dispersal Rate (node_01M8ZVEMG6C8B9ZNCK7QKZ18MS) · commit 
-2395e537e7
+added variable Dispersal Rate (node_01M8ZWJ1CZ98QT0JBBQSCZH4G6) · commit 
+46a060e563
 ```
 
 ### `latris node add Urban Sources --kind variable`
 
 ```
-added variable Urban Sources (node_01M8ZVEMMS2QNV36CDYJ9S7YXF) · commit 
-2f91110d50
+added variable Urban Sources (node_01M8ZWJ1HEDSAA36NW47JC1NNA) · commit 
+2197a19de6
 ```
 
 ### `latris node add Regional Air --kind variable`
 
 ```
-added variable Regional Air (node_01M8ZVEMSPVAK25T9Q352QV11N) · commit 
-20ae6960f0
+added variable Regional Air (node_01M8ZWJ1PQ7P022JMZ6J2KNSR6) · commit 
+0f463c7d6d
 ```
 
 ### `latris edge add Urban Sources Emission --kind flow`
 
 ```
-added edge edge_01M8ZVEN3T4FXW1081D6REX2X0 (flow) · commit 4fcd6e9b06
+added edge edge_01M8ZWJ1ZZH3860ZCCRFDV5101 (flow) · commit 22821eaed6
 ```
 
 ### `latris edge add Emission PM2.5 Load --kind flow`
 
 ```
-added edge edge_01M8ZVEN9AME2K8AZ0EETGF350 (flow) · commit bbaa756241
+added edge edge_01M8ZWJ24W71VD3C0CS1QDHRJT (flow) · commit a83a11e4a1
 ```
 
 ### `latris edge add PM2.5 Load Dispersal --kind flow`
 
 ```
-added edge edge_01M8ZVENDX9CJBQHADM93V1ETC (flow) · commit 0d7c29c4fd
+added edge edge_01M8ZWJ29QJ73B96WDQ50B8JBZ (flow) · commit 33f4ef9940
 ```
 
 ### `latris edge add Dispersal Regional Air --kind flow`
 
 ```
-added edge edge_01M8ZVENJP7RHFVCZ4HY9D1CJ4 (flow) · commit 3371007d56
+added edge edge_01M8ZWJ2EAY04GJNPN1M7T46YE (flow) · commit b02a4a3d59
 ```
 
 ### `latris edge add Emission Rate Emission --kind causal`
 
 ```
-added edge edge_01M8ZVENQBA7XB20WP126W38MG (causal) · commit dc8f4e8453
+added edge edge_01M8ZWJ2JWH2KPPTDMJSKQMB39 (causal) · commit 9da5fa79c0
 ```
 
 ### `latris edge add Dispersal Rate Dispersal --kind causal`
 
 ```
-added edge edge_01M8ZVENWJMERR6JSBV8S145AN (causal) · commit ca823e0ad8
+added edge edge_01M8ZWJ2QP0YPX52H93FQFCHNA (causal) · commit 58f200fa1e
 ```
 
 _The diagram exists, but nothing is classified yet — the check names every gap._
@@ -3048,67 +3048,67 @@ _The diagram exists, but nothing is classified yet — the check names every gap
 ### `latris sd set-role PM2.5 Load stock`
 
 ```
-set PM2.5 Load → stock · commit bee0d86576
+set PM2.5 Load → stock · commit 3aaf06b797
 ```
 
 ### `latris sd set-role Emission flow`
 
 ```
-set Emission → flow · commit d0cfa72d08
+set Emission → flow · commit f071a1cf33
 ```
 
 ### `latris sd set-role Dispersal flow`
 
 ```
-set Dispersal → flow · commit 00b3d38fd7
+set Dispersal → flow · commit 54fa581b50
 ```
 
 ### `latris sd set-role Emission Rate constant`
 
 ```
-set Emission Rate → constant · commit 83b475134e
+set Emission Rate → constant · commit 46601bde2a
 ```
 
 ### `latris sd set-role Dispersal Rate constant`
 
 ```
-set Dispersal Rate → constant · commit 99f586bd80
+set Dispersal Rate → constant · commit 126c2d4964
 ```
 
 ### `latris sd set-role Urban Sources source_sink`
 
 ```
-set Urban Sources → source_sink · commit 2aabb76de3
+set Urban Sources → source_sink · commit 2bf89a9c1d
 ```
 
 ### `latris sd set-role Regional Air source_sink`
 
 ```
-set Regional Air → source_sink · commit 51b3951b57
+set Regional Air → source_sink · commit 075f11506c
 ```
 
 ### `latris sd set-initial-value PM2.5 Load 20 --units tonne --non-negative --origin data-derived`
 
 ```
-set PM2.5 Load(0) = 20 tonne · commit 615c16c4c7
+set PM2.5 Load(0) = 20 tonne · commit d28505579d
 ```
 
 ### `latris sd set-constant Emission Rate 120 --units tonne/year --origin data-derived`
 
 ```
-set Emission Rate = 120 tonne/year · commit 0455f71870
+set Emission Rate = 120 tonne/year · commit 8aa08384dd
 ```
 
 ### `latris sd set-constant Dispersal Rate 2 --units 1/year --origin human-elicited`
 
 ```
-set Dispersal Rate = 2 1/year · commit 0fdf6b4a42
+set Dispersal Rate = 2 1/year · commit 5c1e1af70b
 ```
 
 ### `latris sd set-equation Emission emission_rate --units tonne/year`
 
 ```
-set Emission = emission_rate  · commit 96b4fcebe5
+set Emission = emission_rate  · commit 4780c95a62
 ```
 
 _Equations name variables by slugified label (PM2.5 Load → pm2_5_load). A deliberate slip: adding a load to a rate. It parses, but every value is a unit-bearing quantity, so the check catches the dimensional error._
@@ -3116,7 +3116,7 @@ _Equations name variables by slugified label (PM2.5 Load → pm2_5_load). A deli
 ### `latris sd set-equation Dispersal pm2_5_load + dispersal_rate --units tonne/year`
 
 ```
-set Dispersal = pm2_5_load + dispersal_rate  · commit 5e056504fd
+set Dispersal = pm2_5_load + dispersal_rate  · commit 85b5ca0586
 ```
 
 ### `latris sd check`
@@ -3134,7 +3134,7 @@ set Dispersal = pm2_5_load + dispersal_rate  · commit 5e056504fd
 ### `latris sd set-equation Dispersal pm2_5_load * dispersal_rate --units tonne/year`
 
 ```
-set Dispersal = pm2_5_load * dispersal_rate  · commit e7fcc14114
+set Dispersal = pm2_5_load * dispersal_rate  · commit bc2805f59f
 ```
 
 ### `latris sd check`
@@ -3207,7 +3207,7 @@ point(s)
 │ Emission   │ flow  │   120 │     120 │ 120 │     120 │ tonne/year │
 └────────────┴───────┴───────┴─────────┴─────┴─────────┴────────────┘
 
-recorded · run analysis-run_01M8Z… · commit 964ee3b10d
+recorded · run analysis-run_01M8Z… · commit a1508a88d1
 ```
 
 _Calibrate to data: monitoring of the load (synthetic) suggests more is emitted than the 120 a year assumed. `sd calibrate` fits the emission rate by least squares, on the log scale since a load is positive, and gives it with a 95% interval and the fit. `--apply` would write it into the model as data-derived, citing the fit; here the model keeps 120._
@@ -3215,7 +3215,7 @@ _Calibrate to data: monitoring of the load (synthetic) suggests more is emitted 
 ### `latris data add /tmp/latris_demo_pm25.csv --name pm25-monitoring --description PM2.5 load measured twice a year (synthetic).`
 
 ```
-added dataset pm25-monitoring: 7 rows, 2 columns · commit 5aaa0fdbdb
+added dataset pm25-monitoring: 7 rows, 2 columns · commit bd50251f99
 ```
 
 ### `latris sd calibrate pm25-monitoring --time year --fit Emission Rate --log`
@@ -3236,7 +3236,7 @@ is only as good as the ones held fixed. The errors are independent from one time
 point to the next and similar in size on the fitting scale (absolute for linear,
 relative for log); the intervals are local approximations around the best fit.
 
-recorded · commit c0648d9224
+recorded · commit 3a7fc1c8a4
 ```
 
 _The dispersal rate was elicited from an expert, so the fit leaves it alone and says so._
@@ -3256,71 +3256,71 @@ Heavy pollution tends to coincide with stagnant air, which slows dispersal. That
 ### `latris node add Stagnation Effect --kind variable`
 
 ```
-added variable Stagnation Effect (node_01M8ZVESNASQVPM7CQN6VRR078) · commit 
-bba924f664
+added variable Stagnation Effect (node_01M8ZWJ6BB89DZBV1A65ZT0CWT) · commit 
+95c8520c7e
 ```
 
 ### `latris node add Reference Load --kind variable`
 
 ```
-added variable Reference Load (node_01M8ZVESTHC5D7M5HYYZBK7ZE6) · commit 
-715f9dcddc
+added variable Reference Load (node_01M8ZWJ6H3KM7MDA1TCV5A7C8P) · commit 
+ebf3906001
 ```
 
 ### `latris edge add PM2.5 Load Stagnation Effect --kind causal`
 
 ```
-added edge edge_01M8ZVET0H8XRSJ1JN2DH0B9Z1 (causal) · commit 6ee3ac6927
+added edge edge_01M8ZWJ6PNAPBBYHM0M5959TYJ (causal) · commit ae56d8872e
 ```
 
 ### `latris edge add Reference Load Stagnation Effect --kind causal`
 
 ```
-added edge edge_01M8ZVET5QSBDC5A6XZNN928NX (causal) · commit 3cca019b5f
+added edge edge_01M8ZWJ6VF7BJ39R6FY6S6A4MR (causal) · commit 66464b1eb8
 ```
 
 ### `latris edge add Stagnation Effect Dispersal --kind causal`
 
 ```
-added edge edge_01M8ZVETBCNJHF4KQJ2KHGN90B (causal) · commit 68f90e2a0f
+added edge edge_01M8ZWJ70Q4WY8371E03RRBE5Y (causal) · commit aaa264ba2f
 ```
 
 ### `latris sd set-role Stagnation Effect auxiliary`
 
 ```
-set Stagnation Effect → auxiliary · commit 38a9e8debe
+set Stagnation Effect → auxiliary · commit b6200abb8e
 ```
 
 ### `latris sd set-role Reference Load constant`
 
 ```
-set Reference Load → constant · commit 7e03b74003
+set Reference Load → constant · commit 21aeedc24d
 ```
 
 ### `latris sd set-constant Reference Load 50 --units tonne`
 
 ```
-set Reference Load = 50 tonne · commit ff418c27b2
+set Reference Load = 50 tonne · commit 8e7f156119
 ```
 
 ### `latris sd set-equation Stagnation Effect TABLE(pm2_5_load / reference_load) --units dimensionless`
 
 ```
-set Stagnation Effect = TABLE(pm2_5_load / reference_load)  · commit f438aabca9
+set Stagnation Effect = TABLE(pm2_5_load / reference_load)  · commit f5afbe3c66
 ```
 
 ### `latris sd set-table Stagnation Effect -p 0:1 -p 1:0.8 -p 2:0.5 --x-units dimensionless --y-units dimensionless --origin human-elicited`
 
 ```
 set table on Stagnation Effect (3 point(s), dimensionless → dimensionless) · 
-commit fa4bdc2a25
+commit e4d8c37a39
 ```
 
 ### `latris sd set-equation Dispersal pm2_5_load * dispersal_rate * stagnation_effect --units tonne/year`
 
 ```
 set Dispersal = pm2_5_load * dispersal_rate * stagnation_effect  · commit 
-49e3ab1c8b
+be552bc400
 ```
 
 ### `latris sd tables`
@@ -3369,7 +3369,7 @@ A scenario is the baseline with some values changed, saved with the model and it
 ### `latris sd set-scenario Clean transport --set Emission Rate=6.5 tonne/month --description Electrified buses and freight --rationale Policy target: one-third cut`
 
 ```
-scenario Clean transport: Emission Rate = 6.5 tonne/month · commit c4ea7e3060
+scenario Clean transport: Emission Rate = 6.5 tonne/month · commit f55a09fc32
 ```
 
 ### `latris sd set-scenario Wrong units --set Emission Rate=80 person`
@@ -3382,7 +3382,7 @@ it (give it in tonne/year or a compatible unit)
 ### `latris sd set-scenario Trial value --set Emission Rate=100 --rationale A quick try`
 
 ```
-scenario Trial value: Emission Rate = 100 tonne/year · commit 1c274624cc
+scenario Trial value: Emission Rate = 100 tonne/year · commit 06df52df25
 ```
 
 ### `latris sd scenarios`
@@ -3401,7 +3401,7 @@ scenario Trial value: Emission Rate = 100 tonne/year · commit 1c274624cc
 ### `latris sd remove-scenario Trial value`
 
 ```
-removed scenario Trial value · commit 3e0a17b5b5
+removed scenario Trial value · commit 7f3bb374b8
 ```
 
 _Simulating with the scenario compares it with the baseline. Cutting emissions keeps the load below the stagnation tipping point, so it settles near 48 t instead of climbing to 120 t. The result is recorded: reports show it._
@@ -3435,7 +3435,7 @@ Scenario Clean transport — Electrified buses and freight
 │ Effect        │              │              │       (+61.3%) │               │
 └───────────────┴──────────────┴──────────────┴────────────────┴───────────────┘
 
-recorded · run analysis-run_01M8Z… · commit 1e5fd190ce
+recorded · run analysis-run_01M8Z… · commit 7ee7c31f30
 ```
 
 
@@ -3447,13 +3447,13 @@ Each uncertain value gets a distribution in its own units, with the reason for i
 
 ```
 uncertainty Emission Rate ~ triangular(min=90, mode=120, max=140) · commit 
-20a4832d5e
+050892ccde
 ```
 
 ### `latris sd set-uncertainty Dispersal Rate lognormal --mean 2 --sd 0.4 --rationale Wind-speed variability across years`
 
 ```
-uncertainty Dispersal Rate ~ lognormal(mean=2, sd=0.4) · commit 9685370be9
+uncertainty Dispersal Rate ~ lognormal(mean=2, sd=0.4) · commit ac04a47ff4
 ```
 
 ### `latris sd uncertainty`
@@ -3479,13 +3479,13 @@ _A range on the starting load, then taken off again: the initial value stays fix
 ### `latris sd set-uncertainty PM2.5 Load uniform --min 15 --max 25`
 
 ```
-uncertainty PM2.5 Load ~ uniform(min=15, max=25) · commit dce7dffff3
+uncertainty PM2.5 Load ~ uniform(min=15, max=25) · commit fe276382e8
 ```
 
 ### `latris sd clear-uncertainty PM2.5 Load`
 
 ```
-cleared uncertainty on PM2.5 Load · commit c9bdbbe1e5
+cleared uncertainty on PM2.5 Load · commit 243dd61c7c
 ```
 
 _A beta or gamma also takes the mean and standard deviation a study reports, converted to its own parameters (the method of moments), with the mean and sd as given kept in the reason._
@@ -3493,13 +3493,13 @@ _A beta or gamma also takes the mean and standard deviation a study reports, con
 ### `latris sd set-uncertainty PM2.5 Load gamma --mean 20 --sd 2 --rationale Monitoring network's reported spread`
 
 ```
-uncertainty PM2.5 Load ~ gamma(shape=100, scale=0.2) · commit 47223f9b0e
+uncertainty PM2.5 Load ~ gamma(shape=100, scale=0.2) · commit 472a9ed4a2
 ```
 
 ### `latris sd clear-uncertainty PM2.5 Load`
 
 ```
-cleared uncertainty on PM2.5 Load · commit 9077245dab
+cleared uncertainty on PM2.5 Load · commit 3313839d5e
 ```
 
 _Units that parse but are almost certainly a slip get a warning when a build applies them: `megametre ** 3` reads like megalitres and is a cube a thousand kilometres a side. The value is still set, so the factor is taken out again here._
@@ -3508,7 +3508,7 @@ _Units that parse but are almost certainly a slip get a warning when a build app
 
 ```
 built 1 factors, 0 links, 0 sources, 0 citations, 0 assumptions, 0 questions, 2 
-parameters · commit b1b0b8fdb5
+parameters · commit abcbfd2242
 units 'megametre ** 3': megameter**3 is the volume of a cube 1,000 km on a side.
 If you meant megaliter (a million litres, 1,000 m³), change the units; results 
 that use this will be off by many orders of magnitude.
@@ -3517,14 +3517,14 @@ that use this will be off by many orders of magnitude.
 ### `latris sd unset-role Airshed volume`
 
 ```
-removed Airshed volume from the simulation (2 row(s)) · commit 6307490ec4
+removed Airshed volume from the simulation (2 row(s)) · commit d1401f4b5f
 ```
 
 ### `latris node remove Airshed volume`
 
 ```
-removed Airshed volume (node_01M8ZVEXMK8G4VA8WSK0HDHQPD) + 0 edge(s) · commit 
-061d92e18a
+removed Airshed volume (node_01M8ZWJA2SAW7NXJ82S2MJ3013) + 0 edge(s) · commit 
+ad8917eacc
 ```
 
 ### `latris sd monte-carlo --runs 100 --final-time 10 --dt 0.05 --method euler --saveper 0.5`
@@ -3539,7 +3539,7 @@ PM2.5 Load at 10 years: median 118.1, 95% of runs 48.5–174.2 tonne
   50% of runs 104.3–139.1; baseline 120
   driven by: Dispersal Rate (ρ=-0.90), Emission Rate (ρ=+0.33)
 
-recorded · run analysis-run_01M8Z… · commit df9812acff
+recorded · run analysis-run_01M8Z… · commit 464b6f5b81
 ```
 
 
@@ -3570,7 +3570,7 @@ Sensitivity of PM2.5 Load — final value, baseline 119.99 tonne
 │            │             │            │             │           │ checked    │
 └────────────┴─────────────┴────────────┴─────────────┴───────────┴────────────┘
 
-recorded · run analysis-run_01M8Z… · commit 1a791244aa
+recorded · run analysis-run_01M8Z… · commit 11a0b88e3f
 ```
 
 
@@ -3598,7 +3598,7 @@ B1 (PM2.5 Load → Dispersal) dominates 0–2.2 years (66%); then R1 (PM2.5 Load
 Stagnation Effect → Dispersal) dominates 2.2–2.6 years (52%); then B1 (PM2.5 
 Load → Dispersal) dominates 2.6–10 years (100%)
 
-recorded · run analysis-run_01M8Z… · commit c46fb292ac
+recorded · run analysis-run_01M8Z… · commit c62e344247
 ```
 
 _Reports show the latest result of each analysis; `results hide` leaves one out._
@@ -3609,7 +3609,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 ┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
 ┃ Run        ┃ Kind           ┃ Date          ┃ Status         ┃ Summary       ┃
 ┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
-│ 01M8ZVEYFG │ sd-loops       │ 2026-12-04T0… │ in reports     │ Loop          │
+│ 01M8ZWJAXK │ sd-loops       │ 2026-12-04T0… │ in reports     │ Loop          │
 │            │                │               │                │ dominance: B1 │
 │            │                │               │                │ (PM2.5 Load → │
 │            │                │               │                │ Dispersal)    │
@@ -3623,7 +3623,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ Dispersal)    │
 │            │                │               │                │ dominates     │
 │            │                │               │                │ 2.2–          │
-│ 01M8ZVEYBA │ sd-sensitivity │ 2026-12-04T0… │ in reports     │ Sensitivity   │
+│ 01M8ZWJASK │ sd-sensitivity │ 2026-12-04T0… │ in reports     │ Sensitivity   │
 │            │                │               │                │ of PM2.5 Load │
 │            │                │               │                │ (final value, │
 │            │                │               │                │ baseline      │
@@ -3636,7 +3636,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ (weak);       │
 │            │                │               │                │ Reference     │
 │            │                │               │                │ Load s        │
-│ 01M8ZVEY71 │ sd-monte-carlo │ 2026-12-04T0… │ in reports     │ Monte Carlo,  │
+│ 01M8ZWJANJ │ sd-monte-carlo │ 2026-12-04T0… │ in reports     │ Monte Carlo,  │
 │            │                │               │                │ 100/100 runs  │
 │            │                │               │                │ (lhs, seed    │
 │            │                │               │                │ 1234): PM2.5  │
@@ -3646,7 +3646,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ runs          │
 │            │                │               │                │ 48.5–174.2    │
 │            │                │               │                │ tonne         │
-│ 01M8ZVEWMA │ sd-simulation  │ 2026-12-04T0… │ in reports     │ Simulated     │
+│ 01M8ZWJ91K │ sd-simulation  │ 2026-12-04T0… │ in reports     │ Simulated     │
 │            │                │               │                │ 0–10 years.   │
 │            │                │               │                │ baseline:     │
 │            │                │               │                │ PM2.5 Load 20 │
@@ -3656,7 +3656,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ PM2.5 Load 20 │
 │            │                │               │                │ → 48.3514     │
 │            │                │               │                │ tonne         │
-│ 01M8ZVESDS │ sd-calibration │ 2026-12-04T0… │ in reports,    │ Calibrated to │
+│ 01M8ZWJ647 │ sd-calibration │ 2026-12-04T0… │ in reports,    │ Calibrated to │
 │            │                │               │ out of date    │ pm25-monitor… │
 │            │                │               │                │ (PM2.5 Load;  │
 │            │                │               │                │ 7             │
@@ -3666,7 +3666,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ 146 (95% CI   │
 │            │                │               │                │ 141.1 to      │
 │            │                │               │                │ 150.9)        │
-│ 01M8ZVEKCC │ bn-options     │ 2026-12-04T0… │ in reports     │ Options       │
+│ 01M8ZWJ0BQ │ bn-options     │ 2026-12-04T0… │ in reports     │ Options       │
 │            │                │               │                │ compared on   │
 │            │                │               │                │ P(Respiratory │
 │            │                │               │                │ Health =      │
@@ -3679,14 +3679,14 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ changes) —    │
 │            │                │               │                │ P(Respiratory │
 │            │                │               │                │ Health = po   │
-│ 01M8ZVEGKX │ bn-query       │ 2026-12-04T0… │ in reports     │ P(· | set     │
+│ 01M8ZWHXMW │ bn-query       │ 2026-12-04T0… │ in reports     │ P(· | set     │
 │            │                │               │                │ Respiratory   │
 │            │                │               │                │ Health =      │
 │            │                │               │                │ poor): Air    │
 │            │                │               │                │ Quality       │
 │            │                │               │                │ Index: good   │
 │            │                │               │                │ 33%           │
-│ 01M8ZVEG91 │ bn-gsa         │ 2026-12-04T0… │ in reports     │ Sobol indices │
+│ 01M8ZWHXAP │ bn-gsa         │ 2026-12-04T0… │ in reports     │ Sobol indices │
 │            │                │               │                │ for           │
 │            │                │               │                │ P(Respiratory │
 │            │                │               │                │ Health = poor │
@@ -3699,7 +3699,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ comes from    │
 │            │                │               │                │ Respiratory   │
 │            │                │               │                │ Health        │
-│ 01M8ZVEFPP │ bn-monte-carlo │ 2026-12-04T0… │ in reports     │ P(Respiratory │
+│ 01M8ZWHWSW │ bn-monte-carlo │ 2026-12-04T0… │ in reports     │ P(Respiratory │
 │            │                │               │                │ Health = poor │
 │            │                │               │                │ | Transport   │
 │            │                │               │                │ Policy =      │
@@ -3707,7 +3707,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ (95% of 300   │
 │            │                │               │                │ draws         │
 │            │                │               │                │ 19%–37%)      │
-│ 01M8ZVEEES │ bn-explanation │ 2026-12-04T0… │ in reports     │ Given         │
+│ 01M8ZWHVKY │ bn-explanation │ 2026-12-04T0… │ in reports     │ Given         │
 │            │                │               │                │ Respiratory   │
 │            │                │               │                │ Health =      │
 │            │                │               │                │ poor, the     │
@@ -3720,7 +3720,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ = low,        │
 │            │                │               │                │ Vehicle       │
 │            │                │               │                │ Emissions = l │
-│ 01M8ZVEE9H │ bn-query       │ 2026-12-04T0… │ in reports     │ P(· | Air     │
+│ 01M8ZWHVFA │ bn-query       │ 2026-12-04T0… │ in reports     │ P(· | Air     │
 │            │                │               │                │ Quality Index │
 │            │                │               │                │ = poor (70%   │
 │            │                │               │                │ sure)): Air   │
@@ -3730,14 +3730,14 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ Respiratory   │
 │            │                │               │                │ Health: good  │
 │            │                │               │                │ 60%           │
-│ 01M8ZVEC96 │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· |         │
+│ 01M8ZWHS76 │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· |         │
 │            │                │               │ out of date    │ Transport     │
 │            │                │               │                │ Policy =      │
 │            │                │               │                │ strict):      │
 │            │                │               │                │ Respiratory   │
 │            │                │               │                │ Health: good  │
 │            │                │               │                │ 80%           │
-│ 01M8ZVEC4E │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· |         │
+│ 01M8ZWHS1M │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· |         │
 │            │                │               │ out of date    │ Respiratory   │
 │            │                │               │                │ Health =      │
 │            │                │               │                │ poor):        │
@@ -3747,7 +3747,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ Transport     │
 │            │                │               │                │ Policy: lax   │
 │            │                │               │                │ 68%           │
-│ 01M8ZVEBZR │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· |         │
+│ 01M8ZWHRX1 │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· |         │
 │            │                │               │ out of date    │ Transport     │
 │            │                │               │                │ Policy =      │
 │            │                │               │                │ strict): Air  │
@@ -3757,7 +3757,7 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ Respiratory   │
 │            │                │               │                │ Health: good  │
 │            │                │               │                │ 80%           │
-│ 01M8ZVEBVN │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· | no      │
+│ 01M8ZWHRRD │ bn-query       │ 2026-12-04T0… │ in reports,    │ P(· | no      │
 │            │                │               │ out of date    │ evidence):    │
 │            │                │               │                │ Vehicle       │
 │            │                │               │                │ Emissions:    │
@@ -3773,10 +3773,10 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 └────────────┴────────────────┴───────────────┴────────────────┴───────────────┘
 ```
 
-### `latris results show analysis-run_01M8ZVEYFGK6XX0EJK7XQGCHGG`
+### `latris results show analysis-run_01M8ZWJAXKWRJW7VPRANCB0K0T`
 
 ```
-sd-loops · analysis-run_01M8ZVEYFGK6XX0EJK7XQGCHGG
+sd-loops · analysis-run_01M8ZWJAXKWRJW7VPRANCB0K0T
 Loop dominance: B1 (PM2.5 Load → Dispersal) dominates 0–2.2 years (66%); then R1
 (PM2.5 Load → Stagnation Effect → Dispersal) dominates 2.2–2.6 years (52%); then
 B1 (PM2.5 Load → Dispersal) dominates 2.6–10 years (100%)
@@ -4000,21 +4000,21 @@ B1 (PM2.5 Load → Dispersal) dominates 2.6–10 years (100%)
     "Dispersal"
    ],
    "member_ids": [
-    "node_01M8ZVEKY1A72KF64C3S5J512P",
-    "node_01M8ZVEM78E77AAC2WQ7QP8F0T"
+    "node_01M8ZWJ0V7NFXXC76HWR22ZZ0F",
+    "node_01M8ZWJ14EVHX59XEPX874QKTP"
    ],
    "links": [
     {
      "from": "PM2.5 Load",
      "to": "Dispersal",
      "kind": "info",
-     "edge_id": "edge_01M8ZVENDX9CJBQHADM93V1ETC"
+     "edge_id": "edge_01M8ZWJ29QJ73B96WDQ50B8JBZ"
     },
     {
      "from": "Dispersal",
      "to": "PM2.5 Load",
      "kind": "flow",
-     "edge_id": "edge_01M8ZVENDX9CJBQHADM93V1ETC"
+     "edge_id": "edge_01M8ZWJ29QJ73B96WDQ50B8JBZ"
     }
    ],
    "set": 0,
@@ -4224,7 +4224,7 @@ B1 (PM2.5 Load → Dispersal) dominates 2.6–10 years (100%)
    "weak_links": [
     {
      "link": "PM2.5 Load \u2192 Dispersal",
-     "edge_id": "edge_01M8ZVENDX9CJBQHADM93V1ETC",
+     "edge_id": "edge_01M8ZWJ29QJ73B96WDQ50B8JBZ",
      "why": "no source"
     }
    ]
@@ -4239,28 +4239,28 @@ B1 (PM2.5 Load → Dispersal) dominates 2.6–10 years (100%)
     "Dispersal"
    ],
    "member_ids": [
-    "node_01M8ZVEKY1A72KF64C3S5J512P",
-    "node_01M8ZVESNASQVPM7CQN6VRR078",
-    "node_01M8ZVEM78E77AAC2WQ7QP8F0T"
+    "node_01M8ZWJ0V7NFXXC76HWR22ZZ0F",
+    "node_01M8ZWJ6BB89DZBV1A65ZT0CWT",
+    "node_01M8ZWJ14EVHX59XEPX874QKTP"
    ],
    "links": [
     {
      "from": "PM2.5 Load",
      "to": "Stagnation Effect",
      "kind": "info",
-     "edge_id": "edge_01M8ZVET0H8XRSJ1JN2DH0B9Z1"
+     "edge_id": "edge_01M8ZWJ6PNAPBBYHM0M5959TYJ"
     },
     {
      "from": "Stagnation Effect",
      "to": "Dispersal",
      "kind": "info",
-     "edge_id": "edge_01M8ZVETBCNJHF4KQJ2KHGN90B"
+     "edge_id": "edge_01M8ZWJ70Q4WY8371E03RRBE5Y"
     },
     {
      "from": "Dispersal",
      "to": "PM2.5 Load",
      "kind": "flow",
-     "edge_id": "edge_01M8ZVENDX9CJBQHADM93V1ETC"
+     "edge_id": "edge_01M8ZWJ29QJ73B96WDQ50B8JBZ"
     }
    ],
    "set": 0,
@@ -4470,12 +4470,12 @@ B1 (PM2.5 Load → Dispersal) dominates 2.6–10 years (100%)
    "weak_links": [
     {
      "link": "PM2.5 Load \u2192 Stagnation Effect",
-     "edge_id": "edge_01M8ZVET0H8XRSJ1JN2DH0B9Z1",
+     "edge_id": "edge_01M8ZWJ6PNAPBBYHM0M5959TYJ",
      "why": "no source"
     },
     {
      "link": "Stagnation Effect \u2192 Dispersal",
-     "edge_id": "edge_01M8ZVETBCNJHF4KQJ2KHGN90B",
+     "edge_id": "edge_01M8ZWJ70Q4WY8371E03RRBE5Y",
      "why": "no source"
     }
    ]
@@ -4539,16 +4539,16 @@ B1 (PM2.5 Load → Dispersal) dominates 2.6–10 years (100%)
 Feedback loop dominance, 2026-12-04    computed
 ```
 
-### `latris results hide analysis-run_01M8ZVEYFGK6XX0EJK7XQGCHGG`
+### `latris results hide analysis-run_01M8ZWJAXKWRJW7VPRANCB0K0T`
 
 ```
-hidden from reports sd-loops 01M8ZVEYFG · commit cef810f6de
+hidden from reports sd-loops 01M8ZWJAXK · commit 7a6f25b37f
 ```
 
-### `latris results unhide analysis-run_01M8ZVEYFGK6XX0EJK7XQGCHGG`
+### `latris results unhide analysis-run_01M8ZWJAXKWRJW7VPRANCB0K0T`
 
 ```
-shown in reports sd-loops 01M8ZVEYFG · commit b85cd6ba66
+shown in reports sd-loops 01M8ZWJAXK · commit 0a367b6bb4
 ```
 
 _A source, a dataset and a result are things like any other: an entry goes on one with the same commands (a source by its key, a dataset by its name, a result by its run's ID), each stands on the same ladder, and its block is printed where it is shown. An entry about a result is shown with the newest run of that analysis, and says so when the numbers have changed since._
@@ -4556,25 +4556,25 @@ _A source, a dataset and a result are things like any other: an entry goes on on
 ### `latris challenge add Guideline values are for annual means, not peaks. --target who2021`
 
 ```
-opened challenge challenge_01M8ZVEZ5Z19TC52ZNP1XTHEVW · commit 72efa7bcde
+opened challenge challenge_01M8ZWJBJFZXJRM2T0F5HC39HA · commit 5e9b9a5e9a
 ```
 
 ### `latris assumption add Monitoring sites are representative of the city. --target dataset:monitoring --rationale Sites were placed by population density.`
 
 ```
-logged assumption assumption_01M8ZVEZ9S8PQGC5WYFASTKB2V · commit 63abaf340a
+logged assumption assumption_01M8ZWJBP512QGC2N0AF690SJY · commit 9efedd6865
 ```
 
-### `latris question add Why does the balancing loop take over so early? --target analysis-run_01M8ZVEYFGK6XX0EJK7XQGCHGG`
+### `latris question add Why does the balancing loop take over so early? --target analysis-run_01M8ZWJAXKWRJW7VPRANCB0K0T`
 
 ```
-logged question question_01M8ZVEZDKB3S9RRWQ44MTQ7TD · commit bfd5b8127a
+logged question question_01M8ZWJBSYHRKMPTTJ5HZ6EST6 · commit 663d8f2a2f
 ```
 
 ### `latris mature review who2021`
 
 ```
-checked who2021 · commit 92b3ff156e
+checked who2021 · commit c103f63cf9
 ```
 
 ### `latris provenance who2021`
@@ -4586,13 +4586,13 @@ World Health Organization 2021    written by a person · checked by Demo Runner 
 
 _A dataset can be the evidence for a claim, as a source can: the same entry, naming the dataset, the columns it rests on and what was measured._
 
-### `latris evidence add node_01M8ZVDQ36JTXJGAP1P9BXW3MC existence --dataset monitoring --column Vehicle Emissions --statistic column-mapping --statement Measured at every monitoring site.`
+### `latris evidence add node_01M8ZWH3PKWVFM2GY3CM1H1K38 existence --dataset monitoring --column Vehicle Emissions --statistic column-mapping --statement Measured at every monitoring site.`
 
 ```
-attached data from monitoring → node_01M8ZVDQ36…/existence · commit 167b447414
+attached data from monitoring → node_01M8ZWH3PK…/existence · commit fb8dac5888
 ```
 
-### `latris provenance node_01M8ZVDQ36JTXJGAP1P9BXW3MC`
+### `latris provenance node_01M8ZWH3PKWVFM2GY3CM1H1K38`
 
 ```
 Vehicle Emissions    written by a person
@@ -4619,7 +4619,7 @@ monitoring    written by a person
   Assumptions   Monitoring sites are representative of the city.: Sites were placed by population density.
 ```
 
-### `latris provenance analysis-run_01M8ZVEYFGK6XX0EJK7XQGCHGG`
+### `latris provenance analysis-run_01M8ZWJAXKWRJW7VPRANCB0K0T`
 
 ```
 Feedback loop dominance, 2026-12-04    computed
@@ -4634,7 +4634,7 @@ The clock is part of the model: stored once, used by every run and by anyone ope
 ### `latris sd set-settings --time-units year --final-time 10 --dt 0.05`
 
 ```
-settings time_units=year, final_time=10.0, dt=0.05 · commit 2a096040d7
+settings time_units=year, final_time=10.0, dt=0.05 · commit 98a90d6203
 ```
 
 ### `latris sd settings`
@@ -4646,45 +4646,45 @@ Clock: 0–10 year, dt 0.05, rk4
 ### `latris node add Perceived Load --kind variable`
 
 ```
-added variable Perceived Load (node_01M8ZVF0MEWH5KWATM0FDE5GJV) · commit 
-a50b49f4cf
+added variable Perceived Load (node_01M8ZWJD22CGET8MZW537CT9JN) · commit 
+63bc6df808
 ```
 
 ### `latris node add Perception Delay --kind variable`
 
 ```
-added variable Perception Delay (node_01M8ZVF0SBE4FJNKWJMG6ZV7D0) · commit 
-4ef0a99ad2
+added variable Perception Delay (node_01M8ZWJD78QB3F39QSSNM4FFAJ) · commit 
+3b694dfb14
 ```
 
 ### `latris edge add PM2.5 Load Perceived Load --kind causal`
 
 ```
-added edge edge_01M8ZVF0YJZ7AF3P63R9E1QPDH (causal) · commit 81cfb902a1
+added edge edge_01M8ZWJDDV4F8TWMQ5YMPH11B1 (causal) · commit c4aca20cff
 ```
 
 ### `latris edge add Perception Delay Perceived Load --kind causal`
 
 ```
-added edge edge_01M8ZVF13CYCN62KX0ZBVYHE75 (causal) · commit c574e7f1b8
+added edge edge_01M8ZWJDJX8FGT8H8M6VQYTJEV (causal) · commit aa7c733193
 ```
 
 ### `latris sd set-role Perceived Load auxiliary`
 
 ```
-set Perceived Load → auxiliary · commit 72b98cc080
+set Perceived Load → auxiliary · commit e85a802d87
 ```
 
 ### `latris sd set-role Perception Delay constant`
 
 ```
-set Perception Delay → constant · commit 345edbe64c
+set Perception Delay → constant · commit aee04c2e6f
 ```
 
 ### `latris sd set-constant Perception Delay 18 --units month`
 
 ```
-set Perception Delay = 18 month · commit bba85ab49b
+set Perception Delay = 18 month · commit beabfbf64e
 ```
 
 _SMOOTH becomes a hidden stock, so the units are checked: an 18-month delay on a years clock is fine._
@@ -4692,7 +4692,7 @@ _SMOOTH becomes a hidden stock, so the units are checked: an 18-month delay on a
 ### `latris sd set-equation Perceived Load SMOOTH(pm2_5_load, perception_delay) --units tonne`
 
 ```
-set Perceived Load = SMOOTH(pm2_5_load, perception_delay)  · commit 6fba8a0b5d
+set Perceived Load = SMOOTH(pm2_5_load, perception_delay)  · commit d81333491e
 ```
 
 ### `latris sd check`
@@ -4743,7 +4743,7 @@ Which option cuts the load, and how sure is that? `sd compare` runs the baseline
 ### `latris sd set-scenario Street trees --set Dispersal Rate=2.4 --rationale Canopy target raises dispersal by a fifth`
 
 ```
-scenario Street trees: Dispersal Rate = 2.4 1/year · commit 055e06c836
+scenario Street trees: Dispersal Rate = 2.4 1/year · commit d75847734d
 ```
 
 ### `latris sd compare PM2.5 Load -s Clean transport -s Street trees --metric total --runs 60 --final-time 10 --dt 0.05 --method euler`
@@ -4770,7 +4770,7 @@ _Every difference names what it is measured against. A scenario can build on ano
 
 ```
 scenario Clean transport and trees (extends Clean transport): Dispersal Rate = 
-2.4 1/year · commit 532ba3b854
+2.4 1/year · commit d925431fd8
 ```
 
 ### `latris sd compare PM2.5 Load -s Clean transport -s Clean transport and trees --metric total --runs 60 --final-time 10 --dt 0.05 --method euler`
@@ -4825,7 +4825,7 @@ Scenario Clean transport — Electrified buses and freight
 │ Effect        │              │              │         (+31%) │               │
 └───────────────┴──────────────┴──────────────┴────────────────┴───────────────┘
 
-recorded · run analysis-run_01M8Z… · commit 920f72674c
+recorded · run analysis-run_01M8Z… · commit fb79b5f961
 ```
 
 _A saved scenario is a thing like any other: it has an ID, entries can be about it, a person can check it, and renaming it keeps what was recorded about it and the results that ran it._
@@ -4833,29 +4833,44 @@ _A saved scenario is a thing like any other: it has an ID, entries can be about 
 ### `latris scenario list`
 
 ```
-01M8ZVEVQF  Clean transport  (Simulation, proposed)
-01M8ZVF22F  Street trees  (Simulation, proposed)
-01M8ZVF2KZ  Clean transport and trees  (Simulation, proposed)
-01M8ZVEHZQ  Street trees  (Network, proposed)
-01M8ZVEJ3N  Street trees and filters  (Network, proposed)
+01M8ZWJ88Z  Clean transport  (Simulation, proposed)
+01M8ZWJEKD  Street trees  (Simulation, proposed)
+01M8ZWJF4D  Clean transport and trees  (Simulation, proposed)
+01M8ZWHZ05  Street trees  (Network, proposed)
+01M8ZWHZ3S  Street trees and filters  (Network, proposed)
 ```
 
 ### `latris assumption add Both measures can be funded in the same year. --target scenario:Clean transport and trees --rationale The capital plan allows it.`
 
 ```
-logged assumption assumption_01M8ZVF38K1E2FMSTVXXVCTTAS · commit ff5469bb89
+logged assumption assumption_01M8ZWJFVKM3F238CYYGRXSDZM · commit ff402b571e
 ```
 
 ### `latris mature review scenario:Clean transport and trees`
 
 ```
-checked scenario:Clean transport and trees · commit d409abbb37
+checked scenario:Clean transport and trees · commit 65c4da7cb5
+```
+
+_An entry can be about one value a factor holds, written with its model type. A value the model type doesn't hold is refused._
+
+### `latris question add Is the emission rate measured or estimated? --target Emission Rate --attribute sd:constant`
+
+```
+logged question question_01M8ZWJG3WJ6T3P5CPF45SMPWD · commit c2ecf65800
+```
+
+### `latris question add Is this right? --target Emission Rate --attribute sd:speed`
+
+```
+error: a factor holds no 'sd:speed'. In that model type it can hold: 
+sd:constant, sd:initial_value, sd:equations, sd:table.
 ```
 
 ### `latris scenario rename Clean transport and trees Transport and trees`
 
 ```
-renamed scenario to Transport and trees · commit e56bb1d38d
+renamed scenario to Transport and trees · commit 0efb563d8e
 ```
 
 ### `latris provenance Transport and trees`
@@ -4869,44 +4884,44 @@ Transport and trees    written by a person · checked by Demo Runner on 2026-12-
 ### `latris scenario rename Transport and trees Clean transport and trees`
 
 ```
-renamed scenario to Clean transport and trees · commit 20c6f8fff1
+renamed scenario to Clean transport and trees · commit e48fc0fd2a
 ```
 
 ### `latris node add Winter Inversion --kind variable`
 
 ```
-added variable Winter Inversion (node_01M8ZVF3XBQHJZVQZF4QD4052Z) · commit 
-8f604a3482
+added variable Winter Inversion (node_01M8ZWJGQDQJJPK07XQH0E8FM3) · commit 
+91b2e68972
 ```
 
 ### `latris node add One Year --kind variable`
 
 ```
-added variable One Year (node_01M8ZVF443GE980STENE3PDCW6) · commit 432af69d87
+added variable One Year (node_01M8ZWJGX1B2B5Z104KGAH9N4J) · commit 5ee43c9c52
 ```
 
 ### `latris edge add One Year Winter Inversion --kind causal`
 
 ```
-added edge edge_01M8ZVF490A9WXGQ2TW7NP11N5 (causal) · commit 8471c8dd42
+added edge edge_01M8ZWJH1YYK2ZF8J5G8TQ70JM (causal) · commit a8b1c05847
 ```
 
 ### `latris sd set-role Winter Inversion auxiliary`
 
 ```
-set Winter Inversion → auxiliary · commit 0d6ef0a273
+set Winter Inversion → auxiliary · commit d921c6253f
 ```
 
 ### `latris sd set-role One Year constant`
 
 ```
-set One Year → constant · commit cfb202b4e7
+set One Year → constant · commit d3499a7c09
 ```
 
 ### `latris sd set-constant One Year 1 --units year`
 
 ```
-set One Year = 1 year · commit 10b87d4ec3
+set One Year = 1 year · commit 9e9a66a54f
 ```
 
 _Strongest at the turn of each year: a cosine of the time within the year._
@@ -4915,7 +4930,7 @@ _Strongest at the turn of each year: a cosine of the time within the year._
 
 ```
 set Winter Inversion = 1 + 0.3 * COS(2 * PI * MODULO(TIME, one_year) / one_year)
-· commit 65173b8902
+· commit 9d6ddcb072
 ```
 
 ### `latris sd roles`
@@ -4945,13 +4960,13 @@ _Taken back out of the simulation, it stays on the map with its links._
 ### `latris sd unset-role Winter Inversion`
 
 ```
-removed Winter Inversion from the simulation (2 row(s)) · commit fffa689762
+removed Winter Inversion from the simulation (2 row(s)) · commit a5fae1a1c0
 ```
 
 ### `latris sd unset-role One Year`
 
 ```
-removed One Year from the simulation (2 row(s)) · commit 110d00ff1a
+removed One Year from the simulation (2 row(s)) · commit e4e65a0f2e
 ```
 
 
@@ -5096,7 +5111,7 @@ wrote temperature = 0.2 → .graph-tooling/ai_config.yaml
 source: .graph-tooling/ai_config.yaml
 ```
 
-### `latris ai call explain node_01M8ZVDQ36JTXJGAP1P9BXW3MC --yes`
+### `latris ai call explain node_01M8ZWH3PKWVFM2GY3CM1H1K38 --yes`
 
 ```
 Vehicle Emissions is a key driver in the air quality model. It represents the 
@@ -5104,34 +5119,34 @@ total pollutant output from road transport, which directly impacts PM2.5 and NO2
 concentrations. The causal chain runs: Emissions -> Air Quality -> Health 
 Outcomes.
 
-Referenced: node_01M8ZVDQ36JTXJGAP1P9BXW3MC, node_01M8ZVDQ71H52W691272EXQ32Q, 
-node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y
+Referenced: node_01M8ZWH3PKWVFM2GY3CM1H1K38, node_01M8ZWH3T05YVSQMM7GYHB2CCB, 
+node_01M8ZWH3XE08J0QAENW1E09XH9
 
-approved · interaction interaction_01M8ZVF6… · model mock-model · cost $0.0020 ·
+approved · interaction interaction_01M8ZWJJ… · model mock-model · cost $0.0020 ·
 tokens {'input_tokens': 120, 'output_tokens': 80}
 ```
 
-### `latris ai call challenge edge_01M8ZVDQSP5H13ZDV7ERW0F618 -a polarity --yes`
+### `latris ai call challenge edge_01M8ZWH4D99H47FXV4ANSFC7GT -a polarity --yes`
 
 ```
-approved · interaction interaction_01M8ZVF6… · model mock-model · cost —
-applied: challenge_01M8ZVF66ZH1ZZTK1RQH24ZGEP
+approved · interaction interaction_01M8ZWJJ… · model mock-model · cost —
+applied: challenge_01M8ZWJJVTS7BSNZ967QK4C5JE
 ```
 
-### `latris ai call suggest-citations node_01M8ZVDQ36JTXJGAP1P9BXW3MC description --yes`
+### `latris ai call suggest-citations node_01M8ZWH3PKWVFM2GY3CM1H1K38 description --yes`
 
 ```
-approved · interaction interaction_01M8ZVF6… · model mock-model · cost —
-applied: chen2022, node_01M8ZVDQ36JTXJGAP1P9BXW3MC/description@chen2022
+approved · interaction interaction_01M8ZWJK… · model mock-model · cost —
+applied: chen2022, node_01M8ZWH3PKWVFM2GY3CM1H1K38/description@chen2022
 ```
 
 ### `latris ai call draft urban air quality factors --yes`
 
 ```
-approved · interaction interaction_01M8ZVF6… · model mock-model · cost —
-applied: node_01M8ZVF6NRYFEGA87R29JDQ0C0, node_01M8ZVF6QAY6FNX6WRAM05YC3W, 
-node_01M8ZVF6S0A3TFF6SQVTEMMBZ0, edge_01M8ZVF6TPW2HH3X1J2HW5R91E, 
-edge_01M8ZVF6WMKS12Q4R40KDBJQJG, assumption_01M8ZVF6YGQ2KXYM6EW9JQ4BHE
+approved · interaction interaction_01M8ZWJK… · model mock-model · cost —
+applied: node_01M8ZWJK9110GX7VD79BF14G5Y, node_01M8ZWJKAMKHTZYCHKG01QSNP0, 
+node_01M8ZWJKCJKBJGFGWN0B5RNCV5, edge_01M8ZWJKEE5WYFSBY5H2PV17X2, 
+edge_01M8ZWJKGC17H8RM3B1CRM53SK, assumption_01M8ZWJKJA198BJYYNMSEFC8N0
 ```
 
 ### `latris ai call attack --yes`
@@ -5144,15 +5159,15 @@ health outcomes. Epidemiological evidence suggests threshold effects and
 non-linear exposure-response curves, particularly for PM2.5 at low 
 concentrations.
 
-Affected nodes: node_01M8ZVDQ36JTXJGAP1P9BXW3MC, node_01M8ZVDQ71H52W691272EXQ32Q
+Affected nodes: node_01M8ZWH3PKWVFM2GY3CM1H1K38, node_01M8ZWH3T05YVSQMM7GYHB2CCB
 
 Recommended action: Add a non-linearity node or caveat the assumption.
 
 Proposed records:
   - record assumption: Linear dose-response relationship
 
-approved · interaction interaction_01M8ZVF7… · model mock-model · cost —
-applied: assumption_01M8ZVF744M9G9PY9QRJAD0S29
+approved · interaction interaction_01M8ZWJK… · model mock-model · cost —
+applied: assumption_01M8ZWJKQT7N2Z46E1XJG0GQYZ
 ```
 
 _What an approved proposal writes says what produced it: its origin is AI-proposed, it names the model, and its `source_id` is the ID of the AI call, which one resolver finds like any other record of what produced a thing._
@@ -5192,8 +5207,8 @@ buildings
 Proposed records:
   - log open question: counter-pathway 'Indoor exposure'
 
-approved · interaction interaction_01M8ZVF7… · model mock-model · cost —
-applied: question_01M8ZVF79DDW85V6ZFJG21WXGT
+approved · interaction interaction_01M8ZWJK… · model mock-model · cost —
+applied: question_01M8ZWJKWT0BQ8PETKTK1GK2ND
 ```
 
 ### `latris ai call scope-check --yes`
@@ -5209,7 +5224,7 @@ Suggestions:
   - Consider indoor air quality sources (cooking, heating).
   - Add meteorological factors (wind, temperature inversions).
 
-approved · interaction interaction_01M8ZVF7… · model mock-model · cost —
+approved · interaction interaction_01M8ZWJM… · model mock-model · cost —
 ```
 
 ### `latris ai call peer-review --yes`
@@ -5234,7 +5249,7 @@ Questions for the modeller:
   ? What confounders have been explicitly excluded and why?
   ? Is the linear dose-response assumption justified for PM2.5?
 
-approved · interaction interaction_01M8ZVF7… · model mock-model · cost —
+approved · interaction interaction_01M8ZWJM… · model mock-model · cost —
 ```
 
 ### `latris ai call research-gaps --yes`
@@ -5242,21 +5257,21 @@ approved · interaction interaction_01M8ZVF7… · model mock-model · cost —
 ```
 Research gaps:
    No evidence for the emission-to-AQ mechanism.
-    affects: node_01M8ZVDQ36JTXJGAP1P9BXW3MC, node_01M8ZVDQ71H52W691272EXQ32Q
+    affects: node_01M8ZWH3PKWVFM2GY3CM1H1K38, node_01M8ZWH3T05YVSQMM7GYHB2CCB
     action: Attach epidemiological study on PM2.5 pathways.
    Green Infrastructure effectiveness is assumed, not cited.
     action: Add urban ecology reference.
 
-approved · interaction interaction_01M8ZVF7… · model mock-model · cost —
-applied: question_01M8ZVF7SC6SBPPHVA5V0Q8NHZ, 
-question_01M8ZVF7TG4WC3KAGGFMM7NDWD
+approved · interaction interaction_01M8ZWJM… · model mock-model · cost —
+applied: question_01M8ZWJMAP9KSNB2XCPF7BTC9D, 
+question_01M8ZWJMBPRFH72RS6SBD7911X
 ```
 
-### `latris ai call steelman node_01M8ZVDQ36JTXJGAP1P9BXW3MC --yes`
+### `latris ai call steelman node_01M8ZWH3PKWVFM2GY3CM1H1K38 --yes`
 
 ```
-approved · interaction interaction_01M8ZVF8… · model mock-model · cost —
-applied: node_01M8ZVDQ36JTXJGAP1P9BXW3MC
+approved · interaction interaction_01M8ZWJM… · model mock-model · cost —
+applied: node_01M8ZWH3PKWVFM2GY3CM1H1K38
 ```
 
 ### `latris ai call project-view cld --yes`
@@ -5274,14 +5289,14 @@ Recommended mappings:
 Conflicts:
   ! Several edges lack polarity attributes required for CLD.
 
-approved · interaction interaction_01M8ZVF8… · model mock-model · cost —
+approved · interaction interaction_01M8ZWJM… · model mock-model · cost —
 ```
 
 ### `latris ai call find-connections --yes`
 
 ```
-approved · interaction interaction_01M8ZVF8… · model mock-model · cost —
-applied: edge_01M8ZVF8AA4BYVEGRT0QYVY8JT, assumption_01M8ZVF8CRBAKRFCWA6VF19XXF
+approved · interaction interaction_01M8ZWJM… · model mock-model · cost —
+applied: edge_01M8ZWJMT13D8XY3VHGES2NC5H, assumption_01M8ZWJMWHWMB2RY8M523ZV64V
 ```
 
 _`ai call run <PromptName>` is the generic dispatcher for any prompt in the library — useful for prompts without a dedicated subcommand and for scripted workflows._
@@ -5301,7 +5316,7 @@ emissions."
   ]
 }
 
-approved · interaction interaction_01M8ZVF8… · model mock-model · cost —
+approved · interaction interaction_01M8ZWJN… · model mock-model · cost —
 ```
 
 
@@ -5317,17 +5332,17 @@ _EdgeReclassify is a model-scope adversarial pass — it scans every edge and pr
 (mock reclassification) One policy-lever edge currently mistyped as causal. 
 Retag to decision_rule keeps it on the canvas but out of loop counts.
 
- edge_01M8ZVDR5GQ652GA2WYA5ECBEX: retag → decision_rule — Transport policy
+ edge_01M8ZWH4T44NX3NFRMK1B7HMFX: retag → decision_rule — Transport policy
 → vehicle emissions is a policy lever, not a physical mechanism — counting it as
 causal would inflate the feedback-loop story.
 
-approved · interaction interaction_01M8ZVF8… · model mock-model · cost —
-applied: edge_01M8ZVDR5GQ652GA2WYA5ECBEX
+approved · interaction interaction_01M8ZWJN… · model mock-model · cost —
+applied: edge_01M8ZWH4T44NX3NFRMK1B7HMFX
 ```
 
 _ChallengeEdge is element-scope. Given one edge, the AI returns the strongest counter-mechanism plus a single repair action (evidence search, polarity flip, or removal). Here the mock picks evidence_search — recording an OpenQuestion for the human to discharge._
 
-### `latris ai call run ChallengeEdge --inputs {"edge_id": "edge_01M8ZVDQSP5H13ZDV7ERW0F618", "model_type": "cld"} --yes`
+### `latris ai call run ChallengeEdge --inputs {"edge_id": "edge_01M8ZWH4D99H47FXV4ANSFC7GT", "model_type": "cld"} --yes`
 
 ```
 (mock challenge) Counter-mechanism: dispersion / atmospheric mixing decouples 
@@ -5339,13 +5354,13 @@ holds at the local scale assumed by the model.
 dispersion ventilation dose-response meta-analysis'
 rationale: Need empirical control for ventilation regimes.
 
-approved · interaction interaction_01M8ZVF8… · model mock-model · cost —
-applied: question_01M8ZVF8YBG3S9MCTWM6Q6RYZJ
+approved · interaction interaction_01M8ZWJN… · model mock-model · cost —
+applied: question_01M8ZWJNE9HGSWVAZ7H280H6NP
 ```
 
 _EvidenceDemote is element-scope on one (target, attribute, bibkey) link. The AI judges whether the source actually supports the specific claim or only topically overlaps; the verdict flips via the new set_evidence_support_verdict op._
 
-### `latris ai call run EvidenceDemote --inputs {"target_id": "node_01M8ZVDQ36JTXJGAP1P9BXW3MC", "attribute": "description", "bibkey": "who2021"} --yes`
+### `latris ai call run EvidenceDemote --inputs {"target_id": "node_01M8ZWH3PKWVFM2GY3CM1H1K38", "attribute": "description", "bibkey": "who2021"} --yes`
 
 ```
 (mock demote) WHO guidelines establish health limits and acknowledge transport 
@@ -5355,13 +5370,13 @@ Emissions as a model variable — orthogonal to the claim attached here.
  action: change_verdict → verdict: orthogonal
 rationale: Topical overlap, not load-bearing support.
 
-approved · interaction interaction_01M8ZVF9… · model mock-model · cost —
-applied: who2021:node_01M8ZVDQ36JTXJGAP1P9BXW3MC/description
+approved · interaction interaction_01M8ZWJN… · model mock-model · cost —
+applied: who2021:node_01M8ZWH3PKWVFM2GY3CM1H1K38/description
 ```
 
 _Phase 4a: VerifyClaimAgainstSource. The AI reads the Reference's source_snapshot extract and (on supports) must return a verbatim quote — the apply()-time validator checks the quote appears character-for-character in the stored extract before promoting support_verdict to `supports`. The model cannot self-attest._
 
-### `latris ai call run VerifyClaimAgainstSource --inputs {"target_id": "edge_01M8ZVDQSP5H13ZDV7ERW0F618", "attribute": "polarity", "bibkey": "who2021", "claim": "Vehicle emissions raise PM2.5 and NO2, which correlate with respiratory and cardiovascular mortality."} --yes`
+### `latris ai call run VerifyClaimAgainstSource --inputs {"target_id": "edge_01M8ZWH4D99H47FXV4ANSFC7GT", "attribute": "polarity", "bibkey": "who2021", "claim": "Vehicle emissions raise PM2.5 and NO2, which correlate with respiratory and cardiovascular mortality."} --yes`
 
 ```
 verdict: supports
@@ -5373,8 +5388,8 @@ mortality outcomes the polarity claim asserts.
 mortality supports the polarity claim attached to the Vehicle Emissions → AQI 
 edge.
 
-approved · interaction interaction_01M8ZVF9… · model mock-model · cost —
-applied: who2021:edge_01M8ZVDQSP5H13ZDV7ERW0F618/polarity
+approved · interaction interaction_01M8ZWJN… · model mock-model · cost —
+applied: who2021:edge_01M8ZWH4D99H47FXV4ANSFC7GT/polarity
 ```
 
 _Tier-1 retrieval (`ref fetch`) hits the network, so the worked example uses `ref snapshot` instead. The fetcher is covered hermetically by tests/operations/test_fetch_reference.py via an http_get injection seam._
@@ -5386,7 +5401,7 @@ An external terminal agent (Claude Code, Kimi, …) can answer any prompt WITHOU
 
 _Emit the task package. Nothing is written to the project and no credentials are needed, so this step works in a clean checkout._
 
-### `latris ai task emit ExplainThisElement --inputs {"target_id": "node_01M8ZVDQ36JTXJGAP1P9BXW3MC"} --output delegated-task.json`
+### `latris ai task emit ExplainThisElement --inputs {"target_id": "node_01M8ZWH3PKWVFM2GY3CM1H1K38"} --output delegated-task.json`
 
 ```
 task written → delegated-task.json
@@ -5401,9 +5416,9 @@ _The external agent answers with JSON matching the task package's response_schem
 it is the upstream source of the two pollution-mediated pathways and is itself 
 directly levered by Transport Policy.
 
-Referenced: node_01M8ZVDQ36JTXJGAP1P9BXW3MC
+Referenced: node_01M8ZWH3PKWVFM2GY3CM1H1K38
 
-approved · interaction interaction_01M8ZVF9… · model external-agent:demo-agent ·
+approved · interaction interaction_01M8ZWJP… · model external-agent:demo-agent ·
 cost —
 ```
 
@@ -5486,14 +5501,14 @@ _Remove the task/response scratch files._
 └─────────────┴────────────┴─────────────┴─────────────┴──────────┴────────────┘
 ```
 
-### `latris ai interactions show interaction_01M8ZVF9QTJFJ8WER01CY5E58G`
+### `latris ai interactions show interaction_01M8ZWJP5BV0MKTJX1H80B8QNT`
 
 ```
-id: interaction_01M8ZVF9QTJFJ8WER01CY5E58G
-timestamp: 2026-12-04T06:22:10.170000+00:00
+id: interaction_01M8ZWJP5BV0MKTJX1H80B8QNT
+timestamp: 2026-12-04T06:41:29.771000+00:00
 prompt: ExplainThisElement
 model: external-agent:demo-agent
-target_ids: node_01M8ZVDQ36JTXJGAP1P9BXW3MC
+target_ids: node_01M8ZWH3PKWVFM2GY3CM1H1K38
 related_attributes: description
 adoption: approved
 surface: cli
@@ -5504,8 +5519,8 @@ full response:
 {"explanation": "(simulated external-agent answer) Vehicle Emissions is the 
 primary driver node: it is the upstream source of the two pollution-mediated 
 pathways and is itself directly levered by Transport Policy.", "referenced_ids":
-["node_01M8ZVDQ36JTXJGAP1P9BXW3MC"]}
-inputs: {'target_id': 'node_01M8ZVDQ36JTXJGAP1P9BXW3MC'}
+["node_01M8ZWH3PKWVFM2GY3CM1H1K38"]}
+inputs: {'target_id': 'node_01M8ZWH3PKWVFM2GY3CM1H1K38'}
 ```
 
 
@@ -5531,54 +5546,54 @@ Auto-projected dag view: 48 new mappings created
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ L2 ID              ┃ View ┃ L3 ID               ┃ Origin       ┃ Checked     ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━┩
-│ node_01M8ZVDQ36JT… │ cld  │ node_01M8ZVDQ36JTX… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQ71H5… │ cld  │ node_01M8ZVDQ71H52… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQAY4F… │ cld  │ node_01M8ZVDQAY4FP… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQETP6… │ cld  │ node_01M8ZVDQETP64… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQK04P… │ cld  │ node_01M8ZVDQK04PR… │ human-direct │ Demo Runner │
-│ node_01M8ZVECTGKS… │ cld  │ node_01M8ZVECTGKS2… │ human-direct │ Demo Runner │
-│ node_01M8ZVECZP0C… │ cld  │ node_01M8ZVECZP0CK… │ human-direct │ Demo Runner │
-│ node_01M8ZVED40PZ… │ cld  │ node_01M8ZVED40PZ7… │ human-direct │ Demo Runner │
-│ node_01M8ZVEGVMY5… │ cld  │ node_01M8ZVEGVMY5B… │ human-direct │ Demo Runner │
-│ node_01M8ZVEKY1A7… │ cld  │ node_01M8ZVEKY1A72… │ human-direct │ Demo Runner │
-│ node_01M8ZVEM34XK… │ cld  │ node_01M8ZVEM34XKE… │ human-direct │ Demo Runner │
-│ node_01M8ZVEM78E7… │ cld  │ node_01M8ZVEM78E77… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMBT49… │ cld  │ node_01M8ZVEMBT496… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMG6C8… │ cld  │ node_01M8ZVEMG6C8B… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMMS2Q… │ cld  │ node_01M8ZVEMMS2QN… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMSPVA… │ cld  │ node_01M8ZVEMSPVAK… │ human-direct │ Demo Runner │
-│ node_01M8ZVESNASQ… │ cld  │ node_01M8ZVESNASQV… │ human-direct │ Demo Runner │
-│ node_01M8ZVESTHC5… │ cld  │ node_01M8ZVESTHC5D… │ human-direct │ Demo Runner │
-│ node_01M8ZVF0MEWH… │ cld  │ node_01M8ZVF0MEWH5… │ human-direct │ Demo Runner │
-│ node_01M8ZVF0SBE4… │ cld  │ node_01M8ZVF0SBE4F… │ human-direct │ Demo Runner │
-│ node_01M8ZVF3XBQH… │ cld  │ node_01M8ZVF3XBQHJ… │ human-direct │ Demo Runner │
-│ node_01M8ZVF443GE… │ cld  │ node_01M8ZVF443GE9… │ human-direct │ Demo Runner │
-│ node_01M8ZVF6NRYF… │ cld  │ node_01M8ZVF6NRYFE… │ human-direct │ Demo Runner │
-│ node_01M8ZVF6QAY6… │ cld  │ node_01M8ZVF6QAY6F… │ human-direct │ Demo Runner │
-│ node_01M8ZVF6S0A3… │ cld  │ node_01M8ZVF6S0A3T… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDQSP5H… │ cld  │ edge_01M8ZVDQSP5H1… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDQXC6A… │ cld  │ edge_01M8ZVDQXC6AB… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDR1NGT… │ cld  │ edge_01M8ZVDR1NGTV… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDR5GQ6… │ cld  │ edge_01M8ZVDR5GQ65… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDRARGS… │ cld  │ edge_01M8ZVDRARGSK… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDRTEA1… │ cld  │ edge_01M8ZVDRTEA1Z… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEH4KJR… │ cld  │ edge_01M8ZVEH4KJR8… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEH90PN… │ cld  │ edge_01M8ZVEH90PNJ… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEN3T4F… │ cld  │ edge_01M8ZVEN3T4FX… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEN9AME… │ cld  │ edge_01M8ZVEN9AME2… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENDX9C… │ cld  │ edge_01M8ZVENDX9CJ… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENJP7R… │ cld  │ edge_01M8ZVENJP7RH… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENQBA7… │ cld  │ edge_01M8ZVENQBA7X… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENWJME… │ cld  │ edge_01M8ZVENWJMER… │ human-direct │ Demo Runner │
-│ edge_01M8ZVET0H8X… │ cld  │ edge_01M8ZVET0H8XR… │ human-direct │ Demo Runner │
-│ edge_01M8ZVET5QSB… │ cld  │ edge_01M8ZVET5QSBD… │ human-direct │ Demo Runner │
-│ edge_01M8ZVETBCNJ… │ cld  │ edge_01M8ZVETBCNJH… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF0YJZ7… │ cld  │ edge_01M8ZVF0YJZ7A… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF13CYC… │ cld  │ edge_01M8ZVF13CYCN… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF490A9… │ cld  │ edge_01M8ZVF490A9W… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF6TPW2… │ cld  │ edge_01M8ZVF6TPW2H… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF6WMKS… │ cld  │ edge_01M8ZVF6WMKS1… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF8AA4B… │ cld  │ edge_01M8ZVF8AA4BY… │ human-direct │ Demo Runner │
+│ node_01M8ZWH3PKWV… │ cld  │ node_01M8ZWH3PKWVF… │ human-direct │ Demo Runner │
+│ node_01M8ZWH3T05Y… │ cld  │ node_01M8ZWH3T05YV… │ human-direct │ Demo Runner │
+│ node_01M8ZWH3XE08… │ cld  │ node_01M8ZWH3XE08J… │ human-direct │ Demo Runner │
+│ node_01M8ZWH412C3… │ cld  │ node_01M8ZWH412C3Z… │ human-direct │ Demo Runner │
+│ node_01M8ZWH46HQJ… │ cld  │ node_01M8ZWH46HQJJ… │ human-direct │ Demo Runner │
+│ node_01M8ZWHSSPRN… │ cld  │ node_01M8ZWHSSPRNC… │ human-direct │ Demo Runner │
+│ node_01M8ZWHSXSCV… │ cld  │ node_01M8ZWHSXSCVE… │ human-direct │ Demo Runner │
+│ node_01M8ZWHT423G… │ cld  │ node_01M8ZWHT423GS… │ human-direct │ Demo Runner │
+│ node_01M8ZWHXY419… │ cld  │ node_01M8ZWHXY419C… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ0V7NF… │ cld  │ node_01M8ZWJ0V7NFX… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ108MD… │ cld  │ node_01M8ZWJ108MDS… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ14EVH… │ cld  │ node_01M8ZWJ14EVHX… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ18J1G… │ cld  │ node_01M8ZWJ18J1G4… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ1CZ98… │ cld  │ node_01M8ZWJ1CZ98Q… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ1HEDS… │ cld  │ node_01M8ZWJ1HEDSA… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ1PQ7P… │ cld  │ node_01M8ZWJ1PQ7P0… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ6BB89… │ cld  │ node_01M8ZWJ6BB89D… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ6H3KM… │ cld  │ node_01M8ZWJ6H3KM7… │ human-direct │ Demo Runner │
+│ node_01M8ZWJD22CG… │ cld  │ node_01M8ZWJD22CGE… │ human-direct │ Demo Runner │
+│ node_01M8ZWJD78QB… │ cld  │ node_01M8ZWJD78QB3… │ human-direct │ Demo Runner │
+│ node_01M8ZWJGQDQJ… │ cld  │ node_01M8ZWJGQDQJJ… │ human-direct │ Demo Runner │
+│ node_01M8ZWJGX1B2… │ cld  │ node_01M8ZWJGX1B2B… │ human-direct │ Demo Runner │
+│ node_01M8ZWJK9110… │ cld  │ node_01M8ZWJK9110G… │ human-direct │ Demo Runner │
+│ node_01M8ZWJKAMKH… │ cld  │ node_01M8ZWJKAMKHT… │ human-direct │ Demo Runner │
+│ node_01M8ZWJKCJKB… │ cld  │ node_01M8ZWJKCJKBJ… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4D99H… │ cld  │ edge_01M8ZWH4D99H4… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4H7WH… │ cld  │ edge_01M8ZWH4H7WHA… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4NV45… │ cld  │ edge_01M8ZWH4NV45C… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4T44N… │ cld  │ edge_01M8ZWH4T44NX… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4Y0W8… │ cld  │ edge_01M8ZWH4Y0W8N… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH5DJGF… │ cld  │ edge_01M8ZWH5DJGF7… │ human-direct │ Demo Runner │
+│ edge_01M8ZWHY70NC… │ cld  │ edge_01M8ZWHY70NC6… │ human-direct │ Demo Runner │
+│ edge_01M8ZWHYAQHR… │ cld  │ edge_01M8ZWHYAQHR7… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ1ZZH3… │ cld  │ edge_01M8ZWJ1ZZH38… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ24W71… │ cld  │ edge_01M8ZWJ24W71V… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ29QJ7… │ cld  │ edge_01M8ZWJ29QJ73… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ2EAY0… │ cld  │ edge_01M8ZWJ2EAY04… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ2JWH2… │ cld  │ edge_01M8ZWJ2JWH2K… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ2QP0Y… │ cld  │ edge_01M8ZWJ2QP0YP… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ6PNAP… │ cld  │ edge_01M8ZWJ6PNAPB… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ6VF7B… │ cld  │ edge_01M8ZWJ6VF7BJ… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ70Q4W… │ cld  │ edge_01M8ZWJ70Q4WY… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJDDV4F… │ cld  │ edge_01M8ZWJDDV4F8… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJDJX8F… │ cld  │ edge_01M8ZWJDJX8FG… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJH1YYK… │ cld  │ edge_01M8ZWJH1YYK2… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJKEE5W… │ cld  │ edge_01M8ZWJKEE5WY… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJKGC17… │ cld  │ edge_01M8ZWJKGC17H… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJMT13D… │ cld  │ edge_01M8ZWJMT13D8… │ human-direct │ Demo Runner │
 └────────────────────┴──────┴─────────────────────┴──────────────┴─────────────┘
 ```
 
@@ -5587,7 +5602,7 @@ _Every factor and link is in every chosen model type unless a person leaves it o
 ### `latris mapping leave-out Industrial Emissions dag --rationale Trying the DAG without point sources.`
 
 ```
-Left Industrial Emissions out of dag (b8b402243d)
+Left Industrial Emissions out of dag (14eb2d61ea)
 ```
 
 ### `latris view auto-project dag`
@@ -5599,58 +5614,58 @@ Auto-projected dag view: 0 new mappings created
 ### `latris mapping list --view dag`
 
 ```
-left out of dag: node_01M8ZVF6NRYFEGA87R29JDQ0C0 — Trying the DAG without point 
+left out of dag: node_01M8ZWJK9110GX7VD79BF14G5Y — Trying the DAG without point 
 sources.
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ L2 ID              ┃ View ┃ L3 ID               ┃ Origin       ┃ Checked     ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━┩
-│ node_01M8ZVDQ36JT… │ dag  │ node_01M8ZVDQ36JTX… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQ71H5… │ dag  │ node_01M8ZVDQ71H52… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQAY4F… │ dag  │ node_01M8ZVDQAY4FP… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQETP6… │ dag  │ node_01M8ZVDQETP64… │ human-direct │ Demo Runner │
-│ node_01M8ZVDQK04P… │ dag  │ node_01M8ZVDQK04PR… │ human-direct │ Demo Runner │
-│ node_01M8ZVECTGKS… │ dag  │ node_01M8ZVECTGKS2… │ human-direct │ Demo Runner │
-│ node_01M8ZVECZP0C… │ dag  │ node_01M8ZVECZP0CK… │ human-direct │ Demo Runner │
-│ node_01M8ZVED40PZ… │ dag  │ node_01M8ZVED40PZ7… │ human-direct │ Demo Runner │
-│ node_01M8ZVEGVMY5… │ dag  │ node_01M8ZVEGVMY5B… │ human-direct │ Demo Runner │
-│ node_01M8ZVEKY1A7… │ dag  │ node_01M8ZVEKY1A72… │ human-direct │ Demo Runner │
-│ node_01M8ZVEM34XK… │ dag  │ node_01M8ZVEM34XKE… │ human-direct │ Demo Runner │
-│ node_01M8ZVEM78E7… │ dag  │ node_01M8ZVEM78E77… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMBT49… │ dag  │ node_01M8ZVEMBT496… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMG6C8… │ dag  │ node_01M8ZVEMG6C8B… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMMS2Q… │ dag  │ node_01M8ZVEMMS2QN… │ human-direct │ Demo Runner │
-│ node_01M8ZVEMSPVA… │ dag  │ node_01M8ZVEMSPVAK… │ human-direct │ Demo Runner │
-│ node_01M8ZVESNASQ… │ dag  │ node_01M8ZVESNASQV… │ human-direct │ Demo Runner │
-│ node_01M8ZVESTHC5… │ dag  │ node_01M8ZVESTHC5D… │ human-direct │ Demo Runner │
-│ node_01M8ZVF0MEWH… │ dag  │ node_01M8ZVF0MEWH5… │ human-direct │ Demo Runner │
-│ node_01M8ZVF0SBE4… │ dag  │ node_01M8ZVF0SBE4F… │ human-direct │ Demo Runner │
-│ node_01M8ZVF3XBQH… │ dag  │ node_01M8ZVF3XBQHJ… │ human-direct │ Demo Runner │
-│ node_01M8ZVF443GE… │ dag  │ node_01M8ZVF443GE9… │ human-direct │ Demo Runner │
-│ node_01M8ZVF6QAY6… │ dag  │ node_01M8ZVF6QAY6F… │ human-direct │ Demo Runner │
-│ node_01M8ZVF6S0A3… │ dag  │ node_01M8ZVF6S0A3T… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDQSP5H… │ dag  │ edge_01M8ZVDQSP5H1… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDQXC6A… │ dag  │ edge_01M8ZVDQXC6AB… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDR1NGT… │ dag  │ edge_01M8ZVDR1NGTV… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDR5GQ6… │ dag  │ edge_01M8ZVDR5GQ65… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDRARGS… │ dag  │ edge_01M8ZVDRARGSK… │ human-direct │ Demo Runner │
-│ edge_01M8ZVDRTEA1… │ dag  │ edge_01M8ZVDRTEA1Z… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEH4KJR… │ dag  │ edge_01M8ZVEH4KJR8… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEH90PN… │ dag  │ edge_01M8ZVEH90PNJ… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEN3T4F… │ dag  │ edge_01M8ZVEN3T4FX… │ human-direct │ Demo Runner │
-│ edge_01M8ZVEN9AME… │ dag  │ edge_01M8ZVEN9AME2… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENDX9C… │ dag  │ edge_01M8ZVENDX9CJ… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENJP7R… │ dag  │ edge_01M8ZVENJP7RH… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENQBA7… │ dag  │ edge_01M8ZVENQBA7X… │ human-direct │ Demo Runner │
-│ edge_01M8ZVENWJME… │ dag  │ edge_01M8ZVENWJMER… │ human-direct │ Demo Runner │
-│ edge_01M8ZVET0H8X… │ dag  │ edge_01M8ZVET0H8XR… │ human-direct │ Demo Runner │
-│ edge_01M8ZVET5QSB… │ dag  │ edge_01M8ZVET5QSBD… │ human-direct │ Demo Runner │
-│ edge_01M8ZVETBCNJ… │ dag  │ edge_01M8ZVETBCNJH… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF0YJZ7… │ dag  │ edge_01M8ZVF0YJZ7A… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF13CYC… │ dag  │ edge_01M8ZVF13CYCN… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF490A9… │ dag  │ edge_01M8ZVF490A9W… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF6TPW2… │ dag  │ edge_01M8ZVF6TPW2H… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF6WMKS… │ dag  │ edge_01M8ZVF6WMKS1… │ human-direct │ Demo Runner │
-│ edge_01M8ZVF8AA4B… │ dag  │ edge_01M8ZVF8AA4BY… │ human-direct │ Demo Runner │
+│ node_01M8ZWH3PKWV… │ dag  │ node_01M8ZWH3PKWVF… │ human-direct │ Demo Runner │
+│ node_01M8ZWH3T05Y… │ dag  │ node_01M8ZWH3T05YV… │ human-direct │ Demo Runner │
+│ node_01M8ZWH3XE08… │ dag  │ node_01M8ZWH3XE08J… │ human-direct │ Demo Runner │
+│ node_01M8ZWH412C3… │ dag  │ node_01M8ZWH412C3Z… │ human-direct │ Demo Runner │
+│ node_01M8ZWH46HQJ… │ dag  │ node_01M8ZWH46HQJJ… │ human-direct │ Demo Runner │
+│ node_01M8ZWHSSPRN… │ dag  │ node_01M8ZWHSSPRNC… │ human-direct │ Demo Runner │
+│ node_01M8ZWHSXSCV… │ dag  │ node_01M8ZWHSXSCVE… │ human-direct │ Demo Runner │
+│ node_01M8ZWHT423G… │ dag  │ node_01M8ZWHT423GS… │ human-direct │ Demo Runner │
+│ node_01M8ZWHXY419… │ dag  │ node_01M8ZWHXY419C… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ0V7NF… │ dag  │ node_01M8ZWJ0V7NFX… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ108MD… │ dag  │ node_01M8ZWJ108MDS… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ14EVH… │ dag  │ node_01M8ZWJ14EVHX… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ18J1G… │ dag  │ node_01M8ZWJ18J1G4… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ1CZ98… │ dag  │ node_01M8ZWJ1CZ98Q… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ1HEDS… │ dag  │ node_01M8ZWJ1HEDSA… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ1PQ7P… │ dag  │ node_01M8ZWJ1PQ7P0… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ6BB89… │ dag  │ node_01M8ZWJ6BB89D… │ human-direct │ Demo Runner │
+│ node_01M8ZWJ6H3KM… │ dag  │ node_01M8ZWJ6H3KM7… │ human-direct │ Demo Runner │
+│ node_01M8ZWJD22CG… │ dag  │ node_01M8ZWJD22CGE… │ human-direct │ Demo Runner │
+│ node_01M8ZWJD78QB… │ dag  │ node_01M8ZWJD78QB3… │ human-direct │ Demo Runner │
+│ node_01M8ZWJGQDQJ… │ dag  │ node_01M8ZWJGQDQJJ… │ human-direct │ Demo Runner │
+│ node_01M8ZWJGX1B2… │ dag  │ node_01M8ZWJGX1B2B… │ human-direct │ Demo Runner │
+│ node_01M8ZWJKAMKH… │ dag  │ node_01M8ZWJKAMKHT… │ human-direct │ Demo Runner │
+│ node_01M8ZWJKCJKB… │ dag  │ node_01M8ZWJKCJKBJ… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4D99H… │ dag  │ edge_01M8ZWH4D99H4… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4H7WH… │ dag  │ edge_01M8ZWH4H7WHA… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4NV45… │ dag  │ edge_01M8ZWH4NV45C… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4T44N… │ dag  │ edge_01M8ZWH4T44NX… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH4Y0W8… │ dag  │ edge_01M8ZWH4Y0W8N… │ human-direct │ Demo Runner │
+│ edge_01M8ZWH5DJGF… │ dag  │ edge_01M8ZWH5DJGF7… │ human-direct │ Demo Runner │
+│ edge_01M8ZWHY70NC… │ dag  │ edge_01M8ZWHY70NC6… │ human-direct │ Demo Runner │
+│ edge_01M8ZWHYAQHR… │ dag  │ edge_01M8ZWHYAQHR7… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ1ZZH3… │ dag  │ edge_01M8ZWJ1ZZH38… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ24W71… │ dag  │ edge_01M8ZWJ24W71V… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ29QJ7… │ dag  │ edge_01M8ZWJ29QJ73… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ2EAY0… │ dag  │ edge_01M8ZWJ2EAY04… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ2JWH2… │ dag  │ edge_01M8ZWJ2JWH2K… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ2QP0Y… │ dag  │ edge_01M8ZWJ2QP0YP… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ6PNAP… │ dag  │ edge_01M8ZWJ6PNAPB… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ6VF7B… │ dag  │ edge_01M8ZWJ6VF7BJ… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJ70Q4W… │ dag  │ edge_01M8ZWJ70Q4WY… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJDDV4F… │ dag  │ edge_01M8ZWJDDV4F8… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJDJX8F… │ dag  │ edge_01M8ZWJDJX8FG… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJH1YYK… │ dag  │ edge_01M8ZWJH1YYK2… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJKEE5W… │ dag  │ edge_01M8ZWJKEE5WY… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJKGC17… │ dag  │ edge_01M8ZWJKGC17H… │ human-direct │ Demo Runner │
+│ edge_01M8ZWJMT13D… │ dag  │ edge_01M8ZWJMT13D8… │ human-direct │ Demo Runner │
 └────────────────────┴──────┴─────────────────────┴──────────────┴─────────────┘
 ```
 
@@ -5659,13 +5674,13 @@ _Putting it back as an AI suggestion leaves it proposed until a person approves 
 ### `latris mapping add Industrial Emissions dag --ai-proposed`
 
 ```
-Mapped node_01M8ZVF6NRYFEGA… → dag
+Mapped node_01M8ZWJK9110GX7… → dag
 ```
 
 ### `latris mapping approve Industrial Emissions dag`
 
 ```
-Approved mapping node_01M8ZVF6NRYFEGA… ↔ dag
+Approved mapping node_01M8ZWJK9110GX7… ↔ dag
 ```
 
 ### `latris view auto-project dag`
@@ -5760,8 +5775,8 @@ _Record what an analysis showed as a finding, so it reaches the report._
 ### `latris finding add Transport policy reaches respiratory health only through emissions and air quality. --category structure --target Transport Policy --detail From `latris analyse paths`: every path runs via Vehicle Emissions.`
 
 ```
-recorded structure finding finding_01M8ZVFQ79XNN8H4FJGE0Z6SQR · commit 
-27b8f01287
+recorded structure finding finding_01M8ZWK41GCZRW7JSNMW2X3GXP · commit 
+861af061f5
 ```
 
 ### `latris finding list --category structure`
@@ -5770,7 +5785,7 @@ recorded structure finding finding_01M8ZVFQ79XNN8H4FJGE0Z6SQR · commit
 ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ ID                   ┃ Category  ┃ Model ┃ Rung     ┃ Statement              ┃
 ┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ finding_01M8ZVFQ79X… │ structure │ cld   │ proposed │ Transport policy       │
+│ finding_01M8ZWK41GC… │ structure │ cld   │ proposed │ Transport policy       │
 │                      │           │       │          │ reaches respiratory    │
 │                      │           │       │          │ health only through    │
 │                      │           │       │          │ emi…                   │
@@ -5779,15 +5794,15 @@ recorded structure finding finding_01M8ZVFQ79XNN8H4FJGE0Z6SQR · commit
 1 finding(s).
 ```
 
-### `latris finding show finding_01M8ZVFQ79XNN8H4FJGE0Z6SQR`
+### `latris finding show finding_01M8ZWK41GCZRW7JSNMW2X3GXP`
 
 ```
-ID:        finding_01M8ZVFQ79XNN8H4FJGE0Z6SQR
+ID:        finding_01M8ZWK41GCZRW7JSNMW2X3GXP
 Category:  structure
 Model:     cld
 Rung:      proposed
 Origin:    human-direct
-Created:   2026-12-04T06:22:23.977000+00:00
+Created:   2026-12-04T06:41:43.984000+00:00
 
 Statement: Transport policy reaches respiratory health only through emissions 
 and air quality.
@@ -5795,7 +5810,7 @@ and air quality.
 Detail:
 From `latris analyse paths`: every path runs via Vehicle Emissions.
 
-Targets:  node_01M8ZVDQK04PRYYJBK7WQXCEV8
+Targets:  node_01M8ZWH46HQJJE7F2FNYCM9GGS
 ```
 
 _A finding goes stale when the model it describes changes; this checks every active one._
@@ -5811,30 +5826,30 @@ All 1 active finding(s) are current.
 
 FCM extends CLD with continuous edge weights and matrix-based inference to steady state.
 
-### `latris view set fcm edge_01M8ZVDQSP5H13ZDV7ERW0F618 weight -- -0.7`
+### `latris view set fcm edge_01M8ZWH4D99H47FXV4ANSFC7GT weight -- -0.7`
 
 ```
-set fcm weight = -0.7 on edge_01M8ZVDQSP5H13ZDV7ERW0F618 · commit 745ec61adc
+set fcm weight = -0.7 on edge_01M8ZWH4D99H47FXV4ANSFC7GT · commit 2798171f95
 ```
 
-### `latris view set fcm edge_01M8ZVDQXC6ABSTW98EK99T16E weight -- -0.6`
+### `latris view set fcm edge_01M8ZWH4H7WHATCZY1B727SV88 weight -- -0.6`
 
 ```
-set fcm weight = -0.6 on edge_01M8ZVDQXC6ABSTW98EK99T16E · commit fbee7db8bd
+set fcm weight = -0.6 on edge_01M8ZWH4H7WHATCZY1B727SV88 · commit ec930da80a
 ```
 
-### `latris view set fcm edge_01M8ZVDR1NGTVJTJ09A4P16F83 weight -- 0.5`
+### `latris view set fcm edge_01M8ZWH4NV45CYEQ63JQK8TMME weight -- 0.5`
 
 ```
-set fcm weight = 0.5 on edge_01M8ZVDR1NGTVJTJ09A4P16F83 · commit a4faae6b9d
+set fcm weight = 0.5 on edge_01M8ZWH4NV45CYEQ63JQK8TMME · commit 64d97d5ffd
 ```
 
 _`fcm set-weight` is the shorthand, and takes the link by its labels too._
 
-### `latris fcm set-weight edge_01M8ZVDR5GQ652GA2WYA5ECBEX -- -0.8`
+### `latris fcm set-weight edge_01M8ZWH4T44NX3NFRMK1B7HMFX -- -0.8`
 
 ```
-set FCM weight on edge_01M8ZVDR5G… = -0.8 · commit b756e9d6d3
+set FCM weight on edge_01M8ZWH4T4… = -0.8 · commit 5d2c624e50
 ```
 
 ### `latris fcm weights`
@@ -5904,7 +5919,7 @@ FCM inference: converged in 4 iteration(s)
 │ Vehicle Emissions      │      0.401 │        │
 └────────────────────────┴────────────┴────────┘
 
-recorded · 09b485ab
+recorded · 2be14b6d
 ```
 
 ### `latris fcm infer --clamp Transport Policy=1.0`
@@ -5942,7 +5957,7 @@ FCM inference: converged in 4 iteration(s)
 │ Vehicle Emissions      │      0.310 │         │
 └────────────────────────┴────────────┴─────────┘
 
-recorded · 982e778b
+recorded · 1efb9717
 ```
 
 _`--memory` adds each factor's own previous level to what its links bring (Stylios & Groumpos's rule, the usual one in applied work); it settles at different levels, and is recorded as its own result. `--initial` starts a factor at a level, and `--threshold` sets how still the map must be to count as settled._
@@ -5982,7 +5997,7 @@ FCM inference: converged in 12 iteration(s)
 │ Vehicle Emissions      │      0.491 │        │
 └────────────────────────┴────────────┴────────┘
 
-recorded · 1ebc00d8
+recorded · 4cf422d2
 ```
 
 _The same scenario as a call (see Contract and Predict below): what nothing drives is drafted as something a caller holds at a level, what drives nothing as the result. Activations are relative: compare scenarios rather than reading the levels as amounts._
@@ -5990,7 +6005,7 @@ _The same scenario as a call (see Contract and Predict below): what nothing driv
 ### `latris contract init fcm`
 
 ```
-fcm contract · hash 454f1864ad23
+fcm contract · hash a7ff8628021e
 Inputs                                                                          
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ Name                ┃ Factor              ┃ Takes    ┃ Default ┃ Valid range ┃
@@ -6007,7 +6022,7 @@ Outputs
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━┩
 │ respiratory_health │ Respiratory Health │ a number │
 └────────────────────┴────────────────────┴──────────┘
-drafted · commit 3cd430f3c1
+drafted · commit 4a14eddd9f
 ```
 
 ### `latris predict -m fcm --set transport_policy_held_at=1.0`
@@ -6022,7 +6037,7 @@ drafted · commit 3cd430f3c1
 with transport_policy_held_at = 1
 ! the model has changes that aren't saved yet, so this result can't be traced to
 a commit
-air-quality-model at commit 3cd430f3c1, contract 454f1864ad23, written with 
+air-quality-model at commit 4a14eddd9f, contract a7ff8628021e, written with 
 latris 0.23.0. Nothing was recorded.
 ```
 
@@ -6031,93 +6046,93 @@ latris 0.23.0. Nothing was recorded.
 
 A theory of change lays out how an intervention is meant to reach its impact: activities, the outputs they produce, short- and long-term outcomes, and the impact. Each factor gets a level; links are ordinary causal links. `toc check` lays out every pathway from an activity to the impact and says, link by link, what holds it up. Shown on a second, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/mentoring --question Does the mentoring programme raise school completion?`
+### `latris init /tmp/latris-demo-f1kmvnlk/mentoring --question Does the mentoring programme raise school completion?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/mentoring
+initialised project at /tmp/latris-demo-f1kmvnlk/mentoring
 ```
 
 ### `latris project select-models theory_of_change`
 
 ```
-selected model types: theory_of_change (e91924cc83)
+selected model types: theory_of_change (619a16c261)
 ```
 
 ### `latris node add Mentor training`
 
 ```
-added concept Mentor training (node_01M8ZVFSG6CNR08VJQV77BH8M9) · commit 
-9a218a332a
+added concept Mentor training (node_01M8ZWK6P87XTK56E6HH8EJMXE) · commit 
+f4dc89e84e
 ```
 
 ### `latris node add Weekly mentoring sessions`
 
 ```
-added concept Weekly mentoring sessions (node_01M8ZVFSMS18TRSHK2G4DZGQHS) · 
-commit c98ce66c84
+added concept Weekly mentoring sessions (node_01M8ZWK6T66VMM45BRBBV2XV6R) · 
+commit de170af548
 ```
 
 ### `latris node add Students mentored`
 
 ```
-added concept Students mentored (node_01M8ZVFSSXJ18BVX4TM78Y54NZ) · commit 
-6fff929a84
+added concept Students mentored (node_01M8ZWK6YF481XCS1BGST6MVQC) · commit 
+89ef39a3e4
 ```
 
 ### `latris node add School attendance`
 
 ```
-added concept School attendance (node_01M8ZVFSZTQ9VKFD8N6HX8SXKZ) · commit 
-e6db8558cb
+added concept School attendance (node_01M8ZWK73PGGRY19J5DGEWEN2D) · commit 
+54eac6468a
 ```
 
 ### `latris node add Grades`
 
 ```
-added concept Grades (node_01M8ZVFT4GRF5B7KSRSRBR7FT5) · commit 8bbeff71c7
+added concept Grades (node_01M8ZWK78PTEPG092BZCZGS0WK) · commit 5f4f43fd0e
 ```
 
 ### `latris node add School completion`
 
 ```
-added concept School completion (node_01M8ZVFT9B5JNVD9VJZBYF883Q) · commit 
-a7457b1709
+added concept School completion (node_01M8ZWK7D39AFQXFATQS2SP50C) · commit 
+202c1c692b
 ```
 
 ### `latris edge add Mentor training Weekly mentoring sessions`
 
 ```
-added edge edge_01M8ZVFTDMF1GRB60NVGXVQ7B2 (causal) · commit e850f86fea
+added edge edge_01M8ZWK7HNZ4R4WVT2ZNP8KEBM (causal) · commit e9848848d5
 ```
 
 ### `latris edge add Weekly mentoring sessions Students mentored`
 
 ```
-added edge edge_01M8ZVFTHR6MB6EWPMVWN7MD2Z (causal) · commit aebf9fdd37
+added edge edge_01M8ZWK7NPT4CHQ96N2SWWP91M (causal) · commit 72536ea6fe
 ```
 
 ### `latris edge add Students mentored School attendance`
 
 ```
-added edge edge_01M8ZVFTP729APN6Y82Z41VD58 (causal) · commit 5a9ba84016
+added edge edge_01M8ZWK7TW12ZYCYYYW95VPPTT (causal) · commit beb217760f
 ```
 
 ### `latris edge add School attendance Grades`
 
 ```
-added edge edge_01M8ZVFTTYWTS4DZYY78G7HCKM (causal) · commit 022976fba5
+added edge edge_01M8ZWK7Z89M77KT9JEKKRW8XZ (causal) · commit 15fd48391d
 ```
 
 ### `latris edge add Grades School completion`
 
 ```
-added edge edge_01M8ZVFTZD0TAJ5DH02XAA29QV (causal) · commit 6f77607cba
+added edge edge_01M8ZWK83966VM0MP6XHCKA7W8 (causal) · commit 6b55485003
 ```
 
 ### `latris edge add Students mentored School completion`
 
 ```
-added edge edge_01M8ZVFV45MY7EYHW1NYA98TT6 (causal) · commit 54ff6d7e09
+added edge edge_01M8ZWK87FP5BANNB1YHD22FDY (causal) · commit b116639a52
 ```
 
 _Before levels are set, the check names what's missing._
@@ -6147,37 +6162,37 @@ No pathway runs from an activity to an impact yet.
 ### `latris toc level Mentor training input`
 
 ```
-set Mentor training → input · commit 415d7bd0fa
+set Mentor training → input · commit 304ce35c76
 ```
 
 ### `latris toc level Weekly mentoring sessions activity`
 
 ```
-set Weekly mentoring sessions → activity · commit cfb37fca4a
+set Weekly mentoring sessions → activity · commit 28be801535
 ```
 
 ### `latris toc level Students mentored output`
 
 ```
-set Students mentored → output · commit c0d2640364
+set Students mentored → output · commit e00faa3553
 ```
 
 ### `latris toc level School attendance short_term_outcome`
 
 ```
-set School attendance → short_term_outcome · commit 84cbdaae1c
+set School attendance → short_term_outcome · commit 8504a3e5b9
 ```
 
 ### `latris toc level Grades long_term_outcome`
 
 ```
-set Grades → long_term_outcome · commit 59e494cc85
+set Grades → long_term_outcome · commit 854c10b680
 ```
 
 ### `latris toc level School completion impact`
 
 ```
-set School completion → impact · commit 14a22672ec
+set School completion → impact · commit 07235856d9
 ```
 
 _The impact is the outcome of interest, so there is no separate outcome role; asking for one says so._
@@ -6210,13 +6225,13 @@ _Say why each step should happen. An assumption can name its link as "From -> To
 ### `latris assumption add Students who feel someone expects them at school turn up more often. --target Students mentored -> School attendance`
 
 ```
-logged assumption assumption_01M8ZVFWPKE0FQP61EDR522515 · commit e39fb7a0dd
+logged assumption assumption_01M8ZWK9M0NVS3K40GEQTJXVJ4 · commit 0cf6e7397f
 ```
 
 ### `latris assumption add Better grades keep students enrolled through the final years. --target Grades -> School completion`
 
 ```
-logged assumption assumption_01M8ZVFWVQK59QD803N4GX0XRY · commit e04324b0c9
+logged assumption assumption_01M8ZWK9QQNH86NJ8YZQ2NC98F · commit b5a0353fe3
 ```
 
 _Cite and check a source for one step, and cite (without checking) another._
@@ -6224,25 +6239,25 @@ _Cite and check a source for one step, and cite (without checking) another._
 ### `latris ref add lee2020 --title Mentoring and school attendance (illustrative) --year 2020`
 
 ```
-added reference lee2020 · commit e6be713727
+added reference lee2020 · commit ff214c326e
 ```
 
 ### `latris evidence add Students mentored -> School attendance description lee2020`
 
 ```
-attached lee2020 → edge_01M8ZVFTP7…/description · commit f8097902dd
+attached lee2020 → edge_01M8ZWK7TW…/description · commit d08fa7180f
 ```
 
 ### `latris evidence check Students mentored -> School attendance description lee2020 supports --rationale Mentored youth showed better school attendance.`
 
 ```
-checked lee2020 on edge_01M8ZVFTP7…/description: supports · commit 8e57c9d66d
+checked lee2020 on edge_01M8ZWK7TW…/description: supports · commit 60db02c575
 ```
 
 ### `latris evidence add Grades -> School completion description lee2020`
 
 ```
-attached lee2020 → edge_01M8ZVFTZD…/description · commit fc1684ec86
+attached lee2020 → edge_01M8ZWK839…/description · commit a499caa799
 ```
 
 _Now every pathway is laid out with its weakest link. `Students mentored -> School completion` skips two levels, so it is flagged as a leap. The result is recorded for the report._
@@ -6292,7 +6307,7 @@ link(s) on a pathway have no source, 3 have no stated assumption.
 │ completion      │          │                 │             │ between         │
 └─────────────────┴──────────┴─────────────────┴─────────────┴─────────────────┘
 
-recorded · commit 3087de4ee6
+recorded · commit 72a365991b
 ```
 
 ### `latris --json toc levels`
@@ -6306,7 +6321,7 @@ _The interpretation's claims come from the same check: which pathways hold, and 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit b83b1c423b
+initialised 10 section(s) · commit fd88782553
   · interpret-section_01  structural_summary (theory_of_change)  
 state=claims_only
   · interpret-section_01  key_findings (theory_of_change)  state=claims_only
@@ -6327,7 +6342,7 @@ state=claims_only
 ### `latris interpret show implications --model-type theory_of_change`
 
 ```
-implications (theory_of_change) · interpret-section_01M8ZVFXS22MAPMM0V1CYRZXQY ·
+implications (theory_of_change) · interpret-section_01M8ZWKARZT9A8XZA7R716DY1K ·
 state=claims_only
 
 Claims
@@ -6346,28 +6361,28 @@ _Process tracing weighs how far the evidence supports each link. Set a prior whe
 ### `latris toc prior Students mentored -> School attendance 0.6 --source lee2020 --notes Prior evaluations of school mentoring mostly find small attendance gains.`
 
 ```
-prior Students mentored -> School attendance = 0.6 · commit 81d08f443b
+prior Students mentored -> School attendance = 0.6 · commit 9814df4bf3
 ```
 
 ### `latris toc test Students mentored -> School attendance attendance up in mentored cohort --if-true 0.9 --if-false 0.5 --found --description Registers show mentored students attending more than before.`
 
 ```
 test attendance up in mentored cohort on Students mentored -> School attendance:
-hoop, found · commit c7bdf18119
+hoop, found · commit 8b637caf0e
 ```
 
 ### `latris toc test Students mentored -> School attendance students credit their mentor --if-true 0.4 --if-false 0.05 --description In exit interviews, students say unprompted that their mentor got them to school.`
 
 ```
 test students credit their mentor on Students mentored -> School attendance: 
-smoking gun, not yet looked for · commit 1d38038d94
+smoking gun, not yet looked for · commit 6de5748d30
 ```
 
 ### `latris toc test Grades -> School completion completion rises with grades in the cohort --if-true 0.85 --if-false 0.4 --not-found`
 
 ```
 test completion rises with grades in the cohort on Grades -> School completion: 
-hoop, not found · commit 5cab7691e6
+hoop, not found · commit 53cc56c7b6
 ```
 
 _A hoop test passed helps a little; a hoop test failed sinks the link. The trace gives each link its posterior and each pathway its confidence, and ranks the tests still to run — here the smoking gun (exit interviews) would move its link most._
@@ -6425,7 +6440,7 @@ Judgements nobody has verified: 'attendance up in mentored cohort' on Students
 mentored → School attendance, 'completion rises with grades in the cohort' on 
 Grades → School completion
 
-recorded · commit 060503f0c6
+recorded · commit 28bec349f9
 ```
 
 _The interpretation's claims pick the trace up: pathway confidence in the answer, each tested link in the confidence assessment, and the test to run next in the open questions._
@@ -6433,13 +6448,13 @@ _The interpretation's claims pick the trace up: pathway confidence in the answer
 ### `latris interpret refresh-claims`
 
 ```
-refreshed 10 section(s) · commit faad6aee1a
+refreshed 10 section(s) · commit eb0729c2f0
 ```
 
 ### `latris interpret show open_questions --model-type theory_of_change`
 
 ```
-open_questions (theory_of_change) · interpret-section_01M8ZVFXSBF7Y4FN6KCHP3JMX6
+open_questions (theory_of_change) · interpret-section_01M8ZWKAS6846JZ9S6RPKVKTH8
 · state=claims_only
 
 Claims
@@ -6462,7 +6477,7 @@ _With data, estimate the impact itself. Here, monthly attendance from the school
 ### `latris data add /tmp/latris_demo_attendance.csv --name registers --description Monthly attendance (synthetic).`
 
 ```
-added dataset registers: 36 rows, 2 columns · commit b8e0e189e1
+added dataset registers: 36 rows, 2 columns · commit e4380b72fe
 ```
 
 ### `latris toc impact School attendance --dataset registers --time month --at 2024-01-01 --column attendance_pct`
@@ -6489,7 +6504,7 @@ assumed in advance: a step at the start and a change of slope after it.
 Seasonality, if any, is not confused with the change (the model has no seasonal 
 terms).
 
-recorded · commit 831dc5f9c7
+recorded · commit c52be75635
 ```
 
 _When the outcome is a count, model it as one (Bernal, Cummins & Gasparrini 2017). Here, unauthorised absences each month (synthetic; the other side of attendance, so a fall is good), with pupils on roll as the offset so the outcome is a rate, a step at the start decided in advance, and two seasonal sine-cosine pairs for the school year. Quasi-Poisson allows for counts that vary more than Poisson counts do; the effect is a rate ratio._
@@ -6497,7 +6512,7 @@ _When the outcome is a count, model it as one (Bernal, Cummins & Gasparrini 2017
 ### `latris data add /tmp/latris_demo_absences.csv --name absences --description Monthly unauthorised absences and pupils on roll (synthetic).`
 
 ```
-added dataset absences: 36 rows, 3 columns · commit 2651fb679f
+added dataset absences: 36 rows, 3 columns · commit 666166b2eb
 ```
 
 ### `latris toc impact School attendance --dataset absences --time month --at 2024-01-01 --column absences --family quasi_poisson --offset on_roll --impact-model level --seasons 2 --period 12`
@@ -6527,7 +6542,7 @@ is captured by 2 sine-cosine pair(s) over a period of 12 periods, and is the
 same before and after the start. The counts' variance is proportional to the 
 fitted rate (quasi-Poisson).
 
-recorded · commit b9375b8a99
+recorded · commit ea720b1c89
 ```
 
 _With a comparison group the design is difference-in-differences. Two schools, one mentored, observed for three years before and after: the estimate comes with cautions — two groups are too few to cluster the errors, and the pre-period trends are checked for divergence._
@@ -6535,7 +6550,7 @@ _With a comparison group the design is difference-in-differences. Two schools, o
 ### `latris data add /tmp/latris_demo_schools.csv --name schools --description Yearly attendance in two schools (synthetic).`
 
 ```
-added dataset schools: 12 rows, 3 columns · commit e42ab1175f
+added dataset schools: 12 rows, 3 columns · commit b6b9d3bffc
 ```
 
 ### `latris toc impact School attendance --dataset schools --time year --at 2021 --group school --treated Northfield --column attendance_pct`
@@ -6559,7 +6574,7 @@ changed in parallel. Nothing else that affects the outcome changed for one group
 and not the other at the start. The intervention didn't affect the comparison 
 group (no spill-over), and group membership didn't change because of it.
 
-recorded · commit d331a5d71a
+recorded · commit a09666f1f3
 ```
 
 
@@ -6567,152 +6582,152 @@ recorded · commit d331a5d71a
 
 A fault tree breaks one undesired top event down through gates to the basic events that cause it. Each event gets a type; each input links to the event it feeds; each top or intermediate event has a gate (and, or, or vote k-of-n). Here both pumps draw on the same power supply, so one event feeds two gates. Shown on a third, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/cooling --question How likely is a loss of cooling, and what drives it?`
+### `latris init /tmp/latris-demo-f1kmvnlk/cooling --question How likely is a loss of cooling, and what drives it?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/cooling
+initialised project at /tmp/latris-demo-f1kmvnlk/cooling
 ```
 
 ### `latris project select-models fault_tree`
 
 ```
-selected model types: fault_tree (f843d57c71)
+selected model types: fault_tree (d7009dd1ee)
 ```
 
 ### `latris node add Loss of cooling --kind event`
 
 ```
-added event Loss of cooling (node_01M8ZVG0E3E8XJZFWBZZQ8HAJ0) · commit 
-ef9acc6f31
+added event Loss of cooling (node_01M8ZWKD6WMS0TNC0Y9QGW66G6) · commit 
+c60f62b780
 ```
 
 ### `latris node add Both pumps fail --kind event`
 
 ```
-added event Both pumps fail (node_01M8ZVG0HZRXKM8V4VANVP5D8T) · commit 
-14d4798439
+added event Both pumps fail (node_01M8ZWKDAT66PDW8P852NDSGF1) · commit 
+6c48ae014c
 ```
 
 ### `latris node add Pump A fails --kind event`
 
 ```
-added event Pump A fails (node_01M8ZVG0P0FJNHJEAESYW7KBNR) · commit a5c5e389f4
+added event Pump A fails (node_01M8ZWKDENZA6A5D3XNR5M238H) · commit 7b0be70f99
 ```
 
 ### `latris node add Pump B fails --kind event`
 
 ```
-added event Pump B fails (node_01M8ZVG0V7KK93C16VV22D623B) · commit 28fbccd42e
+added event Pump B fails (node_01M8ZWKDK89KCKTMXZNREYM227) · commit fe6f3de34d
 ```
 
 ### `latris node add Power lost --kind event`
 
 ```
-added event Power lost (node_01M8ZVG0ZMZJ7116HE18H1KYGN) · commit 27f2d349c5
+added event Power lost (node_01M8ZWKDQ3HTAMB0A5670F2K3D) · commit 070d2c292f
 ```
 
 ### `latris node add Pump A mechanical failure --kind event`
 
 ```
-added event Pump A mechanical failure (node_01M8ZVG13NTQRZK8NDKAZGVRWE) · commit
-2ae0670b1f
+added event Pump A mechanical failure (node_01M8ZWKDVD2P65V1T32QG4CFSW) · commit
+1fc178d851
 ```
 
 ### `latris node add Pump B mechanical failure --kind event`
 
 ```
-added event Pump B mechanical failure (node_01M8ZVG17JQ0YVF3WT2CXXBM53) · commit
-664865d21b
+added event Pump B mechanical failure (node_01M8ZWKDZJ5NWABJP1YVZ1M5F7) · commit
+d63e1a8b92
 ```
 
 ### `latris node add Supply 1 fails --kind event`
 
 ```
-added event Supply 1 fails (node_01M8ZVG1BQVKQMG8KC18G57KF0) · commit deeed7ba91
+added event Supply 1 fails (node_01M8ZWKE4E9J7VWHQZ50824HY8) · commit 14bffaed56
 ```
 
 ### `latris node add Supply 2 fails --kind event`
 
 ```
-added event Supply 2 fails (node_01M8ZVG1FWMS3H79NECCMRKKB4) · commit ead68bed5d
+added event Supply 2 fails (node_01M8ZWKE8HD5KFKSDP8A3ZND6V) · commit 50ccd258f7
 ```
 
 ### `latris node add Supply 3 fails --kind event`
 
 ```
-added event Supply 3 fails (node_01M8ZVG1MTE2MJ8CDRTN3YSQRY) · commit 0866f085c5
+added event Supply 3 fails (node_01M8ZWKECFCQS8WSFSX0K02R94) · commit 961ab92ead
 ```
 
 ### `latris node add Control fault --kind event`
 
 ```
-added event Control fault (node_01M8ZVG1SJ54SCF1JDKCYEKF99) · commit 856b930cf6
+added event Control fault (node_01M8ZWKEGFJ2TF57Q29QC4X1QG) · commit 168fc1f783
 ```
 
 ### `latris edge add Both pumps fail Loss of cooling --kind logical`
 
 ```
-added edge edge_01M8ZVG1XWHS6GB5MRM1XQJK7P (logical) · commit 2e6035dbe7
+added edge edge_01M8ZWKEMEZ7789AA6B2Y90BTC (logical) · commit 1b00b789ec
 ```
 
 ### `latris edge add Control fault Loss of cooling --kind logical`
 
 ```
-added edge edge_01M8ZVG22ND4RH6YVF2FJM0AA1 (logical) · commit d002676dd8
+added edge edge_01M8ZWKERGNC91QH6JQTXBZ3YP (logical) · commit af04bcf36d
 ```
 
 ### `latris edge add Pump A fails Both pumps fail --kind logical`
 
 ```
-added edge edge_01M8ZVG28QKXKTCG0ZSZMJMZR1 (logical) · commit 7769057324
+added edge edge_01M8ZWKEWXCTDHD4T2BPDHHFG3 (logical) · commit be992a9e64
 ```
 
 ### `latris edge add Pump B fails Both pumps fail --kind logical`
 
 ```
-added edge edge_01M8ZVG2CW6KM2HYY6H4JJTMWH (logical) · commit cbde4bca24
+added edge edge_01M8ZWKF61CB49W7RZQ77D355R (logical) · commit 8520415165
 ```
 
 ### `latris edge add Pump A mechanical failure Pump A fails --kind logical`
 
 ```
-added edge edge_01M8ZVG2GWZV4XGRMABJPFKEEH (logical) · commit a070020080
+added edge edge_01M8ZWKFB3RJY9NRGNGH5K6GF2 (logical) · commit c5a25922cd
 ```
 
 ### `latris edge add Power lost Pump A fails --kind logical`
 
 ```
-added edge edge_01M8ZVG2NZYGSTNDZR6ZE2DX7Z (logical) · commit 98ef4734c0
+added edge edge_01M8ZWKFFVJX2TZKRNMF8Y7RE0 (logical) · commit 290c5b7d83
 ```
 
 ### `latris edge add Pump B mechanical failure Pump B fails --kind logical`
 
 ```
-added edge edge_01M8ZVG2T7P6HWM6DZFB89040Z (logical) · commit 65831dfb38
+added edge edge_01M8ZWKFMRQD4GT9VH8494KPKZ (logical) · commit 60038c1ba4
 ```
 
 ### `latris edge add Power lost Pump B fails --kind logical`
 
 ```
-added edge edge_01M8ZVG2Z5AYPFJ733XKDDJ0V3 (logical) · commit ba70e0192a
+added edge edge_01M8ZWKFRTY8CSRRG240PC42TV (logical) · commit e2af913e11
 ```
 
 ### `latris edge add Supply 1 fails Power lost --kind logical`
 
 ```
-added edge edge_01M8ZVG33QNDJCMPBKV4HQMTCE (logical) · commit 2c9248874b
+added edge edge_01M8ZWKFX67PDMG26CBRDC7RSJ (logical) · commit d40089a41a
 ```
 
 ### `latris edge add Supply 2 fails Power lost --kind logical`
 
 ```
-added edge edge_01M8ZVG3DFBRABRWEMKP8SGQJ4 (logical) · commit 0a2737f87b
+added edge edge_01M8ZWKG1DTHJ7J2KHK6WJT2J1 (logical) · commit c19ca8cc50
 ```
 
 ### `latris edge add Supply 3 fails Power lost --kind logical`
 
 ```
-added edge edge_01M8ZVG3J5C1W0EKHAV5BAKH1Q (logical) · commit 6372cbbb10
+added edge edge_01M8ZWKG5TGR50HF476GMF7K74 (logical) · commit a9d3d60aca
 ```
 
 _Nothing has a fault-tree type yet; the check says what's missing and exits 1._
@@ -6726,97 +6741,97 @@ _Nothing has a fault-tree type yet; the check says what's missing and exits 1._
 ### `latris ft event Loss of cooling top_event`
 
 ```
-set Loss of cooling → top_event · commit 585b8238e3
+set Loss of cooling → top_event · commit 7c991ec4ca
 ```
 
 ### `latris ft event Both pumps fail intermediate_event`
 
 ```
-set Both pumps fail → intermediate_event · commit 7907d5fe80
+set Both pumps fail → intermediate_event · commit 63b8398a1d
 ```
 
 ### `latris ft event Pump A fails intermediate_event`
 
 ```
-set Pump A fails → intermediate_event · commit d54bf258ac
+set Pump A fails → intermediate_event · commit b48e036933
 ```
 
 ### `latris ft event Pump B fails intermediate_event`
 
 ```
-set Pump B fails → intermediate_event · commit ba2cdefa6d
+set Pump B fails → intermediate_event · commit dfccdffe53
 ```
 
 ### `latris ft event Power lost intermediate_event`
 
 ```
-set Power lost → intermediate_event · commit e40de47caf
+set Power lost → intermediate_event · commit 0efb1e5e26
 ```
 
 ### `latris ft event Pump A mechanical failure basic_event`
 
 ```
-set Pump A mechanical failure → basic_event · commit f159c49f51
+set Pump A mechanical failure → basic_event · commit bbda21e099
 ```
 
 ### `latris ft event Pump B mechanical failure basic_event`
 
 ```
-set Pump B mechanical failure → basic_event · commit 055e4471ed
+set Pump B mechanical failure → basic_event · commit c5e5d43809
 ```
 
 ### `latris ft event Supply 1 fails basic_event`
 
 ```
-set Supply 1 fails → basic_event · commit e188952643
+set Supply 1 fails → basic_event · commit 2fad0b54df
 ```
 
 ### `latris ft event Supply 2 fails basic_event`
 
 ```
-set Supply 2 fails → basic_event · commit aa72f9e244
+set Supply 2 fails → basic_event · commit 823565e276
 ```
 
 ### `latris ft event Supply 3 fails basic_event`
 
 ```
-set Supply 3 fails → basic_event · commit 7d4ebdce2d
+set Supply 3 fails → basic_event · commit fda7be5f6e
 ```
 
 ### `latris ft event Control fault undeveloped_event`
 
 ```
-set Control fault → undeveloped_event · commit 1a5d559dd9
+set Control fault → undeveloped_event · commit 41135d0c26
 ```
 
 ### `latris ft gate Loss of cooling or`
 
 ```
-set Loss of cooling gate → OR · commit 60ac477993
+set Loss of cooling gate → OR · commit aee54f2074
 ```
 
 ### `latris ft gate Both pumps fail and`
 
 ```
-set Both pumps fail gate → AND · commit 6e601467cd
+set Both pumps fail gate → AND · commit 561ca71812
 ```
 
 ### `latris ft gate Pump A fails or`
 
 ```
-set Pump A fails gate → OR · commit d00221ba1a
+set Pump A fails gate → OR · commit d1484d266d
 ```
 
 ### `latris ft gate Pump B fails or`
 
 ```
-set Pump B fails gate → OR · commit 57f8b0fe9e
+set Pump B fails gate → OR · commit dd050556c3
 ```
 
 ### `latris ft gate Power lost vote --k 2`
 
 ```
-set Power lost gate → vote 2-of-n · commit 9b17d1418c
+set Power lost gate → vote 2-of-n · commit 428dafbe37
 ```
 
 ### `latris ft check`
@@ -6874,43 +6889,43 @@ _Probabilities carry where they came from. Only one has been checked by a person
 ### `latris ref add pumpdata --title Pump reliability data (illustrative) --year 2015`
 
 ```
-added reference pumpdata · commit 0766920ec4
+added reference pumpdata · commit b020bf4450
 ```
 
 ### `latris ft probability Pump A mechanical failure 0.02 --source pumpdata --origin data-derived --verified --notes per year of operation`
 
 ```
-set P(Pump A mechanical failure) = 0.02 · commit 36574833c5
+set P(Pump A mechanical failure) = 0.02 · commit 4bc2f3585b
 ```
 
 ### `latris ft probability Pump B mechanical failure 0.02 --source pumpdata --origin data-derived`
 
 ```
-set P(Pump B mechanical failure) = 0.02 · commit 927946cd6e
+set P(Pump B mechanical failure) = 0.02 · commit 577ef52b62
 ```
 
 ### `latris ft probability Supply 1 fails 0.01 --origin human-elicited --notes site engineer's estimate`
 
 ```
-set P(Supply 1 fails) = 0.01 · commit 18ecb194bc
+set P(Supply 1 fails) = 0.01 · commit 7d362dfbbf
 ```
 
 ### `latris ft probability Supply 2 fails 0.01 --origin human-elicited --notes site engineer's estimate`
 
 ```
-set P(Supply 2 fails) = 0.01 · commit 78f36f7717
+set P(Supply 2 fails) = 0.01 · commit e9089bbad0
 ```
 
 ### `latris ft probability Supply 3 fails 0.01 --origin human-elicited --notes site engineer's estimate`
 
 ```
-set P(Supply 3 fails) = 0.01 · commit dfbb407fbb
+set P(Supply 3 fails) = 0.01 · commit 782e793a6a
 ```
 
 ### `latris ft probability Control fault 0.0005 --origin ai-proposed`
 
 ```
-set P(Control fault) = 0.0005 · commit 38b423e3f1
+set P(Control fault) = 0.0005 · commit b02be7c747
 ```
 
 _Now the analysis adds the exact top-event probability and each event's importance. The control fault, a single point of failure whose value an AI proposed and nobody has checked, carries the largest share: the first number to verify._
@@ -6956,7 +6971,7 @@ min-cut upper bound 0.0012
 │                 │        │                │          │      │ · weak         │
 └─────────────────┴────────┴────────────────┴──────────┴──────┴────────────────┘
 
-recorded · commit 640e38e1de
+recorded · commit bc16b8f538
 ```
 
 _How sure is that probability? Give the uncertain values a range. Risk assessments usually state a lognormal by its median and error factor (95th percentile ÷ median): the AI-proposed control fault is known only to within a factor of ten._
@@ -6965,21 +6980,21 @@ _How sure is that probability? Give the uncertain values a range. Risk assessmen
 
 ```
 uncertainty Control fault ~ lognormal(mean=0.001332, sd=0.003289, max=1) · 
-commit 98fc1d2137
+commit 7f31f37187
 ```
 
 ### `latris ft uncertainty Pump A mechanical failure --median 0.02 --error-factor 3 --source pumpdata --rationale generic pump data, site not specific`
 
 ```
 uncertainty Pump A mechanical failure ~ lognormal(mean=0.025, sd=0.01874, max=1)
-· commit 51403bb8ee
+· commit 770bced90e
 ```
 
 ### `latris ft uncertainty Pump B mechanical failure --median 0.02 --error-factor 3 --source pumpdata --rationale generic pump data, site not specific`
 
 ```
 uncertainty Pump B mechanical failure ~ lognormal(mean=0.025, sd=0.01874, max=1)
-· commit 65bc3d1a7c
+· commit 281868205a
 ```
 
 _The Monte Carlo reruns the exact calculation for each sample. The mean sits above the point estimate — skewed ranges pull it up — and the control fault's wide range drives most of the spread. The supplies have no range, so they are held fixed and listed._
@@ -7009,7 +7024,7 @@ fault (rank correlation 0.79); 3 input(s) held at their point value.
 └───────────────────────┴──────────────┴────────────────┴────────────┴─────────┘
 Held at their value (no range): Supply 1 fails, Supply 2 fails, Supply 3 fails
 
-recorded · commit 5f812fb5f5
+recorded · commit 6765fc79ce
 ```
 
 _A quantified fault tree can be called like any model with a contract (see Contract and Predict below): the basic events' probabilities go in, the top event's probability comes out. A probability above 1 is impossible, so it is refused rather than reported as an extrapolation._
@@ -7017,7 +7032,7 @@ _A quantified fault tree can be called like any model with a contract (see Contr
 ### `latris contract init fault_tree`
 
 ```
-fault_tree contract · hash db22f43ed953
+fault_tree contract · hash 7761756c279a
 Inputs                                                                          
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ Name                ┃ Factor              ┃ Takes    ┃ Default ┃ Valid range ┃
@@ -7037,7 +7052,7 @@ Outputs
 ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━┩
 │ loss_of_cooling │ Loss of cooling │ a number │
 └─────────────────┴─────────────────┴──────────┘
-drafted · commit aa21f97cab
+drafted · commit d6f3d8e7da
 ```
 
 ### `latris predict --set control_fault=0.005`
@@ -7052,7 +7067,7 @@ drafted · commit aa21f97cab
 with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model), 
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
-cooling at commit aa21f97cab, contract db22f43ed953, written with latris 0.23.0.
+cooling at commit d6f3d8e7da, contract 7761756c279a, written with latris 0.23.0.
 Nothing was recorded.
 ```
 
@@ -7065,7 +7080,7 @@ error: input 'control_fault' = 1.5 is impossible: Control fault must be 0 to 1
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit a39be3bc6b
+initialised 10 section(s) · commit b16c43e4c0
   · interpret-section_01  structural_summary (fault_tree)  state=claims_only
   · interpret-section_01  key_findings (fault_tree)  state=claims_only
   · interpret-section_01  sensitivity (fault_tree)  state=claims_only
@@ -7101,7 +7116,7 @@ done · 10/10 sections · total cost $0.0000
 ### `latris interpret show sensitivity --model-type fault_tree`
 
 ```
-sensitivity (fault_tree) · interpret-section_01M8ZVG9BPBZ3HEYJ09P1K15PS · 
+sensitivity (fault_tree) · interpret-section_01M8ZWKNPRPS6TG4FJVT7BNY6A · 
 state=generated
 
 Claims
@@ -7128,202 +7143,202 @@ all reinforcing pollutant accumulation in the absence of policy intervention.
 
 A bow-tie centres on one top event — the moment control of a hazard is lost. Threats on the left lead to it through prevention barriers; consequences on the right follow it through mitigation barriers; an escalation factor degrades a barrier. Each factor gets its element and the lines are ordinary links. Shown on a fourth, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/gas --question How well protected are we against a loss of containment?`
+### `latris init /tmp/latris-demo-f1kmvnlk/gas --question How well protected are we against a loss of containment?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/gas
+initialised project at /tmp/latris-demo-f1kmvnlk/gas
 ```
 
 ### `latris project select-models bow_tie`
 
 ```
-selected model types: bow_tie (96d1658bf4)
+selected model types: bow_tie (c767da21f5)
 ```
 
 ### `latris node add Flammable gas under pressure`
 
 ```
-added concept Flammable gas under pressure (node_01M8ZVGB6EJGVJA2KNY5MHZ4YB) · 
-commit ca0e9277a5
+added concept Flammable gas under pressure (node_01M8ZWKQM1BH0Q5281RV00BKJD) · 
+commit 1bbbc6e407
 ```
 
 ### `latris node add Loss of containment`
 
 ```
-added concept Loss of containment (node_01M8ZVGBA5G7EGD0656PCM8QVC) · commit 
-08409f13d3
+added concept Loss of containment (node_01M8ZWKQRAJASA6BJ95HJYP1PB) · commit 
+783f115218
 ```
 
 ### `latris node add Corrosion`
 
 ```
-added concept Corrosion (node_01M8ZVGBET458YEW8362W8A43V) · commit 0fe3a93127
+added concept Corrosion (node_01M8ZWKQWS0EPZ4H4CMAZSXDY8) · commit d38d6fa5ea
 ```
 
 ### `latris node add Overpressure`
 
 ```
-added concept Overpressure (node_01M8ZVGBKHPPHSWH6G73ZX4NTC) · commit cc8e6e4ee1
+added concept Overpressure (node_01M8ZWKR0RP0784VPFRY2B6XCG) · commit c9af9ede96
 ```
 
 ### `latris node add Impact damage`
 
 ```
-added concept Impact damage (node_01M8ZVGBRH5A8MBQ1PJZA4X0PG) · commit 
-4eec3303af
+added concept Impact damage (node_01M8ZWKR52XCJ82Z50G3W9NBV9) · commit 
+d55024b519
 ```
 
 ### `latris node add Inspection programme`
 
 ```
-added concept Inspection programme (node_01M8ZVGBY58VZ7ZFJDQ4C6VNDH) · commit 
-8a7ea99ead
+added concept Inspection programme (node_01M8ZWKRA4RRP4V9JKBDRQNXWT) · commit 
+0392cb81b5
 ```
 
 ### `latris node add Corrosion inhibitor`
 
 ```
-added concept Corrosion inhibitor (node_01M8ZVGC3FMJQBNEMHB17FZR34) · commit 
-076da05751
+added concept Corrosion inhibitor (node_01M8ZWKRE0X2HB3BPBQ7APS6X7) · commit 
+8b82affbc1
 ```
 
 ### `latris node add Pressure relief valve`
 
 ```
-added concept Pressure relief valve (node_01M8ZVGC7GENRVWQ58VV67KB4E) · commit 
-a0091539c0
+added concept Pressure relief valve (node_01M8ZWKRJ05XQ1M81W1PEV1N4T) · commit 
+0b9fba83ae
 ```
 
 ### `latris node add Gas detection`
 
 ```
-added concept Gas detection (node_01M8ZVGCD1R8JY9DP3ANWDR8Z3) · commit 
-7f9cf524ba
+added concept Gas detection (node_01M8ZWKRNWE8KV14WP7D2TFKMA) · commit 
+ee610ea937
 ```
 
 ### `latris node add Emergency shutdown`
 
 ```
-added concept Emergency shutdown (node_01M8ZVGCH9GQF87JRCZPQVMA2M) · commit 
-71ae261d7e
+added concept Emergency shutdown (node_01M8ZWKRSQC8NJXNRAFZGNM0B9) · commit 
+5744d00525
 ```
 
 ### `latris node add Bypass permit`
 
 ```
-added concept Bypass permit (node_01M8ZVGCN9R83X3FGS3J2KETPY) · commit 
-3905de2de6
+added concept Bypass permit (node_01M8ZWKRXK0EQ34TGPY71HJ3XH) · commit 
+63884dcddd
 ```
 
 ### `latris node add Fire`
 
 ```
-added concept Fire (node_01M8ZVGCSEGX32N64X7DN228FG) · commit 9017eb6893
+added concept Fire (node_01M8ZWKS1KNNP9R5GS3WMWYJD9) · commit 74c614b2d8
 ```
 
 ### `latris node add Toxic exposure`
 
 ```
-added concept Toxic exposure (node_01M8ZVGCXKSY6AKYFGTFV7FSZN) · commit 
-ff72c37831
+added concept Toxic exposure (node_01M8ZWKS7V0EZR0X0ZDHP90JA0) · commit 
+314ef38964
 ```
 
 ### `latris node add Detector bypassed for maintenance`
 
 ```
 added concept Detector bypassed for maintenance 
-(node_01M8ZVGD360Q5YK0B99KQJ6RW1) · commit 2dd57d8a9e
+(node_01M8ZWKSDGDNHE06CKG57TZYGN) · commit 074d9d94fb
 ```
 
 ### `latris node add Relief valve not tested`
 
 ```
-added concept Relief valve not tested (node_01M8ZVGD8AGZ0R4JM3HM3129K5) · commit
-32a7dd727b
+added concept Relief valve not tested (node_01M8ZWKSHXSMVNG1564530MZ3W) · commit
+d481baabcb
 ```
 
 ### `latris edge add Flammable gas under pressure Loss of containment`
 
 ```
-added edge edge_01M8ZVGDCVDY2TD6KGDPHGT2PT (causal) · commit a41d812967
+added edge edge_01M8ZWKSPAJG6G1PVFF25GRWE7 (causal) · commit 700371ad3a
 ```
 
 ### `latris edge add Corrosion Inspection programme`
 
 ```
-added edge edge_01M8ZVGDJME1RPYW7TB432BZ0H (causal) · commit 44be8f37b4
+added edge edge_01M8ZWKSTNBGGPEJ2X4MBJEQJ4 (causal) · commit a307c3a15d
 ```
 
 ### `latris edge add Inspection programme Corrosion inhibitor`
 
 ```
-added edge edge_01M8ZVGDR8KXSC35P5X5Y312D2 (causal) · commit 9b4763a774
+added edge edge_01M8ZWKSZ638BZVGH31VM1BZDM (causal) · commit f583ecce2d
 ```
 
 ### `latris edge add Corrosion inhibitor Loss of containment`
 
 ```
-added edge edge_01M8ZVGDY4NJJDPENJ7ABMKS7C (causal) · commit b9b3d92f04
+added edge edge_01M8ZWKT40N4BDJW1CH34428PW (causal) · commit 42c72d458a
 ```
 
 ### `latris edge add Overpressure Pressure relief valve`
 
 ```
-added edge edge_01M8ZVGE4X9GGM35TCEJ487BXE (causal) · commit 71c404f6cc
+added edge edge_01M8ZWKT98PJMW3J3H7142AFMY (causal) · commit 95eb2b0335
 ```
 
 ### `latris edge add Pressure relief valve Loss of containment`
 
 ```
-added edge edge_01M8ZVGEBJ7EWT3QYT5MW0ZJD3 (causal) · commit 8855d091b5
+added edge edge_01M8ZWKTDC3J9B8QHZJCCBBVM9 (causal) · commit 17359d7801
 ```
 
 ### `latris edge add Impact damage Loss of containment`
 
 ```
-added edge edge_01M8ZVGEHNFYD6KSBM9K881RS1 (causal) · commit a2d874e0ee
+added edge edge_01M8ZWKTHH058V81SJ9QXPXH5V (causal) · commit c928a1d639
 ```
 
 ### `latris edge add Loss of containment Gas detection`
 
 ```
-added edge edge_01M8ZVGERS9AVV73MTDJRY4HW7 (causal) · commit 604f05ce43
+added edge edge_01M8ZWKTQ64VWJM040N05RCV9E (causal) · commit a685644feb
 ```
 
 ### `latris edge add Gas detection Emergency shutdown`
 
 ```
-added edge edge_01M8ZVGEY4QXM4AGHNFB3TV9Q7 (causal) · commit e91b8957e0
+added edge edge_01M8ZWKTZV9A24VMZ4MWNYDGKR (causal) · commit 32fe646464
 ```
 
 ### `latris edge add Emergency shutdown Fire`
 
 ```
-added edge edge_01M8ZVGF2X3KHVS56R09MMQ1XH (causal) · commit 2c2b18aff8
+added edge edge_01M8ZWKV46F5B2EP4J60SS26CR (causal) · commit 5b9a4935f8
 ```
 
 ### `latris edge add Gas detection Toxic exposure`
 
 ```
-added edge edge_01M8ZVGFC5WR9MA32YRB37FRD7 (causal) · commit 96539516f7
+added edge edge_01M8ZWKVA5YRYJKFB02T88TX4C (causal) · commit 808efa0ed2
 ```
 
 ### `latris edge add Detector bypassed for maintenance Bypass permit`
 
 ```
-added edge edge_01M8ZVGFGKGCHFA4QY4B45YC2Q (causal) · commit 0055b13dba
+added edge edge_01M8ZWKVEJEVE9E68T2H2XT4FE (causal) · commit 713e003e29
 ```
 
 ### `latris edge add Bypass permit Gas detection`
 
 ```
-added edge edge_01M8ZVGFN4BNBRPQKZ96W36JK9 (causal) · commit 549a6aafe5
+added edge edge_01M8ZWKVJVGGMFEFRVWFWVVB5E (causal) · commit 685e2181f6
 ```
 
 ### `latris edge add Relief valve not tested Pressure relief valve`
 
 ```
-added edge edge_01M8ZVGFSQKB45AZS9EFKREM1Q (causal) · commit ce231b492a
+added edge edge_01M8ZWKVQSTBWRKSY8XRH41WGT (causal) · commit 9957397c19
 ```
 
 ### `latris bowtie check`
@@ -7338,91 +7353,91 @@ about.
 ### `latris bowtie element Flammable gas under pressure hazard`
 
 ```
-set Flammable gas under pressure → hazard · commit 704d00544e
+set Flammable gas under pressure → hazard · commit d97ce62529
 ```
 
 ### `latris bowtie element Loss of containment top_event`
 
 ```
-set Loss of containment → top_event · commit bcb0c1311b
+set Loss of containment → top_event · commit a44cc7e875
 ```
 
 ### `latris bowtie element Corrosion threat`
 
 ```
-set Corrosion → threat · commit eb8ec88801
+set Corrosion → threat · commit ac83a8742b
 ```
 
 ### `latris bowtie element Overpressure threat`
 
 ```
-set Overpressure → threat · commit 1989bd2bc2
+set Overpressure → threat · commit 07e7d08373
 ```
 
 ### `latris bowtie element Impact damage threat`
 
 ```
-set Impact damage → threat · commit 98cd6bb01a
+set Impact damage → threat · commit e78e6d194e
 ```
 
 ### `latris bowtie element Inspection programme barrier`
 
 ```
-set Inspection programme → barrier · commit 19faa764d4
+set Inspection programme → barrier · commit a8b4951a72
 ```
 
 ### `latris bowtie element Corrosion inhibitor barrier`
 
 ```
-set Corrosion inhibitor → barrier · commit f476b04f54
+set Corrosion inhibitor → barrier · commit 12a4bb7398
 ```
 
 ### `latris bowtie element Pressure relief valve barrier`
 
 ```
-set Pressure relief valve → barrier · commit 6441ab9b6a
+set Pressure relief valve → barrier · commit ff4016f9f7
 ```
 
 ### `latris bowtie element Gas detection barrier`
 
 ```
-set Gas detection → barrier · commit bb44a34f1c
+set Gas detection → barrier · commit 73e53cfb4b
 ```
 
 ### `latris bowtie element Emergency shutdown barrier`
 
 ```
-set Emergency shutdown → barrier · commit dcdcae1efe
+set Emergency shutdown → barrier · commit c8d98920c8
 ```
 
 ### `latris bowtie element Bypass permit barrier`
 
 ```
-set Bypass permit → barrier · commit c707f61d4b
+set Bypass permit → barrier · commit 72850ad81b
 ```
 
 ### `latris bowtie element Fire consequence`
 
 ```
-set Fire → consequence · commit 2bf7d6e291
+set Fire → consequence · commit 72b95801cd
 ```
 
 ### `latris bowtie element Toxic exposure consequence`
 
 ```
-set Toxic exposure → consequence · commit 232ec85c98
+set Toxic exposure → consequence · commit d4ee89091f
 ```
 
 ### `latris bowtie element Detector bypassed for maintenance escalation_factor`
 
 ```
-set Detector bypassed for maintenance → escalation_factor · commit e0b0016e7d
+set Detector bypassed for maintenance → escalation_factor · commit 54e7e75baf
 ```
 
 ### `latris bowtie element Relief valve not tested escalation_factor`
 
 ```
-set Relief valve not tested → escalation_factor · commit 04b948de92
+set Relief valve not tested → escalation_factor · commit e5c722e81d
 ```
 
 ### `latris bowtie check`
@@ -7436,43 +7451,43 @@ _Barriers carry their CCPS type, status and owner. The corrosion inhibitor is de
 ### `latris bowtie barrier Inspection programme --type human --owner Integrity engineer`
 
 ```
-set barrier Inspection programme: barrier_type, owner · commit da90ac4aba
+set barrier Inspection programme: barrier_type, owner · commit 35956a248a
 ```
 
 ### `latris bowtie barrier Corrosion inhibitor --type passive_hardware --owner Chemicals supervisor`
 
 ```
-set barrier Corrosion inhibitor: barrier_type, owner · commit 728c2c503e
+set barrier Corrosion inhibitor: barrier_type, owner · commit 4b1f4a4471
 ```
 
 ### `latris bowtie barrier Pressure relief valve --type passive_hardware --owner Maintenance lead`
 
 ```
-set barrier Pressure relief valve: barrier_type, owner · commit f5dde4b89c
+set barrier Pressure relief valve: barrier_type, owner · commit 2a1331f8c4
 ```
 
 ### `latris bowtie barrier Gas detection --type active_hardware --owner Instrument technician`
 
 ```
-set barrier Gas detection: barrier_type, owner · commit 6d3e3a883e
+set barrier Gas detection: barrier_type, owner · commit 94fbe86a7e
 ```
 
 ### `latris bowtie barrier Emergency shutdown --type active_hardware_human`
 
 ```
-set barrier Emergency shutdown: barrier_type · commit 9bb5b0eff3
+set barrier Emergency shutdown: barrier_type · commit e822b418e3
 ```
 
 ### `latris bowtie barrier Bypass permit --type human --owner Shift supervisor`
 
 ```
-set barrier Bypass permit: barrier_type, owner · commit cbd8dba526
+set barrier Bypass permit: barrier_type, owner · commit 1ee0d828f6
 ```
 
 ### `latris bowtie barrier Corrosion inhibitor --status degraded --notes Dosing pump out of service since March`
 
 ```
-set barrier Corrosion inhibitor: status, notes · commit b75af873d1
+set barrier Corrosion inhibitor: status, notes · commit de1bfcf302
 ```
 
 ### `latris bowtie show`
@@ -7542,61 +7557,61 @@ _With threat frequencies and barrier failure probabilities (each with its source
 ### `latris bowtie frequency Corrosion 0.1 --source site-incident-log --origin data-derived`
 
 ```
-set Corrosion: 0.1/year · commit 123fbce822
+set Corrosion: 0.1/year · commit c9084c454f
 ```
 
 ### `latris bowtie frequency Overpressure 0.5 --source site-incident-log --origin data-derived`
 
 ```
-set Overpressure: 0.5/year · commit ce1331bb70
+set Overpressure: 0.5/year · commit faef2e4550
 ```
 
 ### `latris bowtie frequency Impact damage 0.01 --source site-incident-log --origin data-derived`
 
 ```
-set Impact damage: 0.01/year · commit c8c939e7a0
+set Impact damage: 0.01/year · commit 36ae3735fd
 ```
 
 ### `latris bowtie barrier Inspection programme --pfd 0.1 --source lopa-generic-values`
 
 ```
-set barrier Inspection programme: pfd, source_id · commit cc59f1a978
+set barrier Inspection programme: pfd, source_id · commit 5dc468edc7
 ```
 
 ### `latris bowtie barrier Corrosion inhibitor --pfd 0.5 --source lopa-generic-values`
 
 ```
-set barrier Corrosion inhibitor: pfd, source_id · commit 6a23bc2dc8
+set barrier Corrosion inhibitor: pfd, source_id · commit 504f339520
 ```
 
 ### `latris bowtie barrier Pressure relief valve --pfd 0.01 --source lopa-generic-values`
 
 ```
-set barrier Pressure relief valve: pfd, source_id · commit 3e72406452
+set barrier Pressure relief valve: pfd, source_id · commit 19c06a6096
 ```
 
 ### `latris bowtie barrier Gas detection --pfd 0.1 --source lopa-generic-values`
 
 ```
-set barrier Gas detection: pfd, source_id · commit 4b6ed7da54
+set barrier Gas detection: pfd, source_id · commit 6154ef51f5
 ```
 
 ### `latris bowtie barrier Emergency shutdown --pfd 0.05 --source lopa-generic-values`
 
 ```
-set barrier Emergency shutdown: pfd, source_id · commit 9c1b2dd638
+set barrier Emergency shutdown: pfd, source_id · commit e5fbc9b6f9
 ```
 
 ### `latris bowtie barrier Bypass permit --pfd 0.5 --source lopa-generic-values`
 
 ```
-set barrier Bypass permit: pfd, source_id · commit 52eb9f9ac5
+set barrier Bypass permit: pfd, source_id · commit a293c50f40
 ```
 
 ### `latris bowtie barrier Pressure relief valve --verified`
 
 ```
-set barrier Pressure relief valve: checked · commit 0f316e2ef6
+set barrier Pressure relief valve: checked · commit 6d1ef952d1
 ```
 
 ### `latris bowtie analyse`
@@ -7638,7 +7653,7 @@ Top-event frequency: 0.02 per year
 │               │         │      │       │      │ supervisor    │ (lopa-gener… │
 └───────────────┴─────────┴──────┴───────┴──────┴───────────────┴──────────────┘
 
-recorded · commit e6026f8baf
+recorded · commit ae6455e509
 ```
 
 _Generic LOPA values are order-of-magnitude: give the barriers and threats ranges and see how wide the frequencies really are. The relief valve sits on one line but carries the overpressure threat alone._
@@ -7647,21 +7662,21 @@ _Generic LOPA values are order-of-magnitude: give the barriers and threats range
 
 ```
 uncertainty Pressure relief valve ~ lognormal(mean=0.02664, sd=0.06578, max=1) ·
-commit 9d5c38f4ba
+commit 8d68c951db
 ```
 
 ### `latris bowtie uncertainty Overpressure triangular --min 0.2 --mode 0.5 --max 1 --source site-incident-log --verified`
 
 ```
 uncertainty Overpressure ~ triangular(min=0.2, mode=0.5, max=1) · commit 
-382e9c9e2a
+df04e7d668
 ```
 
 ### `latris bowtie uncertainty Gas detection --median 0.1 --error-factor 3`
 
 ```
 uncertainty Gas detection ~ lognormal(mean=0.125, sd=0.09372, max=1) · commit 
-f4ee15e761
+eaeb2b8ccf
 ```
 
 ### `latris bowtie monte-carlo --runs 5000`
@@ -7696,7 +7711,7 @@ Held at their value (no range): Corrosion (frequency), Corrosion inhibitor
 (PFD), Emergency shutdown (PFD), Impact damage (frequency), Inspection programme
 (PFD)
 
-recorded · commit 4487bd9622
+recorded · commit 5e629dbc73
 ```
 
 _Called through a contract, the bow-tie answers 'what if?' directly. A barrier holds two inputs (its failure probability and its status), so the status is named by its cell: here, what if gas detection is out?_
@@ -7704,7 +7719,7 @@ _Called through a contract, the bow-tie answers 'what if?' directly. A barrier h
 ### `latris contract init bow_tie`
 
 ```
-bow_tie contract · hash 30f71fa7fe2e
+bow_tie contract · hash 17ff19e5e88c
 Inputs                                                                          
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ Name                ┃ Factor              ┃ Takes    ┃ Default ┃ Valid range ┃
@@ -7733,13 +7748,13 @@ Outputs
 │ fire                │ Fire                │ 1/year  │
 │ toxic_exposure      │ Toxic exposure      │ 1/year  │
 └─────────────────────┴─────────────────────┴─────────┘
-drafted · commit 662fd5d70c
+drafted · commit 80baed7cb5
 ```
 
 ### `latris contract input bow_tie Gas detection --cell bow_tie:status --name gas_detection_status`
 
 ```
-input gas_detection_status ← Gas detection · commit b6238bd23e
+input gas_detection_status ← Gas detection · commit a6554477f3
 ```
 
 ### `latris predict --set gas_detection_status=not_in_place`
@@ -7760,14 +7775,14 @@ with corrosion_frequency = 0.1 1/year (model), impact_damage_frequency = 0.01
 corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model), 
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
-gas at commit b6238bd23e, contract 52db78e1147d, written with latris 0.23.0. 
+gas at commit a6554477f3, contract 3ee4542648f6, written with latris 0.23.0. 
 Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit ad3acbeecd
+initialised 10 section(s) · commit 58127ea0c5
   · interpret-section_01  structural_summary (bow_tie)  state=claims_only
   · interpret-section_01  key_findings (bow_tie)  state=claims_only
   · interpret-section_01  sensitivity (bow_tie)  state=claims_only
@@ -7783,7 +7798,7 @@ initialised 10 section(s) · commit ad3acbeecd
 ### `latris interpret show implications --model-type bow_tie`
 
 ```
-implications (bow_tie) · interpret-section_01M8ZVGQ2YZPHV1MJM7BMBR9D5 · 
+implications (bow_tie) · interpret-section_01M8ZWM33QE2YADZB86YJWJT90 · 
 state=claims_only
 
 Claims
@@ -7809,116 +7824,116 @@ An event tree follows one initiating event forward through yes/no headings to en
 ### `latris node add Isolation succeeds`
 
 ```
-added concept Isolation succeeds (node_01M8ZVGQC20N5TTVT8HR9S047B) · commit 
-95a422e032
+added concept Isolation succeeds (node_01M8ZWM3BQM0SB5Z7G77JA3KBX) · commit 
+ec6b9e811d
 ```
 
 ### `latris node add Ignition`
 
 ```
-added concept Ignition (node_01M8ZVGQH9H7KQ3SH5570V0FHZ) · commit 1ab63604b8
+added concept Ignition (node_01M8ZWM3GS9JZBN9EB3KE06P00) · commit e3a4062293
 ```
 
 ### `latris node add Contained release`
 
 ```
-added concept Contained release (node_01M8ZVGQNZ4VVKJKKDRBCWZ794) · commit 
-653402edfa
+added concept Contained release (node_01M8ZWM3NW1CWZ9HVM8NM5975Y) · commit 
+c0efd8b0b7
 ```
 
 ### `latris node add Jet fire`
 
 ```
-added concept Jet fire (node_01M8ZVGQTJZ33NEHTXW2VF3HMQ) · commit bd615d23e2
+added concept Jet fire (node_01M8ZWM3TY2YHZCQENWWM4HBP7) · commit 93acfea477
 ```
 
 ### `latris node add Gas cloud dispersed`
 
 ```
-added concept Gas cloud dispersed (node_01M8ZVGQZFK9YGHNKQJ0NWB3BK) · commit 
-53983e3dc3
+added concept Gas cloud dispersed (node_01M8ZWM40P6C99XHNXXT38G07Y) · commit 
+b1602eb50a
 ```
 
 ### `latris node add Gas detected`
 
 ```
-added concept Gas detected (node_01M8ZVGR4CZ7KW89Q1J3GWKCBP) · commit fffe91141e
+added concept Gas detected (node_01M8ZWM45XW45CVX45WFE35D48) · commit 6e33435bd1
 ```
 
 ### `latris et element Loss of containment initiating_event`
 
 ```
-set Loss of containment → initiating_event · commit db3fa8ceb1
+set Loss of containment → initiating_event · commit 6707612fbe
 ```
 
 ### `latris et element Gas detected functional_event`
 
 ```
-set Gas detected → functional_event · commit faed3937bb
+set Gas detected → functional_event · commit ca7a9e65a1
 ```
 
 ### `latris et element Isolation succeeds functional_event`
 
 ```
-set Isolation succeeds → functional_event · commit 3e73091f9c
+set Isolation succeeds → functional_event · commit 2ca9d00c6d
 ```
 
 ### `latris et element Ignition functional_event`
 
 ```
-set Ignition → functional_event · commit 9069047abb
+set Ignition → functional_event · commit 1b0819678e
 ```
 
 ### `latris et element Contained release end_state`
 
 ```
-set Contained release → end_state · commit f9bbed0f13
+set Contained release → end_state · commit 6b1cda5e4e
 ```
 
 ### `latris et element Jet fire end_state`
 
 ```
-set Jet fire → end_state · commit 7331eb4b3b
+set Jet fire → end_state · commit 89b7c0f3a3
 ```
 
 ### `latris et element Gas cloud dispersed end_state`
 
 ```
-set Gas cloud dispersed → end_state · commit 58965563f1
+set Gas cloud dispersed → end_state · commit 9ff997c156
 ```
 
 ### `latris et order Gas detected Isolation succeeds Ignition`
 
 ```
 set heading order: Gas detected → Isolation succeeds → Ignition · commit 
-ff16ba0e9b
+6c02e69f4b
 ```
 
 ### `latris et sequence Contained release Gas detected=yes Isolation succeeds=yes`
 
 ```
 set Gas detected=yes, Isolation succeeds=yes → Contained release · commit 
-4bbc9d04cc
+3950f36714
 ```
 
 ### `latris et sequence Jet fire Gas detected=yes Isolation succeeds=no Ignition=yes`
 
 ```
 set Gas detected=yes, Isolation succeeds=no, Ignition=yes → Jet fire · commit 
-0bfa40af7d
+60898bfbe9
 ```
 
 ### `latris et sequence Gas cloud dispersed Gas detected=yes Isolation succeeds=no Ignition=no`
 
 ```
 set Gas detected=yes, Isolation succeeds=no, Ignition=no → Gas cloud dispersed ·
-commit ae6f5509f7
+commit f8edd097cc
 ```
 
 ### `latris et sequence Jet fire Gas detected=no Ignition=yes`
 
 ```
-set Gas detected=no, Ignition=yes → Jet fire · commit 20b1c0e5f3
+set Gas detected=no, Ignition=yes → Jet fire · commit 685e1e9c22
 ```
 
 _One branch is missing; the check names it and exits 1._
@@ -7935,19 +7950,19 @@ _A sequence entered by mistake is removed by its answers._
 ### `latris et sequence Contained release Gas detected=no Ignition=no`
 
 ```
-set Gas detected=no, Ignition=no → Contained release · commit 65b609247f
+set Gas detected=no, Ignition=no → Contained release · commit b0f429aa62
 ```
 
 ### `latris et remove-sequence Gas detected=no Ignition=no`
 
 ```
-removed sequence · commit 92ac26f5bc
+removed sequence · commit 57b70b42ab
 ```
 
 ### `latris et sequence Gas cloud dispersed Gas detected=no Ignition=no`
 
 ```
-set Gas detected=no, Ignition=no → Gas cloud dispersed · commit 55bfbfde21
+set Gas detected=no, Ignition=no → Gas cloud dispersed · commit f608008184
 ```
 
 ### `latris et check`
@@ -7980,31 +7995,31 @@ _Branch probabilities carry their source. An undetected release grows larger, so
 ### `latris et probability Gas detected 0.9 --source lopa-generic-values --verified`
 
 ```
-set P(Gas detected=yes) = 0.9 · commit 523fc21d48
+set P(Gas detected=yes) = 0.9 · commit a42f4e6f64
 ```
 
 ### `latris et probability Isolation succeeds 0.95 --source lopa-generic-values`
 
 ```
-set P(Isolation succeeds=yes) = 0.95 · commit 34073da6a1
+set P(Isolation succeeds=yes) = 0.95 · commit fe085ca3c3
 ```
 
 ### `latris et probability Ignition 0.1 --origin human-elicited`
 
 ```
-set P(Ignition=yes) = 0.1 · commit 2c11e184c1
+set P(Ignition=yes) = 0.1 · commit 8501fa0828
 ```
 
 ### `latris et probability Ignition 0.3 --given Gas detected=no --origin human-elicited`
 
 ```
-set P(Ignition=yes given Gas detected=no) = 0.3 · commit a3dda3400a
+set P(Ignition=yes given Gas detected=no) = 0.3 · commit 015391183f
 ```
 
 ### `latris et frequency Loss of containment 0.02 --source bow-tie analysis --origin data-derived`
 
 ```
-set Loss of containment: 0.02/year · commit 51d94a951c
+set Loss of containment: 0.02/year · commit c4c2d09d1a
 ```
 
 ### `latris et analyse`
@@ -8038,7 +8053,7 @@ Contained release 0.0171/year, Gas cloud dispersed 0.00221/year, Jet fire
 └─────────────────────┴─────────────┴──────────┴───────────────────┘
 Values nobody has verified: Ignition, Isolation succeeds
 
-recorded · commit 9ca1e4cd85
+recorded · commit 2af5d83c15
 ```
 
 _Uncertainty on a conditional branch and on the initiating frequency; the Monte Carlo headlines the jet fire._
@@ -8046,14 +8061,14 @@ _Uncertainty on a conditional branch and on the initiating frequency; the Monte 
 ### `latris et uncertainty Ignition beta --alpha 3 --beta 7 --given Gas detected=no --rationale elicited: 'about 30%, could be 10–60%'`
 
 ```
-uncertainty Ignition ~ beta(alpha=3, beta=7) · commit e270ab9890
+uncertainty Ignition ~ beta(alpha=3, beta=7) · commit c49f86a10a
 ```
 
 ### `latris et uncertainty Loss of containment --median 0.02 --error-factor 5`
 
 ```
 uncertainty Loss of containment ~ lognormal(mean=0.03228, sd=0.04089) · commit 
-512914b217
+4483da8d51
 ```
 
 ### `latris et monte-carlo --runs 5000 --output Jet fire`
@@ -8086,7 +8101,7 @@ their point value.
 Held at their value (no range): P(Gas detected=yes), P(Ignition=yes), 
 P(Isolation succeeds=yes)
 
-recorded · commit bc1d2e7f80
+recorded · commit d0b0959045
 ```
 
 _Each branch probability is an input of its own: ignition has one value after detection and another when the gas goes undetected. The project now has two contracts, so say which to run._
@@ -8094,7 +8109,7 @@ _Each branch probability is an input of its own: ignition has one value after de
 ### `latris contract init event_tree`
 
 ```
-event_tree contract · hash 1cc72f4879e1
+event_tree contract · hash e720a0e53428
 Inputs                                                                          
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ Name                ┃ Factor              ┃ Takes    ┃ Default ┃ Valid range ┃
@@ -8114,7 +8129,7 @@ Outputs
 ┡━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
 │ jet_fire │ Jet fire │ 1/year  │
 └──────────┴──────────┴─────────┘
-drafted · commit 78461a1e36
+drafted · commit c3acb25268
 ```
 
 ### `latris contract available event_tree`
@@ -8167,7 +8182,7 @@ Possible outputs
 with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes = 
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
-gas at commit 78461a1e36, contract 1cc72f4879e1, written with latris 0.23.0. 
+gas at commit c3acb25268, contract e720a0e53428, written with latris 0.23.0. 
 Nothing was recorded.
 ```
 
@@ -8176,13 +8191,13 @@ _The project now uses both views of the same event; selecting both gives each it
 ### `latris project select-models bow_tie event_tree`
 
 ```
-selected model types: bow_tie, event_tree (1b072e58d9)
+selected model types: bow_tie, event_tree (46b72ef848)
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 16 section(s) · commit 4aac72e24b
+initialised 16 section(s) · commit a553d76942
   · interpret-section_01  structural_summary (bow_tie)  state=claims_only
   · interpret-section_01  key_findings (bow_tie)  state=claims_only
   · interpret-section_01  sensitivity (bow_tie)  state=claims_only
@@ -8205,7 +8220,7 @@ state=claims_only
 ### `latris interpret show answer_to_question --model-type event_tree`
 
 ```
-answer_to_question (model) · interpret-section_01M8ZVGWXFXERETHYC2WB3HBT6 · 
+answer_to_question (model) · interpret-section_01M8ZWM9DGKQPCTWP07JKYXQ0G · 
 state=claims_only
 
 Claims
@@ -8235,59 +8250,59 @@ Prose
 
 A DAG says what must be adjusted for; with a dataset, Latris estimates how big the effect is. Here a survey (synthetic, generated so the true effect of an hour of exercise on the heart-health score is +2.0) is confounded by age: older people exercise less and score lower. Shown on a fifth, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/heart --question How much does exercise improve heart health?`
+### `latris init /tmp/latris-demo-f1kmvnlk/heart --question How much does exercise improve heart health?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/heart
+initialised project at /tmp/latris-demo-f1kmvnlk/heart
 ```
 
 ### `latris project select-models dag`
 
 ```
-selected model types: dag (fd0699be9d)
+selected model types: dag (214a8df04c)
 ```
 
 ### `latris node add Age --kind variable`
 
 ```
-added variable Age (node_01M8ZVGXG2VB3X471BJH3SK2JC) · commit 0c32405d3e
+added variable Age (node_01M8ZWMA0X5RPTWJC2DVZ13X98) · commit 14a336870c
 ```
 
 ### `latris node add Exercise --kind variable`
 
 ```
-added variable Exercise (node_01M8ZVGXMDKQ481H73P5T5TA16) · commit c3f349fd46
+added variable Exercise (node_01M8ZWMA4RCXXXJJFQQ3235STB) · commit 5e121c47c9
 ```
 
 ### `latris node add Heart health --kind variable`
 
 ```
-added variable Heart health (node_01M8ZVGXRPAD89MPQQB6W439J8) · commit 
-fb4a01340c
+added variable Heart health (node_01M8ZWMA93JPPB74Q0P4Y4NKW8) · commit 
+072256b678
 ```
 
 ### `latris edge add Age Exercise`
 
 ```
-added edge edge_01M8ZVGXXQW63P4WK8EXZMF6C1 (causal) · commit eaf7123eff
+added edge edge_01M8ZWMAD2MP3FYDAFQZV70495 (causal) · commit 29cbd09e9a
 ```
 
 ### `latris edge add Age Heart health`
 
 ```
-added edge edge_01M8ZVGY1YBH08CKRQ4VNFG490 (causal) · commit 73e0d0f3bc
+added edge edge_01M8ZWMAHKCF2BKN0Q1V0YFD00 (causal) · commit 2a7621dee9
 ```
 
 ### `latris edge add Exercise Heart health`
 
 ```
-added edge edge_01M8ZVGY6M7P60NK3HEVJWYK4A (causal) · commit ccda577b0e
+added edge edge_01M8ZWMAQ7KMFWCVC6YZ1PDBR4 (causal) · commit 75a48453a3
 ```
 
 ### `latris data add /tmp/latris_demo_survey.csv --name survey --description Synthetic health survey.`
 
 ```
-added dataset survey: 1000 rows, 3 columns · commit 1ae9a3597e
+added dataset survey: 1000 rows, 3 columns · commit bcc0687b93
 ```
 
 ### `latris data show survey`
@@ -8350,7 +8365,7 @@ variables could receive every treatment level. Rows with a missing value are
 left out (complete-case analysis), which is unbiased only if they are missing 
 for reasons unrelated to the outcome.
 
-recorded · commit 1d2549159a
+recorded · commit 6a92356811
 ```
 
 _Adjusting for nothing would leave the backdoor through Age open, so it is refused rather than estimated._
@@ -8388,7 +8403,7 @@ variables could receive every treatment level. Rows with a missing value are
 left out (complete-case analysis), which is unbiased only if they are missing 
 for reasons unrelated to the outcome.
 
-recorded · commit 83d5836611
+recorded · commit 08b5d74360
 ```
 
 _Latris fits outcome regression only. For IP weighting, the g-formula or g-estimation, it writes a brief for an analyst or agent to run elsewhere: the estimand, the adjustment set and the backdoor path each member blocks, what not to adjust for, the column mapping, the links with their sources, and the model's commit. Markdown for a person; --format json for an agent._
@@ -8446,7 +8461,7 @@ with --brief), or the dag_external_estimate analysis in a build spec. It is
 recorded as unverified until a person reviews it, and shown beside Latris's own 
 regression estimate.
 
-Model commit `83d5836611fc`, fingerprint `767550f98888440d`.
+Model commit `08b5d7436058`, fingerprint `1db6719ba5157b46`.
 ```
 
 ### `latris analyse brief Exercise Heart health --dataset survey --column Exercise=exercise_hours --format json -o /tmp/latris_demo_brief.json`
@@ -8464,18 +8479,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3; unverified): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded as unverified · run analysis-run_01M8ZVGZFKF59127KXYC4AHE31 · commit 
-6f288e5989
+recorded as unverified · run analysis-run_01M8ZWMC2QEJ9FG1RSZVZDK6WB · commit 
+4feb72020a
 ```
 
 _A person who has checked how it was made marks it reviewed._
 
-### `latris analyse review-estimate analysis-run_01M8ZVGZFKF59127KXYC4AHE31`
+### `latris analyse review-estimate analysis-run_01M8ZWMC2QEJ9FG1RSZVZDK6WB`
 
 ```
 External estimate of the effect of Exercise on Heart health (IPW, R 4.4, 
 WeightIt 1.3; reviewed): 1.98 points per hour (95% CI 1.84 to 2.12).
-run analysis-run_01M8ZVGZKET7W1FX28KHS646Q1 · commit 12ca0b9b97
+run analysis-run_01M8ZWMC6CJQPDF3GRD5VF5GDV · commit 1e0f264fc2
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -8483,7 +8498,7 @@ _The estimate becomes interpretation claims, with its assumptions stated beside 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit d1ae175234
+initialised 10 section(s) · commit a2504894a6
   · interpret-section_01  structural_summary (dag)  state=claims_only
   · interpret-section_01  key_findings (dag)  state=claims_only
   · interpret-section_01  sensitivity (dag)  state=claims_only
@@ -8499,7 +8514,7 @@ initialised 10 section(s) · commit d1ae175234
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01M8ZVGZQZ2TV0PA5MANNWJ35D · 
+assumptions_limitations (dag) · interpret-section_01M8ZWMCAN7D4T7HH91667K78Q · 
 state=claims_only
 
 Claims
@@ -8520,19 +8535,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01M8ZVH00VDZGDMVEY738EJAD3) · commit 69e258cb9f
+added variable Income (node_01M8ZWMCK09D7G62SF3PWQD0SQ) · commit 43721e4cc9
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01M8ZVH05JG5FKM4735EJD09M3 (causal) · commit e2dc3bdcd3
+added edge edge_01M8ZWMCPWHV4ZRCPMN762G9CN (causal) · commit 8fe5c019d6
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01M8ZVH0AC73CBAJM9Z1KZVST0 (causal) · commit f0b18237ab
+added edge edge_01M8ZWMCWDQT87AQQ5J2N10MTR (causal) · commit cbc3c7a14d
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`
@@ -8548,108 +8563,108 @@ DAG. Measure one of: Income.
 
 Choosing between options judged on several criteria. Each criterion has a swing weight (how much moving from its worst to its best matters, against the other criteria's swings), a direction and a scale; each option a score on each criterion, with its source. Shown on a sixth, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/hospital-site --question Which site should the new hospital go on?`
+### `latris init /tmp/latris-demo-f1kmvnlk/hospital-site --question Which site should the new hospital go on?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/hospital-site
+initialised project at /tmp/latris-demo-f1kmvnlk/hospital-site
 ```
 
 ### `latris project select-models mcda`
 
 ```
-selected model types: mcda (a4cbeb82a5)
+selected model types: mcda (42b48399c7)
 ```
 
 ### `latris node add Riverside`
 
 ```
-added concept Riverside (node_01M8ZVH0WV0SVRADGXA27VX13R) · commit 53f3ec67ef
+added concept Riverside (node_01M8ZWMDBTDTKD60368CMABBE5) · commit 1262c815b0
 ```
 
 ### `latris mcda element Riverside option`
 
 ```
-set Riverside → option · commit efc2cb37bb
+set Riverside → option · commit f35484670e
 ```
 
 ### `latris node add North Park`
 
 ```
-added concept North Park (node_01M8ZVH14FJXFH9G0JQMMW12GN) · commit 3fdda13784
+added concept North Park (node_01M8ZWMDMRMKPG6WC4SK0MM1NH) · commit 044e5bad2b
 ```
 
 ### `latris mcda element North Park option`
 
 ```
-set North Park → option · commit 52659c6503
+set North Park → option · commit 65475f9e26
 ```
 
 ### `latris node add Old Depot`
 
 ```
-added concept Old Depot (node_01M8ZVH1BTTCN727VW414JET1N) · commit bc965cef26
+added concept Old Depot (node_01M8ZWMDYS22HJNT7YEE1X7EZT) · commit 8124d6efae
 ```
 
 ### `latris mcda element Old Depot option`
 
 ```
-set Old Depot → option · commit 13ab44ca4f
+set Old Depot → option · commit 26d9ae9fc1
 ```
 
 ### `latris node add Build cost`
 
 ```
-added concept Build cost (node_01M8ZVH1KHQ8PMC463A0ASGYSG) · commit e499958621
+added concept Build cost (node_01M8ZWME7QF5QXK236H02W36AB) · commit 06a47b05fd
 ```
 
 ### `latris mcda element Build cost criterion`
 
 ```
-set Build cost → criterion · commit a1c3c435f7
+set Build cost → criterion · commit 410a4c8ae8
 ```
 
 ### `latris node add Travel time`
 
 ```
-added concept Travel time (node_01M8ZVH1V8QMJV6WQ0VXBNMA8W) · commit 420e1c542c
+added concept Travel time (node_01M8ZWMEG5HAZTAH4PXFR0Z0JA) · commit c982a5fa6a
 ```
 
 ### `latris mcda element Travel time criterion`
 
 ```
-set Travel time → criterion · commit dd0896633d
+set Travel time → criterion · commit 3ceeefff59
 ```
 
 ### `latris node add Bed capacity`
 
 ```
-added concept Bed capacity (node_01M8ZVH22MHQX43XNFMDJGC7J0) · commit dc4eaac906
+added concept Bed capacity (node_01M8ZWMEQJ2Q4E4RDJBP6DS1P6) · commit 25c1251ddd
 ```
 
 ### `latris mcda element Bed capacity criterion`
 
 ```
-set Bed capacity → criterion · commit d17917dcda
+set Bed capacity → criterion · commit ac0da73447
 ```
 
 ### `latris mcda criterion Build cost --weight 50 --direction lower --worst 80 --best 30 --units $m --source board-workshop-2026-03`
 
 ```
 set criterion Build cost: weight, direction, worst, best, units, source_id · 
-commit 0fce139b87
+commit 1d7d2e70b3
 ```
 
 ### `latris mcda criterion Travel time --weight 30 --direction lower --worst 40 --best 10 --units min --source board-workshop-2026-03`
 
 ```
 set criterion Travel time: weight, direction, worst, best, units, source_id · 
-commit fa605ce36f
+commit 09a3c20645
 ```
 
 ### `latris mcda criterion Bed capacity --weight 20 --direction higher`
 
 ```
-set criterion Bed capacity: weight, direction · commit 42def16ccb
+set criterion Bed capacity: weight, direction · commit 335a380e21
 ```
 
 _A score beyond a stated scale counts as the end of the scale. `--extend` says the scale's ends are reference levels, not limits: a site quicker to reach than the best of the scale then scores above 100 on it. `--hold` turns it back._
@@ -8657,61 +8672,61 @@ _A score beyond a stated scale counts as the end of the scale. `--extend` says t
 ### `latris mcda criterion Travel time --extend`
 
 ```
-set criterion Travel time: extend · commit 5f60f56c98
+set criterion Travel time: extend · commit 1ef1897c0b
 ```
 
 ### `latris mcda score Riverside Build cost 45 --source cost-plan-v2 --verified`
 
 ```
-set Riverside on Build cost = 45 · commit 4dbf171aa7
+set Riverside on Build cost = 45 · commit e9375da38e
 ```
 
 ### `latris mcda score Riverside Travel time 25 --source transport-model`
 
 ```
-set Riverside on Travel time = 25 · commit 9498b4a08b
+set Riverside on Travel time = 25 · commit ad39c88e34
 ```
 
 ### `latris mcda score Riverside Bed capacity 300`
 
 ```
-set Riverside on Bed capacity = 300 · commit a1b98d0b10
+set Riverside on Bed capacity = 300 · commit 7a1459d2a7
 ```
 
 ### `latris mcda score North Park Build cost 55 --source cost-plan-v2 --verified`
 
 ```
-set North Park on Build cost = 55 · commit 50e3e49e68
+set North Park on Build cost = 55 · commit 6c391c5bfe
 ```
 
 ### `latris mcda score North Park Travel time 15 --source transport-model`
 
 ```
-set North Park on Travel time = 15 · commit ca5752de9f
+set North Park on Travel time = 15 · commit a98601e535
 ```
 
 ### `latris mcda score North Park Bed capacity 320`
 
 ```
-set North Park on Bed capacity = 320 · commit 65c6634651
+set North Park on Bed capacity = 320 · commit 7eb9f3d1a6
 ```
 
 ### `latris mcda score Old Depot Build cost 60 --source cost-plan-v2 --verified`
 
 ```
-set Old Depot on Build cost = 60 · commit 533363651f
+set Old Depot on Build cost = 60 · commit 166979f30c
 ```
 
 ### `latris mcda score Old Depot Travel time 30 --source transport-model`
 
 ```
-set Old Depot on Travel time = 30 · commit 70a3480f88
+set Old Depot on Travel time = 30 · commit 1c98b22978
 ```
 
 ### `latris mcda score Old Depot Bed capacity 250`
 
 ```
-set Old Depot on Bed capacity = 250 · commit 5de751d815
+set Old Depot on Bed capacity = 250 · commit 8096c0a1a0
 ```
 
 ### `latris mcda check`
@@ -8761,7 +8776,7 @@ Travel time, Riverside on Bed capacity, Riverside on Travel time
 Some criteria use the options' own range as their scale; adding an option shifts
 it and the weights would need revisiting (set --worst/--best).
 
-recorded · commit dae13d3c2b
+recorded · commit c894d53d50
 ```
 
 _As a call: the weights go in, each site's overall value and the top site come out. A board member who cares only about travel time can see where that leads without changing the model._
@@ -8769,7 +8784,7 @@ _As a call: the weights go in, each site's overall value and the top site come o
 ### `latris contract init mcda`
 
 ```
-mcda contract · hash 4a771cbe708c
+mcda contract · hash 0cdfd222a6da
 Inputs                                                                          
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ Name                ┃ Factor              ┃ Takes    ┃ Default ┃ Valid range ┃
@@ -8793,7 +8808,7 @@ Outputs
 │ top_option              │ Top option               │ one of North Park | Old │
 │                         │                          │ Depot | Riverside       │
 └─────────────────────────┴──────────────────────────┴─────────────────────────┘
-drafted · commit 46329eaff8
+drafted · commit 8eab28362d
 ```
 
 ### `latris predict --set build_cost_weight=10 --set travel_time_weight=80 --set bed_capacity_weight=10`
@@ -8812,14 +8827,14 @@ drafted · commit 46329eaff8
 │ Top option                 │            │
 └────────────────────────────┴────────────┘
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
-hospital-site at commit 46329eaff8, contract 4a771cbe708c, written with latris 
+hospital-site at commit 8eab28362d, contract 0cdfd222a6da, written with latris 
 0.23.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit 47cc1cedcc
+initialised 10 section(s) · commit e5105b106d
   · interpret-section_01  structural_summary (mcda)  state=claims_only
   · interpret-section_01  key_findings (mcda)  state=claims_only
   · interpret-section_01  sensitivity (mcda)  state=claims_only
@@ -8835,7 +8850,7 @@ initialised 10 section(s) · commit 47cc1cedcc
 ### `latris interpret show implications --model-type mcda`
 
 ```
-implications (mcda) · interpret-section_01M8ZVH4P2C14FZZWEJRT1SVK7 · 
+implications (mcda) · interpret-section_01M8ZWMHCJD9SN0SP8FNWJ33MF · 
 state=claims_only
 
 Claims
@@ -9033,7 +9048,7 @@ would run: Multi-criteria decision analysis
 ```
 built 0 factors, 0 links, (reused 6 factors, 0 links, 0 sources already here), 0
 sources, 0 citations, 0 assumptions, 0 questions, 18 parameters, 1 analyses run 
-· commit bd0908d465
+· commit 1ee9f1f097
 ```
 
 
@@ -9041,204 +9056,204 @@ sources, 0 citations, 0 assumptions, 0 questions, 18 parameters, 1 analyses run
 
 Weighing competing explanations against all the evidence at once (Heuer). Each piece of evidence is rated against each hypothesis, from CC (very consistent) to II (very inconsistent); the strongest hypothesis is the one the evidence fails to rule out. Shown on a seventh, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/outage --question Why did the payments service go down on Tuesday?`
+### `latris init /tmp/latris-demo-f1kmvnlk/outage --question Why did the payments service go down on Tuesday?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/outage
+initialised project at /tmp/latris-demo-f1kmvnlk/outage
 ```
 
 ### `latris project select-models ach`
 
 ```
-selected model types: ach (34739cb099)
+selected model types: ach (b1abb828df)
 ```
 
 ### `latris node add Hardware failure`
 
 ```
-added concept Hardware failure (node_01M8ZVH66W4H3D39ET6M95K1R1) · commit 
-0cc94fc6c4
+added concept Hardware failure (node_01M8ZWMJS8HGJ00214BEFRBDMV) · commit 
+0ba72dbefe
 ```
 
 ### `latris ach element Hardware failure hypothesis`
 
 ```
-set Hardware failure → hypothesis · commit 696eba1daa
+set Hardware failure → hypothesis · commit 709c552397
 ```
 
 ### `latris node add Software bug`
 
 ```
-added concept Software bug (node_01M8ZVH6H162XCBN8K42KFQV07) · commit 90fafd5713
+added concept Software bug (node_01M8ZWMK4T618JQ88X0XX4X59D) · commit a2734f6b17
 ```
 
 ### `latris ach element Software bug hypothesis`
 
 ```
-set Software bug → hypothesis · commit ba81b14920
+set Software bug → hypothesis · commit b779cbb048
 ```
 
 ### `latris node add Cyber attack`
 
 ```
-added concept Cyber attack (node_01M8ZVH6YXAT1257M2KRN7TBRP) · commit 3d464670fc
+added concept Cyber attack (node_01M8ZWMKC281ZRF6NF2HD30BK2) · commit 1816ed1146
 ```
 
 ### `latris ach element Cyber attack hypothesis`
 
 ```
-set Cyber attack → hypothesis · commit 8580d5cbd2
+set Cyber attack → hypothesis · commit c8613008e2
 ```
 
 ### `latris node add Disk errors in the logs`
 
 ```
-added concept Disk errors in the logs (node_01M8ZVH76WHEF57XFTEJ4ER511) · commit
-9524463bd1
+added concept Disk errors in the logs (node_01M8ZWMKKBPCF0TG3HCJJKE4QS) · commit
+092dd67218
 ```
 
 ### `latris ach element Disk errors in the logs evidence_item`
 
 ```
-set Disk errors in the logs → evidence_item · commit ee3da1ff5b
+set Disk errors in the logs → evidence_item · commit 404d8d5557
 ```
 
 ### `latris ach item Disk errors in the logs --credibility medium --relevance medium`
 
 ```
-set Disk errors in the logs: credibility, relevance · commit c849351eec
+set Disk errors in the logs: credibility, relevance · commit 78061c311f
 ```
 
 ### `latris ach rate Disk errors in the logs Hardware failure C`
 
 ```
-rated Disk errors in the logs vs Hardware failure: C · commit 2c1987657d
+rated Disk errors in the logs vs Hardware failure: C · commit e33d83762c
 ```
 
 ### `latris ach rate Disk errors in the logs Software bug N`
 
 ```
-rated Disk errors in the logs vs Software bug: N · commit 8dbf060e5d
+rated Disk errors in the logs vs Software bug: N · commit c788b2cdb4
 ```
 
 ### `latris ach rate Disk errors in the logs Cyber attack N`
 
 ```
-rated Disk errors in the logs vs Cyber attack: N · commit a8c2e50b4d
+rated Disk errors in the logs vs Cyber attack: N · commit a29ab6c3f8
 ```
 
 ### `latris node add Outage began minutes after a deploy`
 
 ```
 added concept Outage began minutes after a deploy 
-(node_01M8ZVH80ZVXDE7EWXCE95D8E5) · commit 1e8904f107
+(node_01M8ZWMMBCDC4E2MQKVEYZJDF7) · commit 11a140a6b7
 ```
 
 ### `latris ach element Outage began minutes after a deploy evidence_item`
 
 ```
-set Outage began minutes after a deploy → evidence_item · commit 320312a01b
+set Outage began minutes after a deploy → evidence_item · commit a8aa19cabe
 ```
 
 ### `latris ach item Outage began minutes after a deploy --credibility high --relevance high`
 
 ```
 set Outage began minutes after a deploy: credibility, relevance · commit 
-791f274840
+40b05816df
 ```
 
 ### `latris ach rate Outage began minutes after a deploy Hardware failure I`
 
 ```
 rated Outage began minutes after a deploy vs Hardware failure: I · commit 
-c3288f889f
+28c1e808dc
 ```
 
 ### `latris ach rate Outage began minutes after a deploy Software bug CC`
 
 ```
 rated Outage began minutes after a deploy vs Software bug: CC · commit 
-4cb6e128a8
+61b7e9fe49
 ```
 
 ### `latris ach rate Outage began minutes after a deploy Cyber attack C`
 
 ```
-rated Outage began minutes after a deploy vs Cyber attack: C · commit f01a57fe5f
+rated Outage began minutes after a deploy vs Cyber attack: C · commit 074308f949
 ```
 
 ### `latris node add No unusual network traffic`
 
 ```
-added concept No unusual network traffic (node_01M8ZVH8XA0G1WVENF8YHHXT4A) · 
-commit d69d9dc4cd
+added concept No unusual network traffic (node_01M8ZWMN3RMQ8TG2EXXCTKYWR9) · 
+commit 40f39fb8ac
 ```
 
 ### `latris ach element No unusual network traffic evidence_item`
 
 ```
-set No unusual network traffic → evidence_item · commit 1554a29193
+set No unusual network traffic → evidence_item · commit 20b7b75cd6
 ```
 
 ### `latris ach item No unusual network traffic --credibility high --relevance high`
 
 ```
-set No unusual network traffic: credibility, relevance · commit fabf268d4e
+set No unusual network traffic: credibility, relevance · commit 1690274aea
 ```
 
 ### `latris ach rate No unusual network traffic Hardware failure C`
 
 ```
-rated No unusual network traffic vs Hardware failure: C · commit 4464f2b542
+rated No unusual network traffic vs Hardware failure: C · commit 146a88bf6e
 ```
 
 ### `latris ach rate No unusual network traffic Software bug C`
 
 ```
-rated No unusual network traffic vs Software bug: C · commit ecc953c4c7
+rated No unusual network traffic vs Software bug: C · commit 4b35a93dc2
 ```
 
 ### `latris ach rate No unusual network traffic Cyber attack II`
 
 ```
-rated No unusual network traffic vs Cyber attack: II · commit 05b2f46033
+rated No unusual network traffic vs Cyber attack: II · commit 6979dac766
 ```
 
 ### `latris node add A restart restored service`
 
 ```
-added concept A restart restored service (node_01M8ZVH9P0WDBFATEBC3W5K42B) · 
-commit 24c8e66dc6
+added concept A restart restored service (node_01M8ZWMNVT9MT8ETNAG79WJ01W) · 
+commit 91cfcbac56
 ```
 
 ### `latris ach element A restart restored service evidence_item`
 
 ```
-set A restart restored service → evidence_item · commit 72885e0e0e
+set A restart restored service → evidence_item · commit 0948f83690
 ```
 
 ### `latris ach item A restart restored service --credibility medium --relevance medium`
 
 ```
-set A restart restored service: credibility, relevance · commit 6cd5f505c2
+set A restart restored service: credibility, relevance · commit 22a20b8a19
 ```
 
 ### `latris ach rate A restart restored service Hardware failure C`
 
 ```
-rated A restart restored service vs Hardware failure: C · commit 620643b62b
+rated A restart restored service vs Hardware failure: C · commit 8900a97224
 ```
 
 ### `latris ach rate A restart restored service Software bug C`
 
 ```
-rated A restart restored service vs Software bug: C · commit 8f3b9ca1f4
+rated A restart restored service vs Software bug: C · commit 853aa31e51
 ```
 
 ### `latris ach rate A restart restored service Cyber attack C`
 
 ```
-rated A restart restored service vs Cyber attack: C · commit d9b9e8dbd2
+rated A restart restored service vs Cyber attack: C · commit f47978a0f6
 ```
 
 _An evidence item carries its sources like any factor; the deploy log is cited and checked._
@@ -9246,19 +9261,19 @@ _An evidence item carries its sources like any factor; the deploy log is cited a
 ### `latris ref add deploylog --title Deploy log, Tuesday (illustrative) --year 2026`
 
 ```
-added reference deploylog · commit 4886a08419
+added reference deploylog · commit 196ce6384a
 ```
 
 ### `latris evidence add Outage began minutes after a deploy description deploylog`
 
 ```
-attached deploylog → node_01M8ZVH80Z…/description · commit faf031c0c8
+attached deploylog → node_01M8ZWMMBC…/description · commit d9e663be39
 ```
 
 ### `latris evidence check Outage began minutes after a deploy description deploylog supports --rationale The log shows the deploy finishing four minutes before the first errors.`
 
 ```
-checked deploylog on node_01M8ZVH80Z…/description: supports · commit 601bac3634
+checked deploylog on node_01M8ZWMMBC…/description: supports · commit 5bf149cbe7
 ```
 
 ### `latris ach check`
@@ -9303,13 +9318,13 @@ Linchpin: No unusual network traffic — no source
 Linchpin: Outage began minutes after a deploy — its source checked
 Doesn't discriminate: A restart restored service
 
-recorded · commit 7872ee366c
+recorded · commit ae68f872e7
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit b11b4efddd
+initialised 10 section(s) · commit d1d3b974ec
   · interpret-section_01  structural_summary (ach)  state=claims_only
   · interpret-section_01  key_findings (ach)  state=claims_only
   · interpret-section_01  sensitivity (ach)  state=claims_only
@@ -9325,7 +9340,7 @@ initialised 10 section(s) · commit b11b4efddd
 ### `latris interpret show implications --model-type ach`
 
 ```
-implications (ach) · interpret-section_01M8ZVHBD6VC26G8QRS56BZM2A · 
+implications (ach) · interpret-section_01M8ZWMQHJ7CNBWW2HW04P4VW5 · 
 state=claims_only
 
 Claims
@@ -9344,236 +9359,236 @@ Prose
 
 A choice whose outcome depends on chance: launch a product ourselves, license it, or do nothing, when demand may be high or low. Decision, chance and terminal nodes are factors; branches are links. The tree rolls back to the best strategy, prices knowing demand before choosing, and finds the probability at which the choice flips. Shown on an eighth, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/launch --question Should we launch the product ourselves, license it, or do nothing?`
+### `latris init /tmp/latris-demo-f1kmvnlk/launch --question Should we launch the product ourselves, license it, or do nothing?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/launch
+initialised project at /tmp/latris-demo-f1kmvnlk/launch
 ```
 
 ### `latris project select-models decision_tree`
 
 ```
-selected model types: decision_tree (ed4acc37c9)
+selected model types: decision_tree (5ccc807be8)
 ```
 
 ### `latris node add Strategy`
 
 ```
-added concept Strategy (node_01M8ZVHC26TGW0H36W0AVKASYH) · commit e53ff65b68
+added concept Strategy (node_01M8ZWMR39QR9K2DWRWQGP05BJ) · commit 6c89124eba
 ```
 
 ### `latris dt element Strategy decision`
 
 ```
-set Strategy → decision · commit 4b01e93aec
+set Strategy → decision · commit 3aca27116d
 ```
 
 ### `latris node add Demand if launched`
 
 ```
-added concept Demand if launched (node_01M8ZVHCCCXMRM7CV3YX2YHKW0) · commit 
-5df77d922d
+added concept Demand if launched (node_01M8ZWMRAT4K7A8HPYGC5K3CJ5) · commit 
+cb3bf7e683
 ```
 
 ### `latris dt element Demand if launched chance`
 
 ```
-set Demand if launched → chance · commit 820e70e554
+set Demand if launched → chance · commit 9d05cf07f0
 ```
 
 ### `latris node add Demand if licensed`
 
 ```
-added concept Demand if licensed (node_01M8ZVHCMZKSQCZWW9WKM6FHRB) · commit 
-3df803653c
+added concept Demand if licensed (node_01M8ZWMRJGWQDZE6Y2WGKSXK83) · commit 
+51c9796eaf
 ```
 
 ### `latris dt element Demand if licensed chance`
 
 ```
-set Demand if licensed → chance · commit 6d4ead1711
+set Demand if licensed → chance · commit 1b04f25adc
 ```
 
 ### `latris node add Launched, high demand`
 
 ```
-added concept Launched, high demand (node_01M8ZVHCZ22R45RKA2Q3GHZ7MS) · commit 
-9d2fe388f4
+added concept Launched, high demand (node_01M8ZWMRSYJKY2T0K3AS9BP2DJ) · commit 
+78f643ab1a
 ```
 
 ### `latris dt element Launched, high demand terminal`
 
 ```
-set Launched, high demand → terminal · commit d260282903
+set Launched, high demand → terminal · commit d99ac2e4ef
 ```
 
 ### `latris node add Launched, low demand`
 
 ```
-added concept Launched, low demand (node_01M8ZVHDA2EXYPYDNJ28556KKV) · commit 
-b95231fa5a
+added concept Launched, low demand (node_01M8ZWMS12BHY4HJZZMNBAJC28) · commit 
+bb6adc269a
 ```
 
 ### `latris dt element Launched, low demand terminal`
 
 ```
-set Launched, low demand → terminal · commit 8d2659ea92
+set Launched, low demand → terminal · commit bb111fd362
 ```
 
 ### `latris node add Licensed, high demand`
 
 ```
-added concept Licensed, high demand (node_01M8ZVHDJKYKF6Y5GX103292YV) · commit 
-89a616fa10
+added concept Licensed, high demand (node_01M8ZWMSCX7PAJRPTYXET2TAVN) · commit 
+c5992602f3
 ```
 
 ### `latris dt element Licensed, high demand terminal`
 
 ```
-set Licensed, high demand → terminal · commit 37d39637f4
+set Licensed, high demand → terminal · commit d5d14ad2eb
 ```
 
 ### `latris node add Licensed, low demand`
 
 ```
-added concept Licensed, low demand (node_01M8ZVHDVAYCENGCGH4440CW09) · commit 
-0b04410088
+added concept Licensed, low demand (node_01M8ZWMSN079FQ773ZTMDRM7KE) · commit 
+1fe4fcf368
 ```
 
 ### `latris dt element Licensed, low demand terminal`
 
 ```
-set Licensed, low demand → terminal · commit 981511a7bc
+set Licensed, low demand → terminal · commit 77ac355d27
 ```
 
 ### `latris node add Do nothing`
 
 ```
-added concept Do nothing (node_01M8ZVHE7PQSRKTKHYGDQE5BT6) · commit 4c496e9e15
+added concept Do nothing (node_01M8ZWMSWA7ZFQWPHRSZ2M74A6) · commit cf0b26e19c
 ```
 
 ### `latris dt element Do nothing terminal`
 
 ```
-set Do nothing → terminal · commit 3625fd1534
+set Do nothing → terminal · commit 1ebdfeaaf1
 ```
 
 ### `latris edge add Strategy Demand if launched --kind conditional`
 
 ```
-added edge edge_01M8ZVHEFJQV7JEA3CWV9GWTAE (conditional) · commit 2fc36687d3
+added edge edge_01M8ZWMT3Z5N6V7ZP8JGCYBBYR (conditional) · commit f3612d92d5
 ```
 
 ### `latris dt branch Strategy -> Demand if launched --label Launch`
 
 ```
-set branch Strategy -> Demand if launched: label · commit 59a3bc86a7
+set branch Strategy -> Demand if launched: label · commit 4cbe66ae15
 ```
 
 ### `latris edge add Strategy Demand if licensed --kind conditional`
 
 ```
-added edge edge_01M8ZVHEQRNJ9FARQFR44P7TEZ (conditional) · commit 9f64a11b6e
+added edge edge_01M8ZWMTCAH6GK0ZCPSDV4QTH5 (conditional) · commit f9478a8e74
 ```
 
 ### `latris dt branch Strategy -> Demand if licensed --label License`
 
 ```
-set branch Strategy -> Demand if licensed: label · commit 51b63d2b0f
+set branch Strategy -> Demand if licensed: label · commit 70e09256ea
 ```
 
 ### `latris edge add Strategy Do nothing --kind conditional`
 
 ```
-added edge edge_01M8ZVHEZR5PGDMJZWCMHX82XJ (conditional) · commit d9dea3e062
+added edge edge_01M8ZWMTM3KEZPRJ2JX5KEE6BB (conditional) · commit 389be1a546
 ```
 
 ### `latris dt branch Strategy -> Do nothing --label Do nothing`
 
 ```
-set branch Strategy -> Do nothing: label · commit b7806b0710
+set branch Strategy -> Do nothing: label · commit 93c8e81f21
 ```
 
 ### `latris edge add Demand if launched Launched, high demand --kind conditional`
 
 ```
-added edge edge_01M8ZVHF7MRH7QWZNJRQWNP700 (conditional) · commit 87ab50646e
+added edge edge_01M8ZWMTVZMR1GJ4XZS0PZN7VQ (conditional) · commit a2d3b9a266
 ```
 
 ### `latris dt branch Demand if launched -> Launched, high demand --label High -p 0.4 --source market-survey-2026`
 
 ```
 set branch Demand if launched -> Launched, high demand: label, probability, 
-source_id · commit df07dcc2ad
+source_id · commit 20bb7237b7
 ```
 
 ### `latris edge add Demand if launched Launched, low demand --kind conditional`
 
 ```
-added edge edge_01M8ZVHFGKQVAF6DSSRWHNP37W (conditional) · commit 9156c1d707
+added edge edge_01M8ZWMV3SSW5DB43FT6WZ5PKY (conditional) · commit 98b264f0f3
 ```
 
 ### `latris dt branch Demand if launched -> Launched, low demand --label Low -p 0.6 --source market-survey-2026`
 
 ```
 set branch Demand if launched -> Launched, low demand: label, probability, 
-source_id · commit 0f45bf57af
+source_id · commit 1ca32060bb
 ```
 
 ### `latris edge add Demand if licensed Licensed, high demand --kind conditional`
 
 ```
-added edge edge_01M8ZVHFSFWK3A8H2FRZ50BGVP (conditional) · commit 3f707568ca
+added edge edge_01M8ZWMVCSBGN5F8QX34BA1E4J (conditional) · commit afd3cf6131
 ```
 
 ### `latris dt branch Demand if licensed -> Licensed, high demand --label High -p 0.4 --source market-survey-2026`
 
 ```
 set branch Demand if licensed -> Licensed, high demand: label, probability, 
-source_id · commit f0b3eee064
+source_id · commit 3c1d337857
 ```
 
 ### `latris edge add Demand if licensed Licensed, low demand --kind conditional`
 
 ```
-added edge edge_01M8ZVHG1K38SBSJ7Z3NWBZG22 (conditional) · commit a70de0391b
+added edge edge_01M8ZWMVN519E9AQZN3WFRX7SV (conditional) · commit f513162aa9
 ```
 
 ### `latris dt branch Demand if licensed -> Licensed, low demand --label Low -p 0.6 --source market-survey-2026`
 
 ```
 set branch Demand if licensed -> Licensed, low demand: label, probability, 
-source_id · commit a2ae30d766
+source_id · commit 2ec7aaac3e
 ```
 
 ### `latris dt payoff Launched, high demand --source finance-model -- 500`
 
 ```
-set payoff Launched, high demand = 500 · commit 4f636a294d
+set payoff Launched, high demand = 500 · commit 4db4cb0374
 ```
 
 ### `latris dt payoff Launched, low demand --source finance-model -- -200`
 
 ```
-set payoff Launched, low demand = -200 · commit f0390de3e1
+set payoff Launched, low demand = -200 · commit d205c220a6
 ```
 
 ### `latris dt payoff Licensed, high demand --source finance-model -- 150`
 
 ```
-set payoff Licensed, high demand = 150 · commit 2817987fc8
+set payoff Licensed, high demand = 150 · commit f5cf239181
 ```
 
 ### `latris dt payoff Licensed, low demand --source finance-model -- 50`
 
 ```
-set payoff Licensed, low demand = 50 · commit 2ee92a3e74
+set payoff Licensed, low demand = 50 · commit 0879dd6080
 ```
 
 ### `latris dt payoff Do nothing --source finance-model -- 0`
 
 ```
-set payoff Do nothing = 0 · commit c2b375a106
+set payoff Do nothing = 0 · commit 5d24dfe7e0
 ```
 
 _Demand is the same uncertainty whether we launch or license; naming it once lets the tree price knowing it before choosing._
@@ -9581,19 +9596,19 @@ _Demand is the same uncertainty whether we launch or license; naming it once let
 ### `latris dt uncertainty Demand if launched Demand`
 
 ```
-set Demand if launched resolves Demand · commit 1e01221449
+set Demand if launched resolves Demand · commit 69ba15eccf
 ```
 
 ### `latris dt uncertainty Demand if licensed Demand`
 
 ```
-set Demand if licensed resolves Demand · commit e9c56b5766
+set Demand if licensed resolves Demand · commit 02c9474872
 ```
 
 ### `latris dt settings --objective maximise --units $k`
 
 ```
-set maximise, $k · commit d0a1ffc74c
+set maximise, $k · commit 96d21bd99e
 ```
 
 ### `latris dt check`
@@ -9642,7 +9657,7 @@ best)
 Unverified on the best path: P(Demand = High), P(Demand = Low), payoff of 
 Licensed, high demand, payoff of Licensed, low demand
 
-recorded · commit 92e3d0be6f
+recorded · commit 62ad3c75ef
 ```
 
 _How sure is that choice? Probabilistic sensitivity analysis gives the uncertain inputs a range — the survey's estimate of high demand as a beta by its mean and standard error, the launch payoffs the finance model's spread — and rolls the tree back for every sample. Demand is one uncertainty, so licensing takes the same sampled probability as launching._
@@ -9651,19 +9666,19 @@ _How sure is that choice? Probabilistic sensitivity analysis gives the uncertain
 
 ```
 range Demand if launched -> Launched, high demand ~ beta(alpha=9.2, beta=13.8) ·
-commit cd920a6911
+commit 339dd5ad9a
 ```
 
 ### `latris dt range Launched, high demand normal --mean 500 --sd 100 --source finance-model --rationale finance model's optimistic and pessimistic cases`
 
 ```
-range Launched, high demand ~ normal(mean=500, sd=100) · commit e02073f0dc
+range Launched, high demand ~ normal(mean=500, sd=100) · commit b3b4a97dde
 ```
 
 ### `latris dt range Launched, low demand normal --mean -200 --sd 60 --source finance-model`
 
 ```
-range Launched, low demand ~ normal(mean=-200, sd=60) · commit 5fea618211
+range Launched, low demand ~ normal(mean=-200, sd=60) · commit ae0b65f889
 ```
 
 _Both launch payoffs come out of one finance model: if it is optimistic about one, it is about the other. Correlating them makes the PSA sample them together._
@@ -9672,7 +9687,7 @@ _Both launch payoffs come out of one finance model: if it is optimistic about on
 
 ```
 correlated Launched, high demand ~ Launched, low demand (rank +0.6) · commit 
-7f9f23bea2
+73aa1b4dc9
 ```
 
 _Licensing stays best on average, but launching wins in about four runs in ten: the evidence doesn't settle the choice. The partial EVPI prices each uncertainty on its own: any one of them is worth about two thirds of resolving everything, so a single good study would do most of the work._
@@ -9717,7 +9732,7 @@ over Launch depends most on Launched, high demand (payoff) (rank correlation
 Held at their value (no range): Do nothing (payoff), Licensed, high demand 
 (payoff), Licensed, low demand (payoff)
 
-recorded · commit c24bf2aa9b
+recorded · commit 571b009dbb
 ```
 
 _As a call: payoffs and Demand's probability go in (once, though it recurs under both options), each option's expected value and the best option come out. The payoffs are in $k, which has no unit conversion, so a value in another currency is refused rather than converted._
@@ -9725,7 +9740,7 @@ _As a call: payoffs and Demand's probability go in (once, though it recurs under
 ### `latris contract init decision_tree`
 
 ```
-decision_tree contract · hash e28f54a5c3d1
+decision_tree contract · hash 063a5c16f7a9
 Inputs                                                                          
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ Name                ┃ Factor              ┃ Takes    ┃ Default ┃ Valid range ┃
@@ -9753,7 +9768,7 @@ Outputs
 │ strategy_best_option    │ Strategy (best option)  │ one of Launch | License  │
 │                         │                         │ | Do nothing             │
 └─────────────────────────┴─────────────────────────┴──────────────────────────┘
-drafted · commit 0985d86276
+drafted · commit fd3823e0e7
 ```
 
 ### `latris predict --set p_demand_high=0.7`
@@ -9775,7 +9790,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 (model), launched_low_demand_payoff = -200 $k (model), 
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
-launch at commit 0985d86276, contract e28f54a5c3d1, written with latris 0.23.0. 
+launch at commit fd3823e0e7, contract 063a5c16f7a9, written with latris 0.23.0. 
 Nothing was recorded.
 ```
 
@@ -9810,13 +9825,13 @@ Held at their value (no range): Do nothing (payoff), Licensed, high demand
 (payoff), Licensed, low demand (payoff)
 1280 model runs, seed 1234
 
-recorded · commit 7be57af472
+recorded · commit 3a62c69f3e
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit f9e7ca1af9
+initialised 10 section(s) · commit 2489e3e674
   · interpret-section_01  structural_summary (decision_tree)  state=claims_only
   · interpret-section_01  key_findings (decision_tree)  state=claims_only
   · interpret-section_01  sensitivity (decision_tree)  state=claims_only
@@ -9834,7 +9849,7 @@ state=claims_only
 ### `latris interpret show implications --model-type decision_tree`
 
 ```
-implications (decision_tree) · interpret-section_01M8ZVHKP8MK7Y2WSVHC38J2MJ · 
+implications (decision_tree) · interpret-section_01M8ZWMZFQGZF9H84YJYRWE0ZP · 
 state=claims_only
 
 Claims
@@ -9856,143 +9871,143 @@ Prose
 
 A cohort moving between states each cycle — healthy, sick, dead — with a cost per cycle and a quality-of-life weight in each state, compared under two strategies. The new drug slows progression but costs more while people are healthy. The analysis gives each strategy's discounted cost and QALYs and the incremental cost-effectiveness. Shown on a ninth, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/new-drug --question Is the new drug worth its cost?`
+### `latris init /tmp/latris-demo-f1kmvnlk/new-drug --question Is the new drug worth its cost?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/new-drug
+initialised project at /tmp/latris-demo-f1kmvnlk/new-drug
 ```
 
 ### `latris project select-models markov`
 
 ```
-selected model types: markov (ba7002d45a)
+selected model types: markov (4d4195d95d)
 ```
 
 ### `latris node add Healthy`
 
 ```
-added concept Healthy (node_01M8ZVHM79CPD3XNRE2Q07GQE3) · commit b96cc550bc
+added concept Healthy (node_01M8ZWN061ZF3TPR1X737VX2G0) · commit 8bcff6ed09
 ```
 
 ### `latris markov element Healthy state`
 
 ```
-set Healthy → state · commit 5e2c5c3965
+set Healthy → state · commit e7d0f7c7cb
 ```
 
 ### `latris node add Sick`
 
 ```
-added concept Sick (node_01M8ZVHMKBA59BDGJKH92C12CH) · commit 07c8123d98
+added concept Sick (node_01M8ZWN0DH0J5RC1NF6DP0C690) · commit 8755971ddd
 ```
 
 ### `latris markov element Sick state`
 
 ```
-set Sick → state · commit a881a6a079
+set Sick → state · commit 66bfee0271
 ```
 
 ### `latris node add Dead`
 
 ```
-added concept Dead (node_01M8ZVHMWWJYNV5NNRZ1HX2HZ3) · commit 80a7ace005
+added concept Dead (node_01M8ZWN0P67HW6R6ZW2T1YA3A2) · commit 0de875d7b6
 ```
 
 ### `latris markov element Dead state`
 
 ```
-set Dead → state · commit a9976990d0
+set Dead → state · commit 0aeb0ae673
 ```
 
 ### `latris node add Standard care`
 
 ```
-added concept Standard care (node_01M8ZVHN68P26D07WSFRP0JSZG) · commit 
-55d423c993
+added concept Standard care (node_01M8ZWN0Y63TVE8YJRHJAZ3Z1W) · commit 
+423f30960e
 ```
 
 ### `latris markov element Standard care strategy`
 
 ```
-set Standard care → strategy · commit fb5f23eac8
+set Standard care → strategy · commit 96667ccdc0
 ```
 
 ### `latris node add New drug`
 
 ```
-added concept New drug (node_01M8ZVHNF096NKHV430CM0HRP5) · commit 9968b41913
+added concept New drug (node_01M8ZWN16MJ1C5GZ1MPQBVPN2A) · commit 527df01a76
 ```
 
 ### `latris markov element New drug strategy`
 
 ```
-set New drug → strategy · commit 6548b18d47
+set New drug → strategy · commit 12349e0cc5
 ```
 
 ### `latris edge add Healthy Sick`
 
 ```
-added edge edge_01M8ZVHNS3G71S9EGMM4Y2N83V (relation) · commit fdb4170199
+added edge edge_01M8ZWN1DXF9NYDCTJ21FC2091 (relation) · commit 98072716c1
 ```
 
 ### `latris edge add Healthy Dead`
 
 ```
-added edge edge_01M8ZVHNXNPZJMBQWPWGBSG99C (relation) · commit 749a3d4b6f
+added edge edge_01M8ZWN1HSAYZ0R8SSETCRCMS1 (relation) · commit babff71e70
 ```
 
 ### `latris edge add Sick Dead`
 
 ```
-added edge edge_01M8ZVHP1Q16SEYZH8M45RTEDN (relation) · commit 92fb5e5534
+added edge edge_01M8ZWN1NX96XQ0ERZ5EZJYVQ9 (relation) · commit 5e8e1d0703
 ```
 
 ### `latris markov transition Healthy -> Sick 0.10 --source disease-registry`
 
 ```
-set Healthy -> Sick = 0.1 · commit b4d8a7986d
+set Healthy -> Sick = 0.1 · commit 2022b43f17
 ```
 
 ### `latris markov transition Healthy -> Sick 0.06 --strategy New drug --source phase-3-trial`
 
 ```
-set Healthy -> Sick = 0.06 under New drug · commit 654212c8aa
+set Healthy -> Sick = 0.06 under New drug · commit 9bcddd02b7
 ```
 
 ### `latris markov transition Healthy -> Dead 0.01 --source life-tables`
 
 ```
-set Healthy -> Dead = 0.01 · commit 00b45f605e
+set Healthy -> Dead = 0.01 · commit e2c7da74f5
 ```
 
 ### `latris markov transition Sick -> Dead 0.20 --source disease-registry`
 
 ```
-set Sick -> Dead = 0.2 · commit 6fdc864c6c
+set Sick -> Dead = 0.2 · commit ce03077cf9
 ```
 
 ### `latris markov reward Healthy --cost 500 --utility 0.95`
 
 ```
-set Healthy: cost, utility · commit fed9c2b402
+set Healthy: cost, utility · commit 6a4ed0eb5a
 ```
 
 ### `latris markov reward Healthy --cost 1500 --strategy New drug --source price-list`
 
 ```
-set Healthy: cost, source_id under New drug · commit 7db532fc89
+set Healthy: cost, source_id under New drug · commit 7e4d2e36ca
 ```
 
 ### `latris markov reward Sick --cost 3000 --utility 0.6`
 
 ```
-set Sick: cost, utility · commit aeb013018b
+set Sick: cost, utility · commit d52c55307c
 ```
 
 ### `latris markov reward Dead --cost 0 --utility 0`
 
 ```
-set Dead: cost, utility · commit 25c71ca42c
+set Dead: cost, utility · commit 3e095f4a69
 ```
 
 _A value can hold for some cycles only. Here the new drug is a five-year course: from cycle 6 its effect and its price stop, and the values for every strategy hold again. In a cycle the most specific value holds: the strategy's own for that cycle, then its own, then the shared one._
@@ -10000,13 +10015,13 @@ _A value can hold for some cycles only. Here the new drug is a five-year course:
 ### `latris markov transition Healthy -> Sick 0.10 --strategy New drug --from-cycle 6 --source disease-registry`
 
 ```
-set Healthy -> Sick = 0.1 under New drug, from cycle 6 · commit 5911703f06
+set Healthy -> Sick = 0.1 under New drug, from cycle 6 · commit f25bfa33d1
 ```
 
 ### `latris markov reward Healthy --cost 500 --strategy New drug --from-cycle 6`
 
 ```
-set Healthy: cost under New drug, from cycle 6 · commit 2947fb38f4
+set Healthy: cost under New drug, from cycle 6 · commit cb1c9876f6
 ```
 
 _A value entered for the wrong cycles is taken away with `--remove` and the same cycles (without them, the value for every cycle)._
@@ -10014,25 +10029,25 @@ _A value entered for the wrong cycles is taken away with `--remove` and the same
 ### `latris markov transition Sick -> Dead 0.25 --from-cycle 16`
 
 ```
-set Sick -> Dead = 0.25, from cycle 16 · commit ab1699a11e
+set Sick -> Dead = 0.25, from cycle 16 · commit e3538d9c5c
 ```
 
 ### `latris markov transition Sick -> Dead --from-cycle 16 --remove`
 
 ```
-removed the transition probability on Sick -> Dead · commit 5c69973ece
+removed the transition probability on Sick -> Dead · commit 1d01b35741
 ```
 
 ### `latris markov reward Sick --cost 3500 --from-cycle 16`
 
 ```
-set Sick: cost, from cycle 16 · commit 5222d7fa08
+set Sick: cost, from cycle 16 · commit 9a854cb6a1
 ```
 
 ### `latris markov reward Sick --from-cycle 16 --remove`
 
 ```
-removed the cost and utility of Sick · commit a9a7b87ae7
+removed the cost and utility of Sick · commit aca79db254
 ```
 
 _Probabilities can come from a survival distribution instead: death from other causes rising with age as a Gompertz hazard (a rate of 0.001 a year at the start, growing 9% a year). And time can count from entering a state rather than from the start: the first year after falling sick is the riskiest, so Sick -> Dead is 0.35 in a person's first cycle there (a tunnel state) and 0.20 after._
@@ -10041,26 +10056,26 @@ _Probabilities can come from a survival distribution instead: death from other c
 
 ```
 set Healthy -> Dead: gompertz hazard, rate 0.001, shape 0.09, by time since the 
-start · commit 3e74231621
+start · commit d586eb0123
 ```
 
 ### `latris markov transition Sick -> Dead 0.35 --to-cycle 1 --clock state --source disease-registry`
 
 ```
-set Sick -> Dead = 0.35, cycle 1 in the state · commit 267081116a
+set Sick -> Dead = 0.35, cycle 1 in the state · commit 2eefef3310
 ```
 
 ### `latris markov start Healthy 1`
 
 ```
-set 1 of the cohort starts in Healthy · commit 52c638e7cb
+set 1 of the cohort starts in Healthy · commit 56b6eca1fb
 ```
 
 ### `latris markov settings --cycles 30 --discount 0.035 --wtp 20000 --cost-units £ --outcome-units QALY`
 
 ```
 set num_cycles, discount_rate, wtp, cost_units, outcome_units · commit 
-afd5e92cea
+1b9a845993
 ```
 
 ### `latris markov check`
@@ -10121,7 +10136,7 @@ Transitions per cycle
 │ Standard care │ £11,479 │ 8.202 │ frontier │                       — │
 └───────────────┴─────────┴───────┴──────────┴─────────────────────────┘
 
-recorded · commit 2080d07ca7
+recorded · commit a178a5f945
 ```
 
 _As a call: costs and utilities go in, each strategy's costs, QALYs and ICER and the best strategy come out. What belongs to the model as a whole, like the discount rate, is named `model` with its cell. Here: would a cheaper drug at a lower discount rate change the answer?_
@@ -10129,7 +10144,7 @@ _As a call: costs and utilities go in, each strategy's costs, QALYs and ICER and
 ### `latris contract init markov`
 
 ```
-markov contract · hash be81d4596b11
+markov contract · hash a685575aa509
 Inputs                                                                          
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┓
 ┃ Name                ┃ Factor              ┃ Takes    ┃ Default ┃ Valid range ┃
@@ -10156,13 +10171,13 @@ Outputs
 │ best_strategy         │ Best strategy         │ one of New drug | Standard   │
 │                       │                       │ care                         │
 └───────────────────────┴───────────────────────┴──────────────────────────────┘
-drafted · commit 30feacd6be
+drafted · commit e8a2021f43
 ```
 
 ### `latris contract input markov model --cell markov:discount_rate --name discount_rate`
 
 ```
-input discount_rate ← model · commit 8712058c6b
+input discount_rate ← model · commit fcf2531b09
 ```
 
 ### `latris predict --set healthy_cost_under_new_drug=900 --set discount_rate=0.015`
@@ -10191,7 +10206,7 @@ with dead_cost = 0 £ (model), dead_utility = 0 (model), healthy_cost = 500 £
 sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 ! standard_care_icer: no ICER, because it is the reference: the least costly 
 strategy on the frontier
-new-drug at commit 8712058c6b, contract 0231cb1af835, written with latris 
+new-drug at commit fcf2531b09, contract 84b8fb945cee, written with latris 
 0.23.0. Nothing was recorded.
 ```
 
@@ -10200,25 +10215,25 @@ _Each probability, cost and utility is an estimate. Ranges in the conventional f
 ### `latris markov range Healthy -> Sick beta --mean 0.10 --sd 0.02 --source disease-registry`
 
 ```
-range Healthy -> Sick ~ beta(alpha=22.4, beta=201.6) · commit ab565b3634
+range Healthy -> Sick ~ beta(alpha=22.4, beta=201.6) · commit 9c1b5f2a38
 ```
 
 ### `latris markov range Healthy -> Sick beta --mean 0.06 --sd 0.015 --strategy New drug --source phase-3-trial --rationale trial arm, 95% CI 0.03–0.09`
 
 ```
-range Healthy -> Sick ~ beta(alpha=14.98, beta=234.7) · commit 91a50523f4
+range Healthy -> Sick ~ beta(alpha=14.98, beta=234.7) · commit 37f13b7d7a
 ```
 
 ### `latris markov range Sick gamma --quantity cost --mean 3000 --sd 600`
 
 ```
-range Sick ~ gamma(shape=25, scale=120) · commit b798dec783
+range Sick ~ gamma(shape=25, scale=120) · commit 9be604903a
 ```
 
 ### `latris markov range Sick beta --quantity utility --mean 0.6 --sd 0.05`
 
 ```
-range Sick ~ beta(alpha=57, beta=38) · commit 8e840c61a7
+range Sick ~ beta(alpha=57, beta=38) · commit 84ba8f33fb
 ```
 
 _The two progression rates come from the same registry cohort, so they are sampled together. Then their errors largely cancel in the comparison: the drug comes out cost-effective in almost every run, and so little value is left (an EVPI of a few pounds) that no input's partial EVPI can be told from zero._
@@ -10226,7 +10241,7 @@ _The two progression rates come from the same registry cohort, so they are sampl
 ### `latris markov correlate Healthy -> Sick Healthy -> Sick 0.8 --other-strategy New drug --rationale both estimated in the same registry cohort`
 
 ```
-correlated Healthy -> Sick ~ Healthy -> Sick (rank +0.8) · commit b946a88cb0
+correlated Healthy -> Sick ~ Healthy -> Sick (rank +0.8) · commit 66387dc002
 ```
 
 _The acceptability curve gives, at each willingness to pay, the chance each strategy is the most cost-effective; the EVPI is the most further research could be worth per person._
@@ -10287,7 +10302,7 @@ Healthy → Dead hazard rate, Healthy → Dead hazard shape, P(Healthy → Sick)
 cycle 6 under New drug, P(Sick → Dead), cycle 1 in the state, Healthy cost, from
 cycle 6 under New drug
 
-recorded · commit b6c54ca21e
+recorded · commit c2f7f59b91
 ```
 
 _Morris screening ranks the same inputs in far fewer runs: μ* for influence, σ for interaction._
@@ -10315,13 +10330,13 @@ P(Healthy → Sick) under New drug is ignored (Sobol and Morris need independent
 inputs; the PSA honours it)
 50 model runs, seed 1234
 
-recorded · commit d807760433
+recorded · commit b5063e2508
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit dc5f448852
+initialised 10 section(s) · commit b80f83abb6
   · interpret-section_01  structural_summary (markov)  state=claims_only
   · interpret-section_01  key_findings (markov)  state=claims_only
   · interpret-section_01  sensitivity (markov)  state=claims_only
@@ -10337,7 +10352,7 @@ initialised 10 section(s) · commit dc5f448852
 ### `latris interpret show sensitivity --model-type markov`
 
 ```
-sensitivity (markov) · interpret-section_01M8ZVHYNQW0H6K1G5PQNG9RVW · 
+sensitivity (markov) · interpret-section_01M8ZWN9Y666AZEGS5MNH7Q84W · 
 state=claims_only
 
 Claims
@@ -10364,7 +10379,7 @@ _Survival extrapolation. The progression rates were typed in, but the trial behi
 ### `latris data add /tmp/latris_demo_trial.csv --name trial --description Time to falling sick in the drug's trial, one row per person (synthetic).`
 
 ```
-added dataset trial: 400 rows, 3 columns · commit c96f5bce65
+added dataset trial: 400 rows, 3 columns · commit 97803e5ac5
 ```
 
 ### `latris markov fit-survival trial --time years --event sick --group arm --reference standard --link Healthy -> Sick --strategy drug=New drug --ranges`
@@ -10391,7 +10406,7 @@ Survival fitted to trial (117 events in 400): best by AIC exponential (rate
 │ drug     │ weibull     │ 0.024       │ 11.54  │ 0.762 │ 0.554 │ 0.277 │
 │ drug     │ gompertz    │ 0.023       │ 10.27  │ 0.762 │ 0.513 │ 0.125 │
 └──────────┴─────────────┴─────────────┴────────┴───────┴───────┴───────┘
-Recorded as run analysis-run_01M8ZVHZ772RZFVGTY1XMSPA60, commit 763aa963ae
+Recorded as run analysis-run_01M8ZWNAHVHSTKGMKXZZ6QSR6N, commit 9cad1fdb0a
 Wrote the fit onto Healthy -> Sick: 5 commit(s)
 ```
 
@@ -10452,7 +10467,7 @@ Transitions per cycle
 │ Standard care │ £11,512 │ 7.660 │ frontier │                       — │
 └───────────────┴─────────┴───────┴──────────┴─────────────────────────┘
 
-recorded · commit ab20bc10fe
+recorded · commit eec84d9d63
 ```
 
 
@@ -10460,107 +10475,107 @@ recorded · commit ab20bc10fe
 
 A case argued to a board: fund the new drug. The map lays out the reasons offered, the objections to them and the answers to those, and evaluates it — each claim stands, is defeated or is undecided — so the reader sees whether the conclusion stands, what it rests on, and which objection is still open. Shown on a tenth, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/funding-case --question Should the board fund the new drug?`
+### `latris init /tmp/latris-demo-f1kmvnlk/funding-case --question Should the board fund the new drug?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/funding-case
+initialised project at /tmp/latris-demo-f1kmvnlk/funding-case
 ```
 
 ### `latris project select-models argument_map`
 
 ```
-selected model types: argument_map (fa594ff391)
+selected model types: argument_map (9e58fc721a)
 ```
 
 ### `latris node add Fund the new drug`
 
 ```
-added concept Fund the new drug (node_01M8ZVJ09Z0HZ79XT1T9BGEJ00) · commit 
-69022d70f7
+added concept Fund the new drug (node_01M8ZWNBAQX73ENSN05G4KKXBF) · commit 
+dcef8394f7
 ```
 
 ### `latris argument element Fund the new drug conclusion`
 
 ```
-set Fund the new drug → conclusion · commit 43b81fd214
+set Fund the new drug → conclusion · commit 059328128c
 ```
 
 ### `latris node add The drug works`
 
 ```
-added concept The drug works (node_01M8ZVJ0HX8EFZ40BEN3MVGRF7) · commit 
-9ba4669c03
+added concept The drug works (node_01M8ZWNBJ2NT43N2NEZ406JRBE) · commit 
+d89533b21f
 ```
 
 ### `latris argument element The drug works claim`
 
 ```
-set The drug works → claim · commit ca5e77acb1
+set The drug works → claim · commit b9a183cb39
 ```
 
 ### `latris node add We can afford it`
 
 ```
-added concept We can afford it (node_01M8ZVJ0T8DSXD11Z2BTZJP3QB) · commit 
-5fa4e22d2f
+added concept We can afford it (node_01M8ZWNBRZMYRS1BAXP3Y2TR7Q) · commit 
+3efcdecdf8
 ```
 
 ### `latris argument element We can afford it claim`
 
 ```
-set We can afford it → claim · commit 836c07956f
+set We can afford it → claim · commit 0d38ec3e6f
 ```
 
 ### `latris node add Patients want it`
 
 ```
-added concept Patients want it (node_01M8ZVJ158E8PGRDB2P2RGVEH7) · commit 
-519d621e23
+added concept Patients want it (node_01M8ZWNC0HBW4RNCFG9D0M5671) · commit 
+a8df3f02a5
 ```
 
 ### `latris argument element Patients want it claim`
 
 ```
-set Patients want it → claim · commit deedc1b017
+set Patients want it → claim · commit d247e8202e
 ```
 
 ### `latris node add The trial was small`
 
 ```
-added concept The trial was small (node_01M8ZVJ1DV2REZ537QVBBFDJK4) · commit 
-af8a2913dc
+added concept The trial was small (node_01M8ZWNC88Y4AJB12D8SY0QSGY) · commit 
+9f2cfd86af
 ```
 
 ### `latris argument element The trial was small claim`
 
 ```
-set The trial was small → claim · commit f50e2d0354
+set The trial was small → claim · commit 8b6f7e0376
 ```
 
 ### `latris node add A second trial confirmed it`
 
 ```
-added concept A second trial confirmed it (node_01M8ZVJ1PSCSW288JY4BZ04S9C) · 
-commit 5a89c07de2
+added concept A second trial confirmed it (node_01M8ZWNCFT6ADWQ7KQHV6TYY7V) · 
+commit fc3b8e5ded
 ```
 
 ### `latris argument element A second trial confirmed it claim`
 
 ```
-set A second trial confirmed it → claim · commit 844347c04c
+set A second trial confirmed it → claim · commit be57fb2bc7
 ```
 
 ### `latris node add The budget is overspent`
 
 ```
-added concept The budget is overspent (node_01M8ZVJ1Z3GW03XMSGAH02RVSM) · commit
-be36e2aa5b
+added concept The budget is overspent (node_01M8ZWNCQMFYFPKHSY8DAFRM01) · commit
+fcfc3581e2
 ```
 
 ### `latris argument element The budget is overspent claim`
 
 ```
-set The budget is overspent → claim · commit f0949d5837
+set The budget is overspent → claim · commit b2e481ca4e
 ```
 
 _Two premises that only work together share a reason (value); 'patients want it' is a reason on its own. An objection attacks a claim, and an answer to an objection attacks the objection._
@@ -10568,82 +10583,82 @@ _Two premises that only work together share a reason (value); 'patients want it'
 ### `latris edge add The drug works Fund the new drug`
 
 ```
-added edge edge_01M8ZVJ27GRQB5Z1E62GF25YZ9 (support) · commit 68612cc70e
+added edge edge_01M8ZWNCZK3V1MRR189V6YS2C1 (support) · commit f06c6a0257
 ```
 
 ### `latris argument link The drug works -> Fund the new drug --relation supports --reason value`
 
 ```
 set The drug works -> Fund the new drug: supports (reason value) · commit 
-406de1542c
+9db0a63bb9
 ```
 
 ### `latris edge add We can afford it Fund the new drug`
 
 ```
-added edge edge_01M8ZVJ2G355QCEV2E78K2Y68J (support) · commit 1b77812a3a
+added edge edge_01M8ZWND926RNB3AHA0RYESH8N (support) · commit b0a0af964b
 ```
 
 ### `latris argument link We can afford it -> Fund the new drug --relation supports --reason value`
 
 ```
 set We can afford it -> Fund the new drug: supports (reason value) · commit 
-174cb97d66
+e7aa5a859f
 ```
 
 ### `latris edge add Patients want it Fund the new drug`
 
 ```
-added edge edge_01M8ZVJ2ZAPQBZNHV0NQHN3A7T (support) · commit 9aea57316d
+added edge edge_01M8ZWNDN44G5Z376CTMSYCPRC (support) · commit 10c5680835
 ```
 
 ### `latris argument link Patients want it -> Fund the new drug --relation supports`
 
 ```
-set Patients want it -> Fund the new drug: supports · commit 4c1c584340
+set Patients want it -> Fund the new drug: supports · commit bf27034220
 ```
 
 ### `latris edge add The trial was small The drug works`
 
 ```
-added edge edge_01M8ZVJ38V8AH8T9FPK1RERKMB (support) · commit e9101f732a
+added edge edge_01M8ZWNDYKR5Z1G66R1G00QC8X (support) · commit 5732245eea
 ```
 
 ### `latris argument link The trial was small -> The drug works --relation attacks`
 
 ```
-set The trial was small -> The drug works: attacks · commit 5dc8662b69
+set The trial was small -> The drug works: attacks · commit 45ee351ab1
 ```
 
 ### `latris edge add A second trial confirmed it The trial was small`
 
 ```
-added edge edge_01M8ZVJ3KWHPTV90BET4GE0W9E (support) · commit 6b253178d6
+added edge edge_01M8ZWNE6N19VXXM3F7BBH68ZH (support) · commit 7678966b9b
 ```
 
 ### `latris argument link A second trial confirmed it -> The trial was small --relation attacks`
 
 ```
 set A second trial confirmed it -> The trial was small: attacks · commit 
-df65dec7fc
+7c4ba61274
 ```
 
 ### `latris edge add The budget is overspent We can afford it`
 
 ```
-added edge edge_01M8ZVJ3Y58JQ7N61QAECG5N3C (support) · commit c91cf921a1
+added edge edge_01M8ZWNEENQQHRQBZNPSRXYQ51 (support) · commit d3b7606fd3
 ```
 
 ### `latris argument link The budget is overspent -> We can afford it --relation attacks`
 
 ```
-set The budget is overspent -> We can afford it: attacks · commit df24aa60f3
+set The budget is overspent -> We can afford it: attacks · commit 3a92c80539
 ```
 
 ### `latris argument link Patients want it -> Fund the new drug --warrant Patient preference is a funding criterion --qualifier probably`
 
 ```
-set Patients want it -> Fund the new drug: supports · commit 83227b0760
+set Patients want it -> Fund the new drug: supports · commit 34cf69f4f9
 ```
 
 _A premise's grounds are its sources, as anywhere else in Latris._
@@ -10651,13 +10666,13 @@ _A premise's grounds are its sources, as anywhere else in Latris._
 ### `latris ref add trial2 --title Confirmatory trial report (illustrative) --year 2026`
 
 ```
-added reference trial2 · commit bd81ec2095
+added reference trial2 · commit 365df5c1c0
 ```
 
 ### `latris evidence add A second trial confirmed it description trial2`
 
 ```
-attached trial2 → node_01M8ZVJ1PS…/description · commit 2e63453efa
+attached trial2 → node_01M8ZWNCFT…/description · commit de3d108f6b
 ```
 
 ### `latris argument check`
@@ -10713,7 +10728,7 @@ Objection: The trial was small → The drug works (answered)
 Objection: The budget is overspent → We can afford it (unanswered)
 Linchpin: Patients want it — no source
 
-recorded · commit d762957934
+recorded · commit e7db511f76
 ```
 
 _Objecting to the inference rather than the premise is a challenge on the link. Until it is resolved that reason counts for nothing, and the conclusion no longer stands._
@@ -10721,7 +10736,7 @@ _Objecting to the inference rather than the premise is a challenge on the link. 
 ### `latris challenge add Wanting a treatment isn't by itself a reason to fund it. --target Patients want it -> Fund the new drug`
 
 ```
-opened challenge challenge_01M8ZVJ574F6M2H269B5PTVHH9 · commit 543af43aff
+opened challenge challenge_01M8ZWNFCSJS79HNY700CVXEDQ · commit 17fdeb6d2d
 ```
 
 ### `latris argument analyse`
@@ -10745,7 +10760,7 @@ objection(s): The budget is overspent (against We can afford it).
 Objection: The trial was small → The drug works (answered)
 Objection: The budget is overspent → We can afford it (unanswered)
 
-recorded · commit 163ffd3e07
+recorded · commit 0ee71354ca
 ```
 
 _A person can also rule on a premise the map takes as given. Accepting the budget position the finance director gave the board answers nothing by itself: the objection to it still stands._
@@ -10753,7 +10768,7 @@ _A person can also rule on a premise the map takes as given. Accepting the budge
 ### `latris argument claim We can afford it accepted --rationale Finance director's statement to the board`
 
 ```
-set We can afford it: accepted · commit 9c80f5dcd4
+set We can afford it: accepted · commit 76b79698b7
 ```
 
 ### `latris argument analyse --no-record`
@@ -10781,7 +10796,7 @@ Objection: The budget is overspent → We can afford it (unanswered)
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit c459a9e9da
+initialised 10 section(s) · commit 479706de41
   · interpret-section_01  structural_summary (argument_map)  state=claims_only
   · interpret-section_01  key_findings (argument_map)  state=claims_only
   · interpret-section_01  sensitivity (argument_map)  state=claims_only
@@ -10799,7 +10814,7 @@ state=claims_only
 ### `latris interpret show implications --model-type argument_map`
 
 ```
-implications (argument_map) · interpret-section_01M8ZVJ5Q7G0VAS5X6WZGVX9H5 · 
+implications (argument_map) · interpret-section_01M8ZWNFWSQGV9D0VJ61E15G5K · 
 state=claims_only
 
 Claims
@@ -10817,84 +10832,84 @@ Prose
 
 A model made of sourced formulas with no clock: how much water a channel carries, by Manning's equation. Inputs and parameters carry their units and the range they are valid over; formulas turn them into the output, and the units are checked on the way. Shown on an eleventh, small project.
 
-### `latris init /tmp/latris-demo-26cnrr1u/channel-capacity --question How much water can this channel carry?`
+### `latris init /tmp/latris-demo-f1kmvnlk/channel-capacity --question How much water can this channel carry?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/channel-capacity
+initialised project at /tmp/latris-demo-f1kmvnlk/channel-capacity
 ```
 
 ### `latris project select-models equation_model`
 
 ```
-selected model types: equation_model (a7045b3e1f)
+selected model types: equation_model (5ab1e3e63f)
 ```
 
 ### `latris node add Flow depth`
 
 ```
-added concept Flow depth (node_01M8ZVJ6BQF89CQSCDXK5A1N5A) · commit e17d616a43
+added concept Flow depth (node_01M8ZWNGCJJE4AT5CVYDMMQ60H) · commit 3789b27d9c
 ```
 
 ### `latris node add Channel width`
 
 ```
-added concept Channel width (node_01M8ZVJ6GG9ZD78EEGVVXWTA31) · commit 
-1e7c88dca3
+added concept Channel width (node_01M8ZWNGG7GA7GHWJ747JQ5P76) · commit 
+4f25fcb87b
 ```
 
 ### `latris node add Bed slope`
 
 ```
-added concept Bed slope (node_01M8ZVJ6NV101EDDY3HRT6YNQY) · commit 5964aac8e4
+added concept Bed slope (node_01M8ZWNGMV7QF5V66H59HYGNXR) · commit 21fbcbf94b
 ```
 
 ### `latris node add Roughness`
 
 ```
-added concept Roughness (node_01M8ZVJ6V9B9ZGANB7773PJ1RG) · commit cb9ace0581
+added concept Roughness (node_01M8ZWNGTMYA1WADHNFFZEMD3K) · commit 1578403ae2
 ```
 
 ### `latris node add Flow area`
 
 ```
-added concept Flow area (node_01M8ZVJ6ZR46STTCPP49NBS6AN) · commit 63cae2562b
+added concept Flow area (node_01M8ZWNH06E4HQ238A3S2XD2ZA) · commit a6c9bdb58d
 ```
 
 ### `latris node add Hydraulic radius`
 
 ```
-added concept Hydraulic radius (node_01M8ZVJ74HA2R768SAHQGRMBXM) · commit 
-4bfc080f54
+added concept Hydraulic radius (node_01M8ZWNHA2PK0D1YH35CDKBJX7) · commit 
+35cc14ff74
 ```
 
 ### `latris node add Velocity`
 
 ```
-added concept Velocity (node_01M8ZVJ79SEPCQ3MNE4PYSTBQH) · commit bfe6437a96
+added concept Velocity (node_01M8ZWNHE26W52VWKFCM6KVZQ9) · commit 33f58f671c
 ```
 
 ### `latris node add Discharge`
 
 ```
-added concept Discharge (node_01M8ZVJ7KTH53BTR1SYNDFDEDN) · commit c027fe103a
+added concept Discharge (node_01M8ZWNHHY8C1SF6NFHMY4YQD8) · commit c37979ac80
 ```
 
 ### `latris node add Bank height`
 
 ```
-added concept Bank height (node_01M8ZVJ7R8J3YC6EG1TQE1Q9S4) · commit c562d85aa4
+added concept Bank height (node_01M8ZWNHP28RTMYM7RW2WM9FW3) · commit 7314f6a4e1
 ```
 
 ### `latris ref add manning1891 --title On the flow of water in open channels and pipes --year 1891`
 
 ```
-added reference manning1891 · commit 86b5991878
+added reference manning1891 · commit 25042da40d
 ```
 
 ### `latris ref add chow1959 --title Open-Channel Hydraulics --year 1959`
 
 ```
-added reference chow1959 · commit 2d81170129
+added reference chow1959 · commit 8303c7ee24
 ```
 
 _An input is something the model is given; a parameter is a coefficient of the method. Each says the range it is valid over, usually the range its source covered._
@@ -10902,31 +10917,31 @@ _An input is something the model is given; a parameter is a coefficient of the m
 ### `latris eq input Flow depth 1.2 m --min 0.2 --max 3 --notes Survey range.`
 
 ```
-input Flow depth = 1.2 m · commit 75f06ada5c
+input Flow depth = 1.2 m · commit 8e259e0378
 ```
 
 ### `latris eq input Channel width 8 m`
 
 ```
-input Channel width = 8 m · commit d58046e66d
+input Channel width = 8 m · commit b524cafcef
 ```
 
 ### `latris eq input Bed slope 0.001 dimensionless --min 0.0001 --max 0.01`
 
 ```
-input Bed slope = 0.001 · commit 43fa3db712
+input Bed slope = 0.001 · commit 291919ed46
 ```
 
 ### `latris eq input Bank height 3 m`
 
 ```
-input Bank height = 3 m · commit bea22089ac
+input Bank height = 3 m · commit 5a54dc34fe
 ```
 
 ### `latris eq parameter Roughness 0.035 s/m**(1/3) --min 0.025 --max 0.05 --source chow1959 --verified --notes Natural stream, some weeds and stones.`
 
 ```
-parameter Roughness = 0.035 s/m^(1/3) · commit 0a6795f687
+parameter Roughness = 0.035 s/m^(1/3) · commit 45153e91fd
 ```
 
 _Formulas name the other quantities by label, lower case with underscores, and say the units they give. Setting one adds the links it reads to the model map._
@@ -10934,14 +10949,14 @@ _Formulas name the other quantities by label, lower case with underscores, and s
 ### `latris eq formula Flow area channel_width * flow_depth m**2`
 
 ```
-formula Flow area = channel_width * flow_depth (in m²) · commit f5ff7890b9
+formula Flow area = channel_width * flow_depth (in m²) · commit 0498175588
 ```
 
 ### `latris eq formula Hydraulic radius flow_area / (channel_width + 2 * flow_depth) m`
 
 ```
 formula Hydraulic radius = flow_area / (channel_width + 2 * flow_depth) (in m) ·
-commit 7e0dd6a0ec
+commit d11f462b9d
 ```
 
 _Units are checked: this version of Manning's equation leaves out the two-thirds power, so it doesn't give a velocity, and the check says so._
@@ -10950,13 +10965,13 @@ _Units are checked: this version of Manning's equation leaves out the two-thirds
 
 ```
 formula Velocity = hydraulic_radius * SQRT(bed_slope) / roughness (in m/s) · 
-commit 752cdc76c0
+commit a3ddbbe7aa
 ```
 
 ### `latris eq formula Discharge velocity * flow_area m**3/s`
 
 ```
-formula Discharge = velocity * flow_area (in m³/s) · commit 83fe1fc3de
+formula Discharge = velocity * flow_area (in m³/s) · commit 982f481ac6
 ```
 
 _The links a formula adds are `dependency` links: the formula reads the quantity, a calculation rather than a claimed cause. A link drawn by hand in this project gets the same kind._
@@ -10964,7 +10979,7 @@ _The links a formula adds are `dependency` links: the formula reads the quantity
 ### `latris edge add Bed slope Bank height`
 
 ```
-added edge edge_01M8ZVJ9M6FHD536VEQ42N3TY8 (dependency) · commit 59b9897251
+added edge edge_01M8ZWNKK39R3T0Z4MA84G2S81 (dependency) · commit 62911bdcc0
 ```
 
 ### `latris edge list`
@@ -10973,35 +10988,35 @@ added edge edge_01M8ZVJ9M6FHD536VEQ42N3TY8 (dependency) · commit 59b9897251
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━┳━━━━━━━━━━━━━━━━━━━━┓
 ┃ ID                 ┃ Kind       ┃ From              ┃ → ┃ To                 ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━╇━━━━━━━━━━━━━━━━━━━━┩
-│ edge_01M8ZVJ8WQJ3… │ dependency │ Flow depth        │ → │ Flow area          │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ8WQJ3… │ dependency │ Channel width     │ → │ Flow area          │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ91YSD… │ dependency │ Flow depth        │ → │ Hydraulic radius   │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ91YSD… │ dependency │ Channel width     │ → │ Hydraulic radius   │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ91YSD… │ dependency │ Flow area         │ → │ Hydraulic radius   │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ99BYE… │ dependency │ Bed slope         │ → │ Velocity           │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ99BYE… │ dependency │ Roughness         │ → │ Velocity           │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ99BYE… │ dependency │ Hydraulic radius  │ → │ Velocity           │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ9EYPZ… │ dependency │ Flow area         │ → │ Discharge          │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ9EYPZ… │ dependency │ Velocity          │ → │ Discharge          │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
-│ edge_01M8ZVJ9M6FH… │ dependency │ Bed slope         │ → │ Bank height        │
-│                    │            │ (node_01M8ZVJ…)   │   │ (node_01M8ZVJ…)    │
+│ edge_01M8ZWNJT15D… │ dependency │ Flow depth        │ → │ Flow area          │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNJT15D… │ dependency │ Channel width     │ → │ Flow area          │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNJZBPC… │ dependency │ Flow depth        │ → │ Hydraulic radius   │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNJZBPC… │ dependency │ Channel width     │ → │ Hydraulic radius   │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNJZBPC… │ dependency │ Flow area         │ → │ Hydraulic radius   │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNK67G1… │ dependency │ Bed slope         │ → │ Velocity           │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNK67G1… │ dependency │ Roughness         │ → │ Velocity           │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNK67G1… │ dependency │ Hydraulic radius  │ → │ Velocity           │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNKCXGJ… │ dependency │ Flow area         │ → │ Discharge          │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNKCXGJ… │ dependency │ Velocity          │ → │ Discharge          │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
+│ edge_01M8ZWNKK39R… │ dependency │ Bed slope         │ → │ Bank height        │
+│                    │            │ (node_01M8ZWN…)   │   │ (node_01M8ZWN…)    │
 └────────────────────┴────────────┴───────────────────┴───┴────────────────────┘
 ```
 
 ### `latris edge remove Bed slope -> Bank height`
 
 ```
-removed edge edge_01M8ZVJ9M6FHD536VEQ42N3TY8 · commit 26ade8ab62
+removed edge edge_01M8ZWNKK39R3T0Z4MA84G2S81 · commit a475adcfd0
 ```
 
 ### `latris eq check`
@@ -11017,7 +11032,7 @@ declared units are m/s
 
 ```
 formula Velocity = hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness (in 
-m/s) · commit a829c900de
+m/s) · commit f182b96643
 ```
 
 _The units now agree. What is left: the model doesn't yet say which quantity it is for._
@@ -11032,7 +11047,7 @@ _The units now agree. What is left: the model doesn't yet say which quantity it 
 ### `latris eq role Discharge output`
 
 ```
-set Discharge → output · commit 10415539ed
+set Discharge → output · commit cb0acd8b19
 ```
 
 _Bank height turned out not to be needed. Taking it out of the equation model removes its role and value; the factor itself stays on the model map._
@@ -11040,7 +11055,7 @@ _Bank height turned out not to be needed. Taking it out of the equation model re
 ### `latris eq remove Bank height`
 
 ```
-removed Bank height from the equation model · commit 5a0067281e
+removed Bank height from the equation model · commit 42da251a81
 ```
 
 ### `latris eq check`
@@ -11080,13 +11095,13 @@ _A scenario is a named set of input values. The design flood is deeper than the 
 ### `latris eq scenario Design flood --set Flow depth=3.5 m -d Bankfull stage in the design event.`
 
 ```
-scenario Design flood: Flow depth=3.5 m · commit 2a93773e83
+scenario Design flood: Flow depth=3.5 m · commit f0b27366dc
 ```
 
 ### `latris eq scenario Low flow --set Flow depth=40 cm -d Late-summer stage.`
 
 ```
-scenario Low flow: Flow depth=40 cm · commit 36916a15c9
+scenario Low flow: Flow depth=40 cm · commit 74dd3ca18a
 ```
 
 ### `latris eq scenarios`
@@ -11119,7 +11134,7 @@ Discharge = 8.223 m³/s at the reference values; 38.35 m³/s under Design flood;
 ! Flow depth = 3.5 m under Design flood is outside its valid range (0.2 – 3): an
 extrapolation.
 
-recorded · commit 6e626f8846
+recorded · commit 5bf01b3a93
 ```
 
 _How the output responds as one input moves across its valid range, everything else held._
@@ -11151,7 +11166,7 @@ As Flow depth goes from 0.2 to 3 m, Discharge runs from 0.4786 to 31.06 m³/s
 │              3 │            31.06 │
 └────────────────┴──────────────────┘
 
-recorded · commit b171565119
+recorded · commit bbe2055dd7
 ```
 
 _How sure is the result? Give the uncertain values a range and sample them._
@@ -11160,13 +11175,13 @@ _How sure is the result? Give the uncertain values a range and sample them._
 
 ```
 uncertainty Roughness ~ triangular(min=0.025, mode=0.035, max=0.05) · commit 
-545450f993
+7918cd9421
 ```
 
 ### `latris eq uncertainty Bed slope uniform --min 0.0008 --max 0.0012 --rationale Survey accuracy.`
 
 ```
-uncertainty Bed slope ~ uniform(min=0.0008, max=0.0012) · commit c58960aab3
+uncertainty Bed slope ~ uniform(min=0.0008, max=0.0012) · commit f610f8cd73
 ```
 
 ### `latris eq monte-carlo --runs 1000`
@@ -11190,13 +11205,13 @@ correlation -0.92); 2 value(s) held fixed.
 └───────────┴─────────────────────────────┴──────────────────┘
 Held fixed (no range): Channel width, Flow depth
 
-recorded · commit e451d7d453
+recorded · commit 23a59339dd
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit e60e518dd8
+initialised 10 section(s) · commit 5a46dcd97e
   · interpret-section_01  structural_summary (equation_model)  state=claims_only
   · interpret-section_01  key_findings (equation_model)  state=claims_only
   · interpret-section_01  sensitivity (equation_model)  state=claims_only
@@ -11214,7 +11229,7 @@ state=claims_only
 ### `latris interpret show evidence_gaps --model-type equation_model`
 
 ```
-evidence_gaps (equation_model) · interpret-section_01M8ZVJCJTQDHXYY5C4K4J064B · 
+evidence_gaps (equation_model) · interpret-section_01M8ZWNPG72ZXXP4XZ3ERKZBJM · 
 state=claims_only
 
 Claims
@@ -11261,7 +11276,7 @@ Possible outputs
 ### `latris contract init equation_model`
 
 ```
-equation_model contract · hash 1b167db81da4
+equation_model contract · hash a95a7f5766a8
 Inputs                                                                
 ┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━┓
 ┃ Name          ┃ Factor        ┃ Takes    ┃ Default ┃ Valid range   ┃
@@ -11276,7 +11291,7 @@ Outputs
 ┡━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
 │ discharge │ Discharge │ m³/s    │
 └───────────┴───────────┴─────────┘
-drafted · commit 504facb28d
+drafted · commit 985f60eea4
 ```
 
 ### `latris contract check`
@@ -11297,7 +11312,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 │ Discharge │              │
 └───────────┴──────────────┘
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
-channel-capacity at commit 504facb28d, contract 1b167db81da4, written with 
+channel-capacity at commit 985f60eea4, contract a95a7f5766a8, written with 
 latris 0.23.0. Nothing was recorded.
 ```
 
@@ -11313,7 +11328,7 @@ latris 0.23.0. Nothing was recorded.
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 ! input flow_depth = 3.5 m is outside its valid range (0.2 to 3 m): the result 
 is an extrapolation
-channel-capacity at commit 504facb28d, contract 1b167db81da4, written with 
+channel-capacity at commit 985f60eea4, contract a95a7f5766a8, written with 
 latris 0.23.0. Nothing was recorded.
 ```
 
@@ -11322,32 +11337,32 @@ _Mark the version a pipeline should use, then keep working. The contract is edit
 ### `latris version milestone Signed off --maturity signed-off`
 
 ```
-milestone milestone_01M8ZVJDN4V2SMV3XQJ41SWFWE 'Signed off' (signed off) · 
-commit ea1b7ef498
+milestone milestone_01M8ZWNQM1JTW18RB3G3FSM2VF 'Signed off' (signed off) · 
+commit d5ef91bc0d
 ```
 
 ### `latris contract input equation_model Roughness --name mannings_n -d Manning's roughness coefficient`
 
 ```
-input mannings_n ← Roughness · commit a9c5f05099
+input mannings_n ← Roughness · commit 3eae8b5843
 ```
 
 ### `latris contract output equation_model Velocity`
 
 ```
-output velocity ← Velocity (value) · commit 9f0b8ea0b0
+output velocity ← Velocity (value) · commit 7d539924d0
 ```
 
 ### `latris contract remove equation_model bed_slope`
 
 ```
-removed bed_slope · commit a88f9cf007
+removed bed_slope · commit 6ac5aa0096
 ```
 
 ### `latris contract show`
 
 ```
-equation_model contract · hash 35c9fdc7d413
+equation_model contract · hash dc4d9743ec10
 Inputs                                                                
 ┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━┓
 ┃ Name          ┃ Factor        ┃ Takes     ┃ Default ┃ Valid range  ┃
@@ -11364,7 +11379,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit a88f9cf007 · written with latris 0.23.0
+commit 6ac5aa0096 · written with latris 0.23.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -11390,14 +11405,14 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 │ Discharge │             │
 └───────────┴─────────────┘
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
-channel-capacity at commit bcc5541455 (Signed off), contract 1b167db81da4, 
+channel-capacity at commit 9873c1e8cd (Signed off), contract a95a7f5766a8, 
 signed-off, written with latris 0.23.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "bcc5541455ea1261bffa30b569a31a0b7a84b854", "uncommitted_changes": false, "contract_hash": "1b167db81da4", "latris_version": "0.23.0", "written_with": "0.23.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "9873c1e8cd1c32be39c3898fd7ab05dfe569154b", "uncommitted_changes": false, "contract_hash": "a95a7f5766a8", "latris_version": "0.23.0", "written_with": "0.23.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -11405,7 +11420,7 @@ _`--ref` is the loose form. A pipeline names exactly what it runs: the version a
 ### `latris contract show --version main --milestone Signed off`
 
 ```
-equation_model contract · hash 1b167db81da4
+equation_model contract · hash a95a7f5766a8
 Inputs                                                                
 ┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━┓
 ┃ Name          ┃ Factor        ┃ Takes    ┃ Default ┃ Valid range   ┃
@@ -11422,7 +11437,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit bcc5541455 · written with latris 0.23.0
+commit 9873c1e8cd · written with latris 0.23.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -11436,7 +11451,7 @@ commit bcc5541455 · written with latris 0.23.0
 └───────────┴──────────────┘
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m 
 (model)
-channel-capacity at commit bcc5541455 (Signed off), contract 1b167db81da4, 
+channel-capacity at commit 9873c1e8cd (Signed off), contract a95a7f5766a8, 
 signed-off, written with latris 0.23.0. Nothing was recorded.
 ```
 
@@ -11461,26 +11476,26 @@ _Run the completeness gate to surface variables required by the modelling questi
 coverage_ratio=0.04 · 3 entries
 ```
 
-### `latris completeness override cld missing-var_01M8ZVJF99NWEPQ72KVDQXKH27 --rationale Out of scope for Phase 1: weather variables tracked separately.`
+### `latris completeness override cld missing-var_01M8ZWNS60A0SVTTWVRPX0FKG7 --rationale Out of scope for Phase 1: weather variables tracked separately.`
 
 ```
 overrode Meteorological exposure (linked Exclusion 
-exclusion_01M8ZVJFG7HJ0VV21SE7NNRZ3R) · commit 2a44612e84
+exclusion_01M8ZWNSBD6MCM9HHX4TVD01BS) · commit 7db3690caa
 ```
 
 _An entry that isn't worth an exclusion can be dismissed; one the model already covers is marked as added, naming the factor that covers it._
 
-### `latris completeness dismiss cld missing-var_01M8ZVJF99NWEPQ72KVDQXKH28`
+### `latris completeness dismiss cld missing-var_01M8ZWNS60A0SVTTWVRPX0FKG8`
 
 ```
-dismissed Indoor exposure · commit 5c803baa39
+dismissed Indoor exposure · commit 2f9b8b7cf4
 ```
 
-### `latris completeness mark-added cld missing-var_01M8ZVJF99NWEPQ72KVDQXKH29 --entity-id node_01M8ZVDQETP64AG8AWZM0CD1AZ`
+### `latris completeness mark-added cld missing-var_01M8ZWNS60A0SVTTWVRPX0FKG9 --entity-id node_01M8ZWH412C3ZRDFZX3GA52G0Z`
 
 ```
-marked added Urban greening (entity node_01M8ZVDQETP64AG8AWZM0CD1AZ) · commit 
-a8a2cbe09d
+marked added Urban greening (entity node_01M8ZWH412C3ZRDFZX3GA52G0Z) · commit 
+1a0f70a311
 ```
 
 ### `latris completeness list cld --disposition open`
@@ -11494,13 +11509,13 @@ _Mark the outcome the model explains, so the interpretation doesn't suggest it a
 ### `latris view role cld Respiratory Health outcome`
 
 ```
-set cld role = outcome on node_01M8ZVDQAY4FP5YJ7JNZVFRY4Y · commit 07a2092574
+set cld role = outcome on node_01M8ZWH3XE08J0QAENW1E09XH9 · commit 571fe9b642
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 16 section(s) · commit d5763b9a81
+initialised 16 section(s) · commit 746e0bc7e8
   · interpret-section_01  structural_summary (cld)  state=claims_only
   · interpret-section_01  structural_summary (dag)  state=claims_only
   · interpret-section_01  key_findings (cld)  state=claims_only
@@ -11522,7 +11537,7 @@ initialised 16 section(s) · commit d5763b9a81
 ### `latris interpret refresh-claims`
 
 ```
-refreshed 16 section(s) · commit cc6f76b607
+refreshed 16 section(s) · commit af996a3b78
 ```
 
 ### `latris interpret list`
@@ -11556,10 +11571,10 @@ interpret-section_01  open_questions (model)  state=claims_only  claims=9
 prose=0c
 ```
 
-### `latris interpret generate-prose interpret-section_01M8ZVJG51KMH1GRTEC8D7S1TS --yes`
+### `latris interpret generate-prose interpret-section_01M8ZWNSZFY6PBNYCJ595055V3 --yes`
 
 ```
-generated structural_summary · interaction interaction_01M8ZVJG… · cost —
+generated structural_summary · interaction interaction_01M8ZWNT… · cost —
 ```
 
 _No AI key? An agent (or a person) can write a section from its claims: `interpret show` lists what the model supports, `interpret set-prose` saves the text._
@@ -11567,7 +11582,7 @@ _No AI key? An agent (or a person) can write a section from its claims: `interpr
 ### `latris interpret show answer_to_question --model-type model`
 
 ```
-answer_to_question (model) · interpret-section_01M8ZVJG7RZQ4SWCTR5VG9CZM4 · 
+answer_to_question (model) · interpret-section_01M8ZWNT2SM16NQ03TWCNRPED7 · 
 state=claims_only
 
 Claims
@@ -11586,7 +11601,7 @@ Prose
 ### `latris interpret set-prose answer_to_question Vehicle emissions are the main lever: policy reaches air quality, and through it respiratory health, mainly by changing emissions. --model-type model --by ai`
 
 ```
-wrote answer_to_question (model) · commit 3e86e6786f
+wrote answer_to_question (model) · commit 310602b4f8
 ```
 
 
@@ -11594,34 +11609,34 @@ wrote answer_to_question (model) · commit 3e86e6786f
 
 Run a structured expert elicitation session.
 
-### `latris elicit start --protocol delphi --facilitator Alice --expert Dr. Smith --expert Dr. Jones --target node_01M8ZVDQ71H52W691272EXQ32Q/confidence --date 2026-04-20`
+### `latris elicit start --protocol delphi --facilitator Alice --expert Dr. Smith --expert Dr. Jones --target node_01M8ZWH3T05YVSQMM7GYHB2CCB/confidence --date 2026-04-20`
 
 ```
-Started session elicitation_01M8ZVJH… (delphi)
+Started session elicitation_01M8ZWNV… (delphi)
 ```
 
-### `latris elicit round elicitation_01M8ZVJHDQAJYXNKAG03KK7CFA --expert Dr. Smith --input high confidence based on WHO data --rationale 15 years of field monitoring --round 1`
+### `latris elicit round elicitation_01M8ZWNVA62JPM40FN93Q841XM --expert Dr. Smith --input high confidence based on WHO data --rationale 15 years of field monitoring --round 1`
 
 ```
 Added round 1 from Dr. Smith
 ```
 
-### `latris elicit round elicitation_01M8ZVJHDQAJYXNKAG03KK7CFA --expert Dr. Jones --input medium — uncertain about rural transferability --round 1`
+### `latris elicit round elicitation_01M8ZWNVA62JPM40FN93Q841XM --expert Dr. Jones --input medium — uncertain about rural transferability --round 1`
 
 ```
 Added round 1 from Dr. Jones
 ```
 
-### `latris elicit aggregate elicitation_01M8ZVJHDQAJYXNKAG03KK7CFA --result {"confidence": "high"} --confidence Agreement: both experts support medium-to-high.`
+### `latris elicit aggregate elicitation_01M8ZWNVA62JPM40FN93Q841XM --result {"confidence": "high"} --confidence Agreement: both experts support medium-to-high.`
 
 ```
-Aggregated session elicitation_01M8ZVJH…
+Aggregated session elicitation_01M8ZWNV…
 ```
 
-### `latris elicit finalise elicitation_01M8ZVJHDQAJYXNKAG03KK7CFA`
+### `latris elicit finalise elicitation_01M8ZWNVA62JPM40FN93Q841XM`
 
 ```
-Finalised session elicitation_01M8ZVJH…
+Finalised session elicitation_01M8ZWNV…
 ```
 
 ### `latris elicit list`
@@ -11630,21 +11645,21 @@ Finalised session elicitation_01M8ZVJH…
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ ID                         ┃ File                                            ┃
 ┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ elicitation_01M8ZVJHDQAJY… │ provenance/elicitations/2026-04-20-delphi-conf… │
+│ elicitation_01M8ZWNVA62JP… │ provenance/elicitations/2026-04-20-delphi-conf… │
 └────────────────────────────┴─────────────────────────────────────────────────┘
 ```
 
-### `latris elicit show elicitation_01M8ZVJHDQAJYXNKAG03KK7CFA`
+### `latris elicit show elicitation_01M8ZWNVA62JPM40FN93Q841XM`
 
 ```
-id: elicitation_01M8ZVJHDQAJYXNKAG03KK7CFA
+id: elicitation_01M8ZWNVA62JPM40FN93Q841XM
 phase: finalised
 held_at: 2026-04-20
 facilitator: Alice
 protocol: delphi
 experts: Dr. Smith, Dr. Jones
 targets:
-  • node_01M8ZVDQ71H52W691272EXQ32Q/confidence
+  • node_01M8ZWH3T05YVSQMM7GYHB2CCB/confidence
 responses: 2
 aggregated: {'confidence': 'high'}
 confidence: Agreement: both experts support medium-to-high.
@@ -11658,7 +11673,7 @@ Export the project as Markdown and Graphviz DOT. Reports can be scoped to a sing
 ### `latris export md --output reports/report.md`
 
 ```
-wrote /tmp/latris-demo-26cnrr1u/air-quality-model/reports/report.md
+wrote /tmp/latris-demo-f1kmvnlk/air-quality-model/reports/report.md
 For the person: under the diagram, the report links to this model in the Latris 
 app — the full figure (loops, evidence), a report they can share, and Word once 
 they save it. The link is made fresh on every export (no network needed); 
@@ -11668,7 +11683,7 @@ they save it. The link is made fresh on every export (no network needed);
 ### `latris export md --model-type cld --output reports/report-cld.md`
 
 ```
-wrote /tmp/latris-demo-26cnrr1u/air-quality-model/reports/report-cld.md
+wrote /tmp/latris-demo-f1kmvnlk/air-quality-model/reports/report-cld.md
 For the person: under the diagram, the report links to this model in the Latris 
 app — the full figure (loops, evidence), a report they can share, and Word once 
 they save it. The link is made fresh on every export (no network needed); 
@@ -11680,13 +11695,13 @@ _To hand the model to a person, `latris link` prints a link that opens it in the
 ### `latris --json link --model-type cld`
 
 ```
-{"result": {"url": "https://app.latris.app/open#3Vrtchu5lX0VFP_E3pAUSUseSVPOlsej-di1LY3lGdfGUTFgN0hi3d3oNNCiuFOqyq88QJInnCfZcwE0G_1BiZ4kP3anSh6pG8C9uB_nHlz0z4OMp2JwPuCyGP2p5Ik021GqYpEMhoM_lUIbqTK8_rDmhi15ZFShWVzIW8HKYsEzhnnMzxsynsVsrTYsVsysxZbx5VJEhhVC57LgmLtla8ETs2aqNJFKhf53iLHi5mabCz04_ziIkhgPY74a3AwHOhfR4PznYAyUcSMilRlxZ-gtL2Mpssjug6VlJiOZ84QFe7Kq5eUikdHIq2AETwf3w4FXBXPfBXp-ZwdBjN80NPt5kPAFDHM--EmsZZQIdpFKrWEgTQoLHRUy9_Z6rwwUyFWSlIZnhvabl7BgoVJWKB4zU_BM56owTGZRAv2zFbt6MxufDNnbyztnyleXYyysVVlEwinwSWyx-GatZpPZlGywFtEnssCtKGIZwRgDLLlWK5XxZHB_b0dkGDwb3NwP6w28hNd-8Jb5PovFXWcDr1SaKy2NYKnguiwEU0vG0wXsbKzT3d4wmMEREZ7CcPhrPAjl9Fq0KehK5WVip44ScSuSRrSkqljIuPIf_jJOZ7wWuinq20KIDJtZFlyboowMdIawTzKLKWRIx9w0ZrzfueBKIS629ehYRJL82hh-LYpbGQl2CY-uREu2jNk3XCYkM3zxarsQBXtpDIebGi8SiShlP0GM0Y03NgjYa8RI43EVao2HX0vkR6HJ1T1D2TtYqX9899WPNpuvfaw1fbiSFE4MQdM0COyQWc-xC5vorWlLUVBSdvdyJSAEEBLveWVDg30tEr5tvPwgkfEFfIxo79jiMhPsvwRvqojYLhENEtrvz9Wr3iyV9dRcQTDzeRjkq4MGiWcWXdQGyuUJFmqF5kuTKp2vRQGPexeQ5E5wdkBkLVheKAjVbLFlG4DOusYUzXReCIKSdaHK1Zogl_FKlGC3krMNBAwZUmFRJuQLhyvAhFRGnFINOyCbtLOW1FEFu7gDBrg86mrWSHtCh0AzcYdNWkiOSfN1mSK48l2mw2CGraA1lLFJD_kAe-TEJ4dz5IE9OGvUHvyqjMlLSojhAOrwAgPwbIQ_sVdtdX-jyDh-ZVGtDEiRWgSInSA0h2wD6BcZOZus-_KH7wmRN0Ku1sDa0WT8ha1DSxn78rPGm8_HbF3mhEPa1lxlaCGyBYlNVLYaIepTsql1BjOKRRxT1S3XESxaWKe2YNMBJUrAjauUBSdZtsDGFQpAoWNXF7y9-8xq7d2L497ghXBOfcDkTZs9DyTuQe3HnNwv87d7ZE7GJ4HIHti34vqCrVUP5gXS6OB9nh64z4OMG6z1a7Kib5293m4Wp3ZmBSv0av55SzTrjp-9K3a7ictEbcJpwQg7I6iae-c0xthZdf3cOykc4r0VlMNH9XOFdu-2uvZolej9inandvfXrdAPOrNRsH_NEn2D_xH9W0Thoblt3vDZK-z4g5_ZIRsPzN1DM1xSPlb8q3rVrLDBkprYY1CphFWsVe2pBKCcimKlWLwTw1YK6meuCqfCCFWoRK1s8UdVALOuq3-FCvv09dHfpQYPb6Reg-XcQHPsIBZU0SQs7kiAZ_4NRmE5QlGJS1TEu7rug_JHzgI9DOG3HYbgazKddOuzWm7FEAWkwSB-K5I0kg1JeH2Lg3OKrYw75nB411qRKOSyEDhvZyaBo-BMJL9bHFYpcLygczf52OCZI5nEDjjRA4z_b5iIjpWayEEKr65ofn1Eq7iD41kPsRMjTUL848N3l-zbRC0c0O3qxLclqA6wHQr7CbzEedOejwcfVJHEvhCwy2LFM_k_rupA6JZy65wmwSRKQsR0Mp5OT58fnX1xOjqbjY5Hk8mz49lsdIpVcbAvuOVGpMjKKRL0GtiqVuQJLfqUGSq8sBdiRqUwfoyod5BCdnt7OWOJhGlApeG5mMEqs8l0MsLkCRO3jsGxfw7tGtc7mJcFUeq1Mbk-PzrabDZjGHsMcDly7QgX1kfyCGftlGxxNjt2hji1oe4cFAtEGFR9Frgo9Ms1ZY1YbdmScjNbIUDipnO-vvjm3cuGI54FyzcoYRAFyBi2e2k3TJnYdMUTiTDTNm2RLC64ng4CQce1oF07opbxY7uPxGyzJyE3FHCM2DQ38gpLDNlrsvEHnq2G7Hrc2NaMQpxrXaY251yYu07R4DUCBo6LlRYj8hxeC7YQZkOJViMs7RNcnzDBuoc7e-c4jOWAZEPIW2GBha4vrabgOkwuLTLbLTCpWUmxtvQIBiyXlLcOxLxOQHqF96EBMA9HUTpT6UjloqVHOPnKQ5gVlUkISgEgmVg5Z0DNiDp6PMtKkh5xy18NL1bC9FFJNvod6-OFofxrmeaJXPrQ_RLHUPyC1deE6molMkEzM5xjYsY1kuZWcNPY8huVSTo5w8PUYoLBkV-FwHEWhy3jVFfOkJFPp6YCNGdDZQ9I6M-Y9ekS5SXTdlog8isFTPKtLNIpg9vZsrQoITMrSvNUMAqjtjx72uW5tC29hII1Ad3TTDZ3FVbOoAQvlRv9LcqOlnQOTsqUom7NbyWSZRw6ZG_1bezfUIEoyLpVlNMeCrEiCxAS9WZTQ9neTKhOCXot8wfDpMdALuKtRuRQQlISEC7ZyTR2qxI3nBrHzc7wmF3kAOVU7gjLDqR1uVqhwGrqfAi9Vig6wtJNt1BGrUQnvQLveotRWaA4D8FFUNstjCcONH2poIP_psVExq2Mo7T3NdqFroujIcU8YgxbhgdcWbAmani4zVko4_bwldDEP2Y-WHeCC24FAZPiMiLS0eAgysW041eu7FftfIui33vu0p7nDIn4Leh_sEsqYkK8mDr112tVwtibytuBpZuBRAY1a2ASoGG94Vua_L22GklCFOaOye3MpWEf1lssJtxgVH2eRa4gq5wZ_gk7A6NFlWGCXEczXmGLQJ6Rl2W9sAMTEZ-z33iIraLhN2N2JVSOgEaC2b6yNh5vkDdGplZLzECcQBAi0k5HRbDCwceN1492_SWCvRJdteJkjekbbzKo7lyyKzMjo6q7CIo31FDbPx8OPlIX6Ya9VXXIO4PWk2nuyx_gnGgNlqXTMfvlz39n1y4xaM-257xmopVD2pTxloLDhbvXW1up5OkyvemNRh8XAOaMupHwrMt0H_RAaRF3dYhjf0sESgYNtnCLP2OSwM4FUlCBA_yESCMrZG9EGQ40HKWNJ1st9R-yP2SInXP2ViCsRIr0q445Bocea8FwKaClJJgh7rCEvxBkjipY9xJ5bySrr_bUMV1T8vVcaWVJHQBNLhHs0Z0IDJfECr-hRvMfoVBBBrUbEdYn-o_n8L3A4vQXK0osRP3cDhDX0GKzunMgurH9vzUKlshWnvJjeOn3t6Pz7JYnZYVmFLmOMKBgZtq5OEcEeyQMFiDk95FQs47qXMWepHSSEiG5sA3V0CBPgWhbKsZGKbABohZAqWjMLPfcHRmtGYPimMo7ggUq5DGiq6RsdhSrFmf7-O5hG9A_nwORIas-YDdQLu7oUkCEtwYtPSh7r9Y4erBpL6v7RkWltrC986EtS27Kl-HK1U0Ejz17cYNmzjuhWv8pRE4cTMNWCbXsq0s9h8KQv7atBGIlhKBV97ul21X4DqAJs8DqSOUC8nEu2skPmUyvBW1TBdBs3LnQmlFE_mxcoQ1P5oiolBd0oEd906QDYin6xJrzmX35lFEU1pNZBQkM3GDjWAKiGrCwoEYKVRLENFICWYzqpwpbYOr98Sgq04pLem7IF9risLvmcD0AaGIBxYH2BhGP4-ecr7jMtKFsfGOLJAEQPWKzE2rd4ADgCc_sWYMd2aic1XrusP2JfnqOoAmUHeLPXWmkaa8VZbdxVfLJMyRsTCTnHSbWXTX2y1_-yjotOvu07jrSX_UUWvtfgYEWlnRMtyBaGOOwFxQLiDzHMYbAzB3oLDYjHujN4Hw6GU-QhbalPzm5R5CqxIMa7bjdQ6S3NqyUv331g4I-rB-ya9_6EWG_cs-QdofXD4O3tc2gvtUOGNvuh1d7sA_myOPGTlrN6IcH93Vn_Qxe3slEUsI1Fm81hB9Qu9NnfWjhnmZtZ2mKD_Kb8y7OiitJEAHqy0exoA9QSEqf120lo04AxUoVTEZlmbATsnlVpwbngAzhL8is2IOEtR3v5U17BB5tqwvp3Zr2KnQkqOlnwlU7MVJtI1x0undBx9fr5Tq-88ud9FjlgOV6PFZt-zRcMAXWra3zBHK9br88snyQkODowBXtCkKFIPPC2eQw47ZX74v7hpj3L796ffEkT2fzkzld-7KjmqjaB08D2TGQKKOJQB59iPgQSxpiA4H_VjfZ7F7xQO-0notK61-3_05uNrS4fnN5-f67YPdDogLe2_OYvP100AmZG6r0iwp8H43uPhfYrypo_keKyel4cjP8iH-Hk_EpfpvZ305uIOhu3m_74WC75w2pV8J5BRVe6u8fHoJV-sEfIFuL0lMTIl4ZtVcIZnNe8NQWrJRWPLM5ldp1PAqk_A6_H-P3--Bege6SMlsucTyl-352Nvnlz3_DOGaOtsVnBdMePXHKylSRuuuNWk3QeA8lVHQn4-NQLSLaIyyLALkFb-cL6b6Yi0CutG2IOYtqMGi8V77guu8GXyUivM-gbx-EJT8Ng754Dnx2Uesg4qZ9L3KRYJ-FXErqCZTaU6Rl4a7TA21918TxzHMwDjEya1nELCppXL_9bPFxCl_TDYqx9yi61rZp1xez8THzYHsTyH7FM5VXst0XIzpojy9gNLaUS3sN_qgiLcvtbncO1UrcgW7GutcHO42bbU-joDcY_371bhAYi8zyMtvlCLlVz23bbtAg4Xf274K-aLkJiv2e3lYwU1GD3344c0N6oeACOlxtrpfpa0F-7hp9je16jZVSsf8a1ZebXKniofV6P3_oLOhWCXlY80PCcMrWej9TLQsGXxc-OrrxyeGe0XvQu8V3HI0kEufPU6OizOaT6ZvT3_908erth-dXX02fvZ-dXL2_-o_3s4urGqV6IgUntYVDFmnFAtstvjcw75-mwJ6gO0iJTg3bqVHfkj4QlEBdke3rxvSp8GxIn5Gh6uFn9i-yR1_kB4r27aPXhP0baP03_P_26OYgBt-LBoGR-3xwuJHPoNcUP2ek4ITi5QuK3dlJFTn4ObbRvPvnuDew24yihS5dyRNa6-ygtVrY07MWqXl2ahEoU1Jv58DGwxhkGzTpKw4PYM7I3b1w27CeWwi0DQXdUGpLTMh-pLdboLWBQxZ4br9cFfyTbUpMq0l--K9gor1xlFXNj11lv_Amct1F0CAW2W_uwFMPIZJ90UhCTptSXoNsZJUQvGRpfXVbqM0DxLDFs3b1pjfmX7gAPu1jW7D3CkQ2FefuosYxXrrss40oRlW_9y7rc9mgY5wyMaBcg5Bf7d1Kx4gfO0j6wt7lvHCV5hn9Mz1p7PIdfbYjY1FJPrcbGu2uSLUVrhkxTtuJhEy1pFvKegy8rx_mdP5ywXmIrhMG58_pNCCI1kxnz47xO6fee7aiU8Tak9BdZw6RRXf8vg9nY2R_Y27Y28hLQT0VfX8lykTQYaf-_D2lBBw0A6mH1Tb8cEMtCDqtJJ0OECQhQOxh1fgP9f6vbnn_IeHz9v8PbEzzW4FTiD8_HrZNnufJdm7UnCdJz0FmOn4eHGS8TbS0TfdHjWILUfXZbZTOkfTCnZ07D1ElEriYNt3hYudTHM73zPIW6p-HAnZPe04B0O5IYBuItwKHQmoY7T5KgAgxQnm4v_9f", "chars": 5812, "factors": 25, "links": 23, "long": false, "left_out": [], "note": "A `latris link` link IS the shareable report: send it as it is — no wrapper page or separate document needed. Opening it shows the interactive report with charts; saving it to a free account gives a short link and the editor, Word, review pack and story."}}
+{"result": {"url": "https://app.latris.app/open#3Vrtchu3ub4VDP_UPiUpipIcSRmfM44jJzmxLcVy6mldDQvugiTq3cVmgRXFk9FMf_UCes4V5krO8wJYLvaDEp22P9rMyJF2Abzfz_uB_XmQ8VQMzgdcFqOfSp5IsxmlKhbJYDj4qRTaSJXh9YcVN2zBI6MKzeJC3gpWFnOeMexjft-Q8SxmK7VmsWJmJTaMLxYiMqwQOpcFx94NWwmemBVTpYlUKvR_gYwlNzObXOjB-cdBlMR4GPPl4GY40LmIBuc_B2vAjFsRqcyIO0NveRlLkUVWDpaWmYxkzhMWyGRZy8t5IqORZ8EIng7uhwPPCva-C_j81i4CGS80OPt5kPA5FHM--J1YySgR7CKVWkNBmhgWOipk7vX1XhkwkKskKQ3PDMmbl9BgoVJWKB4zU_BM56owTGZRAv6zJbt6Mx2fDNnbyzunypeXYxysVVlEwjHwSWxw-HqlppPpIelgJaJPpIFbUcQygjIGOHKllirjyeD-3q7IsHg6uLkf1gK8gNV-8Jr5LovFXUeAlyrNlZZGsFRwXRaCqQXj6Rx6NtboTjYsZjBEhKdQHP4aD0I6vRptErpSeZnYraNE3Iqk4S2pKuYyruyHv4zjGa-FbpL6phAigzCLgmtTlJEBzyD2SWYxuQzxmJvGjvdbE1wp-MWmXh2LSJJdG8uvRXErI8EuYdGlaNGWMXvFZUI0wxcvN3NRsBfGcJip8SKR8FL2O5AxuvHGOgF7DR9pPK5crfHwa4n4KDSZumcpewct9a_vvvrRRvO197WmDZeS3InBaZoKgR4yazl2YQO9tW0hCgrKrixXAkQAIfGOV9Y12Nci4ZvGyw8SEV_AxvD2ji4uM8F-L3iTRfh2CW-Q4H53rF71Rqmst-YKhJmPwyBeHTRIPLPootZgLk9wUMs1X5hU6XwlCljcm4Aod5yzAyIrwfJCgahm8w1bA3RWNaZopvNCEJSsClUuVwS5jFekBLuVnK1BYMgQCvMyIVs4XAEmpDLiFGqQgHTSjlpiRxXs4g4Y4OKoy1kj7AkdAs7EHYS0kBwT56syhXPl20iHwgxbgmswY4Me9AH2iIlPDufIAjtw1qgd-FUpk5cUEMMB2OEFFuDZCH9CVm15f6NIOf5kUZ0MSJFaBIidwDWHbA3oFxkZm7T74ofvCJHXQi5XwNrRZPyFzUMLGfv0s8Kbz8dsXeaEQ9rmXGXoINIFkU1UthzB61PSqTUGM4pFHFvVLdcRNFpYo7Zg0wElUsCNy5QFJ1o2wcYVCoChY5cXvL771Gr13YvjXuGFcEZ9QOVNnT0LKO5A7ceM3E_ztztoTsYnAcke2Lfk-pytlQ9mBcJobzlP95RzL-UGZ_2aqOg7Z6e1m8mpHVnBCb2cf94Rzbzjd2-T3XbjIlHrcFuwwu4IsubOPY01dledP3duCpd4awXp8FH-XKLdKVZXH60UvZvR7taufN0M_aAxGwn71xzRt_jv4b9VKDy0t103fPYJ2_rB7-wUGw_s3VFmuKB8LPlX-aqZYYMjNVWPQaYSlrFWtqcUgHQqiqVi8ZYMWyqwn7ksnAojVKEStbTJH1kBlXWd_StU2MWv9_5uafCwIPUZLOcGnEOCWFBGk9C4KwJ85d-oKGyNUFTkEhXxLq-7oPyRXqCnQvhtp0LwOZk63bpXyy0ZKgFpMQq_JVEayQYlvL5F45xClHFHHQ7vWidSCbkoBPrtzCQwFIyJ4HeHQysF2gvqu8nGBs9ckUnVAafyAOv_DBVRW6mpOEhh1SXtr1u0qnZwddZD1YmRJqH648O3l-ybRM0d0G3zxDclSh1gOxj2G3iJftP2x4MPqkhinwjYZbHkmfwfl3VAdEOxdU6boBIlQeJwMj48PH12cPbF6ehsOjoeTSZHx9Pp6BSnorEvuK2NiJGlYySYNbBlzcgTOvQpM5R4oS_4jEqh_Bhe7yCF9Pb2csoSCdWglIblYgatTCeHkxE2T5i4dRUc-8eUXeNagllZUEm9MibX5wcH6_V6DGWPAS4Hbhzh3PpAHqDXTkkXZ9Njp4hT6-rOQLGAh4HVo8BEoV2uKWrEcsMWFJvZEg4SN43z9cWrdy8ahjgKjm-UhIEXIGLY9qUVmCKxaYonEm6mbdgiWJxzPR0EhI5rQttxRE3jx_YcidlhT0JmKGAYsW4K8hJHDNlr0vEHni2H7HrcEGtKLs61LlMbc87N3aRo8BoOA8PFSosRWQ6vBZsLs6ZAqxGW5EStT5hgzcOdvnM0Yzkg2RDyVlhgoetLyylqHSYXFpmtCExqVpKvLTyCAcslxa0DMc8TkF7hfagA7EMrSj2VjlQuWnyEm688hFlSmQShFACSiaUzBtiMaKLHs6wk6hG39avhxVKYvlKSjf6T9dWFIf1rmeaJXHjX_RJtKH7B6StCdbUUmaCdGfqYmHGNoLkV3DREfqMySZ0zLEwjJigc8VUItLNotoxjXTlFRj6cmgzQnjWlPSCh7zHr7hLpJdN2W0DyKwVM8qMs4imD2dmitCghM0tK81QwcqM2Pdvt8lzakV5Czpqg3NNMNqUKM2eQghfKrf4GaUdL6oOTMiWvW_FbiWAZhwbZmX0b8htKEAVpt_JykqEQS9IAIVFvNDWY7Y2EqkvQK5k_6CY9CnIebzkigxKSEoHwyE6ksVuVuOU0OG5OhsfsIgcop3JbsGxBWpfLJRKspsmH0CuFpCNsuekOymiU6KhX4F2LGJUFkvMQtQhyu4XxxIGmTxXU-K9blci4FXEU9j5HO9d1fjQkn4ePQWRYwKUFq6KGhds1C0XcjnolVPGPmXfWLeGCW0LApLiMqOho1CDK-bSrr1zar8b5FkW_87VLe59TJPy3oP9BL6mICfFimtRfr1QJZa8raweabjoSKdSsgEmAhtWab2jzd9pyJAlRmGuT25FLyz6sNjhMuMXI-jyLXEJWOTP8EyRDRYsswwSZLjh461SUCatQj0kEEjutZHgJhQCnRp4za7Mt9Ij4nP3GA3LlO78Zsyuhcrg_wtFOobXx6IQow8lWJuyAV4Et-K_djvxhWUX1brw0pKMvERoV6WpwJ-sMsPYKhqBZQyo9Mqq6uSDvRMa10_bh4CPNnG7YW1UHiFN_vZn2vvgBOolWqMl0Oma__OX_2LULI5LZTqhXTLQiTpsy3pArueDwfGtLlfyiTG96fdd7EWA8o9kl_MDhgg8RYLqIuzzEsb9TQgEHDjYwi-9IiWDnuinI1wHagqSRVR5o-CTaH45EyJONlvqP2R8zeNo5eyvgIyJFsFZNkUGLZDUYHgVslQRKVGksYC-4pCssrHmp1G-Etq8NaL66olDtuQDLktoBmpVHIKPrHwyXVEO-orH0n8BQQQq1gghrE_2nc9he4HD6ixUlDqLpbwe2ayCyGNBpn27stHCF9CaypW8QsLz08m2Lf3bLk7LCPvJcV14g5jLtTJzDgz1uBgdQnvCeUNcoVRfGnqTUd4mwFLHj11AhT4F_G0rdRinUDlSIILijMbOV6rbBtGoMUmkq7whEKO3H8K6SotkVZDU5O_V3D9vw__kVEymymhp2HeXijq4QRHjH0OKDovdqhUaFHfbWgK9UVGoL8lsb2iTmtnwZnlzdW_DY1zpu0dRZJ2TreyFyqtg0dJXQgL-6AnSYDforO3igGoYQtJqVt3i7Ct8BNKEWaB2hTHCMLmpLP6x7ejVoRzCAZuO6SKtGEflOukIbnszgUSkvqP1HNtTEA3wp-sSa-5l9-ZSRF9abWQUJDJXE2tUU8GrAwpzGLpR34NMICUQxcqUqbDqq5eNRVKZV5ekrST7XFofdpYibGIATCygOtNfweDSrM77kMtOGovGNTakEQPSITU9o0IN2wZdH06NGLWW9clrzucX2J_rpOZwmYHaIP7eJlLa9VhTdxuXUJ0cI2JhKonfYWM_g2C9__RvrDPTs03pGSX_VW-jsfwYGWljSMd2ZaGGMw14UZEDkGZoeAjPX_llshj_Qm8H54WQ8QRTaC4DJyT2cVCUe1Eji9sSR3lq3Uv6u1i8KprZ-yXbY61eE080dS9rzYL8M1tY2gvpO22Nte3peyWAfzBDHDUlao-uHF_fNcv0OXt7JRFLANQ5vjY8fYLszlX3o4J7Rbudo8g-ym7MuOsulJIhAocxHsaDPVYhKn9VtJqO5AflK5UxGZZmwG7JZlacG54AM4a_TLNm9iLUN7-kd9hA82FTX19sz7cXpSNCI0ISndnykEiM89HDnga66r4_r2M4fd9KjlT2O67FYJfZpeGAKrFtZ4wnEej2seeT4ICBRowNXtEsIFYLMCqeT_ZTbPr3P7xtk3r_46vXFkzydzk5mdEnMDupC1T54GtCOgUQZbQTy6H3Ih1jSIBsQ_I96JGdlxQO95XomKq5_nfyd2Gxwcf3m8vL9t4H0QyoFvLVnMVn76aDjMjeU6ecV-D7q3X0msN9g0P6P5JOH48nN8CP-HU7Gp_htan87uQGhu1m_7oeDzY43xF4J4xWUeOk2YH8XrMIP9kCxNS99aUKFV0bDGILZnBc8tQkrpRPPbEyl9hyPAim_w-_H-P0-uIWgm6fMpku0p_R1ADub_PKX_8U6Zg42xWc50w4-0WVlqkjdZUjNJsp4DyWUdCfj45AtKrRHOBYOcou6nc-l-74uQnGl7fjMaVSjgsZ75ROu-8rwZSLC2w_6UkLY4qeh0OfPgM_Oax1E3LRvUS4SyFnIhaQJQql9ibQo3OV7wK2fsbg68xwVhxiZlSxiFpW0rl9_Nvk4hq_pvsXYWxddc9vU6_Pp-Jh5sL0JaL_kmcor2u77Eh0M0-dQGlvIhb00f5SRlua2d0H7ciXuUG7GutcGW46bQ1KjwDcq_t3s3cAx5pmty-yUI6yteu7mtosGCb-zfxf0_ctNkOx3TMKCnYquA-xnNjfEFxIuoMPl5vqYvoHl557RNwavz1gqFftvV326yZUqHjqv92OJzoHulLAOa352GG7ZWOtnqqXB4FvER1c3PlDcsXoHerfqHVdGUhHn-6lRUWazyeGb0z98-Pb67avrPxz__vuXb4--npy9P_7vr76vUarHU9CpzR2ySEsW2G7xvYF5_zAGdjjdXkx0ctiWjfpO9QGnBOqKbNc0po-FoyF9dIash5_pP0kffZ4fMNonR68K-wVo_Tf8d3t0s1cF34sGgZL7bLC_ks_A1yF-zojBCfnLF-S705PKc_BzbL15-89xr2O3K4oWunQpT-iss73OamFPz1nE5tmpRaBMSb2ZARv3qyDboEnffHgAc0ruysLtwHpmIdAOFHSDqQ1VQvaTvu0BLQH2OeCZ_c5V8E92KHFYbfLLf0Ul2utHWTX82Gb2C68iN11EGcQi-4Ue6tR9Csk-byQip00qr1FsZBURvGRpfdFbqPUDhWGrztrmm16ff-4c-LSv2oK-lyhkU3HuLmpcxUtXg3YQxSjr9958fW416CpOmRiUXIOwvtopSkeJHztI-tze5Tx3meaI_jk8aUj5jj7ykbGoKJ9bgUbbuy9tiWtGFaedRIKmWtCdZr0G1tcP13T-csFZiK4TBufPqBsQVNYcTo-O8Tun2Xu2pC5i5YvQ7WQOnkVfBPg5nPWR3YO5Ye8gL0XpqehrLVEmgpqd-mP5lAJw0HSknqq2YYcbGkFQt5J0JkCgBAexzarxn_X9q4q8u0n4PPn_DsE0vxXoQnz_uJ-YPM-TzcyoGU-SnkbmcPwsaGS8TrS0Q_dHlWITUfWRbpTOEPTC9c6dh8gSCUxMQndqsfNDNOc7dnkN9e9DArsnmVMAtGsJ7ADxVqAppIHR9hMGkBAjpIf7-_8H", "chars": 5832, "factors": 25, "links": 23, "long": false, "left_out": [], "note": "A `latris link` link IS the shareable report: send it as it is — no wrapper page or separate document needed. Opening it shows the interactive report with charts; saving it to a free account gives a short link and the editor, Word, review pack and story."}}
 ```
 
 ### `latris export dot --view cld --output reports/cld-view.dot`
 
 ```
-wrote /tmp/latris-demo-26cnrr1u/air-quality-model/reports/cld-view.dot
+wrote /tmp/latris-demo-f1kmvnlk/air-quality-model/reports/cld-view.dot
 ```
 
 
@@ -12972,7 +12987,7 @@ This model addresses the modelling question: "What factors drive urban air quali
 
 **Prepared for:** a municipal air-quality and public-health team
 
-_Last updated 4 Dec 2026, 06:23 UTC_
+_Last updated 4 Dec 2026, 06:43 UTC_
 
 ## Summary
 
@@ -13176,7 +13191,7 @@ The latest run of each analysis on this model, by the kind of analysis. Every va
 
 ##### Simulation (in every run: Dispersal Rate=1.6 1/year): baseline vs Clean transport
 
-_Run 2026-12-04 06:22 UTC._
+_Run 2026-12-04 06:41 UTC._
 
 Simulated 0–10 year (euler).
 
@@ -13192,7 +13207,7 @@ Simulated 0–10 year (euler).
 
 ##### Steady state
 
-_Run 2026-12-04 06:22 UTC._
+_Run 2026-12-04 06:41 UTC._
 
 Fuzzy cognitive map: most active Transport Policy 0.66, Green Infrastructure 0.66, Service Outage 0.66 (settled after 12 steps).
 
@@ -13230,7 +13245,7 @@ Each factor's own previous level is added to what its links bring (the rule of S
 
 ##### Options compared under uncertainty: PM2.5 Load, total over the run (summed over year)
 
-_Run 2026-12-04 06:22 UTC._
+_Run 2026-12-04 06:41 UTC._
 
 PM2.5 Load, total over the run (summed over year) (tonne × year). Every option ran on the same 60 sampled draws of the uncertain values (Dispersal Rate, Emission Rate; lhs, seed 1234), so each difference from its reference is measured draw by draw (positive: higher than the reference). The baseline is the model with no scenario changes. 'Central values' is the run with every value at its stated value; with skewed ranges the median draw can sit away from it.
 
@@ -13264,7 +13279,7 @@ _Where sources disagree, or someone has challenged the link and it isn't resolve
   - Against: 2024, *Wind dispersal and local air quality (illustrative source)*
 - **Vehicle Emissions → Air Quality Index**
   - Open challenge: The assumed negative polarity (more emissions -> worse air quality) may be too simplistic. Wind patterns and atmospheric mixing can decouple local emissions from local concentrations.
-- **reference_01M8ZVDVKE7SP8BKZAGV31SE4R**
+- **reference_01M8ZWH8NX14AJPRW6V4Q6WR0S**
   - Open challenge: Guideline values are for annual means, not peaks.
 
 ### Assumptions
@@ -13387,6 +13402,10 @@ _Where sources disagree, or someone has challenged the link and it isn't resolve
 **Air Quality Index**
 
 - Questions: Is the index weighted by population?
+
+**Emission Rate**
+
+- Questions: (sd:constant) Is the emission rate measured or estimated?
 
 **Atmospheric Dispersion** (proposed by an AI)
 
@@ -13886,10 +13905,10 @@ _The replications are also the library: `init --from` starts a project of your o
 ### `latris init front-door --from pearl-front-door`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/front-door from Pearl's 
+initialised project at /tmp/latris-demo-f1kmvnlk/front-door from Pearl's 
 front-door example (smoking and the genotype theory)
 11 of 11 results reproduce the original. Next: cd 
-/tmp/latris-demo-26cnrr1u/front-door && latris results list, or latris export md
+/tmp/latris-demo-f1kmvnlk/front-door && latris results list, or latris export md
 for the report.
 ```
 
@@ -13901,21 +13920,21 @@ View semantic commit history, status, and diffs.
 ### `latris log --limit 10`
 
 ```
-a3b738db0d 2026-12-04 Demo Runner · Finalise elicitation session 
-elicitation_01M8ZVJH
-0bec2e0bd7 2026-12-04 Demo Runner · Aggregate elicitation session 
-elicitation_01M8ZVJH
-632dd0e672 2026-12-04 Demo Runner · Add round 1 response from Dr. Jones
-4c5870276b 2026-12-04 Demo Runner · Add round 1 response from Dr. Smith
-ab63781275 2026-12-04 Demo Runner · Start elicitation session (delphi)
-3e86e6786f 2026-12-04 Demo Runner · Write (AI agent) interpretation: 
+7a54b41795 2026-12-04 Demo Runner · Finalise elicitation session 
+elicitation_01M8ZWNV
+2314fbd23a 2026-12-04 Demo Runner · Aggregate elicitation session 
+elicitation_01M8ZWNV
+f057ab5204 2026-12-04 Demo Runner · Add round 1 response from Dr. Jones
+05e2be687c 2026-12-04 Demo Runner · Add round 1 response from Dr. Smith
+396cd2e4db 2026-12-04 Demo Runner · Start elicitation session (delphi)
+310602b4f8 2026-12-04 Demo Runner · Write (AI agent) interpretation: 
 answer_to_question
-d63a1fcace 2026-12-04 Demo Runner · Generate interpretation: structural_summary
-c65f9e2dd1 2026-12-04 Demo Runner · AI interaction interaction_01M8ZVJG…: 
+4af9b428ad 2026-12-04 Demo Runner · Generate interpretation: structural_summary
+8baf87ad33 2026-12-04 Demo Runner · AI interaction interaction_01M8ZWNT…: 
 approved
-6447a0a733 2026-12-04 Demo Runner · AI interaction: InterpretStructuralSummary 
+496facffae 2026-12-04 Demo Runner · AI interaction: InterpretStructuralSummary 
 (pending)
-cc6f76b607 2026-12-04 Demo Runner · Refresh all interpretation claims
+af996a3b78 2026-12-04 Demo Runner · Refresh all interpretation claims
 ```
 
 ### `latris status`
@@ -13941,7 +13960,7 @@ Commits are always in the person's git name — they are responsible for the pro
 ### `latris node add Peer support`
 
 ```
-added concept Peer support (node_01M8ZVKC8T7FA1E8HAYAZN7HD0) · commit edfcec2d42
+added concept Peer support (node_01M8ZWPPDZN7AG6YJGWFPTF6R4) · commit e50b4d8b8e
 ```
 
 ### `latris mature approve Peer support`
@@ -13958,7 +13977,7 @@ _The person looks at it and says "approve Peer support":_
 ### `latris mature approve Peer support --confirmed-by-person`
 
 ```
-signed off Peer support · commit 34d2f70b3d
+signed off Peer support · commit c8a9e2033f
 ```
 
 The commit message ends:
@@ -13973,7 +13992,7 @@ _An assumption, a question or a challenge the agent writes says so too. The pers
 ### `latris question add Does peer support matter apart from workload? --target Peer support`
 
 ```
-logged question question_01M8ZVKCNSZVJYT6NEWQEE7P8G · commit 893b9de652
+logged question question_01M8ZWPPW8W4KKMRG0DNXA89CY · commit 7642ed55b9
 ```
 
 The entry as stored (`provenance/questions.yaml`):
@@ -13990,10 +14009,10 @@ agent: demo-agent
 
 An AI building a model knows the sources, not the person's situation. At each phase it stops at a checkpoint — framing, structure, values, surprise, audience — and asks a few questions built from the model so far. Nothing is refused: it can carry on without the person, but only by recording a skip, which the report shows. Checkpoints apply to AI-built models only, and are printed for an agent driving the CLI (not for a person at a terminal). Shown on a small model an agent builds.
 
-### `latris init /tmp/latris-demo-26cnrr1u/food-bank --question Why are food bank volunteers leaving?`
+### `latris init /tmp/latris-demo-f1kmvnlk/food-bank --question Why are food bank volunteers leaving?`
 
 ```
-initialised project at /tmp/latris-demo-26cnrr1u/food-bank
+initialised project at /tmp/latris-demo-f1kmvnlk/food-bank
 ```
 
 ```yaml
@@ -14013,7 +14032,7 @@ _The agent builds straight from the request; the build output ends with the chec
 
 ```
 built 4 factors, 4 links, 0 sources, 0 citations, 0 assumptions, 0 questions · 
-commit 88c6bf1fe3
+commit 77e955faf2
 the project had no model type; it is now Causal Loop Diagram (cld), as the spec 
 says
 
@@ -14037,25 +14056,25 @@ _It asks, the person answers in chat; the agent records their words and puts the
 ### `latris checkpoint record framing --answers We're deciding whether to shorten shifts. It's for the volunteer committee. I think it's burnout.`
 
 ```
-recorded framing person-input_01M8ZVKD6NGDG5VMVD9FS2K5ZX · commit d24e5529dd
+recorded framing person-input_01M8ZWPQDXZ2CCC15FWBS8VFET · commit 23a6399619
 ```
 
 ### `latris project set background Deciding whether to shorten shifts.`
 
 ```
-set background (25f04b1521)
+set background (b1482403b7)
 ```
 
 ### `latris project set audience The volunteer committee`
 
 ```
-set audience (721e8ef706)
+set audience (9ef1833266)
 ```
 
 ### `latris project set predictions Burnout from long shifts.`
 
 ```
-set predictions (c7ffa2ff03)
+set predictions (27a0159e1a)
 ```
 
 _With the map connected, the structure checkpoint opens — its questions name the factors, the outcome's drivers and the link with least support:_
@@ -14090,7 +14109,7 @@ decision add`) for anything you keep that they doubted.
 ### `latris checkpoint record structure --answers Add travel time — people come from far. We can change shift length, not recognition budgets.`
 
 ```
-recorded structure person-input_01M8ZVKE2W6AHHG8E10EE65GPW · commit e121d0c71a
+recorded structure person-input_01M8ZWPR3V1KWT6B4W8YGB4MEB · commit c9749a2bcf
 ```
 
 _If the person says to carry on alone, the agent records it — for one checkpoint, or for the rest of the model:_
@@ -14098,19 +14117,19 @@ _If the person says to carry on alone, the agent records it — for one checkpoi
 ### `latris checkpoint skip audience --rationale The person said the committee knows the context.`
 
 ```
-skipped audience person-input_01M8ZVKE8JJGD817T0S1MD7VK9 · commit faab5b2e10
+skipped audience person-input_01M8ZWPRDTZCVF1V30N3X4TS3K · commit 8592b488b4
 ```
 
 ### `latris checkpoint pace just-build`
 
 ```
-pace: just-build · commit ab13d1cbef
+pace: just-build · commit c5b8110e8f
 ```
 
 ### `latris --json checkpoint show`
 
 ```
-{"result": {"pace": "just_build", "open": null, "checkpoints": [{"id": "framing", "phase": "Frame → Build", "state": "answered", "entry": {"id": "person-input_01M8ZVKD6NGDG5VMVD9FS2K5ZX", "checkpoint": "framing", "outcome": "answered", "questions": ["What's happening, and what decision will this model inform?", "Who will read the result — a board, a funder, your team?", "Before I build: what do you expect the answer to 'Why are food bank volunteers leaving' to be?"], "answers": "We're deciding whether to shorten shifts. It's for the volunteer committee. I think it's burnout.", "rationale": null, "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-12-04T06:24:24.789342Z"}}, {"id": "structure", "phase": "Build → Formalise", "state": "answered", "entry": {"id": "person-input_01M8ZVKE2W6AHHG8E10EE65GPW", "checkpoint": "structure", "outcome": "answered", "questions": ["I've mapped 4 factors and 4 links around 'Volunteers', mainly 'Volunteers', 'Burnout', 'Shift length' and 'Recognition'. Is anything important missing, or anything here that shouldn't be?", "Which of 'Burnout' and 'Recognition' can you actually change or influence?", "Is 'Burnout → Volunteers' (more Burnout, less Volunteers) right? It has no source yet."], "answers": "Add travel time — people come from far. We can change shift length, not recognition budgets.", "rationale": null, "covers": ["node_01M8ZVKCZPV6FCZPXVFXGAFZYB", "node_01M8ZVKCZTA66CXGJJE04RKEBT", "node_01M8ZVKCZZCKWVWAFZ54JXCXDA", "node_01M8ZVKD06KKYP8Z1CKJ9PP4GH"], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-12-04T06:24:25.692779Z"}}, {"id": "values", "phase": "Formalise → Analyse", "state": "not_reached", "entry": null}, {"id": "surprise", "phase": "Analyse → Interpret", "state": "not_reached", "entry": null}, {"id": "audience", "phase": "Interpret → Communicate", "state": "skipped", "entry": {"id": "person-input_01M8ZVKE8JJGD817T0S1MD7VK9", "checkpoint": "audience", "outcome": "skipped", "questions": [], "answers": null, "rationale": "The person said the committee knows the context.", "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-12-04T06:24:25.874216Z"}}]}}
+{"result": {"pace": "just_build", "open": null, "checkpoints": [{"id": "framing", "phase": "Frame → Build", "state": "answered", "entry": {"id": "person-input_01M8ZWPQDXZ2CCC15FWBS8VFET", "checkpoint": "framing", "outcome": "answered", "questions": ["What's happening, and what decision will this model inform?", "Who will read the result — a board, a funder, your team?", "Before I build: what do you expect the answer to 'Why are food bank volunteers leaving' to be?"], "answers": "We're deciding whether to shorten shifts. It's for the volunteer committee. I think it's burnout.", "rationale": null, "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-12-04T06:43:42.141281Z"}}, {"id": "structure", "phase": "Build → Formalise", "state": "answered", "entry": {"id": "person-input_01M8ZWPR3V1KWT6B4W8YGB4MEB", "checkpoint": "structure", "outcome": "answered", "questions": ["I've mapped 4 factors and 4 links around 'Volunteers', mainly 'Volunteers', 'Burnout', 'Shift length' and 'Recognition'. Is anything important missing, or anything here that shouldn't be?", "Which of 'Burnout' and 'Recognition' can you actually change or influence?", "Is 'Burnout → Volunteers' (more Burnout, less Volunteers) right? It has no source yet."], "answers": "Add travel time — people come from far. We can change shift length, not recognition budgets.", "rationale": null, "covers": ["node_01M8ZWPQ7H41EE6A8EJ9NF4MEJ", "node_01M8ZWPQ7KT9GDKTXKDBTTD09E", "node_01M8ZWPQ7QDY562DD59AHVC3EY", "node_01M8ZWPQ7WDNR17VBMTWFV4X3H"], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-12-04T06:43:42.843992Z"}}, {"id": "values", "phase": "Formalise → Analyse", "state": "not_reached", "entry": null}, {"id": "surprise", "phase": "Analyse → Interpret", "state": "not_reached", "entry": null}, {"id": "audience", "phase": "Interpret → Communicate", "state": "skipped", "entry": {"id": "person-input_01M8ZWPRDTZCVF1V30N3X4TS3K", "checkpoint": "audience", "outcome": "skipped", "questions": [], "answers": null, "rationale": "The person said the committee knows the context.", "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-12-04T06:43:43.163057Z"}}]}}
 ```
 
 _The report says what the person reviewed, what was skipped and why, and what was never asked:_
@@ -14126,7 +14145,7 @@ This model addresses the modelling question: "Why are food bank volunteers leavi
 
 **Background.** Deciding whether to shorten shifts.
 
-_Last updated 4 Dec 2026, 06:24 UTC_
+_Last updated 4 Dec 2026, 06:43 UTC_
 
 ## Pre-modelling intuition
 
@@ -14177,10 +14196,10 @@ Feedback loops:
 
 | ID | Label |
 |---|---|
-| `node_01M8ZVKCZPV6FCZPXVFXGAFZYB` | Shift length |
-| `node_01M8ZVKCZTA66CXGJJE04RKEBT` | Burnout |
-| `node_01M8ZVKCZZCKWVWAFZ54JXCXDA` | Volunteers |
-| `node_01M8ZVKD06KKYP8Z1CKJ9PP4GH` | Recognition |
+| `node_01M8ZWPQ7H41EE6A8EJ9NF4MEJ` | Shift length |
+| `node_01M8ZWPQ7KT9GDKTXKDBTTD09E` | Burnout |
+| `node_01M8ZWPQ7QDY562DD59AHVC3EY` | Volunteers |
+| `node_01M8ZWPQ7WDNR17VBMTWFV4X3H` | Recognition |
 
 ## Edges
 
@@ -14188,10 +14207,10 @@ Feedback loops:
 
 | ID | From → To | Polarity | Why |
 |---|---|---|---|
-| `edge_01M8ZVKD0FTGW2775DECTW08VR` | Shift length → Burnout | + | Long shifts exhaust people. |
-| `edge_01M8ZVKD0RT9QPZ2GBVCDP3927` | Burnout → Volunteers | - | Exhausted volunteers leave. |
-| `edge_01M8ZVKD12EC99AM6FRJEGRBPP` | Volunteers → Shift length | - | Fewer people cover the same hours. |
-| `edge_01M8ZVKD1HN6SPA9T46T1KJ6BJ` | Recognition → Volunteers | + | Thanked volunteers stay longer. |
+| `edge_01M8ZWPQ81TS6YENGPEPMZWH2X` | Shift length → Burnout | + | Long shifts exhaust people. |
+| `edge_01M8ZWPQ8A2JY2TZCZYQ0PQ6Y0` | Burnout → Volunteers | - | Exhausted volunteers leave. |
+| `edge_01M8ZWPQ8MZ0NGAQ6PEPXKF5RK` | Volunteers → Shift length | - | Fewer people cover the same hours. |
+| `edge_01M8ZWPQ92E0KBKMZVNHQKHNQX` | Recognition → Volunteers | + | Thanked volunteers stay longer. |
 
 ## Assumptions
 
@@ -14230,8 +14249,8 @@ _Mark the current state as a milestone before exploring alternatives._
 ### `latris version milestone Baseline CLD --notes Core structure complete, pre-workshop.`
 
 ```
-milestone milestone_01M8ZVKEX9VFKKW5T46YT9W4FA 'Baseline CLD' (proposed) · 
-commit 5255a97ffc
+milestone milestone_01M8ZWPS1N3G4ENB7PRQFG06KP 'Baseline CLD' (proposed) · 
+commit d91f08c652
 ```
 
 _Show the version tree — one root version with a milestone._
@@ -14248,8 +14267,8 @@ _Create an alternative to explore a what-if scenario._
 ### `latris version alternative What-if: add meteorology --notes Exploring weather factors on air quality.`
 
 ```
-created alternative version_01M8ZVKF9J30K6EZJ058QJX5RX 'What-if: add 
-meteorology' on branch lineage/01M8ZVKF9J30K6EZJ058QJX5RX
+created alternative version_01M8ZWPSBYXD52KX50JHJSYPW5 'What-if: add 
+meteorology' on branch lineage/01M8ZWPSBYXD52KX50JHJSYPW5
 ```
 
 _We're now on the alternative version. Add a node that only exists here._
@@ -14257,15 +14276,15 @@ _We're now on the alternative version. Add a node that only exists here._
 ### `latris node add Wind Patterns --kind variable`
 
 ```
-added variable Wind Patterns (node_01M8ZVKFEPJ851C1AE2C4ZKKDY) · commit 
-3f80d01c4b
+added variable Wind Patterns (node_01M8ZWPSH1YE0FWXCHKYZ1Q7RC) · commit 
+49afab4fa9
 ```
 
 ### `latris version milestone With wind patterns`
 
 ```
-milestone milestone_01M8ZVKFMTK305EPY9DZKQWAGM 'With wind patterns' (proposed) ·
-commit 6fbf7d9a53
+milestone milestone_01M8ZWPSQQDVS5G1S21R0KB7R1 'With wind patterns' (proposed) ·
+commit 9071aba292
 ```
 
 _Show the tree from the alternative — it knows about its parent._
@@ -14291,8 +14310,8 @@ _Create a second alternative from the original baseline milestone._
 ### `latris version alternative What-if: remove green infra --from Baseline CLD --notes Testing model without green infrastructure.`
 
 ```
-created alternative version_01M8ZVKG9Z2JCCYEPS36PKY3J1 'What-if: remove green 
-infra' on branch lineage/01M8ZVKG9Z2JCCYEPS36PKY3J1
+created alternative version_01M8ZWPTD6V16Z4WEPN2GZ8C5V 'What-if: remove green 
+infra' on branch lineage/01M8ZWPTD6V16Z4WEPN2GZ8C5V
 ```
 
 _Show the full tree — root with two alternative branches._
@@ -14325,7 +14344,7 @@ switched to 'air-quality-model'
 ### `latris version update --name Air Quality CLD v1 --maturity signed-off`
 
 ```
-updated version 'Air Quality CLD v1' (signed off) · commit edfbadf68c
+updated version 'Air Quality CLD v1' (signed off) · commit 32e0b44aee
 ```
 
 _A sign-off covers the model as it was when signed. The version tree shows where each version and milestone stands; change the model and this version drops back until it is signed again._
@@ -14344,7 +14363,7 @@ _Tag the original as the preferred (canonical) model._
 ### `latris version preferred main`
 
 ```
-preferred → version_01M8ZVKEWF0JGAVWZQBPKRRVQ9 · commit 9020adbd32
+preferred → version_01M8ZWPS0YF23K3VVBJTWZP8ZY · commit a8138db690
 ```
 
 _Start a new version from a milestone's state, then return to the original._
@@ -14352,8 +14371,8 @@ _Start a new version from a milestone's state, then return to the original._
 ### `latris version restore Baseline CLD Restart from baseline --notes Back to the baseline to try a different boundary.`
 
 ```
-restored version_01M8ZVKJX4PFTB2V8YSF8RM06Q 'Restart from baseline' on branch 
-lineage/01M8ZVKJX4PFTB2V8YSF8RM06Q
+restored version_01M8ZWPWSF5WMWWNPAV7HRT5JY 'Restart from baseline' on branch 
+lineage/01M8ZWPWSF5WMWWNPAV7HRT5JY
 ```
 
 ### `latris version switch main`
@@ -14379,16 +14398,16 @@ Latris projects are git repositories, so sharing is an ordinary push/pull to a r
 
 _Point the project at the remote, then push the current version._
 
-### `latris sync remote /tmp/latris-demo-26cnrr1u/remote.git`
+### `latris sync remote /tmp/latris-demo-f1kmvnlk/remote.git`
 
 ```
-remote origin → /tmp/latris-demo-26cnrr1u/remote.git
+remote origin → /tmp/latris-demo-f1kmvnlk/remote.git
 ```
 
 ### `latris sync status`
 
 ```
-remote origin: /tmp/latris-demo-26cnrr1u/remote.git
+remote origin: /tmp/latris-demo-f1kmvnlk/remote.git
 branch: main
 no upstream tracking yet — push to establish it
 ```
@@ -14396,7 +14415,7 @@ no upstream tracking yet — push to establish it
 ### `latris sync push`
 
 ```
-pushed to origin · HEAD 9020adbd32
+pushed to origin · HEAD a8138db690
 ```
 
 _After pushing, the branch is up to date with the remote._
@@ -14404,7 +14423,7 @@ _After pushing, the branch is up to date with the remote._
 ### `latris sync status`
 
 ```
-remote origin: /tmp/latris-demo-26cnrr1u/remote.git
+remote origin: /tmp/latris-demo-f1kmvnlk/remote.git
 branch: main
 ahead 0 · behind 0 (since last fetch)
 ```
@@ -14414,7 +14433,7 @@ _Sync state is also tracked per version. Once the project is shared, you publish
 ### `latris version publish main`
 
 ```
-published 'main' · commit 9020adbd32
+published 'main' · commit a8138db690
 ```
 
 _Per-version status: the published version is in sync, while the what-if alternatives remain local until you publish them too._
@@ -14433,7 +14452,7 @@ _Publish one of the alternatives, then check status again._
 ### `latris version publish What-if: add meteorology`
 
 ```
-published 'lineage/01M8ZVKF9J30K6EZJ058QJX5RX' · commit bb7d427d09
+published 'lineage/01M8ZWPSBYXD52KX50JHJSYPW5' · commit 5d02f10aeb
 ```
 
 ### `latris version sync-status`
@@ -14460,8 +14479,8 @@ _Meanwhile we make a different change to the same version; the app fetches and d
 ### `latris node add Our local change`
 
 ```
-added concept Our local change (node_01M8ZVKQPWW321R0430X6N9SSP) · commit 
-aeda5b904b
+added concept Our local change (node_01M8ZWQ1XDNGDGSN6Y7E0JXB8Z) · commit 
+24ebc511e4
 ```
 
 ### `latris version sync-status`
@@ -14486,7 +14505,7 @@ _Keep our line; the shared copy is archived (kept, not deleted)._
 
 ```
 reconciled 'main' (kept mine); the other line is archived as 
-version_01M8ZVKSQKFWPK303KCBBXJTKG
+version_01M8ZWQ3X28511M457D8WY6NAP
 ```
 
 ### `latris version sync-status`
@@ -14516,16 +14535,16 @@ Air Quality CLD v1 — in sync
   Collaborator's what-if — published by a collaborator (not in your workspace)
 ```
 
-### `latris version add lineage/01M8ZVKTTWXJ1RZ4HYZ0SFC768`
+### `latris version add lineage/01M8ZWQ4XM0RKQY9YH4B1J4WXT`
 
 ```
-added 'lineage/01M8ZVKTTWXJ1RZ4HYZ0SFC768' to your workspace
+added 'lineage/01M8ZWQ4XM0RKQY9YH4B1J4WXT' to your workspace
 ```
 
 ### `latris sync pull`
 
 ```
-pulled from origin · HEAD 3e1ded5792
+pulled from origin · HEAD 89db7eea09
 ```
 
 _The hosted Latris service adds accounts to this: sign in, share a project under a name, and anyone you add can clone it by that name. Here the test suite's stand-in plays the service (`tests/sync/fake_control_plane.py`: an in-memory server, a dict for the keyring, a local bare repository per project), so nothing leaves this machine. Signing in takes two calls: the first emails a code, the second gives it back._
@@ -14574,9 +14593,9 @@ _On another machine, someone the project is shared with lists what they can open
 Air quality  proj_3 · owner
 ```
 
-### `latris sync clone Air quality /tmp/latris-demo-26cnrr1u/pipeline-checkout`
+### `latris sync clone Air quality /tmp/latris-demo-f1kmvnlk/pipeline-checkout`
 
 ```
-cloned "Air quality" (proj_3) → /tmp/latris-demo-26cnrr1u/pipeline-checkout
+cloned "Air quality" (proj_3) → /tmp/latris-demo-f1kmvnlk/pipeline-checkout
 ```
 
