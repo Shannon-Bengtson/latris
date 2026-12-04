@@ -2808,7 +2808,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["test", "add", "extreme-condition", "--observe", "Discharge", "--set", "Bed slope=0",
             "--equals", "0", "--rationale", "A level channel doesn't flow."])
     ex.note("Run them. One fails: the model gives less than the station records. The command still exits "
-            "0, and the failure opens a question about the test.")
+            "0, and the failure opens a question about the test. The last test is one nobody wrote: Latris "
+            "checks the units of every equation model itself and reports that as a test too.")
     ex.run(["test", "run"])
     ex.run(["test", "list"])
     ex.run(["test", "show", gauged])

@@ -70,7 +70,9 @@ The Test stage's register is `operations/model_tests.py` (`tests/tests.yaml`, ru
 a `Kind` registered in `operations/test_kinds/`: its step of the Test stage, which model types can
 have one (read from the type's `Formalism`, never its name), what its criterion must say, how it runs
 and how it reads. A new kind is one registration; the register, CLI (`latris test`), routes
-(`/api/tests`) and report section pick it up. Design: `docs/engineering/MODEL_TESTING.md`.
+(`/api/tests`) and report section pick it up. A verification kind is `automatic` (Latris adds it when
+tests run; nobody writes one), and a model type has it by declaring `Formalism.verification[kind]`: the
+gap types of its own structure check that the test reads, or a function that runs the model. Design: `docs/engineering/MODEL_TESTING.md`.
 
 ## Public Python API
 

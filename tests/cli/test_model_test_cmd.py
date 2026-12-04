@@ -14,6 +14,15 @@ from latris.testing import build_example
 runner = CliRunner(env={"COLUMNS": "400"})  # wide, so a table cell isn't wrapped mid-phrase
 
 
+@pytest.fixture(autouse=True)
+def only_the_tests_written_here(monkeypatch) -> None:
+    """These are about the tests a person or an agent writes. The checks Latris adds itself when tests run
+    (units, conservation, step size) have their own file: tests/operations/test_verification_tests.py."""
+    from latris.operations import model_tests as register
+
+    monkeypatch.setattr(register, "_add_automatic", lambda paths, tests: [])
+
+
 def _json(*args: str) -> dict:
     result = runner.invoke(app, ["--json", *args])
     assert result.exit_code == 0, result.output

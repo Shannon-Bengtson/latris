@@ -8,6 +8,8 @@
 - Where a test stands is worked out from its runs, never stored: a run counts while the test and the model
   are as they were when it ran.
 - Nothing is refused for want of a test.
+- Verification tests (units, conservation, step size) need no criterion from a person: Latris adds them
+  itself, for each model type that has the check, when the tests are run.
 
 What each kind of test is and how it runs: ``operations/test_kinds``. Design:
 ``docs/engineering/MODEL_TESTING.md``.
@@ -109,7 +111,7 @@ class Standing:
     setup: str  # the setup and the criterion as a reader is shown them
     criterion: str
     # Set by a person, or confirmed by one, before its first run ("before"); confirmed only after ("after");
-    # proposed by an AI and never confirmed ("never").
+    # proposed by an AI and never confirmed ("never"); a check Latris itself makes ("latris").
     confirmed: str
     edited_after_run: bool = False  # what it asks was changed after it had run: its earlier runs were of another test
 
@@ -119,6 +121,8 @@ class Standing:
 
 
 def _confirmed(test: ModelTest, first: ModelTestRun | None) -> str:
+    if test.origin == "computed":
+        return "latris"  # a check Latris makes of every model of the type: nobody's expectation to confirm
     if test.origin != "ai-proposed":
         return "before"
     if test.checked is None:
@@ -327,6 +331,9 @@ def add_test(
     why_not = k.unable(model_type)
     if why_not:
         raise ValueError(why_not)
+    if k.automatic:
+        raise ValueError(f"nobody writes a {k.name} test: Latris makes this check itself when the tests are run "
+                         "(`latris test run`)")
     rationale = (rationale or "").strip()
     if not rationale:
         raise ValueError("a test needs a rationale: why must the model behave this way?")
@@ -360,6 +367,36 @@ def add_test(
     return test, sha
 
 
+def _add_automatic(paths: ProjectPaths, register: ModelTestRegister) -> list[ModelTest]:
+    """Add the verification tests this model can have and doesn't yet: one per kind and model type, when
+    the type declares the check and this model has something for it to hold. One that was retired stays
+    retired."""
+    from latris.operations import formalisms
+    from latris.operations.predictors import MODEL
+    from latris.repo.yaml_io import load_model
+    from latris.schema.project import ProjectFoundation
+
+    have = {(t.model_type, t.kind) for t in register.tests}
+    author = _actor.author(paths.root)
+    added: list[ModelTest] = []
+    for model_type in load_model(ProjectFoundation, paths.project_yaml).selected_model_types:
+        plugin = formalisms.get(model_type)
+        for k in test_kinds.kinds():
+            check = plugin.verification.get(k.name) if plugin is not None and k.automatic else None
+            if check is None or (model_type, k.name) in have:
+                continue
+            if check.applies is not None and not check.applies(paths):
+                continue
+            added.append(ModelTest(
+                id=new_id("test"), model_type=model_type, kind=k.name, statement=k.holds,
+                observe=Observation(target_id=MODEL), criterion=Criterion(),
+                rationale="Latris checks this of every model of the type that has it.",
+                origin="computed", author=author,
+            ))
+    register.tests.extend(added)
+    return added
+
+
 _CRITERION_WORDS = ("expect", "min", "max", "equals", "tolerance", "rank", "than")
 
 
@@ -385,6 +422,9 @@ def edit_test(
     test = _find(ref, register)
     if test.retired is not None:
         raise ValueError(f"{test.id} is retired: a retired test isn't edited")
+    if test_kinds.kind(test.kind).automatic:
+        raise ValueError(f"a {test.kind} test is Latris's own check: there is nothing in it to edit (retire it "
+                         "if it doesn't apply)")
     if statement is None and rationale is None and not criterion:
         raise ValueError("say what to change: the statement, the rationale, or the criterion")
     unknown = sorted(set(criterion or {}) - set(_CRITERION_WORDS))
@@ -467,6 +507,13 @@ def run_tests(
 
     paths = require_project(root)
     register = load(paths)
+    try:  # the model as it is before this run writes anything
+        commit, dirty = git.head_sha(paths.root), git.is_dirty(paths.root)
+    except git.GitError:
+        commit, dirty = None, False
+    automatic = _add_automatic(paths, register) if not refs else []
+    if automatic:
+        _save(paths, register)
     chosen = [_find(r, register) for r in refs] if refs else [t for t in register.tests if t.retired is None]
     retired = [t for t in chosen if t.retired is not None]
     if retired:
@@ -476,10 +523,6 @@ def run_tests(
         chosen = [t for t in chosen if t.id in waiting]
     if not chosen:
         return [], None
-    try:
-        commit, dirty = git.head_sha(paths.root), git.is_dirty(paths.root)
-    except git.GitError:
-        commit, dirty = None, False
     author, agent = _actor.author(paths.root), _actor.agent()
     paths.tests_dir.mkdir(parents=True, exist_ok=True)
     results: list[tuple[ModelTest, ModelTestRun]] = []
@@ -493,7 +536,7 @@ def run_tests(
         )
         dump_jsonl_append(run, paths.test_runs_jsonl)
         results.append((test, run))
-    touched = [paths.test_runs_jsonl]
+    touched = [paths.test_runs_jsonl] + ([paths.tests_yaml] if automatic else [])
     questions = _questions_after(paths, results)
     if questions is not None:
         touched.append(questions)

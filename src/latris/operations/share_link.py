@@ -329,8 +329,8 @@ def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str,
     out = []
     for t in model_tests.load(paths).tests:
         c = t.criterion
-        if t.retired is not None or t.model_type != model_type:
-            continue
+        if t.retired is not None or t.model_type != model_type or t.origin == "computed":
+            continue  # a retired test stays behind, and Latris's own checks are made afresh on the copy
         if any(x.target_id != MODEL and x.target_id not in labels
                for x in (t.observe, c.than, t.setup.sweep, *t.setup.changes) if x is not None):
             continue  # it names a factor the model no longer has

@@ -664,8 +664,8 @@ def _run_tests(result: BuildResult, root: Path) -> None:
 
     if not result.tests:
         return
-    found, _ = model_tests.run_tests(result.tests, root=root)
-    result.tests_summary = model_tests.summary(found)
+    model_tests.run_tests(root=root)  # with the checks Latris makes itself
+    result.tests_summary = model_tests.summary(model_tests.standings(root=root))
     result.commit_sha = git.head_sha(root)
 
 

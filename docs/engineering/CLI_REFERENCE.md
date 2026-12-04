@@ -922,6 +922,14 @@ factor within `--min`/`--max`: 2 is doubling), `extreme-condition` and
 above or below another in the same units, read the same way unless
 `--than-cell` or `--than-state` says otherwise).
 
+Verification tests (`units`, `conservation`, `step-size`) are checks Latris
+makes itself: nobody writes one. `latris test run` with no test named adds
+the ones this model can have (dimensional consistency for system dynamics
+and equation models; probabilities summing to one for Bayesian networks and
+Markov models; for system dynamics also stocks declared non-negative, and
+whether halving the time step moves a stock's final value by more than 1%).
+They are listed as set by Latris, and can be retired like any test.
+
 `test edit` changes the words or the criterion, not what the test changes
 and reads (write another test for that). A changed criterion is a different
 test: it reads as not run, the record says it was edited after a run, a

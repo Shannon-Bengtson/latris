@@ -2,7 +2,7 @@
 
 *Proposed 2026-12-03, agreed 2026-12-04. Step 1
 ([#148](https://github.com/Shannon-Bengtson/latris/issues/148)) and the
-behaviour half of step 2
+behaviour tests and three verification checks of step 2
 ([#149](https://github.com/Shannon-Bengtson/latris/issues/149)) are built: see
 [Built so far](#built-so-far), which also says where the build differs from
 the text below. The rest is not built; the order and the issues are under
@@ -585,7 +585,8 @@ carries both.
    The registry change, the `ModelTest` schema and register, the report
    section (which starts by saying "No tests recorded" for every existing
    model), and the track rename. Two behaviour kinds came with it.
-2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149); behaviour built).
+2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149); behaviour and
+   three verification checks built).
    The remaining behaviour kinds, editing a test, the build-spec block, and
    the checkpoint questions; then verification tests: units
    surfaced, step size, convergence, conservation, reproduces.
@@ -692,10 +693,36 @@ Where step 2 differs from the design above:
 - An entry about a test is not carried in a build spec (entries about
   anything but a factor or a link aren't yet).
 
+**Step 2, verification** (#149; on its branch until merged):
+
+- Three kinds, each a check Latris makes itself: `units` (system
+  dynamics, equation model), `conservation` (a Bayesian network's table
+  rows and a Markov model's starting cohort and transition probabilities
+  sum to one; a system dynamics stock declared non-negative stays so) and
+  `step-size` (system dynamics: halving the time step moves no stock's
+  final value by more than 1% of its largest value).
+- A model type declares its checks (`Formalism.verification`): either the
+  gap types of its own structure check that the test reads (one
+  computation, two readers), or a function that runs the model.
+- Nobody writes one. `latris test run` (with no test named) adds the ones
+  this model can have, recorded as `computed` and shown as set by Latris;
+  one that was retired is not added again. A check that would hold
+  nothing in this model is not added (no stock declared non-negative; the
+  adaptive method, which chooses its own step).
+- A check that finds nothing wrong in a model its own structure check
+  calls incomplete is inconclusive, not passed: what is missing has not
+  been checked.
+- A copy built from a spec runs these with the tests the spec brought.
+
 Not built yet, and where each goes:
 
-- Verification tests; a causal loop diagram's `direction` test from
-  `analyse propagate`; starting a test from a saved scenario: #149.
+- `convergence` (a sampled result is stable across seeds and at twice the
+  sample size) and `reproduces` (a recorded result comes out the same
+  again): each needs every sampling analysis to be re-runnable without
+  recording, which the result machinery does not offer yet. An event
+  tree's conservation. A causal loop diagram's `direction` test from
+  `analyse propagate`; starting a test from a saved scenario. #149 stays
+  open for these.
 - The report's untested outputs, tested range, and fit to the data used
   for fitting; `predict`'s `testing` block; a sign-off recording the test
   state; findings carrying a failed test: with the kinds that need them

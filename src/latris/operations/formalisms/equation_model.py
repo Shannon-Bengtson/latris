@@ -10,6 +10,7 @@ from latris.operations.formalisms import (
     ChatTool,
     Formalism,
     ResultKind,
+    Verification,
     default_origin,
     register,
     spec_checked,
@@ -474,6 +475,9 @@ register(Formalism(
         "eq_formulas_valid": ("eq_formula_invalid", "eq_unknown_reference", "eq_name_collision", "eq_circular",
                               "eq_units", "eq_scenario_invalid", "eq_range_invalid"),
         "eq_links_match": ("eq_missing_link", "eq_unused_link"),
+    },
+    verification={
+        "units": Verification(gap_types=("eq_units",), passed="Every formula is dimensionally consistent."),
     },
     claims=_claims,
     centrality=False,

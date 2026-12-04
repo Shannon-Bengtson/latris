@@ -11,6 +11,15 @@ from latris.server.app import create_app
 from latris.testing import build_example
 
 
+@pytest.fixture(autouse=True)
+def only_the_tests_written_here(monkeypatch) -> None:
+    """These are about the tests a person or an agent writes. The checks Latris adds itself when tests run
+    (units, conservation, step size) have their own file: tests/operations/test_verification_tests.py."""
+    from latris.operations import model_tests as register
+
+    monkeypatch.setattr(register, "_add_automatic", lambda paths, tests: [])
+
+
 @pytest.fixture
 def client(tmp_path: Path, git_identity) -> TestClient:
     return TestClient(create_app(project_root=build_example("equation_model", tmp_path / "channel")))
@@ -26,7 +35,9 @@ def test_no_tests_is_said(client: TestClient) -> None:
     assert client.get("/api/tests").json()["result"] == {"summary": "No tests recorded.", "tests": []}
     kinds = client.get("/api/tests/kinds", params={"model_type": "dag"}).json()["result"]
     assert {k["kind"] for k in kinds} >= {"direction", "magnitude"}
-    assert all(k["step"] == "test.behaviour" and "no behaviour tests" in k["unable"] for k in kinds)
+    behaviour = [k for k in kinds if k["step"] == "test.behaviour"]
+    assert len(behaviour) == 7 and all("no behaviour tests" in k["unable"] for k in behaviour)
+    assert {k["kind"] for k in kinds if k["step"] == "test.verification"} == {"units", "conservation", "step-size"}
     assert all(k["unable"] is None for k in client.get("/api/tests/kinds").json()["result"])
     ran = client.post("/api/tests/run", json={}).json()
     assert ran["commit_sha"] is None and ran["result"]["ran"] == []

@@ -22,6 +22,15 @@ from latris.schema.provenance import Question
 MT = "equation_model"
 
 
+@pytest.fixture(autouse=True)
+def only_the_tests_written_here(monkeypatch) -> None:
+    """These are about the tests a person or an agent writes. The checks Latris adds itself when tests run
+    (units, conservation, step size) have their own file: tests/operations/test_verification_tests.py."""
+    from latris.operations import model_tests as register
+
+    monkeypatch.setattr(register, "_add_automatic", lambda paths, tests: [])
+
+
 @pytest.fixture
 def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
     """A channel: discharge = velocity × width × depth (0.9 × 8 × 1.5 = 10.8 m³/s)."""

@@ -43,6 +43,9 @@ class Kind:
     # The setup and the criterion as a reader is shown them: ("Contact rate +20%", "Infected (peak) increases").
     # (test, each thing's name by its ID) → no model is loaded to say what a test is.
     words: Callable[[ModelTest, dict[str, str]], tuple[str, str]]
+    # Latris adds one itself for every model type that can have it: the check needs no criterion from a
+    # person. Nobody writes one by hand.
+    automatic: bool = False
 
     def __post_init__(self) -> None:
         require_step(self.step, "test")
@@ -59,7 +62,7 @@ def register(kind: Kind) -> Kind:
 
 
 def _load() -> None:
-    from latris.operations.test_kinds import behaviour  # noqa: F401 — registers its kinds
+    from latris.operations.test_kinds import behaviour, verification  # noqa: F401 — register their kinds
 
 
 def kinds() -> list[Kind]:

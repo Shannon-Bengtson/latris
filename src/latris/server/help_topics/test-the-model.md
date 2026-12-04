@@ -23,7 +23,17 @@ The stage has five steps, one for each thing a model can be held against:
 - **Comparison tests:** a result from somewhere else (a publication, another model, another version).
 - **Tests against outcomes:** an outcome that has not happened yet.
 
-Behaviour tests and tests against outcomes are available now. The report lists the steps with no test, so a reader can see what was not done.
+Verification, behaviour tests and tests against outcomes are available now. The report lists the steps with no test, so a reader can see what was not done.
+
+## Verification
+
+Latris makes these checks itself; you don't write them. The first time you run the tests (`latris test run`), it adds the ones your model can have:
+
+- **Units:** every equation is dimensionally consistent (system dynamics, equation models).
+- **Conservation:** probabilities sum to one (Bayesian networks, Markov models), and a system dynamics stock you declared non-negative stays so.
+- **Step size:** halving a system dynamics model's time step moves no stock's final value by more than 1%.
+
+They appear in the list as set by Latris. While the model is incomplete a check is inconclusive, since what is missing hasn't been checked.
 
 ## Behaviour tests
 

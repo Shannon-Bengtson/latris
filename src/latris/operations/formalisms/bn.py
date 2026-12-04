@@ -17,6 +17,7 @@ from latris.operations.formalisms import (
     ChatTool,
     Formalism,
     ResultKind,
+    Verification,
     default_origin,
     keep_check,
     register,
@@ -821,6 +822,10 @@ register(Formalism(
     validators={
         "state_space_defined": ("missing_state_space",),
         "cpt_complete": ("cpt_conflict", "missing_cpt", "cpt_incomplete", "cpt_unnormalised"),
+    },
+    verification={
+        "conservation": Verification(gap_types=("cpt_unnormalised",),
+                                     passed="Every row of every probability table sums to one."),
     },
     claims=_claims,
     results=(

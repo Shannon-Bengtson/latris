@@ -10,6 +10,7 @@ from latris.operations.formalisms import (
     ChatTool,
     Formalism,
     ResultKind,
+    Verification,
     _psa,
     default_origin,
     register,
@@ -308,6 +309,11 @@ register(Formalism(
         "mk_states": ("mk_too_few_states", "mk_no_start", "mk_start_sum"),
         "mk_transitions": ("mk_no_transitions", "mk_bad_transition", "mk_prob_sum", "mk_overlap",
                            "mk_state_time_limit"),
+    },
+    verification={
+        "conservation": Verification(
+            gap_types=("mk_prob_sum", "mk_start_sum"),
+            passed="The starting cohort sums to one, and no state's transition probabilities exceed one."),
     },
     claims=_claims,
     centrality=False,

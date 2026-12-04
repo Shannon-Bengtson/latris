@@ -18,6 +18,7 @@ from latris.operations.formalisms import (
     ChatTool,
     Formalism,
     ResultKind,
+    Verification,
     default_origin,
     keep_check,
     register,
@@ -657,6 +658,77 @@ def _mermaid(paths, entities, edges) -> str:  # noqa: ANN001
     return "\n".join(lines) + "\n"
 
 
+# ── verification (the Test stage) ────────────────────────────────────
+
+_STEP_TOLERANCE = 0.01  # halving the step may move a stock's final value by this share of its largest value
+
+
+def _simulated(paths, **settings):  # noqa: ANN001, ANN003, ANN202
+    from latris.operations import sd as sd_ops
+    from latris.operations import sd_inference
+
+    model = sd_ops.compile_project(root=paths.root, **settings)
+    result = sd_inference.simulate(model)
+    if not result.success:
+        raise ValueError(f"the simulation failed: {result.message}")
+    return model, result
+
+
+def _compiles(paths):  # noqa: ANN001, ANN202
+    from latris.operations import sd as sd_ops
+
+    try:
+        return sd_ops.compile_project(root=paths.root)
+    except ValueError:
+        return None
+
+
+def _has_non_negative(paths) -> bool:  # noqa: ANN001
+    model = _compiles(paths)
+    return model is not None and bool(model.non_negative)
+
+
+def _verify_non_negative(paths) -> tuple[str, str]:  # noqa: ANN001
+    model, result = _simulated(paths)
+    watched = sorted((s for s in model.non_negative if s in result.series), key=lambda i: model.labels[i].casefold())
+    if not watched:
+        raise ValueError("no stock is declared non-negative any more")
+    below = [(model.labels[s], min(result.series[s]), model.unit_text.get(s) or "") for s in watched
+             if result.series[s] and min(result.series[s]) < -1e-9]
+    if below:
+        return "failed", "; ".join(f"{label} went down to {low:.6g} {units}".rstrip() for label, low, units in
+                                   below) + ", although declared non-negative."
+    n = len(watched)
+    return "passed", (f"The {n} stock{'s' if n != 1 else ''} declared non-negative stayed so over the run: "
+                      + ", ".join(model.labels[s] for s in watched) + ".")
+
+
+def _fixed_step(paths) -> bool:  # noqa: ANN001
+    model = _compiles(paths)
+    return model is not None and model.settings.integration_method != "adaptive" and bool(model.stocks)
+
+
+def _verify_step_size(paths) -> tuple[str, str]:  # noqa: ANN001
+    model, full = _simulated(paths)
+    st = model.settings
+    if st.integration_method == "adaptive":
+        raise ValueError("the adaptive method chooses its own step")
+    _, half = _simulated(paths, dt=st.dt / 2, saveper=st.saveper or st.dt)
+    worst = (0.0, "", 0.0, 0.0)
+    for s in model.stocks:
+        if s not in full.series:
+            continue  # the structure behind a SMOOTH or DELAY: computed, not a stock of the modeller's
+        a, b = full.series[s][-1], half.series[s][-1]
+        scale = max((abs(x) for x in full.series[s]), default=0.0) or 1.0
+        worst = max(worst, (abs(a - b) / scale, model.labels[s], a, b))
+    moved, label, a, b = worst
+    step = f"Halving the time step ({st.dt:g} to {st.dt / 2:g} {st.time_units})"
+    if moved > _STEP_TOLERANCE:
+        return "failed", (f"{step} moved the final value of {label} from {a:.6g} to {b:.6g}, {moved:.1%} of its "
+                          "largest value: the step is too long for this model.")
+    return "passed", f"{step} moved no stock's final value by more than {max(moved, 0):.2%} of its largest value."
+
+
 register(Formalism(
     model_type="sd",
     # SD roles are one per factor (stock, flow, ...), so the outcome is kept with the SD settings.
@@ -666,6 +738,12 @@ register(Formalism(
     set_outcome=_set_outcome,
     structure_problems=_problems,
     validators=_VALIDATORS,
+    verification={
+        "units": Verification(gap_types=("units_invalid", "flow_units_incompatible", "units_mismatch"),
+                              passed="Every equation and every flow into a stock is dimensionally consistent."),
+        "conservation": Verification(run=_verify_non_negative, applies=_has_non_negative),
+        "step-size": Verification(run=_verify_step_size, applies=_fixed_step),
+    },
     results=(
         ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['sd-simulation']),
                    kind="sd-simulation", title="Simulation", render=_simulation, analysis="simulate",

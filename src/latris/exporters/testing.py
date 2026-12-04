@@ -18,6 +18,8 @@ _esc, _table = md.esc, md.table
 def _set_by(s: Any) -> str:
     """Who set the test, and whether a person stood behind it before it first ran."""
     test = s.test
+    if test.origin == "computed":
+        return "Latris"
     if test.origin != "ai-proposed":
         return test.author.name
     who = f"AI ({test.agent})" if test.agent else "AI"
@@ -60,6 +62,8 @@ def _not_tested(by_step: dict[str, list[Any]], outcomes: int, model_types: list[
             unable = {k.unable(mt) for k in mine for mt in model_types}
             if model_types and None not in unable:
                 why = " " + " ".join(f"{u}." for u in sorted(u for u in unable if u))
+            elif any(k.automatic and k.unable(mt) is None for k in mine for mt in model_types):
+                why = " Latris makes these checks itself when the tests are run; they have not been run."
         lines.append(f"- **{step.name}** ({step.description[0].lower()}{step.description[1:].rstrip('.')}): none."
                      + why)
     return lines

@@ -131,6 +131,22 @@ class Analysis:
 
 
 @dataclass(frozen=True)
+class Verification:
+    """A check Latris makes of every model of a type, reported as a verification test (the Test stage).
+
+    Either the type's structure problems of the ``gap_types`` named (none: it passed, and ``passed`` says
+    what that means), or ``run``: paths → (outcome, what was found), raising ``ValueError`` when the model
+    can't be run."""
+
+    gap_types: tuple[str, ...] = ()
+    passed: str = ""
+    run: Callable[[Any], tuple[str, str]] | None = None
+    # paths → whether this model has anything for the check to hold (a model with no stock declared
+    # non-negative has no such stock to watch). Unset: it always does.
+    applies: Callable[[Any], bool] | None = None
+
+
+@dataclass(frozen=True)
 class Formalism:
     model_type: str
 
@@ -146,6 +162,8 @@ class Formalism:
     structure_problems: Callable[[Path], list[Any]] | None = None  # root → problems (target_id, gap_type, message)
     validators: dict[str, tuple[str, ...]] = field(default_factory=dict)  # validator name → gap types it reports
     whole_label: str = "(model)"  # how a problem about the whole model is labelled
+    # verification test kind (``operations/test_kinds/verification``) → the check behind it
+    verification: dict[str, Verification] = field(default_factory=dict)
 
     # ── interpretation ──
     claims: Claims | None = None
