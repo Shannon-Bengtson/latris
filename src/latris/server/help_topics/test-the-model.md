@@ -58,6 +58,9 @@ A comparison test holds the model to a result from somewhere else.
 - **Published value:** an output is within a tolerance of the value a source reports. Add the source first (`latris ref add`), then name it:
   `latris test add published-value --observe Recovered --equals 796816 --tolerance 0.1% --source kermack1927 --rationale "The paper's final size."`
   The citation is recorded on the test, so the report shows where the number comes from and whether anyone has checked it against the source. `--source` works on any kind of test.
+- **Agreement between model types:** when a project has two model types that compute (a Bayesian network and a system dynamics model, say), hold them to say the same thing. Say what to change and read on each side:
+  `latris test add agreement -m sd --observe "Waiting time" --change "Staffing=+20%" --with-type bn --with-observe "Waiting time" --with-state long --with-set "Staffing=high" --rationale "More staff, shorter waits, in both."`
+  The two outputs must move the same way; with `--tolerance` they must take the same value. A disagreement points at a difference in structure or values worth finding.
 
 Name inputs and outputs by their factor labels. `--change` moves an input by an amount (`+20%`, `-5`), `--set` sets it to a value or observes a state (`"Air quality=poor"`), and `--do` makes a state so (an intervention). For a time series, `--metric` says which number to read (`final`, `peak`, `mean`, `at:10`); for a probability, `--state` says which state. Every test needs a `--rationale`: why the model must behave this way.
 

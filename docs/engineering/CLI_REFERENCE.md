@@ -893,6 +893,10 @@ latris test add ordering --observe <factor> --above|--below <factor> [--than-cel
                           [--change … | --set … | --do …] --rationale "..."
 latris test add published-value --observe <factor> --equals X --tolerance 0.5|1% --source <bibkey>
                           [--change … | --set … | --do …] --rationale "..."
+latris test add agreement --observe <factor> [--change … | --set … | --do …] [-m TYPE]
+                          --with-type TYPE [--with-observe <factor>] [--with-cell C] [--with-metric M]
+                          [--with-state S] [--with-change … | --with-set … | --with-do …]
+                          [--tolerance 0.5|1%] --rationale "..."
 latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
                           --tolerance … --above|--below …] [--clear min|max|tolerance]
 latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
@@ -927,7 +931,13 @@ comparison test: the output is within `--tolerance` of the value a source
 reports (`--equals`), and `--source` names the reference (`latris ref add`).
 The citation is recorded as evidence on the test's criterion, in the same
 commit, so it is shown and checked like any other; `--source` works on every
-kind, and `published-value` needs it.
+kind, and `published-value` needs it. `agreement` holds two model types of
+one project to agree: `--with-type` names the other type, and the `--with-*`
+options say what to read and change there, in that type's own terms (the
+same factor is read when `--with-observe` is left out). With a change on
+each side and no tolerance, the two outputs must move the same way; with
+`--tolerance`, they must take the same value (same units; a share is of the
+larger). The run counts only while both model types are as they were.
 
 Verification tests (`units`, `conservation`, `step-size`) are checks Latris
 makes itself: nobody writes one. `latris test run` with no test named adds

@@ -1,9 +1,14 @@
-"""Comparison tests: the model's result against a result from somewhere else, within a stated tolerance.
+"""Comparison tests: the model's result against a result from somewhere else.
 
 ``published-value`` holds an output to a value a source reports. The source is a reference in the project's
 library, cited as evidence on the test's criterion (``operations/model_tests.add_test(source=…)``), so the
 citation is shown, checked and carried like any other. Design: ``docs/engineering/MODEL_TESTING.md`` →
 "Comparison tests".
+
+``agreement`` holds two model types of one project to agree. Every type is drawn from one model map, so
+the same question can be asked of two of them: each side says what to change and what to read in its own
+terms (``ModelTest.other``), and the test holds the two outputs to move the same way, or, with a
+tolerance, to take the same value.
 """
 
 from __future__ import annotations
@@ -11,7 +16,7 @@ from __future__ import annotations
 from latris.operations.test_kinds import Kind, Measured, register
 from latris.operations.test_kinds import behaviour as b
 from latris.repo.layout import ProjectPaths
-from latris.schema.model_tests import ModelTest
+from latris.schema.model_tests import Criterion, ModelTest, Setup
 
 STEP = "test.comparison"
 
@@ -56,4 +61,127 @@ PUBLISHED_VALUE = register(Kind(
     name="published-value", step=STEP, title="Published value",
     holds="An output is within a stated tolerance of a value a source reports.",
     unable=b.unable, prepare=_check, run=_run, words=_words, cites=True,
+))
+
+
+# ── agreement between two model types ────────────────────────────────
+
+
+def _type_name(model_type: str) -> str:
+    from latris.schema.model_types import get_model_type
+
+    try:
+        return get_model_type(model_type).display_name
+    except (KeyError, ValueError):
+        return model_type
+
+
+def _sides(test: ModelTest) -> tuple[ModelTest, ModelTest]:
+    """The test as two tests of one model type each: this one's side, and the other's."""
+    o = test.other
+    assert o is not None
+    bare = Criterion()
+    return (test.model_copy(update={"other": None, "criterion": bare}),
+            test.model_copy(update={"model_type": o.model_type, "setup": Setup(changes=o.changes),
+                                    "observe": o.observe, "other": None, "criterion": bare}))
+
+
+def _prepare_agreement(test: ModelTest, paths: ProjectPaths) -> tuple[b._Reader, b._Reader]:
+    c, o = test.criterion, test.other
+    if o is None:
+        raise ValueError("an agreement test names the other model type and what to read there")
+    if o.model_type == test.model_type:
+        raise ValueError("an agreement test is between two model types: this names the same one twice")
+    why_not = b.unable(o.model_type)
+    if why_not:
+        raise ValueError(why_not)
+    if c.tolerance is None and not (test.setup.changes and o.changes):
+        raise ValueError("an agreement test says what must agree: change an input on each side (the two "
+                         "outputs must then move the same way), or give a tolerance (they must take the "
+                         "same value)")
+    b._prepare(test, paths, uses=("tolerance",))  # refuses what the kind has no use for
+    mine, theirs = _sides(test)
+    return b._Reader(mine, paths), b._Reader(theirs, paths)
+
+
+def _check_agreement(test: ModelTest, paths: ProjectPaths) -> None:
+    here, there = _prepare_agreement(test, paths)
+    differ = _different_units(here, there) if test.criterion.tolerance is not None else None
+    if differ:
+        raise ValueError(differ)
+
+
+def _different_units(here: b._Reader, there: b._Reader) -> str | None:
+    def plain(units: str | None) -> str:
+        return "" if (units or "") == "dimensionless" else units or ""  # a probability is a pure number too
+
+    if plain(here.units) == plain(there.units):
+        return None
+    return (f"the two outputs are in different units ({here.units or 'none'} and {there.units or 'none'}): "
+            "they can move the same way, but not take the same value")
+
+
+def _run_agreement(test: ModelTest, paths: ProjectPaths) -> Measured:
+    try:
+        here, there = _prepare_agreement(test, paths)
+        return _same_value(test, here, there) if test.criterion.tolerance is not None \
+            else _same_way(test, here, there)
+    except ValueError as exc:
+        return b._could_not_run(exc)
+
+
+def _names(test: ModelTest) -> tuple[str, str]:
+    assert test.other is not None
+    return _type_name(test.model_type), _type_name(test.other.model_type)
+
+
+def _same_way(test: ModelTest, here: b._Reader, there: b._Reader) -> Measured:
+    a, z = _names(test)
+    before = here.read(changed=False), there.read(changed=False)
+    after = here.read(changed=True), there.read(changed=True)
+    moved = b._moved(before[0], after[0]), b._moved(before[1], after[1])
+    detail = (f"In {a} it {b._MOVED[moved[0]]} ({here.shown(before[0])} to {here.shown(after[0])}); "
+              f"in {z} it {b._MOVED[moved[1]]} ({there.shown(before[1])} to {there.shown(after[1])}).")
+    return Measured("passed" if moved[0] == moved[1] else "failed", detail, after[0], after[1], here.units)
+
+
+def _same_value(test: ModelTest, here: b._Reader, there: b._Reader) -> Measured:
+    c, o = test.criterion, test.other
+    assert c.tolerance is not None and o is not None
+    differ = _different_units(here, there)
+    if differ:
+        raise ValueError(differ)
+    a, z = _names(test)
+    mine, other = here.read(changed=bool(test.setup.changes)), there.read(changed=bool(o.changes))
+    allowed = c.tolerance * max(abs(mine), abs(other)) if c.tolerance_relative else c.tolerance
+    detail = (f"It is {here.shown(mine)} in {a} and {there.shown(other)} in {z}: "
+              f"{b.number(abs(mine - other))} apart{_within(test, here.units)}.")
+    return Measured("passed" if abs(mine - other) <= allowed else "failed", detail, mine, other, here.units)
+
+
+def _within(test: ModelTest, units: str | None = None) -> str:
+    c = test.criterion
+    if c.tolerance is None:
+        return ""
+    if c.tolerance_relative:
+        return f" (within {b.number(c.tolerance * 100)}% of the larger)"
+    return b._tolerance(test, units)
+
+
+def _words_agreement(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
+    o = test.other
+    if o is None:
+        return b._changes(test, names), b._observed(test, names)
+    mine, theirs = _sides(test)
+    a, z = _type_name(test.model_type), _type_name(o.model_type)
+    setup = "; ".join(f"{b._changes(side, names)} in {name}"
+                      for side, name in ((mine, a), (theirs, z)) if side.setup.changes)
+    how = "move the same way" if test.criterion.tolerance is None else f"take the same value{_within(test)}"
+    return setup, f"{b._observed(mine, names)} in {a} and {b._observed(theirs, names)} in {z} {how}"
+
+
+AGREEMENT = register(Kind(
+    name="agreement", step=STEP, title="Agreement between model types",
+    holds="Two model types of the project say the same: two outputs move the same way, or take the same value.",
+    unable=b.unable, prepare=_check_agreement, run=_run_agreement, words=_words_agreement,
 ))

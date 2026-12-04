@@ -731,6 +731,24 @@ until merged):
   one.
 - A build spec carries the source by its key, and the copy cites it again.
 
+**Step 3, agreement between two model types** (#150; on its branch until
+merged):
+
+- `agreement` (`test_kinds/comparison.py`): the test has a second side,
+  `ModelTest.other` (`Counterpart`: the other model type, its own changes
+  and the output read there). Two model types rarely share inputs (a
+  simulation's rate, a network's state), so each side states its changes
+  in its own terms.
+- With a change on each side and no tolerance, the two outputs must move
+  the same way. With a tolerance they must take the same value, which
+  needs the same units (a probability and a dimensionless quantity
+  compare); a tolerance given as a share is of the larger of the two.
+- The run records the fingerprint of both model types, so a change to
+  either makes the test read as not run.
+- Where this differs from the design: agreement on a ranking (two types
+  preferring the same option) is not built; and a test of two types is
+  not carried in a build spec, which holds one model type.
+
 **Step 3, tests against outcomes scored** (#150; on its branch until
 merged):
 

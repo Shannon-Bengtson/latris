@@ -126,7 +126,8 @@ A test (`ModelTest`, `schema/model_tests.py`) says what to do to the model
 read (`observe`) and what must be true of it (`criterion`: `expect`, `min`
 and `max`, `equals` with a `tolerance`, or `rank` against another output;
 its kind says which it uses); its `rationale` is why the model must behave so. Where
-the criterion comes from a source, the source is evidence on the test's
+an agreement test holds two model types to the same answer, `other` is the second
+type's side (its own changes and output). Where the criterion comes from a source, the source is evidence on the test's
 `criterion`, not a field of the test. Its state
 (passed, failed, waived, inconclusive, not run) is never stored: it is
 worked out from its latest run, and a run counts only while the test asks

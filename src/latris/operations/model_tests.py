@@ -35,6 +35,7 @@ from latris.schema.ids import id_timestamp, new_id
 from latris.schema.model_tests import (
     TEST_STATES,
     Change,
+    Counterpart,
     Criterion,
     ModelTest,
     ModelTestRegister,
@@ -89,13 +90,17 @@ def definition(test: ModelTest) -> str:
 
     asked = {"model_type": test.model_type, "kind": test.kind, "setup": said(test.setup),
              "observe": said(test.observe), "criterion": said(test.criterion)}
+    if test.other is not None:
+        asked["other"] = said(test.other)
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _model_fingerprint(test: ModelTest, paths: ProjectPaths) -> str:
     from latris.operations.analysis_results import fingerprint
 
-    return fingerprint(paths, test.model_type)
+    mine = fingerprint(paths, test.model_type)
+    # A test of two model types is of both: a change to either makes its run one of an earlier model.
+    return mine if test.other is None else f"{mine}+{fingerprint(paths, test.other.model_type)}"
 
 
 @dataclass(frozen=True)
@@ -169,9 +174,10 @@ def standings(*, include_retired: bool = False, root: Path | None = None) -> lis
         stale, waiver = False, None
         state: TestState = "not-run"
         if latest is not None:
-            if test.model_type not in fingerprints:
-                fingerprints[test.model_type] = _model_fingerprint(test, paths)
-            stale = (latest.definition, latest.model_fingerprint) != (definition(test), fingerprints[test.model_type])
+            of = test.model_type if test.other is None else f"{test.model_type}+{test.other.model_type}"
+            if of not in fingerprints:
+                fingerprints[of] = _model_fingerprint(test, paths)
+            stale = (latest.definition, latest.model_fingerprint) != (definition(test), fingerprints[of])
             if not stale:
                 state = latest.outcome
                 if state == "failed":
@@ -296,6 +302,34 @@ def _criterion(paths: ProjectPaths, model_type: str, said: dict[str, Any]) -> Cr
     )
 
 
+def _moved(paths: ProjectPaths, model_type: str, changes: list[dict[str, Any]] | None) -> list[Change]:
+    out = []
+    for named in changes or []:
+        c = _candidate(paths, model_type, named, output=False)
+        out.append(Change(target_id=c.target_id, cell=c.cell, to=named.get("to"), by=named.get("by"),
+                          mode=named.get("mode") or None))
+    return out
+
+
+def _counterpart(paths: ProjectPaths, other: dict[str, Any] | None) -> Counterpart | None:
+    """The other model type's side of an agreement test, its factors named as that type has them."""
+    if not other:
+        return None
+    from latris.operations.project import active_model_type
+
+    named = str(other.get("model_type") or "").strip()
+    if not named:
+        raise ValueError("say which other model type the test reads")
+    model_type = active_model_type(named, root=paths.root)
+    why_not = test_kinds.kind("agreement").unable(model_type)
+    if why_not:
+        raise ValueError(why_not)
+    if not other.get("observe"):
+        raise ValueError(f"say what the test reads in {model_type}")
+    return Counterpart(model_type=model_type, changes=_moved(paths, model_type, other.get("changes")),
+                       observe=_observation(paths, model_type, other["observe"]))
+
+
 def add_test(
     kind: str,
     statement: str | None = None,
@@ -310,6 +344,7 @@ def add_test(
     tolerance: float | str | None = None,
     rank: str | None = None,
     than: dict[str, Any] | None = None,
+    other: dict[str, Any] | None = None,
     source: str | None = None,
     rationale: str | None = None,
     model_type: str | None = None,
@@ -320,6 +355,9 @@ def add_test(
     ``{target, cell, to | by, mode}``, naming the model's factors as a person does; ``sweep`` is
     ``{target, cell, low, high, points}`` and ``than`` an output named as ``observe`` is. The rationale is
     why the model must behave this way; a test with none says nothing a reader can weigh.
+
+    ``other`` is the other model type's side of an agreement test: ``{model_type, observe, changes}``,
+    its output and inputs named as that type has them.
 
     ``source`` is a reference's key: where the criterion comes from, cited as evidence on the test's
     criterion in the same commit. A kind whose criterion is a source's result needs one.
@@ -345,11 +383,7 @@ def add_test(
     if k.cites and source is None:
         raise ValueError(f"a {k.name.replace('-', ' ')} test names the source that reports the value: add the "
                          "reference (`latris ref add`) and give its key")
-    moved = []
-    for named in changes or []:
-        c = _candidate(paths, model_type, named, output=False)
-        moved.append(Change(target_id=c.target_id, cell=c.cell, to=named.get("to"), by=named.get("by"),
-                            mode=named.get("mode") or None))
+    moved = _moved(paths, model_type, changes)
     across = None
     if sweep:
         c = _candidate(paths, model_type, sweep, output=False)
@@ -360,7 +394,7 @@ def add_test(
     test = ModelTest(
         id=new_id("test"), model_type=model_type, kind=k.name, statement="-",
         setup=Setup(changes=moved, sweep=across),
-        observe=_observation(paths, model_type, observe),
+        observe=_observation(paths, model_type, observe), other=_counterpart(paths, other),
         criterion=_criterion(paths, model_type, {
             "expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
             "rank": rank, "than": than}),

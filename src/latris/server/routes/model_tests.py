@@ -48,6 +48,14 @@ class SweepRequest(BaseModel):
     points: int | None = None
 
 
+class OtherRequest(BaseModel):
+    """The other model type's side of an agreement test: what to change there and what to read."""
+
+    model_type: str
+    observe: ObserveRequest
+    changes: list[ChangeRequest] = Field(default_factory=list)
+
+
 class TestRequest(BaseModel):
     kind: str
     statement: str | None = None
@@ -61,6 +69,7 @@ class TestRequest(BaseModel):
     tolerance: float | str | None = None  # an amount, or a share of the value as "1%"
     rank: Literal["above", "below"] | None = None
     than: ObserveRequest | None = None
+    other: OtherRequest | None = None
     source: str | None = None  # a reference's key: where the criterion comes from, cited on the test
     rationale: str | None = None
     model_type: str | None = None
@@ -110,6 +119,7 @@ def add_test(body: TestRequest, root: Root) -> dict[str, Any]:
         body.kind, body.statement, observe=body.observe.model_dump(),
         changes=[c.model_dump() for c in body.changes], sweep=body.sweep.model_dump() if body.sweep else None,
         expect=body.expect, minimum=body.min, maximum=body.max, equals=body.equals, tolerance=body.tolerance,
+        other=body.other.model_dump() if body.other else None,
         source=body.source, rank=body.rank, than=body.than.model_dump() if body.than else None,
         rationale=body.rationale, model_type=body.model_type, root=root,
     )

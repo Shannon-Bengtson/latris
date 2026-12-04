@@ -1650,6 +1650,23 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "unset-role", "Winter Inversion"])
     ex.run(["sd", "unset-role", "One Year"])
 
+    # ── 7m. Two model types held to agree ─────────────────────────────
+    ex.section(
+        "Two Model Types Held to Agree",
+        "The network and the simulation are drawn from one model map, so the same question can be asked of "
+        "both. An agreement test says what to change and what to read on each side, in each type's own "
+        "terms, and holds the two outputs to move the same way (or, with a tolerance, to take the same "
+        "value). A disagreement points at a difference in structure or values worth finding. Testing is "
+        "shown in full under \"Testing the Model\".",
+    )
+    ex.run(["test", "add", "agreement", "-m", "sd", "--observe", "PM2.5 Load", "--change", "Emission Rate=+20%",
+            "--with-type", "bn", "--with-observe", "Respiratory Health", "--with-state", "poor",
+            "--with-set", "Air Quality Index=poor",
+            "--rationale", "Dirtier air is worse for health, however it is modelled."])
+    from latris.operations import model_tests as _agreement_tests
+
+    ex.run(["test", "run", _agreement_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
+
     # ── 8. AI prompts (mock mode) ─────────────────────────────────────
     ex.section("AI-Assisted Modelling (mock mode)",
                "Demonstrate all AI prompts. In production these call a real LLM; "

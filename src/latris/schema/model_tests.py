@@ -78,6 +78,15 @@ class Observation(SchemaModel):
     state: str | None = None  # which state's probability, when the output is a distribution
 
 
+class Counterpart(SchemaModel):
+    """The same question asked of another model type of the project: what to change there and what to
+    read (an agreement test). Each type has its own inputs, so each side says its own changes."""
+
+    model_type: str
+    changes: list[Change] = Field(default_factory=list)
+    observe: Observation
+
+
 class Criterion(SchemaModel):
     """What must be true of what was read. Which fields a kind of test uses is the kind's to say."""
 
@@ -120,6 +129,7 @@ class ModelTest(Provenanced):
     statement: str
     setup: Setup = Field(default_factory=Setup)
     observe: Observation
+    other: Counterpart | None = None  # the other model type's side, when the test holds two types to agree
     criterion: Criterion
     author: HumanActor
     agent: str | None = None  # the AI that wrote it, when one did
