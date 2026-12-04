@@ -37,6 +37,8 @@ from latris.schema.model_tests import (
     Change,
     Counterpart,
     Criterion,
+    DataSetup,
+    DataSplit,
     ModelTest,
     ModelTestRegister,
     ModelTestRun,
@@ -92,6 +94,8 @@ def definition(test: ModelTest) -> str:
              "observe": said(test.observe), "criterion": said(test.criterion)}
     if test.other is not None:
         asked["other"] = said(test.other)
+    if test.data is not None:
+        asked["data"] = said(test.data)
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -330,6 +334,43 @@ def _counterpart(paths: ProjectPaths, other: dict[str, Any] | None) -> Counterpa
                        observe=_observation(paths, model_type, other["observe"]))
 
 
+def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
+                data: dict[str, Any] | None) -> DataSetup | None:
+    """What a test against data reads, from what a caller named: the dataset as it is now, the split, and a
+    hash of the rows the split holds out."""
+    if not data:
+        return None
+    from latris.operations import datasets as data_ops
+    from latris.operations._resolve import resolve_entity
+    from latris.operations.estimation import _file_hash
+    from latris.operations.test_kinds import data as data_kind
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    tester = data_kind._tester(model_type)
+    time, column = str(data.get("time") or "").strip(), str(data.get("column") or "").strip()
+    if not data.get("dataset") or not time:
+        raise ValueError("a test against data names the dataset and its time column")
+    ds = data_ops.get_dataset(str(data["dataset"]), root=paths.root)
+    entities = load_model(Substrate, paths.conceptual_yaml).entities
+    target = _observation(paths, model_type, observe)
+    after, fit = data.get("after"), [resolve_entity(name, entities).id for name in data.get("fit") or []]
+    if fit and after is None:
+        raise ValueError("fitting for a test needs rows held out: say the time after which they are (the "
+                         "model is fitted on the rows before)")
+    setup = DataSetup(
+        dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location), time=time,
+        column=column or next(e.label for e in entities if e.id == target.target_id),
+        also={resolve_entity(name, entities).id: col for name, col in (data.get("also") or {}).items()},
+        split=DataSplit(design="none" if after is None else "temporal", after=after, fit=fit,
+                        scale=data.get("scale") or "linear"),
+        held_out="-", measure=data.get("measure") or "rmse",
+    )
+    _, held = data_kind.split_rows(tester.observations(paths, setup, target.target_id))
+    setup.held_out = data_kind.rows_hash([t for t, _ in held], [v for _, v in held])
+    return setup
+
+
 def add_test(
     kind: str,
     statement: str | None = None,
@@ -345,6 +386,7 @@ def add_test(
     rank: str | None = None,
     than: dict[str, Any] | None = None,
     other: dict[str, Any] | None = None,
+    data: dict[str, Any] | None = None,
     source: str | None = None,
     rationale: str | None = None,
     model_type: str | None = None,
@@ -358,6 +400,10 @@ def add_test(
 
     ``other`` is the other model type's side of an agreement test: ``{model_type, observe, changes}``,
     its output and inputs named as that type has them.
+
+    ``data`` is what a test against data reads: ``{dataset, time, column, after, fit, also, scale,
+    measure}``. Rows later than ``after`` are held out and ``fit`` (factors, by label) is fitted on the
+    rows before; with no ``after`` every row tests the model as it stands.
 
     ``source`` is a reference's key: where the criterion comes from, cited as evidence on the test's
     criterion in the same commit. A kind whose criterion is a source's result needs one.
@@ -395,11 +441,14 @@ def add_test(
         id=new_id("test"), model_type=model_type, kind=k.name, statement="-",
         setup=Setup(changes=moved, sweep=across),
         observe=_observation(paths, model_type, observe), other=_counterpart(paths, other),
+        data=_data_setup(paths, model_type, observe, data),
         criterion=_criterion(paths, model_type, {
             "expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
             "rank": rank, "than": than}),
         rationale=rationale, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
     )
+    if test.data is not None:
+        test.observe.metric = None  # the whole series is compared, not one number of it
     k.prepare(test, paths)
     test.statement = (statement or "").strip() or _statement(k, test, paths)
     register = load(paths)

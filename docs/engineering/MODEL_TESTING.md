@@ -778,6 +778,46 @@ one. A claim about an output stores the output, not the model's value for
 it at the time: comparing the claim with what the model said then is not
 built.
 
+**Step 3, tests against data: the first kind** (#150; on its branch until
+merged):
+
+- `held-out-fit` (`test_kinds/data.py`, step `test.data`): one output
+  against one column of a dataset over time. A model type can have it by
+  declaring `Formalism.data_tester`, a module with `observations`, `check`
+  and `evaluate`; system dynamics is the first
+  (`operations/sd_data_test.py`).
+- The test's `data` (`DataSetup`) is its split: the dataset's ID and
+  content hash, the time and value columns, the design (`none` or
+  `temporal`), what is fitted on the training rows, and a hash of the
+  held-out rows. A run on rows that no longer hash the same is
+  inconclusive.
+- Fitting happens inside the test: `sd_calibration.calibrate(until=…)`
+  sees the rows up to the split and writes nothing.
+- Measures: RMSE, mean absolute error, bias, R² (out of sample, counted
+  from the training mean, when there is a split), and Theil's split of the
+  squared error. Each run reports the chosen measure beside the same
+  measure for the naive forecast (the last training value; the observed
+  mean with no split), with the number of rows.
+- The criterion is a threshold the person sets (`max`, or `min` for R²).
+  With none, the default is "better than the naive forecast", and the
+  outcome says the default was used.
+- Values the model holds that were fitted to the same dataset outside the
+  test, and are not refitted inside it, are named in the outcome as not
+  out of sample. Each run after the first says how many times the rows
+  have been evaluated.
+
+Where it differs from the design, and what of the section is not built:
+the splits `holdout`, `k-fold`, `leave-one-out` and `grouped`; measures
+for probabilities, several states, time to an event and intervals
+(coverage); an interval on the measure (bootstrap or across folds); a
+minimum number of rows stated in the criterion; a kind's assumptions in
+its foundations entry; and whether a value changed between evaluations
+(the count is shown, the comparison is not). Contamination is read from
+what the model holds now (values recorded as data-derived that a recorded
+analysis of this dataset fitted), not from a watch on later fitting, and
+the outcome says "not out of sample" in its text; it is not yet a state of
+its own. A test against data is not carried in a build spec.
+
 Not built yet, and where each goes:
 
 - `convergence` (a sampled result is stable across seeds and at twice the

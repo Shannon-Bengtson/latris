@@ -332,6 +332,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `scenario_store` | result staleness when a run used saved scenarios |
 | `predictor` (module with `build(paths) -> Predictor`, in `operations/predictors/`) | contract and predict: what the type offers as inputs and outputs and a pure run on a caller's values ([PREDICT.md](PREDICT.md)); a type with no forward calculation leaves it unset |
 | `verification` (test kind → `Verification`) | the checks Latris makes of every model of the type and reports as verification tests ([MODEL_TESTING.md](MODEL_TESTING.md)): the gap types of its own structure check that a test reads, or a function that runs the model; a predictor also gives the type behaviour tests |
+| `data_tester` (module with `observations`, `check` and `evaluate`) | tests against data: the type's outputs at a dataset's held-out rows, fitted on the training rows inside the test where the split says so ([MODEL_TESTING.md](MODEL_TESTING.md)) |
 | `links_from_values` | the Build → Formalise gate: a type whose formulas add its links (the equation model) needn't be connected in Build |
 | `parameter_sources` | evidence coverage for a type whose claims are its own values and formulas, each naming its source (the equation model), not its links |
 | `ResultKind.superseded_by_wider` | which runs reports show (a newer run over a wider scope replaces an older one) |

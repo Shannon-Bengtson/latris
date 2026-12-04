@@ -56,6 +56,19 @@ class OtherRequest(BaseModel):
     changes: list[ChangeRequest] = Field(default_factory=list)
 
 
+class DataRequest(BaseModel):
+    """What a test against data reads: the dataset, the split and the measure."""
+
+    dataset: str
+    time: str
+    column: str | None = None
+    after: float | None = None  # rows later than this time are held out
+    fit: list[str] = Field(default_factory=list)
+    also: dict[str, str] = Field(default_factory=dict)
+    scale: Literal["linear", "log"] = "linear"
+    measure: Literal["rmse", "mae", "bias", "r2"] = "rmse"
+
+
 class TestRequest(BaseModel):
     kind: str
     statement: str | None = None
@@ -70,6 +83,7 @@ class TestRequest(BaseModel):
     rank: Literal["above", "below"] | None = None
     than: ObserveRequest | None = None
     other: OtherRequest | None = None
+    data: DataRequest | None = None
     source: str | None = None  # a reference's key: where the criterion comes from, cited on the test
     rationale: str | None = None
     model_type: str | None = None
@@ -119,7 +133,7 @@ def add_test(body: TestRequest, root: Root) -> dict[str, Any]:
         body.kind, body.statement, observe=body.observe.model_dump(),
         changes=[c.model_dump() for c in body.changes], sweep=body.sweep.model_dump() if body.sweep else None,
         expect=body.expect, minimum=body.min, maximum=body.max, equals=body.equals, tolerance=body.tolerance,
-        other=body.other.model_dump() if body.other else None,
+        other=body.other.model_dump() if body.other else None, data=body.data.model_dump() if body.data else None,
         source=body.source, rank=body.rank, than=body.than.model_dump() if body.than else None,
         rationale=body.rationale, model_type=body.model_type, root=root,
     )

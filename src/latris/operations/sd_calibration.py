@@ -208,9 +208,12 @@ def calibrate(
     fit: list[str],
     columns: dict[str, str] | None = None,
     scale: Scale = "linear",
+    until: float | None = None,
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Fit ``fit`` (constants or stocks' starting values, by label) to ``dataset`` (no writes).
+
+    ``until``: fit on the rows up to this time only (a test against data holds the later rows out).
 
     ``time`` is the dataset's time column, on the model's clock. ``columns`` maps model variables to dataset
     columns; by default every stock or variable with a column named like it is observed. ``scale``: ``linear``
@@ -233,7 +236,12 @@ def calibrate(
     params = _parameters(paths, model, substrate, fit)
     ds = data_ops.get_dataset(dataset, root=paths.root)
     file = paths.root / ds.location
-    series = _observed(load_dataframe(file), model, substrate, time, columns or {})
+    df = load_dataframe(file)
+    if until is not None:
+        if time not in df.columns:
+            raise CalibrationError(f"the dataset has no column {time!r} (time)")
+        df = df[df[time] <= until]
+    series = _observed(df, model, substrate, time, columns or {})
     warnings: list[str] = []
     _check_data(model, series, scale, len(params), warnings)
 

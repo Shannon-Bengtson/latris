@@ -64,7 +64,7 @@ def register(kind: Kind) -> Kind:
 
 
 def _load() -> None:
-    from latris.operations.test_kinds import behaviour, comparison, verification  # noqa: F401 — register their kinds
+    from latris.operations.test_kinds import behaviour, comparison, data, verification  # noqa: F401 — register their kinds
 
 
 def kinds() -> list[Kind]:

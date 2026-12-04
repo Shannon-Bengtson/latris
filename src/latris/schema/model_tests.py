@@ -87,6 +87,44 @@ class Counterpart(SchemaModel):
     observe: Observation
 
 
+DataMeasure = Literal["rmse", "mae", "bias", "r2"]
+
+
+class DataSplit(SchemaModel):
+    """Which rows of the dataset the model may learn from, and which are held out to test it."""
+
+    # ``none``: the model's values did not come from this dataset, and every row tests it.
+    # ``temporal``: rows after a stated time are held out; the model is fitted on the rows before.
+    design: Literal["none", "temporal"] = "none"
+    after: float | None = None  # temporal: rows later than this time are held out
+    fit: list[str] = Field(default_factory=list)  # what is fitted on the training rows (factor IDs)
+    scale: Literal["linear", "log"] = "linear"  # the scale the fit is made on
+
+    @model_validator(mode="after")
+    def _coherent(self) -> DataSplit:
+        if self.design == "temporal" and self.after is None:
+            raise ValueError("a temporal split says the time after which rows are held out")
+        if self.design == "none" and (self.after is not None or self.fit):
+            raise ValueError("with no split, nothing is held out and nothing is fitted: the model is tested "
+                             "as it stands")
+        return self
+
+
+class DataSetup(SchemaModel):
+    """A test against data: the observations, the split and the measure. The test owns its split: the
+    version of the dataset it was made on and a hash of the rows held out, so the rows can't change
+    quietly under it."""
+
+    dataset_id: str
+    dataset_sha256: str  # the dataset's content when the test was written
+    time: str  # the dataset's time column, on the model's clock
+    column: str  # the column the observed output is compared with
+    also: dict[str, str] = Field(default_factory=dict)  # other outputs fitted on the training rows: ID → column
+    split: DataSplit = Field(default_factory=DataSplit)
+    held_out: str  # a hash of the held-out rows (time and value)
+    measure: DataMeasure = "rmse"
+
+
 class Criterion(SchemaModel):
     """What must be true of what was read. Which fields a kind of test uses is the kind's to say."""
 
@@ -130,6 +168,7 @@ class ModelTest(Provenanced):
     setup: Setup = Field(default_factory=Setup)
     observe: Observation
     other: Counterpart | None = None  # the other model type's side, when the test holds two types to agree
+    data: DataSetup | None = None  # the observations and the split, when the test is against data
     criterion: Criterion
     author: HumanActor
     agent: str | None = None  # the AI that wrote it, when one did

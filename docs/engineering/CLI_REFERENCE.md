@@ -897,6 +897,9 @@ latris test add agreement --observe <factor> [--change … | --set … | --do �
                           --with-type TYPE [--with-observe <factor>] [--with-cell C] [--with-metric M]
                           [--with-state S] [--with-change … | --with-set … | --with-do …]
                           [--tolerance 0.5|1%] --rationale "..."
+latris test add held-out-fit --observe <factor> --dataset <name> --time COL [--column COL]
+                          [--hold-out-after T [--fit NAME]… [--fit-column "Variable=column"]… [--log]]
+                          [--measure rmse|mae|bias|r2] [--max X | --min X] --rationale "..."
 latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
                           --tolerance … --above|--below …] [--clear min|max|tolerance]
 latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
@@ -938,6 +941,24 @@ same factor is read when `--with-observe` is left out). With a change on
 each side and no tolerance, the two outputs must move the same way; with
 `--tolerance`, they must take the same value (same units; a share is of the
 larger). The run counts only while both model types are as they were.
+
+`held-out-fit` is a test against data, for system dynamics: one output
+against one column of a dataset over time (`--time` is on the model's
+clock). With `--hold-out-after T`, rows later than T are held out; `--fit`
+names constants or stocks' starting values to fit on the rows before, inside
+the test and without writing them (`--fit-column` adds other series to fit
+against, `--log` fits relative errors). With no split, every row tests the
+model as it stands, for a model whose values did not come from the dataset.
+The run reports the measure beside the same measure for a naive forecast
+(the last value before the split; with no split, the mean of the
+observations), the other measures, Theil's split of the error into bias,
+unequal variation and unequal covariation, and how many rows it rests on.
+`--max` (or `--min` for R²) is your threshold; with none, the test asks only
+that the model beat the naive forecast, and says so. Latris ships no
+thresholds. The test records the dataset's version and a hash of the
+held-out rows: if they change, it is inconclusive. Values fitted to the same
+dataset outside the test are named as not out of sample, and each further
+run says how many times the rows have been evaluated.
 
 Verification tests (`units`, `conservation`, `step-size`) are checks Latris
 makes itself: nobody writes one. `latris test run` with no test named adds

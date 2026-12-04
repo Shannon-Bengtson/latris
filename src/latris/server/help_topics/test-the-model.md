@@ -64,6 +64,19 @@ A comparison test holds the model to a result from somewhere else.
 
 Name inputs and outputs by their factor labels. `--change` moves an input by an amount (`+20%`, `-5`), `--set` sets it to a value or observes a state (`"Air quality=poor"`), and `--do` makes a state so (an intervention). For a time series, `--metric` says which number to read (`final`, `peak`, `mean`, `at:10`); for a probability, `--state` says which state. Every test needs a `--rationale`: why the model must behave this way.
 
+## Tests against data
+
+A test against data holds the model to observations it was not fitted to. It is available for system dynamics models: one output against one column of a dataset over time.
+
+- **Fit on the past, test on the future:** `latris test add held-out-fit --observe "Members" --dataset members --time month --hold-out-after 7 --fit "Referral rate" --rationale "Growth should carry on as it began."` Rows after month 7 are held out. The values named by `--fit` are fitted on the earlier rows inside the test; nothing is written to the model.
+- **Test the model as it stands:** leave out `--hold-out-after` when the model's values did not come from this dataset. Every row tests it.
+
+The run reports a measure (RMSE by default; `--measure mae`, `bias` or `r2`) beside the same measure for a naive forecast, because an RMSE of 12 means little alone. It also says where the error lies: a constant offset (bias), the wrong amount of variation, or the wrong timing (Theil's statistics).
+
+The threshold is yours to set, with your reason: `--max 5` (or `--min 0.9` for R²). Latris ships no thresholds. With none, the test asks only that the model beat the naive forecast, and says that this default was used.
+
+Held-out rows are enforced. The test records the dataset's version and the rows held out; if they change, the test is inconclusive. If values in the model were fitted to the same dataset outside the test, the outcome says the test is not out of sample. Each further run says how many times the rows have been evaluated: one evaluation is a test; many, with changes in between, is a fit.
+
 ## Changing a test
 
 `latris test edit <id>` changes a test's statement, its rationale or its criterion. A changed criterion makes it a different test: it reads as not run until it runs again, the report says it was edited after a run, and a confirmation of it lapses. To change what a test changes or reads, write another test.

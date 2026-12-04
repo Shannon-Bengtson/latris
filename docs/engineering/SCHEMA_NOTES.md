@@ -127,7 +127,9 @@ read (`observe`) and what must be true of it (`criterion`: `expect`, `min`
 and `max`, `equals` with a `tolerance`, or `rank` against another output;
 its kind says which it uses); its `rationale` is why the model must behave so. Where
 an agreement test holds two model types to the same answer, `other` is the second
-type's side (its own changes and output). Where the criterion comes from a source, the source is evidence on the test's
+type's side (its own changes and output). A test against data has `data`: the dataset
+and its content hash, the columns, the split (`none`, or `temporal` with what is fitted
+on the rows before) and a hash of the held-out rows. Where the criterion comes from a source, the source is evidence on the test's
 `criterion`, not a field of the test. Its state
 (passed, failed, waived, inconclusive, not run) is never stored: it is
 worked out from its latest run, and a run counts only while the test asks

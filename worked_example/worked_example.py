@@ -1437,6 +1437,17 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The dispersal rate was elicited from an expert, so the fit leaves it alone and says so.")
     ex.run(["sd", "calibrate", "pm25-monitoring", "--time", "year", "--fit", "Dispersal Rate", "--log",
             "--no-record"], expect_fail=True)
+    ex.note("A fit to every row says how well the model can be made to match, not how well it predicts. A "
+            "test against data holds rows out: here the emission rate is fitted on the first two years only, "
+            "inside the test, and the model is held to the measurements after them. With no threshold given, "
+            "the test asks only that the model beat a naive forecast (the last value before the split), and "
+            "says so. Testing is shown in full under \"Testing the Model\".")
+    ex.run(["test", "add", "held-out-fit", "-m", "sd", "--observe", "PM2.5 Load", "--dataset", "pm25-monitoring",
+            "--time", "year", "--hold-out-after", "1.5", "--fit", "Emission Rate", "--log",
+            "--rationale", "If the structure is right, a fit to the early years should carry to the later ones."])
+    from latris.operations import model_tests as _data_tests
+
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
 
     # ── 7.10 SD table functions ───────────────────────────────────────
     ex.section(

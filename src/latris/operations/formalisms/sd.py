@@ -778,6 +778,7 @@ register(Formalism(
     parameterised_nodes=_parameterised_nodes,
     scenario_store="latris.operations.sd_scenarios",
     predictor="latris.operations.predictors.sd",
+    data_tester="latris.operations.sd_data_test",
     spec_field="sd",
     spec_check=_check,
     spec_apply=_apply,

@@ -71,6 +71,24 @@ def _other_side(model_type: str | None, observe: dict[str, Any],
     return {"model_type": model_type, "observe": observe, "changes": changes}
 
 
+def _against_data(dataset: str | None, said: dict[str, Any]) -> dict[str, Any] | None:
+    """What a test against data reads, from the --dataset options."""
+    if not dataset:
+        if any(said.values()):
+            raise ValueError("--time, --column, --hold-out-after, --fit, --fit-column, --log and --measure describe "
+                             "a test against data: name the dataset with --dataset")
+        return None
+    also = {}
+    for text in said["also"]:
+        name, sep, col = text.partition("=")
+        if not sep or not name.strip() or not col.strip():
+            raise ValueError(f"--fit-column takes 'Variable=column', got {text!r}")
+        also[name.strip()] = col.strip()
+    return {"dataset": dataset, "time": said["time"], "column": said["column"], "after": said["after"],
+            "fit": said["fit"], "also": also, "scale": "log" if said["log"] else "linear",
+            "measure": said["measure"]}
+
+
 def _sweep(text: str | None, points: int | None) -> dict[str, Any] | None:
     """``"Flow=10..500"`` → the input and the two ends of its range."""
     if not text:
@@ -170,8 +188,8 @@ def kinds(model_type: str = _TYPE) -> None:
 @handle_cli_errors
 def add(
     kind: str = typer.Argument(..., help="The kind of test: direction, monotonic, magnitude, response-size, "
-                                         "extreme-condition, limiting-case, ordering, published-value or "
-                                         "agreement (`latris test kinds`)."),
+                                         "extreme-condition, limiting-case, ordering, published-value, "
+                                         "agreement or held-out-fit (`latris test kinds`)."),
     statement: str = typer.Argument(None, help="What the test says, in a sentence (written for you when left out)."),
     observe: str = typer.Option(..., "--observe", help="The output the test reads: a factor's label or ID."),
     cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
@@ -206,6 +224,20 @@ def add(
     with_set: list[str] = typer.Option([], "--with-set", help="agreement: set an input of the other type, or "
                                                               "observe a state there."),
     with_do: list[str] = typer.Option([], "--with-do", help="agreement: make a state so in the other type."),
+    dataset: str = typer.Option(None, "--dataset", help="held-out-fit: the dataset the output is compared with."),
+    time: str = typer.Option(None, "--time", help="held-out-fit: the dataset's time column, on the model's clock."),
+    column: str = typer.Option(None, "--column", help="held-out-fit: the column to compare (named like the "
+                                                      "output when left out)."),
+    hold_out_after: float = typer.Option(None, "--hold-out-after", help="held-out-fit: rows later than this time "
+                                                                        "are held out. Left out: every row tests "
+                                                                        "the model as it stands."),
+    fit: list[str] = typer.Option([], "--fit", help="held-out-fit: a constant or a stock's starting value to fit "
+                                                    "on the rows before the split. Repeat for more."),
+    fit_column: list[str] = typer.Option([], "--fit-column", help="held-out-fit: another output to fit against, "
+                                                                  "'Variable=column'. Repeat for more."),
+    log_scale: bool = typer.Option(False, "--log", help="held-out-fit: fit on the log scale (relative errors)."),
+    measure: str = typer.Option(None, "--measure", help="held-out-fit: rmse (default), mae, bias or r2. --max "
+                                                        "holds it below a threshold (--min for r2)."),
     source: str = typer.Option(None, "--source", help="The reference the criterion comes from (its key, from "
                                                       "`latris ref add`): cited on the test. published-value "
                                                       "needs one."),
@@ -226,6 +258,8 @@ def add(
         expect=expect, minimum=minimum, maximum=maximum, equals=equals, tolerance=tolerance, rank=rank, than=than,
         other=_other_side(with_type, {"target": with_observe or observe, "cell": with_cell, "metric": with_metric,
                                       "state": with_state}, _changes(with_change, with_set, with_do)),
+        data=_against_data(dataset, {"time": time, "column": column, "after": hold_out_after, "fit": fit,
+                                     "also": fit_column, "log": log_scale, "measure": measure}),
         source=source, rationale=rationale, model_type=model_type,
     )
     d = model_tests.describe(model_tests.standing(test.id))

@@ -221,6 +221,10 @@ class Formalism:
     # Module with ``build(paths) -> Predictor`` (``operations/predictors``): what the type offers a contract
     # and how it computes outputs from inputs. None: no forward calculation, so no contract or predict.
     predictor: str | None = None
+    # Module with ``observations``, ``check`` and ``evaluate`` (``operations/test_kinds/data``): the type's
+    # outputs against a dataset's rows, fitted on the training rows where the split says so. A type
+    # that has one can have tests against data.
+    data_tester: str | None = None
 
     # ── diagram ──
     mermaid: Callable[[Any, list, list], str] | None = None  # (paths, entities, edges) → full source, or ""
