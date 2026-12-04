@@ -33,7 +33,7 @@ from latris.schema import (
     DescriptionSet,
     ElicitationLog,
     ElicitationSession,
-    EvidenceLinkSet,
+    EvidenceLog,
     ExclusionLog,
     MilestoneLog,
     PolaritySet,
@@ -46,6 +46,7 @@ from latris.schema import (
     Substrate,
 )
 from latris.schema.ids import id_timestamp
+from latris.schema.maturity import RUNG_WORDS
 
 
 def _md_escape(text: str) -> str:
@@ -175,7 +176,7 @@ class _Report:
     decisions: list[Any]
     descriptions: dict[Any, Any]
     elicit_sessions: list[Any]
-    evidence: EvidenceLinkSet
+    evidence: EvidenceLog
     exclusions: list[Any]
     foundation: ProjectFoundation
     labels: dict[str, str]
@@ -192,7 +193,11 @@ class _Report:
     sessions: list[Any]
     show_ids: bool
     signoffs: list[Any]
+    # The one ladder (``operations/maturity.py``): which rung each thing is on, read from the sign-offs.
+    ladder: Any
     substrate: Substrate
+    # Everything an entry can be about, by ID: what to call it (``operations/targets.names``).
+    target_names: dict[str, str]
     # A pack for people outside the modelling work: no internal IDs, bylines or tracking notes.
     reader: bool = False
     # The pack groups its sections into parts (``PackConfig.parts``).
@@ -221,6 +226,7 @@ def render(
     fenced ``latris-chart`` block before each result for the app to draw.
     """
     from latris.exporters.packs import get_pack
+    from latris.operations.maturity import Ladder
 
     included = None
     if sections:
@@ -234,7 +240,7 @@ def render(
         substrate.entities = [e for e in substrate.entities if e.id in members]
         substrate.edges = [e for e in substrate.edges if e.id in members]
     descriptions, confidence, polarity = _load_attr_lookup(paths)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml).entries
     decisions = load_model(DecisionLog, paths.decisions_yaml).entries
@@ -305,6 +311,7 @@ def render(
         exclusions=exclusions,
         foundation=foundation,
         labels=labels,
+        target_names=_target_names(paths, labels),
         milestones=milestones,
         model_type=model_type,
         narrative=narrative,
@@ -318,6 +325,7 @@ def render(
         sessions=sessions,
         show_ids=show_ids,
         signoffs=signoffs,
+        ladder=Ladder(paths),
         substrate=substrate,
         reader=pack in _READER_PACKS,
         parted=bool(pack and get_pack(pack).parts and not sections),
@@ -445,15 +453,55 @@ def _section_results(rep: _Report) -> None:
     if rep.include("results"):
         from latris.exporters.results import render_results
 
-        rep.out.extend(
-            render_results(
-                rep.paths,
-                model_types=[rep.model_type] if rep.model_type else None,
-                chart_markers=rep.chart_markers,
-                show_ids=rep.show_ids,
-                current_only=rep.reader,
-            )
+        model_types = [rep.model_type] if rep.model_type else None
+        lines = render_results(
+            rep.paths,
+            model_types=model_types,
+            chart_markers=rep.chart_markers,
+            show_ids=rep.show_ids,
+            current_only=rep.reader,
         )
+        rep.out.extend(lines)
+        if lines:
+            from latris.operations.analysis_results import report_results
+
+            shown = [r.run for r in report_results(model_types=model_types, root=rep.paths.root)
+                     if not (rep.reader and r.stale)]
+            _recorded_about(rep, shown, "result", "What is recorded about these results")
+        # A scenario's block sits where its results are; with none run yet, under its own heading. Its
+        # reason is already said where the scenario is described, so only one that something has been
+        # said about, or that a person has checked, gets a block.
+        from latris.operations import provenance_view as pv
+        from latris.operations.scenarios import saved
+
+        scenarios = [s for held_by, s in saved(rep.paths) if rep.model_type in (None, held_by)]
+        said_about = {b.target_id for b in pv.blocks(scenarios, "scenario", root=rep.paths.root) if b.entries}
+        scenarios = [s for s in scenarios if s.id in said_about or s.checked is not None]
+        at = len(rep.out)
+        _recorded_about(rep, scenarios, "scenario", "What is recorded about each scenario")
+        if len(rep.out) > at and not lines:
+            rep.out[at:at] = ["## Scenarios", ""]
+
+
+def _section_testing(rep: _Report) -> None:
+    """Model testing: always there when the pack has it, and it says so when nothing was tested."""
+    if not rep.include("testing"):
+        return
+    from latris.exporters.testing import render_testing
+
+    open_challenges = sum(1 for c in rep.challenges if c.stands)
+    standing = sum(1 for s in rep.signoffs if s.stands)
+    reviews = ("People's judgement of the model is recorded apart from its tests: "
+               f"{open_challenges} open challenge{'s' if open_challenges != 1 else ''} and "
+               f"{standing} sign-off{'s' if standing != 1 else ''}.")
+    lines, tests = render_testing(
+        rep.paths, model_type=rep.model_type,
+        model_types=[rep.model_type] if rep.model_type else list(rep.foundation.selected_model_types),
+        analysis_runs=rep.analysis_runs, outcomes=len(rep.predictions), reviews=reviews, reader=rep.reader,
+        show_ids=rep.show_ids,
+    )
+    rep.out.extend(lines)
+    _recorded_about(rep, tests, "test", "What is recorded about each test")
 
 
 def _section_modelling_approach(rep: _Report) -> None:
@@ -486,6 +534,32 @@ def _section_nodes(rep: _Report) -> None:
                     + [n.kind, _md_escape(n.label), _md_escape(desc.value) if desc else ""]
                 )
             rep.out.extend(_table((["ID"] if rep.show_ids else []) + ["Kind", "Label", "Description"], rows))
+        rep.out.append("")
+        _recorded_about(rep, rep.substrate.entities, "factor", "What is recorded about each factor")
+
+
+def _recorded_about(rep: _Report, things: list[Any], kind: str, heading: str) -> None:
+    """Each thing's provenance block, beside the things: how it stands, the reason for it and what has
+    been said about it, in the order and words ``latris provenance`` uses. A thing nothing has been said
+    about is left out, and nothing is said of what is missing. A pack for a reader leaves out the
+    entries that have been closed."""
+    from latris.operations import provenance_view as pv
+
+    shown = []
+    for block in pv.blocks(things, kind, root=rep.paths.root):
+        rows = pv.block_rows(block, for_reader=rep.reader)
+        if any(label != "Produced by" for label, _ in rows):
+            shown.append((block, rows))
+    if not shown:
+        return
+    rep.out += [f"### {heading}", ""]
+    for block, rows in shown:
+        standing = pv.block_standing(block, for_reader=rep.reader)
+        rep.out += [f"**{_md_escape(block.name)}**" + (f" ({standing})" if standing else ""), ""]
+        label = ""
+        for head, text in rows:
+            label = head or label
+            rep.out.append(f"- {label}: {_md_escape(text)}")
         rep.out.append("")
 
 
@@ -558,6 +632,7 @@ def _section_edges(rep: _Report) -> None:
                 rep.out.append("")
                 _emit_edge_table(other_edges)
                 rep.out.append("")
+            _recorded_about(rep, rep.substrate.edges, "link", "What is recorded about each link")
 
 
 def _section_contested(rep: _Report) -> None:
@@ -572,9 +647,9 @@ def _section_evidence(rep: _Report) -> None:
         rep.out.append("")
         if not rep.evidence.entries:
             rep.out.append("_No evidence attached yet._")
-        else:
+        elif rep.evidence.citations:
             by_key: dict[str, list] = {}
-            for link in rep.evidence.entries:
+            for link in rep.evidence.citations:
                 by_key.setdefault(link.bibkey, []).append(link)
             ref_by_key = {r.bibkey: r for r in rep.references}
 
@@ -594,7 +669,7 @@ def _section_evidence(rep: _Report) -> None:
             # The same audit tag on every line is noise: a tag every citation
             # shares is stated once, and lines keep only the ones that differ.
             values: dict[str, set[str]] = {}
-            for link in rep.evidence.entries:
+            for link in rep.evidence.citations:
                 for k, v in _tags(link):
                     values.setdefault(k, set()).add(v)
             shared = {k: next(iter(v)) for k, v in values.items() if len(v) == 1}
@@ -613,10 +688,8 @@ def _section_evidence(rep: _Report) -> None:
                 rep.out.append("")
                 for link in links:
                     target_label = rep.labels.get(link.target_id, link.target_id)
-                    # Phase 1 audit axes — replaces the old binary
-                    # "human-verified / ai-verified" badge that conflated
-                    # who proposed the link with whether the source
-                    # supports the claim.
+                    # Who proposed the citation and whether the source supports the claim are
+                    # separate axes, each said in its own words.
                     own = " · ".join(_audit_text(k, v) for k, v in _tags(link) if k not in shared)
                     audit = f" ({own})" if own else ""
                     if link.is_against:
@@ -633,34 +706,81 @@ def _section_evidence(rep: _Report) -> None:
                     if link.quote:
                         rep.out.append(f"  > {link.quote}")
                 rep.out.append("")
+        _evidence_from_data(rep)
 
 
-def _byline(rep: _Report, actor: Any, entry_id: str) -> str:
-    """Who recorded a log entry and when — tracking a reader pack leaves out."""
+def _evidence_from_data(rep: _Report) -> None:
+    """The evidence that cites a dataset, worded as ``latris provenance`` words it."""
+    from latris.operations import provenance_view as pv
+
+    measured = pv.views(list(rep.evidence.from_data), root=rep.paths.root)
+    if not measured:
+        return
+    rep.out += ["### From the project's data", ""]
+    for v in measured:
+        claim = "" if v.attribute in (None, "existence") else f" / **{v.attribute}**"
+        rep.out.append(f"- {_md_escape(v.about)}{claim}: {_md_escape(v.statement)}")
+    rep.out.append("")
+
+
+def _entry_author(entry: Any) -> str:
+    """Who an entry is by, as a reader should hear it: the person, or the AI that proposed it for them."""
+    person = _actor_name(entry.author)
+    if entry.origin == "ai-proposed":
+        return f"proposed by {entry.agent or 'AI'}, for {person}"
+    if entry.origin == "computed":
+        return "raised by Latris"
+    return person
+
+
+def _entry_byline(rep: _Report, entry: Any) -> str:
+    """Who recorded an entry and when, and how it was closed if it was — tracking a reader pack leaves out."""
     if rep.reader:
         return ""
-    return f"  _by {_actor_name(actor)}, {id_timestamp(entry_id).date().isoformat()}_"
+    by = _raised_by(entry, "by")
+    closed = ""
+    if entry.closed is not None:
+        why = f": {entry.closed.rationale}" if entry.closed.rationale else ""
+        closed = (f" _({entry.closed.outcome} by {_actor_name(entry.closed.author)}, "
+                  f"{entry.closed.at.date().isoformat()}{why})_")
+    return f"  _{by}, {id_timestamp(entry.id).date().isoformat()}_{closed}"
 
 
-# "Surfaced by AttackThisModel: …" — the name of the tool that raised it, which means nothing to a reader.
-_TOOL_PREFIX = re.compile(r"^Surfaced by [A-Z][A-Za-z]+:\s*")
+def _standing(rep: _Report, entries: list[Any]) -> list[Any]:
+    """The entries a pack lists: all of them for the record, only those still standing for a reader."""
+    return [e for e in entries if e.closed is None] if rep.reader else list(entries)
 
 
-def _reader_text(text: str) -> str:
-    return _TOOL_PREFIX.sub("", text or "")
+def _target_names(paths: ProjectPaths, labels: dict[str, str]) -> dict[str, str]:
+    from latris.operations.targets import names
+
+    return {**names(paths), **labels}
+
+
+def _about(rep: _Report, target_id: str | None) -> str:
+    """Which part of the model an entry is about (nothing, when it is about the model as a whole)."""
+    if not target_id:
+        return ""
+    from latris.operations.targets import name_of
+
+    return f" (about _{_md_escape(name_of(target_id, known=rep.target_names))}_)"
 
 
 def _section_assumptions(rep: _Report) -> None:
     if rep.include("assumptions"):
         rep.out.append("## Assumptions")
         rep.out.append("")
-        if not rep.assumptions:
+        assumptions = _standing(rep, rep.assumptions)
+        if not assumptions:
             rep.out.append("_None._")
         else:
-            for a in rep.assumptions:
-                why = _reader_text(a.rationale) if rep.reader else a.rationale
+            for a in assumptions:
+                why = a.rationale
                 rationale = f" — _{why}_" if why else ""
-                rep.out.append(f"- **{_md_escape(a.statement)}**{rationale}" + _byline(rep, a.authored_by, a.id))
+                rep.out.append(
+                    f"- **{_md_escape(a.statement)}**{_about(rep, a.target_id)}{rationale}"
+                    + _entry_byline(rep, a)
+                )
         rep.out.append("")
 
 
@@ -668,12 +788,29 @@ def _section_decisions(rep: _Report) -> None:
     if rep.include("decisions"):
         rep.out.append("## Decisions")
         rep.out.append("")
-        if not rep.decisions:
+        decisions = _standing(rep, rep.decisions)
+        if not decisions:
             rep.out.append("_None._")
         else:
-            for d in rep.decisions:
-                rep.out.append(f"- **{_md_escape(d.statement)}** — _{d.rationale}_" + _byline(rep, d.authored_by, d.id))
+            for d in decisions:
+                rep.out.append(
+                    f"- **{_md_escape(d.statement)}**{_about(rep, d.target_id)} — _{d.rationale}_"
+                    + _entry_byline(rep, d)
+                )
         rep.out.append("")
+
+
+def _signoff_standing(rep: _Report, signoff: Any) -> str:
+    """What to add to a sign-off that no longer stands: it was taken back, or what it covered has changed."""
+    if signoff.closed is not None:
+        return f" _(withdrawn by {_actor_name(signoff.closed.author)}, {signoff.closed.at.date().isoformat()})_"
+    from latris.operations.maturity import signoff_fingerprint
+
+    covered = signoff_fingerprint(signoff.target_id, rep.paths)
+    if signoff.fingerprint and signoff.fingerprint != covered:
+        what = "the model" if signoff.target_id is None else "what it covers"
+        return f" _(given for an earlier state: {what} has changed since)_"
+    return ""
 
 
 def _section_signoffs(rep: _Report) -> None:
@@ -684,11 +821,12 @@ def _section_signoffs(rep: _Report) -> None:
             rep.out.append("_None._")
         else:
             for s in rep.signoffs:
-                notes = f" — _{s.notes}_" if s.notes else ""
+                notes = f" — _{s.rationale}_" if s.rationale else ""
+                tests = f" Tests when it was given: {_md_escape(s.tests)}" if s.tests else ""
                 rep.out.append(
-                    f"- **{s.role}** on _{_md_escape(s.scope)}_ — "
-                    f"{_actor_name(s.reviewer)}, {s.signed_at.date().isoformat()}"
-                    f"{notes}"
+                    f"- **{s.role}** on _{_md_escape(s.statement)}_ — "
+                    f"{_actor_name(s.author)}, {s.signed_at.date().isoformat()}"
+                    f"{notes}{_signoff_standing(rep, s)}{tests}"
                 )
         rep.out.append("")
 
@@ -712,6 +850,7 @@ _CHECKPOINT_NAMES = {
     "structure": "Structure — what's in the map, and what can be changed",
     "values": "Values — the estimates the answer depends on most",
     "surprise": "Surprise — the result against what was expected",
+    "testing": "Testing — what failed, and the tests nobody had confirmed",
     "audience": "Audience — who the report is written for",
 }
 
@@ -738,11 +877,11 @@ def _section_person_input(rep: _Report) -> None:
         name = _CHECKPOINT_NAMES[s.id]
         e = s.entry
         if s.state == "answered" and e is not None:
-            via = f" via {e.relayed_by}" if e.relayed_by else ""
+            via = f" via {e.agent}" if e.agent else ""
             rep.out.append(f"- **{name}:** “{_md_escape(e.answers or '')}”  "
-                           f"_{_actor_name(e.authored_by)}{via}, {e.recorded_at.date().isoformat()}_")
+                           f"_{_actor_name(e.author)}{via}, {e.at.date().isoformat()}_")
         elif s.state == "skipped" and e is not None:
-            rep.out.append(f"- **{name}:** not asked — {_md_escape(e.reason or '')}")
+            rep.out.append(f"- **{name}:** not asked — {_md_escape(e.rationale or '')}")
         elif s.state == "not_asked":
             rep.out.append(f"- **{name}:** not asked — the person asked the AI to just build.")
         elif s.state == "open":
@@ -754,23 +893,28 @@ def _section_person_input(rep: _Report) -> None:
     rep.out.append("")
 
 
+def _raised_by(entry: Any, verb: str = "raised by") -> str:
+    """"raised by R. Haddad", or the entry's own account of itself when an AI proposed it or Latris raised it."""
+    by = _entry_author(entry)
+    return by if by.startswith(("proposed by", "raised by")) else f"{verb} {by}"
+
+
 def _section_questions(rep: _Report) -> None:
     if rep.include("questions"):
         rep.out.append("## Open questions")
         rep.out.append("")
-        open_qs = [q for q in rep.questions if q.disposition == "open"]
+        open_qs = [q for q in rep.questions if q.stands]
         # Defensive filter: drop prompt-engineering meta-questions that
         # leaked from RaiseQuestions / SuggestCitations (a 4DWW capability
         # bug). These are tooling concerns, not project concerns, and
         # should never reach a partner-facing report.
-        open_qs = [q for q in open_qs if not _is_meta_question(q.question)]
+        open_qs = [q for q in open_qs if not _is_meta_question(q.statement)]
         if not open_qs:
             rep.out.append("_None._")
         else:
             for q in open_qs:
                 rep.out.append(
-                    f"- {_md_escape(q.question)} _(raised by "
-                    f"{_actor_name(q.raised_by)}, "
+                    f"- {_md_escape(q.statement)}{_about(rep, q.target_id)} _({_raised_by(q)}, "
                     f"{id_timestamp(q.id).date().isoformat()})_"
                 )
         rep.out.append("")
@@ -780,28 +924,47 @@ def _section_exclusions(rep: _Report) -> None:
     if rep.include("exclusions"):
         rep.out.append("## Exclusions")
         rep.out.append("")
-        if not rep.exclusions:
+        exclusions = _standing(rep, rep.exclusions)
+        if not exclusions:
             rep.out.append("_None._")
         else:
-            for e in rep.exclusions:
-                rep.out.append(f"- **{_md_escape(e.statement)}** — _{e.rationale}_" + _byline(rep, e.authored_by, e.id))
+            for e in exclusions:
+                rep.out.append(f"- **{_md_escape(e.statement)}** — _{e.rationale}_" + _entry_byline(rep, e))
         rep.out.append("")
 
 
 def _section_predictions(rep: _Report) -> None:
     if rep.include("predictions"):
-        rep.out.append("## Predictions")
+        # Claims about the world written down before the outcome is known: the Test stage's last step.
+        rep.out.append("## Tests against outcomes")
         rep.out.append("")
         if not rep.predictions:
-            rep.out.append("_None._")
+            rep.out.append("_None recorded._")
         else:
-            for p in rep.predictions:
+            from latris.operations import outcomes
+
+            found = outcomes.scored(root=rep.paths.root)
+            rep.out += [outcomes.summary(found), ""]
+            for s in found:
+                p = s.prediction
+                due = f"; due {p.due.isoformat()}" if p.due else ""
+                late = "; **past its due date, no outcome recorded**" if s.overdue else ""
                 rep.out.append(
-                    f"- **{_md_escape(p.statement)}** _(horizon: {p.horizon}; "
-                    f"status: {p.resolution})_  "
-                    f"_by {_actor_name(p.authored_by)}, "
+                    f"- **{_md_escape(p.statement)}**"
+                    + (f" ({_md_escape(s.claim)})" if s.claim else "")
+                    + f" _(horizon: {p.horizon}{due}; status: {p.resolution}{late})_  "
+                    f"_by {_actor_name(p.author)}{' (written by an AI: ' + p.agent + ')' if p.agent else ''}, "
                     f"{id_timestamp(p.id).date().isoformat()}_"
                 )
+                if p.resolution != "pending":
+                    who = _actor_name(p.resolved_by) if p.resolved_by else ""
+                    when = p.resolved_at.date().isoformat() if p.resolved_at else ""
+                    if who and p.resolved_agent:
+                        who = f"an AI ({p.resolved_agent}) for {who}"
+                    by = f" Recorded by {who}, {when}." if who else ""
+                    said = (s.found[:1].upper() + s.found[1:] + ".") if s.found else ""
+                    notes = _md_escape(p.resolution_notes.rstrip(".") + ".") if p.resolution_notes else ""
+                    rep.out.append(f"  - {' '.join(x for x in (said, notes.strip(), by.strip()) if x)}")
         rep.out.append("")
 
 
@@ -821,10 +984,10 @@ def _section_challenges(rep: _Report) -> None:
             else:
                 for c in open_cs:
                     target_label = rep.labels.get(c.target_id, c.target_id)
-                    attr = f"/{c.target_attribute}" if c.target_attribute else ""
+                    attr = f"/{c.attribute}" if c.attribute else ""
                     rep.out.append(
-                        f"- **{target_label}{attr}**: {_md_escape(c.argument)}  "
-                        f"_(opened by {_actor_name(c.opened_by)}, "
+                        f"- **{target_label}{attr}**: {_md_escape(c.statement)}  "
+                        f"_({_raised_by(c, 'opened by')}, "
                         f"{id_timestamp(c.id).date().isoformat()})_"
                     )
             rep.out.append("")
@@ -835,12 +998,12 @@ def _section_challenges(rep: _Report) -> None:
             else:
                 for c in closed_cs:
                     target_label = rep.labels.get(c.target_id, c.target_id)
-                    attr = f"/{c.target_attribute}" if c.target_attribute else ""
-                    rationale = f" — _{c.resolution_rationale}_" if c.resolution_rationale else ""
+                    attr = f"/{c.attribute}" if c.attribute else ""
+                    rationale = f" — _{c.closed.rationale}_" if c.closed.rationale else ""
                     rep.out.append(
                         f"- **{target_label}{attr}** → `{c.state}`"
-                        f"{rationale}  _({_md_escape(c.argument)}, "
-                        f"{_actor_name(c.opened_by)}, "
+                        f"{rationale}  _({_md_escape(c.statement)}, "
+                        f"{_entry_author(c)}, "
                         f"{id_timestamp(c.id).date().isoformat()})_"
                     )
             rep.out.append("")
@@ -875,6 +1038,7 @@ def _section_references(rep: _Report) -> None:
                     line += f" _Read as cited in {_short_citation(via)}, not first-hand._"
                 rep.out.append(line)
         rep.out.append("")
+        _recorded_about(rep, list(rep.references), "source", "What is recorded about each source")
 
 
 def _section_elicitations(rep: _Report) -> None:
@@ -917,6 +1081,7 @@ def _section_datasets(rep: _Report) -> None:
                     f"| {_md_escape(d.name)} | {d.source_type} | {rows} | {cols} | {_md_escape(d.description)} |"
                 )
         rep.out.append("")
+        _recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
 
 
 def _section_data_actions(rep: _Report) -> None:
@@ -957,35 +1122,41 @@ def _section_analyses(rep: _Report) -> None:
             for r in rep.analysis_runs:
                 rep.out.append(
                     f"| {r.purpose} | {_md_escape(r.algorithm)} | "
-                    f"{_actor_name(r.run_by)} | "
+                    f"{_actor_name(r.author)} | "
                     f"{id_timestamp(r.id).date().isoformat()} | "
                     f"{_md_escape(r.output_summary)} |"
                 )
         rep.out.append("")
+        # A run the Results section shows has its block there; the others have theirs here.
+        _recorded_about(
+            rep, [r for r in rep.analysis_runs if not r.result_kind], "result", "What is recorded about each run"
+        )
 
 
 def _section_findings(rep: _Report) -> None:
     if rep.include("findings"):
-        # Client/publication packs only show approved findings.
-        visible_maturities = {"proposed", "reviewed", "approved"}
+        # Client/publication packs only show findings a person stands behind (checked, or signed off).
+        rung = {f.id: rep.ladder.rung(f) for f in rep.all_findings}
+        visible = list(rep.all_findings)
         if rep.pack == "client" or rep.pack == "publication":
-            visible_maturities = {"approved"}
-
-        visible = [f for f in rep.all_findings if f.maturity in visible_maturities]
+            visible = [f for f in rep.all_findings if rung[f.id] != "proposed"]
         if rep.reader and not visible:
             return  # a reader pack carries no empty section (drafts wait for approval)
 
         rep.out.append("## Findings")
         rep.out.append("")
-        waiting = sum(1 for f in rep.all_findings if f.maturity in {"proposed", "reviewed"} and f not in visible)
+        waiting = sum(1 for f in rep.all_findings if f not in visible)
         if not visible and waiting:
             rep.out.append(
                 f"_{waiting} draft finding{'s are' if waiting != 1 else ' is'} not shown here "
-                f"until a person approves {'them' if waiting != 1 else 'it'}._"
+                f"until a person checks {'them' if waiting != 1 else 'it'}._"
             )
         elif not visible:
             rep.out.append("_No findings recorded._")
         else:
+            from latris.operations import test_state
+
+            failing = test_state.finding_notes(visible, rep.paths)
             for cat in FINDING_CATEGORIES:
                 cat_findings = [f for f in visible if f.category == cat]
                 if not cat_findings:
@@ -993,16 +1164,20 @@ def _section_findings(rep: _Report) -> None:
                 rep.out.append(f"### {cat.title()}")
                 rep.out.append("")
                 for f in cat_findings:
-                    draft_marker = " _(proposed)_" if f.maturity == "proposed" else ""
+                    draft_marker = " _(proposed)_" if rung[f.id] == "proposed" else ""
                     date_str = id_timestamp(f.id).date().isoformat()
                     rep.out.append(
-                        f"- **{_md_escape(f.statement)}**{draft_marker}  _({f.model_type}, {f.maturity}, {date_str})_"
+                        f"- **{_md_escape(f.statement)}**{draft_marker}  "
+                        f"_({f.model_type}, {RUNG_WORDS[rung[f.id]]}, {date_str})_"
                     )
                     if f.detail:
                         for line in f.detail.splitlines():
                             rep.out.append(f"  {_md_escape(line)}")
+                    for line in failing.get(f.id, []):
+                        rep.out.append(f"  - **{_md_escape(line)}**")
                 rep.out.append("")
         rep.out.append("")
+        _recorded_about(rep, visible, "finding", "What is recorded about each finding")
 
 
 def _section_interpretation(rep: _Report) -> None:
@@ -1042,11 +1217,12 @@ def _section_milestones(rep: _Report) -> None:
                 date = milestone_dates.get(m.commit_sha)
                 date_str = date.date().isoformat() if date else "—"
                 rep.out.append(
-                    f"- **{_md_escape(m.name)}** ({m.maturity}) — "
-                    f"by {_actor_name(m.created_by)}, "
+                    f"- **{_md_escape(m.name)}** ({RUNG_WORDS[rep.ladder.rung(m)]}) — "
+                    f"by {_actor_name(m.author)}, "
                     f"{date_str}{notes}"
                 )
         rep.out.append("")
+        _recorded_about(rep, list(rep.milestones), "milestone", "What is recorded about each milestone")
 
 
 
@@ -1056,6 +1232,8 @@ _SECTIONS: tuple[tuple[str, Callable[[_Report], None]], ...] = (
     ("history", _section_history),
     ("diagram", _section_diagram),
     ("results", _section_results),
+    ("testing", _section_testing),
+    ("predictions", _section_predictions),
     ("modelling_approach", _section_modelling_approach),
     ("methods", _section_methods),
     ("nodes", _section_nodes),
@@ -1069,7 +1247,6 @@ _SECTIONS: tuple[tuple[str, Callable[[_Report], None]], ...] = (
     ("person_input", _section_person_input),
     ("questions", _section_questions),
     ("exclusions", _section_exclusions),
-    ("predictions", _section_predictions),
     ("challenges", _section_challenges),
     ("references", _section_references),
     ("elicitations", _section_elicitations),
@@ -1089,13 +1266,13 @@ def _render_contested(evidence, challenges, labels: dict[str, str], references) 
     reader packs don't carry an empty section.
     """
     against: dict[str, list[str]] = {}
-    for e in evidence.entries:
+    for e in evidence.citations:
         if e.target_id and e.is_against:
             against.setdefault(e.target_id, []).append(e.bibkey)
     open_challenges: dict[str, list[str]] = {}
     for c in challenges:
         if c.state == "open" and c.target_id:
-            open_challenges.setdefault(c.target_id, []).append(c.argument)
+            open_challenges.setdefault(c.target_id, []).append(c.statement)
     targets = sorted(set(against) | set(open_challenges), key=lambda t: labels.get(t, t))
     if not targets:
         return []
@@ -1111,7 +1288,7 @@ def _render_contested(evidence, challenges, labels: dict[str, str], references) 
     for t in targets:
         out.append(f"- **{_md_escape(labels.get(t, t))}**")
         for_keys = sorted(
-            {e.bibkey for e in evidence.entries if e.target_id == t and not e.is_against}
+            {e.bibkey for e in evidence.citations if e.target_id == t and not e.is_against}
         )
         if for_keys:
             out.append(f"  - For: {'; '.join(_cite(k) for k in for_keys)}")
@@ -1310,7 +1487,7 @@ def _has_unmapped_edges(paths: ProjectPaths) -> bool:
 
 
 def _render_modelling_approach(paths: ProjectPaths) -> list[str]:
-    """Render the 'Modelling Approach' section from the ModelChoiceLog — why
+    """Render the 'Modelling Approach' section from the decisions that chose each model type: why
     each selected formalism was chosen. Empty list if no choices recorded."""
     from latris.operations.project import current_model_choices
     from latris.schema.model_types import get_model_type

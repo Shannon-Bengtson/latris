@@ -66,10 +66,10 @@ def test_remove_a_citation(client: TestClient) -> None:
 
 
 def test_review_and_approve_a_factor(client: TestClient) -> None:
-    r = client.post("/api/maturity", json={"target": "Workload", "level": "reviewed"})
-    assert r.status_code == 200 and r.json()["result"] == "reviewed"
-    r = client.post("/api/maturity", json={"target": "Workload", "level": "approved", "role": "Programme lead"})
-    assert r.status_code == 200 and r.json()["result"] == "approved"
+    r = client.post("/api/maturity", json={"target": "Workload", "level": "checked"})
+    assert r.status_code == 200 and r.json()["result"] == "checked"
+    r = client.post("/api/maturity", json={"target": "Workload", "level": "signed-off", "role": "Programme lead"})
+    assert r.status_code == 200 and r.json()["result"] == "signed-off"
     signoffs = client.get("/api/state").json()["provenance"]["signoffs"]["entries"]
     assert signoffs[-1]["role"] == "Programme lead"
 

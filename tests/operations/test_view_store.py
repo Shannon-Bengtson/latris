@@ -12,6 +12,7 @@ from latris.operations import nodes as node_ops
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
+from latris.schema.common import Check, HumanActor
 from latris.schema.fault_tree import FTProbabilityEntry, FTProbabilitySet
 from latris.schema.mcda import MCDAScoreEntry, MCDAScoreSet
 
@@ -57,5 +58,6 @@ def test_store_round_trip_roles_and_factor(empty_project_root: Path) -> None:
 
 def test_is_weak() -> None:
     assert FTProbabilityEntry(target_id="a", probability=0.1).is_weak
-    assert not FTProbabilityEntry(target_id="a", probability=0.1, verification="human-verified").is_weak
-    assert FTProbabilityEntry(target_id="a", probability=0.1, verification="human-verified", contested=True).is_weak
+    by_a = Check(author=HumanActor(name="A"))
+    assert not FTProbabilityEntry(target_id="a", probability=0.1, checked=by_a).is_weak
+    assert FTProbabilityEntry(target_id="a", probability=0.1, checked=by_a, contested=True).is_weak

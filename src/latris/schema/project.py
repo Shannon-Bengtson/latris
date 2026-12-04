@@ -4,7 +4,7 @@ from pydantic import Field
 
 from latris.schema._base import SchemaModel
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 class ProjectFoundation(SchemaModel):

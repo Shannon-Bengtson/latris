@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api", tags=["contract"])
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "use.contract",
-    "check": "validation",
+    "check": "checks",
     "compare": "versions",
     "run": "use.prediction",
 }
@@ -61,7 +61,7 @@ class PredictRequest(BaseModel):
     ref: str | None = None  # a commit, a milestone's name or a version's name; omit for the project as it is
     version: str | None = None  # or exactly: a version's name…
     milestone: str | None = None  # …and/or a milestone's name (on that version when one is given)
-    require: Literal["reviewed", "approved"] | None = None
+    require: Literal["checked", "signed-off"] | None = None  # the version must stand at least here
 
 
 @router.get("/contract/types")

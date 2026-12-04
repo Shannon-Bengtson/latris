@@ -656,7 +656,7 @@ def test_gap_lists_count_timed_values_and_hazards(project):
     r = markov.analyse(root=project)
     assert r["unverified_transitions"] == r["unsourced_transitions"] == ["Healthy → Sick", "Sick → Dead"]
     assert r["missing_cost"] == ["Dead", "Sick"] and "Healthy" in r["missing_utility"]
-    markov.set_hazard("Healthy -> Sick", "exponential", 0.3, verification="human-verified", root=project)
+    markov.set_hazard("Healthy -> Sick", "exponential", 0.3, checked=True, root=project)
     assert markov.analyse(root=project)["unverified_transitions"] == ["Sick → Dead"]
 
 

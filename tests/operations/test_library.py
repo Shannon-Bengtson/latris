@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ from latris.operations.replications import list_replications
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
-from latris.schema import EvidenceLinkSet, ProjectFoundation, Substrate
+from latris.schema import EvidenceLog, ProjectFoundation, Substrate
 from latris.schema.replication import LibraryOrigin
 
 
@@ -59,7 +60,7 @@ def test_new_project(tmp_path: Path, git_identity: tuple[str, str]) -> None:
 def test_citations_are_recorded_as_unread(tmp_path: Path, git_identity: tuple[str, str]) -> None:
     # Nobody has read the sources for this project, so the citations aren't a person's.
     library.new_project("asia", tmp_path / "asia")
-    links = load_model(EvidenceLinkSet, ProjectPaths(tmp_path / "asia").evidence_links_yaml).entries
+    links = load_model(EvidenceLog, ProjectPaths(tmp_path / "asia").evidence_yaml).entries
     assert links and {link.verified_by for link in links} == {"ai"}
 
 
@@ -109,6 +110,9 @@ def test_no_library_spec_states_an_origin() -> None:
     assert not stated
 
 
+_CHECKED = re.compile(r"checked:\s*\n\s+author:")  # a value a person has checked
+
+
 def test_replicate_build_records_nothing_as_a_persons(tmp_path: Path, git_identity: tuple[str, str]) -> None:
     # The pressure tank's spec marks its probabilities verified. Built for someone, nobody has checked them, or
     # read the sources, in that project: the same as starting from the library.
@@ -119,13 +123,13 @@ def test_replicate_build_records_nothing_as_a_persons(tmp_path: Path, git_identi
     library.new_project("nureg-pressure-tank", tmp_path / "loaded")
     for root in (tmp_path / "built", tmp_path / "loaded"):
         text = _yaml_text(root)
-        assert "human-verified" not in text and "verified_by: human" not in text, root.name
+        assert not _CHECKED.search(text) and "verified_by: human" not in text, root.name
         assert "verified_by: ai" in text
 
     # What "human" would have recorded (a person building the spec themselves), so the check above means something.
     init_project(tmp_path / "by-hand", statement="Q?")
     apply_replication("nureg-pressure-tank", tmp_path / "by-hand", verified_by="human")
-    assert "human-verified" in _yaml_text(tmp_path / "by-hand")
+    assert _CHECKED.search(_yaml_text(tmp_path / "by-hand"))
 
 
 def test_get_replication_reads_its_own_folder() -> None:

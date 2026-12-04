@@ -19,7 +19,7 @@ PLACE = "review"
 
 class OpenChallengeRequest(BaseModel):
     target: str | None = None
-    argument: str
+    statement: str
     attribute: str | None = None
 
 
@@ -28,7 +28,7 @@ class AddTurnRequest(BaseModel):
 
 
 class ResolveChallengeRequest(BaseModel):
-    state: ChallengeState
+    outcome: ChallengeState
     rationale: str | None = None
 
 
@@ -44,7 +44,7 @@ def get_challenge(query: str, root: Root) -> dict[str, Any]:
 
 @router.post("", status_code=201)
 def open_challenge(body: OpenChallengeRequest, root: Root) -> dict[str, Any]:
-    challenge, sha = ch_ops.open_challenge(body.target, body.argument, attribute=body.attribute, root=root)
+    challenge, sha = ch_ops.open_challenge(body.target, body.statement, attribute=body.attribute, root=root)
     return {"result": challenge.model_dump(mode="json"), "commit_sha": sha}
 
 
@@ -56,5 +56,5 @@ def add_turn(query: str, body: AddTurnRequest, root: Root) -> dict[str, Any]:
 
 @router.post("/{query}/resolve")
 def resolve_challenge(query: str, body: ResolveChallengeRequest, root: Root) -> dict[str, Any]:
-    challenge, sha = ch_ops.resolve_challenge(query, body.state, rationale=body.rationale, root=root)
+    challenge, sha = ch_ops.resolve_challenge(query, body.outcome, rationale=body.rationale, root=root)
     return {"result": challenge.model_dump(mode="json"), "commit_sha": sha}

@@ -127,7 +127,7 @@ def test_apply_mutating_happy_path(project) -> None:
 
     challenges = ch_ops.list_challenges(root=root)
     assert len(challenges) == 1
-    assert challenges[0].argument.startswith("Reverse")
+    assert challenges[0].statement.startswith("Reverse")
 
     records = inter_ops.list_interactions(root=root)
     assert len(records) == 1

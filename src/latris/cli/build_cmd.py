@@ -55,6 +55,10 @@ def build(
       targets — recorded as proposed; a person approves them
     - ``challenges``: argument, target
     - ``decisions``: statement, rationale, target
+    - ``tests``: kind, statement, observe (target, cell, metric, state),
+      changes (target, to | by, mode), sweep (target, low, high), expect,
+      min, max, equals, tolerance, rank + than, rationale — recorded, then
+      run on the model as built (`latris test kinds` lists the kinds)
     - ``interpretation``: section, prose, by (ai | human)
     - ``outcome``: the factor the model explains (in a theory of change, the
       impact; in a fault tree or bow-tie, the top event)
@@ -154,8 +158,10 @@ def build(
             f"{result.questions} questions"
             + (f", {result.parameters} parameters" if result.parameters else "")
             + (f", {len(result.analyses)} analyses run" if result.analyses else "")
+            + (f", {len(result.tests)} tests recorded" if result.tests else "")
             + (f", {len(result.carried)} result(s) carried as the sender's" if result.carried else "")
             + f" · commit [cyan]{result.commit_sha[:10]}[/cyan]"
+            + (f"\n{escape(result.tests_summary)}" if result.tests_summary else "")
             + "".join(f"\n{escape(n)}" for n in result.info)
             + "".join(f"\n[yellow]note:[/yellow] {escape(n)}" for n in result.notes)
             + (f"\n\n{checkpoint_text(checkpoint)}" if checkpoint else "")

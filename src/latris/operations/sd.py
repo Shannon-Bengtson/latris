@@ -29,7 +29,7 @@ from latris.operations.sd_inference import SDSimulationResult
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin
+from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin, default_origin
 from latris.schema.model_types import get_model_type
 from latris.schema.roles import RoleSet
 from latris.schema.sd import (
@@ -400,7 +400,7 @@ def build_settings(
     base: SDStoredSettings | None = None,
 ) -> SDSettings:
     """Run settings: the model's stored settings (``base``), then this run's options on top."""
-    stored = base.model_dump(exclude={"outcome"}, exclude_none=True) if base else {}
+    stored = base.model_dump(exclude={"outcome", *PROVENANCE_FIELDS}, exclude_none=True) if base else {}
     overrides = {
         "initial_time": initial_time, "final_time": final_time, "dt": dt, "saveper": saveper,
         "integration_method": method, "time_units": time_units,
@@ -434,7 +434,8 @@ def set_settings(
              "saveper": saveper, "integration_method": method}
     if not any(v is not None for v in given.values()):
         raise ValueError("give at least one setting, e.g. --time-units month --final-time 36")
-    updated = current.model_copy(update={k: v for k, v in given.items() if v is not None})
+    updated = current.model_copy(update={**{k: v for k, v in given.items() if v is not None},
+                                         "origin": default_origin(), "checked": None})  # changed: unchecked
     effective = build_settings(base=updated)
     problems = sd_inference._settings_problems(effective)
     if problems:
@@ -640,7 +641,7 @@ def _provenance(paths) -> dict[str, dict]:
     for store in (_load(paths, SDConstantSet, "constant"), _load(paths, SDStockSet, "initial_value")):
         for e in store.entries:
             out[e.target_id] = {
-                "origin": e.origin, "verification": e.verification, "source_id": e.source_id,
+                "origin": e.origin, "checked": e.checked is not None, "source_id": e.source_id,
                 "contested": e.contested,
             }
     return out
@@ -843,7 +844,7 @@ def record_compare(payload: dict, *, root: Path | None = None) -> tuple[str, str
 
 def _edge_evidence(paths) -> tuple[dict[tuple[str, str], str], dict[str, dict]]:
     """(from, to) → edge id, and per edge: its confidence, supporting sources, evidence against."""
-    from latris.schema.attributes import ConfidenceSet, EvidenceLinkSet
+    from latris.schema import ConfidenceSet, EvidenceLog
 
     substrate = load_model(Substrate, paths.conceptual_yaml)
     lookup = {(e.from_id, e.to_id): e.id for e in substrate.edges}
@@ -852,8 +853,8 @@ def _edge_evidence(paths) -> tuple[dict[tuple[str, str], str], dict[str, dict]]:
         for c in load_model(ConfidenceSet, paths.confidence_yaml).entries:
             if c.target_id in info:
                 info[c.target_id]["confidence"] = c.value
-    if paths.evidence_links_yaml.exists():
-        for ev in load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries:
+    if paths.evidence_yaml.exists():
+        for ev in load_model(EvidenceLog, paths.evidence_yaml).entries:
             if ev.target_id in info:
                 info[ev.target_id]["against" if ev.is_against else "sources"] += 1
     return lookup, info

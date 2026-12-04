@@ -8,7 +8,17 @@ from latris.schema import workflow as wf
 
 
 def test_stages_in_order() -> None:
-    assert wf.STAGE_IDS == ("frame", "build", "formalise", "analyse", "interpret", "communicate", "use")
+    assert wf.STAGE_IDS == ("frame", "build", "formalise", "analyse", "test", "interpret", "communicate", "use")
+
+
+def test_the_test_stage_has_five_steps_between_analyse_and_interpret() -> None:
+    assert wf.step_ids("test") == (
+        "test.verification",
+        "test.behaviour",
+        "test.data",
+        "test.comparison",
+        "test.outcomes",
+    )
 
 
 def test_analyse_and_formalise_steps() -> None:
@@ -29,7 +39,7 @@ def test_analyse_and_formalise_steps() -> None:
 
 
 def test_tracks() -> None:
-    assert wf.TRACK_IDS == ("ai", "evidence", "data", "review", "validation", "versions", "project")
+    assert wf.TRACK_IDS == ("ai", "evidence", "data", "review", "checks", "versions", "project")
 
 
 def test_ids_are_unique_and_steps_belong_to_their_stage() -> None:

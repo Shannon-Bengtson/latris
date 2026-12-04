@@ -12,7 +12,7 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import ProjectFoundation
-from latris.schema.provenance import ModelChoice
+from latris.schema.provenance import Decision
 
 
 def load_foundation(start: Path | None = None) -> tuple[ProjectPaths, ProjectFoundation]:
@@ -69,9 +69,11 @@ def update_selected_models(
 
 
 # ---------------------------------------------------------------------------
-# Model choices — selection captured as auditable, append-only decisions.
-# ``selected_model_types`` stays the live set; the ModelChoiceLog is the
-# narrative of why. Each select/retire/revise appends one entry.
+# Model choices: why each model type was chosen is a decision about the
+# project (its ``model_type:<id>`` attribute), with the other decisions.
+# ``selected_model_types`` stays the live set. Choosing a type with a reason
+# writes the decision, a new reason revises it, and retiring the type closes
+# it as reversed, so it stays on record.
 # ---------------------------------------------------------------------------
 
 
@@ -82,7 +84,7 @@ def add_model_choice(
     origin: str = "human-direct",
     root: Path | None = None,
 ) -> tuple[Path, str]:
-    """Select a model type and record a ModelChoice in a single commit.
+    """Select a model type and, when a reason is given, record the decision, in a single commit.
 
     If the type is already selected, this is treated as a rationale revision.
     """
@@ -93,7 +95,7 @@ def add_model_choice(
     new_list = [*current, model_type_id]
     with batch(paths.root, subject=f"Selected model type: {model_type_id}"):
         update_selected_models(new_list, root=root)
-        prov_ops.log_model_choice(model_type_id, "added", rationale, origin=origin, root=root)
+        prov_ops.decide_model_type(model_type_id, rationale, origin=origin, root=root)
     return paths.root, git.head_sha(paths.root)
 
 
@@ -103,7 +105,7 @@ def retire_model_choice(
     *,
     root: Path | None = None,
 ) -> tuple[Path, str]:
-    """Deselect a model type and append a 'removed' ModelChoice (history kept)."""
+    """Deselect a model type and close the decision that chose it as reversed (it stays on record)."""
     paths, existing = load_foundation(root)
     current = list(existing.selected_model_types or [])
     if model_type_id not in current:
@@ -111,7 +113,7 @@ def retire_model_choice(
     new_list = [m for m in current if m != model_type_id]
     with batch(paths.root, subject=f"Retired model type: {model_type_id}"):
         update_selected_models(new_list, root=root)
-        prov_ops.log_model_choice(model_type_id, "removed", rationale, root=root)
+        prov_ops.reverse_model_type_decision(model_type_id, rationale, root=root)
     return paths.root, git.head_sha(paths.root)
 
 
@@ -122,26 +124,21 @@ def revise_model_choice(
     origin: str = "human-direct",
     root: Path | None = None,
 ) -> tuple[Path, str]:
-    """Append a 'revised' ModelChoice updating the rationale for a model type."""
+    """Give the decision that chose a model type a new reason (or record one where there was none)."""
     paths = require_project(root)
-    prov_ops.log_model_choice(model_type_id, "revised", rationale, origin=origin, root=root)
+    prov_ops.decide_model_type(model_type_id, rationale, origin=origin, root=root)
     return paths.root, git.head_sha(paths.root)
 
 
-def current_model_choices(root: Path | None = None) -> dict[str, ModelChoice]:
-    """Latest 'added'/'revised' ModelChoice per currently-selected model type.
+def current_model_choices(root: Path | None = None) -> dict[str, Decision]:
+    """The standing decision for each currently selected model type, in the order they were selected.
 
-    Types selected without a recorded choice (e.g. legacy bulk updates) are
-    simply absent — callers treat that as "rationale missing".
+    Types selected without a recorded reason are simply absent: callers treat that as "rationale
+    missing".
     """
     paths, existing = load_foundation(root)
-    selected = set(existing.selected_model_types or [])
-    log = prov_ops.load_model_choices(root=paths.root)
-    latest: dict[str, ModelChoice] = {}
-    for entry in log.entries:  # append-only: later entries override earlier
-        if entry.model_type_id in selected and entry.action in ("added", "revised"):
-            latest[entry.model_type_id] = entry
-    return latest
+    decisions = prov_ops.model_type_decisions(paths)
+    return {m: decisions[m] for m in existing.selected_model_types or [] if m in decisions}
 
 
 def set_question(start: Path | None, statement: str) -> tuple[Path, str]:

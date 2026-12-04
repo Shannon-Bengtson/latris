@@ -11,7 +11,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from latris.operations import argument_map as am
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 from latris.server.routes import _formalism
 
@@ -42,7 +42,7 @@ class LinkRequest(BaseModel):
     notes: str | None = None
     origin: ProvenanceOrigin | None = None
     source_id: str | None = None
-    verification: ProvenanceVerification | None = None
+    checked: bool | None = None
 
 
 class ClaimRequest(BaseModel):
@@ -51,7 +51,7 @@ class ClaimRequest(BaseModel):
     rationale: str | None = None
     origin: ProvenanceOrigin = "human-direct"
     source_id: str | None = None
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
 
 
 @router.get("/map")

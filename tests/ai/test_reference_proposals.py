@@ -25,7 +25,7 @@ from latris.operations.init import init_project
 from latris.operations.references import add_reference, list_references
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import EvidenceLinkSet, QuestionLog
+from latris.schema import EvidenceLog, QuestionLog
 
 
 @pytest.fixture
@@ -36,11 +36,11 @@ def paths(tmp_path: Path, git_identity) -> ProjectPaths:
 
 
 def _links(paths: ProjectPaths) -> list:
-    return load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    return load_model(EvidenceLog, paths.evidence_yaml).entries
 
 
 def _questions(paths: ProjectPaths) -> list[str]:
-    return [q.question for q in load_model(QuestionLog, paths.questions_yaml).entries]
+    return [q.statement for q in load_model(QuestionLog, paths.questions_yaml).entries]
 
 
 # ── ExpandBibliographyProposal ───────────────────────────────────────────────
@@ -103,7 +103,7 @@ def test_cross_reference_attaches_suggested_links_as_ai_verified(paths) -> None:
         (node.id, "description", "ai"),
     ]
     assert links[0].notes == "Measures it directly."
-    assert links[1].notes is None  # an empty rationale is not stored as a note
+    assert links[1].notes == ""  # an empty rationale is not stored as a note
 
 
 def test_cross_reference_refuses_a_reference_not_in_the_library(paths) -> None:

@@ -11,7 +11,7 @@ place: evidence
 
 ## Three kinds
 
-- **`abstract`** — the paper's abstract or a short summary you (or `ref snapshot`) pasted in. Promotes `EvidenceLink.source_access` to `abstract`.
+- **`abstract`** — the paper's abstract or a short summary you (or `ref snapshot`) pasted in. Promotes `Evidence.source_access` to `abstract`.
 - **`landing_page_text`** — generic publisher landing-page copy. Does NOT promote source_access — landing pages are not the paper's content.
 - **`full_text_excerpt`** — created by `ref fetch` (Tier-1). The first 2000 chars of the fetched full text; the rest lives in a per-bibkey artefact at `ai/reference-extracts/<bibkey>.txt`.
 

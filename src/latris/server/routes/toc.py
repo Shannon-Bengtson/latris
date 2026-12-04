@@ -63,7 +63,7 @@ class PriorRequest(BaseModel):
     prior: float
     source_id: str | None = None
     origin: str = "human-direct"
-    verification: str = "unverified"
+    checked: bool = False
     notes: str | None = None
 
 
@@ -78,7 +78,7 @@ class TestRequest(BaseModel):
     notes: str | None = None
     source_id: str | None = None
     origin: str | None = None
-    verification: str | None = None
+    checked: bool | None = None
     remove: bool = False
 
 
@@ -95,7 +95,7 @@ def set_prior(body: PriorRequest, root: Root) -> dict[str, Any]:
     from latris.operations import process_tracing as pt
 
     entry, sha = pt.set_prior(body.link, body.prior, origin=body.origin, source_id=body.source_id,  # type: ignore[arg-type]
-                              verification=body.verification, notes=body.notes, root=root)  # type: ignore[arg-type]
+                              checked=body.checked, notes=body.notes, root=root)  # type: ignore[arg-type]
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 

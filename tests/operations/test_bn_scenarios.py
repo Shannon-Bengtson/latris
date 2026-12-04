@@ -60,21 +60,21 @@ def flood(_template: Path, tmp_path: Path, git_identity) -> Path:
 
 
 def _scenarios(root: Path) -> None:
-    bn_scenarios.set_scenario("Stronger levee", tables=["Levee Holds=0.99,0.01"], reason="Upgrade", root=root)
+    bn_scenarios.set_scenario("Stronger levee", tables=["Levee Holds=0.99,0.01"], rationale="Upgrade", root=root)
     bn_scenarios.set_scenario("Stronger levee, storm season", extends="Stronger levee",
                               tables=["Heavy Rain=0.6,0.4"], root=root)
     bn_scenarios.set_scenario("Storm", observe=["Heavy Rain=yes"], root=root)
 
 
 def test_schema_round_trips_and_checks():
-    s = BNScenario(name="A", evidence={"n1": "yes"}, tables=[BNTableOverride(target_id="n2", p=[0.25, 0.75])])
+    s = BNScenario(id="scenario_1", name="A", evidence={"n1": "yes"}, tables=[BNTableOverride(target_id="n2", p=[0.25, 0.75])])
     assert BNScenarioSet.model_validate_json(BNScenarioSet(scenarios=[s]).model_dump_json()).scenarios == [s]
     with pytest.raises(ValueError, match="sum to 1"):
         BNTableOverride(target_id="n", p=[0.5, 0.6])
     with pytest.raises(ValueError, match="both observed and set"):
-        BNScenario(name="B", evidence={"n": "yes"}, interventions={"n": "no"})
+        BNScenario(id="scenario_1", name="B", evidence={"n": "yes"}, interventions={"n": "no"})
     with pytest.raises(ValueError, match="baseline"):
-        BNScenario(name="Baseline", evidence={"n": "yes"})
+        BNScenario(id="scenario_1", name="Baseline", evidence={"n": "yes"})
 
 
 def test_a_table_override_changes_the_answer_without_touching_the_model(flood):
@@ -250,7 +250,7 @@ def test_cli_and_routes(flood, monkeypatch):
     monkeypatch.chdir(flood)
     runner = CliRunner()
     r = runner.invoke(app, ["bn", "set-scenario", "Stronger levee", "-t", "Levee Holds=0.99,0.01",
-                            "--reason", "Upgrade"])
+                            "--rationale", "Upgrade"])
     assert r.exit_code == 0, r.output
     r = runner.invoke(app, ["bn", "set-scenario", "Levee later", "--extends", "Stronger levee",
                             "-t", "Levee Holds=0.95,0.05"])

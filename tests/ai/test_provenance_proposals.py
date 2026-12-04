@@ -150,7 +150,7 @@ def test_questions_proposal_creates_entries(project):
     assert len(created) == 2
 
     log = load_model(QuestionLog, paths.questions_yaml)
-    questions = [q.question for q in log.entries]
+    questions = [q.statement for q in log.entries]
     assert "What is the dose-response curve shape?" in questions
     assert "Is there a threshold effect?" in questions
     for entry in log.entries:
@@ -190,7 +190,7 @@ def test_challenge_with_bundled_provenance(project):
     assert any(a.statement == "Root-cause assumption" for a in log.entries)
 
     qlog = load_model(QuestionLog, paths.questions_yaml)
-    assert any(q.question == "Is there an upstream driver?" for q in qlog.entries)
+    assert any(q.statement == "Is there an upstream driver?" for q in qlog.entries)
 
 
 def test_connections_with_bundled_provenance(project):

@@ -9,7 +9,7 @@ from latris.operations.challenges import add_turn, open_challenge
 from latris.operations.evidence import add_evidence
 from latris.operations.references import add_reference, list_references
 from latris.repo.layout import ProjectPaths
-from latris.schema.ai import ChallengeState
+from latris.schema import ChallengeState
 
 
 class ChallengeProposal(_Base):

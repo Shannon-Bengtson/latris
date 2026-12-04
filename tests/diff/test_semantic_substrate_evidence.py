@@ -17,7 +17,7 @@ from latris.operations import evidence as evidence_ops
 from latris.operations import nodes as node_ops
 from latris.operations import references as ref_ops
 from latris.repo import git
-from latris.schema import EvidenceLink, EvidenceLinkSet, HumanActor, Informants, Substrate
+from latris.schema import Check, Evidence, EvidenceLog, HumanActor, Substrate
 from latris.schema.common import QuoteLocation
 from latris.schema.substrate import Edge, Entity
 
@@ -88,12 +88,8 @@ def test_substrate_one_node_and_edge_added_and_removed() -> None:
     [
         ("label", "Rainfall", "node_renamed", 'Renamed "Rain" → "Rainfall"'),
         ("kind", "event", "node_retyped", 'Retyped node "Rain": variable → event'),
-        ("maturity", "approved", "node_maturity_changed", 'Node "Rain" maturity: proposed → approved'),
+        ("checked", Check(author=HumanActor(name="R")), "node_check_changed", 'Node "Rain": checked by R'),
         ("origin", "ai-proposed", "node_origin_changed", 'Node "Rain" origin: human-direct → ai-proposed'),
-        (
-            "verification", "human-verified", "node_verification_changed",
-            'Node "Rain" verification: unverified → human-verified',
-        ),
     ],
 )
 def test_substrate_node_field_changes(field, value, kind, summary) -> None:
@@ -107,12 +103,8 @@ def test_substrate_node_field_changes(field, value, kind, summary) -> None:
     ("field", "value", "kind", "summary"),
     [
         ("kind", "temporal", "edge_kind_changed", 'Changed edge kind "Rain" → "Flow": relation → temporal'),
-        ("maturity", "reviewed", "edge_maturity_changed", 'Edge "Rain" → "Flow" maturity: proposed → reviewed'),
+        ("checked", Check(author=HumanActor(name="R")), "edge_check_changed", 'Edge "Rain" → "Flow": checked by R'),
         ("origin", "ai-proposed", "edge_origin_changed", 'Edge "Rain" → "Flow" origin: human-direct → ai-proposed'),
-        (
-            "verification", "ai-verified", "edge_verification_changed",
-            'Edge "Rain" → "Flow" verification: unverified → ai-verified',
-        ),
     ],
 )
 def test_substrate_edge_field_changes(field, value, kind, summary) -> None:
@@ -125,10 +117,11 @@ def test_substrate_edge_field_changes(field, value, kind, summary) -> None:
 def test_substrate_several_changes_on_one_node() -> None:
     new = _base()
     new.entities[0].label = "Rainfall"
-    new.entities[0].maturity = "reviewed"
-    events = _diff_substrate(_base(), new, P)
-    assert _kinds(events) == ["node_renamed", "node_maturity_changed"]
-    assert events[1].summary == 'Node "Rainfall" maturity: proposed → reviewed'
+    old = _base()
+    old.entities[0].checked = Check(author=HumanActor(name="R"))
+    events = _diff_substrate(old, new, P)
+    assert _kinds(events) == ["node_renamed", "node_check_changed"]
+    assert events[1].summary == 'Node "Rainfall": check cleared'
 
 
 def test_substrate_renamed_endpoint_names_edge_by_new_label() -> None:
@@ -158,12 +151,15 @@ def test_substrate_reordering_is_not_a_change() -> None:
 E = "evidence/links.yaml"
 
 
-def _link(bibkey: str = "smith2023", target: str | None = "node_a", **kw) -> EvidenceLink:
-    return EvidenceLink(target_id=target, attribute=kw.pop("attribute", "description"), bibkey=bibkey, **kw)
+def _link(bibkey: str = "smith2023", target: str | None = "node_a", **kw) -> Evidence:
+    return Evidence(
+        id=f"evidence_{bibkey}", author=HumanActor(name="Ada"), target_id=target,
+        attribute=kw.pop("attribute", "description"), bibkey=bibkey, **kw,
+    )
 
 
-def _set(*links: EvidenceLink) -> EvidenceLinkSet:
-    return EvidenceLinkSet(entries=list(links))
+def _set(*links: Evidence) -> EvidenceLog:
+    return EvidenceLog(entries=list(links))
 
 
 @pytest.mark.parametrize("pair", [(None, None), ("same", "same")])
@@ -215,7 +211,6 @@ def test_evidence_on_the_model_as_a_whole() -> None:
         ({"stance": "against"}, "stance: for → against"),
         ({"quote": "A passage copied from the source."}, "quote updated"),
         ({"quote_verified": False}, "quote_verified: None → False"),
-        ({"informants": Informants(approved_by=[HumanActor(name="R")])}, "informants updated"),
     ],
 )
 def test_evidence_field_changes(changes, part) -> None:
@@ -241,7 +236,7 @@ def test_evidence_check_reports_every_axis_that_moved() -> None:
 
 
 def test_evidence_notes_and_quote_location_changes_are_reported() -> None:
-    (notes,) = _diff_evidence(_set(_link()), _set(_link(notes="reread")), E)
+    (notes,) = _diff_evidence(_set(_link()), _set(_link(statement="reread")), E)
     assert notes.summary.endswith(": notes updated")
     (located,) = _diff_evidence(_set(_link()), _set(_link(quote_location=QuoteLocation(chunk_hash="h", page=4))), E)
     assert located.summary.endswith(": quote location updated")
@@ -300,7 +295,7 @@ def test_diff_evidence_detached_and_checked(two_node_project_root: Path) -> None
         quote="A passage that Latris does not hold.", checked_by="human", root=root,
     )
     (requoted,) = [e for e in _diff_last(root) if e.kind.startswith("evidence")]
-    assert requoted.summary.endswith("quote updated; quote_verified: None → False; notes updated")
+    assert requoted.summary.endswith("quote updated; quote_verified: None → False; notes updated; checked by Test Runner")
 
     evidence_ops.remove_evidence(price.id, "description", "smith2023", root=root)
     (detached,) = [e for e in _diff_last(root) if e.kind.startswith("evidence")]
@@ -312,9 +307,9 @@ def test_diff_edge_change_names_endpoints(two_node_project_root: Path) -> None:
     edge = edge_ops.list_edges(root=root)[0]
     from latris.operations import maturity as maturity_ops
 
-    maturity_ops.mark_reviewed(edge.id, root=root)
+    maturity_ops.mark_checked(edge.id, root=root)
     (event,) = _diff_last(root)
-    assert (event.kind, event.summary) == ("edge_maturity_changed", 'Edge "Price" → "Demand" maturity: proposed → reviewed')
+    assert event.kind == "edge_check_changed" and event.summary.startswith('Edge "Price" → "Demand": checked by ')
 
 
 # ── the other stores, and the engine ────────────────────────────────────
@@ -331,13 +326,12 @@ def test_challenge_on_the_model_as_a_whole(empty_project_root: Path) -> None:
 
 def test_challenge_reopened_turns_added_and_removed() -> None:
     from latris.diff.semantic import _diff_challenges
-    from latris.schema import ChallengeLog
-    from latris.schema.ai import Challenge, ConversationTurn
+    from latris.schema import Challenge, ChallengeLog, Closure, ConversationTurn
 
     me = HumanActor(name="R")
-    old = Challenge(id="challenge_1", target_id="node_a", target_attribute="polarity", argument="x",
-                    opened_by=me, state="modified")
-    new = old.model_copy(update={"state": "open", "conversation": [ConversationTurn(speaker=me, message="m")]})
+    old = Challenge(id="challenge_1", target_id="node_a", attribute="polarity", statement="x",
+                    author=me, closed=Closure(outcome="modified", author=me))
+    new = old.model_copy(update={"closed": None, "conversation": [ConversationTurn(speaker=me, message="m")]})
     events = _diff_challenges(ChallengeLog(entries=[old]), ChallengeLog(entries=[new]), "p")
     assert _kinds(events) == ["challenge_reopened", "challenge_turns_added"]
     assert events[1].summary == "Added 1 turn(s) to challenge challenge_1"
@@ -357,13 +351,12 @@ def test_attribute_changes_and_removal() -> None:
 
     old = DescriptionEntry(target_id="node_a", value="Rain")
     new = old.model_copy(update={
-        "contested": True, "origin": "ai-proposed", "verification": "human-verified",
-        "informants": Informants(proposed_by=[HumanActor(name="R")]),
+        "contested": True, "origin": "ai-proposed", "checked": Check(author=HumanActor(name="R")),
     })
     (event,) = _diff_attribute_set(DescriptionSet(entries=[old]), DescriptionSet(entries=[new]), "p")
     assert event.summary == (
-        "description on node_a: contested: False → True; informants updated; origin: human-direct → ai-proposed; "
-        "verification: unverified → human-verified"
+        "description on node_a: contested: False → True; origin: human-direct → ai-proposed; "
+        "checked by R"
     )
     (removed,) = _diff_attribute_set(DescriptionSet(entries=[old]), None, "p")
     assert (removed.kind, removed.summary) == ("attribute_removed", "Removed description from node_a")
@@ -379,7 +372,7 @@ def test_mappings_and_left_out(two_node_project_root: Path) -> None:
     (added,) = _diff_last(root)
     assert (added.kind, added.summary, added.change) == ("mapping_added", "Put Price in the fcm view", "changed")
 
-    mapping_ops.leave_out(price.id, "fcm", reason="not a concept here", root=root)
+    mapping_ops.leave_out(price.id, "fcm", rationale="not a concept here", root=root)
     events = {e.kind: e.summary for e in _diff_last(root)}
     assert events == {
         "mapping_removed": "Took Price out of the fcm view",
@@ -397,7 +390,7 @@ def test_log_entry_and_reference_removed() -> None:
     from latris.schema.provenance import Assumption
     from latris.schema.references import Reference
 
-    a = Assumption(id="assumption_01HABCDEFGHJKMNPQRS", statement="s", authored_by=HumanActor(name="R"))
+    a = Assumption(id="assumption_01HABCDEFGHJKMNPQRS", statement="s", author=HumanActor(name="R"))
     (gone,) = _make_log_differ("assumption")(AssumptionLog(entries=[a]), None, "p")
     assert (gone.kind, gone.summary) == ("assumption_removed", "Removed assumption assumption_01HA…")
     (ref,) = _diff_references(ReferenceLibrary(entries=[Reference(bibkey="k", title="T")]), None, "p")

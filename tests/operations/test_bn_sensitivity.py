@@ -15,6 +15,7 @@ from latris.operations.nodes import add_node
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model
 from latris.schema.bn import CPTEntry, CPTRow, CPTSet
+from latris.schema.common import Check, HumanActor
 
 pytest.importorskip("pgmpy")
 
@@ -23,7 +24,7 @@ pytest.importorskip("pgmpy")
 def project(tmp_path: Path, git_identity):
     """A -> T (strong), plus an irrelevant isolated node N.
 
-    A's prior dominates P(T=t0); the T|a0 row is human-verified; N can't move T.
+    A's prior dominates P(T=t0); the T|a0 row is checked by a person; N can't move T.
     """
     root = tmp_path / "demo"
     init_project(root, statement="sensitivity test")
@@ -38,10 +39,10 @@ def project(tmp_path: Path, git_identity):
     paths = require_project(root)
     store = CPTSet(entries=[
         CPTEntry(target_id=a.id, parents=[], states=["a0", "a1"],
-                 rows=[CPTRow(p=[0.5, 0.5], origin="human-direct", verification="unverified")]),
+                 rows=[CPTRow(p=[0.5, 0.5], origin="human-direct")]),
         CPTEntry(target_id=t.id, parents=[a.id], states=["t0", "t1"], rows=[
             CPTRow(parent_states={a.id: "a0"}, p=[0.9, 0.1],
-                   origin="human-elicited", verification="human-verified"),
+                   origin="human-elicited", checked=Check(author=HumanActor(name="A"))),
             CPTRow(parent_states={a.id: "a1"}, p=[0.1, 0.9], origin="human-direct"),
         ]),
         CPTEntry(target_id=n.id, parents=[], states=["n0", "n1"],
@@ -59,10 +60,10 @@ def test_ranks_influential_parameter_first_and_flags_weak(project):
     top = res.findings[0]
     assert top.node_id == a_id          # A's prior dominates
     assert top.influence == pytest.approx(0.8, abs=1e-9)
-    assert top.weak is True             # A's prior is unverified -> flagged
+    assert top.weak is True             # A's prior is not checked -> flagged
 
-    # The human-verified T|a0 row is not flagged weak.
-    t_findings = [f for f in res.findings if f.node_id == t_id and f.verification == "human-verified"]
+    # The checked T|a0 row is not flagged weak.
+    t_findings = [f for f in res.findings if f.node_id == t_id and f.checked]
     assert t_findings and all(f.weak is False for f in t_findings)
 
     # The irrelevant node can't move the target.

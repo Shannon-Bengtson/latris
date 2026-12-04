@@ -45,7 +45,7 @@ def _build(root, *, sequences=SEQUENCES):
 
 
 def _quantify(root):
-    et.set_probability("Gas detected", 0.9, source_id="detector-data", verification="human-verified", root=root)
+    et.set_probability("Gas detected", 0.9, source_id="detector-data", checked=True, root=root)
     et.set_probability("Isolation succeeds", 0.95, root=root)
     et.set_probability("Ignition", 0.1, root=root)
     et.set_probability("Ignition", 0.3, given=[("Gas detected", "no")], root=root)
@@ -313,7 +313,7 @@ def test_claims_for_every_section_as_the_tree_fills_in(project):
     for args in (("Gas detected", 0.9), ("Isolation succeeds", 0.95), ("Ignition", 0.1)):
         et.set_probability(*args, root=project)
     got["no_frequency"] = claims()
-    et.set_probability("Gas detected", 0.9, source_id="detector-data", verification="human-verified", root=project)
+    et.set_probability("Gas detected", 0.9, source_id="detector-data", checked=True, root=project)
     et.set_probability("Ignition", 0.3, given=[("Gas detected", "no")], root=project)
     et.set_frequency("Gas release", 0.02, source_id="incident-log", root=project)
     got["quantified"] = claims()

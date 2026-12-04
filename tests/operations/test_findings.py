@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from latris.operations import edges as edge_ops
+from latris.operations import maturity as maturity_ops
 from latris.operations import nodes as node_ops
 from latris.operations.fcm_inference import FCMInferenceResult
 from latris.operations.findings import (
@@ -21,7 +22,6 @@ from latris.operations.findings import (
     list_findings,
     record_finding,
     record_new_finding,
-    set_finding_maturity,
     supersede_matching,
 )
 from latris.operations.graph_analysis import (
@@ -31,7 +31,6 @@ from latris.operations.graph_analysis import (
 )
 from latris.operations.init import init_project
 from latris.repo import git
-from latris.schema import HumanActor
 from latris.schema.findings import Finding
 from latris.schema.ids import new_id
 
@@ -72,7 +71,7 @@ class TestSchemaRoundTrip:
         assert roundtripped.category == "structure"
         assert roundtripped.payload["loop_count"] == 3
         assert roundtripped.target_ids == ["node_abc", "node_def"]
-        assert roundtripped.maturity == "proposed"
+        assert roundtripped.checked is None
 
     def test_finding_json_roundtrip(self):
         f = Finding(
@@ -174,12 +173,14 @@ class TestListFindings:
     def test_list_filter_by_maturity(self, project):
         root, *_ = project
         f1, _ = record_new_finding("Draft one.", "structure", "cld", root=root)
-        set_finding_maturity(f1.id, maturity="approved", root=root)
-        record_new_finding("Draft two.", "structure", "cld", root=root)
+        maturity_ops.mark_checked(f1.id, root=root)
+        f2, _ = record_new_finding("Draft two.", "structure", "cld", root=root)
+        f3, _ = record_new_finding("Draft three.", "structure", "cld", root=root)
+        maturity_ops.approve(f3.id, role="Lead", root=root)
 
-        approved = list_findings(maturity="approved", root=root)
-        assert len(approved) == 1
-        assert approved[0].statement == "Draft one."
+        checked = list_findings(maturity="checked", root=root)
+        assert [f.statement for f in checked] == ["Draft one."]
+        assert [f.statement for f in list_findings(maturity="signed-off", root=root)] == ["Draft three."]
 
         proposed = list_findings(maturity="proposed", root=root)
         assert len(proposed) == 1
@@ -221,26 +222,27 @@ class TestGetFinding:
             get_finding("finding_NOPE", root=root)
 
 
-class TestSetFindingMaturity:
-    def test_approve_finding(self, project):
+class TestFindingOnTheLadder:
+    def test_checking_a_finding_records_who_and_when(self, project, git_identity):
         root, *_ = project
         f, _ = record_new_finding("Draft.", "structure", "cld", root=root)
-        reviewer = HumanActor(name="Reviewer")
-        updated, sha = set_finding_maturity(f.id, maturity="approved", reviewed_by=reviewer, root=root)
-        assert updated.maturity == "approved"
-        assert updated.reviewed_by is not None
-        assert updated.reviewed_by.name == "Reviewer"
-        assert updated.reviewed_at is not None
+        level, sha = maturity_ops.mark_checked(f.id, root=root)
+        assert level == "checked" and sha
 
-        # Verify persistence
         reloaded = get_finding(f.id, root=root)
-        assert reloaded.maturity == "approved"
+        assert reloaded.checked is not None and reloaded.checked.author.name == git_identity[0]
+        assert reloaded.checked.at is not None
 
-    def test_review_finding(self, project):
+    def test_editing_a_checked_finding_sends_it_back_to_proposed(self, project):
+        from latris.operations.findings import edit_finding
+
         root, *_ = project
         f, _ = record_new_finding("Read me.", "structure", "cld", root=root)
-        updated, _ = set_finding_maturity(f.id, maturity="reviewed", root=root)
-        assert updated.maturity == "reviewed"
+        maturity_ops.mark_checked(f.id, root=root)
+        maturity_ops.approve(f.id, root=root)
+        assert maturity_ops.rung(f.id, root=root) == "signed-off"
+        edited, _ = edit_finding(f.id, statement="Read me again.", root=root)
+        assert edited.checked is None and maturity_ops.rung(f.id, root=root) == "proposed"
 
 
 class TestSupersede:
@@ -283,7 +285,7 @@ class TestSupersede:
 
         sensitivity = list_findings(category="sensitivity", root=root)
         assert len(sensitivity) == 1
-        assert sensitivity[0].maturity == "proposed"
+        assert sensitivity[0].checked is None
         assert sensitivity[0].supersedes == []
 
 
@@ -373,7 +375,7 @@ class TestFindingsFromLoops:
         f = findings[0]
         assert f.category == "structure"
         assert f.model_type == "cld"
-        assert f.maturity == "proposed"
+        assert f.checked is None
         assert "3 feedback loops" in f.statement
         assert "2 reinforcing" in f.statement
         assert "1 balancing" in f.statement
@@ -526,9 +528,13 @@ class TestFindingsFromFCMInference:
 def test_remove_finding_drops_pointers_to_it(two_node_project_root) -> None:
     from latris.operations.findings import get_finding, record_new_finding, remove_finding, supersede_matching
 
-    old, _ = record_new_finding("Old reading", "structure", "cld", target_ids=["x"], root=two_node_project_root)
-    new, _ = record_new_finding("New reading", "structure", "cld", target_ids=["x"], root=two_node_project_root)
-    supersede_matching(model_type="cld", category="structure", target_ids=["x"], new_finding_id=new.id, root=two_node_project_root)
+    old, _ = record_new_finding("Old reading", "structure", "cld", target_ids=["Price"], root=two_node_project_root)
+    new, _ = record_new_finding("New reading", "structure", "cld", target_ids=["Price"], root=two_node_project_root)
+    assert old.target_ids == new.target_ids and old.target_ids[0].startswith("node_")  # stored as the ID
+    supersede_matching(
+        model_type="cld", category="structure", target_ids=new.target_ids, new_finding_id=new.id,
+        root=two_node_project_root,
+    )
     assert new.id in get_finding(old.id, root=two_node_project_root).supersedes
     remove_finding(new.id, root=two_node_project_root)
     assert get_finding(old.id, root=two_node_project_root).supersedes == []

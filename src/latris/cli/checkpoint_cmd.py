@@ -1,6 +1,6 @@
 """``latris checkpoint`` — where an AI building a model stops and asks the person.
 
-``show`` lists the five checkpoints (framing, structure, values, surprise, audience) and the one open now,
+``show`` lists the six checkpoints (framing, structure, values, surprise, testing, audience) and the one open now,
 with questions built from the model. ``record`` keeps the person's answers, ``skip`` carries on without
 them (with a reason the report shows), ``pace just-build`` stops asking for the rest of the model.
 """
@@ -85,7 +85,7 @@ def show() -> None:
 @app.command("record")
 @handle_cli_errors
 def record(
-    checkpoint: str = typer.Argument(..., help="framing | structure | values | surprise | audience"),
+    checkpoint: str = typer.Argument(..., help="framing | structure | values | surprise | testing | audience"),
     answers: str = typer.Option(..., "--answers", "-a", help="What the person said, in their words."),
     question: list[str] = typer.Option(
         None, "--question", "-q", help="A question you asked (repeatable; default: the checkpoint's own)."
@@ -101,8 +101,8 @@ def record(
 @app.command("skip")
 @handle_cli_errors
 def skip(
-    checkpoint: str = typer.Argument(..., help="framing | structure | values | surprise | audience"),
-    reason: str = typer.Option(..., "--reason", "-r", help="Why you're carrying on without the person."),
+    checkpoint: str = typer.Argument(..., help="framing | structure | values | surprise | testing | audience"),
+    reason: str = typer.Option(..., "--rationale", "-r", help="Why you're carrying on without the person."),
     via: str = typer.Option(None, "--via", help="Who decided to carry on, e.g. 'chat' (default: the agent)."),
 ) -> None:
     """Carry on past a checkpoint without the person; the report says so, and why."""

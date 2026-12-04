@@ -10,11 +10,14 @@ from latris.operations.formalisms import (
     ChatTool,
     Formalism,
     ResultKind,
+    Verification,
     _psa,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
+    spec_checks,
 )
+from latris.schema.common import PROVENANCE_FIELDS
 
 
 def _units(p: dict[str, Any]) -> tuple[str | None, str]:
@@ -169,20 +172,20 @@ def _apply(block, verified_by: str, root: Path) -> int:
         markov.set_transition(t.link, t.probability, strategy=t.strategy, from_cycle=t.from_cycle,
                               to_cycle=t.to_cycle, clock=t.clock,
                               origin=t.origin or default_origin(verified_by), source_id=t.source,
-                              verification=spec_verification(t.verified, verified_by), notes=t.notes, root=root)
+                              checked=spec_checked(t, verified_by), notes=t.notes, root=root)
         n += 1
     for r in block.rewards:
         fields = {k: v for k, v in (("cost", r.cost), ("utility", r.utility), ("notes", r.notes)) if v is not None}
         markov.set_reward(r.state, strategy=r.strategy, from_cycle=r.from_cycle, to_cycle=r.to_cycle, clock=r.clock,
                           **fields,
                           origin=r.origin or default_origin(verified_by),
-                          source_id=r.source, verification=spec_verification(r.verified, verified_by), root=root)
+                          source_id=r.source, checked=spec_checked(r, verified_by), root=root)
         n += 1
     for h in block.hazards:
         markov.set_hazard(h.link, h.distribution, h.rate, shape=h.shape, hazard_ratio=h.hazard_ratio, clock=h.clock,
                           strategy=h.strategy,
                           origin=h.origin or default_origin(verified_by), source_id=h.source,
-                          verification=spec_verification(h.verified, verified_by), notes=h.notes, root=root)
+                          checked=spec_checked(h, verified_by), notes=h.notes, root=root)
         n += 1
     for s in block.start:
         markov.set_start(s.state, s.proportion, root=root)
@@ -216,26 +219,26 @@ def _export(paths, labels: dict[str, str]):
                                   from_cycle=t.from_cycle, to_cycle=t.to_cycle, clock=t.clock, notes=t.notes,
                                   source=t.source_id,
                                   origin=t.origin,
-                                  verified=t.verification == "human-verified")
+                                  **spec_checks(t))
              for t in markov.get_transitions(root=paths.root).entries
              if t.target_id in ends and all(x in labels for x in ends[t.target_id])]
     rewards = [SpecMarkovReward(state=labels[r.target_id], strategy=labels.get(r.strategy) if r.strategy else None,
                                 from_cycle=r.from_cycle, to_cycle=r.to_cycle, clock=r.clock, cost=r.cost,
                                 utility=r.utility,
                                 notes=r.notes, source=r.source_id, origin=r.origin,
-                                verified=r.verification == "human-verified")
+                                **spec_checks(r))
                for r in markov.get_rewards(root=paths.root).entries if r.target_id in labels]
     hazards = [SpecMarkovHazard(link=f"{labels[ends[h.target_id][0]]} -> {labels[ends[h.target_id][1]]}",
                                 distribution=h.distribution, rate=h.rate, shape=h.shape,
                                 hazard_ratio=h.hazard_ratio, clock=h.clock,
                                 strategy=labels.get(h.strategy) if h.strategy else None, notes=h.notes,
-                                source=h.source_id, origin=h.origin, verified=h.verification == "human-verified")
+                                source=h.source_id, origin=h.origin, **spec_checks(h))
                for h in markov.get_hazards(root=paths.root).entries
                if h.target_id in ends and all(x in labels for x in ends[h.target_id])]
     start = [SpecMarkovStart(state=labels[s.target_id], proportion=s.proportion)
              for s in markov.get_start(root=paths.root).entries if s.target_id in labels]
     st = markov.get_settings(root=paths.root)
-    settings = SpecMarkovSettings(**st.model_dump(exclude={"model_type", "set_by", "rationale"}))
+    settings = SpecMarkovSettings(**st.model_dump(exclude={"model_type", *PROVENANCE_FIELDS}))
     return SpecMarkov(elements=elements, settings=settings, transitions=trans, hazards=hazards, rewards=rewards,
                       start=start,
                       ranges=_psa.spec_export("markov", paths, labels),
@@ -297,6 +300,7 @@ _CHAT_OPS = (
 register(Formalism(
     model_type="markov",
     predictor="latris.operations.predictors.markov",
+    data_tester="latris.operations.markov_data_test",
     outcome_role=None,
     outcome_refusal=("A Markov model's results are each strategy's costs and outcomes, not one outcome factor: give "
                      "factors the element 'state' or 'strategy' (latris markov element <factor> state)."),
@@ -306,6 +310,11 @@ register(Formalism(
         "mk_states": ("mk_too_few_states", "mk_no_start", "mk_start_sum"),
         "mk_transitions": ("mk_no_transitions", "mk_bad_transition", "mk_prob_sum", "mk_overlap",
                            "mk_state_time_limit"),
+    },
+    verification={
+        "conservation": Verification(
+            gap_types=("mk_prob_sum", "mk_start_sum"),
+            passed="The starting cohort sums to one, and no state's transition probabilities exceed one."),
     },
     claims=_claims,
     centrality=False,

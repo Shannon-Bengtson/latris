@@ -129,14 +129,6 @@ class ProjectPaths:
         return self.attributes_dir / "polarity.yaml"
 
     @property
-    def evidence_links_yaml(self) -> Path:
-        return self.attributes_dir / "evidence-links.yaml"
-
-    @property
-    def data_links_yaml(self) -> Path:
-        return self.attributes_dir / "data-links.yaml"
-
-    @property
     def parameter_uncertainty_yaml(self) -> Path:
         """Uncertainty distributions on quantitative parameters (any model type)."""
         return self.attributes_dir / "parameter-uncertainty.yaml"
@@ -211,16 +203,28 @@ class ProjectPaths:
 
     @property
     def library_origin_yaml(self) -> Path:
-        """The library model the project started from, if it started from one (``operations/library``)."""
+        """Where projects made before the import record said which library model they started from.
+        Read for those; nothing writes it (``imports_yaml`` holds the record now)."""
         return self.provenance_dir / "library-origin.yaml"
 
     @property
-    def model_choices_yaml(self) -> Path:
-        return self.provenance_dir / "model-choices.yaml"
+    def imports_yaml(self) -> Path:
+        """The models brought into the project: a library model, a share link, a spec from another
+        project (``operations/imports``)."""
+        return self.provenance_dir / "imports.yaml"
 
     @property
     def signoffs_yaml(self) -> Path:
         return self.provenance_dir / "signoffs.yaml"
+
+    @property
+    def evidence_yaml(self) -> Path:
+        """Citations: evidence on a claim, for or against it (an entry kind; schema/provenance.py)."""
+        return self.provenance_dir / "evidence.yaml"
+
+    @property
+    def challenges_yaml(self) -> Path:
+        return self.provenance_dir / "challenges.yaml"
 
     @property
     def sessions_yaml(self) -> Path:
@@ -260,10 +264,6 @@ class ProjectPaths:
     @property
     def interactions_jsonl(self) -> Path:
         return self.ai_dir / "interactions.jsonl"
-
-    @property
-    def challenges_yaml(self) -> Path:
-        return self.ai_dir / "challenges.yaml"
 
     @property
     def ai_project_context_md(self) -> Path:
@@ -324,6 +324,20 @@ class ProjectPaths:
         return self.data_actions_dir / f"{dataset_id}.yaml"
 
     # Analysis
+    @property
+    def tests_dir(self) -> Path:
+        """The tests of the model and the record of their runs (``operations/model_tests``)."""
+        return self.root / "tests"
+
+    @property
+    def tests_yaml(self) -> Path:
+        return self.tests_dir / "tests.yaml"
+
+    @property
+    def test_runs_jsonl(self) -> Path:
+        """Every run of every test, appended and never rewritten."""
+        return self.tests_dir / "runs.jsonl"
+
     @property
     def analysis_dir(self) -> Path:
         return self.root / "analysis"

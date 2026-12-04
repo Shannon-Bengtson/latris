@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
 
 app = typer.Typer(help="Theory of Change (results chain) operations.", no_args_is_help=True)
@@ -153,7 +153,7 @@ def check(
 
 
 def _origin_opts(origin: str | None, source: str | None, verified: bool) -> dict:
-    out: dict = {"verification": verification(verified)}
+    out: dict = {"checked": verified}
     if origin:
         out["origin"] = origin
     if source:
@@ -225,7 +225,7 @@ def test_link(
     if found is not None:
         kw["found"] = found
     if verified:
-        kw["verification"] = "human-verified"
+        kw["checked"] = True
     entry, sha = pt.set_test(link, name, **kw)
     kind = pt.classify(entry.p_if_true, entry.p_if_false)
     state = {True: "found", False: "not found", None: "not yet looked for"}[entry.found]

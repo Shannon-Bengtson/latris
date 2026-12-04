@@ -287,7 +287,7 @@
      "max": 1.0
     },
     "given": {},
-    "reason": "median 0.0005, error factor 10; AI-proposed point value; no data yet",
+    "rationale": "median 0.0005, error factor 10; AI-proposed point value; no data yet",
     "verified": false
    },
    {
@@ -301,7 +301,7 @@
      "max": 1.0
     },
     "given": {},
-    "reason": "median 0.02, error factor 3; generic pump data, site not specific",
+    "rationale": "median 0.02, error factor 3; generic pump data, site not specific",
     "verified": false
    },
    {
@@ -315,7 +315,7 @@
      "max": 1.0
     },
     "given": {},
-    "reason": "median 0.02, error factor 3; generic pump data, site not specific",
+    "rationale": "median 0.02, error factor 3; generic pump data, site not specific",
     "verified": false
    }
   ]

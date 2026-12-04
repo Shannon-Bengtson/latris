@@ -464,7 +464,7 @@ def _apply_ranges(payload: dict[str, Any], f: dict[str, Any], link: str, strateg
 
     est, se, cov = f["estimates"], f["se"], f["covariance"]
     why = f"from the {f['distribution']} fit to {payload['dataset']['name']}"
-    common = {"reason": why, "source_id": run_id, "origin": "data-derived", "root": paths.root}
+    common = {"rationale": why, "source_id": run_id, "origin": "data-derived", "root": paths.root}
     slots: list[tuple[int, str, str | None]] = [(0, "rate", None)]
     shas = [psa.set_range("markov", link, "lognormal", _lognormal(est[0], se[0]), quantity="rate", **common)[1]]
     if f["distribution"] == "weibull":
@@ -492,6 +492,6 @@ def _apply_ranges(payload: dict[str, Any], f: dict[str, Any], link: str, strateg
                 pairs.append({"target": link, "other": link, "rho": round(rho, 4), "quantity": qa, "strategy": sa,
                               "other_quantity": qb, "other_strategy": sb})
     if pairs:
-        shas.append(psa.set_correlations("markov", pairs, reason=why, source_id=run_id, origin="data-derived",
+        shas.append(psa.set_correlations("markov", pairs, rationale=why, source_id=run_id, origin="data-derived",
                                          root=paths.root)[1])
     return shas

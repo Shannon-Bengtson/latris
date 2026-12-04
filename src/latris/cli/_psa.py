@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 console = Console()
@@ -54,7 +54,7 @@ def register(app: typer.Typer, model_type: str) -> None:
         scale: float | None = typer.Option(None, "--scale"),
         n: float | None = typer.Option(None, "--n", help="Dirichlet: how many observations the probabilities "
                                                         "are worth (larger: surer)."),
-        reason: str = typer.Option("", "--reason", help="Why this range (e.g. 'trial, 95% CI 0.04–0.08')."),
+        reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'trial, 95% CI 0.04–0.08')."),
         source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
         origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
         verified: bool = typer.Option(False, "--verified", help="Mark the range as checked by a person."),
@@ -78,9 +78,9 @@ def register(app: typer.Typer, model_type: str) -> None:
         raw = {"mean": mean, "sd": sd, "min": min_, "mode": mode, "max": max_, "alpha": alpha, "beta": beta,
                "shape": shape, "scale": scale, "n": n}
         entry, sha = psa.set_range(model_type, target, distribution, {k: v for k, v in raw.items() if v is not None},
-                                   quantity=quantity, strategy=strategy, reason=reason, source_id=source,
+                                   quantity=quantity, strategy=strategy, rationale=reason, source_id=source,
                                    origin=origin,  # type: ignore[arg-type]
-                                   verification=verification(verified))
+                                   checked=verified)
         pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
         emit(entry.model_dump(mode="json"),
              human=lambda: console.print(f"[green]range[/green] {escape(target)} ~ {entry.distribution}({pretty}) · "
@@ -184,7 +184,7 @@ def register_correlate(app: typer.Typer, model_type: str) -> None:
                                             hidden=not takes_strategy),
         other_strategy: str | None = typer.Option(None, "--other-strategy", help="Markov: the second's strategy.",
                                                   hidden=not takes_strategy),
-        reason: str = typer.Option("", "--reason", help="Why they move together (e.g. 'both from the ARC trial')."),
+        reason: str = typer.Option("", "--rationale", help="Why they move together (e.g. 'both from the ARC trial')."),
         source: str | None = typer.Option(None, "--source", help="Source ID backing it."),
         origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
         verified: bool = typer.Option(False, "--verified", help="Mark it as checked by a person."),
@@ -209,9 +209,9 @@ def register_correlate(app: typer.Typer, model_type: str) -> None:
                  human=lambda: console.print(f"[green]cleared[/green] {escape(target)} ~ {escape(other)} · "
                                              f"commit [cyan]{sha[:10]}[/cyan]"), commit_sha=sha)
             return
-        entry, sha = psa.set_correlation(model_type, target, other, rho, **names, reason=reason, source_id=source,
+        entry, sha = psa.set_correlation(model_type, target, other, rho, **names, rationale=reason, source_id=source,
                                          origin=origin,  # type: ignore[arg-type]
-                                         verification=verification(verified))
+                                         checked=verified)
         emit(entry.model_dump(mode="json"),
              human=lambda: console.print(f"[green]correlated[/green] {escape(target)} ~ {escape(other)} "
                                          f"(rank {rho:+g}) · commit [cyan]{sha[:10]}[/cyan]"), commit_sha=sha)

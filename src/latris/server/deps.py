@@ -13,7 +13,7 @@ from starlette.requests import HTTPConnection
 
 from latris.operations import write_lock
 from latris.repo.layout import ProjectPaths
-from latris.repo.project import NotAProjectError, find_project_root
+from latris.repo.project import NotAProjectError, check_schema_version, find_project_root
 
 
 def get_project_root(request: HTTPConnection) -> Path:
@@ -24,11 +24,13 @@ def get_project_root(request: HTTPConnection) -> Path:
         paths = ProjectPaths(resolved)
         if not paths.version_file.is_file():
             raise NotAProjectError(f"not a latris project: {resolved}")
+        check_schema_version(paths)
         return resolved
 
     found = find_project_root()
     if found is None:
         raise NotAProjectError("not inside a latris project. Run `latris init <name>` to create one.")
+    check_schema_version(ProjectPaths(found))
     return found
 
 

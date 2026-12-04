@@ -22,7 +22,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from latris.schema.attributes import EntryBase, _Base
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import Provenanced
 
 EquationRole = Literal["input", "parameter", "computed", "output"]
 EQUATION_ROLES: tuple[str, ...] = ("input", "parameter", "computed", "output")
@@ -112,15 +112,17 @@ class EquationOverride(_Base):
         return _non_blank(v, "units (use 'dimensionless' for a pure number)")
 
 
-class EquationScenario(_Base):
-    """A named set of input (or parameter) values: a design storm, a dry year, a high-dose case."""
+class EquationScenario(Provenanced):
+    """A named set of input (or parameter) values: a design storm, a dry year, a high-dose case.
 
+    ``id`` is what an entry about the scenario and a result that ran it refer to, so both follow a
+    rename; saving a scenario again under its name keeps its ID.
+    """
+
+    id: str
     name: str
     description: str = ""
     overrides: list[EquationOverride] = Field(min_length=1)
-    reason: str = ""
-    origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
     source_id: str | None = None
 
     @field_validator("name")

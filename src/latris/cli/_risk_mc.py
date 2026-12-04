@@ -8,7 +8,6 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import verification
 from latris.cli._output import emit
 
 console = Console()
@@ -49,7 +48,7 @@ def register(app: typer.Typer, model_type: str) -> None:
         given: list[str] = typer.Option(
             [], "--given", help="Event trees: the condition of the probability, 'Heading=yes|no' (repeatable)."
         ),
-        reason: str = typer.Option("", "--reason", help="Why this range (e.g. 'generic data, OREDA')."),
+        reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'generic data, OREDA')."),
         source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
         origin: str = typer.Option("human-direct", "--origin"),
         verified: bool = typer.Option(False, "--verified", help="Mark the range as checked by a person."),
@@ -76,9 +75,9 @@ def register(app: typer.Typer, model_type: str) -> None:
                "mean": mean, "sd": sd, "alpha": alpha, "beta": beta, "shape": shape, "scale": scale}
         entry, sha = ru.set_uncertainty(model_type, target, distribution, {k: v for k, v in raw.items()
                                                                            if v is not None},
-                                        given=cond or None, reason=reason, source_id=source,  # type: ignore[arg-type]
+                                        given=cond or None, rationale=reason, source_id=source,  # type: ignore[arg-type]
                                         origin=origin,  # type: ignore[arg-type]
-                                        verification=verification(verified))
+                                        checked=verified)
         pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
         emit(entry.model_dump(mode="json"),
              human=lambda: console.print(f"[green]uncertainty[/green] {escape(target)} ~ {entry.distribution}"

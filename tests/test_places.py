@@ -60,12 +60,12 @@ def test_every_help_topic_has_a_place() -> None:
         ("dt psa", "analyse.uncertainty"),
         ("mcda analyse", "analyse.options"),
         ("toc impact", "analyse.estimation"),
-        ("ft check", "validation"),
+        ("ft check", "checks"),
         ("finding add", "interpret.findings"),
         ("export dot", "communicate.diagram"),
         ("predict", "use.prediction"),
         ("evidence check", "evidence"),
-        ("signoff record", "review"),
+        ("signoff add", "review"),
         ("version milestone", "versions"),
         ("checkpoint record", "ai"),
         ("sync push", "project"),
@@ -101,7 +101,7 @@ def test_resolution_from_a_module_declaration() -> None:
     import types
 
     mod = types.ModuleType("fake_cmds")
-    mod.PLACE = {"*": "formalise.values", "check": "validation", "odd": "analyse.monte_carlo"}
+    mod.PLACE = {"*": "formalise.values", "check": "checks", "odd": "analyse.monte_carlo"}
     import sys
 
     sys.modules["fake_cmds"] = mod
@@ -112,7 +112,7 @@ def test_resolution_from_a_module_declaration() -> None:
         for f in (set_x, check, odd):
             f.__module__ = "fake_cmds"
         assert declared_place(set_x) == "formalise.values"
-        assert place_of(check) == "validation"
+        assert place_of(check) == "checks"
         with pytest.raises(ValueError, match="not a workflow place"):
             place_of(odd)
         mod.PLACE = "evidence"

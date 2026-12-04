@@ -134,7 +134,7 @@ class TestCitationsProposal:
         proposer with claim-level verification; Phase 1 keeps these
         axes orthogonal."""
         from latris.repo.yaml_io import load_model
-        from latris.schema import EvidenceLinkSet
+        from latris.schema import EvidenceLog
 
         node, _ = node_ops.add_node("Demand", root=project)
         proposal = CitationsProposal(
@@ -144,7 +144,7 @@ class TestCitationsProposal:
         proposal.evidence_links[0].target_id = node.id
         proposal.apply(paths)
 
-        store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+        store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "ai2024")
         assert link.verified_by == "ai"
         assert link.source_access == "title_only"
@@ -453,7 +453,7 @@ class TestEntityProvenanceCapture:
 
     def test_draft_binds_assumptions_evidence_and_polarity(self, tmp_path: Path, git_identity) -> None:
         from latris.repo.yaml_io import load_model
-        from latris.schema import AssumptionLog, EvidenceLinkSet, PolaritySet
+        from latris.schema import AssumptionLog, EvidenceLog, PolaritySet
 
         paths = self._cld_project(tmp_path, git_identity)
         proposal = DraftModelProposal(
@@ -500,7 +500,7 @@ class TestEntityProvenanceCapture:
         assert by_target.get(edge_id) == "no P limitation"
 
         # source_bibkeys → evidence links; the fabricated bibkey is skipped.
-        ev = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+        ev = load_model(EvidenceLog, paths.evidence_yaml).entries
         linked = {(e.target_id, e.bibkey) for e in ev}
         assert (nodes["Fertiliser use"], "smith2020") in linked
         assert (edge_id, "smith2020") in linked
@@ -533,7 +533,7 @@ class TestEntityProvenanceCapture:
 
     def test_new_connections_binds_assumptions_to_the_edge(self, tmp_path: Path, git_identity) -> None:
         from latris.repo.yaml_io import load_model
-        from latris.schema import AssumptionLog, EvidenceLinkSet
+        from latris.schema import AssumptionLog, EvidenceLog
 
         paths = self._cld_project(tmp_path, git_identity)
         a, _ = node_ops.add_node("A", root=paths.root)
@@ -559,7 +559,7 @@ class TestEntityProvenanceCapture:
         assumptions = load_model(AssumptionLog, paths.assumptions_yaml).entries
         # The old code dumped this with target_id=None; it must now bind to the edge.
         assert any(x.target_id == edge_id and x.statement == "ceteris paribus" for x in assumptions)
-        ev = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+        ev = load_model(EvidenceLog, paths.evidence_yaml).entries
         assert any(e.target_id == edge_id and e.bibkey == "smith2020" for e in ev)
 
 
@@ -618,7 +618,7 @@ class TestNonDestructiveValueSet:
         self._suggest(edge_id, "-").apply(paths)  # AI disagrees
         assert self._polarity(paths, edge_id) == "+"  # NOT clobbered
         qs = self._questions_on(paths, edge_id)
-        assert len(qs) == 1 and "polarity" in qs[0].question  # disagreement recorded
+        assert len(qs) == 1 and "polarity" in qs[0].statement  # disagreement recorded
 
     def test_same_value_is_noop(self, tmp_path: Path, git_identity) -> None:
         from latris.operations.view_attributes import set_view_attribute
@@ -820,7 +820,7 @@ class TestChallengeEdgeProposal:
         affected = proposal.apply(paths)
         assert len(affected) == 1
         questions = load_model(QuestionLog, paths.questions_yaml).entries
-        assert any("four-day work week productivity meta-analysis" in q.question for q in questions)
+        assert any("four-day work week productivity meta-analysis" in q.statement for q in questions)
 
     def test_polarity_flip_sets_view_attribute(self, project: Path, paths: ProjectPaths) -> None:
         from latris.ai.proposals import ChallengeEdgeProposal
@@ -903,7 +903,7 @@ class TestEvidenceDemoteProposal:
         from latris.operations import evidence as evidence_ops
         from latris.operations import references as ref_ops
         from latris.repo.yaml_io import load_model
-        from latris.schema import EvidenceLinkSet
+        from latris.schema import EvidenceLog
 
         a, _ = node_ops.add_node("A", root=project)
         b, _ = node_ops.add_node("B", root=project)
@@ -921,7 +921,7 @@ class TestEvidenceDemoteProposal:
             confidence="high",
         )
         proposal.apply(paths)
-        store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+        store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "smith2023")
         assert link.support_verdict == "orthogonal"
 
@@ -1007,7 +1007,7 @@ class TestVerifyClaimAgainstSourceProposal:
     def test_supports_with_verbatim_quote_promotes_link(self, project: Path, paths: ProjectPaths) -> None:
         from latris.ai.proposals import VerifyClaimAgainstSourceProposal
         from latris.repo.yaml_io import load_model
-        from latris.schema import EvidenceLinkSet
+        from latris.schema import EvidenceLog
 
         extract = (
             "Vehicle emissions are a primary driver of urban air quality "
@@ -1028,7 +1028,7 @@ class TestVerifyClaimAgainstSourceProposal:
         affected = proposal.apply(paths)
         assert len(affected) == 1
 
-        store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+        store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "smith2023")
         assert link.support_verdict == "supports"
         assert link.quote is not None
@@ -1046,7 +1046,7 @@ class TestVerifyClaimAgainstSourceProposal:
         state must remain unchanged so substrate stays trustworthy."""
         from latris.ai.proposals import VerifyClaimAgainstSourceProposal
         from latris.repo.yaml_io import load_model
-        from latris.schema import EvidenceLinkSet
+        from latris.schema import EvidenceLog
 
         extract = "Vehicle emissions decline air quality."
         a = self._setup_link_with_snapshot(project, extract)
@@ -1065,7 +1065,7 @@ class TestVerifyClaimAgainstSourceProposal:
             proposal.apply(paths)
 
         # Link is unchanged.
-        store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+        store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "smith2023")
         assert link.support_verdict == "unverified"
         assert link.quote is None
@@ -1117,7 +1117,7 @@ class TestVerifyClaimAgainstSourceProposal:
         verdict via set_evidence_support_verdict."""
         from latris.ai.proposals import VerifyClaimAgainstSourceProposal
         from latris.repo.yaml_io import load_model
-        from latris.schema import EvidenceLinkSet
+        from latris.schema import EvidenceLog
 
         a = self._setup_link_with_snapshot(project, "Vehicle emissions affect air quality.")
         proposal = VerifyClaimAgainstSourceProposal(
@@ -1131,7 +1131,7 @@ class TestVerifyClaimAgainstSourceProposal:
             confidence="high",
         )
         proposal.apply(paths)
-        store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+        store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "smith2023")
         assert link.support_verdict == "orthogonal"
         assert link.quote is None  # no quote on non-supports
@@ -1160,7 +1160,7 @@ class TestVerifyClaimAgainstSourceProposal:
         from latris.operations import evidence as evidence_ops
         from latris.operations import references as ref_ops
         from latris.repo.yaml_io import load_model
-        from latris.schema import EvidenceLinkSet
+        from latris.schema import EvidenceLog
 
         a, _ = node_ops.add_node("Air Quality", root=project)
         ref_ops.add_reference("smith2023", title="X", url="https://e/x", root=project)
@@ -1200,7 +1200,7 @@ class TestVerifyClaimAgainstSourceProposal:
         )
         proposal.apply(paths)
 
-        store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+        store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "smith2023")
         assert link.support_verdict == "supports"
         assert link.quote_location is not None
@@ -1217,7 +1217,7 @@ class TestVerifyClaimAgainstSourceProposal:
         from latris.operations import evidence as evidence_ops
         from latris.operations import references as ref_ops
         from latris.repo.yaml_io import load_model
-        from latris.schema import EvidenceLinkSet
+        from latris.schema import EvidenceLog
 
         a, _ = node_ops.add_node("Air Quality", root=project)
         ref_ops.add_reference("s", title="X", url="https://e/x", root=project)
@@ -1248,7 +1248,7 @@ class TestVerifyClaimAgainstSourceProposal:
         )
         with pytest.raises(ValueError, match="any chunk of the fetched source"):
             proposal.apply(paths)
-        store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+        store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "s")
         assert link.support_verdict == "unverified"
 

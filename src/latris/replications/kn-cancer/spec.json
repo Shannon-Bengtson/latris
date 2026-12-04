@@ -33,7 +33,7 @@
    {"node": "Dyspnoea", "parents": ["Cancer"], "probabilities": [0.65, 0.35, 0.3, 0.7], "source": "kn2011"}
   ],
   "scenarios": [
-   {"name": "Smoking rate 50%", "tables": ["Smoker=0.5,0.5"], "reason": "The second set of Table 2.2: the smoking rate rises from 30% to 50%."}
+   {"name": "Smoking rate 50%", "tables": ["Smoker=0.5,0.5"], "rationale": "The second set of Table 2.2: the smoking rate rises from 30% to 50%."}
   ]
  },
  "analyses": [

@@ -16,7 +16,7 @@ from latris.operations import challenges as ch_ops
 from latris.operations import provenance as prov_ops
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model
-from latris.schema import EvidenceLink, EvidenceLinkSet
+from latris.schema import Evidence, EvidenceLog, HumanActor
 from latris.server.app import create_app
 
 
@@ -47,17 +47,19 @@ def test_evidence_per_target_and_global(
     edge_id = _edge_id(project)
     paths = ProjectPaths(project)
     dump_model(
-        EvidenceLinkSet(
+        EvidenceLog(
             entries=[
-                EvidenceLink(
+                Evidence(
+                    id="evidence_01A", author=HumanActor(name="Ada"),
                     target_id=edge_id, attribute="description", bibkey="ref1"
                 ),
-                EvidenceLink(
+                Evidence(
+                    id="evidence_01B", author=HumanActor(name="Ada"),
                     target_id=None, attribute="model", bibkey="ref2"
                 ),
             ]
         ),
-        paths.evidence_links_yaml,
+        paths.evidence_yaml,
     )
 
     data = client.get("/api/annotations/summary").json()

@@ -17,7 +17,8 @@ from pydantic import BaseModel
 
 # Ensure activations are loaded so registries are populated.
 import latris.operations._activations  # noqa: F401
-from latris.operations._actor import author
+from latris.operations import provenance as _entries
+from latris.operations._actor import closure
 from latris.operations._attribute_helpers import upsert_entry
 from latris.operations._resolve import resolve_target
 from latris.operations.activation import (
@@ -31,8 +32,7 @@ from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import (
     Substrate,
 )
-from latris.schema.common import default_origin
-from latris.schema.ids import new_id
+from latris.schema.common import default_provenance
 from latris.schema.model_types import get_model_type
 from latris.schema.provenance import Question, QuestionLog
 
@@ -90,7 +90,7 @@ def set_view_attribute(
     def _make_entry(tid: str, v: object):  # noqa: ANN202 — entry type varies by attribute
         entry = entry_fn(tid, v)
         if "origin" in type(entry).model_fields:
-            entry = entry.model_copy(update={"origin": default_origin()})
+            entry = entry.model_copy(update=default_provenance())
         if rationale is not None and "rationale" in type(entry).model_fields:
             entry = entry.model_copy(update={"rationale": rationale})
         return entry
@@ -146,40 +146,42 @@ def _check_polarity_reason(
     open_ones = [
         q
         for q in log.entries
-        if q.target_id == target_id and q.concerns == "polarity_reason" and q.disposition == "open"
+        if q.target_id == target_id and q.concerns == "polarity_reason" and q.stands
     ]
     old_reason = getattr(before, "rationale", None) if before is not None else None
     old_value = getattr(before, "value", None) if before is not None else None
     changed = False
     if reason_given:
         for q in open_ones:
-            q.disposition = "resolved"
-            q.resolution = (
+            q.closed = closure(
+                paths.root,
+                "answered",
                 "The reason was removed."
                 if not rationale
                 else "The reason was kept: it holds for the new sign."
                 if rationale == old_reason
-                else "The reason was rewritten."
+                else "The reason was rewritten.",
             )
             changed = True
     elif old_reason and old_value is not None and old_value != value and not open_ones:
         log.entries.append(
-            Question(
-                id=new_id("question"),
-                question=(
+            _entries.new_entry(
+                Question,
+                paths,
+                statement=(
                     f"This link's sign changed from {old_value} to {value}, but its reason was written for "
                     f"{old_value}: “{old_reason}”. Does it still hold? Edit the reason or remove it."
                 ),
                 target_id=target_id,
-                raised_by=author(paths.root),
+                origin="computed",  # latris raised it; nobody wrote it
+                agent=None,
                 concerns="polarity_reason",
             )
         )
         changed = True
     if not changed:
         return []
-    dump_model(log, paths.questions_yaml)
-    return [paths.questions_yaml]
+    return [_entries.save_entries(paths, Question, log)]
 
 
 def get_view_attributes(

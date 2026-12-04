@@ -13,8 +13,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from latris.operations.formalisms import ChatOp, ChatTool, Formalism, ResultKind, default_origin, register
-from latris.schema.common import ProvenanceOrigin
+from latris.operations.formalisms import (
+    ChatOp,
+    ChatTool,
+    Formalism,
+    ResultKind,
+    Verification,
+    default_origin,
+    keep_check,
+    register,
+    spec_check_of,
+)
+from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin
 
 _MAX_ROWS = 8  # rows a result table shows before folding the rest (as exporters.results)
 
@@ -31,10 +41,10 @@ def _table(headers: list[str], rows: list[list[str]]) -> list[str]:
     return t(headers, rows)
 
 
-def _grounding(origin: str | None, verification: str | None) -> str:
+def _grounding(origin: str | None, checked: object) -> str:
     from latris.exporters.results import _grounding as g
 
-    return g(origin, verification)
+    return g(origin, checked)
 
 
 # ── how the report shows each result ─────────────────────────────────
@@ -49,7 +59,7 @@ def _simulation(p: dict[str, Any]) -> list[str]:
         why = f" _{sc['reason']}_" if sc.get("reason") else ""
         desc = f" — {sc['description']}" if sc.get("description") else ""
         out.append(
-            f"- **{sc['name']}**{desc}: {changes}.{why} ({_grounding(sc.get('origin'), sc.get('verification'))})"
+            f"- **{sc['name']}**{desc}: {changes}.{why} ({_grounding(sc.get('origin'), sc.get('checked'))})"
         )
     if len(scenarios) > 1:
         out.append("")
@@ -108,7 +118,7 @@ def _monte_carlo(p: dict[str, Any]) -> list[str]:
         why = f" — {prm['reason']}" if prm.get("reason") else ""
         out.append(
             f"- {prm['label']} ~ {prm['distribution']}({pretty}) {prm['units']}{why} "
-            f"({_grounding(prm.get('origin'), prm.get('verification'))})"
+            f"({_grounding(prm.get('origin'), prm.get('checked'))})"
         )
     for prm in p.get("skipped_parameters", []):
         out.append(f"- {prm['label']}: {prm['reason']}")
@@ -163,7 +173,7 @@ def _sensitivity(p: dict[str, Any]) -> list[str]:
                 r["range_source"],
                 f"{_f(r['result_low'])} → {_f(r['result_high'])}",
                 _f(r["swing"]),
-                _grounding(r.get("origin"), r.get("verification")),
+                _grounding(r.get("origin"), r.get("checked")),
             ]
         )
     out += _table(["Value", "Range tested", "Range from", f"{p['label']} range", "Swing", "Grounding"], rows)
@@ -417,15 +427,16 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
                          origin=t.origin or default_origin, source_id=t.source, root=root)
         n += 1
     for u in sd.uncertainty:
-        uncertainty.set_uncertainty(u.node, u.distribution, u.params, reason=u.reason, source_id=u.source,
+        uncertainty.set_uncertainty(u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
                                     origin=u.origin or default_origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations.build import _parents_first
 
     for sc in _parents_first(sd.scenarios):
-        sd_scenarios.set_scenario(sc.name, sc.set, description=sc.description, extends=sc.extends,
-                                  reason=sc.reason, origin=sc.origin or default_origin,  # type: ignore[arg-type]
-                                  source_id=sc.source, root=root)
+        made, _ = sd_scenarios.set_scenario(
+            sc.name, sc.set, description=sc.description, extends=sc.extends, rationale=sc.rationale,
+            origin=sc.origin or default_origin, source_id=sc.source, root=root)  # type: ignore[arg-type]
+        keep_check(sc, made.id, root)
         n += 1
     return n
 
@@ -465,18 +476,19 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
                           y_units=e.y_units, extrapolate=e.extrapolate, origin=e.origin, source=e.source_id)
               for e in sd_ops.get_tables(root=paths.root).entries if named(e.target_id)]
     ranges = [SpecUncertainty(node=labels[e.target_id], distribution=e.distribution, params=e.params,
-                              reason=e.reason, origin=e.origin, source=e.source_id)
+                              rationale=e.rationale, origin=e.origin, source=e.source_id)
               for e in uncertainty.sd_specs(paths).values() if named(e.target_id)]
     scenarios = [
         SpecScenario(
-            name=s.name, extends=s.extends, description=s.description, reason=s.reason, origin=s.origin,
-            source=s.source_id,
+            name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
+            source=s.source_id, checked=spec_check_of(s),
             set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides if named(o.target_id)],
         )
         for s in sd_scenarios.load(paths).scenarios
         if any(named(o.target_id) for o in s.overrides)
     ]
-    stored = sd_ops.get_settings(root=paths.root).model_dump(exclude_none=True, exclude={"outcome"})
+    stored = sd_ops.get_settings(root=paths.root).model_dump(exclude_none=True,
+                                                             exclude={"outcome", *PROVENANCE_FIELDS})
     return SpecSD(settings=stored, roles=roles, stocks=stocks, constants=constants, equations=equations, tables=tables,
                   uncertainty=ranges, scenarios=scenarios)
 
@@ -646,6 +658,77 @@ def _mermaid(paths, entities, edges) -> str:  # noqa: ANN001
     return "\n".join(lines) + "\n"
 
 
+# ── verification (the Test stage) ────────────────────────────────────
+
+_STEP_TOLERANCE = 0.01  # halving the step may move a stock's final value by this share of its largest value
+
+
+def _simulated(paths, **settings):  # noqa: ANN001, ANN003, ANN202
+    from latris.operations import sd as sd_ops
+    from latris.operations import sd_inference
+
+    model = sd_ops.compile_project(root=paths.root, **settings)
+    result = sd_inference.simulate(model)
+    if not result.success:
+        raise ValueError(f"the simulation failed: {result.message}")
+    return model, result
+
+
+def _compiles(paths):  # noqa: ANN001, ANN202
+    from latris.operations import sd as sd_ops
+
+    try:
+        return sd_ops.compile_project(root=paths.root)
+    except ValueError:
+        return None
+
+
+def _has_non_negative(paths) -> bool:  # noqa: ANN001
+    model = _compiles(paths)
+    return model is not None and bool(model.non_negative)
+
+
+def _verify_non_negative(paths) -> tuple[str, str]:  # noqa: ANN001
+    model, result = _simulated(paths)
+    watched = sorted((s for s in model.non_negative if s in result.series), key=lambda i: model.labels[i].casefold())
+    if not watched:
+        raise ValueError("no stock is declared non-negative any more")
+    below = [(model.labels[s], min(result.series[s]), model.unit_text.get(s) or "") for s in watched
+             if result.series[s] and min(result.series[s]) < -1e-9]
+    if below:
+        return "failed", "; ".join(f"{label} went down to {low:.6g} {units}".rstrip() for label, low, units in
+                                   below) + ", although declared non-negative."
+    n = len(watched)
+    return "passed", (f"The {n} stock{'s' if n != 1 else ''} declared non-negative stayed so over the run: "
+                      + ", ".join(model.labels[s] for s in watched) + ".")
+
+
+def _fixed_step(paths) -> bool:  # noqa: ANN001
+    model = _compiles(paths)
+    return model is not None and model.settings.integration_method != "adaptive" and bool(model.stocks)
+
+
+def _verify_step_size(paths) -> tuple[str, str]:  # noqa: ANN001
+    model, full = _simulated(paths)
+    st = model.settings
+    if st.integration_method == "adaptive":
+        raise ValueError("the adaptive method chooses its own step")
+    _, half = _simulated(paths, dt=st.dt / 2, saveper=st.saveper or st.dt)
+    worst = (0.0, "", 0.0, 0.0)
+    for s in model.stocks:
+        if s not in full.series:
+            continue  # the structure behind a SMOOTH or DELAY: computed, not a stock of the modeller's
+        a, b = full.series[s][-1], half.series[s][-1]
+        scale = max((abs(x) for x in full.series[s]), default=0.0) or 1.0
+        worst = max(worst, (abs(a - b) / scale, model.labels[s], a, b))
+    moved, label, a, b = worst
+    step = f"Halving the time step ({st.dt:g} to {st.dt / 2:g} {st.time_units})"
+    if moved > _STEP_TOLERANCE:
+        return "failed", (f"{step} moved the final value of {label} from {a:.6g} to {b:.6g}, {moved:.1%} of its "
+                          "largest value: the step is too long for this model.")
+    return "passed", f"{step} moved no stock's final value by more than {max(moved, 0):.2%} of its largest value."
+
+
 register(Formalism(
     model_type="sd",
     # SD roles are one per factor (stock, flow, ...), so the outcome is kept with the SD settings.
@@ -655,6 +738,12 @@ register(Formalism(
     set_outcome=_set_outcome,
     structure_problems=_problems,
     validators=_VALIDATORS,
+    verification={
+        "units": Verification(gap_types=("units_invalid", "flow_units_incompatible", "units_mismatch"),
+                              passed="Every equation and every flow into a stock is dimensionally consistent."),
+        "conservation": Verification(run=_verify_non_negative, applies=_has_non_negative),
+        "step-size": Verification(run=_verify_step_size, applies=_fixed_step),
+    },
     results=(
         ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['sd-simulation']),
                    kind="sd-simulation", title="Simulation", render=_simulation, analysis="simulate",
@@ -689,6 +778,7 @@ register(Formalism(
     parameterised_nodes=_parameterised_nodes,
     scenario_store="latris.operations.sd_scenarios",
     predictor="latris.operations.predictors.sd",
+    data_tester="latris.operations.sd_data_test",
     spec_field="sd",
     spec_check=_check,
     spec_apply=_apply,

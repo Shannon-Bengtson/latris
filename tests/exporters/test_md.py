@@ -25,9 +25,9 @@ def test_table_escapes_cells_and_ends_with_a_blank_line():
 
 
 def test_grounding_names_where_an_unreviewed_number_came_from():
-    assert md.grounding("ai-proposed", "human-verified") == "reviewed"
+    assert md.grounding("ai-proposed", True) == "reviewed"
     assert md.grounding("ai-proposed", None) == "AI-proposed, not yet reviewed"
-    assert md.grounding("data-derived", "unverified") == "from data, not yet reviewed"
+    assert md.grounding("data-derived", False) == "from data, not yet reviewed"
     assert md.grounding("human-elicited", None) == "elicited, not yet reviewed"
     assert md.grounding(None, None) == "entered, not yet reviewed"
     assert md.grounding("human-entered", None) == "entered, not yet reviewed"

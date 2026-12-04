@@ -172,7 +172,7 @@ class EvidenceGapsScanResult(_Base):
 
     The prose (``summary``, gap descriptions) renders into the report.
     ``apply()`` logs each gap as an ``OpenQuestion`` so it's tracked,
-    and applies any AI-pattern-matched ``EvidenceLink`` suggestions
+    and applies any AI-pattern-matched ``Evidence`` suggestions
     to attach existing references to specific elements.
 
     Note: evidence-link suggestions only apply when the AI identifies a
@@ -221,7 +221,7 @@ class EvidenceGapsScanResult(_Base):
                 notes=link.rationale or None,
                 root=paths.root,
             )
-            # add_evidence returns (EvidenceLink, sha) but the link itself
+            # add_evidence returns (Evidence, sha) but the link itself
             # has no id; use bibkey+target_id+attribute as the descriptor.
             descriptor = f"evidence:{link.bibkey}->{link.target_id}/{link.attribute}"
             created.append(descriptor)

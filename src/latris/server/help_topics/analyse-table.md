@@ -13,7 +13,7 @@ The Analyse table is a dense review surface for model-specific attributes. It is
 
 - CLD edge polarity.
 - FCM edge weights.
-- Per-element maturity (proposed/reviewed/approved) and per-cell verification state.
+- Where each factor and link stands (proposed, checked or signed off) and whether a person has checked each value.
 - Missing values that block readiness.
 - Attributes that need evidence.
 

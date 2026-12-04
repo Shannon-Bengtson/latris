@@ -11,7 +11,7 @@ from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, EdgeKind, Substrate, new_id
-from latris.schema.common import default_origin
+from latris.schema.common import default_provenance
 
 
 def _load(root: Path | None) -> tuple:
@@ -66,7 +66,7 @@ def add_edge(
         if existing.from_id == src.id and existing.to_id == dst.id and existing.kind == kind:
             raise DuplicateEdgeError(existing, src.label, dst.label)
 
-    edge = Edge(id=new_id("edge"), from_id=src.id, to_id=dst.id, kind=kind, origin=default_origin())
+    edge = Edge(id=new_id("edge"), from_id=src.id, to_id=dst.id, kind=kind, **default_provenance())
     substrate.edges.append(edge)
     dump_model(substrate, paths.conceptual_yaml)
     sha = auto_commit(
@@ -90,6 +90,7 @@ def retype_edge(
     if old_kind == new_kind:
         raise ValueError(f"edge {edge.id} already has kind {new_kind!r}")
     edge.kind = new_kind
+    edge.checked = None  # what was checked is no longer what is there
 
     labels = {e.id: e.label for e in substrate.entities}
     src_label = labels.get(edge.from_id, edge.from_id)

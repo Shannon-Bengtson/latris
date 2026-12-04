@@ -63,10 +63,10 @@ def test_create_milestone(client: TestClient) -> None:
 def test_create_approved_milestone(client: TestClient) -> None:
     resp = client.post(
         "/api/lineage/milestone",
-        json={"name": "v1", "maturity": "approved"},
+        json={"name": "v1", "maturity": "signed-off"},
     )
     assert resp.status_code == 201
-    assert resp.json()["result"]["maturity"] == "approved"
+    assert resp.json()["result"]["maturity"] == "signed-off"
 
 
 # -- POST /api/lineage/alternative --
@@ -109,12 +109,12 @@ def test_update_version(client: TestClient) -> None:
 
     resp = client.patch(
         "/api/lineage/version",
-        json={"name": "Renamed", "maturity": "approved"},
+        json={"name": "Renamed", "maturity": "signed-off"},
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["result"]["name"] == "Renamed"
-    assert data["result"]["maturity"] == "approved"
+    assert data["result"]["maturity"] == "signed-off"
 
 
 # -- Undo boundary --

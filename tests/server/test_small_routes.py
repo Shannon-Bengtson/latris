@@ -44,10 +44,15 @@ def test_model_choices_select_revise_retire(client: TestClient) -> None:
     assert client.post("/api/model-choices/select", json={"model_type_id": "fcm", "rationale": "Weights"}).status_code == 201
     assert "fcm" in client.get("/api/project").json()["selected_model_types"]
     assert client.post("/api/model-choices/revise", json={"model_type_id": "fcm", "rationale": "Strengths"}).status_code == 201
-    choices = client.get("/api/state").json()["provenance"]["model_choices"]["entries"]
-    assert [c["action"] for c in choices if c["model_type_id"] == "fcm"] == ["added", "revised"]
+    # The choice is a decision about the project, with the other decisions: one, with the newest reason.
+    def decisions() -> list[dict]:
+        entries = client.get("/api/state").json()["provenance"]["decisions"]["entries"]
+        return [d for d in entries if d["attribute"] == "model_type:fcm"]
+
+    assert [(d["rationale"], d["closed"]) for d in decisions()] == [("Strengths", None)]
     assert client.post("/api/model-choices/retire", json={"model_type_id": "fcm"}).status_code == 201
     assert "fcm" not in client.get("/api/project").json()["selected_model_types"]
+    assert [d["closed"]["outcome"] for d in decisions()] == ["reversed"]  # kept on record
 
 
 def test_report_config_round_trips(client: TestClient) -> None:

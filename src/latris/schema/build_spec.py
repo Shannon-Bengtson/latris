@@ -13,7 +13,7 @@ server's ``apply_changes`` operations so one vocabulary serves both.
       - from: Workload per volunteer
         to: Volunteer burnout
         polarity: "+"
-        reason: More hours per person, more exhaustion.
+        rationale: More hours per person, more exhaustion.
         confidence: high
         sources: [smith2024]
         contradicts: [tuohy2015]   # sources that argue against this link
@@ -33,7 +33,9 @@ server's ``apply_changes`` operations so one vocabulary serves both.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal, get_args
+import re
+from datetime import datetime
+from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import ConfigDict, Field, model_validator
 
@@ -46,6 +48,34 @@ from latris.schema.substrate import EdgeKind, EntityKind
 
 class _Spec(SchemaModel):
     """Shared base for build-spec models (strict; see ``schema._base``)."""
+
+
+class _Reworded(_Spec):
+    """A block whose key was renamed to the shared word (``rationale``, ``statement``).
+
+    A spec written before the rename, and every share link already in circulation, still spells it the old
+    way, so the old key is read as the new one. Nothing writes it."""
+
+    _old_keys: ClassVar[dict[str, str]] = {"reason": "rationale"}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_keys(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        renamed = {old: new for old, new in cls._old_keys.items() if old in data and new not in data}
+        return {renamed.get(key, key): value for key, value in data.items()} if renamed else data
+
+
+class SpecChecked(_Spec):
+    """A person's check of a thing, carried from the model the spec was written from: who checked it and
+    when (and the model it was made in, when that model had it from another). ``latris export spec`` and a
+    share link write it; a build keeps it as a check made there, never as one made by whoever builds
+    (docs/engineering/PROVENANCE.md → "Taken from somewhere else")."""
+
+    by: str
+    at: datetime
+    given_in: str | None = None
 
 
 class SpecCheck(_Spec):
@@ -66,6 +96,8 @@ class SpecCitation(_Spec):
     key: str
     notes: str | None = None
     check: SpecCheck | None = None  # carried from the original model by a share link
+    origin: ProvenanceOrigin | None = None  # how it came to be attached, when not as the rest of the spec
+    by: str | None = None  # who attached it, when not the person the spec names (``BuildSpec.by``)
 
 
 class SpecFactor(_Spec):
@@ -74,19 +106,23 @@ class SpecFactor(_Spec):
     description: str | None = None
     sources: list[str | SpecCitation] = Field(default_factory=list)
     contradicts: list[str | SpecCitation] = Field(default_factory=list)
+    origin: ProvenanceOrigin | None = None  # default: the build's (see ``_SpecParam.origin``)
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecLink(_Spec):
+class SpecLink(_Reworded):
     from_: str = Field(alias="from")
     to: str
     kind: EdgeKind | None = None  # default: the model type's own (causal; dependency in an equation model…)
     polarity: Literal["+", "-"] | None = None
-    reason: str | None = None  # why the polarity holds (the story behind the sign)
+    rationale: str | None = None  # why the polarity holds (the story behind the sign)
     weight: float | None = Field(default=None, ge=-1, le=1)  # FCM edge weight
     description: str | None = None
     confidence: Confidence | None = None  # low | medium | high | quantitative-pending | by-definition
     sources: list[str | SpecCitation] = Field(default_factory=list)
     contradicts: list[str | SpecCitation] = Field(default_factory=list)  # sources against the link
+    origin: ProvenanceOrigin | None = None
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecSource(_Spec):
@@ -104,16 +140,70 @@ class SpecSource(_Spec):
     extract_url: str | None = None  # where the extract came from; defaults to url
     extract_kind: SourceSnapshotKind = "abstract"
     cited_via: str | None = None  # key of the source this one was read in (e.g. a review)
+    origin: ProvenanceOrigin | None = None
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 # A link is named by its two ends, "From -> To" (or "From → To").
 LINK_ARROWS = ("->", "→")
 
 
+class SpecClosed(_Spec):
+    """How an entry stopped standing in the model the spec was written from: what happened to it, why,
+    who said so and when. Kept by a person's build and by an import; an AI agent's own build leaves the
+    entry out."""
+
+    outcome: str
+    rationale: str = ""
+    by: str | None = None
+    at: datetime | None = None
+
+
+class SpecSignoff(_Spec):
+    """A sign-off given in the model the spec was written from. ``stands`` says the thing was still as
+    signed when the spec was written: it then covers the thing as built here. Kept by a person's build
+    and by an import."""
+
+    target: str | None = None  # as an assumption's; none for the model as a whole
+    scope: str = "Model"
+    role: str = "Reviewer"
+    notes: str = ""
+    by: str | None = None
+    at: datetime | None = None
+    stands: bool = False
+    tests: str | None = None  # the state of the model's tests when it was given
+    closed: SpecClosed | None = None
+
+
+class SpecOrigin(_Spec):
+    """The origin of one stored record (a role, a gate, a setting, a description, a polarity) when it
+    isn't the spec's own: the file it is kept in, what it is about, which claim, and which of several."""
+
+    where: str
+    target: str | None = None
+    attribute: str | None = None
+    nth: int = 0
+    origin: ProvenanceOrigin
+
+
 class SpecAssumption(_Spec):
     text: str
-    target: str | None = None  # a factor label, or a link as "From -> To"
+    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
+    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    target: str | None = None
     rationale: str | None = None
+    origin: ProvenanceOrigin | None = None
+    by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
+
+
+class SpecQuestion(_Spec):
+    """An open question, when the spec says more than its text: where it came from and who asked it."""
+
+    text: str
+    origin: ProvenanceOrigin | None = None
+    by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
 class SpecFinding(_Spec):
@@ -127,19 +217,104 @@ class SpecFinding(_Spec):
     targets: list[str] = Field(default_factory=list)  # factor labels or "From -> To"
 
 
+class SpecTestOutput(_Spec):
+    """An output a test reads: a factor by its label."""
+
+    target: str
+    cell: str | None = None
+    metric: str | None = None
+    state: str | None = None
+
+
+class SpecTestChange(_Spec):
+    """One input a test moves: set ``to`` a value or a state, or moved ``by`` an amount ("+20%")."""
+
+    target: str
+    cell: str | None = None
+    to: float | str | None = None
+    by: str | None = None
+    mode: Literal["observe", "set"] | None = None
+
+
+_SPEC_PLACE = re.compile(r"^(tests|findings)\[(\d+)\]$")
+SPEC_SCENARIO = "scenario: "  # how an entry names a saved scenario the spec carries: "scenario: Flood"
+
+
+def spec_place(target: str | None) -> tuple[str, int] | None:
+    """Which of the spec's tests or findings an entry is about (``tests[2]``: the second test), or None if
+    it names something else."""
+    found = _SPEC_PLACE.match((target or "").strip())
+    return (found.group(1), int(found.group(2))) if found else None
+
+
+def spec_scenario(target: str | None) -> str | None:
+    """The saved scenario an entry is about (``scenario: Flood``), or None if it names something else."""
+    text = (target or "").strip()
+    return text[len(SPEC_SCENARIO):].strip() or None if text.casefold().startswith(SPEC_SCENARIO) else None
+
+
+class SpecTestSweep(_Spec):
+    """One input a monotonic test takes across a range."""
+
+    target: str
+    cell: str | None = None
+    low: float
+    high: float
+    points: int | None = None
+
+
+class SpecTest(_Spec):
+    """A test of the model (``latris test add``): what to change, what to read, what must be true of it and
+    why. Built after the model; run with the spec's analyses. Runs are never carried: a run is of the model
+    it ran on."""
+
+    kind: str
+    statement: str | None = None
+    observe: SpecTestOutput
+    scenario: str | None = None  # a saved scenario's name (in this spec): where the test starts from
+    changes: list[SpecTestChange] = Field(default_factory=list)
+    sweep: SpecTestSweep | None = None
+    expect: str | None = None
+    min: float | None = None
+    max: float | None = None
+    equals: float | None = None
+    tolerance: float | str | None = None  # an amount, or a share of the value as "1%"
+    rank: Literal["above", "below"] | None = None
+    than: SpecTestOutput | None = None
+    choice: str | None = None  # the option the model must choose (a ``choice`` test)
+    source: str | None = None  # a reference's key (in ``references``): where the criterion comes from
+    rationale: str
+    origin: ProvenanceOrigin | None = None
+    by: str | None = None  # the person responsible for it, in the model the spec was written from
+    verified: bool = False  # a person has confirmed it
+    checked: SpecChecked | None = None
+
+
 class SpecDecision(_Spec):
     """A modelling choice and why it was made (e.g. leaving a factor out)."""
 
     statement: str
     rationale: str
-    target: str | None = None  # a factor label, or a link as "From -> To"
+    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
+    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    target: str | None = None
+    origin: ProvenanceOrigin | None = None
+    by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
-class SpecChallenge(_Spec):
+class SpecChallenge(_Reworded):
     """An open challenge: someone disputes a factor or link."""
 
-    argument: str
-    target: str | None = None  # a factor label, or a link as "From -> To"
+    _old_keys: ClassVar[dict[str, str]] = {"argument": "statement"}
+
+    statement: str
+    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
+    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    target: str | None = None
+    origin: ProvenanceOrigin | None = None
+    by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
 class SpecInterpretation(_Spec):
@@ -204,25 +379,26 @@ class SpecSDTable(_SpecParam):
     extrapolate: Literal["clamp", "linear"] = "clamp"
 
 
-class SpecUncertainty(_SpecParam):
+class SpecUncertainty(_SpecParam, _Reworded):
     """A distribution over a constant's or stock's value, in its own units."""
 
     node: str
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
-    reason: str = ""
+    rationale: str = ""
 
 
-class SpecScenario(_Spec):
+class SpecScenario(_Reworded):
     """A named what-if: ``set`` holds 'Variable=value [units]' assignments."""
 
     name: str
     set: list[str] = Field(min_length=1)
     extends: str | None = None  # another scenario this one builds on (its values apply first)
     description: str = ""
-    reason: str = ""
+    rationale: str = ""
     origin: ProvenanceOrigin | None = None
     source: str | None = None
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecSD(_Spec):
@@ -251,6 +427,7 @@ class SpecToCPrior(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecToCTest(_Spec):
@@ -266,6 +443,7 @@ class SpecToCTest(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecToC(_Spec):
@@ -296,10 +474,11 @@ class SpecFTProbability(_Spec):
     source: str | None = None  # where it came from (a reference key, dataset, …)
     origin: ProvenanceOrigin | None = None
     verified: bool = False  # a person has checked it against its source
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
     notes: str | None = None
 
 
-class SpecRiskUncertainty(_SpecParam):
+class SpecRiskUncertainty(_SpecParam, _Reworded):
     """How uncertain a risk model's number is, for Monte Carlo: a fault-tree event's probability, a bow-tie
     barrier's PFD or threat's frequency, an event-tree heading's P(yes) (``given`` its condition, as in the
     probability entry) or initiating frequency.
@@ -311,8 +490,9 @@ class SpecRiskUncertainty(_SpecParam):
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
     given: dict[str, Literal["yes", "no"]] = Field(default_factory=dict)  # event trees only
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecFT(_Spec):
@@ -341,6 +521,7 @@ class SpecBTBarrier(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
     notes: str | None = None
 
 
@@ -350,6 +531,7 @@ class SpecBTFrequency(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
     notes: str | None = None
 
 
@@ -379,6 +561,7 @@ class SpecETProbability(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
     notes: str | None = None
 
 
@@ -388,6 +571,7 @@ class SpecETFrequency(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
     notes: str | None = None
 
 
@@ -419,6 +603,7 @@ class SpecMCDACriterion(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecMCDAScore(_Spec):
@@ -429,6 +614,7 @@ class SpecMCDAScore(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecMCDA(_Spec):
@@ -450,6 +636,7 @@ class SpecEquationValue(_SpecParam):
     valid_max: float | None = None
     notes: str | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecEquationFormula(_SpecParam):
@@ -461,26 +648,29 @@ class SpecEquationFormula(_SpecParam):
     units: str
     notes: str | None = None  # the conditions the formula holds under
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecEquationUncertainty(_SpecParam):
+class SpecEquationUncertainty(_SpecParam, _Reworded):
     """A distribution over an input's or parameter's value, in its own units."""
 
     node: str
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecEquationScenario(_SpecParam):
+class SpecEquationScenario(_SpecParam, _Reworded):
     """A named set of input values: ``set`` holds 'Quantity=value [units]' assignments."""
 
     name: str
     set: list[str] = Field(min_length=1)
     description: str = ""
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecEquationModel(_Spec):
@@ -505,6 +695,7 @@ class SpecACHItem(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecACHRating(_Spec):
@@ -514,6 +705,7 @@ class SpecACHRating(_Spec):
     rationale: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecACH(_Spec):
@@ -537,6 +729,7 @@ class SpecArgumentLink(_SpecParam):
     qualifier: Literal["certainly", "probably", "possibly"] | None = None
     notes: str | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecArgumentClaim(_SpecParam):
@@ -544,6 +737,7 @@ class SpecArgumentClaim(_SpecParam):
     assessment: Literal["accepted", "rejected"] | None = None
     rationale: str | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecArgumentMap(_Spec):
@@ -555,7 +749,7 @@ class SpecArgumentMap(_Spec):
     claims: list[SpecArgumentClaim] = Field(default_factory=list)
 
 
-class SpecPsaRange(_SpecParam):
+class SpecPsaRange(_SpecParam, _Reworded):
     """How uncertain a decision tree's or Markov model's input is, for probabilistic sensitivity analysis.
 
     ``target`` names a factor or a link ('A -> B'); ``quantity`` says which of its numbers (decision tree:
@@ -569,11 +763,12 @@ class SpecPsaRange(_SpecParam):
     strategy: str | None = None  # Markov: the range is on this strategy's own value
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma", "dirichlet"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecPsaCorrelation(_SpecParam):
+class SpecPsaCorrelation(_SpecParam, _Reworded):
     """Two ranged values that move together (``rho``, a rank correlation): each end named as in
     :class:`SpecPsaRange`, with its quantity and (Markov) strategy where needed."""
 
@@ -584,8 +779,9 @@ class SpecPsaCorrelation(_SpecParam):
     other_quantity: str | None = None
     strategy: str | None = None
     other_strategy: str | None = None
-    reason: str = ""
+    rationale: str = ""
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecDTNode(_Spec):
@@ -602,6 +798,7 @@ class SpecDTBranch(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecDTPayoff(_Spec):
@@ -611,6 +808,7 @@ class SpecDTPayoff(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecDTUncertainty(_Spec):
@@ -647,6 +845,7 @@ class SpecMarkovTransition(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecMarkovReward(_Spec):
@@ -661,6 +860,7 @@ class SpecMarkovReward(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecMarkovHazard(_Spec):
@@ -677,6 +877,7 @@ class SpecMarkovHazard(_Spec):
     source: str | None = None
     origin: ProvenanceOrigin | None = None
     verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecMarkovStart(_Spec):
@@ -738,16 +939,16 @@ class SpecNoisyOr(_SpecParam):
     active: str | None = None  # the node's state the causes push toward (the effect happening)
 
 
-class SpecBNUncertainty(_SpecParam):
+class SpecBNUncertainty(_SpecParam, _Reworded):
     """How well a probability table is known: worth about ``n`` observations (``row``: one row only)."""
 
     node: str
     n: float = Field(gt=0)
     row: str | None = None  # "Parent=state,Other=state"
-    reason: str = ""
+    rationale: str = ""
 
 
-class SpecBNScenario(_Spec):
+class SpecBNScenario(_Reworded):
     """A named what-if over the network. ``observe``/``set``: {factor: state}; ``soft``/``likelihood``:
     {factor: {state: value}}; ``tables``: 'Factor[Parent=state,…]=p1,p2,…' or 'Factor=p1,p2,…'."""
 
@@ -759,9 +960,10 @@ class SpecBNScenario(_Spec):
     set: dict[str, str] = Field(default_factory=dict)
     tables: list[str] = Field(default_factory=list)
     description: str = ""
-    reason: str = ""
+    rationale: str = ""
     origin: ProvenanceOrigin | None = None
     source: str | None = None
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecBNLearn(_Spec):
@@ -1363,16 +1565,27 @@ class BuildSpec(_Spec):
     # The type the spec's outcome, findings and interpretation are read by; default: the project's first
     # selected type. With neither, the spec builds a model map alone (factors, links, sources).
     model_type: str | None = None
+    # The model the spec was written from, as a reader would name it ("Volunteer retention"): where the
+    # checks it carries were made. Written by an export; a spec written by hand has none.
+    made_in: str | None = None
+    # The origin of whatever in the spec states none of its own; ``origins`` lists the roles, gates,
+    # settings, descriptions and polarities that differ from it.
+    # Written by an export; without it, the build's: a person's work, or an AI's proposal.
+    origin: ProvenanceOrigin | None = None
+    # The person who attached the citations that name nobody, in the model the spec was written from.
+    by: str | None = None
     context: SpecContext | None = None
     outcome: str | None = None  # factor the model explains (gets the outcome role)
     factors: list[SpecFactor] = Field(default_factory=list)
     links: list[SpecLink] = Field(default_factory=list)
     sources: list[SpecSource] = Field(default_factory=list)
     assumptions: list[str | SpecAssumption] = Field(default_factory=list)
-    questions: list[str] = Field(default_factory=list)
+    questions: list[str | SpecQuestion] = Field(default_factory=list)
     findings: list[SpecFinding] = Field(default_factory=list)
     challenges: list[SpecChallenge] = Field(default_factory=list)
     decisions: list[SpecDecision] = Field(default_factory=list)
+    signoffs: list[SpecSignoff] = Field(default_factory=list)
+    origins: list[SpecOrigin] = Field(default_factory=list)
     interpretation: list[SpecInterpretation] = Field(default_factory=list)
     sd: SpecSD | None = None  # System Dynamics roles, values, equations, tables, uncertainty, scenarios
     bn: SpecBN | None = None  # Bayesian network states and probability tables
@@ -1386,6 +1599,7 @@ class BuildSpec(_Spec):
     decision_tree: SpecDT | None = None  # Decision tree nodes, branches, payoffs, uncertainties
     markov: SpecMarkov | None = None  # Markov states, strategies, transitions, rewards, start, settings
     equation_model: SpecEquationModel | None = None  # equation model: values, formulas, uncertainty, scenarios
+    tests: list[SpecTest] = Field(default_factory=list)  # tests of the model: recorded, then run
     analyses: list[SpecAnalysis] = Field(default_factory=list)  # run and recorded after building
     # results that read a dataset: carried as the sender's, recorded after the analyses
     carried_results: list[SpecCarriedResult] = Field(default_factory=list)

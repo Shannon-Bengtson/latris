@@ -112,7 +112,7 @@ class ApproachRecommendationResult(_Base):
     """RecommendApproach output — ranked formalism recommendations.
 
     Read-only (no ``apply``): the user accepts recommendations, which select the
-    model type and record the rationale as an auditable ModelChoice.
+    model type and record the rationale as a decision about the project.
     """
 
     recommendations: list[ApproachRecommendation] = Field(default_factory=list)

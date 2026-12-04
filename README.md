@@ -294,7 +294,7 @@ checkpoint — the structure once the map is connected, the values that matter
 most, whether the result surprises them, the report's reader — with questions
 built from the model. Ask, end your turn, and record their words with `latris
 checkpoint record`. If they'd rather you just build, do: `latris checkpoint
-skip <checkpoint> --reason "..."` or `latris checkpoint pace just-build`, and
+skip <checkpoint> --rationale "..."` or `latris checkpoint pace just-build`, and
 record each unanswered point with `latris question add` or `latris assumption
 add`, so the gap shows in the report instead of disappearing.
 
@@ -378,7 +378,7 @@ latris build --spec model.yaml
 #     - {label: Burnout}
 #     - {label: Volunteer departures}
 #   links:
-#     - {from: Workload, to: Burnout, polarity: "+", reason: "More hours, more exhaustion.",
+#     - {from: Workload, to: Burnout, polarity: "+", rationale: "More hours, more exhaustion.",
 #        confidence: high, sources: [smith2021], contradicts: [tuohy2015]}
 #   sources:
 #     - {key: smith2021, title: Volunteer burnout, authors: ["Smith, J"], year: 2021,
@@ -389,10 +389,10 @@ latris build --spec model.yaml
 #        rationale: "Demand data only covers 2019-2023."}
 #   questions: ["Does recognition matter independently of workload?"]
 #   decisions: [{statement: "Left out paid staff.", rationale: "The program has none."}]
-#   findings:                            # recorded as proposed; a person approves them
+#   findings:                            # recorded as proposed; a person checks them
 #     - {statement: "Workload drives departures through burnout.", category: dynamics,
 #        targets: ["Workload -> Burnout"]}
-#   challenges: [{argument: "Burnout may follow intent to leave.", target: "Burnout"}]
+#   challenges: [{statement: "Burnout may follow intent to leave.", target: "Burnout"}]
 #   interpretation:                      # prose for report sections
 #     - {section: answer_to_question, prose: "Volunteers leave mainly because...", by: ai}
 
@@ -419,6 +419,7 @@ latris ref edit smith2021 --doi 10.1234/abcd     # correct a source (also --titl
 latris ref remove tuohy2015 --with-citations     # drop a source and its citations
 latris evidence remove "Workload -> Burnout" polarity smith2021   # detach one citation
 latris assumption add "Service demand stays steady as numbers fall."  # for unsourced links
+latris provenance "Workload -> Burnout"         # everything recorded about one thing, in one block
 latris view role cld "Volunteer departures" outcome   # the outcome isn't suggested as an intervention point
 
 latris check coherence                           # wording vs. polarity contradictions
@@ -439,7 +440,7 @@ Choosing a report — pick the pack for whoever will read it
 
 | Pack | For | What's in it |
 |---|---|---|
-| `client` | a client, board or funder | **answer first**, in parts: Summary (answer, size, approved findings), The model (diagrams), What the analysis shows (current results, written-up findings), How confident we are (confidence, contested links, what the person reviewed, assumptions, exclusions), then a Technical appendix (links, factors, evidence, methods, sources) — only written-up interpretation and current results; no internal IDs, bylines or change log |
+| `client` | a client, board or funder | **answer first**, in parts: Summary (answer, size, the findings a person has checked), The model (diagrams), What the analysis shows (current results, written-up findings), How confident we are (confidence, contested links, what the person reviewed, assumptions, exclusions), then a Technical appendix (links, factors, evidence, methods, sources) — only written-up interpretation and current results; no internal IDs, bylines or change log |
 | `publication` | a paper or public write-up | as `client`, with full references |
 | `review` | a reviewer checking the model | evidence, open challenges and questions, findings |
 | `workshop` | a stakeholder session | structure, assumptions, open questions, session notes |
@@ -469,7 +470,7 @@ Tips for agents:
   what-ifs (`latris sd set-scenario "Low emissions" --set "Emission Rate=80"`)
   and compare them (`sd simulate --scenario ...`); give uncertain values a
   range (`sd set-uncertainty "Emission Rate" triangular --min 90 --mode 120
-  --max 140 --reason "..."`), then `sd monte-carlo` (how sure: bands),
+  --max 140 --rationale "..."`), then `sd monte-carlo` (how sure: bands),
   `sd compare <variable> -s A -s B` (which option, on the same draws, with
   paired differences; `--metric total` sums over the run),
   `sd sensitivity <variable>` (which values matter, flagging unreviewed ones)
@@ -516,7 +517,7 @@ Tips for agents:
   default when an agent runs it). Links can be named `"From -> To"`
   wherever a command takes one.
 - **Approving is the person's call.** Approvals, reviews, sign-offs,
-  resolved challenges and a check `--by human` ask an agent for
+  closed entries (a resolved challenge, an answered question) and a check `--by human` ask an agent for
   `--confirmed-by-person`. Pass it only when the person reviewed it
   themselves and asked you to record their decision (common when they
   build in a chat); the commit says you recorded it for them. Otherwise
@@ -549,8 +550,9 @@ Tips for agents:
   volunteers) take `confidence: by-definition` (or `latris attr set <link>
   confidence by-definition`). They need no source: they don't count against
   coverage, and the figure draws them solid rather than as unproven.
-- **Findings you add are proposed.** The client report lists only approved
-  ones (it says how many are waiting); a person approves each with
+- **Findings you add are proposed.** The client report lists only the ones
+  a person has checked (it says how many are waiting); a person checks each
+  with `latris mature review <finding-id>`, or signs it off with
   `latris mature approve <finding-id>`.
 - **`latris ai task apply` stops for a person's y/N** before it changes the
   model — by design. Leave the task and response files for them; results
@@ -561,7 +563,7 @@ Tips for agents:
 - **Before handing over, run `latris check handover`.** It lists what's
   left — links with no source, citations not checked against their source,
   cited sources with nothing on file showing they were read, checks whose
-  quote isn't in the stored text, findings waiting for approval, sections
+  quote isn't in the stored text, findings no person has checked, sections
   without prose or written before the model last changed, contradictions,
   broken references between files (`latris check integrity`) — each with
   how to fix it, and exits 1 until it's clear. Tell the person
@@ -593,8 +595,8 @@ regenerate it (`pytest tests/test_worked_example.py --slow`) and commit
 the updated transcript.
 
 Hard rules when modifying this repo: no business logic in `cli/` (one
-parse + one call into `operations/` + one print); respect the five
+parse + one call into `operations/` + one print); respect the six
 chokepoints (`repo/git.py`, `repo/yaml_io.py`, `repo/layout.py`,
-`operations/commit.py`, `schema/ids.py`); no AI-authored commits; no
+`operations/commit.py`, `schema/ids.py`, `operations/provenance.py`); no AI-authored commits; no
 secrets on disk. See [`CLAUDE.md`](CLAUDE.md) and
 [`src/latris/CLAUDE.md`](src/latris/CLAUDE.md).

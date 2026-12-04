@@ -98,6 +98,14 @@ def cascade_removed_ids(paths: ProjectPaths, removed_ids: Collection[str]) -> tu
             dump_raw(data, path)
             changed.append(path)
 
+    # Evidence is an entry, stored with the others, but it describes its target and goes with it.
+    from latris.operations.provenance import drop_evidence_about
+
+    evidence_file, gone = drop_evidence_about(paths, doomed)
+    if evidence_file is not None:
+        removed += gone
+        changed.append(evidence_file)
+
     if paths.mappings_yaml.exists():
         data = load_raw(paths.mappings_yaml)
         touched = False
@@ -184,5 +192,5 @@ def records_about(paths: ProjectPaths, ids: Collection[str]) -> list[str]:
 
     gone = set(ids)
     out = [f"finding: {f.statement}" for f in list_findings(root=paths.root) if gone.intersection(f.target_ids)]
-    out += [f"challenge: {c.argument}" for c in list_challenges(root=paths.root) if c.target_id in gone]
+    out += [f"challenge: {c.statement}" for c in list_challenges(root=paths.root) if c.target_id in gone]
     return out

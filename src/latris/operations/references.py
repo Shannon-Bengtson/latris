@@ -17,7 +17,7 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_raw
 from latris.schema import Reference, ReferenceLibrary, SourceSnapshot, SourceSnapshotKind
-from latris.schema.common import SourceAccess
+from latris.schema.common import SourceAccess, default_provenance
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX, validate_bibkey
 
 # ── Helpers ────���─────────────────────────────────────────────────────
@@ -155,6 +155,7 @@ def add_reference(
         notes=notes,
         cited_via=cited_via,
         imported_from="manual",
+        **default_provenance(),
     )
     library.entries.append(ref)
     dump_model(library, library_path)
@@ -246,6 +247,7 @@ def set_source_snapshot(
         extract=extract,
         kind=kind,
     )
+    ref.checked = None  # what was checked is no longer what is there
 
     dump_model(library, library_path)
     sha = auto_commit(
@@ -490,6 +492,7 @@ def update_reference(
         from latris.repo import git
 
         return ref, git.head_sha(paths.root)
+    ref.checked = None  # what was checked is no longer what is there
     dump_model(library, library_path)
     sha = auto_commit(
         paths.root,
@@ -528,13 +531,13 @@ def remove_reference(
         )
 
     # Referential integrity: check evidence links.
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import Evidence, EvidenceLog
 
-    evidence_path = paths.evidence_links_yaml
+    evidence_path = paths.evidence_yaml
     touched = [library_path]
     citing = []
     if evidence_path.exists():
-        evidence = load_model(EvidenceLinkSet, evidence_path)
+        evidence = load_model(EvidenceLog, evidence_path)
         citing = [e for e in evidence.entries if e.bibkey == ref.bibkey]
         if citing and not with_citations:
             raise ReferenceInUseError(
@@ -543,12 +546,20 @@ def remove_reference(
                 "Remove those citations first."
             )
         if citing:
+            from latris.operations.provenance import save_entries
+
             evidence.entries = [e for e in evidence.entries if e.bibkey != ref.bibkey]
-            dump_model(evidence, evidence_path)
+            save_entries(paths, Evidence, evidence)
             touched.append(evidence_path)
 
     library.entries = [r for r in library.entries if r.bibkey != ref.bibkey]
     dump_model(library, library_path)
+    # Evidence about the source itself describes it and goes with it; what was argued about it stays.
+    from latris.operations.provenance import drop_evidence_about
+
+    evidence_file, _ = drop_evidence_about(paths, {ref.id})
+    if evidence_file is not None and evidence_file not in touched:
+        touched.append(evidence_file)
     body = f"title: {ref.title}"
     if citing:
         body += f"\ncitations removed: {len(citing)}"
@@ -631,6 +642,7 @@ def import_bibtex(
             url=_web_url_or_none(entry.get("url")),
             abstract=abstract,
             imported_from="bibtex",
+            **default_provenance(),
         )
         library.entries.append(ref)
         existing_keys.add(key)
@@ -703,6 +715,7 @@ def _openalex_paper_to_reference(paper: dict) -> Reference:
         url=url,
         abstract=abstract,
         imported_from="openalex",
+        **default_provenance(),
     )
 
 

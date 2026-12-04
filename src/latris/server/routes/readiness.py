@@ -20,7 +20,7 @@ from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import (
     ChallengeLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     PolaritySet,
     QuestionLog,
     Substrate,
@@ -30,7 +30,7 @@ from latris.server.deps import Root
 router = APIRouter(prefix="/api/readiness", tags=["readiness"])
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = "validation"
+PLACE = "checks"
 
 
 @router.get("")
@@ -40,7 +40,7 @@ def readiness(root: Root) -> dict[str, Any]:
     descriptions = load_model(DescriptionSet, paths.descriptions_yaml)
     polarity_path = paths.view_attribute_path("cld", "polarity")
     polarity = load_model_or_default(PolaritySet, polarity_path)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     challenges = load_model(ChallengeLog, paths.challenges_yaml)
     questions = load_model(QuestionLog, paths.questions_yaml)
 
@@ -53,7 +53,7 @@ def readiness(root: Root) -> dict[str, Any]:
     pol_edge_ids = {e.target_id for e in polarity.entries if e.target_id in edge_ids}
     evidence_ids = {e.target_id for e in evidence.entries}
     open_challenges = [c for c in challenges.entries if c.state == "open"]
-    open_questions = [q for q in questions.entries if q.disposition == "open"]
+    open_questions = [q for q in questions.entries if q.stands]
 
     nodes_without_desc = [e for e in substrate.entities if e.id not in desc_ids]
     edges_without_polarity = [e for e in substrate.edges if e.id not in pol_edge_ids]

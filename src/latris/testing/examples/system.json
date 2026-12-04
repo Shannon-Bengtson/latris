@@ -103,7 +103,7 @@
    "from": "Vehicle Emissions",
    "to": "Air Quality Index",
    "polarity": "-",
-   "reason": "More vehicle emissions raise pollutant load, worsening the AQI.",
+   "rationale": "More vehicle emissions raise pollutant load, worsening the AQI.",
    "weight": -0.7,
    "confidence": "high",
    "sources": [
@@ -210,7 +210,7 @@
    "from": "Transport Policy",
    "to": "Green Infrastructure",
    "polarity": "+",
-   "reason": "More supportive transport policy increases green-infrastructure investment.",
+   "rationale": "More supportive transport policy increases green-infrastructure investment.",
    "description": "Urban transport policies frequently mandate green corridors and tree planting along major roads to mitigate pollution exposure."
   }
  ],
@@ -268,7 +268,7 @@
   {
    "text": "Linear dose-response relationship",
    "target": "Vehicle Emissions",
-   "rationale": "Surfaced by AttackThisModel: The model assumes a linear relationship between emission volumes and health outcomes. Epidemiological evidence suggests threshold effects and non-linear exposure-response curves, particularly for PM2.5 at low concentrations."
+   "rationale": "The model assumes a linear relationship between emission volumes and health outcomes. Epidemiological evidence suggests threshold effects and non-linear exposure-response curves, particularly for PM2.5 at low concentrations."
   },
   {
    "text": "Policy mandates are funded, not merely aspirational.",
@@ -286,7 +286,7 @@
  ],
  "challenges": [
   {
-   "argument": "The assumed negative polarity (more emissions -> worse air quality) may be too simplistic. Wind patterns and atmospheric mixing can decouple local emissions from local concentrations.",
+   "statement": "The assumed negative polarity (more emissions -> worse air quality) may be too simplistic. Wind patterns and atmospheric mixing can decouple local emissions from local concentrations.",
    "target": "Vehicle Emissions -> Air Quality Index"
   }
  ],
@@ -446,7 +446,7 @@
      "mode": 120.0,
      "max": 140.0
     },
-    "reason": "Inventory reports 90–140 t/yr"
+    "rationale": "Inventory reports 90–140 t/yr"
    },
    {
     "origin": "human-direct",
@@ -456,7 +456,7 @@
      "mean": 2.0,
      "sd": 0.4
     },
-    "reason": "Wind-speed variability across years"
+    "rationale": "Wind-speed variability across years"
    }
   ],
   "scenarios": [
@@ -466,7 +466,7 @@
      "Emission Rate=6.5 tonne/month"
     ],
     "description": "Electrified buses and freight",
-    "reason": "Policy target: one-third cut",
+    "rationale": "Policy target: one-third cut",
     "origin": "human-direct"
    },
    {
@@ -474,7 +474,7 @@
     "set": [
      "Dispersal Rate=2.4 1/year"
     ],
-    "reason": "Canopy target raises dispersal by a fifth",
+    "rationale": "Canopy target raises dispersal by a fifth",
     "origin": "human-direct"
    },
    {
@@ -483,7 +483,7 @@
      "Dispersal Rate=2.4 1/year"
     ],
     "extends": "Clean transport",
-    "reason": "Both measures together",
+    "rationale": "Both measures together",
     "origin": "human-direct"
    }
   ]
@@ -671,13 +671,13 @@
     "origin": "human-direct",
     "node": "Respiratory Health",
     "n": 10.0,
-    "reason": "Elicited from one clinician"
+    "rationale": "Elicited from one clinician"
    },
    {
     "origin": "human-direct",
     "node": "Air Quality Index",
     "n": 180.0,
-    "reason": "Learned from 180 monitoring rows"
+    "rationale": "Learned from 180 monitoring rows"
    }
   ],
   "scenarios": [
@@ -686,7 +686,7 @@
     "tables": [
      "Green Infrastructure=0.2,0.8"
     ],
-    "reason": "Canopy programme: most districts reach high green infrastructure",
+    "rationale": "Canopy programme: most districts reach high green infrastructure",
     "origin": "human-direct"
    },
    {
@@ -695,7 +695,7 @@
     "tables": [
      "Air Quality Index[Vehicle Emissions=high]=0.5,0.35,0.15"
     ],
-    "reason": "Roadside filters: high-emission streets get the air of low-emission ones",
+    "rationale": "Roadside filters: high-emission streets get the air of low-emission ones",
     "origin": "human-direct"
    }
   ]

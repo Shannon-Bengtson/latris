@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
 
 app = typer.Typer(help="Event tree operations.", no_args_is_help=True)
@@ -22,7 +22,7 @@ PLACE = {
     "probability": "formalise.values",
     "frequency": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()
@@ -126,7 +126,7 @@ def probability(
     from latris.operations import event_tree as et
 
     entry, sha = et.set_probability(heading, p_yes, given=et.parse_answers(given or []), origin=origin,  # type: ignore[arg-type]
-                                    source_id=source, verification=verification(verified),
+                                    source_id=source, checked=verified,
                                     notes=notes)
     if json_mode():
         emit(entry, human=lambda: None, commit_sha=sha)
@@ -150,7 +150,7 @@ def frequency(
     from latris.operations import event_tree as et
 
     entry, sha = et.set_frequency(target, per_year, origin=origin, source_id=source,  # type: ignore[arg-type]
-                                  verification=verification(verified), notes=notes)
+                                  checked=verified, notes=notes)
     if json_mode():
         emit(entry, human=lambda: None, commit_sha=sha)
         return

@@ -10,9 +10,9 @@ from typer.testing import CliRunner
 
 from latris.cli.app import app
 from latris.operations import findings as find_ops
+from latris.operations import maturity as maturity_ops
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node, remove_node
-from latris.schema import HumanActor
 from latris.schema.findings import Finding
 from latris.schema.ids import new_id
 
@@ -90,15 +90,13 @@ def test_show_every_field(project: Path) -> None:
         target_ids=[node.id],
     )
     find_ops.record_finding(finding, root=project)
-    find_ops.set_finding_maturity(
-        finding.id, maturity="reviewed", reviewed_by=HumanActor(name="Rev", email="r@x"), root=project
-    )
+    maturity_ops.mark_checked(finding.id, root=project)
 
     result = runner.invoke(app, ["finding", "show", finding.id])
     assert result.exit_code == 0, result.output
     out = result.output
-    assert "reviewed" in out
-    assert "Reviewed:  Rev" in out
+    assert "Rung:      checked" in out
+    assert "Checked:   " in out
     assert f"Supersedes: {old.id}" in out
     assert "Detail:\nthe detail" in out
     assert f"Targets:  {node.id}" in out

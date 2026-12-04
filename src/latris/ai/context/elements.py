@@ -23,7 +23,7 @@ from latris.ai.context._shared import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import EvidenceLinkSet, ExclusionLog, ReferenceLibrary
+from latris.schema import EvidenceLog, ExclusionLog, ReferenceLibrary
 
 
 def _build_explain(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
@@ -165,7 +165,7 @@ def _build_suggest_citations(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
     attrs = _attributes_for(paths, target_id)
 
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
-    existing_evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    existing_evidence = load_model(EvidenceLog, paths.evidence_yaml).citations
     existing_for_target = [e for e in existing_evidence if e.target_id == target_id and e.attribute == attribute]
     exclusions = load_model(ExclusionLog, paths.exclusions_yaml).entries
 

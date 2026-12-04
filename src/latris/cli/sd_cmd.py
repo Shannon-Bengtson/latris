@@ -12,6 +12,7 @@ from rich.table import Table
 from latris.cli._errors import handle_cli_errors
 from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
+from latris.schema.common import PROVENANCE_FIELDS
 
 app = typer.Typer(help="System Dynamics (stock-and-flow) operations.", no_args_is_help=True)
 
@@ -28,7 +29,7 @@ PLACE = {
     "constants": "formalise.values",
     "set_table": "formalise.values",
     "tables": "formalise.values",
-    "check": "validation",
+    "check": "checks",
     "set_settings": "formalise.definitions",
     "settings": "formalise.definitions",
     "simulate": "analyse.base_case",
@@ -409,7 +410,8 @@ def set_settings(
 
     stored, sha = sd_ops.set_settings(time_units=time_units, initial_time=initial_time, final_time=final_time,
                                       dt=dt, saveper=saveper, method=method)
-    shown = {k: v for k, v in stored.model_dump(exclude_none=True).items() if k != "outcome"}
+    shown = {k: v for k, v in stored.model_dump(exclude_none=True, exclude=set(PROVENANCE_FIELDS)).items()
+             if k != "outcome"}
     if json_mode():
         emit(shown, human=lambda: None, commit_sha=sha)
         return
@@ -638,7 +640,7 @@ def set_scenario(
     extends: str | None = typer.Option(
         None, "--extends", help="Build on another saved scenario: its values apply first, these on top. "
         "Comparisons measure this scenario against it (e.g. a delayed option extends the undelayed one)."),
-    reason: str = typer.Option("", "--reason", help="Why these values (assumption, policy, source)."),
+    reason: str = typer.Option("", "--rationale", help="Why these values (assumption, policy, source)."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing the values."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:
@@ -650,7 +652,7 @@ def set_scenario(
     from latris.operations import sd_scenarios
 
     scenario, sha = sd_scenarios.set_scenario(
-        name, assignments, description=description, extends=extends, reason=reason, source_id=source,
+        name, assignments, description=description, extends=extends, rationale=reason, source_id=source,
         origin=origin,  # type: ignore[arg-type]
     )
     labels = _labels()
@@ -673,9 +675,9 @@ def scenarios() -> None:
     items = sd_scenarios.list_scenarios()
     labels = _labels()
     if json_mode():
-        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.reason,
+        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.rationale,
                "origin": s.origin,
-               "verification": s.verification, "source_id": s.source_id,
+               "checked": s.checked is not None, "source_id": s.source_id,
                "changes": _changes(s.overrides, labels)} for s in items], human=lambda: None)
         return
     if not items:
@@ -727,7 +729,7 @@ def set_uncertainty(
     beta: float | None = typer.Option(None, "--beta", help="Beta shape β."),
     shape: float | None = typer.Option(None, "--shape", help="Gamma shape."),
     scale: float | None = typer.Option(None, "--scale", help="Gamma scale."),
-    reason: str = typer.Option("", "--reason", help="Why this range (e.g. 'inventory reports 90–140')."),
+    reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'inventory reports 90–140')."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:
@@ -742,7 +744,7 @@ def set_uncertainty(
            "shape": shape, "scale": scale}
     params = {k: v for k, v in raw.items() if v is not None}
     entry, sha = uncertainty.set_uncertainty(
-        target, distribution, params, reason=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
+        target, distribution, params, rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
     )
     label = _labels().get(entry.target_id, entry.target_id)
     if json_mode():
@@ -763,7 +765,7 @@ def list_uncertainty() -> None:
     labels = _labels()
     if json_mode():
         emit([{"variable": labels.get(e.target_id, e.target_id), "distribution": e.distribution, "params": e.params,
-               "cell": e.parameter_cell_id, "reason": e.reason, "origin": e.origin, "verification": e.verification,
+               "cell": e.parameter_cell_id, "reason": e.rationale, "origin": e.origin, "checked": e.checked is not None,
                "source_id": e.source_id} for e in entries], human=lambda: None)
         return
     if not entries:
@@ -775,7 +777,7 @@ def list_uncertainty() -> None:
     for e in entries:
         pretty = ", ".join(f"{k}={v:g}" for k, v in e.params.items())
         table.add_row(escape(labels.get(e.target_id, e.target_id)), f"{e.distribution}({pretty})", e.origin,
-                      escape(e.reason))
+                      escape(e.rationale))
     console.print(table)
 
 
@@ -834,7 +836,7 @@ def monte_carlo(
                 "drivers": [{"parameter": r["label"], "rank_correlation": r["rho"]} for r in payload["influence"][v]],
             } for v in payload["variables"]],
             "parameters": [{"parameter": p["label"], "distribution": p["distribution"], "params": p["params"],
-                            "units": p["units"], "origin": p["origin"], "verification": p["verification"]}
+                            "units": p["units"], "origin": p["origin"], "checked": p["checked"]}
                            for p in payload["parameters"]],
             "run_id": recorded[1] if recorded else None,
         }, human=lambda: None, commit_sha=recorded[0] if recorded else None)
@@ -844,7 +846,7 @@ def monte_carlo(
                   f"seed {payload['seed']}{on}")
     for p in payload["parameters"]:
         pretty = ", ".join(f"{k}={v:g}" for k, v in p["params"].items())
-        flag = "" if p["verification"] == "human-verified" else f" [yellow]({p['origin']}, unverified)[/yellow]"
+        flag = "" if p["checked"] else f" [yellow]({p['origin']}, unverified)[/yellow]"
         console.print(f"  {escape(p['label'])} ~ {p['distribution']}({pretty}) {escape(p['units'])}{flag}")
     for p in payload["skipped_parameters"]:
         console.print(f"  [dim]{escape(p['label'])}: {p['reason']}[/dim]")
@@ -935,7 +937,7 @@ def sensitivity(
     """Rank every constant and initial value by how much it moves one result (a tornado).
 
     Each value is swung across its uncertainty range (5th–95th percentile), or
-    ±10% if it has none. Values that aren't human-verified are flagged weak, so
+    ±10% if it has none. Values a person hasn't checked are flagged weak, so
     you can see when the answer hinges on a number nobody has checked.
     """
     from latris.operations import sd as sd_ops
@@ -953,7 +955,7 @@ def sensitivity(
             "parameters": [{
                 "parameter": r["label"], "range": [r["low"], r["high"]], "range_from": r["range_source"],
                 "result_range": [r.get("result_low"), r.get("result_high")], "swing": r["swing"],
-                "origin": r["origin"], "verification": r["verification"], "weak": r["weak"],
+                "origin": r["origin"], "checked": r["checked"], "weak": r["weak"],
                 **({"error": r["error"]} if "error" in r else {}),
             } for r in rows],
             "weakly_grounded": [r["label"] for r in rows if r["weak"] and r["swing"]],
@@ -967,7 +969,8 @@ def sensitivity(
                          ("Swing", "right"), ("Grounding", "left")):
         table.add_column(col, justify=justify)  # type: ignore[arg-type]
     for r in rows:
-        grounding = f"[yellow]{r['origin']}, {r['verification']}[/yellow]" if r["weak"] else r["verification"]
+        checked = "checked" if r["checked"] else "not checked"
+        grounding = f"[yellow]{r['origin']}, {checked}[/yellow]" if r["weak"] else checked
         result = "error" if "error" in r else f"{r['result_low']:.4g} – {r['result_high']:.4g}"
         swing = "" if r["swing"] is None else f"{r['swing']:.4g}"
         table.add_row(escape(r["label"]), f"{r['low']:.4g} – {r['high']:.4g} {escape(r['units'])}",

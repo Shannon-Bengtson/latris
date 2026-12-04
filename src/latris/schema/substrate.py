@@ -12,8 +12,7 @@ from typing import Literal
 from pydantic import Field, field_validator
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
-from latris.schema.maturity import Maturity
+from latris.schema.common import Provenanced
 
 EntityKind = Literal[
     "concept",
@@ -128,25 +127,17 @@ class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
 
 
-class Entity(_Base):
+class Entity(Provenanced):
     id: str
     kind: EntityKind
     label: str
-    maturity: Maturity = "proposed"
-    origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
-    source_id: str | None = None
 
 
-class Edge(_Base):
+class Edge(Provenanced):
     id: str
     from_id: str
     to_id: str
     kind: EdgeKind = GENERAL_EDGE_KIND
-    maturity: Maturity = "proposed"
-    origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
-    source_id: str | None = None
 
 
 class Substrate(_Base):
@@ -156,19 +147,17 @@ class Substrate(_Base):
     edges: list[Edge] = Field(default_factory=list)
 
 
-class Mapping(_Base):
+class Mapping(Provenanced):
     """Explicit link between a Layer-2 entity/edge and a Layer-3 view projection.
 
-    Provenance lives in ``origin`` (``ai-proposed`` / ``human-direct`` / etc.);
-    the workflow gate lives in ``maturity``. ``maturity == "approved"`` means
-    a human has blessed the mapping — see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    Provenance lives in ``origin`` (``ai-proposed`` / ``human-direct`` / etc.) and
+    ``checked``: a mapping a person made or accepted is checked, one an AI proposed
+    isn't until someone accepts it.
     """
 
     l2_id: str
     l3_view: str
     l3_id: str
-    origin: ProvenanceOrigin = "human-direct"
-    maturity: Maturity = "proposed"
 
     @field_validator("l3_view")
     @classmethod
@@ -187,7 +176,7 @@ class LeftOut(_Base):
 
     l2_id: str
     l3_view: str
-    reason: str | None = None
+    rationale: str | None = None
 
     @field_validator("l3_view")
     @classmethod

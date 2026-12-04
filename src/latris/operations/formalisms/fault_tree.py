@@ -13,7 +13,8 @@ from latris.operations.formalisms import (
     _risk_mc,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
+    spec_checks,
 )
 
 
@@ -162,7 +163,7 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
              for g in ft.get_gates(root=paths.root).entries if g.target_id in labels]
     probs = [
         SpecFTProbability(node=labels[p.target_id], probability=p.probability, source=p.source_id, origin=p.origin,
-                          verified=p.verification == "human-verified", notes=p.notes)
+                          **spec_checks(p), notes=p.notes)
         for p in ft.get_probabilities(root=paths.root).entries if p.target_id in labels
     ]
     return SpecFT(events=events, gates=gates, probabilities=probs,
@@ -184,7 +185,7 @@ def _apply(spec_ft, verified_by: str, root: Path) -> int:
     for p in spec_ft.probabilities:
         ft_ops.set_probability(
             p.node, p.probability, origin=p.origin or origin_default, source_id=p.source,
-            verification=spec_verification(p.verified, verified_by),
+            checked=spec_checked(p, verified_by),
             notes=p.notes, root=root,
         )
         n += 1

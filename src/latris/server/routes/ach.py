@@ -11,7 +11,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from latris.operations import ach
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 from latris.server.routes import _formalism
 
@@ -46,7 +46,7 @@ class RatingRequest(BaseModel):
     rating: str
     rationale: str | None = None
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
 
 
 
@@ -73,7 +73,7 @@ def set_item(body: ItemRequest, root: Root) -> dict[str, Any]:
 @router.post("/rating")
 def set_rating(body: RatingRequest, root: Root) -> dict[str, Any]:
     entry, sha = ach.set_rating(body.item, body.hypothesis, body.rating, rationale=body.rationale,
-                       origin=body.origin, verification=body.verification, root=root)
+                       origin=body.origin, checked=body.checked, root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 

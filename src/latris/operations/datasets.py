@@ -36,6 +36,7 @@ from latris.schema import (
     DatasetVersionLibrary,
     new_id,
 )
+from latris.schema.common import default_provenance
 from latris.schema.data_actions import DataActionKind
 
 # ---------------------------------------------------------------------------
@@ -171,6 +172,7 @@ def upload_dataset(
         rows=len(df),
         columns=columns,
         storage_policy="committed",
+        **default_provenance(),
     )
     library.entries.append(dataset)
 
@@ -240,6 +242,13 @@ def remove_dataset(
     dump_model(versions, paths.data_versions_yaml)
     touched.append(paths.data_versions_yaml)
 
+    # Evidence about the dataset describes it and goes with it; what was argued about it stays.
+    from latris.operations.provenance import drop_evidence_about
+
+    evidence_file, _ = drop_evidence_about(paths, {dataset.id})
+    if evidence_file is not None:
+        touched.append(evidence_file)
+
     sha = auto_commit(
         paths.root,
         subject=f'Removed dataset "{dataset.name}"',
@@ -288,6 +297,7 @@ def apply_operation(
     dataset.columns = infer_column_specs(df)
     dataset.rows = rows_after
     dataset.schema_info = {"columns": [c.name for c in dataset.columns]}
+    dataset.checked = None  # what was checked is no longer what is there
     dump_model(library, paths.data_datasets_yaml)
 
     # Build summary
@@ -523,6 +533,7 @@ def update_column_metadata(
         col.role = role  # type: ignore[assignment]
     if description is not ...:
         col.description = description
+    dataset.checked = None  # what was checked is no longer what is there
 
     dump_model(library, paths.data_datasets_yaml)
     sha = auto_commit(
@@ -626,6 +637,7 @@ def restore_version(
     dataset.columns = infer_column_specs(df)
     dataset.rows = len(df)
     dataset.schema_info = {"columns": [c.name for c in dataset.columns]}
+    dataset.checked = None  # what was checked is no longer what is there
     dump_model(library, paths.data_datasets_yaml)
 
     sha = auto_commit(

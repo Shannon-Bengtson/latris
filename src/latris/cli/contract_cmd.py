@@ -21,7 +21,7 @@ app = typer.Typer(help="A model's contract: the inputs a caller may give it and 
 PLACE = {
     "*": "use.contract",
     "predict": "use.prediction",
-    "check": "validation",
+    "check": "checks",
     "diff": "versions",
 }
 console = Console()
@@ -296,7 +296,7 @@ def predict(
                                                 "version's name (default: the project as it is now)."),
     version: str = _VERSION,
     milestone: str = _MILESTONE,
-    require: str = typer.Option(None, "--require", help="Refuse a version that isn't at least: reviewed | approved."),
+    require: str = typer.Option(None, "--require", help="Refuse a version that isn't at least: checked | signed-off."),
 ) -> None:
     """Run the model on inputs you give and print its outputs. Nothing is recorded.
 
@@ -346,6 +346,9 @@ def predict(
             console.print(f"[dim]with {escape(using)}[/dim]")
         for w in result["warnings"]:
             console.print(f"[yellow]![/yellow] {escape(w)}")
+        for w in result["testing"]["warnings"]:
+            console.print(f"[yellow]![/yellow] {escape(w)}")
+        console.print(f"[dim]Tests: {escape(result['testing']['summary'])}[/dim]")
         p = result["provenance"]
         review = p["review"]
         stood = (review["milestone"] or {}).get("maturity") or review["maturity"]

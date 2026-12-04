@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations.commit import auto_commit
+from latris.operations.maturity import Ladder
 from latris.repo import git
 from latris.repo.project import ProjectPaths, require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_from_string
@@ -572,13 +573,13 @@ def _ghost_for_branch(root: Path, remote: str, branch: str) -> dict[str, Any]:
             {
                 "version_id": node.id,
                 "name": node.name,
-                "maturity": node.maturity,
-                "created_by": node.created_by.model_dump(mode="json"),
+                "maturity": Ladder(require_project(root), ref=f"{remote}/{branch}").rung(node),
+                "author": node.author.model_dump(mode="json"),
             }
         )
     except (git.GitError, ValueError):  # no lineage node at that ref, or not a readable one
         info.update(
-            {"version_id": None, "name": branch, "maturity": "proposed", "created_by": None}
+            {"version_id": None, "name": branch, "maturity": "proposed", "author": None}
         )
     return info
 

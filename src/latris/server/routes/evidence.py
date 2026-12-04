@@ -8,9 +8,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from latris.operations.evidence import (
-    add_data_link,
+    add_data_evidence,
     add_evidence,
-    remove_data_link,
+    remove_data_evidence,
     remove_evidence,
     set_evidence_support_verdict,
 )
@@ -52,20 +52,20 @@ class AddDataLinkRequest(BaseModel):
     column_names: list[str] = []
     statistic: str | None = None
     value: str | None = None
+    statement: str | None = None
     rationale: str | None = None
-    notes: str | None = None
 
 
 @router.post("/data-links", status_code=201)
 def attach_data_link(body: AddDataLinkRequest, root: Root) -> dict[str, Any]:
-    link, sha = add_data_link(
+    link, sha = add_data_evidence(
         body.target,
         body.dataset_id,
         column_names=body.column_names,
         statistic=body.statistic,
         value=body.value,
+        statement=body.statement,
         rationale=body.rationale,
-        notes=body.notes,
         root=root,
     )
     return {"result": link.model_dump(mode="json"), "commit_sha": sha}
@@ -117,7 +117,7 @@ class RemoveDataLinkRequest(BaseModel):
 @router.post("/data-links/remove")
 def detach_data_link(body: RemoveDataLinkRequest, root: Root) -> dict[str, Any]:
     """Detach data evidence from an element (or the model), found by dataset and columns."""
-    link, sha = remove_data_link(
+    link, sha = remove_data_evidence(
         body.target,
         body.dataset_id,
         column_names=body.column_names,

@@ -8,7 +8,7 @@ The log doubles as bespoke project memory: a future retrieval layer will
 query by target_id/related_attribute/adoption to assemble context for the
 next call. The field is named ``adoption`` (not ``approval``) so the
 word "approved" stays reserved for the unified Maturity ladder; see
-docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+docs/engineering/SCHEMA_NOTES.md → "The ladder".
 """
 
 from __future__ import annotations
@@ -47,10 +47,14 @@ def record_interaction(
     surface: str | None = None,
     session_id: str | None = None,
     latency_ms: int | None = None,
+    interaction_id: str | None = None,
     commit: bool = True,
     root: Path | None = None,
 ) -> tuple[AIInteraction, str | None]:
     """Append a new interaction to ``ai/interactions.jsonl``.
+
+    ``interaction_id``: the ID the record takes, when it was allotted before the record was written so
+    that what the call's proposal created could point at it (``apply_proposal``).
 
     Returns the record and the commit SHA (or ``None`` if ``commit=False``).
 
@@ -64,7 +68,7 @@ def record_interaction(
     """
     paths = require_project(root)
     record = AIInteraction(
-        id=new_id("interaction"),
+        id=interaction_id or new_id("interaction"),
         prompt_name=prompt_name,
         prompt_inputs=prompt_inputs,
         model_id=model_id,
@@ -100,6 +104,16 @@ def record_interaction(
             paths=[paths.interactions_jsonl],
         )
     return record, sha
+
+
+def apply_proposal(proposal, paths, *, interaction_id: str, model_id: str) -> list[str]:  # noqa: ANN001
+    """Apply an AI call's proposal. Everything it creates is recorded as that call's: ``origin:
+    ai-proposed``, ``source_id`` the call's ID, and on an entry ``agent`` the model, whoever's session
+    applies it. The one way a proposal is applied (``tests/ai/test_applied_provenance.py``)."""
+    from latris.schema.common import produced_by
+
+    with produced_by(interaction_id, origin="ai-proposed", agent=model_id):
+        return proposal.apply(paths)
 
 
 def iter_interactions(root: Path | None = None) -> Iterable[AIInteraction]:
@@ -168,7 +182,7 @@ def set_adoption(
 
     "approved" / "rejected" here mean "the human adopted the AI proposal"
     or "the human rejected it" — distinct from artifact maturity. See
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
 
     ``rejection_reason`` is the optional human note captured on the reject
     path (docs/engineering/TELEMETRY.md); ignored for approvals.

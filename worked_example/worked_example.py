@@ -784,7 +784,8 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.run(["attr", "set", em_to_aqi, "confidence", "high"])
     ex.run(["mature", "review", em_to_aqi])
-    ex.note("Marked the Emissions→AQI edge as reviewed (entity-level maturity).")
+    ex.note("Marked the Emissions→AQI link checked: the file records who checked it and when. No file stores "
+            "the rung itself; it is worked out from the check and the sign-offs.")
     ex.run(["mature", "review", aqi_to_health])
     ex.run(["mature", "propose", aqi_to_health])
     ex.note("A review can be taken back: the AQI→Health edge goes back to proposed.")
@@ -818,15 +819,15 @@ def build_example(ex: WorkedExample) -> None:
     ])
 
     ex.run(["evidence", "add", nids["Vehicle Emissions"], "description", "who2021",
-            "--notes", "WHO identifies transport as primary urban PM2.5 source."])
+            "--statement", "WHO identifies transport as primary urban PM2.5 source."])
     ex.run(["evidence", "add", em_to_aqi, "polarity", "who2021",
-            "--notes", "Dose-response relationship established in WHO guidelines."])
+            "--statement", "Dose-response relationship established in WHO guidelines."])
     ex.note("A source that argues against a link goes on the same link with `--contradicts`; "
             "reports list it as evidence against and show the link under 'Contested links'.")
     ex.run(["ref", "add", "dispersal2024", "--title",
             "Wind dispersal and local air quality (illustrative source)", "--year", "2024"])
     ex.run(["evidence", "add", em_to_aqi, "polarity", "dispersal2024", "--contradicts",
-            "--notes", "Strong winds can decouple local emissions from local AQI."])
+            "--statement", "Strong winds can decouple local emissions from local AQI."])
 
     # ── 5. Provenance ─────────────────────────────────────────────────
     ex.section("Provenance", "Record assumptions, decisions, exclusions, questions, predictions, and sessions.")
@@ -835,7 +836,7 @@ def build_example(ex: WorkedExample) -> None:
             "--rationale", "Simplification appropriate for policy-level modelling."])
     ex.run(["assumption", "add", "Indoor air quality is out of scope"])
 
-    ex.run(["decision", "log", "Exclude industrial emissions from initial scope",
+    ex.run(["decision", "add", "Exclude industrial emissions from initial scope",
             "--rationale", "Focus on transport for Phase 1; industrial sources added in Phase 2."])
 
     ex.run(["exclusion", "add", "Indoor air quality and workplace exposure",
@@ -850,9 +851,16 @@ def build_example(ex: WorkedExample) -> None:
             "--target", em_to_aqi])
     ex.run(["question", "add", "Should we model non-linear dose-response for this pathway?",
             "--target", aqi_to_health])
-    ex.run(["decision", "log", "Keep as single composite index rather than per-pollutant",
+    ex.run(["decision", "add", "Keep as single composite index rather than per-pollutant",
             "--rationale", "Per-pollutant split deferred to Phase 2.",
             "--target", nids["Air Quality Index"]])
+    ex.note("A target is named the way a person would name it: a factor's label, or a link as "
+            "\"From -> To\". The record stores the ID it resolves to, so it follows the factor through "
+            "renames, and the report says what each record is about. A target that names nothing is "
+            "refused, so a typo can't leave a record about nothing.")
+    ex.run(["question", "add", "Is the index weighted by population?", "--target", "Air Quality Index"])
+    ex.run(["decision", "add", "Treat congestion as one factor", "--rationale", "No data to split it.",
+            "--target", "Congestion levels"], expect_fail=True)
 
     ex.run(["prediction", "add",
             "AQI will improve 15% in areas with new green corridors",
@@ -888,17 +896,17 @@ def build_example(ex: WorkedExample) -> None:
           - from: Workload per volunteer
             to: Volunteer burnout
             polarity: "+"
-            reason: More hours per person, more exhaustion.
+            rationale: More hours per person, more exhaustion.
             confidence: medium
             sources: [smith2021]
           - from: Volunteer burnout
             to: Volunteer departures
             polarity: "+"
-            reason: Exhausted volunteers leave.
+            rationale: Exhausted volunteers leave.
           - from: Volunteer departures
             to: Workload per volunteer
             polarity: "+"
-            reason: Fewer people share the same work.
+            rationale: Fewer people share the same work.
             confidence: by-definition   # accounting: needs no source
         sources:
           - key: smith2021
@@ -932,6 +940,22 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["evidence", "check", "Workload per volunteer -> Volunteer burnout", "polarity", "smith2021",
             "supports", "--by", "ai", "--rationale", "Hours per volunteer predict exhaustion.",
             "--quote", "hours per volunteer predicted emotional exhaustion"])
+    ex.note("A citation is a provenance entry like an assumption or a question. The person's check is the "
+            "check: it records who checked and when. The agent's check added the quote and kept the same "
+            "verdict, so the person's check stands; each check added a line to the entry's rationale.")
+    from latris.operations.provenance import load_entries as _load_entries
+    from latris.repo.layout import ProjectPaths as _ProjectPaths
+    from latris.schema import Evidence as _Evidence
+
+    cited = next(e for e in _load_entries(_ProjectPaths(spec_root), _Evidence).entries
+                 if e.bibkey == "smith2021" and e.support_verdict == "supports")
+    ex.transcript.append(
+        "The entry as stored (`provenance/evidence.yaml`):\n\n```\n"
+        f"id: {cited.id.split('_')[0]}_…\nbibkey: {cited.bibkey}\nauthor: {cited.author.name}\n"
+        f"support_verdict: {cited.support_verdict}\nchecked: by {cited.checked.author.name}\n"
+        f"quote_verified: {cited.quote_verified}\nrationale: |\n"
+        + "".join(f"  {line}\n" for line in cited.rationale.splitlines()) + "```\n"
+    )
     ex.note("A study read only as described in another source is cited via that source; the report says it "
             "was read second-hand. Sources and citations are corrected with commands, so each correction is "
             "in the history.")
@@ -968,7 +992,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["check", "handover"], expect_fail=True)
     ex.note("One item is the reason for the model type — the report's Modelling Approach says it. Record it "
             "(this also chooses the type if it isn't one yet), and that item leaves the list:")
-    ex.run(["project", "choose", "cld", "--why", "Volunteer departures feed back on the workload of those who stay."])
+    ex.run(["project", "choose", "cld", "--rationale", "Volunteer departures feed back on the workload of those who stay."])
     ex.note("The context opens the report — who it's for, the situation, and the person's own expectation "
             "to compare with the answer:")
     ex.run(["--json", "project", "show"])
@@ -977,9 +1001,9 @@ def build_example(ex: WorkedExample) -> None:
     # ── 6. Challenges ─────────────────────────────────────────────────
     ex.section("Challenges", "Open, discuss, and resolve challenges against model elements.")
 
-    ex.run(["challenge", "open", em_to_aqi,
+    ex.run(["challenge", "add",
             "Polarity may not be uniformly negative — wind dispersal can decouple local emissions from local AQI.",
-            "--attribute", "polarity"])
+            "--target", em_to_aqi, "--attribute", "polarity"])
 
     from latris.operations.challenges import list_challenges
     challenges = list_challenges(ex.root)
@@ -987,7 +1011,7 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.run(["challenge", "turn", ch_id,
             "Valid point. However, for annual averages at city scale, the negative relationship holds strongly."])
-    ex.run(["challenge", "resolve", ch_id, "--state", "retained-with-caveat",
+    ex.run(["challenge", "close", ch_id, "--outcome", "retained-with-caveat",
             "--rationale", "Negative polarity retained for city-annual scale; spatial heterogeneity noted as caveat."])
     ex.run(["challenge", "list"])
     ex.run(["challenge", "show", ch_id])
@@ -995,9 +1019,90 @@ def build_example(ex: WorkedExample) -> None:
     # ── 7. Sign-off ───────────────────────────────────────────────────
     ex.section("Sign-off", "Record a formal review sign-off.")
 
-    ex.run(["signoff", "record", "--role", "Lead modeller",
-            "--scope", "Model map v0.1: core structure",
-            "--notes", "Structure approved for stakeholder review."])
+    ex.run(["signoff", "add", "Model map v0.1: core structure", "--role", "Lead modeller",
+            "--rationale", "Structure approved for stakeholder review."])
+
+    # ── 7.2 Provenance: one view, the same verbs ──────────────────────
+    ex.section(
+        "Provenance: One View, the Same Verbs",
+        "Everything recorded about a thing is shown as one block, in one order: how it came to be and "
+        "whether a person has checked it, the reason for it, then each kind of entry about it. With no "
+        "target, `latris provenance` is the register of every entry in the project.",
+    )
+    ex.run(["provenance", em_to_aqi])
+    ex.run(["provenance", em_to_aqi, "--attribute", "polarity"])
+    ex.run(["provenance", "--model"])
+    ex.run(["provenance", "--kind", "question", "--open"])
+    ex.run(["provenance"])
+
+    ex.note("Every kind of entry has the same verbs: `add`, `list`, `show`, `edit`, `close`, `remove`, with "
+            "the same options (`--target`, `--attribute`, `--rationale`). An entry is named by its ID, or by "
+            "enough of its start to name one, as `list` prints it. `close` keeps the entry on record with "
+            "what happened to it and why; `remove` is for a mistake.")
+    from latris.operations.provenance import list_entries as _list_entries
+
+    def _first(kind: str) -> str:
+        return _list_entries(kind, root=ex.root)[0].id
+
+    def _last(kind: str) -> str:
+        return _list_entries(kind, root=ex.root)[-1].id
+
+    ex.run(["assumption", "list", "--target", em_to_aqi])
+    ex.run(["assumption", "show", _first("assumption")])
+    ex.run(["assumption", "edit", _first("assumption"), "--rationale",
+            "Appropriate at policy level; revisit if the model is used for local siting."])
+    ex.run(["assumption", "close", _last("assumption"), "--rationale",
+            "Superseded: the dose-response question below now carries this."])
+    ex.run(["assumption", "add", "Wind is negligible", "--target", "Air Quality Index"])
+    ex.run(["assumption", "remove", _last("assumption")])
+
+    ex.run(["decision", "list"])
+    ex.run(["decision", "show", _first("decision")])
+    ex.run(["decision", "edit", _first("decision"), "--statement",
+            "Exclude industrial emissions from the Phase 1 scope"])
+    ex.run(["decision", "close", _last("decision"), "--rationale",
+            "Reversed: the per-pollutant split is now in scope."])
+    ex.run(["decision", "add", "Use annual averages", "--rationale", "Entered against the wrong model."])
+    ex.run(["decision", "remove", _last("decision")])
+
+    ex.run(["exclusion", "list"])
+    ex.run(["exclusion", "show", _first("exclusion")])
+    ex.run(["exclusion", "edit", _first("exclusion"), "--rationale",
+            "Separate regulatory domain; different exposure pathways and data."])
+    ex.run(["exclusion", "add", "Noise", "--rationale", "A different outcome.", "--target", "Respiratory Health"])
+    ex.run(["exclusion", "close", _last("exclusion"), "--rationale", "Lifted: noise is now a co-benefit we track."])
+    ex.run(["exclusion", "add", "Odour", "--rationale", "Entered by mistake."])
+    ex.run(["exclusion", "remove", _last("exclusion")])
+
+    ex.note("A question is closed as answered or abandoned, so `close` asks which. The rationale is the answer.")
+    ex.run(["question", "list", "--open"])
+    ex.run(["question", "show", _first("question")])
+    ex.run(["question", "edit", _first("question"), "--statement",
+            "Should we model seasonal variation in AQI, or annual averages only?"])
+    ex.run(["question", "close", _first("question"), "--rationale", "Annual averages only."], expect_fail=True)
+    ex.run(["question", "close", _first("question"), "--outcome", "answered",
+            "--rationale", "Annual averages only: the policy question is annual."])
+    ex.run(["question", "add", "Is this the right city?"])
+    ex.run(["question", "remove", _last("question")])
+
+    ex.run(["challenge", "add", "Green space may only move pollution elsewhere.", "--target", "Green Infrastructure"])
+    ex.run(["challenge", "edit", _last("challenge"), "--statement",
+            "Green space may displace pollution rather than remove it."])
+    ex.run(["challenge", "remove", _last("challenge")])
+
+    ex.note("Two verbs don't exist, on purpose. A sign-off is a signature: it is withdrawn (`close`) and given "
+            "again, never edited. A citation is never closed: one that is wrong is removed, by its ID or by "
+            "its claim and source.")
+    ex.run(["signoff", "list"])
+    ex.run(["signoff", "show", _first("signoff")])
+    ex.run(["signoff", "add", "--role", "Reviewer", "--target", "Air Quality Index"])
+    ex.run(["signoff", "close", _last("signoff"), "--rationale", "Signed before the index was redefined."])
+    ex.run(["signoff", "add", "--role", "Reviewer", "--target", "Respiratory Health"])
+    ex.run(["signoff", "remove", _last("signoff")])
+    ex.run(["evidence", "list", "--target", em_to_aqi])
+    ex.run(["evidence", "show", _first("evidence")])
+    ex.run(["evidence", "edit", _first("evidence"), "--statement",
+            "WHO identifies transport as the primary urban PM2.5 source (section 3)."])
 
     # ── 7.5 Bayesian Network ──────────────────────────────────────────
     ex.section(
@@ -1092,9 +1197,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.section(
         "Bayesian Network — Sensitivity",
         "Rank the CPT parameters by how much they move a target posterior, "
-        "annotated with each parameter's provenance. Nothing here is "
-        "human-verified yet, so every influential parameter is flagged weak — "
-        "the ranking tells you which to verify first. Read-only on the CPTs.",
+        "annotated with each parameter's provenance. Nobody has checked "
+        "anything here yet, so every influential parameter is flagged weak — "
+        "the ranking tells you which to check first. Read-only on the CPTs.",
     )
     ex.run(["bn", "sensitivity", "Respiratory Health", "--state", "poor",
             "--top", "8", "--no-record"])
@@ -1190,10 +1295,10 @@ def build_example(ex: WorkedExample) -> None:
         "learned from 180 monitoring rows. The other tables stay fixed."
     )
     ex.run(["bn", "set-uncertainty", "Respiratory Health", "--n", "10",
-            "--reason", "Elicited from one clinician"])
+            "--rationale", "Elicited from one clinician"])
     ex.run(["bn", "set-uncertainty", "Air Quality Index", "--n", "180",
-            "--reason", "Learned from 180 monitoring rows"])
-    ex.run(["bn", "set-uncertainty", "Vehicle Emissions", "--n", "40", "--reason", "First guess"])
+            "--rationale", "Learned from 180 monitoring rows"])
+    ex.run(["bn", "set-uncertainty", "Vehicle Emissions", "--n", "40", "--rationale", "First guess"])
     ex.run(["bn", "uncertainty"])
     ex.note("A range set in error comes off again; the table keeps its values.")
     ex.run(["bn", "clear-uncertainty", "Vehicle Emissions"])
@@ -1251,10 +1356,10 @@ def build_example(ex: WorkedExample) -> None:
         "each option is measured against.",
     )
     ex.run(["bn", "set-scenario", "Street trees", "--table", "Green Infrastructure=0.2,0.8",
-            "--reason", "Canopy programme: most districts reach high green infrastructure"])
+            "--rationale", "Canopy programme: most districts reach high green infrastructure"])
     ex.run(["bn", "set-scenario", "Street trees and filters", "--extends", "Street trees",
             "--table", "Air Quality Index[Vehicle Emissions=high]=0.5,0.35,0.15",
-            "--reason", "Roadside filters: high-emission streets get the air of low-emission ones"])
+            "--rationale", "Roadside filters: high-emission streets get the air of low-emission ones"])
     ex.run(["bn", "scenarios"])
     ex.run(["bn", "query", "--scenario", "Street trees", "--query", "Respiratory Health", "--no-record"])
     ex.note("Under a lax transport policy (the evidence holds for every option, the baseline included):")
@@ -1262,7 +1367,7 @@ def build_example(ex: WorkedExample) -> None:
             "-S", "Street trees and filters", "-e", "Transport Policy=lax", "--runs", "200"])
     ex.note("A scenario nobody needs is removed by name (one another scenario extends is refused).")
     ex.run(["bn", "set-scenario", "Hot week", "--observe", "Air Quality Index=poor",
-            "--reason", "Trying a heatwave"])
+            "--rationale", "Trying a heatwave"])
     ex.run(["bn", "remove-scenario", "Hot week"])
 
     # ── 7.9 System Dynamics ───────────────────────────────────────────
@@ -1332,6 +1437,23 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The dispersal rate was elicited from an expert, so the fit leaves it alone and says so.")
     ex.run(["sd", "calibrate", "pm25-monitoring", "--time", "year", "--fit", "Dispersal Rate", "--log",
             "--no-record"], expect_fail=True)
+    ex.note("A fit to every row says how well the model can be made to match, not how well it predicts. A "
+            "test against data holds rows out: here the emission rate is fitted on the first two years only, "
+            "inside the test, and the model is held to the measurements after them. With no threshold given, "
+            "the test asks only that the model beat a naive forecast (the last value before the split), and "
+            "says so. Testing is shown in full under \"Testing the Model\".")
+    ex.run(["test", "add", "held-out-fit", "-m", "sd", "--observe", "PM2.5 Load", "--dataset", "pm25-monitoring",
+            "--time", "year", "--hold-out-after", "1.5", "--fit", "Emission Rate", "--log",
+            "--rationale", "If the structure is right, a fit to the early years should carry to the later ones."])
+    from latris.operations import model_tests as _data_tests
+
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
+    ex.note("With few rows, hold each out in turn instead: the fit is made once per row on the others, and the "
+            "measure is taken over every held-out row together.")
+    ex.run(["test", "add", "held-out-fit", "-m", "sd", "--observe", "PM2.5 Load", "--dataset", "pm25-monitoring",
+            "--time", "year", "--split", "leave-one-out", "--fit", "Emission Rate", "--log",
+            "--rationale", "No single measurement should carry the fit."])
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
 
     # ── 7.10 SD table functions ───────────────────────────────────────
     ex.section(
@@ -1376,9 +1498,9 @@ def build_example(ex: WorkedExample) -> None:
         "not in people.",
     )
     ex.run(["sd", "set-scenario", "Clean transport", "--set", "Emission Rate=6.5 tonne/month",
-            "--description", "Electrified buses and freight", "--reason", "Policy target: one-third cut"])
+            "--description", "Electrified buses and freight", "--rationale", "Policy target: one-third cut"])
     ex.run(["sd", "set-scenario", "Wrong units", "--set", "Emission Rate=80 person"], expect_fail=True)
-    ex.run(["sd", "set-scenario", "Trial value", "--set", "Emission Rate=100", "--reason", "A quick try"])
+    ex.run(["sd", "set-scenario", "Trial value", "--set", "Emission Rate=100", "--rationale", "A quick try"])
     ex.run(["sd", "scenarios"])
     ex.run(["sd", "remove-scenario", "Trial value"])
     ex.note(
@@ -1387,6 +1509,12 @@ def build_example(ex: WorkedExample) -> None:
         "instead of climbing to 120 t. The result is recorded: reports show it."
     )
     ex.run(["sd", "simulate", "--scenario", "Clean transport", *_sd_run, "--saveper", "1"])
+    ex.note("A test can start from a saved scenario: its values are in place before the test's own change, "
+            "and the change is measured from them. Even with clean transport, more emissions mean more load.")
+    ex.run(["test", "add", "direction", "-m", "sd", "--observe", "PM2.5 Load", "--from-scenario", "Clean transport",
+            "--change", "Emission Rate=+20%", "--expect", "increases",
+            "--rationale", "The policy lowers emissions; it doesn't change what emissions do."])
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
 
     # ── 7.12 SD uncertainty: Monte Carlo ──────────────────────────────
     ex.section(
@@ -1396,9 +1524,9 @@ def build_example(ex: WorkedExample) -> None:
         "repeats exactly) and reports the spread of outcomes and what drives it.",
     )
     ex.run(["sd", "set-uncertainty", "Emission Rate", "triangular", "--min", "90", "--mode", "120",
-            "--max", "140", "--reason", "Inventory reports 90–140 t/yr"])
+            "--max", "140", "--rationale", "Inventory reports 90–140 t/yr"])
     ex.run(["sd", "set-uncertainty", "Dispersal Rate", "lognormal", "--mean", "2", "--sd", "0.4",
-            "--reason", "Wind-speed variability across years"])
+            "--rationale", "Wind-speed variability across years"])
     ex.run(["sd", "uncertainty"])
     ex.note("A range on the starting load, then taken off again: the initial value stays fixed.")
     ex.run(["sd", "set-uncertainty", "PM2.5 Load", "uniform", "--min", "15", "--max", "25"])
@@ -1406,7 +1534,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A beta or gamma also takes the mean and standard deviation a study reports, converted to its "
             "own parameters (the method of moments), with the mean and sd as given kept in the reason.")
     ex.run(["sd", "set-uncertainty", "PM2.5 Load", "gamma", "--mean", "20", "--sd", "2",
-            "--reason", "Monitoring network's reported spread"])
+            "--rationale", "Monitoring network's reported spread"])
     ex.run(["sd", "clear-uncertainty", "PM2.5 Load"])
     ex.note("Units that parse but are almost certainly a slip get a warning when a build applies them: "
             "`megametre ** 3` reads like megalitres and is a cube a thousand kilometres a side. The value is "
@@ -1448,6 +1576,25 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["results", "hide", _loops_run.id])
     ex.run(["results", "unhide", _loops_run.id])
 
+    ex.note("A source, a dataset and a result are things like any other: an entry goes on one with the same "
+            "commands (a source by its key, a dataset by its name, a result by its run's ID), each stands on "
+            "the same ladder, and its block is printed where it is shown. An entry about a result is shown "
+            "with the newest run of that analysis, and says so when the numbers have changed since.")
+    ex.run(["challenge", "add", "Guideline values are for annual means, not peaks.", "--target", "who2021"])
+    ex.run(["assumption", "add", "Monitoring sites are representative of the city.", "--target", "dataset:monitoring",
+            "--rationale", "Sites were placed by population density."])
+    ex.run(["question", "add", "Why does the balancing loop take over so early?", "--target", _loops_run.id])
+    ex.run(["mature", "review", "who2021"])
+    ex.run(["provenance", "who2021"])
+    ex.note("A dataset can be the evidence for a claim, as a source can: the same entry, naming the dataset, "
+            "the columns it rests on and what was measured.")
+    ex.run(["evidence", "add", nids["Vehicle Emissions"], "existence", "--dataset", "monitoring",
+            "--column", "Vehicle Emissions", "--statistic", "column-mapping",
+            "--statement", "Measured at every monitoring site."])
+    ex.run(["provenance", nids["Vehicle Emissions"]])
+    ex.run(["data", "show", "monitoring"])
+    ex.run(["provenance", _loops_run.id])
+
     # ── 7.15 SD clock and delays ──────────────────────────────────────
     ex.section(
         "System Dynamics — The Clock and Delays",
@@ -1481,7 +1628,7 @@ def build_example(ex: WorkedExample) -> None:
         "a short step plus SIN/COS or MODULO.",
     )
     ex.run(["sd", "set-scenario", "Street trees", "--set", "Dispersal Rate=2.4",
-            "--reason", "Canopy target raises dispersal by a fifth"])
+            "--rationale", "Canopy target raises dispersal by a fifth"])
     ex.run(["sd", "compare", "PM2.5 Load", "-s", "Clean transport", "-s", "Street trees",
             "--metric", "total", "--runs", "60", *_sd_run])
     ex.note(
@@ -1492,11 +1639,26 @@ def build_example(ex: WorkedExample) -> None:
         "undelayed one gives the cost of waiting the same way; `--reference` sets one reference for all."
     )
     ex.run(["sd", "set-scenario", "Clean transport and trees", "--extends", "Clean transport",
-            "--set", "Dispersal Rate=2.4", "--reason", "Both measures together"])
+            "--set", "Dispersal Rate=2.4", "--rationale", "Both measures together"])
     ex.run(["sd", "compare", "PM2.5 Load", "-s", "Clean transport", "-s", "Clean transport and trees",
             "--metric", "total", "--runs", "60", *_sd_run])
     ex.run(["sd", "simulate", "--scenario", "Clean transport", "--apply-to-all", "Dispersal Rate=1.6",
             *_sd_run, "--saveper", "2"])
+    ex.note("A saved scenario is a thing like any other: it has an ID, entries can be about it, a person "
+            "can check it, and renaming it keeps what was recorded about it and the results that ran it.")
+    ex.run(["scenario", "list"])
+    ex.run(["assumption", "add", "Both measures can be funded in the same year.",
+            "--target", "scenario:Clean transport and trees", "--rationale", "The capital plan allows it."])
+    ex.run(["mature", "review", "scenario:Clean transport and trees"])
+    ex.note("An entry can be about one value a factor holds, written with its model type. A value the "
+            "model type doesn't hold is refused.")
+    ex.run(["question", "add", "Is the emission rate measured or estimated?", "--target", "Emission Rate",
+            "--attribute", "sd:constant"])
+    ex.run(["question", "add", "Is this right?", "--target", "Emission Rate", "--attribute", "sd:speed"],
+           expect_fail=True)
+    ex.run(["scenario", "rename", "Clean transport and trees", "Transport and trees"])
+    ex.run(["provenance", "Transport and trees"])
+    ex.run(["scenario", "rename", "Transport and trees", "Clean transport and trees"])
     ex.run(["node", "add", "Winter Inversion", "--kind", "variable"])
     ex.run(["node", "add", "One Year", "--kind", "variable"])
     ex.run(["edge", "add", "One Year", "Winter Inversion", "--kind", "causal"])
@@ -1510,6 +1672,23 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Taken back out of the simulation, it stays on the map with its links.")
     ex.run(["sd", "unset-role", "Winter Inversion"])
     ex.run(["sd", "unset-role", "One Year"])
+
+    # ── 7m. Two model types held to agree ─────────────────────────────
+    ex.section(
+        "Two Model Types Held to Agree",
+        "The network and the simulation are drawn from one model map, so the same question can be asked of "
+        "both. An agreement test says what to change and what to read on each side, in each type's own "
+        "terms, and holds the two outputs to move the same way (or, with a tolerance, to take the same "
+        "value). A disagreement points at a difference in structure or values worth finding. Testing is "
+        "shown in full under \"Testing the Model\".",
+    )
+    ex.run(["test", "add", "agreement", "-m", "sd", "--observe", "PM2.5 Load", "--change", "Emission Rate=+20%",
+            "--with-type", "bn", "--with-observe", "Respiratory Health", "--with-state", "poor",
+            "--with-set", "Air Quality Index=poor",
+            "--rationale", "Dirtier air is worse for health, however it is modelled."])
+    from latris.operations import model_tests as _agreement_tests
+
+    ex.run(["test", "run", _agreement_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
 
     # ── 8. AI prompts (mock mode) ─────────────────────────────────────
     ex.section("AI-Assisted Modelling (mock mode)",
@@ -1536,6 +1715,23 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ai", "call", "suggest-citations", nids["Vehicle Emissions"], "description", "--yes"])
     ex.run(["ai", "call", "draft", "urban air quality factors", "--yes"])
     ex.run(["ai", "call", "attack", "--yes"])
+    ex.note("What an approved proposal writes says what produced it: its origin is AI-proposed, it names "
+            "the model, and its `source_id` is the ID of the AI call, which one resolver finds like any "
+            "other record of what produced a thing.")
+    from latris.operations.origins import resolve_origin_record as _resolve_origin_record
+    from latris.schema import Assumption as _Assumption
+
+    _surfaced = [a for a in _load_entries(_ProjectPaths(ex.root), _Assumption).entries
+                 if a.origin == "ai-proposed"][-1]
+    _call = _resolve_origin_record(_surfaced.source_id, root=ex.root)
+    ex.transcript.append(
+        "The assumption as stored (`provenance/assumptions.yaml`), and the record its `source_id` resolves to:\n\n"
+        f"```\nstatement: {_surfaced.statement}\norigin: {_surfaced.origin}\nagent: {_surfaced.agent}\n"
+        f"author: {_surfaced.author.name}\nsource_id: {_surfaced.source_id.split('_')[0]}_…\n"
+        f"checked: {'no' if _surfaced.checked is None else 'yes'}\n\n"
+        f"what produced it: {_call.words}\n  by: {_call.agent}, for {_call.author.name}\n"
+        f"  summary: {_call.summary}\n```\n"
+    )
     MockAdapter.shared().register_default(
         response_cls=CounterPathwayResult,
         result=ChatResult(
@@ -1735,7 +1931,7 @@ def build_example(ex: WorkedExample) -> None:
             "out is recorded, so adding everything again (as the app does when a type is opened) keeps it out, "
             "and its links leave the view with it; `mapping add` puts it back.")
     ex.run(["mapping", "leave-out", "Industrial Emissions", "dag",
-            "--reason", "Trying the DAG without point sources."])
+            "--rationale", "Trying the DAG without point sources."])
     ex.run(["view", "auto-project", "dag"])
     ex.run(["mapping", "list", "--view", "dag"])
     ex.note("Putting it back as an AI suggestion leaves it proposed until a person approves it.")
@@ -1751,6 +1947,13 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.run(["analyse", "loops"])
     ex.run(["analyse", "propagate", "Vehicle Emissions"])
+    ex.note("A causal loop diagram computes no numbers, but it can still be held to an expectation: a "
+            "direction test moves one factor up or down and reads the sign its links carry to another. Where "
+            "routes of both signs reach the factor, the diagram alone can't say, and the test says that.")
+    ex.run(["test", "add", "direction", "-m", "cld", "--observe", "Air Quality Index",
+            "--change", "Vehicle Emissions=+", "--expect", "decreases",
+            "--rationale", "More traffic fumes, worse air."])
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
     ex.run(["analyse", "blanket", "Air Quality Index"])
     ex.run(["analyse", "d-sep", "Vehicle Emissions", "Respiratory Health"])
     ex.run(["analyse", "d-sep", "Vehicle Emissions", "Respiratory Health",
@@ -1973,11 +2176,11 @@ def build_example(ex: WorkedExample) -> None:
             "lognormal by its median and error factor (95th percentile ÷ median): the AI-proposed control fault "
             "is known only to within a factor of ten.")
     ex.run(["ft", "uncertainty", "Control fault", "--median", "0.0005", "--error-factor", "10",
-            "--reason", "AI-proposed point value; no data yet"])
+            "--rationale", "AI-proposed point value; no data yet"])
     ex.run(["ft", "uncertainty", "Pump A mechanical failure", "--median", "0.02", "--error-factor", "3",
-            "--source", "pumpdata", "--reason", "generic pump data, site not specific"])
+            "--source", "pumpdata", "--rationale", "generic pump data, site not specific"])
     ex.run(["ft", "uncertainty", "Pump B mechanical failure", "--median", "0.02", "--error-factor", "3",
-            "--source", "pumpdata", "--reason", "generic pump data, site not specific"])
+            "--source", "pumpdata", "--rationale", "generic pump data, site not specific"])
     ex.note("The Monte Carlo reruns the exact calculation for each sample. The mean sits above the point "
             "estimate — skewed ranges pull it up — and the control fault's wide range drives most of the spread. "
             "The supplies have no range, so they are held fixed and listed.")
@@ -2060,7 +2263,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Generic LOPA values are order-of-magnitude: give the barriers and threats ranges and see how wide the "
             "frequencies really are. The relief valve sits on one line but carries the overpressure threat alone.")
     ex.run(["bowtie", "uncertainty", "Pressure relief valve", "--median", "0.01", "--error-factor", "10",
-            "--reason", "generic LOPA value; site test records not reviewed"])
+            "--rationale", "generic LOPA value; site test records not reviewed"])
     ex.run(["bowtie", "uncertainty", "Overpressure", "triangular", "--min", "0.2", "--mode", "0.5", "--max", "1",
             "--source", "site-incident-log", "--verified"])
     ex.run(["bowtie", "uncertainty", "Gas detection", "--median", "0.1", "--error-factor", "3"])
@@ -2116,7 +2319,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Uncertainty on a conditional branch and on the initiating frequency; the Monte Carlo headlines the "
             "jet fire.")
     ex.run(["et", "uncertainty", "Ignition", "beta", "--alpha", "3", "--beta", "7", "--given", "Gas detected=no",
-            "--reason", "elicited: 'about 30%, could be 10–60%'"])
+            "--rationale", "elicited: 'about 30%, could be 10–60%'"])
     ex.run(["et", "uncertainty", "Loss of containment", "--median", "0.02", "--error-factor", "5"])
     ex.run(["et", "monte-carlo", "--runs", "5000", "--output", "Jet fire"])
     ex.note("Each branch probability is an input of its own: ignition has one value after detection and "
@@ -2152,9 +2355,10 @@ def build_example(ex: WorkedExample) -> None:
     _age = _rng.uniform(20, 80, 1000)
     _ex = 10 - 0.1 * _age + _rng.normal(0, 1, 1000)
     _heart = 50 + 2.0 * _ex - 0.5 * _age + _rng.normal(0, 2, 1000)
+    _grip = 60 - 0.3 * _age + _rng.normal(0, 4, 1000)  # follows age and nothing else
     _survey = Path(_tempfile.gettempdir()) / "latris_demo_survey.csv"
-    _pd.DataFrame({"Age": _age.round(1), "exercise_hours": _ex.round(2), "Heart health": _heart.round(1)}).to_csv(
-        _survey, index=False)
+    _pd.DataFrame({"Age": _age.round(1), "exercise_hours": _ex.round(2), "Heart health": _heart.round(1),
+                   "Grip strength": _grip.round(1)}).to_csv(_survey, index=False)
     ex.run(["data", "add", str(_survey), "--name", "survey", "--description", "Synthetic health survey."])
     ex.run(["data", "show", "survey"])
     ex.run(["data", "list"])
@@ -2192,6 +2396,34 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The estimate becomes interpretation claims, with its assumptions stated beside it.")
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "assumptions_limitations", "--model-type", "dag"])
+    ex.note("A DAG can be wrong, and data can show it. Where no open path joins two factors once others are held "
+            "fixed, the DAG implies they are independent given those, and that can be tested in the dataset "
+            "before any effect read from the DAG is trusted. The survey also measured grip strength, which the "
+            "DAG says follows age and nothing else: so grip strength and exercise, both lower in older people, "
+            "should show no dependence once age is held fixed. The threshold is the person's, with their reason; "
+            "Latris ships none.")
+    ex.run(["node", "add", "Grip strength", "--kind", "variable"])
+    ex.run(["edge", "add", "Age", "Grip strength"])
+    ex.run(["test", "implied"])
+    ex.run(["test", "add", "implied-independence", "--observe", "Grip strength", "--independent-of", "Exercise",
+            "--given", "Age", "--dataset", "survey", "--column-for", "Exercise=exercise_hours", "--max", "0.1",
+            "--rationale", "A partial correlation under 0.1 is too small to change what we adjust for."])
+    ex.note("With nothing held fixed the two are correlated through age, and the DAG implies no independence "
+            "there, so that test is refused rather than recorded.")
+    ex.run(["test", "add", "implied-independence", "--observe", "Grip strength", "--independent-of", "Exercise",
+            "--dataset", "survey", "--column-for", "Exercise=exercise_hours", "--max", "0.1",
+            "--rationale", "Grip strength should not depend on exercise."], expect_fail=True)
+    ex.note("One command writes a test for every independence the DAG implies that has none yet.")
+    ex.run(["test", "implied", "--add", "--dataset", "survey", "--column-for", "Exercise=exercise_hours",
+            "--max", "0.1", "--dependence", "rank",
+            "--rationale", "A partial correlation under 0.1 is too small to change what we adjust for."])
+    ex.note("A refutation tries to break the estimate: with the exercise column shuffled, the effect should "
+            "vanish. With no threshold given, the shuffled estimate's own interval decides, and the outcome "
+            "says so.")
+    ex.run(["test", "add", "refutation", "--observe", "Heart health", "--treatment", "Exercise",
+            "--refuter", "placebo", "--dataset", "survey", "--column-for", "Exercise=exercise_hours",
+            "--rationale", "A shuffled treatment can have no effect."])
+    ex.run(["test", "run"])
     ex.note("If the DAG says income also drives both, and the survey didn't measure it, no unbiased estimate is "
             "possible from this data; Latris says what to measure. (The recorded estimate is now out of date: "
             "the DAG it relied on changed.)")
@@ -2237,6 +2469,14 @@ def build_example(ex: WorkedExample) -> None:
             "site would shift it. The analysis ranks the sites, names the one no weights could make best, and "
             "says how far each weight would have to move before the choice changes.")
     ex.run(["mcda", "analyse"])
+    ex.note("Which option comes out on top can be held as a test: here, that the model keeps choosing North "
+            "Park. If a later change to a weight or a score reverses the choice, the test fails and says which "
+            "site the model chooses instead.")
+    ex.run(["test", "add", "choice", "-m", "mcda", "--observe", "model", "--chooses", "North Park",
+            "--rationale", "The board's preferred site, on the weights it agreed."])
+    from latris.operations import model_tests as _choice_tests
+
+    ex.run(["test", "run", _choice_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
     ex.note("As a call: the weights go in, each site's overall value and the top site come out. A board member "
             "who cares only about travel time can see where that leads without changing the model.")
     ex.run(["contract", "init", "mcda"])
@@ -2245,7 +2485,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "implications", "--model-type", "mcda"])
     ex.note("The whole model as a build spec — what `latris link` carries and `latris build --spec` reads back "
-            "(apps and chat connectors write a model type's values through the same blocks).")
+            "(apps and chat connectors write a model type's values through the same blocks). It says where each "
+            "thing came from and who checked it, so a copy keeps both.")
+    ex.run(["mature", "review", "Riverside"])
     exported = ex.run(["export", "spec"])
     ex.note("Importing a spec into a project that already has some of it. By default an overlap is refused; "
             "`--dry-run` says so without changing anything. `--reuse` uses what's already there as it is — "
@@ -2253,6 +2495,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["build", "--spec", "-", "--dry-run"], input=exported, expect_fail=True)
     ex.run(["build", "--spec", "-", "--dry-run", "--reuse"], input=exported)
     ex.run(["build", "--spec", "-", "--reuse"], input=exported)
+    ex.note("Built somewhere else, the model keeps what it said of itself. The check on Riverside is still "
+            "the one made in the first project, by the person and on the date it was made there, and says so; "
+            "it isn't a check by whoever built the copy.")
+    copy_root = ex.root.parent / "site-choice-copy"
+    ex.run(["init", str(copy_root), "--question", "Which site should the new hospital go on?"])
+    os.chdir(copy_root)
+    ex.run(["project", "select-models", "mcda"])
+    ex.run(["build", "--spec", "-"], input=exported)
+    ex.run(["provenance", "Riverside"])
     os.chdir(ex.root)
 
     # ── 11h. Analysis of competing hypotheses ─────────────────────────
@@ -2345,15 +2596,15 @@ def build_example(ex: WorkedExample) -> None:
             "finance model's spread — and rolls the tree back for every sample. Demand is one uncertainty, so "
             "licensing takes the same sampled probability as launching.")
     ex.run(["dt", "range", "Demand if launched -> Launched, high demand", "beta", "--mean", "0.4", "--sd", "0.1",
-            "--source", "market-survey-2026", "--reason", "survey of 200 firms"])
+            "--source", "market-survey-2026", "--rationale", "survey of 200 firms"])
     ex.run(["dt", "range", "Launched, high demand", "normal", "--mean", "500", "--sd", "100",
-            "--source", "finance-model", "--reason", "finance model's optimistic and pessimistic cases"])
+            "--source", "finance-model", "--rationale", "finance model's optimistic and pessimistic cases"])
     ex.run(["dt", "range", "Launched, low demand", "normal", "--mean", "-200", "--sd", "60",
             "--source", "finance-model"])
     ex.note("Both launch payoffs come out of one finance model: if it is optimistic about one, it is about the "
             "other. Correlating them makes the PSA sample them together.")
     ex.run(["dt", "correlate", "Launched, high demand", "Launched, low demand", "0.6",
-            "--reason", "both from the same finance model"])
+            "--rationale", "both from the same finance model"])
     ex.note("Licensing stays best on average, but launching wins in about four runs in ten: the evidence doesn't "
             "settle the choice. The partial EVPI prices each uncertainty on its own: any one of them is worth about "
             "two thirds of resolving everything, so a single good study would do most of the work.")
@@ -2436,7 +2687,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["markov", "range", "Healthy -> Sick", "beta", "--mean", "0.10", "--sd", "0.02",
             "--source", "disease-registry"])
     ex.run(["markov", "range", "Healthy -> Sick", "beta", "--mean", "0.06", "--sd", "0.015", "--strategy", "New drug",
-            "--source", "phase-3-trial", "--reason", "trial arm, 95% CI 0.03–0.09"])
+            "--source", "phase-3-trial", "--rationale", "trial arm, 95% CI 0.03–0.09"])
     ex.run(["markov", "range", "Sick", "gamma", "--quantity", "cost", "--mean", "3000", "--sd", "600"])
     ex.run(["markov", "range", "Sick", "beta", "--quantity", "utility", "--mean", "0.6", "--sd", "0.05"])
     ex.note("The two progression rates come from the same registry cohort, so they are sampled together. Then "
@@ -2444,7 +2695,7 @@ def build_example(ex: WorkedExample) -> None:
             "and so little value is left (an EVPI of a few pounds) that no input's partial EVPI can be told from "
             "zero.")
     ex.run(["markov", "correlate", "Healthy -> Sick", "Healthy -> Sick", "0.8", "--other-strategy", "New drug",
-            "--reason", "both estimated in the same registry cohort"])
+            "--rationale", "both estimated in the same registry cohort"])
     ex.note("The acceptability curve gives, at each willingness to pay, the chance each strategy is the most "
             "cost-effective; the EVPI is the most further research could be worth per person.")
     ex.run(["markov", "psa", "--runs", "1000"])
@@ -2527,8 +2778,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["argument", "analyse"])
     ex.note("Objecting to the inference rather than the premise is a challenge on the link. Until it is resolved "
             "that reason counts for nothing, and the conclusion no longer stands.")
-    ex.run(["challenge", "open", "Patients want it -> Fund the new drug",
-            "Wanting a treatment isn't by itself a reason to fund it."])
+    ex.run(["challenge", "add", "Wanting a treatment isn't by itself a reason to fund it.",
+            "--target", "Patients want it -> Fund the new drug"])
     ex.run(["argument", "analyse"])
     ex.note("A person can also rule on a premise the map takes as given. Accepting the budget position the "
             "finance director gave the board answers nothing by itself: the objection to it still stands.")
@@ -2599,12 +2850,101 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "sweep", "--input", "Flow depth", "--steps", "15"])
     ex.note("How sure is the result? Give the uncertain values a range and sample them.")
     ex.run(["eq", "uncertainty", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
-            "--reason", "Range for natural streams of this kind.", "--source", "chow1959"])
+            "--rationale", "Range for natural streams of this kind.", "--source", "chow1959"])
     ex.run(["eq", "uncertainty", "Bed slope", "uniform", "--min", "0.0008", "--max", "0.0012",
-            "--reason", "Survey accuracy."])
+            "--rationale", "Survey accuracy."])
     ex.run(["eq", "monte-carlo", "--runs", "1000"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "evidence_gaps", "--model-type", "equation_model"])
+
+    # ── 11l-2. Testing the model ──────────────────────────────────────
+    ex.section(
+        "Testing the Model",
+        "A test is an expectation about the model with a criterion that either holds or doesn't, and the "
+        "record of every run. Latris never calls a model valid: it reports what was tested, by whom, "
+        "against what, and what happened. Nothing is blocked by a failing test, and a model with no tests "
+        "says so in its report. Shown on the channel model above.",
+    )
+    ex.note("The kinds of test the model type can have. A behaviour test changes inputs, reads one output "
+            "and holds it to what a person expects.")
+    ex.run(["test", "kinds"])
+    ex.note("Write the expectation down with the reason for it: a deeper channel carries more water.")
+    ex.run(["test", "add", "direction", "--observe", "Discharge", "--change", "Flow depth=+20%",
+            "--expect", "increases", "--rationale", "A deeper channel carries more water."])
+    ex.note("A magnitude test holds an output within bounds, and says where the bounds come from.")
+    ex.run(["test", "add", "magnitude", "Discharge is in the range gauged for this reach", "--observe", "Discharge",
+            "--min", "10", "--max", "30", "--rationale", "The gauging station downstream records 10 to 30 m³/s."])
+    ex.run(["test", "add", "magnitude", "--observe", "Velocity", "--max", "3",
+            "--rationale", "Above 3 m/s the bed would scour, and it hasn't."])
+    ex.note("A test written by mistake, and never run, can be removed. Here the output was meant to be the "
+            "flow area.")
+    ex.run(["test", "add", "direction", "--observe", "Discharge", "--set", "Roughness=0.05",
+            "--expect", "unchanged", "--rationale", "Roughness doesn't enter the geometry."])
+    from latris.operations import model_tests as _model_tests
+
+    deeper, gauged, scour, mistake = (t.id for t in _model_tests.load(_ProjectPaths(Path.cwd())).tests)
+    ex.run(["test", "remove", mistake])
+    ex.note("Other kinds hold the model to more than one reading. A monotonic test takes an input across a "
+            "range and requires the output to only rise (or only fall); an extreme-condition test puts an "
+            "input at a limit where the answer is known.")
+    ex.run(["test", "add", "monotonic", "--observe", "Discharge", "--across", "Flow depth=0.5..3",
+            "--expect", "increases", "--rationale", "At no depth does more water carry less."])
+    ex.run(["test", "add", "extreme-condition", "--observe", "Discharge", "--set", "Bed slope=0",
+            "--equals", "0", "--rationale", "A level channel doesn't flow."])
+    ex.note("A comparison test holds the model to a result from somewhere else. The source is a reference "
+            "in the project, and the citation is recorded on the test.")
+    ex.run(["ref", "add", "reachsurvey2019", "--title", "Hydraulic survey of the lower reach",
+            "--author", "River Authority", "--year", "2019"])
+    ex.run(["test", "add", "published-value", "--observe", "Velocity", "--equals", "0.85", "--tolerance", "5%",
+            "--source", "reachsurvey2019", "--rationale", "The survey measured the mean velocity of this reach."])
+    ex.note("Run them. One fails: the model gives less than the station records. The command still exits "
+            "0, and the failure opens a question about the test. The last test is one nobody wrote: Latris "
+            "checks the units of every equation model itself and reports that as a test too.")
+    ex.run(["test", "run"])
+    ex.run(["test", "list"])
+    ex.run(["test", "show", gauged])
+    ex.note("A test's criterion can be changed, and then it is a different test: it reads as not run, the "
+            "record says it was edited after a run, and a confirmation of it lapses.")
+    ex.run(["test", "edit", scour, "--max", "2.5", "--rationale",
+            "Above 2.5 m/s the bed would scour, and it hasn't."])
+    ex.note("A failure is never deleted. It is fixed (the model changes and the test passes) or a person "
+            "accepts it with a reason, which is recorded as a decision about the test and answers the "
+            "question it raised.")
+    ex.run(["test", "waive", gauged, "--rationale",
+            "The station is below a tributary, so it gauges more water than this reach carries."])
+    ex.note("Confirming a test is checking it, as for anything else: a person has read it and agrees the "
+            "model must behave this way. An AI can propose and run tests, never confirm one or accept a "
+            "failure.")
+    ex.run(["test", "confirm", deeper])
+    ex.note("A test that no longer applies is retired with a reason. It leaves the active list and stays on "
+            "the record with its run.")
+    ex.run(["test", "retire", scour, "--rationale", "The bed has since been armoured."])
+    ex.note("A run counts while the model is as it was. Change an input and the tests read as not run "
+            "until they run again; `--stale` runs only those.")
+    ex.run(["eq", "input", "Channel width", "9", "m"])
+    ex.run(["test", "list"])
+    ex.run(["test", "run", "--stale"])
+    ex.note("The model changed, so the accepted failure is a new failure: an acceptance covers the model it "
+            "was made for. A test is a part of the model like any other, so everything recorded about it "
+            "is in one place.")
+    ex.run(["provenance", gauged])
+    ex.run(["eq", "input", "Channel width", "8", "m"])
+    ex.note("The last step of the stage is a test whose outcome has not arrived: a claim about the world, "
+            "written down now. Said in numbers it can be scored later: an interval for a model output, or "
+            "the probability that a statement comes true.")
+    ex.run(["prediction", "add", "Next year's gauged discharge stays in the range the model gives",
+            "--horizon", "12 months", "--observe", "Discharge", "--low", "8", "--high", "12", "--due", "2027-12-01"])
+    ex.run(["prediction", "add", "The culvert upstream is replaced", "--horizon", "this year",
+            "--probability", "0.8"])
+    from latris.operations import outcomes as _outcomes
+
+    in_range, replaced = (p.id for p in _outcomes.load(_ProjectPaths(Path.cwd())))
+    ex.note("When the outcome is known, record it. Against an interval the observed value decides; a "
+            "probability claim is confirmed when the statement came true, and the resolved ones give a "
+            "Brier score.")
+    ex.run(["prediction", "resolve", in_range, "--observed", "13.4", "--notes", "Gauging station annual record"])
+    ex.run(["prediction", "resolve", replaced, "--confirmed"])
+    ex.run(["prediction", "list"])
 
     # ── 11m. Contract and predict ─────────────────────────────────────
     ex.section(
@@ -2626,7 +2966,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Mark the version a pipeline should use, then keep working. The contract is edited like "
             "anything else: here the roughness is exposed under a caller-friendly name, and the bed slope "
             "is withdrawn.")
-    ex.run(["version", "milestone", "Signed off", "--maturity", "approved"])
+    ex.run(["version", "milestone", "Signed off", "--maturity", "signed-off"])
     ex.run(["contract", "input", "equation_model", "Roughness", "--name", "mannings_n", "-d",
             "Manning's roughness coefficient"])
     ex.run(["contract", "output", "equation_model", "Velocity"])
@@ -2635,15 +2975,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Would moving a pipeline from the signed-off version to this one break it? Yes: an input it "
             "may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade.")
     ex.run(["contract", "diff", "Signed off"], expect_fail=True)
-    ex.note("The pinned version still runs exactly as it was, and can be required to be approved. With "
+    ex.note("The pinned version still runs exactly as it was, and can be required to be signed off. With "
             "`--json` the whole result is one object for a pipeline to read.")
-    ex.run(["predict", "--ref", "Signed off", "--require", "approved", "--set", "bed_slope=0.002"])
+    ex.run(["predict", "--ref", "Signed off", "--require", "signed-off", "--set", "bed_slope=0.002"])
     ex.run(["--json", "predict", "--ref", "Signed off", "--set", "flow_depth=2"])
     ex.note("`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone "
             "on it. `contract show` prints the rest of what to write down: the commit, and the latris that "
             "version was written with, which is the one to install.")
     ex.run(["contract", "show", "--version", "main", "--milestone", "Signed off"])
-    ex.run(["predict", "--version", "main", "--milestone", "Signed off", "--require", "approved"])
+    ex.run(["predict", "--version", "main", "--milestone", "Signed off", "--require", "signed-off"])
     os.chdir(ex.root)
 
     # ── 12. Interpret phase ───────────────────────────────────────────
@@ -2812,6 +3152,15 @@ def build_example(ex: WorkedExample) -> None:
             "analyses run, and says how many of its results reproduce the original. The project records "
             "which model it started from; its citations start unread, as an assistant's do.")
     ex.run(["init", "front-door", "--from", "pearl-front-door"])
+    ex.note("If the library model is corrected in a later Latris (a value fixed, an erratum), `replicate changed` "
+            "says what it now says differently, and `--ask` raises an open question about each difference. "
+            "Nothing in the project is changed; here nothing has.")
+    os.chdir(ex.root.parent / "front-door")
+    ex.note("The results the original must reproduce came with the project as its first comparison tests, set by "
+            "the library and already run. Change the model and they say where it stopped reproducing its source.")
+    ex.run(["test", "list"])
+    ex.run(["replicate", "changed"])
+    ex.run(["replicate", "changed", "--ask"])
     os.chdir(ex.root)
 
     # ── 12. History ───────────────────────────────────────────────────
@@ -2843,6 +3192,19 @@ def build_example(ex: WorkedExample) -> None:
 
         trailer = _git.run_git(["log", "-1", "--format=%B"], cwd=ex.root).stdout.strip().splitlines()[-2:]
         ex.transcript.append("The commit message ends:\n\n```\n" + "\n".join(trailer) + "\n```\n")
+        ex.note("An assumption, a question or a challenge the agent writes says so too. The person stays "
+                "the one responsible for it; the entry records that an AI proposed it, and which agent.")
+        ex.run(["question", "add", "Does peer support matter apart from workload?", "--target", "Peer support"])
+        from latris.repo.layout import ProjectPaths as _Paths
+        from latris.repo.yaml_io import load_model as _load
+        from latris.schema import QuestionLog as _QuestionLog
+
+        asked = _load(_QuestionLog, _Paths(ex.root).questions_yaml).entries[-1]
+        ex.transcript.append(
+            "The entry as stored (`provenance/questions.yaml`):\n\n```\n"
+            f"statement: {asked.statement}\nauthor: {asked.author.name}\norigin: {asked.origin}\n"
+            f"agent: {asked.agent}\n```\n"
+        )
     finally:
         _clear_agent_env()
 
@@ -2850,7 +3212,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.section(
         "Checkpoints: When the AI Asks the Person",
         "An AI building a model knows the sources, not the person's situation. At each phase it stops at a "
-        "checkpoint — framing, structure, values, surprise, audience — and asks a few questions built from "
+        "checkpoint — framing, structure, values, surprise, testing, audience — and asks a few questions built from "
         "the model so far. Nothing is refused: it can carry on without the person, but only by recording a "
         "skip, which the report shows. Checkpoints apply to AI-built models only, and are printed for an "
         "agent driving the CLI (not for a person at a terminal). Shown on a small model an agent builds.",
@@ -2865,10 +3227,10 @@ def build_example(ex: WorkedExample) -> None:
             outcome: Volunteers
             factors: [{label: Shift length}, {label: Burnout}, {label: Volunteers}, {label: Recognition}]
             links:
-              - {from: Shift length, to: Burnout, polarity: "+", reason: Long shifts exhaust people.}
-              - {from: Burnout, to: Volunteers, polarity: "-", reason: Exhausted volunteers leave.}
-              - {from: Volunteers, to: Shift length, polarity: "-", reason: Fewer people cover the same hours.}
-              - {from: Recognition, to: Volunteers, polarity: "+", reason: Thanked volunteers stay longer.}
+              - {from: Shift length, to: Burnout, polarity: "+", rationale: Long shifts exhaust people.}
+              - {from: Burnout, to: Volunteers, polarity: "-", rationale: Exhausted volunteers leave.}
+              - {from: Volunteers, to: Shift length, polarity: "-", rationale: Fewer people cover the same hours.}
+              - {from: Recognition, to: Volunteers, polarity: "+", rationale: Thanked volunteers stay longer.}
             """)
         ex.transcript.append("```yaml" + chr(10) + ask_spec + "```" + chr(10))
         ex.note("The agent builds straight from the request; the build output ends with the checkpoint it "
@@ -2888,7 +3250,7 @@ def build_example(ex: WorkedExample) -> None:
                 "Add travel time — people come from far. We can change shift length, not recognition budgets."])
         ex.note("If the person says to carry on alone, the agent records it — for one checkpoint, or for the "
                 "rest of the model:")
-        ex.run(["checkpoint", "skip", "audience", "--reason", "The person said the committee knows the context."])
+        ex.run(["checkpoint", "skip", "audience", "--rationale", "The person said the committee knows the context."])
         ex.run(["checkpoint", "pace", "just-build"])
         ex.run(["--json", "checkpoint", "show"])
         ex.note("The report says what the person reviewed, what was skipped and why, and what was never asked:")
@@ -2939,7 +3301,10 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.note("Switch back to the original and update the version metadata.")
     ex.run(["version", "switch", "main"])
-    ex.run(["version", "update", "--name", "Air Quality CLD v1", "--maturity", "approved"])
+    ex.run(["version", "update", "--name", "Air Quality CLD v1", "--maturity", "signed-off"])
+    ex.note("A sign-off covers the model as it was when signed. The version tree shows where each version and "
+            "milestone stands; change the model and this version drops back until it is signed again.")
+    ex.run(["version", "tree"])
 
     ex.note("Tag the original as the preferred (canonical) model.")
     ex.run(["version", "preferred", "main"])

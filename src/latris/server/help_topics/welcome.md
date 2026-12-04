@@ -14,7 +14,7 @@ Latris is an evidence-native modelling workbench for building, reviewing, analys
 - **Inspectability is the boundary.** Latris is for models whose reasoning can be inspected, evidenced, challenged, and defended. The graph is *how* a model is made inspectable — the lens, not the limit. Models you can run but can't explain (black-box predictors) are out of scope by design.
 - **Model map first.** The model map is the shared base every model type is drawn from: its factors (the things in the model — quantities, events, options, claims) and the links between them, with their definitions, evidence and review history. On its own the model map is not any model type, and a link is a general one: it says one factor bears on another. A model type gives it meaning: a cause in a causal map, a formula's input in an equation model, a gate input in a fault tree, a reason in an argument map.
 - **Formal views second.** Each model type (a causal loop diagram, a Bayesian network, a fault tree, a decision tree and the rest) is a projection from the model map with model-specific rules and attributes.
-- **Evidence attaches to claims.** Citations and data links attach to attributes such as definitions, confidence, polarity, and weights.
+- **Evidence attaches to claims.** Citations of sources and of datasets attach to attributes such as definitions, confidence, polarity, and weights.
 - **AI is reviewable.** AI drafts suggestions, but the user previews, accepts, rejects, and audits what lands in the project.
 - **Every change is versioned.** Project state is stored in files and committed through Git-backed history.
 

@@ -4,7 +4,7 @@ Each command module (``cli/*_cmd.py``) and route module (``server/routes/*.py``)
 
 - a string, when every command or route in it has the same place (``PLACE = "evidence"``);
 - or a dict from function name to place, with ``"*"`` for the module's default
-  (``PLACE = {"*": "formalise.values", "check": "validation"}``).
+  (``PLACE = {"*": "formalise.values", "check": "checks"}``).
 
 A route built by a shared factory (one function serving several model types) carries its place itself, in
 its OpenAPI extras as ``x-latris-place``; that wins over the module's declaration.

@@ -114,7 +114,7 @@ def test_self_loop_rejected(client: TestClient) -> None:
 
 def test_set_attribute(client: TestClient, project: Path) -> None:
     """Per-attribute mature endpoint was removed when maturity moved to
-    the parent Entity/Edge — see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"."""
+    the parent Entity/Edge — see docs/engineering/SCHEMA_NOTES.md → "The ladder"."""
     node_id = client.post("/api/nodes", json={"label": "Price"}).json()["result"]["id"]
 
     resp = client.put(f"/api/attributes/{node_id}/description", json={"value": "Retail price level"})
@@ -183,9 +183,9 @@ def test_add_assumption(client: TestClient) -> None:
 
 
 def test_add_question(client: TestClient) -> None:
-    resp = client.post("/api/provenance/questions", json={"question": "Is this causal?"})
+    resp = client.post("/api/provenance/questions", json={"statement": "Is this causal?"})
     assert resp.status_code == 201
-    assert "causal" in resp.json()["result"]["question"]
+    assert "causal" in resp.json()["result"]["statement"]
 
 
 def test_log_decision(client: TestClient) -> None:
@@ -212,7 +212,7 @@ def test_challenge_lifecycle(client: TestClient) -> None:
         "/api/challenges",
         json={
             "target": edge_id,
-            "argument": "Direction may be wrong",
+            "statement": "Direction may be wrong",
         },
     )
     assert resp.status_code == 201
@@ -226,7 +226,7 @@ def test_challenge_lifecycle(client: TestClient) -> None:
     resp = client.post(
         f"/api/challenges/{ch_id}/resolve",
         json={
-            "state": "retained-with-caveat",
+            "outcome": "retained-with-caveat",
             "rationale": "Noted as caveat",
         },
     )
@@ -235,7 +235,7 @@ def test_challenge_lifecycle(client: TestClient) -> None:
     # List
     challenges = client.get("/api/challenges").json()
     assert len(challenges) == 1
-    assert challenges[0]["state"] == "retained-with-caveat"
+    assert challenges[0]["closed"]["outcome"] == "retained-with-caveat"
 
 
 # ── Undo ──────────────────────────────────────────────────────────────

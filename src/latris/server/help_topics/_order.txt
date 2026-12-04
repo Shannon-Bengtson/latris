@@ -16,6 +16,7 @@ analyse-canvas
 bayesian-networks
 analyse-configure
 analyse-table
+test-the-model
 interpret-findings
 communicate-story
 communicate-explorer
@@ -25,6 +26,7 @@ use-in-a-pipeline
 review-pack
 evidence-claims
 provenance-records
+origin-and-checking
 challenges
 ai-assistance
 ai-checkpoints

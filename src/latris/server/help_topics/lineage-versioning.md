@@ -15,6 +15,8 @@ Lineage tracks named versions, milestones, and alternatives in a Git-backed proj
 - **Alternative:** a new version branch from a milestone or current state.
 - **Current version:** the branch or lineage node currently being edited.
 
+A version or a milestone is **proposed**, **checked** (a person has looked at it) or **signed off** (a named person has signed it off). A version's sign-off covers the model as it was when signed: change the model and the version drops back until it is signed again. See Provenance Records.
+
 ## Comparing versions
 
 **Compare with…** in the versions panel lists what changed between the version you're on and another version or a model checkpoint — factors and links added, changed and removed, and the rest of the record (sources, assumptions, decisions) — naming each factor and link. **Show on the canvas** marks what was added and changed on the model; what was removed is listed, since it isn't there to mark. From the command line: `latris version compare <from> <to>`, where either side is a version or a checkpoint.

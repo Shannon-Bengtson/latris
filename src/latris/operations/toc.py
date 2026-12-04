@@ -258,7 +258,7 @@ def analyse(
     """Lay out a results chain: its pathways, and what holds each link up.
 
     ``edges`` are causal substrate edges (anything with ``id``, ``from_id``,
-    ``to_id``); ``evidence`` are :class:`EvidenceLink` records (any attribute
+    ``to_id``); ``evidence`` are :class:`Evidence` records (any attribute
     of an edge counts as evidence for that link); ``assumption_targets`` are
     the ``target_id`` of each logged assumption.
     """
@@ -309,11 +309,11 @@ def set_level(target: str, level: str, *, root: Path | None = None) -> tuple[str
 def load_analysis(*, root: Path | None = None) -> tuple[ToCAnalysis, Any]:
     """Run :func:`analyse` on the project. Returns (analysis, substrate)."""
     from latris.operations.graph_analysis import causal_edges
-    from latris.schema import AssumptionLog, ConfidenceSet, EvidenceLinkSet, Substrate
+    from latris.schema import AssumptionLog, ConfidenceSet, EvidenceLog, Substrate
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml) if paths.evidence_links_yaml.exists() else None
+    evidence = load_model(EvidenceLog, paths.evidence_yaml) if paths.evidence_yaml.exists() else None
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml) if paths.assumptions_yaml.exists() else None
     conf = load_model(ConfidenceSet, paths.confidence_yaml) if paths.confidence_yaml.exists() else None
     result = analyse(

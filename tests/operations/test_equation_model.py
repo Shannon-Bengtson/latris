@@ -55,7 +55,7 @@ def _build(root: Path) -> None:
     eq.set_value("Width", 8, "m", role="input", root=root)
     eq.set_value("Slope", 0.001, "dimensionless", role="input", root=root)
     eq.set_value("Roughness", 0.035, "s/m**(1/3)", role="parameter", valid_min=0.025, valid_max=0.05,
-                 source_id="chow1959", verification="human-verified", root=root)
+                 source_id="chow1959", checked=True, root=root)
     eq.set_formula("Hydraulic radius", "width * depth / (width + 2 * depth)", "m", role="computed", root=root)
     eq.set_formula("Velocity", "hydraulic_radius ** (2/3) * SQRT(slope) / roughness", "m/s", role="computed",
                    source_id="manning1891", root=root)
@@ -266,7 +266,7 @@ def test_uncertainty_and_monte_carlo(project):
         eq.set_uncertainty("Roughness", "uniform", {"min": 0.04, "max": 0.05}, root=project)
     with pytest.raises(ValueError, match="an uncertainty range belongs to"):
         eq.set_uncertainty("Velocity", "uniform", {"min": 0, "max": 1}, root=project)
-    eq.set_uncertainty("Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, reason="by eye",
+    eq.set_uncertainty("Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, rationale="by eye",
                        root=project)
     p = eq.monte_carlo(runs=300, seed=3, root=project)
     out = p["outputs"][0]
@@ -321,7 +321,7 @@ equation_model:
     - {node: Discharge, role: output, expression: velocity * flow_area, units: m**3/s}
     - {node: Flow area, role: computed, expression: width * depth, units: m**2}
   uncertainty:
-    - {node: Velocity, distribution: normal, params: {mean: 0.9, sd: 0.1}, reason: gauging scatter}
+    - {node: Velocity, distribution: normal, params: {mean: 0.9, sd: 0.1}, rationale: gauging scatter}
   scenarios:
     - {name: Flood, set: ["Depth=2.5 m"], description: bankfull}
 analyses:
@@ -492,7 +492,7 @@ def test_cli(project):
     out = run("sweep", "--input", "Depth", "--steps", "5")
     assert "increasing" in out and "recorded" in out
     run("uncertainty", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
-        "--reason", "range for natural streams")
+        "--rationale", "range for natural streams")
     out = run("monte-carlo", "--runs", "200")
     assert "What drives Discharge" in out and "Held fixed" in out and "recorded" in out
     run("uncertainty", "Roughness", "--clear")
@@ -598,7 +598,7 @@ def test_a_stale_scenario_or_range_is_a_problem_not_a_raw_error(small):
     eq.set_uncertainty("X", "uniform", {"min": 2, "max": 4}, root=small)
     paths = eq.require_project(small)
     # A file written by an older version, or by hand: a scenario in units of another kind.
-    dump_model(EquationScenarioSet(scenarios=[EquationScenario(name="Odd", overrides=[
+    dump_model(EquationScenarioSet(scenarios=[EquationScenario(id="scenario_1", name="Odd", overrides=[
         EquationOverride(target_id=eq.get_values(root=small).entries[0].target_id, value=5, units="s")])]),
         eq._store.path(paths, "scenarios"))
     problems = eq.load(root=small).problems

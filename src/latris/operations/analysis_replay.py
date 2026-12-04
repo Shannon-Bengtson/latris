@@ -41,6 +41,19 @@ def run_analysis(a: SpecAnalysis, *, root: Path | None = None) -> str:
     raise ValueError(f"unknown analysis kind {a.kind!r}")
 
 
+def compute(a: SpecAnalysis, *, root: Path | None = None) -> tuple[str, dict[str, Any]]:
+    """Run one analysis and hand back what it would record (its result kind and payload), recording
+    nothing."""
+    from latris.operations.analysis_results import Computed, computing
+
+    try:
+        with computing():
+            run_analysis(a, root=root)
+    except Computed as got:
+        return got.kind, got.payload
+    raise ValueError(f"the {a.kind} analysis recorded no result")
+
+
 def _what_if(payload: dict[str, Any]) -> list[str]:
     for sc in payload.get("scenarios", [])[1:]:
         if sc["name"] == "what-if":

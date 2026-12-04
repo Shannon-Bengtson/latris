@@ -8,7 +8,7 @@ tornado chart Vensim calls Sensitivity2All.
 
 Ranges come from each value's uncertainty distribution (5th–95th percentile)
 where one is recorded, otherwise ±10%. Like BN sensitivity, every row carries
-the parameter's provenance and is flagged *weak* when it isn't human-verified
+the parameter's provenance and is flagged *weak* when no person has checked it
 or is contested — so the report can say "the answer hinges on a value nobody
 has checked".
 """
@@ -128,7 +128,7 @@ def tornado(
                 error = str(exc)
                 break
         prov = provenance.get(k, {})
-        verification = prov.get("verification", "unverified")
+        checked = bool(prov.get("checked", False))
         contested = bool(prov.get("contested", False))
         row: dict[str, Any] = {
             "target_id": k,
@@ -143,10 +143,10 @@ def tornado(
             # comparable, so rankings and claims keep them apart.
             "range_kind": "uncertainty" if spec is not None else "pct",
             "origin": prov.get("origin", "human-direct"),
-            "verification": verification,
+            "checked": checked,
             "source_id": prov.get("source_id"),
             "contested": contested,
-            "weak": verification != "human-verified" or contested,
+            "weak": not checked or contested,
             "range_origin": spec.origin if spec else None,
             "range_source_id": spec.source_id if spec else None,
         }

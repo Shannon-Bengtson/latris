@@ -95,7 +95,7 @@ def select_models_cmd(
 def choose_cmd(
     model_type: str = typer.Argument(..., help="Model type ID (e.g. sd)."),
     why: str = typer.Option(
-        ..., "--why", help="Why this model type suits the question (the report's Modelling Approach)."
+        ..., "--rationale", help="Why this model type suits the question (the report's Modelling Approach)."
     ),
 ) -> None:
     """Choose a model type and record why (or record a new reason for one already chosen)."""

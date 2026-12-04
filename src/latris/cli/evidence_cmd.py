@@ -4,13 +4,14 @@ import typer
 from rich.console import Console
 
 from latris.cli._agent import CONFIRMED_BY_PERSON, default_by, require_person
+from latris.cli._entry_verbs import add_shared_verbs
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit
 from latris.operations import evidence as ops
 
 app = typer.Typer(
-    help="Attach citations to claims (`add`), record whether each source supports its claim (`check`), "
-    "and detach a citation (`remove`).",
+    help="Evidence: attach a citation to a claim (`add`), record whether the source supports it (`check`), "
+    "detach it (`remove`).",
     no_args_is_help=True,
 )
 
@@ -24,23 +25,49 @@ console = Console()
 def add(
     target: str = typer.Argument(..., help="Factor (label or ID) or link (\"From -> To\" or edge ID)."),
     attribute: str = typer.Argument(..., help="Attribute name (e.g. description, polarity)."),
-    bibkey: str = typer.Argument(..., help="Existing reference key."),
+    bibkey: str = typer.Argument(None, help="Existing reference key (or `--dataset` for evidence from data)."),
+    dataset: str = typer.Option(
+        None, "--dataset", help="A dataset in the project (name or ID) that bears on the claim, in place of a source."
+    ),
+    column: list[str] = typer.Option(None, "--column", help="With --dataset: a column it rests on (repeatable)."),
+    statistic: str = typer.Option(None, "--statistic", help="With --dataset: what was measured (e.g. pearson)."),
+    value: str = typer.Option(None, "--value", help="With --dataset: what it came to (e.g. \"r=0.72\")."),
     verified_by: str = typer.Option(
         None,
         "--verified-by",
         help="human | ai — who attached the citation (default: human; ai when an AI agent runs this). "
         "Whether the source supports the claim is recorded separately, with `latris evidence check`.",
     ),
-    notes: str = typer.Option(None, "--notes", help="Free-text notes on the link."),
+    statement: str = typer.Option(
+        None, "--statement", "-s", help="What the source is cited for, in your words."
+    ),
     contradicts: bool = typer.Option(
         False, "--contradicts", help="The source argues against this claim (evidence against, not for)."
     ),
 ) -> None:
-    """Attach a citation to a (target, attribute) pair.
+    """Attach a citation to a (target, attribute) pair: a source, or with --dataset a dataset.
 
     Sources against a link go on the same link with ``--contradicts``;
     reports then show the evidence for and against it.
     """
+    if dataset:
+        if bibkey:
+            raise ValueError("Give a reference key or --dataset, not both.")
+        link, sha = ops.add_data_evidence(
+            target, dataset, attribute=attribute, column_names=column, statistic=statistic, value=value,
+            statement=statement,
+        )
+        emit(
+            link,
+            commit_sha=sha,
+            human=lambda: console.print(
+                f"[green]attached[/green] data from {dataset} → {(link.target_id or 'model')[:15]}…/{link.attribute}"
+                f" · commit [cyan]{sha[:10]}[/cyan]"
+            ),
+        )
+        return
+    if not bibkey:
+        raise ValueError("Name the source: a reference key, or --dataset for a dataset in the project.")
     verified_by = default_by(verified_by)
     if verified_by not in {"human", "ai"}:
         raise ValueError("--verified-by must be 'human' or 'ai'.")
@@ -49,7 +76,7 @@ def add(
         attribute,
         bibkey,
         verified_by=verified_by,  # type: ignore[arg-type]
-        notes=notes,
+        notes=statement,
         contradicts=contradicts,
     )
     emit(
@@ -132,18 +159,23 @@ def check(
 @app.command("remove")
 @handle_cli_errors
 def remove(
-    target: str = typer.Argument(..., help="Factor (label or ID) or link (\"From -> To\" or edge ID)."),
-    attribute: str = typer.Argument(..., help="Attribute the citation is on (e.g. polarity)."),
-    bibkey: str = typer.Argument(..., help="Reference key of the citation."),
+    target: str = typer.Argument(
+        ..., help="The citation's ID; or the factor or link it is on, followed by the attribute and the source."
+    ),
+    attribute: str = typer.Argument(None, help="Attribute the citation is on (e.g. polarity)."),
+    bibkey: str = typer.Argument(None, help="Reference key of the citation."),
     rationale: str = typer.Option(None, "--rationale", "-r", help="Why (kept in the history)."),
 ) -> None:
-    """Detach a citation from a claim, as a recorded change."""
+    """Detach a citation from a claim, as a recorded change: by its ID, or by claim and source."""
     link, sha = ops.remove_evidence(target, attribute, bibkey, rationale=rationale)
     emit(
         link,
         commit_sha=sha,
         human=lambda: console.print(
-            f"[green]removed[/green] {bibkey} from {(link.target_id or 'model')[:15]}…/{attribute} · "
+            f"[green]removed[/green] {link.bibkey} from {(link.target_id or 'model')[:15]}…/{link.attribute} · "
             f"commit [cyan]{sha[:10]}[/cyan]"
         ),
     )
+
+
+add_shared_verbs(app, "evidence", console, __name__)

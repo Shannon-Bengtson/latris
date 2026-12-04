@@ -23,13 +23,24 @@ from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string, load_model_or_default
 from latris.schema import ProjectFoundation, ReferenceLibrary, Substrate
-from latris.schema.build_spec import LINK_ARROWS, BuildSpec, SpecAssumption, SpecCheck, SpecCitation
+from latris.schema.build_spec import (
+    LINK_ARROWS,
+    BuildSpec,
+    SpecAssumption,
+    SpecCheck,
+    SpecCitation,
+    SpecQuestion,
+    spec_place,
+    spec_scenario,
+)
+from latris.schema.common import stamped_as
 from latris.schema.model_types import default_edge_kind
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
 if TYPE_CHECKING:
     from latris.repo.layout import ProjectPaths
     from latris.schema.build_spec import SpecLink
+    from latris.schema.imports import ImportKind
 
 
 @dataclass
@@ -47,6 +58,9 @@ class BuildResult:
     findings: int = 0
     challenges: int = 0
     decisions: int = 0
+    signoffs: int = 0
+    tests: list[str] = field(default_factory=list)  # ids of the tests recorded
+    tests_summary: str = ""  # where they stand once run: "3 tests: 2 passed, 1 failed."
     interpretation: int = 0
     parameters: int = 0  # SD/BN roles, values, equations, tables, uncertainty ranges, scenarios
     analyses: list[str] = field(default_factory=list)  # run ids of the analyses replayed after building
@@ -137,6 +151,14 @@ class _SpecCheck:
         """*name* must be a factor, or a link written ``A -> B``."""
         if name is None:
             return
+        place = spec_place(name)
+        if place is not None:
+            have = len(getattr(self.spec, place[0]))
+            if not 1 <= place[1] <= have:
+                self.problems.append(f"{where}: the spec has no {name} (it has {have} {place[0]})")
+            return
+        if spec_scenario(name) is not None:
+            return  # found when the entry is recorded, once the model's scenarios are saved
         ends = split_link(name)
         if ends is None:
             if not self.known_factor(name):
@@ -208,7 +230,8 @@ class _SpecCheck:
         spec, problems = self.spec, self.problems
         if model_type is None:
             needs = [name for name, given in (("outcome", spec.outcome), ("findings", spec.findings),
-                                              ("interpretation", spec.interpretation)) if given]
+                                              ("interpretation", spec.interpretation), ("tests", spec.tests))
+                     if given]
             if needs:
                 problems.append(f"{', '.join(needs)}: no model type to read {'it' if len(needs) == 1 else 'them'} "
                                 "by. Add `model_type:` to the spec, or choose one first "
@@ -254,12 +277,12 @@ class _SpecCheck:
 
 def _existing_citations(paths) -> set[tuple[str, str, str]]:
     """(target, attribute, source key) of every citation already in the project."""
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
-    if not paths.evidence_links_yaml.exists():
+    if not paths.evidence_yaml.exists():
         return set()
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
-    return {(e.target_id, e.attribute, e.bibkey) for e in store.entries}
+    store = load_model(EvidenceLog, paths.evidence_yaml)
+    return {(e.target_id, e.attribute, e.bibkey) for e in store.citations}
 
 
 def _link_values(edge_id: str, paths) -> set[str]:
@@ -281,9 +304,18 @@ def build_from_spec(
     verified_by: str = "human",
     existing: Literal["refuse", "reuse"] = "refuse",
     run_analyses: bool = True,
+    checks_from: str | None = None,
+    import_kind: ImportKind = "spec",
+    library_id: str | None = None,
     root: Path | None = None,
 ) -> BuildResult:
     """Apply ``spec`` to the project as one commit.
+
+    ``checks_from``: the model the spec was taken from, when the build is an import (a library model, a
+    share link): the checks its items carry are kept as made there. Without it they are kept when a person
+    builds the spec (as made in the spec's ``made_in``), and dropped when an AI agent does: an agent can
+    write any name into a spec, and only a person checks. An import is also recorded once
+    (``operations/imports``): ``import_kind`` and ``library_id`` say what was brought in.
 
     ``existing``: what to do with a factor, link or source the project already has. "refuse" (the default)
     refuses the spec; "reuse" uses it as it is — its description, kind and link values are kept, the spec
@@ -303,6 +335,7 @@ def build_from_spec(
     # A link without a kind takes the model type's own (a formula's dependency, a gate's logical input, a
     # cause), or stays a general link when there is no type.
     kind = default_edge_kind([model_type] if model_type else [])
+    given = spec  # as the source stated it, before defaults are filled in
     spec = spec.model_copy(update={"links": [ln if ln.kind else ln.model_copy(update={"kind": kind})
                                              for ln in spec.links]})
     reuse = existing == "reuse"
@@ -311,8 +344,10 @@ def build_from_spec(
     result = BuildResult()
     subject = _subject(spec, substrate, reuse)
     build = _Build(spec, paths, substrate, ref_keys, model_type, verified_by, reuse, result)
+    made_in = checks_from or _made_in(spec, verified_by, result)
+    build.keeps_people = made_in is not None
 
-    with batch(paths.root, subject=subject):
+    with formalisms.keeping_checks_from(made_in, spec.origin), batch(paths.root, subject=subject):
         if spec.model_type and not foundation.selected_model_types:
             _select_spec_type(spec.model_type, paths.root, result)
         build.context()
@@ -320,9 +355,16 @@ def build_from_spec(
         build.factors()
         build.links()
         build.outcome_and_model_blocks()
+        build.tests()  # before the records: an assumption or a decision can be about a test
         build.records()
         if spec.interpretation and model_type:
             _apply_interpretation(spec, model_type, paths.root, result)
+        if checks_from:
+            from latris.operations.imports import record_import
+
+            record_import(paths, kind=import_kind, name=checks_from, spec=given, things=build.made,
+                          library_id=library_id)
+        build.carried()  # last: a sign-off covers the model as it now is
     if result.carried_checks:
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
                            "each with its quote found in the source text carried with it; no one has checked "
@@ -334,6 +376,29 @@ def build_from_spec(
     result.commit_sha = git.head_sha(paths.root)
     _run_analyses(spec, result, paths.root, run_analyses)
     return result
+
+
+def _made_in(spec: BuildSpec, verified_by: str, result: BuildResult) -> str | None:
+    """Where the checks a spec carries were made, if this build keeps them: a person's build does, an AI
+    agent's doesn't (and says how many it left)."""
+    from latris.schema.common import default_origin
+
+    if verified_by == "human" and default_origin() == "human-direct":
+        return spec.made_in or "a build spec"
+    stated = _count_checks(spec.model_dump(mode="json", exclude_none=True))
+    if stated:
+        result.info.append(f"{stated} check(s) the spec carries from the model it was written in were not kept: "
+                           "this build is an AI agent's, and only a person's build brings a check with it")
+    return None
+
+
+def _count_checks(data: object) -> int:
+    if isinstance(data, list):
+        return sum(_count_checks(x) for x in data)
+    if not isinstance(data, dict):
+        return 0
+    here = 1 if isinstance(data.get("checked"), dict) and "by" in data["checked"] else 0
+    return here + sum(_count_checks(v) for v in data.values())
 
 
 def _select_spec_type(model_type: str, root: Path, result: BuildResult) -> None:
@@ -366,8 +431,15 @@ class _Build:
         self.verified_by = verified_by
         self.reuse = reuse
         self.result = result
+        # Whether the people the spec names (who checked, who wrote) are kept: yes for an import and for a
+        # person's build, no for an AI agent's own, which could name anyone.
+        self.keeps_people = False
+        self.left_closed = 0  # closed entries an AI agent's own build didn't write
+        self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
+        # ("tests" or "findings", place in the spec) → what the build recorded there
+        self.placed: dict[tuple[str, int], str] = {}
         self.edge_ids = {
             (next(n.label for n in substrate.entities if n.id == e.from_id).casefold(),
              next(n.label for n in substrate.entities if n.id == e.to_id).casefold()): e.id
@@ -378,25 +450,46 @@ class _Build:
         }  # an existing link a reusing spec names (same ends, same kind)
         self.cited = _existing_citations(paths) if reuse else set()
 
+    def _person(self, name: str | None) -> str | None:
+        return name if self.keeps_people else None
+
     def _target_id(self, name: str | None) -> str | None:
         if name is None:
             return None
+        place = spec_place(name)
+        if place is not None:
+            # One the build couldn't record: what was said about it is kept, about the model.
+            return self.placed.get(place)
+        scenario = spec_scenario(name)
+        if scenario is not None:
+            return self._scenario_id(name, scenario)
         ends = split_link(name)
         if ends is None:
             return self.node_ids.get(name.casefold(), name)
         return self.edge_ids[(ends[0].casefold(), ends[1].casefold())]
 
+    def _scenario_id(self, name: str, scenario: str) -> str | None:
+        from latris.operations.scenarios import saved
+
+        found = next((s.id for model_type, s in saved(self.paths) if model_type == self.model_type
+                      and s.name.casefold() == scenario.casefold()), None)
+        if found is None:
+            self.result.notes.append(f"{name}: no scenario of that name is saved, so the entry is about the model")
+        return found
+
     def _cite(self, target: str, attribute: str, items: list[str | SpecCitation], *, against: bool = False) -> None:
+        from latris.operations._actor import written_by_person
         from latris.operations.evidence import add_evidence
 
         for c in _citations(items):
             if (target, attribute, c.key) in self.cited:
                 continue  # already cites it
             self.cited.add((target, attribute, c.key))
-            add_evidence(
-                target, attribute, c.key, verified_by=self.verified_by, notes=c.notes,  # type: ignore[arg-type]
-                contradicts=against, root=self.root,
-            )
+            with stamped_as(c.origin), written_by_person(self._person(c.by or self.spec.by)):
+                add_evidence(
+                    target, attribute, c.key, verified_by=self.verified_by, notes=c.notes,  # type: ignore[arg-type]
+                    contradicts=against, root=self.root,
+                )
             self.result.citations += 1
             if c.check is not None:
                 self._carry_check(target, attribute, c.key, c.check)
@@ -444,10 +537,13 @@ class _Build:
             if self.reuse and s.key in self.ref_keys:
                 self.result.reused_sources += 1  # the project's own record of it stands
                 continue
-            add_reference(
-                s.key, s.title, authors=s.authors or None, year=s.year, container=s.container,
-                doi=s.doi, url=s.url, notes=s.notes, cited_via=s.cited_via, root=self.root,
-            )
+            with stamped_as(s.origin):
+                made, _ = add_reference(
+                    s.key, s.title, authors=s.authors or None, year=s.year, container=s.container,
+                    doi=s.doi, url=s.url, notes=s.notes, cited_via=s.cited_via, root=self.root,
+                )
+            formalisms.keep_check(s, made.id, self.root)
+            self.made.append(made.id)
             if s.extract and s.extract.strip():
                 set_source_snapshot(
                     s.key, retrieval_url=s.extract_url or s.url or (f"https://doi.org/{s.doi}" if s.doi else ""),
@@ -461,7 +557,13 @@ class _Build:
 
         for f in self.spec.factors:
             reused = self.node_ids.get(f.label.casefold()) if self.reuse else None
-            node_id = reused or add_node(f.label, kind=f.kind, root=self.root)[0].id
+            if reused:
+                node_id = reused
+            else:
+                with stamped_as(f.origin):
+                    node_id = add_node(f.label, kind=f.kind, root=self.root)[0].id
+                formalisms.keep_check(f, node_id, self.root)
+                self.made.append(node_id)
             self.node_ids[f.label.casefold()] = node_id
             if f.description and not (reused and get_attribute(node_id, "description", root=self.root)):
                 set_attribute(node_id, "description", f.description, root=self.root)
@@ -479,7 +581,13 @@ class _Build:
         for link in self.spec.links:
             ends = (node_ids[link.from_.casefold()], node_ids[link.to.casefold()]) if self.reuse else None
             reused = self.edge_by_kind.get((*ends, link.kind or "causal")) if ends else None  # filled by now
-            edge_id = reused or add_edge(link.from_, link.to, kind=link.kind, root=self.root)[0].id
+            if reused:
+                edge_id = reused
+            else:
+                with stamped_as(link.origin):
+                    edge_id = add_edge(link.from_, link.to, kind=link.kind, root=self.root)[0].id
+                formalisms.keep_check(link, edge_id, self.root)
+                self.made.append(edge_id)
             self.edge_ids[(link.from_.casefold(), link.to.casefold())] = edge_id
             self._set_link_values(link, edge_id, has=_link_values(edge_id, self.paths) if reused else set())
             claim = "polarity" if link.polarity else "description"
@@ -496,7 +604,7 @@ class _Build:
         from latris.operations.view_attributes import set_view_attribute
 
         if link.polarity and "polarity" not in has:
-            set_view_attribute(edge_id, "cld", "polarity", link.polarity, rationale=link.reason, root=self.root)
+            set_view_attribute(edge_id, "cld", "polarity", link.polarity, rationale=link.rationale, root=self.root)
         if link.weight is not None and "weight" not in has:
             set_view_attribute(edge_id, "fcm", "weight", str(link.weight), root=self.root)
         if link.description and "description" not in has:
@@ -523,31 +631,117 @@ class _Build:
             set_role(spec.outcome, self.model_type, "outcome", root=self.root)
             result.outcome = spec.outcome
 
+    def tests(self) -> None:
+        """The tests of the model the spec carries; one that can't be written as it stands is noted."""
+        _add_spec_tests(self)
+
     def records(self) -> None:
         """Assumptions, questions, findings, challenges and decisions."""
+        from latris.operations._actor import written_by_person
         from latris.operations.challenges import open_challenge
         from latris.operations.findings import record_new_finding
         from latris.operations.provenance import add_assumption, add_question, log_decision
 
         spec, result, target_id = self.spec, self.result, self._target_id
-        for a in _assumptions(spec.assumptions):
-            add_assumption(a.text, a.rationale, target_id=target_id(a.target), root=self.root)
-            result.assumptions += 1
-        for text in spec.questions:
-            add_question(text, root=self.root)
-            result.questions += 1
-        for f in spec.findings if self.model_type else ():  # refused by the check when there is no type
-            record_new_finding(
+        # Findings first: an assumption, a challenge or a decision can be about one.
+        for i, f in enumerate(spec.findings if self.model_type else (), 1):  # refused by the check with no type
+            finding, _ = record_new_finding(
                 f.statement, f.category, self.model_type, detail=f.detail,
                 target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,
             )
+            self.placed[("findings", i)] = finding.id
             result.findings += 1
+        for a in _assumptions(spec.assumptions):
+            if self._left_out(a):
+                continue
+            with stamped_as(a.origin), written_by_person(self._person(a.by)):
+                self._closed_as(a, add_assumption(a.text, a.rationale, target_id=target_id(a.target), root=self.root))
+            result.assumptions += 1
+        for q in spec.questions:
+            asked = SpecQuestion(text=q) if isinstance(q, str) else q
+            if self._left_out(asked):
+                continue
+            with stamped_as(asked.origin), written_by_person(self._person(asked.by)):
+                self._closed_as(asked, add_question(asked.text, root=self.root))
+            result.questions += 1
         for c in spec.challenges:
-            open_challenge(target_id(c.target), c.argument, root=self.root)
+            if self._left_out(c):
+                continue
+            with stamped_as(c.origin), written_by_person(self._person(c.by)):
+                self._closed_as(c, open_challenge(target_id(c.target), c.statement, root=self.root))
             result.challenges += 1
         for d in spec.decisions:
-            log_decision(d.statement, d.rationale, target_id=target_id(d.target), root=self.root)
+            if self._left_out(d):
+                continue
+            with stamped_as(d.origin), written_by_person(self._person(d.by)):
+                self._closed_as(d, log_decision(d.statement, d.rationale, target_id=target_id(d.target),
+                                                root=self.root))
             result.decisions += 1
+
+    def _left_out(self, item) -> bool:  # noqa: ANN001
+        """A closed entry in an AI agent's own build: closing one is a person's act, so it isn't written."""
+        if item.closed is None or self.keeps_people:
+            return False
+        self.left_closed += 1
+        return True
+
+    def _closed_as(self, item, written) -> None:  # noqa: ANN001
+        if item.closed is not None:
+            from latris.operations.provenance import keep_closure
+
+            keep_closure(self.paths, written[0], item.closed)
+
+    def carried(self) -> None:
+        """What the spec says beyond the model's content: the origins that differ from its own, and the
+        sign-offs (``operations/spec_carried.py``)."""
+        from latris.operations import spec_carried
+        from latris.operations.share_link import _namer
+
+        spec, result = self.spec, self.result
+        if spec.origins:
+            substrate = load_model(Substrate, self.paths.conceptual_yaml)
+            name = _namer(substrate, {e.id: e.label for e in substrate.entities})
+            spec_carried.restate_origins(self.paths, spec.origins, name)
+        if spec.signoffs and self.keeps_people:
+            result.signoffs = spec_carried.keep_signoffs(self.paths, spec.signoffs, self._target_id)
+        left = self.left_closed + (0 if self.keeps_people else len(spec.signoffs))
+        if left:
+            result.info.append(f"{left} closed entr(ies) and sign-off(s) the spec carries were left out: this "
+                               "build is an AI agent's, and closing an entry or signing off is a person's act")
+
+
+def _add_spec_tests(build: _Build) -> None:
+    from latris.operations import model_tests
+    from latris.operations._actor import written_by_person
+
+    for i, t in enumerate(build.spec.tests if build.model_type else (), 1):
+        given = t.model_dump(exclude_none=True)
+        try:
+            with stamped_as(t.origin), written_by_person(build._person(t.by)):
+                test, _ = model_tests.add_test(
+                    t.kind, t.statement, observe=given["observe"], changes=given.get("changes", []),
+                    sweep=given.get("sweep"), scenario=t.scenario, expect=t.expect, minimum=t.min, maximum=t.max,
+                    equals=t.equals, tolerance=t.tolerance, rank=t.rank, than=given.get("than"), choice=t.choice,
+                    source=t.source,
+                    rationale=t.rationale, model_type=build.model_type,
+                    checked=formalisms.spec_checked(t, build.verified_by), root=build.root,
+                )
+        except ValueError as exc:
+            build.result.notes.append(f"tests[{i}] ({t.kind}) not recorded: {exc}")
+            continue
+        build.result.tests.append(test.id)
+        build.placed[("tests", i)] = test.id
+
+
+def _run_tests(result: BuildResult, root: Path) -> None:
+    """Run the tests the spec brought, on the model as built: a run is never carried from elsewhere."""
+    from latris.operations import model_tests
+
+    if not result.tests:
+        return
+    model_tests.run_tests(root=root)  # with the checks Latris makes itself
+    result.tests_summary = model_tests.summary(model_tests.standings(root=root))
+    result.commit_sha = git.head_sha(root)
 
 
 def _run_analyses(spec: BuildSpec, result: BuildResult, root: Path, run_analyses: bool) -> None:
@@ -570,6 +764,8 @@ def _run_analyses(spec: BuildSpec, result: BuildResult, root: Path, run_analyses
         result.carried = import_carried(spec.carried_results, root=root)
     if result.analyses or result.carried:
         result.commit_sha = git.head_sha(root)
+    if run_analyses:
+        _run_tests(result, root)
 
 
 def _subject(spec: BuildSpec, substrate: Substrate, reuse: bool) -> str:

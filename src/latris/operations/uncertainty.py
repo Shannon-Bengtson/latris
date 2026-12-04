@@ -48,7 +48,7 @@ def set_uncertainty(
     distribution: str,
     params: dict[str, float],
     *,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     root: Path | None = None,
@@ -61,7 +61,7 @@ def set_uncertainty(
     from latris.operations._sampling import from_mean_sd
 
     paths = require_project(root)
-    params, reason = from_mean_sd(distribution, params, reason)
+    params, rationale = from_mean_sd(distribution, params, rationale)
     _, target_id, label = sd_ops._resolve(paths, target)
     role = sd_ops._require_role(paths, target_id, label, ("constant", "stock"), "an uncertainty range")
     cell = SD_CELLS[role]
@@ -75,7 +75,7 @@ def set_uncertainty(
         distribution=distribution,
         params=params,  # type: ignore[arg-type]
         parameter_cell_id=cell,
-        reason=reason,
+        rationale=rationale,
         source_id=source_id,
         origin=origin,
     )
@@ -97,7 +97,7 @@ def set_uncertainty(
         paths.root,
         subject=f"Set uncertainty on {label}: {distribution}({pretty})",
         body=f"target: {target_id}\ncell: {cell}\nunits: {current.units}\norigin: {origin}\n"
-        f"source_id: {source_id}\nreason: {reason}",
+        f"source_id: {source_id}\nreason: {rationale}",
         paths=[path],
     )
     return entry, sha
@@ -141,7 +141,7 @@ def set_table_uncertainty(
     n: float,
     *,
     row: str | None = None,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     root: Path | None = None,
@@ -193,7 +193,7 @@ def set_table_uncertainty(
 
     entry = ParameterUncertainty(
         target_id=node_id, distribution="dirichlet", params={"n": float(n)}, parameter_cell_id=cell,
-        reason=reason, source_id=source_id, origin=origin,
+        rationale=rationale, source_id=source_id, origin=origin,
     )
     s = load(paths)
     s.entries = [e for e in s.entries if not (e.target_id == node_id and e.parameter_cell_id == cell)] + [entry]
@@ -203,7 +203,7 @@ def set_table_uncertainty(
     sha = auto_commit(
         paths.root,
         subject=f"Set uncertainty on {label}'s probabilities{where}: worth {n:g} observations",
-        body=f"target: {node_id}\ncell: {cell}\norigin: {origin}\nsource_id: {source_id}\nreason: {reason}",
+        body=f"target: {node_id}\ncell: {cell}\norigin: {origin}\nsource_id: {source_id}\nreason: {rationale}",
         paths=[path],
     )
     return entry, sha

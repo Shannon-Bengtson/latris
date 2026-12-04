@@ -218,10 +218,10 @@ def test_record_refuses_unknown_checkpoint_and_empty_answers(root: Path) -> None
         cp.record_input("framing", "  ", root=root)
 
 
-def test_relayed_by_names_the_agent(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_agent_names_who_relayed_it(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LATRIS_RECORDED_BY_AGENT", "claude-code")
     entry, _ = cp.record_input("framing", "It's for the board.", root=root)
-    assert entry.relayed_by == "claude-code"
+    assert entry.agent == "claude-code"
 
 
 def test_values_names_the_estimates_sensitivity_ranks_highest(sd_bathtub_root: Path) -> None:
@@ -276,6 +276,8 @@ def test_checkpoint_phases_come_from_the_workflow_stages() -> None:
     from latris.schema import workflow as wf
 
     assert list(cp.CLOSES) == list(CHECKPOINT_ORDER)
-    assert list(cp.CLOSES.values()) == list(wf.STAGE_IDS[:5])  # one closes each stage, Frame to Interpret
+    # One closes each stage from Frame to Interpret.
+    assert list(cp.CLOSES.values()) == [s for s in wf.STAGE_IDS if s not in ("communicate", "use")]
+    assert (cp.PHASE["surprise"], cp.PHASE["testing"]) == ("Analyse → Test", "Test → Interpret")
     assert cp.PHASE["framing"] == "Frame → Build"
     assert cp.PHASE["audience"] == "Interpret → Communicate"

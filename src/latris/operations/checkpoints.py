@@ -1,12 +1,14 @@
 """Checkpoints — where an AI building a model stops and asks the person.
 
-Five checkpoints, one closing each stage from Frame to Interpret (``schema/workflow.py``):
+Six checkpoints, one closing each stage from Frame to Interpret (``schema/workflow.py``):
 
 - ``framing`` — the decision the model informs, who reads it, what the person expects the answer to be;
 - ``structure`` — once the map is connected: what's missing, which factors they can change, the
   least-supported link;
 - ``values`` — once values are set: the few estimates the answer is most sensitive to;
 - ``surprise`` — once a result is in: does it match what the person expected?
+- ``testing`` — once the model has tests: what failed (fix it, or accept it and why), and whether the
+  tests the AI wrote say what the model must do;
 - ``audience`` — before the report is written: the right reader, and what they'll push on.
 
 The GUI's phase gates (``readiness.py``) check structure; checkpoints check that the person has had a
@@ -54,6 +56,7 @@ CLOSES: dict[str, str] = {
     "structure": "build",
     "values": "formalise",
     "surprise": "analyse",
+    "testing": "test",
     "audience": "interpret",
 }
 
@@ -75,6 +78,8 @@ WHY: dict[str, str] = {
               "chose.",
     "surprise": "Where the model and the person disagree is where one of them learns something; the answer "
                 "feeds the interpretation's confidence and open questions.",
+    "testing": "A test the AI wrote and ran by itself shows little: only the person can say what the model must "
+               "do, and only they can accept a failure.",
     "audience": "The interpretation is written for one reader; getting them wrong wastes the writing.",
 }
 
@@ -194,7 +199,7 @@ def _findings(m: _Model) -> list[Any]:
     return list(iter_findings(root=m.paths.root))
 
 
-# ── The five checkpoints ──────────────────────────────────────────────────
+# ── The six checkpoints ───────────────────────────────────────────────────
 # Each returns None when it isn't reached yet, else the Checkpoint to ask (its questions built from the model).
 
 
@@ -212,7 +217,8 @@ def _framing(m: _Model) -> Checkpoint | None:
         return None  # all three on record: nothing left to frame
     return Checkpoint("framing", PHASE["framing"], WHY["framing"], missing[:MAX_QUESTIONS],
                       then="Put the answers in the project too (`latris project set background|audience|predictions "
-                           "\"...\"`) — the report opens with them.")
+                           "\"...\"`) — the report opens with them. Once the model runs, what they expect can be "
+                           "a test of it (`latris test add`).")
 
 
 def _structure(m: _Model) -> Checkpoint | None:
@@ -248,14 +254,14 @@ def _structure(m: _Model) -> Checkpoint | None:
     return Checkpoint("structure", PHASE["structure"], WHY["structure"], questions[:MAX_QUESTIONS],
                       covers=sorted(m.ai_entities),
                       then="Change the map as they say: add what's missing, remove what isn't so, and log a "
-                           "decision (`latris decision log`) for anything you keep that they doubted.")
+                           "decision (`latris decision add`) for anything you keep that they doubted.")
 
 
 def _weakest_link(m: _Model, edges: list[Any]) -> str | None:
-    from latris.schema import ConfidenceSet, EvidenceLinkSet, PolaritySet
+    from latris.schema import ConfidenceSet, EvidenceLog, PolaritySet
 
     paths = m.paths
-    evidence = load_model_or_default(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).entries
     sourced = {e.target_id for e in evidence if e.stance == "for"}
     confidence = {c.target_id: c.value for c in load_model_or_default(ConfidenceSet, paths.confidence_yaml).entries}
     polarity_path = paths.view_attribute_path("cld", "polarity")
@@ -331,8 +337,12 @@ def _values(m: _Model) -> Checkpoint | None:
         if len(asked) >= MAX_QUESTIONS:
             break
     questions = list(asked.values())
+    expectation = _expectation(m)
+    then = _VALUES_THEN + (_EXPECTATION_THEN if expectation else "")
     if questions:
-        return Checkpoint("values", PHASE["values"], WHY["values"], questions[:MAX_QUESTIONS], then=_VALUES_THEN)
+        if expectation:
+            questions = [*questions[:MAX_QUESTIONS - 1], expectation]
+        return Checkpoint("values", PHASE["values"], WHY["values"], questions[:MAX_QUESTIONS], then=then)
     tools = _sensitivity_tools(m)
     first = (
         f"Run its sensitivity analysis ({' or '.join(sorted(set(tools)))}) to find the values that move the "
@@ -343,14 +353,38 @@ def _values(m: _Model) -> Checkpoint | None:
     return Checkpoint(
         "values", PHASE["values"], WHY["values"],
         ["Which of the values I've set do you know better than my estimates — a rate, a probability, a cost or "
-         "a weight? (I'll name the ones that matter most.)"],
+         "a weight? (I'll name the ones that matter most.)", *([expectation] if expectation else [])],
         before_asking=first,
-        then=_VALUES_THEN,
+        then=then,
     )
 
 
 _VALUES_THEN = ("Set each value the person gives you, and add an assumption (`latris assumption add`) for any they "
                 "couldn't — so the report shows which numbers are still estimates.")
+_EXPECTATION_THEN = (" Record what they say the model must do as a test, with their reason (`latris test add`), "
+                     "before you show them a result.")
+
+
+def _can_be_tested(m: _Model) -> bool:
+    """Some model type here can have behaviour tests (it computes outputs from inputs)."""
+    return any(f.predictor for f in _quantified(m) if f.model_type in m.foundation.selected_model_types)
+
+
+def _tests(m: _Model) -> list[Any]:
+    from latris.operations import model_tests
+
+    return model_tests.standings(root=m.paths.root)
+
+
+def _expectation(m: _Model) -> str | None:
+    """A question that asks for a test, when the model can have one and has none: what a person expects is
+    worth most stated before they have seen a result."""
+    if not _can_be_tested(m) or _tests(m):
+        return None
+    outcomes = sorted(m.labels[i] for i in _outcomes(m))
+    what = f"'{outcomes[0]}'" if outcomes else "the result"
+    return (f"If the model is right, what must {what} do? For example, rise or fall when something you know well "
+            "changes, or stay within a range you'd believe.")
 
 
 def _value_questions(payload: dict[str, Any]) -> list[str]:
@@ -436,6 +470,37 @@ def _surprise(m: _Model) -> Checkpoint | None:
     )
 
 
+def _testing(m: _Model) -> Checkpoint | None:
+    """Reached once the model has tests: what failed and nobody has accepted, and the tests an AI wrote that
+    nobody has confirmed. With every test passing and confirmed there is nothing to ask."""
+    found = _tests(m)
+    failed = [s for s in found if s.state == "failed"]
+    unconfirmed = [s for s in found if s.confirmed == "never"]
+    questions = [
+        f"The test “{_quoted(s.test.statement, 120)}” failed. {_quoted(s.run.detail if s.run else '', 160)} Is the "
+        "model wrong, or do you accept this as it is? If you accept it, why?"
+        for s in failed[:MAX_QUESTIONS - 1]
+    ]
+    if len(failed) > MAX_QUESTIONS - 1:
+        questions[-1] += f" ({len(failed) - len(questions)} more failed: `latris test list`.)"
+    if unconfirmed:
+        named = _listing([_quoted(s.test.statement, 100) for s in unconfirmed[:3]])
+        more = f" and {len(unconfirmed) - 3} more" if len(unconfirmed) > 3 else ""
+        questions.append(f"I wrote {'these tests' if len(unconfirmed) > 1 else 'this test'} of the model, and nobody "
+                         f"has confirmed {'them' if len(unconfirmed) > 1 else 'it'}: {named}{more}. Is each one "
+                         "something the model must do? Which would you change or drop?")
+    if not questions:
+        return None
+    return Checkpoint(
+        "testing", PHASE["testing"], WHY["testing"], questions[:MAX_QUESTIONS],
+        covers=[s.test.id for s in [*failed, *unconfirmed]],
+        then="For a failure they don't accept, change the model and run the tests again (`latris test run`). For one "
+             "they accept, record it with their reason (`latris test waive <id> --rationale \"...\" "
+             "--confirmed-by-person`). Confirm the tests they agree with (`latris test confirm <id> "
+             "--confirmed-by-person`); change (`latris test edit`) or retire the others.",
+    )
+
+
 def _audience(m: _Model) -> Checkpoint | None:
     if not (_results(m) or _findings(m)):
         return None
@@ -453,12 +518,17 @@ _BUILDERS = {
     "structure": _structure,
     "values": _values,
     "surprise": _surprise,
+    "testing": _testing,
     "audience": _audience,
 }
 
 
 def _stale(entry: PersonInput, m: _Model) -> bool:
-    """An answered structure review covers the map it saw; it reopens once the AI has grown that map a lot."""
+    """An answered structure review covers the map it saw; it reopens once the AI has grown that map a lot.
+    An answered testing review covers the failures and proposed tests it saw; it reopens for one it didn't."""
+    if entry.checkpoint == "testing" and entry.outcome == "answered":
+        now = _testing(m)
+        return now is not None and bool(set(now.covers) - set(entry.covers))
     if entry.checkpoint != "structure" or entry.outcome != "answered" or not entry.covers:
         return False
     new = set(m.ai_entities) - set(entry.covers)
@@ -503,8 +573,8 @@ def open_checkpoint(*, root: Path | None = None) -> Checkpoint | None:
 def _record(entry_kwargs: dict[str, Any], subject: str, m: _Model, via: str | None) -> tuple[PersonInput, str]:
     entry = PersonInput(
         id=new_id("person-input"),
-        relayed_by=(via or "").strip() or os.environ.get(RECORDED_BY_AGENT_ENV) or None,
-        authored_by=_author(m.paths.root),
+        agent=(via or "").strip() or os.environ.get(RECORDED_BY_AGENT_ENV) or None,
+        author=_author(m.paths.root),
         **entry_kwargs,
     )
     m.log.entries.append(entry)
@@ -554,7 +624,7 @@ def skip_checkpoint(
     m = _load(root)
     asked, covers = _current_questions(checkpoint, m)
     return _record(
-        {"checkpoint": checkpoint, "outcome": "skipped", "questions": asked, "reason": reason.strip(),
+        {"checkpoint": checkpoint, "outcome": "skipped", "questions": asked, "rationale": reason.strip(),
          "covers": covers},
         f"Skipped checkpoint {checkpoint}: {_quoted(reason, 60)}",
         m,

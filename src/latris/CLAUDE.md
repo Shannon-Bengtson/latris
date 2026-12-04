@@ -11,7 +11,7 @@ plugins in `operations/formalisms/` render their report sections with
 it, never with an exporter's private helpers. `server/` is at the same
 layer as `cli/` (both consume `operations/`).
 
-## Five chokepoints
+## Six chokepoints
 
 All access to these concerns goes through exactly one file:
 
@@ -23,6 +23,11 @@ All access to these concerns goes through exactly one file:
 - `operations/commit.py` — every commit (`auto_commit`), plus
   batch grouping via `ContextVar`
 - `schema/ids.py` — every ID (ULID-based, prefix-resolvable)
+- `operations/provenance.py` — every provenance entry (evidence,
+  assumption, decision, exclusion, question, challenge, sign-off):
+  `new_entry` constructs one, `append` / `save_entries` write its file in
+  `provenance/`. Nothing else does either
+  (`tests/operations/test_one_writer.py`)
 
 ## Adding a new feature (end-to-end trace)
 
@@ -42,7 +47,9 @@ All access to these concerns goes through exactly one file:
 ## Adding a model type (formalism)
 
 One module in `operations/formalisms/` declaring a `Formalism`, plus
-four central entries: `ModelTypeSpec` (schema/model_types.py), the
+four central entries: `ModelTypeSpec` (schema/model_types.py; its `values`
+are the values its factors and links hold, which entries name as
+`<type>:<value>`), the
 `BuildSpec` field and a model per analysis kind in the `SpecAnalysis` union
 (schema/build_spec.py), the
 foundations entry, and the help topic. `tests/operations/test_formalisms.py`
@@ -55,6 +62,17 @@ Every result kind and chat op declares its `step` in the workflow structure (`sc
 stages, steps and tracks every surface groups by). Place it by the rules in
 `docs/engineering/WORKFLOW_STRUCTURE.md`, never by its name; `tests/operations/test_workflow_declarations.py`
 pins the classification. Nothing else spells a stage or step name: read them from the registry.
+
+## Tests of the model
+
+The Test stage's register is `operations/model_tests.py` (`tests/tests.yaml`, runs appended to
+`tests/runs.jsonl`); a test's state is worked out from its latest run, never stored. A kind of test is
+a `Kind` registered in `operations/test_kinds/`: its step of the Test stage, which model types can
+have one (read from the type's `Formalism`, never its name), what its criterion must say, how it runs
+and how it reads. A new kind is one registration; the register, CLI (`latris test`), routes
+(`/api/tests`) and report section pick it up. A verification kind is `automatic` (Latris adds it when
+tests run; nobody writes one), and a model type has it by declaring `Formalism.verification[kind]`: the
+gap types of its own structure check that the test reads, or a function that runs the model (`reproduces` and `convergence` are the exception: every type with result kinds has them, declared in the kind's module; they re-run recorded results through `analysis_replay.compute`, which records nothing). A behaviour kind reads the type's predictor; a type with none that declares `Formalism.signs_propagate` has `direction` alone, read from its links' signs. A test can start from a saved scenario (`Setup.scenario`; each scenario store's `inputs` says what it sets). A kind whose criterion is a source's result `cites`: the test names a reference, recorded as evidence on its `criterion`, never as a field of the test. A model type can have tests against data by declaring `Formalism.data_tester`: a module with `MEASURES`, `observations`, `check` and `evaluate(paths, data, target_id, held_out)` (its outputs at a dataset's held-out rows; fitting for a test happens inside it and writes nothing; `operations/test_kinds/data.py` owns the splits, the measures and the interval). `refutation` is structural too (`add_test(refutation=…)`). What test results feed (the report's untested outputs and tested range, `predict`'s `testing` block, a sign-off's `tests`, a finding's failed tests) is `operations/test_state.py`. A kind that reads the model's structure, not an output, is `structural` (`implied-independence`, for a type declaring `Formalism.implies_independences`): its test names factors through `add_test(independence=…)`. A kind nobody writes says where it comes from instead (`Kind.comes_with`): `library-check`, a library model's checks added to the project started from it (`model_tests.add_library_checks`), each reading the latest recorded result of its analysis and never running one. Tests against outcomes are the prediction register (`provenance/predictions.yaml`); `operations/outcomes.py` records an outcome and scores it. Design: `docs/engineering/MODEL_TESTING.md`.
 
 ## Public Python API
 
@@ -72,7 +90,59 @@ it with no other change.
 
 `operations/_resolve.py` resolves entities by: exact ID → label
 (case-insensitive) → ID prefix (min 4 chars after `_`). Edges
-resolve by ID or prefix only (no label lookup).
+resolve by ID, prefix, or the two labels as `From -> To`.
+
+## What an entry is about
+
+Evidence, assumptions, decisions, questions, challenges and sign-offs
+are about a target: the model, a factor, a link, a finding, a mapping,
+a milestone, a version, a source, a dataset, a result, a saved scenario or a test
+(`schema/targets.py`, the registry; every `IDKind` is placed there). A
+new kind of target is a registry entry, a way to find it in
+`operations/targets.py` and a way to open it in `operations/maturity.py`;
+`tests/operations/test_every_entry_every_target.py` names what is missing. A writer of one passes what it was given
+through `operations/targets.py::resolve` and stores the ID; never store
+the text a caller typed, and never resolve a target any other way
+(`tests/operations/test_targets.py` checks). Design and the remaining
+steps: `docs/engineering/PROVENANCE.md`.
+
+## What produced a thing
+
+A thing's `source_id` points at the record of what produced it (an AI
+call, an analysis run, a session, a person's answer). The kinds are
+registered in `schema/origins.py`; `operations/origins.py::resolve_origin_record`
+is the one way to find one. Never look a `source_id` up in a log
+yourself, and never call a proposal's `.apply()` directly: go through
+`ai/interactions.py::apply_proposal`, which stamps what the proposal
+writes with its call (`tests/ai/test_applied_provenance.py`,
+`tests/operations/test_origins.py`). A producer of your own wraps its
+writes in `schema/common.py::produced_by`.
+
+## Bringing a model in
+
+A build spec carries each thing's origin and its check (`checked: {by, at}`), and a build keeps
+them: a check that came with a spec is stored as made by that person, on that date, in that model
+(`Check.given_in`), never as the builder's. `formalisms.spec_checked(item, verified_by)` is the one
+way a model type's spec code says whether an item is checked; pass it as the `checked=` argument
+every time, and `formalisms.keep_check` for what stands on the ladder
+(`tests/operations/test_import_changes_nothing.py`). An import (`build_from_spec(checks_from=…)`) is
+recorded once in `provenance/imports.yaml` (`operations/imports.py`). A new spec item that can be
+checked gets `origin` and `checked` fields and its export passes `**spec_checks(thing)`.
+
+## Showing and changing entries
+
+Every kind of entry has the same verbs (`schema/provenance.py::ENTRY_VERBS`):
+the operations are generic in `operations/provenance.py` (`add_entry`,
+`list_entries`, `get_entry`, `edit_entry`, `close_entry`, `remove_entry`)
+and the CLI registers them once per kind (`cli/_entry_verbs.py`). A new
+kind gets them from there; don't write a per-kind `list` or `close`.
+`operations/provenance_view.py` is the one place that words an entry or
+a thing's block: the CLI, `GET /api/provenance` and the report all render
+its `EntryView` and `Block`, so add a row or change a phrase there, never
+in a caller. The shared words are `target`, `attribute`, `rationale` and
+`statement`, as options and as API fields; `--reason`, `--why` and the
+like fail `tests/cli/test_entry_verbs.py` and
+`tests/server/test_one_vocabulary.py`.
 
 ## Root parameter convention
 

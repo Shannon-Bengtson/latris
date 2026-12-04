@@ -163,9 +163,9 @@ def _parameter_rows(model: SDModel, base: SDModel, uncertain: dict[str, Paramete
                 "baseline_value": _r(baseline_value(base, k)),
                 "distribution": spec.distribution,
                 "params": spec.params,
-                "reason": spec.reason,
+                "reason": spec.rationale,
                 "origin": spec.origin,
-                "verification": spec.verification,
+                "checked": spec.checked is not None,
                 "source_id": spec.source_id,
                 "sampled": {"min": _r(min(values)), "mean": _r(sum(values) / len(values)), "max": _r(max(values))},
             }

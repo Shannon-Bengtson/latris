@@ -19,7 +19,7 @@ app = typer.Typer(
 )
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = "validation"
+PLACE = "checks"
 console = Console()
 
 
@@ -74,7 +74,7 @@ def handover(
     """Is the model ready to hand to a board? Lists what's left, and how to fix each.
 
     Checks: links with no source, citations nobody has checked against their
-    source, findings waiting for approval, report sections without prose, and
+    source, findings no person has checked, report sections without prose, and
     descriptions that contradict their link's polarity. Exits 1 if anything
     is left.
     """
@@ -87,7 +87,7 @@ def handover(
     def human() -> None:
         if report.ready:
             console.print("[green]Ready to hand over:[/green] every link sourced, every citation checked, "
-                          "findings approved, every section written.")
+                          "findings checked, every section written.")
             return
         n = len(report.items)
         console.print(f"[bold]Ready to hand over: no[/bold] — {n} thing{'s' if n != 1 else ''} to do\n")
@@ -125,26 +125,35 @@ def integrity(
         False, "--all", help="Also list history (challenges, findings, signoffs) about removed elements."
     ),
     fix: bool = typer.Option(
-        False, "--fix", help="First remove rows about nodes/links that no longer exist (one commit; history kept)."
+        False, "--fix",
+        help="First remove rows about nodes/links that no longer exist (history kept), and point records "
+        "whose target was kept as text at the factor or link it names.",
     ),
 ) -> None:
     """Does every reference between the project's files resolve?
 
     Errors: a link to a missing node, a row about a missing node or link, a
     citation of a source not in the library, a dataset that isn't
-    registered, two nodes with one label, duplicate links, malformed IDs.
+    registered, two nodes with one label, duplicate links, malformed IDs, a
+    record about something that was never in the model.
     Warnings: a source_id that doesn't match its origin or doesn't resolve,
     an over-long stored extract. Exits 1 if there are errors.
     """
     from dataclasses import asdict
 
-    from latris.operations.integrity import check_integrity, remove_dangling_rows
+    from latris.operations.integrity import check_integrity, remove_dangling_rows, resolve_unknown_targets
 
     if fix:
         removed, sha = remove_dangling_rows()
         if removed and not json_mode():
             console.print(
                 f"[green]removed[/green] {removed} row(s) about deleted nodes/links · commit [cyan]{sha[:10]}[/cyan]"
+            )
+        resolved, sha = resolve_unknown_targets()
+        if resolved and not json_mode():
+            console.print(
+                f"[green]resolved[/green] the target of {resolved} record(s) kept as text · "
+                f"commit [cyan]{sha[:10]}[/cyan]"
             )
     report = check_integrity()
 

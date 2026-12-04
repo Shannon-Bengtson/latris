@@ -12,11 +12,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from latris.operations.formalisms import ChatOp, ChatTool, Formalism, ResultKind, default_origin, register
+from latris.operations.formalisms import (
+    ChatOp,
+    ChatTool,
+    Formalism,
+    ResultKind,
+    Verification,
+    default_origin,
+    keep_check,
+    register,
+    spec_check_of,
+)
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
-
-_REVIEWED = "human-verified"
-
 
 # ── results: render ──────────────────────────────────────────────────
 
@@ -135,7 +142,7 @@ def _render_monte_carlo(p: dict[str, Any]) -> list[str]:
             continue
         n = f"worth about {t['n']:g} observations" if t.get("n") else "some rows uncertain"
         why = f" — {t['reason']}" if t.get("reason") else ""
-        out.append(f"- {t['label']}: {n}{why} ({md.grounding(t.get('origin'), t.get('verification'))})")
+        out.append(f"- {t['label']}: {n}{why} ({md.grounding(t.get('origin'), t.get('checked'))})")
     fixed = [t["label"] for t in p["tables"] if t["fixed"]]
     if fixed:
         out.append(f"- Held fixed: {', '.join(fixed)}")
@@ -237,7 +244,7 @@ def _render_sensitivity(p: dict[str, Any]) -> list[str]:
                 f"{_pct(f.get('low', 0.0))}–{_pct(f.get('high', 1.0))} "
                 f"({f.get('range_source', 'any value from 0 to 1')})",
                 f"{f['influence'] * 100:.1f} points",
-                md.grounding(f.get("origin"), f.get("verification")),
+                md.grounding(f.get("origin"), f.get("checked")),
             ]
         )
     out += md.table(["Probability", "Value", "Range tried", "Target moves by up to", "Grounding"], rows)
@@ -313,7 +320,7 @@ def _claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     if drivers:
         top = drivers[0]
         t = tables.get(top["node"], {})
-        unreviewed = t.get("verification") != _REVIEWED
+        unreviewed = not t.get("checked")
         note = f", and its uncertainty is {_who(t.get('origin'))} and not yet reviewed" if unreviewed else ""
         out["sensitivity"].append(f"The spread comes mostly from {top['label']}'s probability table{note}.")
         if unreviewed:
@@ -506,7 +513,7 @@ def _claims(paths, section: str) -> list[str]:
                 "all complete and normalised, structure acyclic."]
     if section == "gaps":
         rows = [r for cpt in bn_ops.get_cpts(root=paths.root).entries for r in cpt.rows]
-        unreviewed = [r for r in rows if r.verification != _REVIEWED]
+        unreviewed = [r for r in rows if r.checked is None]
         if unreviewed:
             return [f"{len(unreviewed)} of {len(rows)} probability row(s) not yet reviewed by a person."]
     return []
@@ -584,7 +591,7 @@ def _apply(block, verified_by: str, root: Path) -> int:
     from latris.operations import uncertainty
 
     for u in block.uncertainty:
-        uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, reason=u.reason, source_id=u.source,
+        uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, rationale=u.rationale, source_id=u.source,
                                           origin=u.origin or origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations import bn_scenarios
@@ -594,12 +601,13 @@ def _apply(block, verified_by: str, root: Path) -> int:
         return [f"{k}=" + ",".join(f"{st}:{v:g}" for st, v in d.items()) for k, d in block.items()]
 
     for sc in _parents_first(block.scenarios):
-        bn_scenarios.set_scenario(
+        made, _ = bn_scenarios.set_scenario(
             sc.name, observe=[f"{k}={v}" for k, v in sc.observe.items()], soft=dist(sc.soft),
             likelihood=dist(sc.likelihood), set_=[f"{k}={v}" for k, v in sc.set.items()], tables=sc.tables,
-            extends=sc.extends, description=sc.description, reason=sc.reason,
+            extends=sc.extends, description=sc.description, rationale=sc.rationale,
             origin=sc.origin or origin, source_id=sc.source, root=root,  # type: ignore[arg-type]
         )
+        keep_check(sc, made.id, root)
         n += 1
     return n
 
@@ -657,7 +665,7 @@ def _export(paths, labels: dict[str, str]):
             if cell != uncertainty.BN_TABLE:
                 pairs = [part.split("=", 1) for part in cell.split(":", 2)[-1].split(",")]
                 row_key = ",".join(f"{labels.get(pid, pid)}={state}" for pid, state in pairs)
-            ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, reason=e.reason,
+            ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, rationale=e.rationale,
                                             origin=e.origin, source=e.source_id))
     from latris.operations import bn_scenarios
     from latris.schema.build_spec import SpecBNScenario
@@ -671,8 +679,8 @@ def _export(paths, labels: dict[str, str]):
 
     scenarios = [
         SpecBNScenario(
-            name=s.name, extends=s.extends, description=s.description, reason=s.reason, origin=s.origin,
-            source=s.source_id, observe={labels[k]: v for k, v in s.evidence.items()},
+            name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
+            source=s.source_id, checked=spec_check_of(s), observe={labels[k]: v for k, v in s.evidence.items()},
             soft={labels[k]: v for k, v in s.soft.items()}, likelihood={labels[k]: v for k, v in s.likelihood.items()},
             set={labels[k]: v for k, v in s.interventions.items()}, tables=[table_text(o) for o in s.tables],
         )
@@ -806,6 +814,7 @@ _CHAT_OPS = (
 register(Formalism(
     model_type="bn",
     predictor="latris.operations.predictors.bn",
+    data_tester="latris.operations.bn_data_test",
     outcome_role=None,
     outcome_refusal=("A Bayesian network has no single outcome — query the factor you care about "
                      "(latris bn query <factor> --state …) instead of giving it an 'outcome' role."),
@@ -814,6 +823,10 @@ register(Formalism(
     validators={
         "state_space_defined": ("missing_state_space",),
         "cpt_complete": ("cpt_conflict", "missing_cpt", "cpt_incomplete", "cpt_unnormalised"),
+    },
+    verification={
+        "conservation": Verification(gap_types=("cpt_unnormalised",),
+                                     passed="Every row of every probability table sums to one."),
     },
     claims=_claims,
     results=(

@@ -51,6 +51,7 @@ def test_fresh_project_has_expected_keys(paths: ProjectPaths) -> None:
         "datasets",
         "versions",
         "lineage",
+        "maturity",
     }
     assert set(state.keys()) == expected_keys
 

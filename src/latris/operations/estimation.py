@@ -289,9 +289,14 @@ def estimate(
     columns: dict[str, str] | None = None,
     estimator: Estimator = "auto",
     se: StandardErrors = "hc3",
+    alter: Any = None,
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Estimate the effect of ``treatment`` on ``outcome`` from ``dataset``, adjusting as the DAG requires.
+
+    ``alter`` is for a refutation test (``operations/test_kinds/refutation``): called with the rows, the
+    factor → column map and the treatment's and outcome's IDs, it returns the rows to estimate from and
+    any extra columns to adjust for. It may point a factor at another column.
 
     ``adjust`` overrides the chosen adjustment set (it is checked, not trusted); ``columns`` maps factor
     labels to dataset columns where the names differ. ``se`` picks a linear model's standard errors:
@@ -333,8 +338,11 @@ def estimate(
         z, search = _chosen_adjustment(x, y, edges, measured, labels)
         how = "smallest valid set of measured factors"
 
+    extra: list[str] = []
+    if alter is not None:
+        df, extra = alter(df, colmap, x, y)
     order = [x, *sorted(z, key=lambda n: labels[n]), y]
-    frame = df[[colmap[n] for n in order]].copy()
+    frame = df[[colmap[n] for n in order] + extra].copy()
     n_rows = len(frame)
     frame = frame.dropna()
     dropped = n_rows - len(frame)
@@ -347,7 +355,8 @@ def estimate(
     logistic = _is_logistic(estimator, yv, labels[y])
 
     def design(cols: list[str]):
-        return pd.DataFrame({labels[c]: data[c] for c in cols}, index=frame.index)
+        return pd.DataFrame({**{labels[c]: data[c] for c in cols}, **{c: frame[c].astype(float) for c in extra}},
+                            index=frame.index)
 
     adjusted = _fit(yv, design([x, *sorted(z, key=lambda n: labels[n])]), logistic, se)
     unadjusted = _fit(yv, design([x]), logistic, se)

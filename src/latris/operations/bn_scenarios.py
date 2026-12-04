@@ -27,6 +27,7 @@ from pathlib import Path
 
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
+from latris.operations.scenarios import gone_with, kept_id
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -92,6 +93,19 @@ def merge(links: list[BNScenario]) -> BNScenario:
         tables.extend(s.tables)
     last = links[-1]
     return last.model_copy(update={**blocks, "tables": tables})
+
+
+def inputs(name: str, scenarios: list[BNScenario], candidates: dict) -> tuple[dict, dict]:
+    """The scenario (with those it extends) as a run's inputs: what it observes and what it sets. A test
+    can't start from one that gives uncertain evidence or changes a probability table."""
+    s = merge(chain(name, scenarios))
+    if s.soft or s.likelihood or s.tables:
+        raise ValueError(f"the scenario {name!r} gives uncertain evidence or changes a probability table, which "
+                         "a test can't start from: it starts from states observed or set")
+    values = {**s.evidence, **s.interventions}
+    if any(i not in candidates for i in values):
+        raise ValueError(f"the scenario {name!r} names a factor that is no longer in the network")
+    return values, {**dict.fromkeys(s.evidence, "observe"), **dict.fromkeys(s.interventions, "set")}
 
 
 def get(name: str, paths: ProjectPaths) -> BNScenario:
@@ -204,7 +218,7 @@ def set_scenario(
     tables: list[str] | None = None,
     extends: str | None = None,
     description: str = "",
-    reason: str = "",
+    rationale: str = "",
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
     root: Path | None = None,
@@ -222,8 +236,9 @@ def set_scenario(
     store = load(paths)
     parent = _find(extends, store.scenarios).name if extends and extends.strip() else None
     scenario = BNScenario(
-        name=name.strip(), description=description, extends=parent, evidence=evidence, soft=soft_d,
-        likelihood=like_d, interventions=interventions, tables=overrides, reason=reason, origin=origin,
+        id=kept_id(name, store.scenarios), name=name.strip(), description=description, extends=parent,
+        evidence=evidence, soft=soft_d,
+        likelihood=like_d, interventions=interventions, tables=overrides, rationale=rationale, origin=origin,
         source_id=source_id,
     )
     if parent is not None and parent.lower() == scenario.name.lower():
@@ -238,7 +253,7 @@ def set_scenario(
         subject=f"Set BN scenario {scenario.name}",
         body=("changes: " + "; ".join(describe_changes(scenario, labels)) + "\n"
               + (f"extends: {parent}\n" if parent else "")
-              + f"origin: {origin}\nsource_id: {source_id}\nreason: {reason}"),
+              + f"origin: {origin}\nsource_id: {source_id}\nreason: {rationale}"),
         paths=[p],
     )
     return scenario, sha
@@ -257,7 +272,8 @@ def remove_scenario(name: str, *, root: Path | None = None) -> str:
     store.scenarios = [s for s in store.scenarios if s.name != scenario.name]
     p = path(paths)
     dump_model(store, p)
-    return auto_commit(paths.root, subject=f"Remove BN scenario {scenario.name}", paths=[p])
+    return auto_commit(paths.root, subject=f"Remove BN scenario {scenario.name}",
+                       paths=[p, *gone_with(paths, scenario)])
 
 
 # ── applying a scenario ──────────────────────────────────────────────

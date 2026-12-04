@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from latris.operations._actor import with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.repo.project import require_project
@@ -46,7 +47,7 @@ from latris.schema.argument_map import (
     ArgumentLinkEntry,
     ArgumentLinkSet,
 )
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPE = "argument_map"
 IN, OUT, UNDECIDED = "in", "out", "undecided"
@@ -89,7 +90,7 @@ def set_link(
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[ArgumentLinkEntry, str]:
     """Say how a premise bears on a claim ('Premise -> Claim'): supports or attacks, the reason it belongs to,
@@ -115,11 +116,12 @@ def set_link(
     store = get_links(root=paths.root)
     current = next((x for x in store.entries if x.target_id == eid), None)
     given = {"relation": relation, "reason": reason, "warrant": warrant, "qualifier": qualifier, "notes": notes,
-             "origin": origin, "source_id": source_id, "verification": verification}
+             "origin": origin, "source_id": source_id, "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a relation, reason, warrant, qualifier, notes or source")
-    entry = ArgumentLinkEntry.model_validate({**(current.model_dump() if current else {"target_id": eid}), **changed})
+    entry = ArgumentLinkEntry.model_validate({**(current.model_dump() if current else {"target_id": eid}),
+            **with_check(paths.root, changed)})
     replace_entry(store, entry)
     sha = _store.save(paths, "link", store,
                       subject=f"Argument: {labels[e.from_id]} {entry.relation} {labels[e.to_id]}"
@@ -136,7 +138,7 @@ def set_claim(
     rationale: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[ArgumentClaimEntry, str]:
     """A person's assessment of a claim — accepted or rejected (None: not assessed) — with the rationale."""
@@ -149,12 +151,12 @@ def set_claim(
     store = get_claims(root=paths.root)
     current = next((x for x in store.entries if x.target_id == tid), None)
     given = {"assessment": assessment, "rationale": rationale, "origin": origin, "source_id": source_id,
-             "verification": verification}
+             "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give an assessment, rationale or source")
     entry = ArgumentClaimEntry.model_validate({**(current.model_dump() if current else {"target_id": tid}),
-                                               **changed})
+            **with_check(paths.root, changed)})
     replace_entry(store, entry)
     sha = _store.save(paths, "claim", store, subject=f"Argument: {label} {entry.assessment or 'not assessed'}",
                       body=f"target: {tid}\n" + "\n".join(f"{k}: {v}" for k, v in changed.items()))
@@ -215,9 +217,9 @@ class Map:
 
 
 def _evidence(paths, ids: list[str]) -> dict[str, str]:
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
-    ev = load_model(EvidenceLinkSet, paths.evidence_links_yaml) if paths.evidence_links_yaml.exists() else None
+    ev = load_model(EvidenceLog, paths.evidence_yaml) if paths.evidence_yaml.exists() else None
     out = {}
     for i in ids:
         links = [e for e in (ev.entries if ev else []) if e.target_id == i]
@@ -474,7 +476,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
         no_warrant=[f"{r['claim']} ← {' + '.join(r['premises'])}" for r in reasons if not r["warrant"]],
         challenged=[f"{lb[ln.premise]} → {lb[ln.claim]}" for ln in m.links if ln.edge in m.challenged],
         outside=sorted(lb[c] for c in m.claims if c not in scope),
-        unverified_links=sum(1 for ln in m.links if ln.entry.verification != "human-verified"),
+        unverified_links=sum(1 for ln in m.links if ln.entry.checked is None),
         ai_links=sum(1 for ln in m.links if ln.entry.origin == "ai-proposed"),
     )
     return payload

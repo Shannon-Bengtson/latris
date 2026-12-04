@@ -53,12 +53,12 @@ def test_leave_out_keeps_it_out_and_mapping_puts_it_back(project):
     auto_project("cld", root=root)
     assert a.id in {m.l2_id for m in mapping_ops.list_mappings("cld", root=root)}
 
-    mapping_ops.leave_out(a.id, "cld", reason="Not part of the loop story", root=root)
+    mapping_ops.leave_out(a.id, "cld", rationale="Not part of the loop story", root=root)
     assert a.id not in {m.l2_id for m in mapping_ops.list_mappings("cld", root=root)}
     auto_project("cld", root=root)  # what the app does when the type is opened
     assert a.id not in {m.l2_id for m in mapping_ops.list_mappings("cld", root=root)}
     [left] = mapping_ops.list_left_out("cld", root=root)
-    assert left.l2_id == a.id and left.reason == "Not part of the loop story"
+    assert left.l2_id == a.id and left.rationale == "Not part of the loop story"
 
     mapping_ops.map_to_view(a.id, "cld", root=root)
     assert mapping_ops.list_left_out("cld", root=root) == []
@@ -100,11 +100,17 @@ def test_approve_mapping(project):
     mapping_ops.map_to_view(a.id, "cld", ai_proposed=True, root=root)
     mappings = mapping_ops.list_mappings("cld", root=root)
     assert mappings[0].origin == "ai-proposed"
-    assert mappings[0].maturity == "proposed"
+    assert mappings[0].checked is None
 
     mapping_ops.approve_mapping(a.id, "cld", root=root)
     mappings = mapping_ops.list_mappings("cld", root=root)
-    assert mappings[0].maturity == "approved"
+    assert mappings[0].checked is not None
+
+
+def test_a_mapping_a_person_makes_is_checked_by_them(project, git_identity):
+    root, a, _, _ = project
+    mapping, _ = mapping_ops.map_to_view(a.id, "cld", root=root)
+    assert mapping.origin == "human-direct" and mapping.checked.author.name == git_identity[0]
 
 
 def test_map_by_label(project):
@@ -127,7 +133,7 @@ def test_the_diff_says_what_was_left_out_and_put_back(project):
     root, a, _, _ = project
     mapping_ops.map_to_view(a.id, "cld", root=root)
     before = git.head_sha(root)
-    mapping_ops.leave_out(a.id, "cld", reason="Not in the loops", root=root)
+    mapping_ops.leave_out(a.id, "cld", rationale="Not in the loops", root=root)
     [left] = [e for e in diff_commits(root, before, git.head_sha(root)) if e.kind == "left_out_of_view"]
     assert left.target_id == a.id and left.change == "changed" and "Not in the loops" in left.summary
     middle = git.head_sha(root)

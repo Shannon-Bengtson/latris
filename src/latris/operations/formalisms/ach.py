@@ -12,7 +12,8 @@ from latris.operations.formalisms import (
     ResultKind,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
+    spec_checks,
 )
 
 _SOURCE_WORDS = {"checked": "its source checked", "cited": "a source not yet checked", "none": "no source",
@@ -131,12 +132,12 @@ def _apply(block, verified_by: str, root: Path) -> int:
     for it in block.items:
         ach.set_item(it.node, credibility=it.credibility, relevance=it.relevance, notes=it.notes,
                      origin=it.origin or default_origin(verified_by), source_id=it.source,
-                     verification=spec_verification(it.verified, verified_by), root=root)
+                     checked=spec_checked(it, verified_by), root=root)
         n += 1
     for r in block.ratings:
         ach.set_rating(r.item, r.hypothesis, r.rating, rationale=r.rationale,
                        origin=r.origin or default_origin(verified_by),
-                       verification=spec_verification(r.verified, verified_by), root=root)
+                       checked=spec_checked(r, verified_by), root=root)
         n += 1
     return n
 
@@ -150,10 +151,10 @@ def _export(paths, labels: dict[str, str]):
     if not elements:
         return None
     items = [SpecACHItem(node=labels[i.target_id], credibility=i.credibility, relevance=i.relevance, notes=i.notes,
-                         source=i.source_id, origin=i.origin, verified=i.verification == "human-verified")
+                         source=i.source_id, origin=i.origin, **spec_checks(i))
              for i in ach.get_items(root=paths.root).entries if i.target_id in labels]
     ratings = [SpecACHRating(item=labels[r.target_id], hypothesis=labels[r.hypothesis], rating=r.rating,
-                             rationale=r.rationale, origin=r.origin, verified=r.verification == "human-verified")
+                             rationale=r.rationale, origin=r.origin, **spec_checks(r))
                for r in ach.get_ratings(root=paths.root).entries
                if r.target_id in labels and r.hypothesis in labels]
     return SpecACH(elements=elements, items=items, ratings=ratings)
@@ -217,7 +218,7 @@ register(Formalism(
                         run=_run, definition=_definition, charts=_charts,
                         chart_kinds=("ach-matrix",)),),
     # The analysis reads each item's own citations (checked or not).
-    fingerprint_files=lambda paths: [paths.evidence_links_yaml],
+    fingerprint_files=lambda paths: [paths.evidence_yaml],
     spec_field="ach",
     spec_check=_check,
     spec_apply=_apply,

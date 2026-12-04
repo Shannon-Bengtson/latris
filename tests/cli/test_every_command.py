@@ -57,6 +57,7 @@ _ACCEPTS_ANY_TEXT = {
     "node add",  # the label
     "assumption add",  # the statement
     "question add",  # the question
+    "challenge add",  # the argument (about the model, when no target is named)
     "finding add",  # the statement
     "version milestone",  # the milestone's name
     "version alternative",  # the alternative's name

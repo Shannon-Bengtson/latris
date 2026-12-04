@@ -12,7 +12,8 @@ from latris.operations.formalisms import (
     ResultKind,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
+    spec_checks,
 )
 
 
@@ -184,11 +185,11 @@ def _apply(block, verified_by: str, root: Path) -> int:
                                     ("best", c.best), ("extend", c.extend or None), ("units", c.units),
                                     ("notes", c.notes)) if v is not None}
         mcda.set_criterion(c.node, **fields, origin=c.origin or default_origin(verified_by), source_id=c.source,
-                           verification=spec_verification(c.verified, verified_by), root=root)
+                           checked=spec_checked(c, verified_by), root=root)
         n += 1
     for s in block.scores:
         mcda.set_score(s.option, s.criterion, s.value, origin=s.origin or default_origin(verified_by),
-                       source_id=s.source, verification=spec_verification(s.verified, verified_by), notes=s.notes,
+                       source_id=s.source, checked=spec_checked(s, verified_by), notes=s.notes,
                        root=root)
         n += 1
     return n
@@ -205,10 +206,10 @@ def _export(paths, labels: dict[str, str]):
     crits = [SpecMCDACriterion(node=labels[c.target_id], weight=c.weight, direction=c.direction, worst=c.worst,
                                best=c.best, extend=c.extend, units=c.units, notes=c.notes, source=c.source_id,
                                origin=c.origin,
-                               verified=c.verification == "human-verified")
+                               **spec_checks(c))
              for c in mcda.get_criteria(root=paths.root).entries if c.target_id in labels]
     scores = [SpecMCDAScore(option=labels[s.target_id], criterion=labels[s.criterion], value=s.value, notes=s.notes,
-                            source=s.source_id, origin=s.origin, verified=s.verification == "human-verified")
+                            source=s.source_id, origin=s.origin, **spec_checks(s))
               for s in mcda.get_scores(root=paths.root).entries if s.target_id in labels and s.criterion in labels]
     return SpecMCDA(elements=elements, criteria=crits, scores=scores)
 

@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 app = typer.Typer(help="Argument maps: does the conclusion stand, and what does it rest on?", no_args_is_help=True)
@@ -19,7 +19,7 @@ PLACE = {
     "link": "formalise.definitions",
     "claim": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()
@@ -67,16 +67,16 @@ def link(
     afford it"); give them the same --reason. An objection to an
     objection is a rebuttal: it attacks the objection. To object to the
     inference itself rather than a premise, open a challenge on the link
-    (`latris challenge open "Premise -> Claim" ...`).
+    (`latris challenge add "..." --target "Premise -> Claim"`).
     """
     from latris.operations import argument_map as am
 
     given = {"relation": relation, "reason": reason, "warrant": warrant, "qualifier": qualifier, "notes": notes,
              "source_id": source, "origin": origin}
-    kwargs = {k: v for k, v in given.items() if v is not None}
+    kwargs: dict[str, object] = {k: v for k, v in given.items() if v is not None}
     if verified:
-        kwargs["verification"] = verification(True)
-    entry, sha = am.set_link(link_, **kwargs)
+        kwargs["checked"] = True
+    entry, sha = am.set_link(link_, **kwargs)  # type: ignore[arg-type]
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(link_)}: {entry.relation}"
                                             + (f" (reason {escape(entry.reason)})" if entry.reason else "")
                                             + f" · {_sha(sha)}"), commit_sha=sha)
@@ -96,7 +96,7 @@ def claim(
     from latris.operations import argument_map as am
 
     entry, sha = am.set_claim(target, assessment=None if assessment == "none" else assessment, rationale=rationale,
-                              source_id=source, verification=verification(verified))
+                              source_id=source, checked=verified)
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(target)}: {entry.assessment or 'not assessed'}"
                                             f" · {_sha(sha)}"), commit_sha=sha)
 

@@ -194,11 +194,11 @@ def _measure_provenance(paths: ProjectPaths) -> dict:
     from latris.operations.edges import list_edges
     from latris.operations.nodes import list_nodes
     from latris.repo.yaml_io import load_model
-    from latris.schema import AssumptionLog, EvidenceLinkSet
+    from latris.schema import AssumptionLog, EvidenceLog
 
     node_ids = {n.id for n in list_nodes(paths.root)}
     edge_ids = {e.id for e in list_edges(paths.root)}
-    ev = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    ev = load_model(EvidenceLog, paths.evidence_yaml).entries
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml).entries
     ev_targets = {e.target_id for e in ev}
     assume_targets = {a.target_id for a in assumptions}

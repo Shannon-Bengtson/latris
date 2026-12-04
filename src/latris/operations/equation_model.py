@@ -32,6 +32,7 @@ from typing import Any
 
 from latris.operations import _sampling as smp
 from latris.operations import uncertainty as unc
+from latris.operations._actor import check
 from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, EquationError, Evaluator, ParsedEquation, parse, slugify
 from latris.operations._units import Quantity, UnitError, is_compatible, parse_unit, with_units
 from latris.operations._units import describe as describe_unit
@@ -39,11 +40,12 @@ from latris.operations._units import display as display_units
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations.commit import auto_commit
 from latris.operations.equation_model_scenarios import chain
+from latris.operations.scenarios import gone_with, kept_id
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, Substrate, new_id
 from latris.schema.attributes import ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification, default_origin
+from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.equation_model import (
     EQUATION_ROLES,
     FORMULA_ROLES,
@@ -160,7 +162,7 @@ def set_value(
     notes: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[EquationValueEntry, str]:
     """Set an input's or a parameter's value, in its units, with the range it is valid over.
@@ -182,7 +184,7 @@ def set_value(
         _require_role(paths, tid, label, VALUE_ROLES, "a value")
     entry = EquationValueEntry(target_id=tid, value=value, units=units.strip(), valid_min=valid_min,
                                valid_max=valid_max, notes=notes, origin=origin, source_id=source_id,
-                               verification=verification)
+                               checked=check(paths.root, checked))
     store = get_values(root=paths.root)
     previous = next((e for e in store.entries if e.target_id == tid), None)
     ranges, converted = _carry_range(paths, tid, label, previous, entry)
@@ -303,7 +305,7 @@ def set_formula(
     notes: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     link: bool = True,
     root: Path | None = None,
 ) -> tuple[EquationFormulaEntry, str]:
@@ -336,13 +338,13 @@ def set_formula(
     if slugify(label) in parsed.names:
         raise ValueError(f"the formula for {label} refers to itself")
     entry = EquationFormulaEntry(target_id=tid, expression=parsed.expression, units=units.strip(), notes=notes,
-                                 origin=origin, source_id=source_id, verification=verification)
+                                 origin=origin, source_id=source_id, checked=check(paths.root, checked))
     touched: list[Path] = []
     added: list[Edge] = []
     if link:
         have = {(e.from_id, e.to_id) for e in substrate.edges if e.kind in LINK_KINDS}
         need = sorted({i for n in parsed.names for i in known[n]} - {tid})
-        added = [Edge(id=new_id("edge"), from_id=i, to_id=tid, kind="dependency", origin=default_origin())
+        added = [Edge(id=new_id("edge"), from_id=i, to_id=tid, kind="dependency", **default_provenance())
                  for i in need if (i, tid) not in have]
         if added:
             substrate.edges.extend(added)
@@ -637,13 +639,13 @@ def snapshot(*, root: Path | None = None) -> dict[str, Any]:
                 "reads": [m.labels[d] for d in m.reads.get(i, [])],
                 "valid_min": getattr(e, "valid_min", None), "valid_max": getattr(e, "valid_max", None),
                 "notes": e.notes if e else None, "source": e.source_id if e else None,
-                "origin": e.origin if e else None, "verification": e.verification if e else None,
-                "uncertainty": ({"distribution": r.distribution, "params": r.params, "reason": r.reason}
+                "origin": e.origin if e else None, "checked": e.checked is not None if e else None,
+                "uncertainty": ({"distribution": r.distribution, "params": r.params, "reason": r.rationale}
                                 if r else None),
             })
     return {
         "quantities": rows,
-        "scenarios": [{"name": s.name, "description": s.description, "reason": s.reason, "source": s.source_id,
+        "scenarios": [{"name": s.name, "description": s.description, "reason": s.rationale, "source": s.source_id,
                        "changes": [{"quantity": m.labels.get(o.target_id, o.target_id), "value": o.value,
                                     "units": o.units, "units_display": display_units(o.units)}
                                    for o in s.overrides]}
@@ -759,10 +761,10 @@ def set_scenario(
     assignments: list[str],
     *,
     description: str = "",
-    reason: str = "",
+    rationale: str = "",
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[EquationScenario, str]:
     """Save a named set of input values (replacing a scenario of the same name)."""
@@ -772,12 +774,13 @@ def set_scenario(
     overrides = [parse_assignment(a, paths) for a in assignments]
     if len({o.target_id for o in overrides}) != len(overrides):
         raise ValueError("a scenario gives each quantity one value")
-    scenario = EquationScenario(name=name, description=description, overrides=overrides, reason=reason,
-                                origin=origin, source_id=source_id, verification=verification)
     store = get_scenarios(root=paths.root)
+    scenario = EquationScenario(id=kept_id(name, store.scenarios), name=name, description=description,
+                                overrides=overrides, rationale=rationale, origin=origin, source_id=source_id,
+                                checked=check(paths.root, checked))
     store.scenarios = [s for s in store.scenarios if s.name.casefold() != scenario.name.casefold()] + [scenario]
     sha = _store.save(paths, "scenarios", store, subject=f"Set equation-model scenario {scenario.name}",
-                      body="\n".join(assignments) + f"\norigin: {origin}\nsource_id: {source_id}\nreason: {reason}")
+                      body="\n".join(assignments) + f"\norigin: {origin}\nsource_id: {source_id}\nreason: {rationale}")
     return scenario, sha
 
 
@@ -786,7 +789,9 @@ def remove_scenario(name: str, *, root: Path | None = None) -> str:
     store = get_scenarios(root=paths.root)
     found = chain(name, store.scenarios)[0]
     store.scenarios = [s for s in store.scenarios if s is not found]
-    return _store.save(paths, "scenarios", store, subject=f"Remove equation-model scenario {found.name}")
+    sha = _store.save(paths, "scenarios", store, subject=f"Remove equation-model scenario {found.name}")
+    left = gone_with(paths, found)
+    return auto_commit(paths.root, subject=f"Remove what described scenario {found.name}", paths=left) if left else sha
 
 
 # ── uncertainty ──────────────────────────────────────────────────────
@@ -803,10 +808,10 @@ def set_uncertainty(
     distribution: str,
     params: dict[str, float],
     *,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ParameterUncertainty, str]:
     """Give an input or parameter a distribution over its value, in its units (replacing any earlier one).
@@ -814,15 +819,15 @@ def set_uncertainty(
     ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
     """
     paths = require_project(root)
-    params, reason = smp.from_mean_sd(distribution, params, reason)
+    params, rationale = smp.from_mean_sd(distribution, params, rationale)
     tid, label = _factor(paths, target)
     _require_role(paths, tid, label, VALUE_ROLES, "an uncertainty range")
     current = next((e for e in get_values(root=paths.root).entries if e.target_id == tid), None)
     if current is None:
         raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
     entry = ParameterUncertainty(target_id=tid, distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=CELL, reason=reason, source_id=source_id, origin=origin,
-                                 verification=verification)
+                                 parameter_cell_id=CELL, rationale=rationale, source_id=source_id, origin=origin,
+                                 checked=check(paths.root, checked))
     sampler = smp.Sampler(entry)
     lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
     if not lo <= current.value <= hi:
@@ -834,7 +839,7 @@ def set_uncertainty(
     pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
     sha = auto_commit(paths.root, subject=f"Set uncertainty on {label}: {distribution}({pretty})",
                       body=f"target: {tid}\ncell: {CELL}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {reason}", paths=[paths.parameter_uncertainty_yaml])
+                           f"reason: {rationale}", paths=[paths.parameter_uncertainty_yaml])
     return entry, sha
 
 
@@ -1131,8 +1136,8 @@ def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", ta
         e, v = ranges[k], m.values[k]
         sampler = smp.Sampler(e)
         drivers.append({"input": m.labels[k], "role": m.roles[k], "units": v.units, "point": v.value,
-                        "distribution": e.distribution, "params": e.params, "reason": e.reason, "origin": e.origin,
-                        "source": e.source_id, "weak": e.verification != "human-verified" or e.contested,
+                        "distribution": e.distribution, "params": e.params, "reason": e.rationale, "origin": e.origin,
+                        "source": e.source_id, "weak": e.checked is None or e.contested,
                         "p5": sampler.quantile(0.05), "p95": sampler.quantile(0.95),
                         "outside_valid": sum(1 for d in kept if v.outside(d[k])) / len(kept),
                         "spearman": correlations[m.labels[primary]][m.labels[k]]})

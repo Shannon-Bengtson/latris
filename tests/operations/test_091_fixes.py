@@ -14,11 +14,11 @@ pytest.importorskip("scipy")
 
 def test_scenario_names_can_contain_commas_and_old_keys_still_read(sd_bathtub_root):
     root = sd_bathtub_root
-    sd_scenarios.set_scenario("Faster, cheaper", ["Drain Rate=0.2"], root=root)
+    scenario, _ = sd_scenarios.set_scenario("Faster, cheaper", ["Drain Rate=0.2"], root=root)
     payload, runs = sd_ops.simulate_scenarios(["Faster, cheaper"], [], final_time=5, root=root)
     _, run_id = sd_ops.record_comparison(payload, runs, root=root)
     shown = ar.report_results(root=root)
-    assert shown[0].run.id == run_id and ar._scope(shown[0].run) == {"Faster, cheaper"}
+    assert shown[0].run.id == run_id and ar._scope(shown[0].run) == {scenario.id}
 
     old = shown[0].run.model_copy(update={"analysis_key": "sd-simulation|A,B"})
     assert ar._scope(old) == {"A", "B"}

@@ -1,4 +1,4 @@
-"""`latris challenge`: open, turn, resolve, list, show — flags and error paths."""
+"""`latris challenge`: add, turn, close, list, show — flags and error paths."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
 
 
 def _open(*extra: str) -> str:
-    result = runner.invoke(app, ["challenge", "open", "Price", "Price is set, not driven.", *extra])
+    result = runner.invoke(app, ["challenge", "add", "Price is set, not driven.", "--target", "Price", *extra])
     assert result.exit_code == 0, result.output
     return ch_ops.list_challenges()[-1].id
 
@@ -34,11 +34,11 @@ def _open(*extra: str) -> str:
 def test_list_empty(project: Path) -> None:
     result = runner.invoke(app, ["challenge", "list"])
     assert result.exit_code == 0
-    assert "no challenges yet" in result.output
+    assert "no challenges recorded" in result.output
 
 
 def test_open_unknown_target(project: Path) -> None:
-    result = runner.invoke(app, ["challenge", "open", "Nothing", "x"])
+    result = runner.invoke(app, ["challenge", "add", "x", "--target", "Nothing"])
     assert result.exit_code == 1
     assert "resolve error" in result.output
 
@@ -50,53 +50,52 @@ def test_lifecycle_and_show(project: Path) -> None:
     assert "now 2 turn(s)" in result.output
 
     out = runner.invoke(app, ["challenge", "show", cid]).output
-    assert "attribute: description" in out
-    assert "resolved:" not in out
-    assert "1. [" in out and "First reply" in out
+    assert "a challenge about Price (description)" in out
+    assert "State         open" in out
+    assert "1. Test Runner: First reply" in out and "2. Test Runner: Second reply" in out
 
-    result = runner.invoke(app, ["challenge", "resolve", cid, "-s", "retained-unchanged", "-r", "evidence holds"])
+    result = runner.invoke(app, ["challenge", "close", cid, "-o", "retained-unchanged", "-r", "evidence holds"])
     assert result.exit_code == 0, result.output
     assert "→ retained-unchanged" in result.output
     out = runner.invoke(app, ["challenge", "show", cid]).output
-    assert "resolved:" in out
-    assert "rationale: evidence holds" in out
+    assert "retained-unchanged by Test Runner" in out and "evidence holds" in out
 
-    again = runner.invoke(app, ["challenge", "resolve", cid, "-s", "retained-unchanged"])
+    again = runner.invoke(app, ["challenge", "close", cid, "-o", "retained-unchanged", "-r", "again"])
     assert again.exit_code == 2
-    assert "already resolved" in again.output
+    assert "already closed" in again.output
 
 
 def test_show_bare_challenge(project: Path) -> None:
     cid = _open()
     out = runner.invoke(app, ["challenge", "show", cid]).output
-    assert "attribute:" not in out
-    assert "conversation:" not in out
+    assert "a challenge about Price" in out and "(description)" not in out
+    assert "Turn" not in out
 
 
-def test_resolve_without_rationale(project: Path) -> None:
+def test_closing_needs_an_outcome_and_a_reason(project: Path) -> None:
     cid = _open()
-    result = runner.invoke(app, ["challenge", "resolve", cid, "-s", "retained-unchanged"])
-    assert result.exit_code == 0
-    out = runner.invoke(app, ["challenge", "show", cid]).output
-    assert "resolved:" in out
-    assert "rationale:" not in out
+    assert runner.invoke(app, ["challenge", "close", cid, "-o", "retained-unchanged"]).exit_code == 2  # no reason
+    result = runner.invoke(app, ["challenge", "close", cid, "-r", "it holds"])
+    assert result.exit_code == 2 and "Say which" in result.output
 
 
-@pytest.mark.parametrize(("state", "message"), [("open", "cannot resolve to 'open'"), ("maybe", "unknown state")])
-def test_resolve_bad_state(project: Path, state: str, message: str) -> None:
+@pytest.mark.parametrize("outcome", ["open", "maybe"])
+def test_close_with_an_outcome_a_challenge_does_not_have(project: Path, outcome: str) -> None:
     cid = _open()
-    result = runner.invoke(app, ["challenge", "resolve", cid, "-s", state])
+    result = runner.invoke(app, ["challenge", "close", cid, "-o", outcome, "-r", "x"])
     assert result.exit_code == 2
-    assert message in result.output
+    assert f"not '{outcome}'" in result.output
 
 
-def test_resolve_by_an_agent_needs_the_person(project: Path, monkeypatch) -> None:
+def test_close_by_an_agent_needs_the_person(project: Path, monkeypatch) -> None:
     cid = _open()
     monkeypatch.setenv("LATRIS_AGENT", "test-agent")
-    result = runner.invoke(app, ["challenge", "resolve", cid, "-s", "retained-unchanged"])
+    result = runner.invoke(app, ["challenge", "close", cid, "-o", "retained-unchanged", "-r", "holds"])
     assert result.exit_code == 2
     assert "--confirmed-by-person" in result.output
-    result = runner.invoke(app, ["challenge", "resolve", cid, "-s", "retained-unchanged", "--confirmed-by-person"])
+    result = runner.invoke(
+        app, ["challenge", "close", cid, "-o", "retained-unchanged", "-r", "holds", "--confirmed-by-person"]
+    )
     assert result.exit_code == 0, result.output
 
 
@@ -107,13 +106,12 @@ def test_unknown_challenge(project: Path) -> None:
         assert result.output.strip()
 
 
-def test_list_table_and_json(project: Path) -> None:
+def test_list_text_and_json(project: Path) -> None:
     _open()
-    runner.invoke(app, ["challenge", "open", "Price", "A long argument " * 6])
+    runner.invoke(app, ["challenge", "add", "A long argument " * 6, "--target", "Price"])
     result = runner.invoke(app, ["challenge", "list"])
     assert result.exit_code == 0
-    assert "open" in result.output
-    assert "…" in result.output
+    assert "Challenges (2)" in result.output and "Price: Price is set, not driven." in result.output
 
     result = runner.invoke(app, ["--json", "challenge", "list"])
     assert result.exit_code == 0

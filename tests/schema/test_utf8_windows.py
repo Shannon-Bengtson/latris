@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from latris.repo.yaml_io import dump_model, load_model
-from latris.schema import DescriptionEntry, DescriptionSet, HumanActor, Informants
+from latris.schema import DescriptionEntry, DescriptionSet
 
 
 def test_emdash_and_unicode_round_trip(tmp_path: Path) -> None:
@@ -18,8 +18,7 @@ def test_emdash_and_unicode_round_trip(tmp_path: Path) -> None:
         entries=[
             DescriptionEntry(
                 target_id="node_01HZZZZZZZZZZZZZZZZZZZZZZZ",
-                value="Price — the posted retail price (€ denominated). 测试 🎯",
-                informants=Informants(proposed_by=[HumanActor(name="Ångström, Ørjan")]),
+                value="Price — the posted retail price (€ denominated). 测试 🎯 (Ångström, Ørjan)",
             ),
         ]
     )

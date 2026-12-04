@@ -65,7 +65,8 @@ def test_classify_elicitations() -> None:
 
 
 def test_classify_challenges() -> None:
-    assert _classify_scope("/project/ai/challenges.yaml") == "challenges"
+    assert _classify_scope("/project/provenance/challenges.yaml") == "challenges"
+    assert _classify_scope("/project/provenance/evidence.yaml") == "attributes"
 
 
 def test_classify_ai_interactions() -> None:

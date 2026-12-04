@@ -126,7 +126,7 @@ def sensitivity(
                 inf = abs(hi - lo)
                 if inf > best_inf:
                     best_inf, best_cell, best_range = inf, cell_idx, (low, high, source)
-            weak = (row.verification != "human-verified") or row.contested
+            weak = (row.checked is None) or row.contested
             findings.append(
                 SensitivityFinding(
                     node_id=node_id,
@@ -135,7 +135,7 @@ def sensitivity(
                     influence=best_inf,
                     baseline_prob=row.p[best_cell],
                     origin=row.origin,
-                    verification=row.verification,
+                    checked=row.checked is not None,
                     source_id=row.source_id,
                     contested=row.contested,
                     weak=weak,

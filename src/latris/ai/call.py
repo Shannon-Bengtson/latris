@@ -16,7 +16,7 @@ through ``auto_commit``. One code path for mutation, many callers.
 
 The interaction's adoption state is named ``adoption`` (not ``approval``)
 so the word "approved" stays reserved for the unified Maturity ladder
-on modelling artifacts; see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+on modelling artifacts; see docs/engineering/SCHEMA_NOTES.md → "The ladder".
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from latris.operations import write_lock
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.schema.events import Surface
+from latris.schema.ids import new_id
 from latris.telemetry import emit as telemetry_emit
 
 logger = logging.getLogger(__name__)
@@ -56,7 +57,7 @@ class CallOutcome:
     interaction_id: str
     # Whether the human adopted the AI proposal: "approved" | "rejected"
     # | "pending". Distinct from artifact maturity (see
-    # docs/engineering/SCHEMA_NOTES.md → "Maturity ladder").
+    # docs/engineering/SCHEMA_NOTES.md → "The ladder").
     adoption: str
     applied_ids: list[str]  # empty for rejected, read-only, or pending results
     cost_usd: float | None
@@ -417,8 +418,11 @@ def _finalize_call(
     # Mutating proposal — confirm, then apply or reject.
     ok = confirm(rendered, parsed)
     if ok:
+        # The call's ID is allotted before its record is written, so what the proposal creates can
+        # point at it.
+        call_id = new_id("interaction")
         try:
-            applied_ids = parsed.apply(paths)
+            applied_ids = inter_ops.apply_proposal(parsed, paths, interaction_id=call_id, model_id=model_id)
         except ValueError as exc:
             # Safety rail fired (e.g. citation fabrication). Log as rejected
             # and surface the error upward.
@@ -457,6 +461,7 @@ def _finalize_call(
             surface=surface or _surface_from_env(),
             session_id=session_id,
             latency_ms=latency_ms,
+            interaction_id=call_id,
             root=paths.root,
         )
         inter_ops.set_adoption(

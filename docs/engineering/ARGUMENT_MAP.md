@@ -45,7 +45,7 @@ doesn't argue further.
 **Reused, not duplicated:** a claim's **grounds** are its ordinary citations
 (`latris evidence add <claim> description <key>`, `evidence check`), so a
 premise reads as checked, cited, contested or unsourced exactly as in ACH; an
-open **challenge** on a link (`latris challenge open`) is an objection to the
+open **challenge** on a link (`latris challenge add`) is an objection to the
 inference itself (Pollock's undercutter) — it suspends that reason until
 resolved.
 

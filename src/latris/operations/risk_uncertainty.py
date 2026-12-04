@@ -36,6 +36,7 @@ from typing import Any
 
 from latris.operations import _sampling as smp
 from latris.operations import uncertainty as unc
+from latris.operations._actor import check
 from latris.operations._resolve import resolve_entity
 from latris.operations.commit import auto_commit
 from latris.repo.layout import ProjectPaths
@@ -43,7 +44,7 @@ from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Entity, Substrate
 from latris.schema.attributes import ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPES = ("fault_tree", "bow_tie", "event_tree")
 KINDS = {"fault_tree": "ft-monte-carlo", "bow_tie": "bt-monte-carlo", "event_tree": "et-monte-carlo"}
@@ -173,10 +174,10 @@ def set_uncertainty(
     params: dict[str, float],
     *,
     given: list[tuple[str, str]] | None = None,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ParameterUncertainty, str]:
     """Give a risk model's probability or frequency a distribution (replacing any previous one).
@@ -196,12 +197,12 @@ def set_uncertainty(
                              "optional min/max")
         m, ef = params.pop("median"), params.pop("error_factor")
         params.update(error_factor_lognormal(m, ef))
-        reason = f"median {m:g}, error factor {ef:g}" + (f"; {reason}" if reason else "")
-    params, reason = smp.from_mean_sd(distribution, params, reason)
+        rationale = f"median {m:g}, error factor {ef:g}" + (f"; {rationale}" if rationale else "")
+    params, rationale = smp.from_mean_sd(distribution, params, rationale)
     params = _bounded(distribution, params, t["quantity"])
     entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], reason=reason, source_id=source_id, origin=origin,
-                                 verification=verification)
+                                 parameter_cell_id=t["cell"], rationale=rationale, source_id=source_id, origin=origin,
+                                 checked=check(paths.root, checked))
     sampler = smp.Sampler(entry)
     lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
     if not lo <= t["value"] <= hi:
@@ -215,7 +216,7 @@ def set_uncertainty(
     subject = f"Set uncertainty on {t['label']} ({t['quantity']}): {distribution}({pretty})"
     sha = auto_commit(paths.root, subject=subject,
                       body=f"target: {t['id']}\ncell: {t['cell']}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {reason}", paths=[path])
+                           f"reason: {rationale}", paths=[path])
     return entry, sha
 
 
@@ -365,8 +366,8 @@ def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling
         rho = correlations[primary][model.labels[k]]
         e = ranges[k]
         drivers.append({"input": model.labels[k], "point": model.inputs[k], "distribution": e.distribution,
-                        "params": e.params, "reason": e.reason, "origin": e.origin, "source": e.source_id,
-                        "weak": e.verification != "human-verified" or e.contested,
+                        "params": e.params, "reason": e.rationale, "origin": e.origin, "source": e.source_id,
+                        "weak": e.checked is None or e.contested,
                         "p5": smp.Sampler(e).quantile(0.05), "p95": smp.Sampler(e).quantile(0.95),
                         "spearman": rho})
     drivers.sort(key=lambda r: -abs(r["spearman"] or 0))

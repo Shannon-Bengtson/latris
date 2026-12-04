@@ -16,7 +16,7 @@ from latris.operations.findings import record_new_finding
 from latris.operations.init import init_project
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import DescriptionSet, EvidenceLinkSet, PolaritySet, Substrate
+from latris.schema import DescriptionSet, EvidenceLog, PolaritySet, Substrate
 
 
 def _build(root: Path):
@@ -40,7 +40,7 @@ def _origins(root: Path, finding) -> set[str]:
         | {x.origin for x in sub.edges}
         | {x.origin for x in load_model(DescriptionSet, paths.descriptions_yaml).entries}
         | {x.origin for x in pol.entries}
-        | {x.origin for x in load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries}
+        | {x.origin for x in load_model(EvidenceLog, paths.evidence_yaml).entries}
         | {finding.origin}
     )
 

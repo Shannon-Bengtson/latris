@@ -2,7 +2,7 @@
 
 Maturity is no longer per-attribute — see ``operations/maturity.py``.
 Per-cell uncertainty is expressible via ``Confidence`` and the
-``EvidenceLink`` audit axes.
+``Evidence`` audit axes.
 """
 
 from __future__ import annotations

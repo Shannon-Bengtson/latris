@@ -28,10 +28,10 @@ factors:
   - {label: Burnout}
   - {label: Volunteer departures}
 links:
-  - {from: Workload, to: Burnout, polarity: "+", reason: "More hours, more exhaustion.", confidence: high,
+  - {from: Workload, to: Burnout, polarity: "+", rationale: "More hours, more exhaustion.", confidence: high,
      sources: [smith2021], contradicts: [tuohy2015]}
-  - {from: Burnout, to: Volunteer departures, polarity: "+", reason: Exhausted volunteers leave.}
-  - {from: Volunteer departures, to: Workload, polarity: "+", reason: Fewer people share the work.}
+  - {from: Burnout, to: Volunteer departures, polarity: "+", rationale: Exhausted volunteers leave.}
+  - {from: Volunteer departures, to: Workload, polarity: "+", rationale: Fewer people share the work.}
 sources:
   - {key: smith2021, title: Volunteer burnout, authors: ["Smith, J"], year: 2021, notes: "n=412; burnout OR 2.1"}
   - {key: tuohy2015, title: Workload and retention revisited, year: 2015}
@@ -42,7 +42,7 @@ questions: ["Does recognition matter independently of workload?"]
 findings:
   - {statement: Overload is a reinforcing loop., category: structure, targets: [Workload, Burnout -> Volunteer departures]}
 challenges:
-  - {argument: Burnout may lag workload by months., target: Workload -> Burnout}
+  - {statement: Burnout may lag workload by months., target: Workload -> Burnout}
 interpretation:
   - {section: answer_to_question, prose: Workload drives departures through burnout.}
 """
@@ -68,7 +68,7 @@ def test_the_spec_carries_targets_findings_challenges_and_prose(built: Path) -> 
     assert assumptions[1].rationale == "Same roster rules."
     assert load_model(ReferenceLibrary, paths.references_yaml).entries[0].notes == "n=412; burnout OR 2.1"
     (finding,) = list_findings(root=built)
-    assert finding.maturity == "proposed" and len(finding.target_ids) == 2
+    assert finding.checked is None and len(finding.target_ids) == 2
     (challenge,) = load_model(ChallengeLog, paths.challenges_yaml).entries
     assert challenge.state == "open" and challenge.target_id.startswith("edge_")
     answer = next(s for s in load_interpretation(root=built).sections if s.section_type == "answer_to_question")
@@ -92,13 +92,16 @@ def test_the_exported_spec_says_what_was_built(built: Path) -> None:
     assert d["model_type"] == "cld" and d["outcome"] == "Volunteer departures"
     assert d["factors"][0] == {"label": "Workload", "description": "Hours asked of each volunteer."}
     first = d["links"][0]
-    assert (first["from"], first["to"], first["polarity"], first["reason"], first["confidence"]) == (
+    assert (first["from"], first["to"], first["polarity"], first["rationale"], first["confidence"]) == (
         "Workload", "Burnout", "+", "More hours, more exhaustion.", "high")
     assert first["sources"] == ["smith2021"] and first["contradicts"] == ["tuohy2015"]
     assert [a.get("target") for a in d["assumptions"]] == [None, "Workload -> Burnout"]
-    assert d["questions"] == ["Does recognition matter independently of workload?"]
+    assert d["questions"] == [{"text": "Does recognition matter independently of workload?",
+                              "origin": "human-direct", "by": "Test Runner"}]
     assert d["findings"][0]["targets"] == ["Workload", "Burnout -> Volunteer departures"]
-    assert d["challenges"] == [{"argument": "Burnout may lag workload by months.", "target": "Workload -> Burnout"}]
+    assert d["challenges"] == [{"statement": "Burnout may lag workload by months.", "target": "Workload -> Burnout",
+                                "origin": "human-direct", "by": "Test Runner"}]
+    assert (d["made_in"], d["origin"], d["by"]) == ("Volunteers", "human-direct", "Test Runner")
     assert [(i["section"], i.get("by", "ai")) for i in d["interpretation"]] == [("answer_to_question", "ai")]
     assert [s["key"] for s in d["sources"]] == ["smith2021", "tuohy2015"]
 
@@ -206,7 +209,7 @@ def test_an_sd_model_travels_with_its_analyses(sd_bathtub_root: Path, tmp_path: 
     root = sd_bathtub_root
     update_selected_models(["sd"], root=root)
     settings = {"final_time": 10, "dt": 0.25, "method": "euler"}
-    sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2"], reason="plumber's quote", root=root)
+    sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2"], rationale="plumber's quote", root=root)
     uncertainty.set_uncertainty("Drain Rate", "triangular", {"min": 0.05, "mode": 0.1, "max": 0.2},
                                 origin="ai-proposed", root=root)
     payload, runs = sd_ops.simulate_scenarios(["Faster drain"], ["Inflow Rate=6"], **settings, root=root)
@@ -228,7 +231,7 @@ def test_an_sd_model_travels_with_its_analyses(sd_bathtub_root: Path, tmp_path: 
     assert not result.notes and len(result.analyses) == 4 and result.parameters >= 10
     assert _comparable(copy) == _comparable(root)
     (range_,) = uncertainty.list_uncertainty(root=copy)
-    assert range_.origin == "ai-proposed" and range_.verification == "unverified"
+    assert range_.origin == "ai-proposed" and range_.checked is None
 
 
 def test_a_bn_model_travels_with_its_query(tmp_path: Path, git_identity) -> None:
@@ -302,9 +305,9 @@ def _section(root: Path, section_type: str):  # noqa: ANN202
 
 
 def _smith(root: Path):  # noqa: ANN202
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
-    return next(e for e in load_model(EvidenceLinkSet, ProjectPaths(root).evidence_links_yaml).entries
+    return next(e for e in load_model(EvidenceLog, ProjectPaths(root).evidence_yaml).entries
                 if e.bibkey == "smith2021")
 
 

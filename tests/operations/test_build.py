@@ -16,7 +16,7 @@ from latris.operations.project import update_selected_models
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import EvidenceLinkSet, Substrate
+from latris.schema import EvidenceLog, Substrate
 from latris.schema.roles import RoleSet
 
 SPEC = """
@@ -30,17 +30,17 @@ links:
   - from: Workload per volunteer
     to: Volunteer burnout
     polarity: "+"
-    reason: More hours per person, more exhaustion.
+    rationale: More hours per person, more exhaustion.
     confidence: high
     sources: [smith2024]
   - from: Volunteer burnout
     to: Volunteer departures
     polarity: "+"
-    reason: Exhausted volunteers leave.
+    rationale: Exhausted volunteers leave.
   - from: Volunteer departures
     to: Workload per volunteer
     polarity: "+"
-    reason: Fewer people share the same work.
+    rationale: Fewer people share the same work.
     contradicts: [tuohy2015]
 sources:
   - key: smith2024
@@ -77,7 +77,7 @@ def test_builds_everything_in_one_commit(project: Path) -> None:
     paths = ProjectPaths(project)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     assert len(substrate.edges) == 3
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     assert evidence.entries[0].target_id == result.links[0]["id"]
     assert evidence.entries[0].attribute == "polarity"
     against = [e for e in evidence.entries if e.is_against]
@@ -176,7 +176,7 @@ def test_building_the_same_spec_again_reusing_adds_nothing(project: Path) -> Non
     spec = build_ops.load_spec(SPEC)
     build_ops.build_from_spec(spec, root=project)
     paths = ProjectPaths(project)
-    before = (paths.conceptual_yaml.read_text(encoding="utf-8"), paths.evidence_links_yaml.read_text(encoding="utf-8"))
+    before = (paths.conceptual_yaml.read_text(encoding="utf-8"), paths.evidence_yaml.read_text(encoding="utf-8"))
 
     with pytest.raises(ValueError, match="factor already in the project"):
         build_ops.build_from_spec(spec, root=project)
@@ -184,7 +184,7 @@ def test_building_the_same_spec_again_reusing_adds_nothing(project: Path) -> Non
 
     assert (result.reused_factors, result.reused_links, result.reused_sources) == (3, 3, 2)
     assert (result.factors, result.links, result.sources, result.citations) == (0, [], 0, 0)
-    after = (paths.conceptual_yaml.read_text(encoding="utf-8"), paths.evidence_links_yaml.read_text(encoding="utf-8"))
+    after = (paths.conceptual_yaml.read_text(encoding="utf-8"), paths.evidence_yaml.read_text(encoding="utf-8"))
     assert after == before  # the links keep their values and each source is cited once
 
 

@@ -25,7 +25,7 @@ from latris.schema import (
     ConfidenceSet,
     DecisionLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     ExclusionLog,
     MappingRegistry,
     PolaritySet,
@@ -47,7 +47,7 @@ class SemanticEvent:
     details: dict[str, Any] = field(default_factory=dict)
     target_id: str | None = None  # the factor or link the event is about, when it's about one
     # What happened to the thing the event is about: added, removed, or changed (an attribute set on a
-    # factor, a source attached to a link, a challenge resolved… all change something already there).
+    # factor, a source attached to a link, a challenge closed… all change something already there).
     change: str = ""  # derived from kind (kept a plain field so serialisers include it)
 
     def __post_init__(self) -> None:
@@ -72,6 +72,11 @@ def _name(element_id: str | None) -> str:
     if element_id is None:  # evidence and challenges with no target are about the model as a whole
         return "model"
     return (_LABELS.get() or {}).get(element_id) or _id_short(element_id)
+
+
+def _cited(evidence) -> str:  # noqa: ANN001 — an Evidence entry
+    """What a piece of evidence cites: a source's key, or a dataset by name."""
+    return evidence.bibkey or f"data: {_name(evidence.dataset_id)}"
 
 
 # ---------- helpers ----------
@@ -133,6 +138,11 @@ def _diff_project(
     return events
 
 
+def _check_words(checked: Any) -> str:
+    """What happened to a thing's check, for a reader: who made it, or that it was cleared."""
+    return f"checked by {checked.author.name}" if checked else "check cleared"
+
+
 def _diff_substrate(
     old: Substrate | None,
     new: Substrate | None,
@@ -180,11 +190,11 @@ def _diff_substrate(
                     {"id": new_e.id},
                 )
             )
-        if old_e.maturity != new_e.maturity:
+        if (old_e.checked is None) != (new_e.checked is None):
             events.append(
                 SemanticEvent(
-                    "node_maturity_changed",
-                    f'Node "{new_e.label}" maturity: {old_e.maturity} → {new_e.maturity}',
+                    "node_check_changed",
+                    f'Node "{new_e.label}": ' + _check_words(new_e.checked),
                     path,
                     {"id": new_e.id},
                 )
@@ -194,15 +204,6 @@ def _diff_substrate(
                 SemanticEvent(
                     "node_origin_changed",
                     f'Node "{new_e.label}" origin: {old_e.origin} → {new_e.origin}',
-                    path,
-                    {"id": new_e.id},
-                )
-            )
-        if old_e.verification != new_e.verification:
-            events.append(
-                SemanticEvent(
-                    "node_verification_changed",
-                    f'Node "{new_e.label}" verification: {old_e.verification} → {new_e.verification}',
                     path,
                     {"id": new_e.id},
                 )
@@ -255,11 +256,11 @@ def _diff_substrate(
                     {"id": new_e.id},
                 )
             )
-        if old_e.maturity != new_e.maturity:
+        if (old_e.checked is None) != (new_e.checked is None):
             events.append(
                 SemanticEvent(
-                    "edge_maturity_changed",
-                    f'Edge "{src}" → "{dst}" maturity: {old_e.maturity} → {new_e.maturity}',
+                    "edge_check_changed",
+                    f'Edge "{src}" → "{dst}": ' + _check_words(new_e.checked),
                     path,
                     {"id": new_e.id},
                 )
@@ -269,15 +270,6 @@ def _diff_substrate(
                 SemanticEvent(
                     "edge_origin_changed",
                     f'Edge "{src}" → "{dst}" origin: {old_e.origin} → {new_e.origin}',
-                    path,
-                    {"id": new_e.id},
-                )
-            )
-        if old_e.verification != new_e.verification:
-            events.append(
-                SemanticEvent(
-                    "edge_verification_changed",
-                    f'Edge "{src}" → "{dst}" verification: {old_e.verification} → {new_e.verification}',
                     path,
                     {"id": new_e.id},
                 )
@@ -340,8 +332,6 @@ def _diff_attribute_set(
             parts.append(f"value: {_fmt_value(o.value)} → {_fmt_value(n.value)}")
         if o.contested != n.contested:
             parts.append(f"contested: {o.contested} → {n.contested}")
-        if o.informants != n.informants:
-            parts.append("informants updated")
         # Shared with entries that don't carry these fields: read them softly.
         if getattr(o, "quote_location", None) != getattr(n, "quote_location", None):
             parts.append("quote location updated" if n.quote_location else "quote location removed")
@@ -349,8 +339,8 @@ def _diff_attribute_set(
             parts.append("notes updated" if n.notes else "notes removed")
         if o.origin != n.origin:
             parts.append(f"origin: {o.origin} → {n.origin}")
-        if o.verification != n.verification:
-            parts.append(f"verification: {o.verification} → {n.verification}")
+        if (o.checked is None) != (n.checked is None):
+            parts.append(_check_words(n.checked))
         if parts:
             events.append(
                 SemanticEvent(
@@ -364,8 +354,8 @@ def _diff_attribute_set(
 
 
 def _diff_evidence(
-    old: EvidenceLinkSet | None,
-    new: EvidenceLinkSet | None,
+    old: EvidenceLog | None,
+    new: EvidenceLog | None,
     path: str,
 ) -> list[SemanticEvent]:
     old_entries = old.entries if old else []
@@ -373,14 +363,14 @@ def _diff_evidence(
     added, removed, changed = _keyed_diff(
         old_entries,
         new_entries,
-        key=lambda e: (e.target_id, e.attribute, e.bibkey),
+        key=lambda e: (e.target_id, e.attribute, e.bibkey or e.dataset_id, *sorted(e.column_names)),
     )
     events: list[SemanticEvent] = []
     for e in added:
         events.append(
             SemanticEvent(
                 "evidence_attached",
-                f'Attached "{e.bibkey}" to {_name(e.target_id)}/{e.attribute}',
+                f'Attached "{_cited(e)}" to {_name(e.target_id)}/{e.attribute}',
                 path,
                 target_id=e.target_id,
             )
@@ -389,7 +379,7 @@ def _diff_evidence(
         events.append(
             SemanticEvent(
                 "evidence_detached",
-                f'Detached "{e.bibkey}" from {_name(e.target_id)}/{e.attribute}',
+                f'Detached "{_cited(e)}" from {_name(e.target_id)}/{e.attribute}',
                 path,
                 target_id=e.target_id,
             )
@@ -410,18 +400,18 @@ def _diff_evidence(
             parts.append("quote updated" if n.quote else "quote removed")
         if o.quote_verified != n.quote_verified:
             parts.append(f"quote_verified: {o.quote_verified} → {n.quote_verified}")
-        if o.informants != n.informants:
-            parts.append("informants updated")
         # Shared with entries that don't carry these fields: read them softly.
         if getattr(o, "quote_location", None) != getattr(n, "quote_location", None):
             parts.append("quote location updated" if n.quote_location else "quote location removed")
         if getattr(o, "notes", None) != getattr(n, "notes", None):
             parts.append("notes updated" if n.notes else "notes removed")
+        if (o.checked is None) != (n.checked is None):
+            parts.append(_check_words(n.checked))
         if parts:
             events.append(
                 SemanticEvent(
                     "evidence_changed",
-                    f'Evidence "{n.bibkey}" on {_name(n.target_id)}/{n.attribute}: {"; ".join(parts)}',
+                    f'Evidence "{_cited(n)}" on {_name(n.target_id)}/{n.attribute}: {"; ".join(parts)}',
                     path,
                     target_id=n.target_id,
                 )
@@ -464,7 +454,7 @@ def _diff_mappings(
         old.left_out if old else [], new.left_out if new else [], key=lambda x: (x.l2_id, x.l3_view),
     )
     for x in gone:
-        why = f": {_truncate(x.reason, 50)}" if x.reason else ""
+        why = f": {_truncate(x.rationale, 50)}" if x.rationale else ""
         events.append(SemanticEvent(
             "left_out_of_view", f"Left {_name(x.l2_id)} out of the {x.l3_view} view{why}", path, target_id=x.l2_id,
         ))
@@ -485,11 +475,11 @@ def _diff_challenges(
     added, removed, changed = _keyed_diff(old_entries, new_entries, key=lambda c: c.id)
     events: list[SemanticEvent] = []
     for c in added:
-        suffix = f"/{c.target_attribute}" if c.target_attribute else ""
+        suffix = f"/{c.attribute}" if c.attribute else ""
         events.append(
             SemanticEvent(
                 "challenge_opened",
-                f"Opened challenge on {_name(c.target_id)}{suffix}: {_truncate(c.argument, 40)}",
+                f"Opened challenge on {_name(c.target_id)}{suffix}: {_truncate(c.statement, 40)}",
                 path,
                 target_id=c.target_id,
             )
@@ -534,9 +524,7 @@ def _diff_challenges(
 
 
 def _summarise_log_entry(entry, kind: str) -> str:
-    statement = (
-        getattr(entry, "statement", None) or getattr(entry, "question", None) or getattr(entry, "scope", None) or ""
-    )
+    statement = getattr(entry, "statement", None) or ""
     verb = {
         "assumption": "Logged assumption",
         "decision": "Logged decision",
@@ -546,7 +534,9 @@ def _summarise_log_entry(entry, kind: str) -> str:
         "exclusion": "Logged exclusion",
         "prediction": "Logged prediction",
     }.get(kind, "Added")
-    return f"{verb}: {_truncate(statement, 60)}"
+    target_id = getattr(entry, "target_id", None)
+    about = f" about {_name(target_id)}" if target_id else ""  # with no target it is about the model
+    return f"{verb}{about}: {_truncate(statement, 60)}"
 
 
 def _make_log_differ(kind: str):
@@ -561,6 +551,7 @@ def _make_log_differ(kind: str):
                     f"{kind}_added",
                     _summarise_log_entry(e, kind),
                     path,
+                    target_id=getattr(e, "target_id", None),
                 )
             )
         for e in removed:
@@ -619,7 +610,7 @@ DIFF_REGISTRY: list[tuple[str, type[BaseModel], Callable]] = [
     (_rel("descriptions_yaml"), DescriptionSet, _diff_attribute_set),
     (_rel("confidence_yaml"), ConfidenceSet, _diff_attribute_set),
     (_rel("polarity_yaml"), PolaritySet, _diff_attribute_set),
-    (_rel("evidence_links_yaml"), EvidenceLinkSet, _diff_evidence),
+    (_rel("evidence_yaml"), EvidenceLog, _diff_evidence),
     (_rel("challenges_yaml"), ChallengeLog, _diff_challenges),
     (_rel("references_yaml"), ReferenceLibrary, _diff_references),
     (_rel("assumptions_yaml"), AssumptionLog, _make_log_differ("assumption")),
@@ -722,9 +713,17 @@ def _parse_name_status_z(stream: str) -> list[tuple[str, str]]:
     return out
 
 
-def _labels(*substrates: Substrate | None) -> dict[str, str]:
-    """Factor labels and "From → To" link names across the states compared (the later state wins)."""
+def _labels(root: Path, *substrates: Substrate | None) -> dict[str, str]:
+    """What to call each thing an event can be about: factor labels and "From → To" link names across the
+    states compared (the later state wins), over the names of everything else an entry can be about
+    (a source, a dataset, a result, a finding) as the project has them now."""
     out: dict[str, str] = {}
+    try:
+        from latris.operations.targets import names
+
+        out.update(names(root))
+    except Exception:  # noqa: BLE001 - a file that doesn't load mustn't stop the diff that would show why
+        pass
     for sub in substrates:
         if sub is None:
             continue
@@ -737,7 +736,7 @@ def _labels(*substrates: Substrate | None) -> dict[str, str]:
 def diff_commits(root: Path, base: str, head: str) -> list[SemanticEvent]:
     conceptual = _rel("conceptual_yaml")
     token = _LABELS.set(_labels(
-        _load_at(root, base, conceptual, Substrate), _load_at(root, head, conceptual, Substrate),
+        root, _load_at(root, base, conceptual, Substrate), _load_at(root, head, conceptual, Substrate),
     ))
     try:
         return _diff_commits(root, base, head)
@@ -770,7 +769,7 @@ def _diff_commits(root: Path, base: str, head: str) -> list[SemanticEvent]:
 def diff_working_tree(root: Path) -> list[SemanticEvent]:
     conceptual = _rel("conceptual_yaml")
     token = _LABELS.set(_labels(
-        _load_at(root, "HEAD", conceptual, Substrate), _load_at(root, None, conceptual, Substrate),
+        root, _load_at(root, "HEAD", conceptual, Substrate), _load_at(root, None, conceptual, Substrate),
     ))
     try:
         return _diff_working_tree(root)

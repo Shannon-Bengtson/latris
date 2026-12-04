@@ -18,9 +18,9 @@ claim supported by citations and review, regardless of whether it appears as
 a CLD edge, a BN arc, or a bow-tie threat pathway.
 
 Contents: project foundation, entity identity, citations/evidence, relational
-provenance (informants), challenge logs, contested/minority views,
+provenance (origin, check, rationale), challenge logs, contested/minority views,
 assumptions, decisions, sign-offs, sessions, questions, exclusions,
-predictions register, maturity state per attribute, version history
+predictions register, who checked what and when, version history
 (Git-backed), AI interaction history, generated pack content.
 
 
@@ -124,8 +124,8 @@ parameters, formalism-specific constraints.
 Because the substrate is git-backed, the schema deliberately delegates
 to git anything git already carries: write timestamps (via ULIDs),
 commit authors, branch parentage, and version history. The schema
-records what only the schema can know: workflow gates (Maturity),
-evidence audit axes, multi-actor lifecycle (Informants), and event
+records what only the schema can know: who checked a thing and when,
+evidence audit axes, the responsible person (`author`), and event
 timestamps semantically distinct from creation. The full rubric lives
 in [`SCHEMA_NOTES.md`](./SCHEMA_NOTES.md) → "Layer ownership: git vs.
 schema".
@@ -146,9 +146,7 @@ project-name/
 │   ├── attributes/                # per-entity attributes, one file per type
 │   │   ├── descriptions.yaml
 │   │   ├── confidence.yaml
-│   │   ├── polarity.yaml
-│   │   ├── evidence-links.yaml    # the claim layer
-│   │   └── data-links.yaml        # data-derived provenance
+│   │   └── polarity.yaml
 │   └── mappings.yaml              # mapping registry (Layer 2 ↔ Layer 3)
 ├── views/
 │   ├── cld.yaml                   # CLD projection
@@ -172,10 +170,11 @@ project-name/
 │   ├── conceptual.layout.yaml
 │   ├── cld.layout.yaml
 │   └── dag.layout.yaml
-├── provenance/
+├── provenance/                    # the seven kinds of entry, one file each, and the other logs
+│   ├── evidence.yaml              # citations: the claim layer
 │   ├── assumptions.yaml
-│   ├── decisions.yaml
-│   ├── model-choices.yaml         # model types chosen, and why (project select-models)
+│   ├── decisions.yaml             # with why each model type was chosen (project choose)
+│   ├── challenges.yaml
 │   ├── signoffs.yaml
 │   ├── sessions.yaml
 │   ├── questions.yaml
@@ -186,8 +185,10 @@ project-name/
 │   └── elicitations/              # per-session files
 ├── ai/
 │   ├── interactions.jsonl         # append-only AI log
-│   ├── challenges.yaml
 │   └── project-context.md
+├── tests/
+│   ├── tests.yaml                 # the tests of the model (operations/model_tests.py)
+│   └── runs.jsonl                 # every run of one, append-only
 ├── communicate/                   # report, story and explorer configuration
 ├── reports/
 │   ├── draft.md
@@ -226,10 +227,10 @@ src/latris/
 ├── schema/            # pydantic v2 models — the data contracts
 │   ├── project.py     # project.yaml (foundation: research_question | decision)
 │   ├── substrate.py   # conceptual.yaml (entities + edges), mappings.yaml
-│   ├── attributes.py  # descriptions / confidence / polarity / evidence-links / data-links
+│   ├── attributes.py  # descriptions / confidence / polarity
 │   ├── views.py       # one View shape for every kind (kind checked against the registry)
-│   ├── provenance.py  # 8 provenance object types
-│   ├── ai.py          # challenges.yaml, interactions.jsonl record
+│   ├── provenance.py  # the seven kinds of entry (Entry, ENTRY_KINDS) and the other logs
+│   ├── ai.py          # interactions.jsonl record
 │   ├── references.py  # extended BibTeX entries
 │   ├── datasets.py    # Dataset, ColumnSpec, DatasetLibrary
 │   ├── data_actions.py # DataAction, DataActionLog (audit trail)
@@ -261,6 +262,7 @@ src/latris/
 │   ├── activation.py  # registry-driven model type dispatch
 │   ├── _activations.py # model type registrations (CLD, DAG)
 │   ├── formalisms/    # one plugin module per model type (every stable type) — see "Adding a formalism"
+│   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
 │   ├── _resolve.py, batch.py
@@ -329,6 +331,9 @@ declares a `Formalism` with the hooks the shared code calls:
 | `diagram_direction`, `polarity_labels` | the generic Mermaid and DOT sketches |
 | `scenario_store` | result staleness when a run used saved scenarios |
 | `predictor` (module with `build(paths) -> Predictor`, in `operations/predictors/`) | contract and predict: what the type offers as inputs and outputs and a pure run on a caller's values ([PREDICT.md](PREDICT.md)); a type with no forward calculation leaves it unset |
+| `verification` (test kind → `Verification`) | the checks Latris makes of every model of the type and reports as verification tests ([MODEL_TESTING.md](MODEL_TESTING.md)): the gap types of its own structure check that a test reads, or a function that runs the model; a predictor also gives the type behaviour tests, and `signs_propagate` gives a type with none a `direction` test read from its links' signs |
+| `implies_independences` | its links read as a causal DAG, so two factors d-separated by others can be held independent in a dataset (the `implied-independence` test) |
+| `data_tester` (module with `MEASURES`, `observations`, `check` and `evaluate`) | tests against data: the type's outputs at a dataset's held-out rows, fitted on the training rows inside the test where the split says so ([MODEL_TESTING.md](MODEL_TESTING.md)) |
 | `links_from_values` | the Build → Formalise gate: a type whose formulas add its links (the equation model) needn't be connected in Build |
 | `parameter_sources` | evidence coverage for a type whose claims are its own values and formulas, each naming its source (the equation model), not its links |
 | `ResultKind.superseded_by_wider` | which runs reports show (a newer run over a wider scope replaces an older one) |
@@ -344,7 +349,9 @@ Four things stay central on purpose, because each is a single registry or a
 static schema:
 
 1. the `ModelTypeSpec` in `schema/model_types.py` (availability, roles,
-   validator names);
+   validator names, and `values`: the values its factors and links hold,
+   which an entry names as `<type>:<value>`;
+   `tests/schema/test_declared_values.py` names one that is missing);
 2. its build-spec block — a pydantic field on `BuildSpec`
    (`schema/build_spec.py`), and a model per analysis kind (only its own options), added to the
    `SpecAnalysis` union;
@@ -393,7 +400,7 @@ outside a type's own modules.
 generates its chat connector's analysis tools and `apply_changes` operations
 from the surface manifest, so a new type reaches chat with no app code.
 
-## The five chokepoint files
+## The six chokepoint files
 
 Tight single-source-of-truth helps correctness stay tractable:
 
@@ -404,6 +411,7 @@ Tight single-source-of-truth helps correctness stay tractable:
 | `repo/git.py` | All `subprocess` calls to `git` |
 | `operations/commit.py` | All commit creation + identity enforcement |
 | `schema/ids.py` | All ID generation |
+| `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`), and the verbs every kind shares |
 
 If you're touching one of these, pause and think — changes ripple.
 

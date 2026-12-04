@@ -13,7 +13,7 @@ A **conclusion** — what is being argued for — and the **claims** offered for
 - `--reason NAME` — premises that only work together ("it works *and* we can afford it") share a reason name; a premise with no reason name is a reason on its own.
 - `--warrant` — why the premise bears on the claim; `--qualifier certainly|probably|possibly` — how strongly the arguer says it does.
 
-A claim's **grounds** are its ordinary sources: `latris evidence add <claim> description <key>`, then `latris evidence check` once read. To object to an **inference** rather than a premise ("even if that's true, it doesn't follow"), open a challenge on the link: `latris challenge open "Premise -> Claim" "…"` — the reason counts for nothing until the challenge is resolved. A person can accept or reject a premise the map doesn't argue further: `latris argument claim <claim> rejected --rationale "…"`.
+A claim's **grounds** are its ordinary sources: `latris evidence add <claim> description <key>`, then `latris evidence check` once read. To object to an **inference** rather than a premise ("even if that's true, it doesn't follow"), open a challenge on the link: `latris challenge add "…" --target "Premise -> Claim"` — the reason counts for nothing until the challenge is resolved. A person can accept or reject a premise the map doesn't argue further: `latris argument claim <claim> rejected --rationale "…"`.
 
 ## Base-case analysis
 

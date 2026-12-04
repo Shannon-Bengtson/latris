@@ -68,7 +68,7 @@ def _parameters(paths, model, substrate, fit: list[str]) -> list[dict[str, Any]]
             raise CalibrationError(f"{ent.label} is neither a constant nor a stock; only constants and stocks' "
                                    "starting values can be fitted")
         entry = stored.get(ent.id)
-        if entry is not None and (entry.origin in PROTECTED_ORIGINS or entry.verification == "human-verified"):
+        if entry is not None and (entry.origin in PROTECTED_ORIGINS or entry.checked is not None):
             who = "elicited" if entry.origin in PROTECTED_ORIGINS else "verified by a person"
             raise CalibrationError(f"{ent.label}'s value was {who}, so the fit leaves it alone; take it out of --fit "
                                    "(or change its provenance first if it should be fitted)")
@@ -208,9 +208,14 @@ def calibrate(
     fit: list[str],
     columns: dict[str, str] | None = None,
     scale: Scale = "linear",
+    until: float | None = None,
+    only_times: set[float] | None = None,
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Fit ``fit`` (constants or stocks' starting values, by label) to ``dataset`` (no writes).
+
+    ``until``: fit on the rows up to this time only (a test against data holds the later rows out).
+    ``only_times``: fit on the rows at these times only (the training rows of any other split).
 
     ``time`` is the dataset's time column, on the model's clock. ``columns`` maps model variables to dataset
     columns; by default every stock or variable with a column named like it is observed. ``scale``: ``linear``
@@ -233,7 +238,16 @@ def calibrate(
     params = _parameters(paths, model, substrate, fit)
     ds = data_ops.get_dataset(dataset, root=paths.root)
     file = paths.root / ds.location
-    series = _observed(load_dataframe(file), model, substrate, time, columns or {})
+    df = load_dataframe(file)
+    if until is not None:
+        if time not in df.columns:
+            raise CalibrationError(f"the dataset has no column {time!r} (time)")
+        df = df[df[time] <= until]
+    if only_times is not None:
+        if time not in df.columns:
+            raise CalibrationError(f"the dataset has no column {time!r} (time)")
+        df = df[df[time].astype(float).isin(only_times)]
+    series = _observed(df, model, substrate, time, columns or {})
     warnings: list[str] = []
     _check_data(model, series, scale, len(params), warnings)
 

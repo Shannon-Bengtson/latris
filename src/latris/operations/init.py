@@ -10,27 +10,21 @@ from __future__ import annotations
 from pathlib import Path
 
 from latris.operations.commit import auto_commit
+from latris.operations.provenance import init_entry_files
 from latris.repo import git
 from latris.repo.layout import ALL_DIRS_TO_CREATE, ProjectPaths
 from latris.repo.yaml_io import dump_model
 from latris.schema import (
-    AssumptionLog,
-    ChallengeLog,
     ConfidenceSet,
     DatasetLibrary,
     DatasetVersionLibrary,
-    DecisionLog,
     DescriptionSet,
     ElicitationLog,
-    EvidenceLinkSet,
-    ExclusionLog,
     MappingRegistry,
     PredictionLog,
     ProjectFoundation,
-    QuestionLog,
     ReferenceLibrary,
     SessionLog,
-    SignoffLog,
     Substrate,
 )
 from latris.schema.project import SCHEMA_VERSION
@@ -110,17 +104,11 @@ def init_project(
     dump_model(MappingRegistry(), paths.mappings_yaml)
     dump_model(DescriptionSet(), paths.descriptions_yaml)
     dump_model(ConfidenceSet(), paths.confidence_yaml)
-    dump_model(EvidenceLinkSet(), paths.evidence_links_yaml)
     # No model type's files: a new project is a model map and nothing more. A type's view, roles and
     # parameters are written when it is first used.
-    dump_model(AssumptionLog(), paths.assumptions_yaml)
-    dump_model(DecisionLog(), paths.decisions_yaml)
-    dump_model(SignoffLog(), paths.signoffs_yaml)
+    init_entry_files(paths)
     dump_model(SessionLog(), paths.sessions_yaml)
-    dump_model(QuestionLog(), paths.questions_yaml)
-    dump_model(ExclusionLog(), paths.exclusions_yaml)
     dump_model(PredictionLog(), paths.predictions_yaml)
-    dump_model(ChallengeLog(), paths.challenges_yaml)
 
     paths.research_notes_md.write_text("# Research notes\n", encoding="utf-8", newline="")
     paths.references_bib.write_text("", encoding="utf-8", newline="")

@@ -11,7 +11,7 @@ A Bayesian Network quantifies an acyclic causal subgraph: every node gets a disc
 
 ## The distinctive bit: per-cell provenance
 
-Every CPT row carries its own provenance — `origin` (human-direct, human-elicited, data-derived, ai-proposed), `verification`, `source`, and who contributed. Different rows in one table can come from different sources (an expert, a dataset, a default), and the model shows where each number came from. No incumbent BN tool does this.
+Every CPT row carries its own provenance — `origin` (human-direct, human-elicited, data-derived, ai-proposed), whether a person has checked it (`checked`: who and when), `source`, and who contributed. Different rows in one table can come from different sources (an expert, a dataset, a default), and the model shows where each number came from. No incumbent BN tool does this.
 
 ## Building the network (the `latris bn` commands)
 
@@ -43,7 +43,7 @@ In the editor, a selected factor's pane has **Weighted table (many-state parents
 
 ## Sensitivity analysis
 
-- **`latris bn sensitivity <target> --state …`** — rank the parameters that move a conclusion, flagging the ones that aren't human-verified.
+- **`latris bn sensitivity <target> --state …`** — rank the parameters that move a conclusion, flagging the ones no person has checked.
 - **`latris analyse global-sensitivity bn`** — every table with a stated uncertainty varied at once (a table counts as one input): each one's share of the result's variance, alone and through interactions, by Sobol indices or a cheaper Morris screen (see the Analyse Canvas topic).
 
 ## Not yet

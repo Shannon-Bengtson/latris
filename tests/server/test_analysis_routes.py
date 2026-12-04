@@ -124,9 +124,9 @@ def test_estimation_brief_and_external_estimates(client: TestClient, dag):
                              "ci_high": 1.5, "estimator": "IPW", "brief": brief})
     assert resp.status_code == 200 and resp.json()["commit_sha"]
     run_id = resp.json()["result"]["run_id"]
-    assert resp.json()["result"]["verification"] == "unverified"
+    assert resp.json()["result"]["checked"] is False
     resp = client.post(f"/api/analysis/external-estimates/{run_id}/review")
-    assert resp.status_code == 200 and resp.json()["result"]["verification"] == "human-verified"
+    assert resp.status_code == 200 and resp.json()["result"]["checked"] is True
     assert client.post("/api/analysis/external-estimates/analysis-run_nope/review").status_code == 404
 
 

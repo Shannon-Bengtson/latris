@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from latris.operations._actor import check
 from latris.operations._resolve import resolve_target as _resolve_l2_id
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import LeftOut, Mapping, MappingRegistry, Substrate
+from latris.schema.common import default_origin
 
 
 def _load(root: Path | None):
@@ -33,8 +35,8 @@ def map_to_view(
 ) -> tuple[Mapping, str]:
     """Map a substrate element to a view (putting it back if it was left out). Returns (Mapping, commit_sha).
 
-    AI-proposed mappings land at ``maturity="proposed"`` and
-    ``origin="ai-proposed"``; human-direct mappings auto-approve.
+    A mapping an AI proposed lands unchecked, with ``origin="ai-proposed"``; one a person makes
+    is checked by them in making it.
     """
     paths, registry, substrate = _load(root)
     l2_id = _resolve_l2_id(l2_query, substrate)
@@ -50,7 +52,7 @@ def map_to_view(
         l3_view=view_kind,
         l3_id=effective_l3_id,
         origin="ai-proposed" if ai_proposed else "human-direct",
-        maturity="proposed" if ai_proposed else "approved",
+        checked=None if ai_proposed or default_origin() != "human-direct" else check(paths.root),
     )
     registry.entries.append(mapping)
     registry.left_out = [x for x in registry.left_out if not (x.l2_id == l2_id and x.l3_view == view_kind)]
@@ -69,7 +71,7 @@ def leave_out(
     l2_query: str,
     view_kind: str,
     *,
-    reason: str | None = None,
+    rationale: str | None = None,
     root: Path | None = None,
 ) -> tuple[LeftOut, str]:
     """Leave a factor or link out of a model type's view, and keep it out (mapping it again puts it back).
@@ -80,13 +82,13 @@ def leave_out(
         raise ValueError(f"{l2_id} is already left out of {view_kind}")
 
     registry.entries = [m for m in registry.entries if not (m.l2_id == l2_id and m.l3_view == view_kind)]
-    entry = LeftOut(l2_id=l2_id, l3_view=view_kind, reason=reason)
+    entry = LeftOut(l2_id=l2_id, l3_view=view_kind, rationale=rationale)
     registry.left_out.append(entry)
     dump_model(registry, paths.mappings_yaml)
     sha = auto_commit(
         paths.root,
         subject=f"Leave {l2_id[:20]} out of {view_kind}",
-        body=reason,
+        body=rationale,
         provenance="human-authored",
         paths=[paths.mappings_yaml],
     )
@@ -117,13 +119,13 @@ def approve_mapping(
     *,
     root: Path | None = None,
 ) -> tuple[Mapping, str]:
-    """Mark an existing mapping as approved (``maturity="approved"``)."""
+    """Accept an existing mapping: record that a person has checked it."""
     paths, registry, substrate = _load(root)
     l2_id = _resolve_l2_id(l2_query, substrate)
 
     for m in registry.entries:
         if m.l2_id == l2_id and m.l3_view == view_kind:
-            m.maturity = "approved"
+            m.checked = check(paths.root)
             dump_model(registry, paths.mappings_yaml)
             sha = auto_commit(
                 paths.root,

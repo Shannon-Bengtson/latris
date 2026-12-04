@@ -25,14 +25,16 @@ from typing import Any
 from latris.operations import contract as contract_ops
 from latris.operations._units import with_units
 from latris.operations.errors import NotFoundError
+from latris.operations.maturity import Ladder
 from latris.operations.predictors import Candidate, Predictor
 from latris.repo import git
 from latris.repo.layout import ProjectPaths, pinned_cache_dir
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string
 from latris.schema.contract import Contract, ContractInput
+from latris.schema.maturity import MATURITY_ORDER
 
-REVIEW_LEVELS = ("proposed", "reviewed", "approved")
+REVIEW_LEVELS = MATURITY_ORDER  # the one ladder: proposed, checked, signed-off
 
 
 def _span(lo: float | None, hi: float | None, units: str) -> str:
@@ -119,7 +121,8 @@ def _milestones(name: str, paths: ProjectPaths, refs: list[tuple[Any, str]]) -> 
             continue
         for m in log.entries:
             if name in (m.id, m.name) and m.id not in found:
-                found[m.id] = {"name": m.name, "maturity": m.maturity, "commit": m.commit_sha,
+                # the rung is read where the milestone was: a sign-off about it is committed on that version
+                found[m.id] = {"name": m.name, "maturity": Ladder(paths, ref=ref).rung(m), "commit": m.commit_sha,
                                "latris_version": m.latris_version, "version": node.name if node else "main"}
     return list(found.values())
 
@@ -205,13 +208,13 @@ def materialise(commit: str, paths: ProjectPaths) -> Path:
 
 
 def _review(paths: ProjectPaths, milestone: dict[str, Any] | None) -> dict[str, Any]:
-    """Who has stood behind this version: the version's own maturity, and the milestone's if one was named."""
+    """Who has stood behind this version: the rung the version is on, and the milestone's if one was named."""
     from latris.schema.lineage import LineageNode
 
     out: dict[str, Any] = {"version": None, "maturity": None, "milestone": milestone}
     if paths.lineage_node_yaml.exists():
         node = load_model(LineageNode, paths.lineage_node_yaml)
-        out.update(version=node.name, maturity=node.maturity)
+        out.update(version=node.name, maturity=Ladder(paths).rung(node))
     return out
 
 
@@ -269,6 +272,8 @@ class LoadedModel:
             "latris_version": latris.__version__, "written_with": written_with,
             "review": _review(paths, pinned.milestone if pinned else None),
         }
+        self._paths = paths
+        self._testing: dict[str, Any] | None = None
         self.notes: list[str] = []
         if _older(latris.__version__, written_with):
             self.notes.append(f"this version of the model was written with latris {written_with} and is being "
@@ -280,7 +285,43 @@ class LoadedModel:
 
     def describe(self) -> dict[str, Any]:
         """The contract as a caller reads it, with this version's provenance."""
-        return {**contract_ops._describe(self.contract, self.predictor), "provenance": dict(self.provenance)}
+        testing = self.testing
+        return {**contract_ops._describe(self.contract, self.predictor), "provenance": dict(self.provenance),
+                "testing": {"summary": testing["summary"], "counts": testing["counts"]}}
+
+    @property
+    def testing(self) -> dict[str, Any]:
+        """The state of the model's tests at this version (``operations/test_state.for_predict``), read once."""
+        if self._testing is None:
+            from latris.operations import test_state
+
+            try:
+                self._testing = test_state.for_predict(self._paths, self.model_type, self._ins)
+            except Exception as exc:  # noqa: BLE001 - a version whose tests can't be read still predicts
+                self._testing = {"summary": f"The tests of this version could not be read: {exc}", "counts": {},
+                                 "failed": [], "tested_range": {}}
+        return self._testing
+
+    def _testing_block(self, values: dict[str, Any]) -> dict[str, Any]:
+        """The ``testing`` block of one call: the counts, each failed and unaccepted test of an output the
+        call returns, and each given input outside the range the tests exercised."""
+        state = self.testing
+        returned = {contract_ops.entry_key(o): o.name for o in self.contract.outputs}
+        names = {contract_ops.entry_key(i): i.name for i in self.contract.inputs}
+        warnings = [f"output {returned[k]}: a test of it fails and nobody has accepted the failure "
+                    f"({f['statement']})" for f in state["failed"] for k in f["reads"] if k in returned]
+        for k, value in values.items():
+            r = state["tested_range"].get(k)
+            if r is None or isinstance(value, bool) or not isinstance(value, int | float):
+                continue
+            if value < r["low"] or value > r["high"]:
+                units = r["units"] or ""
+                warnings.append(f"input {names.get(k, k)} = {with_units(f'{value:g}', units)} is outside the range "
+                                f"the model's tests exercised ({_span(r['low'], r['high'], units)})")
+        return {"summary": state["summary"], "counts": state["counts"],
+                "failed": [{"id": f["id"], "statement": f["statement"], "found": f["found"]}
+                           for f in state["failed"]],
+                "warnings": warnings}
 
     # ── one call ──
 
@@ -312,7 +353,7 @@ class LoadedModel:
         Returns ``{"outputs": {name: {value | series | distribution | choice, units, label}}, "inputs": {name: {value,
         units, source}}, "warnings": [...], "provenance": {...}}``. An input left out takes the contract's
         default, else the model's own value. A value outside its valid range is used as given and reported
-        in ``warnings``. ``require`` ("reviewed" or "approved") refuses a version that hasn't reached it.
+        in ``warnings``. ``require`` ("checked" or "signed-off") refuses a version that hasn't reached it.
         """
         self._require(require)
         if self.problems:
@@ -331,7 +372,7 @@ class LoadedModel:
         if self.provenance["uncommitted_changes"]:
             notes.append("the model has changes that aren't saved yet, so this result can't be traced to a commit")
         return {"outputs": self._outputs(run.outputs), "inputs": used, "warnings": notes,
-                "provenance": dict(self.provenance)}
+                "testing": self._testing_block(values), "provenance": dict(self.provenance)}
 
     def _inputs(self, given: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str], dict[str, Any], list[str]]:
         """What the run takes (values and modes by key), what was used for each input, and range warnings."""
@@ -390,7 +431,7 @@ class LoadedModel:
         if not level:
             return
         if level not in REVIEW_LEVELS[1:]:
-            raise ValueError("require must be 'reviewed' or 'approved'")
+            raise ValueError("require must be 'checked' or 'signed-off'")
         review = self.provenance["review"]
         have = (review["milestone"] or {}).get("maturity") or review["maturity"] or "proposed"
         if REVIEW_LEVELS.index(have) < REVIEW_LEVELS.index(level):

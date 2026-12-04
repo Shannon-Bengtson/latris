@@ -39,12 +39,14 @@ from latris.cli import (  # noqa: E402
     link_cmd,
     mapping_cmd,
     maturity_cmd,
+    model_test_cmd,
     node_cmd,
     project_cmd,
     provenance_cmd,
     ref_cmd,
     replicate_cmd,
     results_cmd,
+    scenario_cmd,
     sync_cmd,
     view_cmd,
 )
@@ -76,6 +78,7 @@ app.add_typer(maturity_cmd.app, name="mature")
 app.add_typer(ref_cmd.app, name="ref")
 app.add_typer(evidence_cmd.app, name="evidence")
 app.add_typer(challenge_cmd.app, name="challenge")
+app.command("provenance")(provenance_cmd.provenance)
 app.add_typer(provenance_cmd.assumption_app, name="assumption")
 app.add_typer(provenance_cmd.decision_app, name="decision")
 app.add_typer(provenance_cmd.signoff_app, name="signoff")
@@ -112,9 +115,11 @@ def _add_formalism_commands(app: typer.Typer) -> None:
 
 _add_formalism_commands(app)  # every formalism's own group (sd, bn, fcm, mcda, ft, …), from its plugin
 app.add_typer(results_cmd.app, name="results")
+app.add_typer(scenario_cmd.app, name="scenario")
 app.add_typer(data_cmd.app, name="data")
 app.add_typer(lineage_cmd.app, name="version")
 app.add_typer(contract_cmd.app, name="contract")
+app.add_typer(model_test_cmd.app, name="test")
 app.command("predict")(contract_cmd.predict)
 
 console = Console()

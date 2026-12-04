@@ -35,10 +35,10 @@ def mapping_add(
 def mapping_leave_out(
     l2_id: str = typer.Argument(..., help="Model-map factor or link (ID / prefix / label)."),
     view: str = typer.Argument(..., help="Model type to leave it out of (e.g. cld, sd)."),
-    reason: str = typer.Option(None, "--reason", "-r", help="Why it doesn't belong in this model type."),
+    reason: str = typer.Option(None, "--rationale", "-r", help="Why it doesn't belong in this model type."),
 ) -> None:
     """Leave a factor or link out of a model type, and keep it out (`mapping add` puts it back)."""
-    entry, sha = mapping_ops.leave_out(l2_id, view, reason=reason)
+    entry, sha = mapping_ops.leave_out(l2_id, view, rationale=reason)
     console.print(f"Left [cyan]{l2_id}[/cyan] out of {view} ([cyan]{sha[:10]}[/cyan])", highlight=False)
 
 
@@ -51,7 +51,7 @@ def mapping_list(
     mappings = mapping_ops.list_mappings(view_kind=view)
     left_out = mapping_ops.list_left_out(view_kind=view)
     for x in left_out:
-        why = f" — {x.reason}" if x.reason else ""
+        why = f" — {x.rationale}" if x.rationale else ""
         console.print(f"left out of {x.l3_view}: [cyan]{x.l2_id}[/cyan]{why}", highlight=False)
     if not mappings:
         console.print("[dim](no mappings)[/dim]")
@@ -61,14 +61,14 @@ def mapping_list(
     table.add_column("View")
     table.add_column("L3 ID")
     table.add_column("Origin")
-    table.add_column("Maturity")
+    table.add_column("Checked")
     for m in mappings:
         table.add_row(
             m.l2_id[:25] + ("…" if len(m.l2_id) > 25 else ""),
             m.l3_view,
             m.l3_id[:25] + ("…" if len(m.l3_id) > 25 else ""),
             m.origin,
-            m.maturity,
+            m.checked.author.name if m.checked else "[dim]not yet[/dim]",
         )
     console.print(table)
 
@@ -80,7 +80,7 @@ def mapping_approve(
     view: str = typer.Argument(..., help="View: cld | dag."),
     confirmed_by_person: bool = CONFIRMED_BY_PERSON,
 ) -> None:
-    """Approve an AI-proposed mapping."""
+    """Accept an AI-proposed mapping: record that you have checked it."""
     require_person(confirmed_by_person, "Approving a mapping")
     mapping, sha = mapping_ops.approve_mapping(l2_id, view)
     console.print(f"Approved mapping [cyan]{mapping.l2_id[:20]}…[/cyan] ↔ {view}")

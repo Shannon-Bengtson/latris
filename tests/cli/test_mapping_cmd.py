@@ -55,7 +55,7 @@ def test_mapping_list_shows_rows_and_filters(two_node_project_root: Path, monkey
 def test_mapping_leave_out_and_back(two_node_project_root: Path, monkeypatch):
     monkeypatch.chdir(two_node_project_root)
     runner.invoke(app, ["mapping", "add", "Price", "cld"])
-    r = runner.invoke(app, ["mapping", "leave-out", "Price", "cld", "--reason", "Out of scope"])
+    r = runner.invoke(app, ["mapping", "leave-out", "Price", "cld", "--rationale", "Out of scope"])
     assert r.exit_code == 0, r.output
     assert "Left" in r.output and mapping_ops.list_mappings(root=two_node_project_root) == []
     listed = runner.invoke(app, ["mapping", "list"])
@@ -71,7 +71,7 @@ def test_mapping_approve_happy(two_node_project_root: Path, monkeypatch):
     assert r.exit_code == 0, r.output
     assert "Approved" in r.output
     m = mapping_ops.list_mappings(root=two_node_project_root)[0]
-    assert m.maturity == "approved"
+    assert m.checked is not None
 
 
 def test_mapping_approve_missing_errors(two_node_project_root: Path, monkeypatch):

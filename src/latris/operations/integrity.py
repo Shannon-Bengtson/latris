@@ -33,26 +33,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from latris.operations._words import a_or_an
+from latris.operations.provenance import load_entries, save_entries
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import iter_jsonl, load_model, load_model_or_default, load_raw
 from latris.schema.ids import parse_id
+from latris.schema.origins import NOT_HERE, kind_of_source, kinds_for, origin_kind
 
 if TYPE_CHECKING:
     from latris.schema import Substrate
 
 Severity = Literal["error", "warning", "info"]
 
-_SOURCE_KIND_FOR_ORIGIN: dict[str, str] = {
-    "ai-proposed": "interaction",
-    "data-derived": "analysis-run",
-    "human-elicited": "elicitation",
-}
-_SOURCE_KIND_NAME = {
-    "interaction": "AI interaction",
-    "analysis-run": "analysis run",
-    "elicitation": "elicitation session",
-}
 
 
 @dataclass
@@ -60,7 +52,7 @@ class IntegrityProblem:
     severity: Severity
     # e.g. dangling_edge_endpoint | dangling_target | unknown_bibkey | unknown_dataset | duplicate_label
     # | duplicate_edge | duplicate_id | malformed_id | source_mismatch | dangling_source
-    # | dangling_supersedes | extract_too_long | audit_target_removed
+    # | dangling_supersedes | extract_too_long | audit_target_removed | unknown_target
     kind: str
     message: str
     where: str  # project-relative file the problem lives in
@@ -125,25 +117,27 @@ class _Pass:
         """Does *owner*'s ``source_id`` point at the kind of record its ``origin`` says it should?"""
         if not source_id or origin is None:
             return
-        if origin == "human-direct":
-            self.add("warning", "source_mismatch",
-                     f"{owner} is human-direct but carries source_id {source_id}", where, [source_id])
-            return
-        if origin == "imported":
+        if origin in NOT_HERE:
             return  # the source project's pointer; needn't resolve here
         records = self.records
-        allowed = list(records) if origin == "mixed" else [_SOURCE_KIND_FOR_ORIGIN.get(origin, "")]
+        allowed = [k.id_kind for k in kinds_for(origin)]  # read from the registry (schema/origins.py)
         if any(source_id in records.get(k, set()) for k in allowed):
             return
-        actual = next((k for k, ids in records.items() if source_id in ids), None)
-        if actual is not None:
+        # What the pointer names: a record this project holds, or failing that the kind its ID says.
+        named = kind_of_source(source_id)
+        actual = next((k for k, ids in records.items() if source_id in ids), named.id_kind if named else None)
+        if actual is not None and actual not in allowed:
             self.add("warning", "source_mismatch",
-                     f"{owner} is {origin} but its source_id is an {_SOURCE_KIND_NAME[actual]} ({source_id})",
+                     f"{owner} is {origin} but its source_id is {_words(actual)} ({source_id})",
                      where, [source_id])
+        elif not allowed:
+            self.add("warning", "source_mismatch",
+                     f"{owner} is {origin} but carries source_id {source_id}", where, [source_id])
         else:
-            wanted = " or ".join(_SOURCE_KIND_NAME[k] for k in allowed if k in _SOURCE_KIND_NAME)
+            wanted = " or ".join(_words(k) for k in allowed)
             self.add("warning", "dangling_source",
-                     f"{owner} ({origin}) points at {source_id}, which isn't a recorded {wanted}", where, [source_id])
+                     f"{owner} ({origin}) points at {source_id}, which isn't a record of {wanted} here",
+                     where, [source_id])
 
 
 def check_integrity(*, root: Path | None = None) -> IntegrityReport:
@@ -162,7 +156,6 @@ def check_integrity(*, root: Path | None = None) -> IntegrityReport:
     _check_mappings(check)
     _check_views(check)
     _check_evidence(check)
-    _check_data_links(check)
     _check_findings(check)
     _check_audit_logs(check)
     return IntegrityReport(check.problems)
@@ -220,18 +213,14 @@ def _check_edges(check: _Pass) -> None:
 
 def _source_records(paths: ProjectPaths) -> dict[str, set[str]]:
     """The provenance records a ``source_id`` can point at, by kind."""
-    from latris.schema import AnalysisRun
-    from latris.schema.ai import AIInteraction
-    from latris.schema.elicitation import ElicitationLog
+    from latris.operations.origins import origin_record_ids
 
-    return {
-        "interaction": _jsonl_ids(AIInteraction, paths.interactions_jsonl),
-        "analysis-run": _jsonl_ids(AnalysisRun, paths.analysis_runs_jsonl),
-        "elicitation": (
-            {e.id for e in load_model(ElicitationLog, paths.elicitations_yaml).entries}
-            if paths.elicitations_yaml.exists() else set()
-        ),
-    }
+    return origin_record_ids(paths)
+
+
+def _words(id_kind: str) -> str:
+    kind = origin_kind(id_kind)
+    return kind.words if kind else id_kind
 
 
 # ── The files that point at the substrate ───────────────────────────────
@@ -245,8 +234,6 @@ def _check_stores(check: _Pass) -> None:
         if directory.is_dir():
             store_files.extend(sorted(directory.glob("*.yaml")))
     for path in store_files:
-        if path == paths.evidence_links_yaml or path == paths.data_links_yaml:
-            continue  # checked with their own pointers (_check_evidence, _check_data_links)
         dangling = check.missing(r.get("target_id") for r in _entries(path))
         if dangling:
             check.add("error", "dangling_target",
@@ -283,16 +270,19 @@ def _check_views(check: _Pass) -> None:
 
 
 def _check_evidence(check: _Pass) -> None:
-    """Citations, and the reference library they cite."""
-    from latris.schema import ReferenceLibrary
+    """Citations, and the reference library and datasets they cite."""
+    from latris.schema import DatasetLibrary, ReferenceLibrary
     from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
     paths = check.paths
-    evidence = paths.evidence_links_yaml
+    evidence = paths.evidence_yaml
     library = load_model_or_default(ReferenceLibrary, paths.references_yaml)
     bibkeys = {r.bibkey for r in library.entries}
     ev_rows = _entries(evidence)
-    dangling = check.missing(r.get("target_id") for r in ev_rows)
+    # A citation can be on anything an entry can be about that has a claim to support, not only a
+    # factor or a link.
+    present = _present_targets(paths, check.element_ids)
+    dangling = sorted({str(r["target_id"]) for r in ev_rows if r.get("target_id") and r["target_id"] not in present})
     if dangling:
         check.add("error", "dangling_target",
                   f"{len(dangling)} citation target(s) aren't in the model", evidence, dangling)
@@ -300,8 +290,14 @@ def _check_evidence(check: _Pass) -> None:
     if unknown:
         check.add("error", "unknown_bibkey",
                   f"cited source(s) not in the reference library: {', '.join(unknown)}", evidence, unknown)
+    datasets = {d.id for d in load_model_or_default(DatasetLibrary, paths.data_datasets_yaml).entries}
+    unknown = sorted({str(r["dataset_id"]) for r in ev_rows if r.get("dataset_id") and r["dataset_id"] not in datasets})
+    if unknown:
+        check.add("error", "unknown_dataset",
+                  f"evidence names a dataset that isn't registered: {', '.join(unknown)}", evidence, unknown)
     for r in ev_rows:
-        check.check_source(r.get("origin"), r.get("source_id"), evidence, f"citation of {r.get('bibkey')}")
+        check.check_source(r.get("origin"), r.get("source_id"), evidence,
+                           f"citation of {r.get('bibkey') or r.get('dataset_id')}")
 
     for ref in library.entries:
         snap = ref.source_snapshot
@@ -309,27 +305,6 @@ def _check_evidence(check: _Pass) -> None:
             check.add("warning", "extract_too_long",
                       f"{ref.bibkey}: stored extract is {len(snap.extract)} characters (limit {SNAPSHOT_EXTRACT_MAX})",
                       paths.references_yaml, [ref.bibkey])
-
-
-def _check_data_links(check: _Pass) -> None:
-    from latris.schema import DatasetLibrary
-
-    paths = check.paths
-    datasets = (
-        {d.id for d in load_model(DatasetLibrary, paths.data_datasets_yaml).entries}
-        if paths.data_datasets_yaml.exists() else set()
-    )
-    dl_rows = _entries(paths.data_links_yaml)
-    dangling = check.missing(r.get("target_id") for r in dl_rows)
-    if dangling:
-        check.add("error", "dangling_target",
-                  f"{len(dangling)} data link(s) describe a node or link that isn't there",
-                  paths.data_links_yaml, dangling)
-    unknown = sorted({str(r["dataset_id"]) for r in dl_rows if r.get("dataset_id") and r["dataset_id"] not in datasets})
-    if unknown:
-        check.add("error", "unknown_dataset",
-                  f"data link(s) name a dataset that isn't registered: {', '.join(unknown)}",
-                  paths.data_links_yaml, unknown)
 
 
 def _check_findings(check: _Pass) -> None:
@@ -351,27 +326,124 @@ def _check_findings(check: _Pass) -> None:
         check.check_source(f.origin, f.source_id, path, f"finding {f.id}")
 
 
-def _check_audit_logs(check: _Pass) -> None:
-    """History about removed elements: kept, and listed so a reviewer isn't surprised."""
-    from latris.schema import AssumptionLog, ChallengeLog, DecisionLog, QuestionLog, SignoffLog
+def _audit_logs(paths: ProjectPaths) -> list[tuple[Any, Path, str]]:
+    """The entry logs kept as history when their target goes: (entry model, file, what a row is called).
+    Evidence is not one: it describes its target and goes with it (``_check_evidence``)."""
+    from latris.schema import ENTRY_KINDS
 
-    paths = check.paths
-    audit_logs = [
-        (ChallengeLog, paths.challenges_yaml, "challenge"),
-        (QuestionLog, paths.questions_yaml, "question"),
-        (SignoffLog, paths.signoffs_yaml, "signoff"),
-        (AssumptionLog, paths.assumptions_yaml, "assumption"),
-        (DecisionLog, paths.decisions_yaml, "decision"),
-    ]
-    for cls, path, noun in audit_logs:
+    order = ("challenge", "question", "signoff", "assumption", "decision")
+    kinds = {k.name: k for k in ENTRY_KINDS}
+    return [(kinds[name].model, getattr(paths, kinds[name].file), name) for name in order]
+
+
+def _is_target_id(target_id: str) -> bool:
+    """Is this a well-formed ID of a kind an entry can be about (``schema/targets.py``)?"""
+    from latris.schema.targets import kind_of_id
+
+    try:
+        parse_id(target_id)
+    except ValueError:
+        return False
+    return kind_of_id(target_id) is not None
+
+
+def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
+    """The ID of everything an entry can be about that is in the project now (``schema/targets.py``).
+
+    Read leniently, as the rest of this check reads: a malformed file is this check's to report, not to
+    stop on."""
+    from latris.schema import Finding
+
+    present = set(element_ids)
+    present.update(str(r["l3_id"]) for r in _entries(paths.mappings_yaml) if r.get("l3_id"))
+    present.update(str(r["id"]) for r in _entries(paths.milestones_yaml) if r.get("id"))
+    present.update(_jsonl_ids(Finding, paths.findings_jsonl))
+    present.update(str(r["id"]) for r in _entries(paths.references_yaml) if r.get("id"))
+    present.update(str(r["id"]) for r in _entries(paths.data_datasets_yaml) if r.get("id"))
+    if paths.analysis_runs_jsonl.exists():
+        from latris.schema.analysis import AnalysisRun
+
+        present.update(_jsonl_ids(AnalysisRun, paths.analysis_runs_jsonl))
+    if paths.lineage_node_yaml.exists():
+        node = load_raw(paths.lineage_node_yaml)
+        if isinstance(node, dict) and node.get("id"):
+            present.add(str(node["id"]))
+    if paths.parameters_dir.is_dir():
+        for file in sorted(paths.parameters_dir.glob("*-scenarios.yaml")):
+            held = load_raw(file)
+            saved = held.get("scenarios") if isinstance(held, dict) else None
+            present.update(str(s["id"]) for s in saved or [] if isinstance(s, dict) and s.get("id"))
+    if paths.tests_yaml.exists():
+        held = load_raw(paths.tests_yaml)
+        tests = held.get("tests") if isinstance(held, dict) else None
+        present.update(str(t["id"]) for t in tests or [] if isinstance(t, dict) and t.get("id"))
+    return present
+
+
+def _check_audit_logs(check: _Pass) -> None:
+    """Entries about something not in the project: history about a thing since removed (kept, and listed
+    so a reviewer isn't surprised), or about something that was never anything (an error)."""
+    present = _present_targets(check.paths, check.element_ids)
+    for cls, path, noun in _audit_logs(check.paths):
         if not path.exists():
             continue
-        entries = load_model(cls, path).entries
-        gone = sorted({e.target_id for e in entries if e.target_id and e.target_id not in check.element_ids})
+        entries: list[Any] = load_entries(check.paths, cls).entries
+        absent = {e.target_id for e in entries if e.target_id and e.target_id not in present}
+        gone = sorted(t for t in absent if _is_target_id(t))
+        never = sorted(absent - set(gone))
         if gone:
             check.add("info", "audit_target_removed",
-                      f"{len(gone)} {noun} record(s) are about node(s)/link(s) since removed (kept as history)",
+                      f"{len(gone)} {noun} record(s) are about something since removed (kept as history)",
                       path, gone)
+        if never:
+            check.add("error", "unknown_target",
+                      f"{len(never)} {noun} record(s) are about something that isn't in the model and never was "
+                      "(text kept where an ID belongs) — `latris check integrity --fix` resolves those that "
+                      "name a factor or a link",
+                      path, never)
+
+
+def resolve_unknown_targets(*, root: Path | None = None) -> tuple[int, str]:
+    """Give entries whose target was kept as text (a label, "From -> To") the ID it names now.
+
+    Entries written before every writer resolved its target can hold the text as typed. Those that name
+    one factor or link today are pointed at it; the rest are left for ``check_integrity`` to report.
+
+    Returns ``(entries_changed, commit_sha)``; ``(0, "")`` when there was nothing to do.
+    """
+    from latris.operations import targets
+    from latris.operations.commit import auto_commit
+    from latris.schema import Substrate
+
+    paths = require_project(root)
+    substrate = load_model(Substrate, paths.conceptual_yaml)
+    present = _present_targets(paths, {e.id for e in substrate.entities} | {e.id for e in substrate.edges})
+    changed: list[Path] = []
+    resolved = 0
+    for cls, path, _noun in _audit_logs(paths):
+        if not path.exists():
+            continue
+        log = load_entries(paths, cls)
+        touched = False
+        for entry in log.entries:
+            if not entry.target_id or entry.target_id in present or _is_target_id(entry.target_id):
+                continue
+            try:
+                entry.target_id = targets.resolve_id(entry.target_id, paths, substrate=substrate)
+            except ValueError:
+                continue
+            touched, resolved = True, resolved + 1
+        if touched:
+            changed.append(save_entries(paths, cls, log))
+    if not resolved:
+        return 0, ""
+    sha = auto_commit(
+        paths.root,
+        subject=f"Resolved the target of {resolved} record(s) kept as text",
+        body=None,
+        paths=changed,
+    )
+    return resolved, sha
 
 
 def remove_dangling_rows(*, root: Path | None = None) -> tuple[int, str]:

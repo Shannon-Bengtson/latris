@@ -63,15 +63,18 @@ def weights() -> None:
         return
 
     table = Table(show_header=True, header_style="bold")
+    from latris.operations.maturity import RUNG_WORDS, rungs
+
+    on = rungs(edges)
     table.add_column("Edge")
     table.add_column("Weight")
-    table.add_column("Edge maturity")
+    table.add_column("Link")
     for e in edges:
         from_label = labels.get(e.from_id, e.from_id[:10])
         to_label = labels.get(e.to_id, e.to_id[:10])
         w = weight_map.get(e.id)
         weight_str = f"{w:+.2f}" if w is not None else "[dim]—[/dim]"
-        table.add_row(f"{from_label} → {to_label}", weight_str, e.maturity)
+        table.add_row(f"{from_label} → {to_label}", weight_str, RUNG_WORDS[on[e.id]])
     console.print(table)
 
 

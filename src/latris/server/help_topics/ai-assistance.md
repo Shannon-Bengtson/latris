@@ -11,7 +11,7 @@ AI in Latris is a drafting and review assistant. It can propose model structure,
 
 ## Review contract
 
-AI output should pass through preview and approval before it changes project state. Accepted AI contributions are recorded so later reviewers can see where AI was involved.
+AI output should pass through preview and approval before it changes project state. Accepted AI contributions are recorded so later reviewers can see where AI was involved: everything an approved proposal adds is marked AI-proposed, names the model, and points at the recorded AI call that proposed it. Approving a proposal adds it to the model; it doesn't mark it checked. That is a separate step, and only a person's.
 
 ## Bring your own key
 

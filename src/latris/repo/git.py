@@ -408,6 +408,12 @@ def remove_tree(path: Path) -> None:
         shutil.rmtree(path, onerror=_retry)
 
 
+def list_files(cwd: Path, ref: str, paths: list[str]) -> list[str]:
+    """The files under *paths* at *ref*, as repository-relative paths. Empty when there are none."""
+    done = run_git(["ls-tree", "-r", "--name-only", ref, "--", *paths], cwd=cwd, check=False)
+    return [ln for ln in done.stdout.splitlines() if ln.strip()] if done.returncode == 0 else []
+
+
 def is_dirty(cwd: Path) -> bool:
     """Does the working tree differ from HEAD (uncommitted or untracked files)? False outside a repository."""
     done = run_git(["status", "--porcelain"], cwd=cwd, check=False)

@@ -27,7 +27,7 @@ from latris.operations._resolve import ResolveError
 from latris.operations.errors import NotFoundError
 from latris.repo.git import GitError, IdentityError
 from latris.repo.layout import ProjectPaths
-from latris.repo.project import NotAProjectError
+from latris.repo.project import NotAProjectError, SchemaVersionError
 from latris.repo.yaml_io import load_model
 from latris.schema import (
     ProjectFoundation,
@@ -61,6 +61,7 @@ from latris.server.routes import (
     lineage,
     maturity,
     model_choices,
+    model_tests,
     model_types,
     nodes,
     provenance,
@@ -68,6 +69,7 @@ from latris.server.routes import (
     references,
     report_config,
     results,
+    scenarios,
     sync,
     telemetry,
     view_attributes,
@@ -241,6 +243,10 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.state.project_root = project_root.resolve() if project_root is not None else None
 
     # ── Exception handlers ────────────────────────────────────────────
+    @app.exception_handler(SchemaVersionError)
+    async def _schema_version(_request: Request, exc: SchemaVersionError) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"error": "schema_version", "detail": str(exc)})
+
     @app.exception_handler(NotAProjectError)
     async def _not_a_project(_request: Request, exc: NotAProjectError) -> JSONResponse:
         return JSONResponse(status_code=404, content={"error": "not_a_project", "detail": str(exc)})
@@ -323,11 +329,13 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(telemetry.router)
     _include_formalism_routers(app)
     app.include_router(results.router)
+    app.include_router(scenarios.router)
     app.include_router(history.router)
     app.include_router(layout.router)
     app.include_router(lineage.router)
     app.include_router(library.router)
     app.include_router(contract.router)
+    app.include_router(model_tests.router)
     app.include_router(maturity.router)
     app.include_router(datasets.router)
     app.include_router(findings.router)

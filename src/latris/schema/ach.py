@@ -35,7 +35,6 @@ class ACHRatingEntry(EntryBase):
     attribute: str = "rating"
     hypothesis: str  # hypothesis entity id
     rating: Rating
-    rationale: str | None = None
 
 
 class ACHRatingSet(_Base):

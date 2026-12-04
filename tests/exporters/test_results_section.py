@@ -18,7 +18,7 @@ SETTINGS = {"final_time": 10, "dt": 0.25, "saveper": 1, "method": "euler"}
 
 def _record_everything(root):
     sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2"], description="Wider plughole",
-                              reason="plumber's quote", origin="ai-proposed", root=root)
+                              rationale="plumber's quote", origin="ai-proposed", root=root)
     payload, runs = sd_ops.simulate_scenarios(["Faster drain"], [], **SETTINGS, root=root)
     sd_ops.record_comparison(payload, runs, root=root)
     uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, origin="ai-proposed",

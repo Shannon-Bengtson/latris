@@ -7,7 +7,7 @@ from pathlib import Path
 from latris.operations import activity
 from latris.operations.activity import readable_subject, recent_activity
 from latris.operations.edges import add_edge
-from latris.operations.maturity import mark_reviewed
+from latris.operations.maturity import mark_checked
 from latris.operations.nodes import add_node
 
 NODE = "node_01M87GP3N19PS42ABCDEFGHJKM"
@@ -43,7 +43,7 @@ def test_recent_activity_names_factors_and_links(empty_project_root: Path) -> No
     a, _ = add_node("Traffic", root=empty_project_root)
     b, _ = add_node("Air quality", root=empty_project_root)
     edge, _ = add_edge(a.id, b.id, root=empty_project_root)
-    mark_reviewed(edge.id, root=empty_project_root)
+    mark_checked(edge.id, root=empty_project_root)
     subjects = [e["subject"] for e in recent_activity(empty_project_root, limit=5)]
     assert not any("node_" in s or "edge_" in s for s in subjects), subjects
     assert any("Traffic → Air quality" in s for s in subjects), subjects
@@ -51,6 +51,6 @@ def test_recent_activity_names_factors_and_links(empty_project_root: Path) -> No
 
 def test_a_project_that_cannot_be_read_still_lists_activity(empty_project_root: Path, monkeypatch) -> None:
     a, _ = add_node("Traffic", root=empty_project_root)
-    mark_reviewed(a.id, root=empty_project_root)
+    mark_checked(a.id, root=empty_project_root)
     monkeypatch.setattr(activity, "_names", lambda root: {})
     assert recent_activity(empty_project_root, limit=1)[0]["subject"].endswith("a factor")

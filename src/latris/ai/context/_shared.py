@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from latris.ai import interactions as inter_ops
-from latris.operations._resolve import resolve_edge, resolve_entity
 from latris.perf import span
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
@@ -252,14 +251,13 @@ def _cld_loop_guidance(
 
 
 def _resolve_target(paths: ProjectPaths, query: str) -> tuple[str, str]:
-    """Return (kind, full_id) where kind is 'node' or 'edge'."""
-    substrate = _load_substrate(paths)
-    try:
-        entity = resolve_entity(query, substrate.entities)
-        return "node", entity.id
-    except ValueError:
-        edge = resolve_edge(query, substrate.edges)
-        return "edge", edge.id
+    """Return (kind, full_id) where kind is 'node' or 'edge': the factor or link ``query`` names."""
+    from latris.operations.targets import resolve
+
+    address = resolve(query, paths)
+    if address.kind not in ("factor", "link") or address.target_id is None:
+        raise ValueError(f"{query!r} is {address.kind}, not a factor or a link")
+    return ("node" if address.kind == "factor" else "edge"), address.target_id
 
 
 def _neighbours_of_node(substrate: Substrate, node_id: str) -> dict[str, list[dict[str, str]]]:
@@ -295,8 +293,8 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
 
     Attribute entries no longer carry their own ``maturity`` (workflow
     maturity now lives on the parent Entity/Edge). Per-cell signal here
-    is value + contested + verification — see
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    is value + contested + whether a person has checked it — see
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
     """
     out: dict[str, Any] = {}
     for attr_name, model_cls, path_attr in (
@@ -309,7 +307,7 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
                 out[attr_name] = {
                     "value": e.value,
                     "contested": e.contested,
-                    "verification": e.verification,
+                    "checked": e.checked is not None,
                 }
                 break
     # View-specific attributes (CLD polarity)
@@ -320,7 +318,7 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
             out["polarity"] = {
                 "value": e.value,
                 "contested": e.contested,
-                "verification": e.verification,
+                "checked": e.checked is not None,
             }
             break
     return out
@@ -369,10 +367,10 @@ def _existing_challenges_for_target(paths: ProjectPaths, target_id: str) -> list
         out.append(
             {
                 "id": c.id,
-                "attribute": c.target_attribute,
+                "attribute": c.attribute,
                 "state": c.state,
-                "argument": c.argument,
-                "resolution_rationale": c.resolution_rationale,
+                "argument": c.statement,
+                "resolution_rationale": c.closed.rationale if c.closed else None,
             }
         )
     return out
@@ -483,7 +481,7 @@ def _project_activity_summary(
             if f.endswith("conceptual.yaml"):
                 counts["substrate"] += 1
                 bucket = bucket or "substrate"
-            elif "evidence-links.yaml" in f:
+            elif f.endswith("provenance/evidence.yaml"):
                 counts["evidence"] += 1
                 bucket = bucket or "evidence"
             elif "/attributes/" in f and f.endswith(".yaml"):

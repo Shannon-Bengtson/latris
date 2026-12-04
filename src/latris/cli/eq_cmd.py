@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 app = typer.Typer(help="Equation model: quantities joined by sourced formulas, with units and no clock.",
@@ -22,7 +22,7 @@ PLACE = {
     "role": "formalise.definitions",
     "remove": "formalise.definitions",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "scenario": "formalise.scenarios",
     "scenarios": "formalise.scenarios",
     "uncertainty": "formalise.ranges",
@@ -61,7 +61,7 @@ def _set_value(role: str, target: str, value: float, units: str, valid_min, vali
     from latris.operations import equation_model as eq
 
     entry, sha = eq.set_value(target, value, units, role=role, valid_min=valid_min, valid_max=valid_max, notes=notes,
-                              origin=origin, source_id=source, verification=verification(verified))
+                              origin=origin, source_id=source, checked=verified)
     emit(entry, human=lambda: console.print(f"[green]{role}[/green] {escape(target)} = {_v(value, entry.units)} · "
                                             f"{_sha(sha)}"), commit_sha=sha)
 
@@ -125,7 +125,7 @@ def formula(
 
     entry, sha = eq.set_formula(target, expression, units, role="output" if output else "computed", notes=notes,
                                 origin=origin, source_id=source,  # type: ignore[arg-type]
-                                verification=verification(verified), link=not no_link)
+                                checked=verified, link=not no_link)
     emit(entry, human=lambda: console.print(f"[green]formula[/green] {escape(target)} = {escape(entry.expression)} "
                                             f"(in {_u(entry.units) or 'no units'}) · {_sha(sha)}"),
          commit_sha=sha)
@@ -208,7 +208,7 @@ def scenario(
     name: str = typer.Argument(..., help="The scenario's name, e.g. 'Design flood'."),
     set_: list[str] = typer.Option([], "--set", "-s", help="'Quantity=value [units]' (repeatable)."),
     description: str = typer.Option("", "--description", "-d", help="What the scenario represents."),
-    reason: str = typer.Option("", "--reason", help="Why these values."),
+    reason: str = typer.Option("", "--rationale", help="Why these values."),
     source: str = typer.Option(None, "--source", help="Source ID the values come from."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(False, "--verified", help="A person has checked it."),
@@ -222,8 +222,8 @@ def scenario(
         emit({"removed": name}, human=lambda: console.print(f"[green]removed[/green] scenario {escape(name)} · "
                                                             f"{_sha(sha)}"), commit_sha=sha)
         return
-    saved, sha = eq.set_scenario(name, set_, description=description, reason=reason, source_id=source,
-                                 origin=origin, verification=verification(verified))  # type: ignore[arg-type]
+    saved, sha = eq.set_scenario(name, set_, description=description, rationale=reason, source_id=source,
+                                 origin=origin, checked=verified)  # type: ignore[arg-type]
     emit(saved, human=lambda: console.print(f"[green]scenario[/green] {escape(saved.name)}: "
                                             f"{escape(', '.join(set_))} · {_sha(sha)}"), commit_sha=sha)
 
@@ -262,7 +262,7 @@ def uncertainty(
     beta: float | None = typer.Option(None, "--beta"),
     shape: float | None = typer.Option(None, "--shape"),
     scale: float | None = typer.Option(None, "--scale"),
-    reason: str = typer.Option("", "--reason", help="Why this range (e.g. 'the spread across the cited studies')."),
+    reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'the spread across the cited studies')."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
     verified: bool = typer.Option(False, "--verified", help="Mark the range as checked by a person."),
@@ -282,8 +282,8 @@ def uncertainty(
     raw = {"min": min_, "mode": mode, "max": max_, "mean": mean, "sd": sd, "alpha": alpha, "beta": beta,
            "shape": shape, "scale": scale}
     entry, sha = eq.set_uncertainty(target, distribution, {k: v for k, v in raw.items() if v is not None},
-                                    reason=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
-                                    verification=verification(verified))
+                                    rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
+                                    checked=verified)
     pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
     emit(entry.model_dump(mode="json"),
          human=lambda: console.print(f"[green]uncertainty[/green] {escape(target)} ~ {entry.distribution}({pretty}) · "

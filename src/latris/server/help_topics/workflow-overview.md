@@ -1,13 +1,13 @@
 ---
 title: The Workflow
 category: workflow
-summary: How the seven stages (Frame, Build, Formalise, Analyse, Interpret, Communicate and Use) and the tracks beside them fit together.
+summary: How the eight stages (Frame, Build, Formalise, Analyse, Test, Interpret, Communicate and Use) and the tracks beside them fit together.
 place: project
 ---
 
 ## Stages, steps and tracks
 
-Modelling in Latris moves through seven stages, left to right along the stepper at the top. Each stage has steps, and the same stage and step names are used everywhere: the stepper, the analysis forms, the report's results, the CLI's command index and these help topics. Beside the stages run the **tracks**: work that can happen at any point (AI assistance, evidence, data, review and challenge, verification and validation, versions and history).
+Modelling in Latris moves through eight stages, left to right along the stepper at the top. Each stage has steps, and the same stage and step names are used everywhere: the stepper, the analysis forms, the report's results, the CLI's command index and these help topics. Beside the stages run the **tracks**: work that can happen at any point (AI assistance, evidence, data, review and challenge, checks, versions and history).
 
 ## Frame
 
@@ -33,6 +33,12 @@ Results computed from a model and recorded. Analyses are grouped by what they as
 - **Estimation from data**: what a dataset says about an effect.
 
 Each form names its method in its title. Recorded results are listed under the same headings, and the report groups them the same way.
+
+## Test
+
+The model held against a criterion, with the record of whether it held. Write down what the model must do (a behaviour test), run it, and keep what happened: a failure stays on the record until the model is changed or a person accepts it with a reason. The stage never blocks, and the report always says what was tested and what was not (see "Testing a Model").
+
+Checks are different: whether the model is well-formed and ready to run (`check`, readiness). They are a track, needed at every stage while building.
 
 ## Interpret
 

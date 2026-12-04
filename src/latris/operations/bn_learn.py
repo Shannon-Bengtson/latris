@@ -62,7 +62,7 @@ def _row_key(parent_states: dict[str, str]) -> frozenset:
 
 
 def _is_protected(row: CPTRow) -> bool:
-    return row.origin in _PROTECTED_ORIGINS or row.verification == "human-verified"
+    return row.origin in _PROTECTED_ORIGINS or row.checked is not None
 
 
 def learn_cpts(
@@ -295,7 +295,7 @@ def _cpd_to_entry(cpd, parents, state_names) -> CPTEntry:
 
 def _merge(learned: CPTEntry, existing: CPTEntry | None, diff: NodeLearnDiff) -> CPTEntry:
     """Protect-expert merge: keep existing rows that are human-elicited or
-    human-verified; otherwise take the learned row."""
+    checked by a person; otherwise take the learned row."""
     if existing is None:
         diff.rows_learned = len(learned.rows)
         return learned

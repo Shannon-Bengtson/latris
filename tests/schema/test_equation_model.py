@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from latris.repo.yaml_io import dump_model, load_model
+from latris.schema.common import Check, HumanActor
 from latris.schema.equation_model import (
     EquationFormulaEntry,
     EquationFormulaSet,
@@ -41,22 +42,22 @@ def test_formula_rules():
 
 def test_scenario_rules():
     o = EquationOverride(target_id="s", value=0.002, units="dimensionless")
-    assert EquationScenario(name="Steep reach", overrides=[o]).extends is None
+    assert EquationScenario(id="scenario_1", name="Steep reach", overrides=[o]).extends is None
     with pytest.raises(ValidationError, match="another name"):
-        EquationScenario(name="Reference", overrides=[o])
+        EquationScenario(id="scenario_1", name="Reference", overrides=[o])
     with pytest.raises(ValidationError):
-        EquationScenario(name="Empty", overrides=[])
+        EquationScenario(id="scenario_1", name="Empty", overrides=[])
 
 
 def test_round_trip(tmp_path: Path):
     values = EquationValueSet(entries=[EquationValueEntry(
         target_id="n", value=0.03, units="s/m**(1/3)", valid_min=0.01, valid_max=0.2, source_id="chow-1959",
-        notes="natural channel", verification="human-verified")])
+        notes="natural channel", checked=Check(author=HumanActor(name="A")))])
     formulas = EquationFormulaSet(entries=[EquationFormulaEntry(
         target_id="v", expression="hydraulic_radius ** (2/3) * SQRT(slope) / roughness", units="m/s",
         source_id="manning-1891", notes="uniform flow")])
     scenarios = EquationScenarioSet(scenarios=[EquationScenario(
-        name="Flood", description="bankfull", reason="design case",
+        id="scenario_1", name="Flood", description="bankfull", rationale="design case",
         overrides=[EquationOverride(target_id="d", value=2.5, units="m")])])
     for model, cls, name in ((values, EquationValueSet, "v.yaml"), (formulas, EquationFormulaSet, "f.yaml"),
                              (scenarios, EquationScenarioSet, "s.yaml")):

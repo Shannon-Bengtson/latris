@@ -14,7 +14,7 @@ from latris.operations.project import update_selected_models
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import EvidenceLinkSet, SignoffLog, Substrate
+from latris.schema import EvidenceLog, SignoffLog, Substrate
 
 runner = CliRunner()
 
@@ -68,7 +68,7 @@ def test_agent_work_is_recorded_as_ai(project: Path, as_agent) -> None:
     [
         ["mature", "approve", "Workload"],
         ["mature", "review", "Workload"],
-        ["signoff", "record", "--role", "Lead", "--scope", "Model"],
+        ["signoff", "add", "Model", "--role", "Lead"],
     ],
 )
 def test_agent_needs_the_persons_say_so_for_judgements(project: Path, as_agent, args: list[str]) -> None:
@@ -84,7 +84,7 @@ def test_agent_needs_the_persons_say_so_for_judgements(project: Path, as_agent, 
 def test_agent_approval_for_person_keeps_person_as_reviewer(project: Path, as_agent, git_identity) -> None:
     assert runner.invoke(app, ["mature", "approve", "Workload", "--confirmed-by-person"]).exit_code == 0
     signoff = load_model(SignoffLog, ProjectPaths(project).signoffs_yaml).entries[-1]
-    assert signoff.reviewer.name == git_identity[0]
+    assert signoff.author.name == git_identity[0]
     assert "Provenance: human-authored" in _last_message(project)
 
 
@@ -93,7 +93,7 @@ def test_agent_evidence_check_defaults_to_ai(project: Path, as_agent) -> None:
             "--rationale", "Hours precede burnout.", "--quote", "Longer hours were followed by burnout"]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    link = load_model(EvidenceLinkSet, ProjectPaths(project).evidence_links_yaml).entries[0]
+    link = load_model(EvidenceLog, ProjectPaths(project).evidence_yaml).entries[0]
     assert link.support_verdict == "supports"
     assert "(checked by an AI)" in (link.notes or "")
 
@@ -117,7 +117,7 @@ def test_agent_resolving_a_challenge_needs_the_persons_say_so(project: Path, as_
     from latris.operations.challenges import open_challenge
 
     challenge, _ = open_challenge("Workload", "Is it hours or the kind of work?", root=project)
-    args = ["challenge", "resolve", challenge.id, "--state", ops_state(), "--rationale", "Hours, per the survey."]
+    args = ["challenge", "close", challenge.id, "--outcome", ops_state(), "--rationale", "Hours, per the survey."]
     assert runner.invoke(app, args).exit_code != 0
     assert runner.invoke(app, [*args, "--confirmed-by-person"]).exit_code == 0
 

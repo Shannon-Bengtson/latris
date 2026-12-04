@@ -57,7 +57,7 @@ def test_ensure_root_lineage_is_idempotent(project: Path) -> None:
 def test_create_milestone(project: Path) -> None:
     milestone, sha = create_milestone("Draft 1", root=project)
     assert milestone.name == "Draft 1"
-    assert milestone.maturity == "proposed"
+    assert milestone.checked is None
     assert len(milestone.commit_sha) == 40
     assert len(sha) == 40
 
@@ -69,8 +69,17 @@ def test_create_milestone(project: Path) -> None:
 
 
 def test_create_milestone_approved(project: Path) -> None:
-    milestone, _ = create_milestone("v1 approved", maturity="approved", root=project)
-    assert milestone.maturity == "approved"
+    from latris.operations.maturity import Ladder
+
+    milestone, _ = create_milestone("v1 signed off", maturity="signed-off", root=project)
+    ladder = Ladder(ProjectPaths(project))
+    assert ladder.rung(milestone) == "signed-off" and milestone.checked is not None
+    (signoff,) = ladder.about(milestone.id)
+    assert signoff.statement == "Milestone v1 signed off"
+    checked, _ = create_milestone("v2 checked", maturity="checked", root=project)
+    assert Ladder(ProjectPaths(project)).rung(checked) == "checked"
+    with pytest.raises(ValueError, match="unknown rung"):
+        create_milestone("v3", maturity="approved", root=project)  # type: ignore[arg-type]
 
 
 def test_create_multiple_milestones(project: Path) -> None:
@@ -285,8 +294,15 @@ def test_update_version_name(project: Path) -> None:
 
 def test_update_version_status(project: Path) -> None:
     ensure_root_lineage(project)
-    node, sha = update_version(maturity="approved", root=project)
-    assert node.maturity == "approved"
+    from latris.operations.maturity import Ladder
+
+    node, sha = update_version(maturity="checked", root=project)
+    assert sha and node.checked is not None
+    node, sha = update_version(maturity="signed-off", root=project)
+    assert sha and Ladder(ProjectPaths(project)).rung(node) == "signed-off"
+    assert update_version(maturity="signed-off", root=project)[1] == ""  # already there: nothing to do
+    node, _ = update_version(maturity="proposed", root=project)
+    assert Ladder(ProjectPaths(project)).rung(node) == "proposed" and node.checked is None
 
 
 def test_update_version_no_change(project: Path) -> None:

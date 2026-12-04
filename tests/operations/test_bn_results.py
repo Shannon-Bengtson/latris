@@ -54,7 +54,7 @@ def flood(tmp_path: Path, git_identity) -> Path:
 def _record_all(root: Path) -> None:
     bn_ops.record_query(bn_ops.infer(query=["Flood"], soft={"Heavy Rain": {"yes": 0.8}}, root=root), root=root)
     bn_ops.record_explanation(bn_ops.explain(evidence={"Road Closed": "yes"}, root=root), root=root)
-    uncertainty.set_table_uncertainty("Flood", 10, reason="One engineer's estimate", origin="ai-proposed", root=root)
+    uncertainty.set_table_uncertainty("Flood", 10, rationale="One engineer's estimate", origin="ai-proposed", root=root)
     bn_ops.record_monte_carlo(
         bn_ops.run_monte_carlo("Flood", evidence={"Heavy Rain": "yes"}, runs=120, seed=5, root=root), root=root
     )

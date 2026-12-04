@@ -5,9 +5,11 @@ from __future__ import annotations
 import typer
 from rich.console import Console
 
+from latris.cli._agent import CONFIRMED_BY_PERSON, require_person
 from latris.cli._errors import handle_cli_errors
 from latris.operations import lineage as ops
 from latris.operations import sync as sync_ops
+from latris.operations.maturity import RUNG_WORDS, rungs
 
 console = Console()
 
@@ -21,14 +23,17 @@ PLACE = "versions"
 @handle_cli_errors
 def milestone(
     name: str = typer.Argument(..., help="Name for this milestone."),
-    maturity: str = typer.Option("proposed", "--maturity", "-m", help="proposed | reviewed | approved."),
+    maturity: str = typer.Option("proposed", "--maturity", "-m", help="proposed | checked | signed-off."),
     notes: str = typer.Option(None, "--notes", "-n", help="Optional notes."),
+    confirmed_by_person: bool = CONFIRMED_BY_PERSON,
 ) -> None:
     """Mark the current state as a named milestone."""
+    if maturity != "proposed":
+        require_person(confirmed_by_person, "Marking a milestone checked or signed off")
     entry, sha = ops.create_milestone(name, maturity=maturity, notes=notes)  # type: ignore[arg-type]
     console.print(
         f"[green]milestone[/green] [cyan]{entry.id}[/cyan] '{entry.name}' "
-        f"({entry.maturity}) · commit [cyan]{sha[:10]}[/cyan]"
+        f"({RUNG_WORDS[rungs([entry])[entry.id]]}) · commit [cyan]{sha[:10]}[/cyan]"
     )
 
 
@@ -102,7 +107,7 @@ def tree() -> None:
         for n in by_parent.get(parent_id, []):
             nid = _get(n, "id")
             name = _get(n, "name")
-            maturity = _get(n, "maturity")
+            maturity = RUNG_WORDS[_get(n, "maturity")]
             rel = _get(n, "relationship")
             marker = " [bold cyan]← current[/bold cyan]" if nid == current_id else ""
             prefix = "  " * indent + ("├─ " if indent > 0 else "")
@@ -112,7 +117,7 @@ def tree() -> None:
             node_milestones = milestones.get(nid, [])
             for m in node_milestones:
                 m_name = m["name"] if isinstance(m, dict) else m.name
-                m_maturity = m["maturity"] if isinstance(m, dict) else m.maturity
+                m_maturity = RUNG_WORDS[m["maturity"]]
                 m_prefix = "  " * (indent + 1) + "  ◆ "
                 console.print(f"{m_prefix}[dim]{m_name} ({m_maturity})[/dim]")
 
@@ -135,14 +140,18 @@ def preferred(
 @handle_cli_errors
 def update(
     name: str = typer.Option(None, "--name", help="New version name."),
-    maturity: str = typer.Option(None, "--maturity", "-m", help="proposed | reviewed | approved."),
+    maturity: str = typer.Option(None, "--maturity", "-m", help="proposed | checked | signed-off."),
     notes: str = typer.Option(None, "--notes", "-n", help="New notes."),
+    confirmed_by_person: bool = CONFIRMED_BY_PERSON,
 ) -> None:
-    """Update the current version's metadata."""
+    """Update the current version's name or notes, or move it on the ladder."""
+    if maturity not in (None, "proposed"):
+        require_person(confirmed_by_person, "Marking a version checked or signed off")
     node, sha = ops.update_version(name=name, maturity=maturity, notes=notes)  # type: ignore[arg-type]
     if sha:
         console.print(
-            f"[green]updated version[/green] '{node.name}' ({node.maturity}) · commit [cyan]{sha[:10]}[/cyan]"
+            f"[green]updated version[/green] '{node.name}' ({RUNG_WORDS[rungs([node])[node.id]]}) "
+            f"· commit [cyan]{sha[:10]}[/cyan]"
         )
     else:
         console.print("[dim]no changes[/dim]")

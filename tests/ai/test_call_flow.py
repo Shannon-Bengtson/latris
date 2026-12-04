@@ -121,7 +121,7 @@ def test_challenge_approved_opens_challenge(project) -> None:
 
     challenges = ch_ops.list_challenges(root=root)
     assert len(challenges) == 1
-    assert challenges[0].argument.startswith("Reverse")
+    assert challenges[0].statement.startswith("Reverse")
     assert len(challenges[0].conversation) == 1
 
     records = inter_ops.list_interactions(root=root)
@@ -331,7 +331,7 @@ def test_attack_hybrid_prose_and_mutation(project) -> None:
     a_log = load_model(AssumptionLog, paths.assumptions_yaml) if paths.assumptions_yaml.exists() else AssumptionLog()
     q_log = load_model(QuestionLog, paths.questions_yaml) if paths.questions_yaml.exists() else QuestionLog()
     assert any("Market is liquid" in a.statement for a in a_log.entries)
-    assert any("liquidity hold" in q.question for q in q_log.entries)
+    assert any("liquidity hold" in q.statement for q in q_log.entries)
 
 
 # ---------- ScopeCheck ----------

@@ -15,9 +15,10 @@ from fastapi.testclient import TestClient
 from latris.operations.commit import auto_commit
 from latris.operations.edges import add_edge
 from latris.operations.evidence import add_evidence
-from latris.operations.findings import record_new_finding, set_finding_maturity
+from latris.operations.findings import record_new_finding
 from latris.operations.init import init_project
 from latris.operations.interpret import initialise_sections
+from latris.operations.maturity import mark_checked
 from latris.operations.nodes import add_node
 from latris.operations.references import add_reference
 from latris.repo.layout import ProjectPaths
@@ -99,7 +100,7 @@ def test_hedge_signals_clear_when_findings_accepted(
     cld = next(s for s in sections if s["model_type"] == "cld")
     assert cld["hedge_active"] is True
 
-    set_finding_maturity(finding.id, maturity="approved", root=project_with_cld)
+    mark_checked(finding.id, root=project_with_cld)
 
     sections_after = client.get("/api/interpret").json()["sections"]
     cld_after = next(s for s in sections_after if s["model_type"] == "cld")

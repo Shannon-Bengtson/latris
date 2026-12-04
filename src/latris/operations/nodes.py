@@ -10,7 +10,7 @@ from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Entity, EntityKind, Substrate, new_id
-from latris.schema.common import default_origin
+from latris.schema.common import default_provenance
 
 
 def _load(root: Path | None) -> tuple:
@@ -54,7 +54,7 @@ def add_node(
 ) -> tuple[Entity, str]:
     paths, substrate = _load(root)
     _ensure_label_free(label, substrate)
-    entity = Entity(id=new_id("node"), kind=kind, label=label, origin=default_origin())
+    entity = Entity(id=new_id("node"), kind=kind, label=label, **default_provenance())
     substrate.entities.append(entity)
     dump_model(substrate, paths.conceptual_yaml)
     sha = auto_commit(
@@ -79,6 +79,7 @@ def rename_node(
         raise ValueError(f"node {entity.id} already has label {new_label!r}")
     _ensure_label_free(new_label, substrate, except_id=entity.id)
     entity.label = new_label
+    entity.checked = None  # what was checked is no longer what is there
     dump_model(substrate, paths.conceptual_yaml)
     sha = auto_commit(
         paths.root,
@@ -101,6 +102,7 @@ def retype_node(
     if old_kind == new_kind:
         raise ValueError(f"node {entity.id} already has kind {new_kind!r}")
     entity.kind = new_kind
+    entity.checked = None  # what was checked is no longer what is there
     dump_model(substrate, paths.conceptual_yaml)
     sha = auto_commit(
         paths.root,

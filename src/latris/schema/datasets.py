@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import AIActor, HumanActor
+from latris.schema.common import AIActor, HumanActor, Provenanced
 
 
 class _Base(SchemaModel):
@@ -40,8 +40,9 @@ class ColumnSpec(_Base):
     description: str | None = None
 
 
-class Dataset(_Base):
-    """A registered dataset that analysis runs can reference."""
+class Dataset(Provenanced):
+    """A registered dataset that analysis runs can reference. It carries the provenance fields like
+    everything else: who or what registered it, and whether a person has checked it."""
 
     id: str
     name: str
@@ -53,7 +54,7 @@ class Dataset(_Base):
     columns: list[ColumnSpec] = Field(default_factory=list)
     license: str | None = None
     storage_policy: Literal["committed", "external", "lfs"] = "external"
-    registered_by: HumanActor | AIActor | None = None
+    author: HumanActor | AIActor | None = None
 
 
 class DatasetLibrary(_Base):

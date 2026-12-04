@@ -1,4 +1,6 @@
-"""Findings routes — list, show, record, edit, remove, advance maturity, staleness."""
+"""Findings routes — list, show, record, edit, remove, move on the ladder, staleness.
+
+A finding in a response carries ``maturity``: the rung it is on, computed (``operations/maturity.py``)."""
 
 from __future__ import annotations
 
@@ -14,9 +16,10 @@ from latris.operations.findings import (
     list_findings,
     record_new_finding,
     remove_finding,
-    set_finding_maturity,
 )
-from latris.schema import HumanActor, Maturity
+from latris.operations.maturity import Ladder, describe, set_rung
+from latris.repo.project import require_project
+from latris.schema import Maturity
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.findings import FindingCategory, FindingSourceType
 from latris.server.deps import Root
@@ -53,8 +56,8 @@ class EditFindingRequest(BaseModel):
 
 class MaturityUpdateRequest(BaseModel):
     maturity: Maturity
-    reviewer_name: str
-    reviewer_email: str | None = None
+    role: str = "Reviewer"  # signing off: the signer's role
+    notes: str | None = None
 
 
 @router.get("")
@@ -75,8 +78,13 @@ def list_findings_route(
         limit=limit,
         root=root,
     )
+    from latris.operations import test_state
+
+    paths = require_project(root)
+    ladder = Ladder(paths)
+    failing = test_state.finding_notes(results, paths)
     return {
-        "findings": [f.model_dump(mode="json") for f in results],
+        "findings": [{**describe(f, ladder=ladder), "failed_tests": failing.get(f.id, [])} for f in results],
         "count": len(results),
     }
 
@@ -87,8 +95,11 @@ def get_finding_route(finding_id: str, root: Root) -> dict[str, Any]:
     """Retrieve a single finding by ID or prefix."""
     f = get_finding(finding_id, root=root)
     stale = check_staleness(f, root=root)
+    from latris.operations import test_state
+
+    failing = test_state.finding_notes([f], require_project(root))
     return {
-        "finding": f.model_dump(mode="json"),
+        "finding": {**describe(f, root=root), "failed_tests": failing.get(f.id, [])},
         "stale": stale,
     }
 
@@ -110,7 +121,7 @@ def record_finding_route(body: RecordFindingRequest, root: Root) -> dict[str, An
         root=root,
     )
     return {
-        "finding": finding.model_dump(mode="json"),
+        "finding": describe(finding, root=root),
         "commit_sha": sha,
     }
 
@@ -121,16 +132,12 @@ def update_maturity_route(
     body: MaturityUpdateRequest,
     root: Root,
 ) -> dict[str, Any]:
-    """Update a finding's maturity (proposed → reviewed → approved)."""
-    reviewer = HumanActor(name=body.reviewer_name, email=body.reviewer_email)
-    updated, sha = set_finding_maturity(
-        finding_id,
-        maturity=body.maturity,
-        reviewed_by=reviewer,
-        root=root,
-    )
+    """Move a finding on the ladder: back to proposed, checked by you, or signed off (with your role)."""
+    finding = get_finding(finding_id, root=root)
+    _, sha = set_rung(finding.id, body.maturity, role=body.role, scope="Finding", notes=body.notes, root=root)
+    updated = get_finding(finding.id, root=root)
     return {
-        "finding": updated.model_dump(mode="json"),
+        "finding": describe(updated, root=root),
         "commit_sha": sha,
     }
 
@@ -141,7 +148,7 @@ def edit_finding_route(finding_id: str, body: EditFindingRequest, root: Root) ->
     updated, sha = edit_finding(
         finding_id, statement=body.statement, detail=body.detail, category=body.category, root=root
     )
-    return {"finding": updated.model_dump(mode="json"), "commit_sha": sha}
+    return {"finding": describe(updated, root=root), "commit_sha": sha}
 
 
 @router.delete("/{finding_id}")

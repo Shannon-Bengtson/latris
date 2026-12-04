@@ -37,7 +37,7 @@ def _files_for_element(element_id: str, paths) -> list[Path]:
     """
     candidates = [
         paths.conceptual_yaml,
-        paths.evidence_links_yaml,
+        paths.evidence_yaml,
     ]
     out: list[Path] = []
     for f in candidates:

@@ -28,7 +28,7 @@ The code honours five non-negotiables:
 Product rule: AI should reduce the provenance burden, not increase it.
 For field-level provenance and rationale work, the intended pattern is
 AI drafts the value, the user approves/edits/rejects, and approval records
-the origin and verification state automatically. The user should rarely
+the origin automatically, and the check when the person makes one. The user should rarely
 feel like they are filling out a separate provenance form.
 
 ### Provenance is captured at the point of the structural edit
@@ -58,6 +58,20 @@ epistemic source:
 
 An `apply()` that touches many elements groups its writes into one commit via
 `operations/batch.py` (nested batches defer to the outer one).
+
+### What an applied proposal writes says what produced it
+
+No call site calls a proposal's `apply()` itself. All three (the CLI's
+`ai call`, the server's approve route, a delegated task's apply) go through
+`ai/interactions.py::apply_proposal(proposal, paths, interaction_id=,
+model_id=)`, and a guard keeps it so (`tests/ai/test_applied_provenance.py`).
+The call's ID is allotted before the apply, so everything the proposal adds
+(factors, links, values, evidence, assumptions, questions, challenges)
+carries `origin: ai-proposed`, `source_id: <that call>` and, on an entry,
+the model as `agent`; the interaction is then logged under the same ID.
+The responsible person is still the `author`. A prompt never marks its own
+output in the text ("Surfaced by …"): the fields say it, and the report
+reads them. SCHEMA_NOTES.md → "Source-id reference pattern".
 
 ### AI mutations enrich, they don't clobber
 
@@ -219,8 +233,10 @@ require_project()
       adapter.chat(model, system, user, response_model=ChallengeProposal)
 → render the proposal for the human
 → confirm() → [y/N]
-      yes → ChallengeProposal.apply(paths)  # → open_challenge → auto-commit
-            → record_interaction(adoption="approved", tokens, cost)
+      yes → apply_proposal(proposal, paths, interaction_id, model_id)
+            # → ChallengeProposal.apply → open_challenge → auto-commit;
+            #   the challenge points at this call
+            → record_interaction(interaction_id, adoption="approved", tokens, cost)
        no → ask for an optional reason (interactive only)
             → record_interaction(tokens, cost)
             → set_adoption(adoption="rejected", rejection_reason)
@@ -285,8 +301,8 @@ for that invocation:
   creates is AI-proposed;
 - defaults `--by` / `--verified-by` to `ai`;
 - requires `--confirmed-by-person` for acts that record a person's
-  judgement (`mature review|approve`, `signoff record`,
-  `mapping approve`, `challenge resolve`, `--by human`). The flag is the
+  judgement (`mature review|approve`, `signoff add`,
+  `mapping approve`, `challenge close`, `--by human`). The flag is the
   agent stating that the person reviewed the item and asked for it to be
   recorded — the normal path for people who build in a chat;
 - adds `Recorded-by-agent: <name>` (with "on the person's instruction"
@@ -307,14 +323,17 @@ in the schema review backlog, not something a local CLI can provide.
 ## Checkpoints: asking the person
 
 An agent that knows the sources but not the person's situation builds
-confidently and asks nothing. `operations/checkpoints.py` gives it five
+confidently and asks nothing. `operations/checkpoints.py` gives it six
 places to stop, one per phase — **framing** (decision, reader, expected
 answer), **structure** (once the map is connected: what's missing, which
 factors the person can change, the least-supported link), **values**
 (once values are set: the estimates a recorded sensitivity result ranks
-highest that nobody has checked), **surprise** (a result next to the
-person's expectation) and **audience** (the reader, before the report is
-written). Questions are built from the model — named factors, links and
+highest that nobody has checked, and, while the model has no test, what
+it must do if it is right), **surprise** (a result next to the
+person's expectation), **testing** (once the model has tests: each failure
+nobody has accepted, and the tests an AI wrote that nobody has confirmed;
+it opens again for a failure or a proposed test the person hasn't seen) and
+**audience** (the reader, before the report is written). Questions are built from the model — named factors, links and
 values — because an agent skips generic questions it thinks it can guess.
 
 - **Never a refusal.** An open checkpoint is advice. The agent closes it
@@ -342,7 +361,7 @@ Three proposal kinds for the first cut:
   approve — the log entry IS the deliverable.
 - **`ChallengeProposal`** → `open_challenge(...)` + optional `add_turn(...)`.
   Carries an advisory `recommended_state`; the human picks the actual state
-  via `latris challenge resolve` later.
+  via `latris challenge close` later.
 - **`CitationsProposal`** → `add_reference(...)` for any `new_references`
   (existing bibkeys skipped), then `add_evidence(...)` for each
   `evidence_links` entry. **Hard safety rail:** refuses to apply any

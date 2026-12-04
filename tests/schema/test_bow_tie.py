@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema.bow_tie import BTBarrierEntry, BTBarrierSet, BTFrequencyEntry, BTFrequencySet
+from latris.schema.common import Check, HumanActor
 
 
 def test_barrier_defaults_and_bounds():
@@ -25,7 +26,7 @@ def test_barrier_defaults_and_bounds():
 def test_round_trip(tmp_path: Path):
     barriers = BTBarrierSet(entries=[BTBarrierEntry(
         target_id="b", barrier_type="active_hardware", status="degraded", owner="Maintenance lead", pfd=0.01,
-        origin="data-derived", source_id="lopa2001", verification="human-verified",
+        origin="data-derived", source_id="lopa2001", checked=Check(author=HumanActor(name="A")),
     )])
     freqs = BTFrequencySet(entries=[BTFrequencyEntry(target_id="t", frequency=0.1, notes="per year")])
     for model, cls, name in ((barriers, BTBarrierSet, "b.yaml"), (freqs, BTFrequencySet, "f.yaml")):

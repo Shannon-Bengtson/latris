@@ -20,7 +20,7 @@ from latris.ai.context._shared import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
-from latris.schema import ChallengeLog, EvidenceLinkSet, ExclusionLog, PolaritySet, ReferenceLibrary
+from latris.schema import ChallengeLog, EvidenceLog, ExclusionLog, PolaritySet, ReferenceLibrary
 
 
 def _build_draft(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
@@ -73,7 +73,7 @@ def _build_attack(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
     entity_lines = [f'"{e.label}" ({e.kind}, id={e.id})' for e in entities]
     edge_lines = _edge_lines(substrate)
 
-    challenge_lines = [f"{c.state}: {c.argument[:60]}" for c in challenges]
+    challenge_lines = [f"{c.state}: {c.statement[:60]}" for c in challenges]
     activity = _project_activity_summary(paths)
 
     user_message = (
@@ -120,7 +120,7 @@ def _build_find_counter_pathway(paths: ProjectPaths, inputs: dict[str, Any]) -> 
     entity_lines = [f'"{e.label}" ({e.kind}, id={e.id})' for e in entities]
     edge_lines = _edge_lines(substrate)
 
-    challenge_lines = [f"{c.state}: {c.argument[:60]}" for c in challenges]
+    challenge_lines = [f"{c.state}: {c.statement[:60]}" for c in challenges]
 
     user_message = (
         f"# Project foundation\n"
@@ -272,14 +272,14 @@ def _build_peer_review(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPa
     substrate = _load_substrate(paths)
     asex = _relevant_assumptions_exclusions(paths)
     challenges = load_model(ChallengeLog, paths.challenges_yaml).entries
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model(EvidenceLog, paths.evidence_yaml).citations
 
     reviewer_role = inputs.get("reviewer_role", "domain expert")
 
     entity_lines = [f'"{e.label}" ({e.kind})' for e in substrate.entities]
     edge_lines = _edge_lines(substrate)
 
-    challenge_lines = [f"{c.state}: {c.argument[:60]}" for c in challenges]
+    challenge_lines = [f"{c.state}: {c.statement[:60]}" for c in challenges]
     evidence_lines = [f"{ev.target_id}/{ev.attribute} ← {ev.bibkey}" for ev in evidence]
     activity = _project_activity_summary(paths)
 
@@ -307,7 +307,7 @@ def _build_research_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Context
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model(EvidenceLog, paths.evidence_yaml).citations
     challenges = load_model(ChallengeLog, paths.challenges_yaml).entries
 
     entity_lines = [f'"{e.label}" (kind={e.kind}, id={e.id})' for e in substrate.entities]
@@ -319,7 +319,7 @@ def _build_research_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Context
 
     evidence_lines = [f"{ev.target_id}/{ev.attribute} ← {ev.bibkey}" for ev in evidence]
     ref_lines = [f"{r.bibkey}: {r.title}" for r in references]
-    open_challenges = [f"{c.target_id}: {c.argument[:60]}" for c in challenges if c.state == "open"]
+    open_challenges = [f"{c.target_id}: {c.statement[:60]}" for c in challenges if c.state == "open"]
     activity = _project_activity_summary(paths)
 
     user_message = (

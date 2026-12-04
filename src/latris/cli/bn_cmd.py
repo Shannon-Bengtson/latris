@@ -23,7 +23,7 @@ PLACE = {
     "set_noisy_or": "formalise.values",
     "learn": "formalise.values",
     "cpts": "formalise.values",
-    "check": "validation",
+    "check": "checks",
     "marginals": "analyse.base_case",
     "query": "analyse.base_case",
     "explain": "analyse.base_case",
@@ -503,7 +503,7 @@ def set_uncertainty(
     node: str = typer.Argument(..., help="The node whose probability table is uncertain."),
     n: float = typer.Option(..., "--n", help="How many observations the table is worth (small = a rough guess)."),
     row: str | None = typer.Option(None, "--row", help="Just one row: 'Parent=state,Other=state'."),
-    reason: str = typer.Option("", "--reason", help="Why this much confidence (e.g. 'elicited from two experts')."),
+    reason: str = typer.Option("", "--rationale", help="Why this much confidence (e.g. 'elicited from two experts')."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing it."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:
@@ -514,7 +514,7 @@ def set_uncertainty(
     """
     from latris.operations import uncertainty
 
-    entry, sha = uncertainty.set_table_uncertainty(node, n, row=row, reason=reason, source_id=source,
+    entry, sha = uncertainty.set_table_uncertainty(node, n, row=row, rationale=reason, source_id=source,
                                                    origin=origin)  # type: ignore[arg-type]
     label = _labels().get(entry.target_id, entry.target_id)
     if json_mode():
@@ -534,8 +534,8 @@ def list_uncertainty() -> None:
 
     specs = uncertainty.bn_specs(require_project(None))
     labels = _labels()
-    rows = [{"node": labels.get(node, node), "cell": cell, "n": e.params["n"], "reason": e.reason,
-             "origin": e.origin, "verification": e.verification}
+    rows = [{"node": labels.get(node, node), "cell": cell, "n": e.params["n"], "reason": e.rationale,
+             "origin": e.origin, "checked": e.checked is not None}
             for node, cells in specs.items() for cell, e in cells.items()]
     if json_mode():
         emit(rows, human=lambda: None)
@@ -620,7 +620,7 @@ def monte_carlo(
     for t in out["tables"]:
         if t["fixed"]:
             continue
-        flag = "" if t["verification"] == "human-verified" else f" [yellow]({t['origin']}, unverified)[/yellow]"
+        flag = "" if t["checked"] else f" [yellow]({t['origin']}, unverified)[/yellow]"
         n = f"worth {t['n']:g}" if t["n"] else "row overrides only"
         console.print(f"  {escape(t['label'])}: {n}{flag}" + (f" — {escape(t['reason'])}" if t["reason"] else ""))
     fixed = [t["label"] for t in out["tables"] if t["fixed"]]
@@ -648,7 +648,7 @@ def sensitivity(
     """Rank CPT parameters by their influence on P(target=state), with provenance.
 
     Each conditional is swept over its range; the tornado shows which parameters
-    move the conclusion — and flags those that aren't human-verified, so you see
+    move the conclusion — and flags those a person hasn't checked, so you see
     when the answer hinges on weakly-grounded cells.
     """
     from latris.operations import bn_sensitivity
@@ -672,7 +672,7 @@ def sensitivity(
                 {"node": labels.get(f.node_id, f.node_id),
                  "given": {labels.get(k, k): v for k, v in f.parent_states.items()},
                  "state": f.state, "influence": round(f.influence, 4), "origin": f.origin,
-                 "human_verified": f.verification == "human-verified", "weakly_grounded": bool(f.weak)}
+                 "human_verified": f.checked is not None, "weakly_grounded": bool(f.weak)}
                 for f in result.findings
             ],
         }
@@ -697,7 +697,7 @@ def sensitivity(
         node = labels.get(f.node_id, f.node_id[:12])
         cond_str = ", ".join(f"{labels.get(k, k[:8])}={v}" for k, v in f.parent_states.items()) or "(prior)"
         param = f"{node} | {cond_str}"
-        verified = "✓" if f.verification == "human-verified" else ("[yellow]⚠ weak[/yellow]" if f.weak else "")
+        verified = "✓" if f.checked is not None else ("[yellow]⚠ weak[/yellow]" if f.weak else "")
         infl = f"{f.influence:.3f}"
         if f.weak and f.influence > 0:
             infl = f"[yellow]{infl}[/yellow]"
@@ -767,7 +767,7 @@ def set_scenario(
     extends: str | None = typer.Option(
         None, "--extends", help="Build on another saved BN scenario: its changes apply first, these on top."),
     description: str = typer.Option("", "--description", "-d", help="What the scenario represents."),
-    reason: str = typer.Option("", "--reason", help="Why these values (assumption, policy, source)."),
+    reason: str = typer.Option("", "--rationale", help="Why these values (assumption, policy, source)."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing the values."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:
@@ -780,7 +780,7 @@ def set_scenario(
 
     scenario, sha = bn_scenarios.set_scenario(
         name, observe=observe, soft=soft, likelihood=likelihood, set_=set_, tables=table, extends=extends,
-        description=description, reason=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
+        description=description, rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
     )
     changes = bn_scenarios.describe_changes(scenario, _labels())
     if json_mode():
@@ -801,8 +801,8 @@ def scenarios() -> None:
     items = bn_scenarios.list_scenarios()
     labels = _labels()
     if json_mode():
-        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.reason,
-               "origin": s.origin, "verification": s.verification, "source_id": s.source_id,
+        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.rationale,
+               "origin": s.origin, "checked": s.checked is not None, "source_id": s.source_id,
                "changes": bn_scenarios.describe_changes(s, labels)} for s in items], human=lambda: None)
         return
     if not items:

@@ -54,7 +54,7 @@ def _claims(p):
 
 
 def test_decision_tree_section_and_claims(dt_project):
-    psa.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, reason="sales | survey",
+    psa.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, rationale="sales | survey",
                   root=dt_project)
     psa.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 60}, root=dt_project)
     p = psa.dt_psa(runs=2000, root=dt_project)
@@ -135,7 +135,7 @@ def test_correlated_inputs_are_not_said_to_be_sampled_independently(mk_project):
     psa.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
                   root=mk_project)
     psa.set_correlation("markov", "Healthy -> Sick", "Healthy -> Sick", 0.8, other_strategy="New drug",
-                        reason="same registry cohort", root=mk_project)
+                        rationale="same registry cohort", root=mk_project)
     p = psa.markov_psa(runs=200, root=mk_project)
     text = "\n".join(_kind("markov_psa").render(p))
     assert ("Sampled together: P(Healthy → Sick) and P(Healthy → Sick) under New drug (rank correlation +0.8: "

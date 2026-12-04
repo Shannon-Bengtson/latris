@@ -69,7 +69,7 @@ def test_remove_nonexistent_edge_404(client: TestClient) -> None:
 
 def test_attributes_mature_endpoint_removed(client: TestClient, project: Path) -> None:
     """Per-attribute mature endpoint was removed when maturity moved to
-    the parent Entity/Edge — see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    the parent Entity/Edge — see docs/engineering/SCHEMA_NOTES.md → "The ladder".
     Hitting the old path should return 404.
     """
     a, _ = node_ops.add_node("X", root=project)
@@ -109,7 +109,7 @@ def test_challenge_nonexistent_target_404(client: TestClient) -> None:
         "/api/challenges",
         json={
             "target": "node_DOESNOTEXIST12345678ABCDE",
-            "argument": "This is wrong",
+            "statement": "This is wrong",
         },
     )
     assert resp.status_code == 404

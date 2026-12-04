@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
 
 app = typer.Typer(help="Bow-tie (threats, barriers, consequences) operations.", no_args_is_help=True)
@@ -19,7 +19,7 @@ PLACE = {
     "barrier": "formalise.definitions",
     "frequency": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()
@@ -82,7 +82,7 @@ def barrier(
              "origin": origin, "notes": notes}
     kwargs = {k: v for k, v in given.items() if v is not None}
     if verified is not None:
-        kwargs["verification"] = verification(verified)
+        kwargs["checked"] = verified
     entry, sha = bt.set_barrier(target, **kwargs)
     if json_mode():
         emit(entry, human=lambda: None, commit_sha=sha)
@@ -107,7 +107,7 @@ def frequency(
     from latris.operations import bow_tie as bt
 
     entry, sha = bt.set_frequency(target, per_year, origin=origin, source_id=source,  # type: ignore[arg-type]
-                                  verification=verification(verified), notes=notes)
+                                  checked=verified, notes=notes)
     if json_mode():
         emit(entry, human=lambda: None, commit_sha=sha)
         return

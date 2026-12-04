@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
@@ -25,10 +25,10 @@ class RangeRequest(BaseModel):
     params: dict[str, float] = {}  # or {"mean": m, "sd": s} for a beta or gamma; {"n": …} for a Dirichlet
     quantity: str | None = None
     strategy: str | None = None  # Markov only
-    reason: str = ""
+    rationale: str = ""
     source_id: str | None = None
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
     clear: bool = False
 
 
@@ -40,10 +40,10 @@ class CorrelationRequest(BaseModel):
     other_quantity: str | None = None
     strategy: str | None = None  # Markov only
     other_strategy: str | None = None  # Markov only
-    reason: str = ""
+    rationale: str = ""
     source_id: str | None = None
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
     clear: bool = False
 
 
@@ -78,8 +78,8 @@ def add_routes(router: APIRouter, model_type: str) -> None:
                     "commit_sha": psa.clear_range(model_type, body.target, quantity=body.quantity,
                                                   strategy=body.strategy, root=root)}
         entry, sha = psa.set_range(model_type, body.target, body.distribution, body.params, quantity=body.quantity,
-                                   strategy=body.strategy, reason=body.reason, source_id=body.source_id,
-                                   origin=body.origin, verification=body.verification, root=root)
+                                   strategy=body.strategy, rationale=body.rationale, source_id=body.source_id,
+                                   origin=body.origin, checked=body.checked, root=root)
         return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
     @router.post("/correlation")
@@ -92,9 +92,10 @@ def add_routes(router: APIRouter, model_type: str) -> None:
         if body.clear:
             return {"result": {"cleared": [body.target, body.other]},
                     "commit_sha": psa.clear_correlation(model_type, body.target, body.other, **names, root=root)}
-        entry, sha = psa.set_correlation(model_type, body.target, body.other, body.rho, **names, reason=body.reason,
+        entry, sha = psa.set_correlation(model_type, body.target, body.other, body.rho, **names,
+                                         rationale=body.rationale,
                                          source_id=body.source_id, origin=body.origin,
-                                         verification=body.verification, root=root)
+                                         checked=body.checked, root=root)
         return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
     @router.post("/psa")

@@ -13,8 +13,8 @@ the source extracts those checks quote, findings (as proposed), open
 challenges, and interpretation prose with the claims it was written
 against. Opening it re-verifies each carried quote (``build._carry_check``)
 and marks prose out of date where the copy's claims differ. Not carried:
-the git history, full texts, approvals, resolved challenges and sign-offs
-(docs/engineering/SHARE_LINK.md).
+the git history, full texts and finding approvals (docs/engineering/SHARE_LINK.md). Closed entries,
+sign-offs and the origins that differ from the spec's are carried (``operations/spec_carried.py``).
 
 Payload: JSON ``{"v": 2, "name", "question", "model_type", "spec"}``,
 raw-DEFLATE compressed, base64url without padding.
@@ -43,7 +43,7 @@ from latris.schema import (
     ConfidenceSet,
     DecisionLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     PolaritySet,
     ProjectFoundation,
     QuestionLog,
@@ -63,6 +63,7 @@ from latris.schema.build_spec import (
     SpecFinding,
     SpecInterpretation,
     SpecLink,
+    SpecQuestion,
     SpecSource,
 )
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
@@ -117,8 +118,10 @@ def _require_unique_labels(substrate: Substrate) -> None:
         seen.add(e.label.casefold())
 
 
-def _namer(substrate: Substrate, labels: dict[str, str]) -> Callable[[str | None], str | None]:
-    """How the spec names a target: a factor by its label, a link as ``from -> to``."""
+def _namer(substrate: Substrate, labels: dict[str, str], tests: dict[str, str] | None = None
+           ) -> Callable[[str | None], str | None]:
+    """How the spec names a target: a factor by its label, a link as ``from -> to``, and what else the
+    spec carries by its place or name (``tests``: id → ``tests[2]``, ``findings[1]``, ``scenario: Flood``)."""
     edges = {e.id: e for e in substrate.edges}
 
     def name(target_id: str | None) -> str | None:
@@ -126,14 +129,16 @@ def _namer(substrate: Substrate, labels: dict[str, str]) -> Callable[[str | None
             return None
         if target_id in labels:
             return labels[target_id]
+        if tests and target_id in tests:
+            return tests[target_id]
         edge = edges.get(target_id)
         return f"{labels[edge.from_id]} -> {labels[edge.to_id]}" if edge else None
 
     return name
 
 
-def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
-              ) -> tuple[list[SpecFactor], list[SpecLink], list[SpecSource]]:
+def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str], spec_origin: str | None,
+              spec_by: str | None) -> tuple[list[SpecFactor], list[SpecLink], list[SpecSource]]:
     """The factors and links with what is said about them, and the sources they cite."""
     descriptions = {e.target_id: e.value
                     for e in load_model_or_default(DescriptionSet, paths.descriptions_yaml).entries}
@@ -145,7 +150,11 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
     }
     weights = {e.target_id: e.value
                for e in load_model_or_default(FloatSet, paths.view_attribute_path("fcm", "weight")).entries}
-    evidence = load_model_or_default(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).citations
+
+    def own(thing: Any) -> Any:
+        """A thing's origin, said only when it isn't the spec's."""
+        return thing.origin if thing.origin != spec_origin else None
 
     def cites(target_id: str, *, against: bool) -> list[str | SpecCitation]:
         """Each source cited on the target, with the check made of it (by its key alone when unchecked)."""
@@ -153,16 +162,20 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
         for e in evidence:
             if e.target_id != target_id or e.is_against != against:
                 continue
+            by = e.author.name if e.author.name != spec_by else None
             if e.support_verdict != "unverified" and not isinstance(out.get(e.bibkey), SpecCitation):
-                out[e.bibkey] = SpecCitation(key=e.bibkey, check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
+                out[e.bibkey] = SpecCitation(key=e.bibkey, origin=own(e), by=by,
+                                             check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
             else:
-                out.setdefault(e.bibkey, e.bibkey)
+                out.setdefault(e.bibkey, SpecCitation(key=e.bibkey, origin=own(e), by=by) if own(e) or by
+                               else e.bibkey)
         return list(out.values())
 
     factors = [
         SpecFactor(
             label=e.label, kind=e.kind, description=descriptions.get(e.id),
             sources=cites(e.id, against=False), contradicts=cites(e.id, against=True),
+            origin=own(e), checked=formalisms.spec_check_of(e),
         )
         for e in substrate.entities
     ]
@@ -172,15 +185,17 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
         links.append(SpecLink.model_validate({
             "from": labels[edge.from_id], "to": labels[edge.to_id], "kind": edge.kind,
             "polarity": pol.value if pol and pol.value in ("+", "-") else None,
-            "reason": pol.rationale if pol else None,
+            "rationale": pol.rationale if pol else None,
             "weight": weights.get(edge.id), "description": descriptions.get(edge.id),
             "confidence": confidence.get(edge.id),
             "sources": cites(edge.id, against=False), "contradicts": cites(edge.id, against=True),
+            "origin": own(edge), "checked": formalisms.spec_check_of(edge),
         }))
     sources = [
         SpecSource(
             key=r.bibkey, title=r.title, authors=list(r.authors), year=r.year, container=r.container,
-            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via, **_extract(r),
+            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via, origin=own(r),
+            checked=formalisms.spec_check_of(r), **_extract(r),
         )
         for r in load_model_or_default(ReferenceLibrary, paths.references_yaml).entries
     ]
@@ -202,28 +217,32 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
     """Assumptions, open questions, findings, open challenges, decisions and interpretation, as spec fields."""
     from latris.operations.findings import list_findings
     from latris.operations.interpret import load_interpretation
+    from latris.operations.spec_carried import spec_closed, spec_signoffs
 
     return {
         "assumptions": [
-            SpecAssumption(text=a.statement, target=name(a.target_id), rationale=a.rationale)
+            SpecAssumption(text=a.statement, target=name(a.target_id), rationale=a.rationale, origin=a.origin,
+                           by=a.author.name, closed=spec_closed(a))
             for a in load_model_or_default(AssumptionLog, paths.assumptions_yaml).entries
         ],
-        "questions": [q.question for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries
-                      if q.disposition == "open"],
+        "questions": [SpecQuestion(text=q.statement, origin=q.origin, by=q.author.name, closed=spec_closed(q))
+                      for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries],
+        "signoffs": spec_signoffs(paths, name),
         "findings": [
             SpecFinding(
                 statement=f.statement, category=f.category, detail=f.detail,
                 targets=[n for n in (name(t) for t in f.target_ids) if n],
             )
             for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
-            if f.maturity in ("proposed", "reviewed", "approved")
         ],
         "challenges": [
-            SpecChallenge(argument=c.argument, target=name(c.target_id))
-            for c in load_model_or_default(ChallengeLog, paths.challenges_yaml).entries if c.state == "open"
+            SpecChallenge(statement=c.statement, target=name(c.target_id), origin=c.origin, by=c.author.name,
+                          closed=spec_closed(c))
+            for c in load_model_or_default(ChallengeLog, paths.challenges_yaml).entries
         ],
         "decisions": [
-            SpecDecision(statement=d.statement, rationale=d.rationale, target=name(d.target_id))
+            SpecDecision(statement=d.statement, rationale=d.rationale, target=name(d.target_id), origin=d.origin,
+                         by=d.author.name, closed=spec_closed(d))
             for d in load_model_or_default(DecisionLog, paths.decisions_yaml).entries
         ],
         "interpretation": [
@@ -243,6 +262,24 @@ def _spec_outcome(paths: ProjectPaths, model_type: str | None, labels: dict[str,
     # states are its outcomes but aren't given as a spec's ``outcome``.
     outcome_ids = sorted(plugin.outcome_ids(paths)) if plugin and plugin.outcome_role else []
     return next((labels[i] for i in outcome_ids if i in labels), None)
+
+
+def _spec_origin(substrate: Substrate):  # noqa: ANN202
+    """The spec's own origin, for what states none (roles, gates, settings): the one most of the model's
+    factors and links have."""
+    from collections import Counter
+
+    counts = Counter(x.origin for x in [*substrate.entities, *substrate.edges])
+    return counts.most_common(1)[0][0] if counts else None
+
+
+def _spec_by(paths: ProjectPaths) -> str | None:
+    """The person most of the model's citations were attached by: the one a citation that names nobody is
+    taken to be from."""
+    from collections import Counter
+
+    counts = Counter(e.author.name for e in load_model_or_default(EvidenceLog, paths.evidence_yaml).citations)
+    return counts.most_common(1)[0][0] if counts else None
 
 
 def _spec_context(foundation: ProjectFoundation) -> SpecContext | None:
@@ -266,17 +303,97 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
     _require_unique_labels(substrate)
-    factors, links, sources = _spec_map(paths, substrate, labels)
+    spec_origin, spec_by = _spec_origin(substrate), _spec_by(paths)
+    factors, links, sources = _spec_map(paths, substrate, labels, spec_origin, spec_by)
     blocks = {f.spec_field: f.spec_export(paths, labels)
               for f in formalisms.all_formalisms() if f.spec_field and f.spec_export is not None}
+    carried: list[str] = []  # the ids of the tests the spec carries, in its order
+    tests = _export_tests(paths, model_type, labels, carried)
+    from latris.operations.spec_carried import stated_origins
+
     spec = BuildSpec(
-        model_type=model_type, context=_spec_context(foundation),
+        model_type=model_type, made_in=foundation.name or paths.root.name, origin=spec_origin, by=spec_by,
+        context=_spec_context(foundation),
         outcome=_spec_outcome(paths, model_type, labels), factors=factors, links=links, sources=sources,
-        **_spec_records(paths, model_type, _namer(substrate, labels)),
+        **_spec_records(paths, model_type, _namer(substrate, labels, {
+            **{t: f"tests[{i}]" for i, t in enumerate(carried, 1)}, **_carried_names(paths, model_type)})),
+        tests=tests, origins=stated_origins(paths, _namer(substrate, labels), spec_origin),
         analyses=_export_analyses(paths), carried_results=_export_carried(paths),
         **blocks,
     )
     return foundation, spec
+
+
+def _carried_names(paths: ProjectPaths, model_type: str | None) -> dict[str, str]:
+    """How an entry names a finding or a saved scenario the spec carries, by its ID."""
+    from latris.operations.findings import list_findings
+    from latris.operations.scenarios import saved
+    from latris.schema.build_spec import SPEC_SCENARIO
+
+    if not model_type:
+        return {}
+    out = {f.id: f"findings[{i}]" for i, f in enumerate(list_findings(model_type=model_type, root=paths.root), 1)}
+    out.update({s.id: SPEC_SCENARIO + s.name for mt, s in saved(paths) if mt == model_type})
+    return out
+
+
+def _stays_behind(t, labels: dict[str, str], scenario_names: dict[str, str]) -> bool:  # noqa: ANN001
+    """Whether a spec leaves this test out."""
+    from latris.operations.predictors import MODEL
+
+    if t.retired is not None or t.origin == "computed" or t.other is not None or t.data is not None \
+            or t.independence is not None or t.refutation is not None or t.library is not None:
+        # A retired test stays behind, Latris's own checks are made afresh on the copy, a test of two
+        # model types has nothing to run on in a spec, which carries one, and a test against data reads
+        # a dataset the copy may not hold. A library model's check reads results the copy hasn't run.
+        return True
+    if any(x.target_id != MODEL and x.target_id not in labels
+           for x in (t.observe, t.criterion.than, t.setup.sweep, *t.setup.changes) if x is not None):
+        return True  # it names a factor the model no longer has
+    return bool(t.setup.scenario) and t.setup.scenario not in scenario_names  # its scenario is no longer saved
+
+
+def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str, str],
+                  carried: list[str] | None = None) -> list[Any]:
+    """The active tests of this model type, naming factors by label. Their runs stay behind: the copy runs
+    them on the model it builds."""
+    from latris.operations import model_tests
+    from latris.operations.predictors import MODEL
+    from latris.schema.build_spec import SpecTest
+
+    def named(part: Any) -> dict[str, Any] | None:
+        if part is None:
+            return None
+        said = part.model_dump(exclude_none=True)
+        target = said.pop("target_id")
+        return {"target": target if target == MODEL else labels[target], **said}
+
+    from latris.operations import provenance as entries
+    from latris.schema.provenance import Evidence
+
+    cited = {e.target_id: e.bibkey for e in reversed(entries.load_entries(paths, Evidence).entries)
+             if e.attribute == "criterion" and e.stance == "for"}
+    from latris.operations.scenarios import saved
+
+    scenario_names = {s.id: s.name for mt, s in saved(paths) if mt == model_type}
+    out = []
+    for t in model_tests.load(paths).tests:
+        c = t.criterion
+        if t.model_type != model_type or _stays_behind(t, labels, scenario_names):
+            continue
+        tolerance = (f"{c.tolerance * 100:g}%" if c.tolerance_relative else c.tolerance) \
+            if c.tolerance is not None else None
+        out.append(SpecTest.model_validate({k: v for k, v in {
+            "kind": t.kind, "statement": None if model_tests.written_for_them(t, paths) else t.statement,
+            "observe": named(t.observe), "scenario": scenario_names.get(t.setup.scenario or ""),
+            "changes": [named(x) for x in t.setup.changes], "sweep": named(t.setup.sweep),
+            "expect": c.expect, "min": c.min, "max": c.max, "equals": c.equals, "tolerance": tolerance,
+            "rank": c.rank, "than": named(c.than), "choice": c.choice, "source": cited.get(t.id),
+            "rationale": t.rationale or "", "origin": t.origin, "by": t.author.name, **formalisms.spec_checks(t),
+        }.items() if v is not None}))
+        if carried is not None:
+            carried.append(t.id)
+    return out
 
 
 def _export_analyses(paths):  # noqa: ANN001, ANN202

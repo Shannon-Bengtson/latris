@@ -13,7 +13,7 @@ Detail mode is a table view for systematic review. It is useful when the canvas 
 
 - Labels and kinds.
 - Descriptions.
-- Confidence and per-element maturity (proposed → reviewed → approved).
+- Confidence, and where each factor and link stands (proposed → checked → signed off).
 - Evidence indicators.
 - Review annotations and unresolved questions.
 - Mapping or model-specific status.

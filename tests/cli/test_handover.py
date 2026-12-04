@@ -15,7 +15,7 @@ from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import DecisionLog, EvidenceLinkSet
+from latris.schema import DecisionLog, EvidenceLog
 
 SPEC = """
 outcome: Departures
@@ -71,7 +71,7 @@ def test_a_person_can_check_a_citation_against_its_source(project: Path) -> None
         "--rationale", "Table 3: hours predict exhaustion.",
     ])
     assert result.exit_code == 0, result.output
-    link = load_model(EvidenceLinkSet, ProjectPaths(project).evidence_links_yaml).entries[0]
+    link = load_model(EvidenceLog, ProjectPaths(project).evidence_yaml).entries[0]
     assert link.support_verdict == "supports"
     assert link.verified_by == "human"  # who attached it is unchanged
     assert "(checked by a person)" in (link.notes or "")
@@ -180,9 +180,9 @@ def test_context_and_extracts_from_a_spec_reach_the_report(tmp_path: Path, git_i
 def test_record_listings_speak_json(project: Path) -> None:
     findings = json.loads(CliRunner().invoke(app, ["--json", "finding", "list"]).output)["result"]
     assert findings[0]["statement"] == "Workload drives departures through burnout."
-    CliRunner().invoke(app, ["challenge", "open", "Burnout", "It may follow intent to leave."])
+    CliRunner().invoke(app, ["challenge", "add", "It may follow intent to leave.", "--target", "Burnout"])
     challenges = json.loads(CliRunner().invoke(app, ["--json", "challenge", "list"]).output)["result"]
-    assert challenges[0]["argument"] == "It may follow intent to leave."
+    assert challenges[0]["statement"] == "It may follow intent to leave."
     shown = json.loads(CliRunner().invoke(app, ["--json", "project", "show"]).output)["result"]
     assert shown["statement"] == "Why do volunteers leave?"
 
@@ -216,7 +216,7 @@ def test_handover_route(project: Path) -> None:
 def test_choosing_a_model_type_with_a_reason_clears_its_item(project: Path) -> None:
     item = next(i for i in handover_check(root=project).items if i.kind == "missing_rationale")
     assert item.area == "approach" and "latris project choose" in item.command
-    out = CliRunner().invoke(app, ["project", "choose", "cld", "--why", "Feedback between workload and departures."])
+    out = CliRunner().invoke(app, ["project", "choose", "cld", "--rationale", "Feedback between workload and departures."])
     assert out.exit_code == 0, out.output
     assert "missing_rationale" not in _kinds(project)
 
@@ -230,7 +230,7 @@ factors:
   - label: Support
   - label: Stress
 links:
-  - {from: Support, to: Stress, polarity: "+", reason: Peers help., description: Good support reduces stress.}
+  - {from: Support, to: Stress, polarity: "+", rationale: Peers help., description: Good support reduces stress.}
 """
     build_ops.build_from_spec(build_ops.load_spec(spec), root=root)
     item = next(i for i in handover_check(root=root).items if i.kind == "contradictions")

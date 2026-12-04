@@ -17,7 +17,7 @@ from latris.ai.context._shared import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import ChallengeLog, EvidenceLinkSet, QuestionLog, ReferenceLibrary
+from latris.schema import ChallengeLog, EvidenceLog, QuestionLog, ReferenceLibrary
 from latris.schema.interpretation import INTERPRET_SECTION_IDS
 
 
@@ -25,7 +25,7 @@ def _build_expand_bibliography(paths: ProjectPaths, inputs: dict[str, Any]) -> C
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     focus = inputs.get("focus_area", "")
 
     by_id = {e.id: e for e in substrate.entities}
@@ -38,16 +38,16 @@ def _build_expand_bibliography(paths: ProjectPaths, inputs: dict[str, Any]) -> C
             f"  - {src.label if src else edge.from_id} → {dst.label if dst else edge.to_id} ({edge.kind})"
         )
     ref_lines = [f"  - {r.bibkey}: {r.title} ({r.year})" for r in refs.entries]
-    ev_lines = [f"  - {e.bibkey} → {e.target_id}/{e.attribute}" for e in evidence.entries]
+    ev_lines = [f"  - {e.bibkey} → {e.target_id}/{e.attribute}" for e in evidence.citations]
 
     # Load provenance concerns that drive research needs
     challenges = load_model(ChallengeLog, paths.challenges_yaml)
     open_challenges = [c for c in challenges.entries if c.state == "open"]
-    challenge_lines = [f"  - [{c.target_id[:12]}] {c.argument[:100]}" for c in open_challenges]
+    challenge_lines = [f"  - [{c.target_id[:12]}] {c.statement[:100]}" for c in open_challenges]
 
     questions = load_model(QuestionLog, paths.questions_yaml)
-    open_questions = [q for q in questions.entries if q.disposition == "open"]
-    question_lines = [f"  - {q.question}" for q in open_questions]
+    open_questions = [q for q in questions.entries if q.stands]
+    question_lines = [f"  - {q.statement}" for q in open_questions]
 
     asex = _relevant_assumptions_exclusions(paths)
     assumption_lines = [f"  - {a}" for a in asex["assumptions"]]
@@ -59,7 +59,7 @@ def _build_expand_bibliography(paths: ProjectPaths, inputs: dict[str, Any]) -> C
         f"## Entities ({len(substrate.entities)})\n" + "\n".join(entity_lines) + "\n\n"
         f"## Edges ({len(substrate.edges)})\n" + "\n".join(edge_lines) + "\n\n"
         f"# Current references ({len(refs.entries)})\n" + "\n".join(ref_lines) + "\n\n"
-        f"# Current evidence links ({len(evidence.entries)})\n"
+        f"# Current evidence links ({len(evidence.citations)})\n"
         + "\n".join(ev_lines)
         + "\n\n"
         + _format_block("Open challenges (disputes needing evidence)", challenge_lines)
@@ -89,12 +89,12 @@ def _build_cross_reference_check(paths: ProjectPaths, inputs: dict[str, Any]) ->
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
 
     by_id = {e.id: e for e in substrate.entities}
 
     # Pre-compute which elements have evidence so the LLM can focus on gaps
-    cited_targets = {e.target_id for e in evidence.entries}
+    cited_targets = {e.target_id for e in evidence.citations}
     entity_lines = [
         f"  - {e.id}: {e.label} ({e.kind})" + (" [HAS EVIDENCE]" if e.id in cited_targets else "")
         for e in substrate.entities
@@ -109,13 +109,13 @@ def _build_cross_reference_check(paths: ProjectPaths, inputs: dict[str, Any]) ->
             f"{dst.label if dst else edge.to_id} ({edge.kind}){tag}"
         )
     ref_lines = [f"  - {r.bibkey}: {r.title}" for r in refs.entries]
-    ev_lines = [f"  - {e.bibkey} -> {e.target_id}/{e.attribute}" for e in evidence.entries]
+    ev_lines = [f"  - {e.bibkey} -> {e.target_id}/{e.attribute}" for e in evidence.citations]
 
     # Token budget: only feed Tier-0 content for the top 20 most
     # relevant references. Cited bibkeys come first; uncited ones
     # fill the remainder so unused references can still be sanity-
     # checked against snapshot text.
-    cited_bibkeys = {e.bibkey for e in evidence.entries}
+    cited_bibkeys = {e.bibkey for e in evidence.citations}
     cited_refs = [r for r in refs.entries if r.bibkey in cited_bibkeys]
     uncited_refs = [r for r in refs.entries if r.bibkey not in cited_bibkeys]
     tier0_refs = (cited_refs + uncited_refs)[:20]
@@ -132,7 +132,7 @@ def _build_cross_reference_check(paths: ProjectPaths, inputs: dict[str, Any]) ->
                 "(cited first, then uncited; abstracts / snapshots / user notes)"
             ),
         )
-        + f"Evidence links ({len(evidence.entries)}):\n" + "\n".join(ev_lines) + "\n\n"
+        + f"Evidence links ({len(evidence.citations)}):\n" + "\n".join(ev_lines) + "\n\n"
         "# Task\n"
         "Audit evidence coverage. Report:\n"
         "- uncited_elements: the TOP 10 most critical elements lacking "
@@ -153,7 +153,7 @@ def _build_summarize_reference(paths: ProjectPaths, inputs: dict[str, Any]) -> C
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
 
     bibkey = inputs["bibkey"]
     ref = next((r for r in refs.entries if r.bibkey == bibkey), None)
@@ -166,7 +166,7 @@ def _build_summarize_reference(paths: ProjectPaths, inputs: dict[str, Any]) -> C
         )
 
     # Evidence links using this bibkey.
-    ev_for_ref = [e for e in evidence.entries if e.bibkey == bibkey]
+    ev_for_ref = [e for e in evidence.citations if e.bibkey == bibkey]
     ev_lines = [f"  - {e.target_id}/{e.attribute}" for e in ev_for_ref]
 
     entity_lines = [f"  - {e.id}: {e.label} ({e.kind})" for e in substrate.entities]
@@ -224,7 +224,7 @@ def _build_scan_evidence_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     asex = _relevant_assumptions_exclusions(paths)
     model_type = inputs.get("model_type", "cld")
 
@@ -237,7 +237,7 @@ def _build_scan_evidence_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
 
     ref_lines = [f"- {r.bibkey}: {r.title}" for r in refs.entries]
     ev_lines = [
-        f"- {ev.bibkey} → {ev.target_id}/{ev.attribute}" for ev in evidence.entries
+        f"- {ev.bibkey} → {ev.target_id}/{ev.attribute}" for ev in evidence.citations
     ]
 
     activity = _project_activity_summary(paths)
@@ -252,7 +252,7 @@ def _build_scan_evidence_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
         + ("\n".join(edge_lines) + "\n\n" if edge_lines else "(none)\n\n")
         + f"# References ({len(refs.entries)})\n"
         + ("\n".join(ref_lines) + "\n\n" if ref_lines else "(none)\n\n")
-        + f"# Evidence links ({len(evidence.entries)})\n"
+        + f"# Evidence links ({len(evidence.citations)})\n"
         + ("\n".join(ev_lines) + "\n\n" if ev_lines else "(none)\n\n")
         + _format_block("Assumptions", asex["assumptions"])
         + _format_block("Exclusions", asex["exclusions"])

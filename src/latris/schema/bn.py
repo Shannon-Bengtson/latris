@@ -10,7 +10,7 @@ Stored (one file each, via the generic view-attribute path convention):
 - ``views/parameters/bn-cpt.yaml``          — :class:`CPTSet`
 - ``views/parameters/bn-scenarios.yaml``    — :class:`BNScenarioSet` (named what-ifs)
 
-Each CPT row carries its own provenance (origin / verification / source), so a
+Each CPT row carries its own provenance (origin / checked / source), so a
 single elicited conditional distribution is independently attributable — and a
 one-number edit is a one-line, sourced git diff.
 
@@ -27,9 +27,8 @@ from pydantic import Field, model_validator
 
 from latris.schema.attributes import EntryBase, _Base
 from latris.schema.common import (
-    Informants,
+    Provenanced,
     ProvenanceOrigin,
-    ProvenanceVerification,
 )
 
 
@@ -59,7 +58,7 @@ class StateSpaceSet(_Base):
     entries: list[StateSpaceEntry] = Field(default_factory=list)
 
 
-class CPTRow(_Base):
+class CPTRow(Provenanced):
     """One conditional distribution: ``P(node | parents = parent_states)``.
 
     ``parent_states`` maps each parent node id to one of its states (empty for
@@ -70,11 +69,7 @@ class CPTRow(_Base):
 
     parent_states: dict[str, str] = Field(default_factory=dict)
     p: list[float]
-    origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
-    source_id: str | None = None
     contested: bool = False
-    informants: Informants = Field(default_factory=Informants)
 
     @model_validator(mode="after")
     def _check_probs(self) -> CPTRow:
@@ -136,7 +131,7 @@ class CPTSet(_Base):
 # spec; the expansion is derived at compute time. See ``operations/_bn_canonical``.
 
 
-class NoisyOrLink(_Base):
+class NoisyOrLink(Provenanced):
     """One cause in a Noisy-OR: ``P(child active | only this cause active)``.
 
     ``active_state`` is the parent state that counts as the cause being
@@ -148,8 +143,6 @@ class NoisyOrLink(_Base):
     active_state: str
     prob: float
     origin: ProvenanceOrigin = "human-elicited"
-    verification: ProvenanceVerification = "unverified"
-    source_id: str | None = None
 
     @model_validator(mode="after")
     def _check_prob(self) -> NoisyOrLink:
@@ -221,10 +214,10 @@ class SensitivityFinding(_Base):
     influence: float
     baseline_prob: float
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
     source_id: str | None = None
     contested: bool = False
-    weak: bool = False  # influential but not human-verified (or contested)
+    weak: bool = False  # influential but not checked by a person (or contested)
     low: float = 0.0  # the range the cell was swept across
     high: float = 1.0
     range_source: str = "any value from 0 to 1"  # or "5th–95th percentile, worth n observations"
@@ -273,14 +266,18 @@ class BNTableOverride(_Base):
         return self
 
 
-class BNScenario(_Base):
+class BNScenario(Provenanced):
     """A named what-if over the network: observations, interventions and table overrides.
 
     ``extends`` names another scenario this one builds on (its changes apply
     first, this one's on top), and comparisons measure a scenario against the
     one it extends when both are compared — as for SD scenarios.
+
+    ``id`` is what an entry about the scenario and a result that ran it refer to, so both follow a
+    rename; saving a scenario again under its name keeps its ID.
     """
 
+    id: str
     name: str
     description: str = ""
     extends: str | None = None
@@ -289,9 +286,6 @@ class BNScenario(_Base):
     likelihood: dict[str, dict[str, float]] = Field(default_factory=dict)
     interventions: dict[str, str] = Field(default_factory=dict)
     tables: list[BNTableOverride] = Field(default_factory=list)
-    reason: str = ""
-    origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
     source_id: str | None = None
 
     @model_validator(mode="after")

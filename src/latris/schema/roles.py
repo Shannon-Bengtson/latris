@@ -6,7 +6,7 @@ E.g., a substrate ``variable`` might have role ``stock`` in a System
 Dynamics view, or role ``chance`` in a Bayesian Network view.
 
 Roles participate in the same provenance lifecycle as other attributes:
-they carry maturity, origin, verification, informants, and can be
+they carry origin and a check, and can be
 contested.  This matters because classification decisions (is this a
 stock or an auxiliary?) are genuine modelling judgements.
 """

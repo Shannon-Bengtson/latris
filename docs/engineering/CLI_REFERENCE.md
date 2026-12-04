@@ -29,7 +29,7 @@ one are by command group.
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt uncertainty`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
 | Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
 | Formalise: Ranges | `bn clear-uncertainty`, `bn set-uncertainty`, `bn uncertainty`, `bowtie uncertainty`, `dt correlate`, `dt range`, `eq uncertainty`, `et uncertainty`, `ft uncertainty`, `markov correlate`, `markov range`, `sd clear-uncertainty`, `sd set-uncertainty`, `sd uncertainty` |
-| Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq scenario`, `eq scenarios`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
+| Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
 | Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc check` |
 | Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
@@ -37,6 +37,8 @@ one are by command group.
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
+| **Test** | `test add`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
+| Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
@@ -45,12 +47,12 @@ one are by command group.
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
-| *Evidence* (track) | `assumption add`, `decision log`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence remove`, `exclusion add`, `prediction add`, `question add`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
+| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
 | *Data* (track) | `data add`, `data list`, `data show` |
-| *Review and challenge* (track) | `challenge list`, `challenge open`, `challenge resolve`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff record` |
-| *Verification and validation* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
+| *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
+| *Checks* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
-| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
+| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
 | Composite | `build` |
 
 <!-- commands-by-place:end -->
@@ -69,8 +71,16 @@ latris replicate list                            # textbook models rebuilt in La
 latris replicate check [ID ...] [--keep DIR]     # build each, run its analyses, compare with the known results
                                                  # (one that fetches its data is skipped offline)
 latris replicate build ID DIR                    # one as a project of your own, analyses run
+latris replicate changed [--ask]                 # in a project started from the library: what the model says differently now
 latris --json <group> <command> ...
 ```
+
+`--verified`, on the commands that set a value, records that you have
+checked it: the value is stored with `checked` (your name and the time).
+Setting or editing the value again without `--verified` clears that, and a
+session an AI agent drives is refused the flag: only a person checks (a
+build with `--verified-by human --confirmed-by-person` is how an agent
+records what a person checked and told it).
 
 `--json` (before the command group) makes supported commands print one
 JSON object instead of rich text: `{"result": ..., "commit_sha": ...}` for
@@ -110,9 +120,19 @@ The replications are also the **library**: starting points for a project of
 your own. `latris init <name> --from <id>` creates the project, builds the
 model, runs its analyses and prints how many of its results reproduce the
 original; the project's question is the model's, and
-`provenance/library-origin.yaml` records which model it started from. Its
-citations are recorded as attached by an AI (nobody has read the sources for
-this project). The server serves the same: `GET /api/library`,
+`provenance/imports.yaml` records which model it started from, who loaded
+it and what came with it. The results the original must reproduce become
+the project's first comparison tests (`latris test list`; kind
+`library-check`, set by the library and already run), so the project keeps
+being held to its source as it is changed. One reads as inconclusive when
+the result it reads is out of date: run that analysis again, then `latris
+test run`. Its citations are recorded as attached by an AI
+(nobody has read the sources for this project), and so is everything else
+a model's file doesn't say a person wrote or checked. `latris replicate
+changed` says what the library model says differently now than when it was
+loaded (`GET /api/library/changes`), and `--ask` raises an open question
+about each difference (`POST /api/library/changes/ask`); nothing else is
+changed. The server serves the same: `GET /api/library`,
 `GET /api/library/{id}` (with its checks), `POST /api/library/{id}/load` (into
 the open project, which must have no factors and no uncommitted changes yet) and
 `GET /api/library/loaded`. Each catalogue entry lists the optional extras its
@@ -131,16 +151,16 @@ latris project show
 latris project set-question "..."
 latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience
 latris project select-models <model-types>
-latris project choose <model-type> --why "..."   # choose one and record why (the report's Modelling Approach)
+latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris build --spec model.yaml [--verified-by human|ai]   # '-' reads stdin
 ```
 
 `build` adds a whole model from one YAML or JSON spec — `factors` (label,
 kind, description, sources, contradicts), `links` (from, to, kind, polarity,
-reason, weight, description, confidence, sources, contradicts), `sources` (key, title, authors,
+rationale, weight, description, confidence, sources, contradicts), `sources` (key, title, authors,
 year, container, doi, url, notes), `assumptions` (text, or text + target +
 rationale), `questions`, `findings` (statement, category, detail, targets;
-recorded as proposed), `challenges` (argument, target), `interpretation`
+recorded as proposed), `challenges` (statement, target), `interpretation`
 (section, prose, by), `decisions` (statement, rationale, target), `outcome`
 and an optional `model_type` — as **one commit**. Links and citations refer to
 factors by label and to sources by key, from the spec or already in the
@@ -148,7 +168,18 @@ project. The whole spec is checked first and nothing changes if anything
 fails to resolve; a step that can only fail while it is applied (`bn.learn`
 from a dataset that doesn't fit the network) rolls the build back, files it
 created included. Field names match the hosted MCP server's
-`apply_changes` operations. See `src/latris/schema/build_spec.py`.
+`apply_changes` operations. See `src/latris/schema/build_spec.py`. A spec
+written before these keys were renamed spelt a link's or a range's `rationale` as `reason` and
+a challenge's `statement` as `argument`; those still read.
+
+A spec written by `latris export spec` (and so a share link) also says
+where each thing came from and who checked it: `made_in`, `origin` and
+`by` at the top, and `origin`, `checked` (`by`, `at`) and `by` on the
+items that differ or were checked. Building it keeps them, so a check
+reads as made by that person, on that date, in that model. An AI agent's
+own `latris build` keeps the origins and drops the people (it says how
+many checks it left): only an import or a person's build brings a check
+with it.
 
 ## Substrate: Nodes And Edges
 
@@ -196,13 +227,30 @@ latris ref import <bibfile>
 latris ref snapshot <bibkey> --url <url> --extract "..." [--kind abstract|landing_page_text|full_text_excerpt]   # keep a fetched passage against a reference
 latris ref fetch <bibkey> [--url <url>]   # fetch a reference's full text (default: its url, or doi.org/<doi>)
 
-latris evidence add <target> <attribute> <bibkey> [--verified-by human|ai] [--notes "..."] [--contradicts]
+latris evidence add <target> <attribute> <bibkey> [--verified-by human|ai] [--statement "..."] [--contradicts]
+latris evidence add <target> <attribute> --dataset <name> [--column <column>]... [--statistic pearson] [--value "r=0.72"] [--statement "..."]   # a dataset as the evidence
 latris evidence check <target> <attribute> <bibkey> supports|against|off-topic|too-little|unchecked     --rationale "..." [--quote "..."] [--by human|ai]
     # --quote is looked up in the source's stored text (snapshot, fetched full text, abstract);
     # an AI's quote that isn't found is refused, and an AI's `supports` needs one.
-latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]
+latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]   # or: evidence remove <evidence-id>
+latris evidence list [--target <target>] [--attribute <attribute>]
+latris evidence show <evidence-id>
+latris evidence edit <evidence-id> --statement "..."    # the note only: the verdict is changed by a new check
 # <target>: a factor (label or ID) or a link ("From -> To", or its edge ID)
+# <attribute>: description, existence, confidence (links), or a value the target holds:
+#   its model type's attribute (polarity, weight) or written with the type (sd:constant); a value the
+#   type doesn't hold is refused, with the ones it does.
+#   Anything else is refused.
 ```
+
+A citation is a provenance entry like an assumption or a question
+(`provenance/evidence.yaml`): it has an ID, the person responsible, and the
+agent that wrote it when one did. `--statement` is what the source is cited for, in your words.
+Each `evidence check` sets the verdict and adds a line to its `rationale`
+(the old verdict, the new one, who checked, and why). `--by human` is the
+check on the ladder: it records who checked and when (`checked`). A check
+`--by ai` is not a person's check, and a change of verdict that isn't a
+person's check clears an earlier one.
 
 `--contradicts` records a source that argues **against** the claim. It sits
 on the same link as the sources for it; reports mark it "against", list
@@ -212,65 +260,130 @@ challenges), and leave it out of evidence coverage. In a build spec, use
 
 ## Maturity
 
-Maturity is a separate top-level `mature` group (the ladder
-proposed → reviewed → approved applies to entities, edges, findings,
-mappings, lineage nodes, and milestones). `approve` atomically writes a
-`Signoff` row.
+The ladder has three rungs: **proposed → checked → signed off**. It applies
+to factors, links, findings, mappings, versions and milestones. No file
+stores a rung: it is worked out from the thing's check (a person and a
+time) and the sign-offs about it.
 
 ```bash
-latris mature propose <target-id>
-latris mature review <target-id>
-latris mature approve <target-id>
+latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
+latris mature review <target-id>     # checked: records you and the time on the thing
+latris mature approve <target-id> [--role ...] [--scope ...] [--notes ...]   # signed off: writes a sign-off
 ```
+
+A sign-off covers the thing as it was when given. Change the thing (rename
+a factor, edit a finding, change the model under a signed-off version) and
+the sign-off no longer stands: the record stays, the rung drops back, and
+the report says it was given for an earlier state. Renaming or retyping a
+factor or link also clears its check. A withdrawn sign-off stays on record
+with who withdrew it and when.
+
+`version milestone --maturity`, `version update --maturity` and `finding
+list --maturity` take `proposed`, `checked` or `signed-off`.
 
 **Run by an AI agent** (the shell sets `CLAUDECODE`, `AI_AGENT` or
 `LATRIS_AGENT`): new work is recorded `ai-proposed`, `--by` /
 `--verified-by` default to `ai`, and commits carry
-`Recorded-by-agent: <name>`. `mature review|approve`, `signoff record`,
-`mapping approve`, `challenge resolve` and a check, build or prose
+`Recorded-by-agent: <name>`. `mature review|approve`, `signoff add`,
+`mapping approve`, `challenge close` and a check, build or prose
 `--by human` then need `--confirmed-by-person`: the person reviewed it and
 asked the agent to record it (the commit says so).
 `LATRIS_AGENT=none` turns detection off.
 
-## Provenance Logs
+## Provenance
 
 ```bash
-latris assumption add "..."
-latris decision log "..."
-latris signoff record --reviewer "..." --role "..." --scope "..."
-latris session record --attendees "..." --notes-file ...
-latris question add "..."
-latris exclusion add "..."
-latris prediction add "..." --horizon ...
+latris provenance <target> [--attribute <attribute>]   # everything recorded about one thing
+latris provenance --model                              # ... about the model as a whole
+latris provenance [--kind <kind>] [--open]             # the register: every entry, with what each is about
 ```
+
+`latris provenance <target>` prints the thing's block, in one order: how
+it came to be and whether a person has checked it, the reason for it, the
+record of what produced it, then each kind of entry about it. What is
+empty is left out. `--json` gives the same block as data (as
+`GET /api/provenance` does).
+
+### Entries
+
+Seven kinds of entry, with the same verbs and the same options:
+
+```bash
+latris assumption add "..." [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris decision   add "..." --rationale "..."   [--target <target>] [--attribute <attribute>]
+latris exclusion  add "..." --rationale "..."   [--target <target>] [--attribute <attribute>]
+latris question   add "..." [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris challenge  add "..." [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris signoff    add ["what it covers"] --role "..." [--target <target>] [--rationale "..."]
+latris evidence   add <target> <attribute> <bibkey> ...        # a citation names its claim and its source (Evidence, above)
+
+latris <kind> list [--target <target>] [--attribute <attribute>] [--open]
+latris <kind> show <id>
+latris <kind> edit <id> [--statement "..."] [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris <kind> close <id> [--outcome <outcome>] --rationale "..."
+latris <kind> remove <id>
+# --target: what the entry is about: a factor (label, ID or prefix), a link ("From -> To", or its edge ID),
+#   a source (its citation key), a dataset (its name), or the ID of a result, finding, mapping, milestone
+#   or version. Where a name is two things, say which: dataset:Survey. It is stored as the ID; a target
+#   that names nothing is refused. Without it, the entry is about the model as a whole.
+# --attribute: the one claim about the target it concerns (polarity, description, existence, a value).
+# <id>: the entry's ID, or enough of its start to name one entry (as `list` prints it).
+```
+
+- **`close`** keeps the entry on record with its outcome, the reason, who
+  closed it and when. The outcome is the kind's own: an assumption is
+  `withdrawn`, a decision `reversed`, an exclusion `lifted`, a sign-off
+  `withdrawn`, a question `answered` or `abandoned`, a challenge
+  `retained-unchanged`, `retained-with-caveat`, `modified`, `split`,
+  `removed` or `unresolved`. Where there is more than one, say which with
+  `--outcome`. Closing is a person's call: an AI agent passes
+  `--confirmed-by-person` when the person asked it to.
+- **`remove`** takes an entry off the record, for a mistake such as the
+  wrong target. An AI agent can remove what an AI proposed and nobody has
+  checked; anything else needs `--confirmed-by-person`.
+- **`edit`** changes only what you give, and clears the entry's check.
+  A closed entry isn't edited.
+- Two verbs don't exist, on purpose: a citation is never closed (one that
+  is wrong is removed), and a sign-off is never edited (withdraw it and
+  sign again).
+
+```bash
+latris session record --date YYYY-MM-DD --attendee "..." [--notes "..." | --notes-file ...]
+latris prediction add "..." --horizon ...   # a test against outcomes: see "Testing the model"
+```
+
+Every entry is stored and returned (`--json`) in one
+shape: `statement` (the text), `author` (the responsible person), `origin`
+(with `agent`, when an AI agent wrote it), `rationale`, `target_id`,
+`attribute` and `closed` (what happened to it, why, by whom and when; empty
+while it stands). SCHEMA_NOTES.md → "Provenance entries".
 
 ## Checkpoints (asking the person)
 
 ```bash
 latris checkpoint show                     # each checkpoint's state, and the one to ask now (questions built from the model)
 latris checkpoint record structure --answers "..."   # the person's words; --question what you asked, --via chat
-latris checkpoint skip values --reason "..."         # carry on without them; the report says so
+latris checkpoint skip values --rationale "..."         # carry on without them; the report says so
 latris checkpoint pace just-build          # the person said carry on alone: stop asking (`ask` turns it back on)
 ```
 
-Checkpoints: framing, structure, values, surprise, audience. An agent
+Checkpoints: framing, structure, values, surprise, testing, audience. An agent
 driving the CLI also sees the open one after `build` and `check handover`.
 
 ## Challenges
 
 ```bash
-latris challenge open <edge-id> "argument..."
+latris challenge add "argument..." [--target <target>] [--attribute <attribute>]
 latris challenge turn <challenge-id> "..."
-latris challenge resolve <challenge-id> --state retained|retained-caveat|modified|split|removed|unresolved
-latris challenge list
-latris challenge show <challenge-id>
+latris challenge close <challenge-id> --outcome retained-unchanged|retained-with-caveat|modified|split|removed|unresolved --rationale "..."
+latris challenge list | show <challenge-id> | edit <challenge-id> ... | remove <challenge-id>   # as for every entry (Provenance, above)
 ```
 
 ## Views, Mappings, Lineage
 
 ```bash
 latris mapping add <factor-or-link> <model-type>          # put it in (back in, if left out)
-latris mapping leave-out <factor-or-link> <model-type> [--reason "..."]   # and keep it out
+latris mapping leave-out <factor-or-link> <model-type> [--rationale "..."]   # and keep it out
 latris mapping list [--view <model-type>]                 # mappings, and what's left out
 latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mapping
 
@@ -287,7 +400,7 @@ latris version switch <version-id>
 latris version tree
 latris version compare <from> <to>   # a version or a checkpoint on either side
 latris version preferred <version-id>
-latris version update [--name ...] [--maturity ...] [--notes ...]   # the current version's metadata
+latris version update [--name ...] [--maturity proposed|checked|signed-off] [--notes ...]   # the current version's metadata
 
 # versions on a shared project (see Sync)
 latris version sync-status                      # per-version sync state: published / local / ahead / behind
@@ -334,7 +447,8 @@ re-verified on opening: a check whose quote isn't found in the copy's text
 goes back to unchecked. Prose about the evidence shows as out of date where
 the copy's claims differ from those it was written against. A link too large
 for its source texts leaves them out and says so (`left_out` in the JSON).
-Approvals, resolved challenges and sign-offs still don't travel. See
+Closed entries (a resolved challenge, a withdrawn assumption) and sign-offs
+travel as they were; finding approvals don't. See
 [`SHARE_LINK.md`](SHARE_LINK.md).
 
 The library exports Markdown and DOT. Word reports, self-contained
@@ -347,7 +461,7 @@ alternative step count as one loop). Sections appear in the pack's own
 order: `client` and `publication` are grouped into parts (`##` Summary,
 The model, What the analysis shows, How confident we are, Technical
 appendix, with each section a `###` beneath), lead with the answer and
-leave out the change log (`history`). They show approved findings only,
+leave out the change log (`history`). They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
 earlier ones. `--report-url` adds a link to the
@@ -404,7 +518,7 @@ their sources, and the model's commit and fingerprint; Markdown for a person,
 JSON for an agent. `record-estimate` records the result as external and
 unverified (`dag-external-estimate`), beside Latris's own regression estimate;
 with `--brief` it goes out of date once the DAG changes. `review-estimate`
-marks it reviewed by you (`human-verified`); an AI-driven session can't.
+marks it reviewed by you (`checked`); an AI-driven session can't.
 Variables resolve by ID, label, or prefix.
 
 ## Data
@@ -453,12 +567,12 @@ latris bn query [-q node] [-e node=state] [-s "node=state:0.8"] [--likelihood "n
                                                # --set is an intervention (do-operator), --scenario a saved BN scenario
 latris bn explain [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [--over node ...]
                                                # most likely explanation (MPE / MAP), recorded
-latris bn set-uncertainty <node> --n 20 [--row "Parent=state,..."] [--reason] [--source]
+latris bn set-uncertainty <node> --n 20 [--row "Parent=state,..."] [--rationale] [--source]
 latris bn uncertainty | clear-uncertainty <node>
 latris bn monte-carlo <target> [--state s] [-e ...] [-s ...] [--likelihood ...] [--set node=state] [--runs 500] [--seed 1234] [--max-seconds 60] [--scenario NAME]
 latris bn sensitivity <target>                 # provenance-aware sensitivity analysis
 latris bn set-scenario NAME [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [-t "Node[Parent=state]=0.1,0.9"]
-                            [--extends NAME] [-d DESCRIPTION] [--reason] [--source] [--origin]
+                            [--extends NAME] [-d DESCRIPTION] [--rationale] [--source] [--origin]
                                                # a named what-if: observations, settings and table overrides; the model is unchanged
 latris bn scenarios | remove-scenario NAME     # list them and what each changes; remove one (not one another extends)
 latris bn compare <target> -S NAME [-S NAME ...] [--state s] [--reference baseline|NAME] [-e ...] [-s ...] [--likelihood ...]
@@ -497,9 +611,11 @@ latris sd roles | equations | stocks | constants | tables   # listings
 latris sd check                                # readiness incl. dimensional consistency
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--json] [--no-record]
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
-latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--reason] [--source] [--origin]
+latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--rationale] [--source] [--origin]
 latris sd scenarios | remove-scenario NAME
-latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]   # beta and gamma also take --mean --sd (method of moments)
+latris scenario list                      # every saved scenario of every model type, with its ID and whether it is checked
+latris scenario rename NAME NEW_NAME      # entries about it and the results that ran it stay with it
+latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--rationale] [--source]   # beta and gamma also take --mean --sd (method of moments)
 latris sd uncertainty | clear-uncertainty <node>
 latris sd monte-carlo [--runs 200] [--seed 1234] [--sampling lhs|random] [--var V ...] [--scenario NAME] [--max-seconds 60]
 latris sd sensitivity <variable> [--metric final|peak|peak-time|min|mean|at:T] [--pct 10] [--scenario NAME]
@@ -556,7 +672,7 @@ latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--verified] 
 latris ft show                                        # the tree from the top event down
 latris ft check                                       # structure; exits 1 until complete
 latris ft analyse [--max-order N] [--no-record]       # cut sets, SPOFs, exact P(top), importance
-latris ft uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--reason] [--source] [--clear]
+latris ft uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear]
 latris ft monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
 ```
 
@@ -575,7 +691,7 @@ latris bowtie frequency <threat> <per_year> [--source] [--origin] [--verified] [
 latris bowtie show                                    # line by line
 latris bowtie check                                   # structure; exits 1 until complete
 latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier
-latris bowtie uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--reason] [--source] [--clear]
+latris bowtie uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear]
 latris bowtie monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
 ```
 
@@ -595,7 +711,7 @@ latris et frequency <initiating_event> <per_year> [--source] [--origin] [--verif
 latris et show                                        # sequences table (· = not asked)
 latris et check                                       # complete tree? exits 1 until it is
 latris et analyse [--no-record]                       # sequence and end-state probabilities / frequencies
-latris et uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--reason] [--source] [--clear] [--given "Heading=no"]
+latris et uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear] [--given "Heading=no"]
 latris et monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
 ```
 
@@ -647,9 +763,9 @@ latris dt show                                         # the tree with expected 
 latris dt check                                        # one root, a tree, payoffs, probabilities sum to 1
 latris dt analyse [--no-record]                        # best strategy, EVPI, probability thresholds
 latris dt range <target> <distribution> [--quantity payoff|value|probability|probabilities] [--mean M --sd S]
-                [--min] [--mode] [--max] [--alpha] [--beta] [--shape] [--scale] [--n N] [--reason] [--source]
+                [--min] [--mode] [--max] [--alpha] [--beta] [--shape] [--scale] [--n N] [--rationale] [--source]
                 [--origin] [--verified] [--clear]   # a terminal, a branch "Parent -> Child", or a chance node (dirichlet)
-latris dt correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--reason] [--source] [--verified]
+latris dt correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--rationale] [--source] [--verified]
                     [--clear]                    # two ranged values sampled together (rank correlation)
 latris dt psa [--runs 2000] [--seed 1234] [--sampling lhs|random] [--no-record]   # spread, how often best, EVPI,
                                                  # partial EVPI per input, drivers
@@ -681,7 +797,7 @@ latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominan
 latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio] [--strategy S]
                     [--mean M --sd S] [--n N] [...as dt range]   # a transition "From -> To", or a state
 latris markov correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--strategy S]
-                        [--other-strategy S] [--reason] [--source] [--verified] [--clear]
+                        [--other-strategy S] [--rationale] [--source] [--verified] [--clear]
 latris markov psa [--runs 1000] [--seed 1234] [--sampling lhs|random] [--no-record]   # CEAC, EVPI, partial
                                                  # EVPI per input, drivers
 ```
@@ -720,10 +836,10 @@ latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [-
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
 latris eq show | check
-latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--reason] [--source] [--remove]
+latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--rationale] [--source] [--remove]
 latris eq scenarios
 latris eq uncertainty <node> [triangular|uniform|normal|lognormal|beta|gamma] [--min --mode --max --mean --sd …]
-                      [--reason] [--source] [--verified] [--clear]
+                      [--rationale] [--source] [--verified] [--clear]
 latris eq evaluate [--scenario NAME …] [--set "Quantity=value"] [--no-record]
 latris eq sweep [--input NODE] [--target OUTPUT] [--low X] [--high X] [--steps 25] [--no-record]
 latris eq monte-carlo [--runs 2000] [--seed 1234] [--sampling lhs|random] [--target OUTPUT] [--no-record]
@@ -747,7 +863,7 @@ latris contract output <model_type> <node> [--name] [--kind value|series|distrib
 latris contract remove <model_type> <name>
 latris contract check [-m TYPE]                   # exit 1 if it no longer fits the model
 latris contract diff <base> [head] [-m TYPE]      # breaking / compatible / internal; exit 1 if breaking
-latris predict [--set name=value …] [--inputs FILE|-] [-m TYPE] [PIN] [--require reviewed|approved]
+latris predict [--set name=value …] [--inputs FILE|-] [-m TYPE] [PIN] [--require checked|signed-off]
 ```
 
 `PIN` names the version to run. Exactly: `--version NAME` and/or
@@ -759,6 +875,241 @@ ends with what a pipeline writes down to run exactly that: the version, the
 milestone, the commit, and the latris it was written with (the one to
 install). `latris --json predict …` prints the whole result as one JSON
 object.
+
+## Test
+
+Tests of the model: an expectation with a criterion that holds or doesn't,
+and the record of every run (`tests/tests.yaml`, `tests/runs.jsonl`). The
+stage never blocks, and `test run` exits 0 whatever the outcomes. Design:
+[MODEL_TESTING.md](MODEL_TESTING.md).
+
+```bash
+latris test kinds [-m TYPE]                       # the kinds of test, and whether this model type can have each
+latris test add direction --observe <factor> [--metric M] [--state S] [--cell C]
+                          --change "factor=+20%" … [--set "factor=value" …] [--do "factor=state" …]
+                          --expect increases|decreases|unchanged --rationale "..." ["statement"] [-m TYPE]
+latris test add magnitude --observe <factor> [--metric M] [--state S] [--min X] [--max X]
+                          [--change … | --set … | --do …] --rationale "..." ["statement"] [-m TYPE]
+latris test add monotonic --observe <factor> --across "factor=low..high" [--points N]
+                          --expect increases|decreases --rationale "..."
+latris test add response-size --observe <factor> --change "factor=+100%" [--min F] [--max F] --rationale "..."
+latris test add extreme-condition|limiting-case --observe <factor> --set "factor=value" …
+                          --equals X [--tolerance 0.5|1%] --rationale "..."
+latris test add ordering --observe <factor> --above|--below <factor> [--than-cell C] [--than-state S]
+                          [--change … | --set … | --do …] --rationale "..."
+latris test add choice --observe <factor|model> --chooses "<option>" [--change … | --set …] --rationale "..."
+latris test add direction -m cld --observe <factor> --change "factor=+|-" --expect … --rationale "..."
+                          # a causal loop diagram: the sign the links carry, as `analyse propagate` reads it
+latris test add <kind> … --from-scenario "<scenario>"   # start from a saved scenario (sd, bn, equation model)
+latris test add published-value --observe <factor> --equals X --tolerance 0.5|1% --source <bibkey>
+                          [--change … | --set … | --do …] --rationale "..."
+latris test add agreement --observe <factor> [--change … | --set … | --do …] [-m TYPE]
+                          --with-type TYPE [--with-observe <factor>] [--with-cell C] [--with-metric M]
+                          [--with-state S] [--with-change … | --with-set … | --with-do …]
+                          [--tolerance 0.5|1%] --rationale "..."
+latris test add held-out-fit --observe <factor> --dataset <name> [--time COL] [--column COL]
+                          [--hold-out-after T | --split holdout|k-fold|leave-one-out|grouped
+                           [--fraction F] [--folds K] [--seed N] [--group-by COL]]
+                          [--fit NAME]… [--fit-column "Variable=column"]… [--log] [--where "column=value"]…
+                          [--measure rmse|mae|bias|r2|coverage|log-loss|brier|accuracy]
+                          [--max X | --min X] [--min-rows N] --rationale "..."
+latris test add implied-independence --observe <factor> --independent-of <factor> [--given <factor>]…
+                          --dataset <name> [--column-for "factor=column"]… [--dependence linear|rank]
+                          --max X --rationale "..."
+latris test add refutation --observe <outcome> --treatment <factor>
+                          --refuter placebo|random-common-cause|subset|negative-control --dataset <name>
+                          [--seed N] [--share 0.8] [--control-column COL] [--given <factor>]…
+                          [--column-for "factor=column"]… [--max X | --tolerance X|N%] --rationale "..."
+latris test implied [-m dag]                      # the independences a causal DAG implies, and which are tested
+latris test implied --add --dataset <name> --max X [--dependence rank] [--column-for "factor=column"]…
+                          --rationale "..."      # a test for each implied independence that has none
+latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
+                          --tolerance … --above|--below …] [--clear min|max|tolerance]
+latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
+latris test show <id>                             # the test, every run, and everything recorded about it
+latris test run [<id> …] [--stale]                # run them and record what happened
+latris test confirm <id>                          # a person confirms a test (the same as checking anything)
+latris test waive <id> --rationale "..."          # a person accepts a failure: a decision about the test
+latris test retire <id> --rationale "..."         # off the active list, kept on the record with its runs
+latris test remove <id>                           # only a test that has never run
+```
+
+`--observe` names an output of the model by its factor's label; `--change`
+moves an input by an amount relative to the model's own value (`+20%`,
+`-5`), `--set` sets it to a value or observes a state, and `--do` makes a
+state so (an intervention). `factor|cell=value` names one of a factor's
+several parameters. `--metric` says which number of a time series to read
+(`final` by default; `peak`, `peak-time`, `min`, `mean`, `total`, `at:T`),
+and `--state` which state's probability when the output is a distribution.
+Bounds are in the model's own units. The statement is written for you when
+left out.
+
+The kinds: `direction` (an output moves up, down or not at all when inputs
+change), `monotonic` (across a range of one input, read at 11 points unless
+`--points` says otherwise, the output only rises or only falls), `magnitude`
+(an output lies within bounds), `response-size` (the output changes by a
+factor within `--min`/`--max`: 2 is doubling), `extreme-condition` and
+`limiting-case` (with inputs set, the output takes a known value; without
+`--tolerance`, equal allowing for arithmetic) and `ordering` (one output is
+above or below another in the same units, read the same way unless
+`--than-cell` or `--than-state` says otherwise). `published-value` is a
+comparison test: the output is within `--tolerance` of the value a source
+reports (`--equals`), and `--source` names the reference (`latris ref add`).
+The citation is recorded as evidence on the test's criterion, in the same
+commit, so it is shown and checked like any other; `--source` works on every
+kind, and `published-value` needs it. `agreement` holds two model types of
+one project to agree: `--with-type` names the other type, and the `--with-*`
+options say what to read and change there, in that type's own terms (the
+same factor is read when `--with-observe` is left out). With a change on
+each side and no tolerance, the two outputs must move the same way; with
+`--tolerance`, they must take the same value (same units; a share is of the
+larger). The run counts only while both model types are as they were.
+
+`held-out-fit` is a test against data. For system dynamics it holds one output
+against one column of a dataset over time (`--time` is on the model's
+clock). With `--hold-out-after T`, rows later than T are held out; `--fit`
+names constants or stocks' starting values to fit on the rows before, inside
+the test and without writing them (`--fit-column` adds other series to fit
+against, `--log` fits relative errors). With no split, every row tests the
+model as it stands, for a model whose values did not come from the dataset.
+The run reports the measure beside the same measure for a naive forecast
+(the last value before the split; with no split, the mean of the
+observations), the other measures, Theil's split of the error into bias,
+unequal variation and unequal covariation, and how many rows it rests on.
+`--max` (or `--min` for R²) is your threshold; with none, the test asks only
+that the model beat the naive forecast, and says so. Latris ships no
+thresholds. The test records the dataset's version and a hash of the
+held-out rows: if they change, it is inconclusive. Values fitted to the same
+dataset outside the test are named as not out of sample and the run is
+marked contaminated; each further run says how many times the rows have been
+evaluated.
+
+Rows can be held out other ways with `--split`: `holdout` (a share, 20%
+unless `--fraction` says, sampled with `--seed`), `k-fold` (`--folds`, 5),
+`leave-one-out`, or `grouped` (`--group-by` names the column; each group is
+held out in turn). The seed is recorded on the test, so the rows are the same
+every run. Splits that hold rows out in turn fit once per turn and take the
+measure over every held-out row together. With five or more held-out rows
+the run adds a 95% interval on the measure, from those rows resampled; it
+doesn't decide the test. `--min-rows N` makes the run inconclusive with
+fewer held-out rows than N. `--where "arm=drug"` reads only the rows with
+that value.
+
+`--measure coverage --min 0.8` tests a system dynamics model's uncertainty:
+the share of held-out observations inside the model's 90% interval (from its
+uncertain values, sampled), with the 50% interval's share beside it. It
+needs a threshold.
+
+For a Bayesian network the dataset holds cases, a column per factor. For
+each held-out row the network is given every other factor's value and asked
+for the factor in `--observe`; the measure is `log-loss` (the default),
+`brier` or `accuracy` (`--min`), beside the same for how often each state
+was seen. `--fit <factor>` learns that factor's table on the training rows.
+There is no `--time`, and no split by time.
+
+For a Markov model, `--observe <strategy> --cell <its "share in …" output>`
+is held to the Kaplan–Meier curve of the dataset's rows: `--time` is the
+time column on the model's clock and `--column` the event column (1 the
+event, 0 censored). The measure is the gap between the curves at each event
+time the run reaches (`mae` by default). The model is tested as it stands;
+a split is refused.
+
+`refutation` is a test against data for a causal DAG: the effect of
+`--treatment` on `--observe` is estimated again under a refuter. `placebo`
+shuffles the treatment column and `negative-control` swaps in an outcome
+column the treatment can't affect (`--control-column`): the estimate must
+vanish (`--max` on its size). `random-common-cause` adds a random column to
+what is adjusted for and `subset` keeps a random share of rows (`--share`,
+80%): the estimate must not move (`--tolerance`). With no threshold the
+original estimate's 95% interval decides, and the outcome says so. The seed
+is recorded.
+
+`implied-independence` is a test against data for a causal DAG. Where no
+open path joins two factors once others are held fixed, the DAG implies they
+are independent given those; the test measures that in a dataset before any
+effect is read from the DAG. `--observe` and `--independent-of` name the two
+factors and `--given` the ones held fixed; columns are matched to factors by
+name, and `--column-for` gives one that is named differently. A test the DAG
+doesn't imply is refused (`latris analyse d-sep` checks one; `latris test
+implied` lists the ones it does imply: each factor against every earlier
+factor that isn't one of its direct causes, given its direct causes). The run
+reports the partial correlation of the two columns given the others, its 95%
+interval and the number of rows. `--max` is how large a partial correlation
+still counts as none (between 0 and 1): it is yours to set, with your
+reason, and there is no default. The measure is linear unless you say
+`--dependence rank` (Spearman's, which sees any dependence that only rises or
+only falls), so it can miss a dependence that isn't a straight line; a column needs numbers or exactly two
+values. If the dataset changes, or the DAG stops implying the independence,
+the test is inconclusive.
+
+Verification tests (`units`, `conservation`, `step-size`, `reproduces`,
+`convergence`) are
+checks Latris makes itself: nobody writes one. `latris test run` with no
+test named adds the ones this model can have (dimensional consistency for
+system dynamics and equation models; probabilities summing to one for
+Bayesian networks, Markov models and an event tree's sequences; for system
+dynamics also stocks declared non-negative, and whether halving the time
+step moves a stock's final value by more than 1%; for any model with
+recorded results, whether each comes out the same when run again, and
+whether each sampled one holds with another seed and twice the samples: no
+mean or interval end moving by more than 5% of the interval's width; neither
+records anything). They are listed as set by Latris, and can be retired like
+any test.
+
+A `choice` test names the option the model must choose (an MCDA's top
+option, a decision tree's best option, a Markov model's best strategy).
+`--from-scenario` starts a test from a saved scenario: its values are in
+place before the test's own changes, and a change is measured from them. A
+Bayesian network scenario that gives uncertain evidence or changes a table
+can't be started from. A causal loop diagram has one behaviour kind,
+`direction`: one factor moved up (`+`) or down (`-`), another read; routes
+of both signs leave it inconclusive.
+
+`test edit` changes the words or the criterion, not what the test changes
+and reads (write another test for that). A changed criterion is a different
+test: it reads as not run, the record says it was edited after a run, a
+person's confirmation lapses, and when an AI agent made the change the test
+is AI-proposed from then on.
+
+A build spec carries tests in a `tests:` block (the same fields: `kind`,
+`observe`, `changes`, `sweep`, `expect`, `min`, `max`, `equals`,
+`tolerance`, `rank` with `than`, `rationale`); `latris export spec` and
+`latris link` write it. A build records them and runs them on the model it
+built. Runs are never carried.
+
+A test is found by its ID or the start of it. A run records the model it ran
+on: once the model or the test changes, the test reads as not run until it
+runs again (`--stale` runs only those). A failed or inconclusive test opens a
+question about it, which Latris answers when the test passes or the failure
+is accepted. `confirm` and `waive` are a person's call (an AI agent needs
+`--confirmed-by-person`). A test is a target, so evidence, an assumption, a
+challenge or a sign-off can be about it: `--target <test id>`.
+
+```bash
+latris prediction add "..." --horizon "by 2027-Q1" [--observe <factor> [--cell C] [--metric M] [--state S]]
+                          [--value X | --low X --high X] [--units U] [--probability P] [--due YYYY-MM-DD]
+latris prediction list [--json]                   # each claim, what it says, when it is due, what happened
+latris prediction resolve <id> [--observed X] [--confirmed | --refuted | --superseded]
+                          [--notes "..."] [--again]
+```
+
+`latris prediction add` records a claim about the world to check when the
+outcome arrives: a test against outcomes, the stage's last step. It is not
+`latris predict`, which runs the model on inputs. A statement and a horizon
+are enough. Said in numbers, a claim is scored: a value or an interval for a
+quantity (`--observe` names the model output it concerns, and gives its
+units), or the `--probability` that the statement comes true. `--due` is the
+date the outcome should be known by; `prediction list` and the report mark a
+claim past it with no outcome recorded.
+
+`latris prediction resolve` records what happened. Against a claimed
+interval, `--observed` decides: inside it the claim is confirmed, outside it
+refuted. Any other claim is resolved by hand (a probability claim is
+`--confirmed` when the statement came true); `--superseded` is for a claim
+that no longer applies, and needs `--notes`. The resolved probability claims
+give a Brier score (0 is certain and right every time; 0.25 is what saying
+50% every time scores). Latris computes the score and sets no threshold on
+it. An outcome an AI agent records is named as recorded by it.
 
 ## Results
 
@@ -779,7 +1130,8 @@ latris results unhide <run>
 latris check coherence    # cross-artefact coherence checks over the project
 latris check handover     # ready for a board? what's left, each with its fix (exit 1 until clear)
 latris check integrity    # does every reference between files resolve? (exit 1 on errors)
-latris check integrity --fix   # first remove rows left by deleted nodes/links; --all also lists history notes
+latris check integrity --fix   # first remove rows left by deleted nodes/links, and point records whose
+                               # target was kept as text at the factor or link it names; --all also lists history notes
 ```
 
 `check integrity` is listed in SCHEMA_NOTES.md § Invariants.
@@ -800,7 +1152,7 @@ latris completeness mark-added <item>    # mark a flagged gap as addressed
 
 ```bash
 latris finding add "<statement>" [--category structure] [--model-type cld] [--target <node|edge>] [--detail "..."]
-latris finding list
+latris finding list [--maturity proposed|checked|signed-off]
 latris finding show <finding-id>
 latris finding check-stale    # flag findings whose underlying state changed
 ```

@@ -103,11 +103,14 @@ def test_uncertainty_errors(staged: TestClient, project: Path) -> None:
 
 def test_settings(client: TestClient, project: Path) -> None:
     r = client.post("/api/dt/settings", json={"objective": "minimise", "units": "£"})
-    assert r.status_code == 200 and r.json()["result"] == {"objective": "minimise", "units": "£"}
+    assert r.status_code == 200
+    # The settings, with the provenance fields everything carries: a person set them, nobody has checked them.
+    assert r.json()["result"] == {"objective": "minimise", "units": "£", "origin": "human-direct",
+                                  "source_id": None, "checked": None, "rationale": ""}
     assert r.json()["commit_sha"] == git.head_sha(project)
     # Only what's sent changes; an empty units clears them.
     r = client.post("/api/dt/settings", json={"units": ""})
-    assert r.json()["result"] == {"objective": "minimise", "units": None}
+    assert (r.json()["result"]["objective"], r.json()["result"]["units"]) == ("minimise", None)
     s = dt.get_settings(root=project)
     assert (s.objective, s.units) == ("minimise", None)
 

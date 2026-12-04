@@ -185,8 +185,8 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   (P(top | e) − P(top | not e)), Fussell–Vesely importance
   ((P(top) − P(top | not e)) / P(top)) and risk achievement worth
   (P(top | e) / P(top)), each computed exactly on the diagram. Every
-  probability keeps its origin, source and verification, and important
-  values nobody has verified are flagged (`latris ft …`).
+  probability keeps its origin, its source and whether a person has checked
+  it, and important values nobody has checked are flagged (`latris ft …`).
 - **Limits.** Static, coherent trees only: no NOT, priority-AND, sequence or
   other dynamic gates. Basic events are assumed independent — there is no
   common-cause failure model (beta factor, MGL), so redundancy can look
@@ -470,8 +470,8 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   transition probabilities, costs and utilities (each for every strategy or
   one; a state's transitions out as a Dirichlet). Beta and gamma by mean
   and standard deviation (method of moments), or any of uniform,
-  triangular, normal and lognormal; each range keeps its reason, source and
-  verification and must include the current value. Seeded Latin hypercube
+  triangular, normal and lognormal; each range keeps its reason, its source
+  and its check, and must include the current value. Seeded Latin hypercube
   sampling through each model's own calculation. Decision trees: each first
   choice's expected value across the runs, how often each is best, and the
   EVPI over the parameters. Markov: each strategy's cost and outcome across

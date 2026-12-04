@@ -38,12 +38,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from latris.operations._actor import check, with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification, default_origin
+from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin, default_origin, default_provenance
 from latris.schema.markov import (
     MARKOV_ELEMENTS,
     MarkovHazardEntry,
@@ -124,7 +125,7 @@ def set_transition(
     clock: str = "model",
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[MarkovTransitionEntry, str]:
@@ -143,7 +144,7 @@ def set_transition(
     sid = _strategy(paths, strategy)
     entry = MarkovTransitionEntry.model_validate({
         "target_id": eid, "strategy": sid, "probability": probability, "origin": origin, "source_id": source_id,
-        "verification": verification, "notes": notes, "from_cycle": from_cycle, "to_cycle": to_cycle,
+        "checked": check(paths.root, checked), "notes": notes, "from_cycle": from_cycle, "to_cycle": to_cycle,
         "clock": clock})
     store = get_transitions(root=paths.root)
     replace_entry(store, entry, "target_id", "strategy", "from_cycle", "to_cycle", "clock")
@@ -212,7 +213,7 @@ def set_hazard(
     strategy: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[MarkovHazardEntry, str]:
@@ -225,7 +226,7 @@ def set_hazard(
     entry = MarkovHazardEntry.model_validate({
         "target_id": eid, "strategy": sid, "distribution": distribution, "rate": rate, "shape": shape,
         "hazard_ratio": hazard_ratio, "clock": clock, "origin": origin, "source_id": source_id,
-        "verification": verification, "notes": notes})
+        "checked": check(paths.root, checked), "notes": notes})
     store = get_hazards(root=paths.root)
     replace_entry(store, entry, "target_id", "strategy")
     sha = _store.save(paths, "hazard", store,
@@ -274,7 +275,7 @@ def set_reward(
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[MarkovRewardEntry, str]:
     """Set a state's cost per cycle and/or utility per year (for every strategy, or one), in every cycle or only in
@@ -287,13 +288,14 @@ def set_reward(
     current = next((x for x in store.entries
                     if (x.target_id, x.strategy, x.from_cycle, x.to_cycle, x.clock) == key), None)
     given = {"cost": cost, "utility": utility, "notes": notes, "origin": origin, "source_id": source_id,
-             "verification": verification}
+             "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a cost, utility, notes or source")
     entry = MarkovRewardEntry.model_validate(
         {**(current.model_dump() if current else {"target_id": tid, "strategy": sid, "from_cycle": from_cycle,
-                                                   "to_cycle": to_cycle, "clock": clock}), **changed})
+                                                   "to_cycle": to_cycle, "clock": clock}),
+                                                           **with_check(paths.root, changed)})
     replace_entry(store, entry, "target_id", "strategy", "from_cycle", "to_cycle", "clock")
     when = ", ".join(x for x in (strategy, entry.cycles_text()) if x)
     sha = _store.save(paths, "reward", store, subject=f"Set Markov state {label}: {', '.join(changed)}"
@@ -307,7 +309,7 @@ def set_start(state: str, proportion: float, *, root: Path | None = None) -> tup
     """Set the share of the cohort that starts in a state."""
     paths = require_project(root)
     tid, label = _entity(paths, state, "state")
-    entry = MarkovStartEntry(target_id=tid, proportion=proportion, origin=default_origin())
+    entry = MarkovStartEntry(target_id=tid, proportion=proportion, **default_provenance())
     store = get_start(root=paths.root)
     store.entries = [x for x in store.entries if x.target_id != tid] + ([entry] if proportion > 0 else [])
     sha = _store.save(paths, "start", store, subject=f"Markov cohort starts {proportion:g} in {label}", body="")
@@ -317,7 +319,8 @@ def set_start(state: str, proportion: float, *, root: Path | None = None) -> tup
 def set_settings(*, root: Path | None = None, **fields: Any) -> tuple[MarkovSettings, str]:
     """Update the cycle length and count, time units, discount rates, half-cycle correction, WTP and units."""
     paths = require_project(root)
-    s = MarkovSettings.model_validate({**get_settings(root=paths.root).model_dump(), **fields})
+    s = MarkovSettings.model_validate({**get_settings(root=paths.root).model_dump(), "origin": default_origin(),
+                                       "checked": None, **fields})  # changed, so no longer checked
     sha = _store.save(paths, "settings", s,
         subject="Markov settings: " + ", ".join(f"{k}={v}" for k, v in fields.items()),
         body="")
@@ -401,7 +404,7 @@ class Model:
                 p = -math.expm1(-total) * (mine / total) if total > 0 else 0.0
             self._from_hazard[key] = MarkovTransitionEntry(
                 target_id=h.target_id, strategy=h.strategy, probability=min(max(p, 0.0), 1.0), origin=h.origin,
-                source_id=h.source_id, verification=h.verification, notes=h.describe())
+                source_id=h.source_id, checked=h.checked, notes=h.describe())
         return self._from_hazard[key]
 
     def _added(self, running: _Running) -> float:
@@ -857,7 +860,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     s = m.settings
     payload: dict[str, Any] = {
         "states": [lab[x] for x in m.states], "strategies": [lab[x] for x in m.strategies] or [BASE_CASE],
-        "settings": s.model_dump(exclude={"model_type", "set_by", "rationale"}),
+        "settings": s.model_dump(exclude={"model_type", *PROVENANCE_FIELDS}),
         "problems": [{"label": lab.get(p.target_id or "", "(model)"), "gap_type": p.gap_type, "message": p.message}
                      for p in m.problems],
     }
@@ -893,7 +896,7 @@ def _gaps(m: Model) -> dict[str, list[str]]:
 
     return {"missing_cost": [lab[x] for x in m.states if not has(x, "cost")],
             "missing_utility": [lab[x] for x in m.states if not has(x, "utility")],
-            "unverified_transitions": links(lambda t: t.verification != "human-verified"),
+            "unverified_transitions": links(lambda t: t.checked is None),
             "unsourced_transitions": links(lambda t: not t.source_id)}
 
 

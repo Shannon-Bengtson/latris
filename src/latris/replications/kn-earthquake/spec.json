@@ -33,7 +33,7 @@
    {"node": "MaryCalls", "parents": ["Alarm"], "probabilities": [0.7, 0.3, 0.01, 0.99], "source": "kn2011"}
   ],
   "scenarios": [
-   {"name": "Earthquakes likely", "tables": ["Earthquake=0.9,0.1"], "reason": "Korb and Nicholson's second case: a prior of 0.9 for an earthquake."}
+   {"name": "Earthquakes likely", "tables": ["Earthquake=0.9,0.1"], "rationale": "Korb and Nicholson's second case: a prior of 0.9 for an earthquake."}
   ]
  },
  "analyses": [

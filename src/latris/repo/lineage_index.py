@@ -2,7 +2,7 @@
 
 The schema's ``LineageNode`` carries only workflow-level fields
 (``id``, ``name``, ``maturity``, ``relationship``, ``notes``,
-``created_by``). Branch parentage is recovered from git on demand —
+``author``). Branch parentage is recovered from git on demand —
 that's the "lean on git" half of the schema-rubric contract.
 
 The cost is a few extra ``git`` invocations per tree build; commits

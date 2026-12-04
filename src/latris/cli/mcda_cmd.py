@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 app = typer.Typer(help="Multi-criteria decision analysis: options against weighted criteria.", no_args_is_help=True)
@@ -19,7 +19,7 @@ PLACE = {
     "criterion": "formalise.values",
     "score": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.options",
 }
 console = Console()
@@ -73,7 +73,7 @@ def criterion(
              "units": units, "source_id": source, "origin": origin, "notes": notes}
     kwargs = {k: v for k, v in given.items() if v is not None}
     if verified is not None:
-        kwargs["verification"] = verification(verified)
+        kwargs["checked"] = verified
     entry, sha = mcda.set_criterion(target, **kwargs)
     emit(entry, human=lambda: console.print(f"[green]set[/green] criterion {escape(target)}: {', '.join(kwargs)} · "
                                             f"{_sha(sha)}"), commit_sha=sha)
@@ -94,7 +94,7 @@ def score(
     from latris.operations import mcda
 
     entry, sha = mcda.set_score(option, criterion, value, origin=origin, source_id=source,  # type: ignore[arg-type]
-                                verification=verification(verified), notes=notes)
+                                checked=verified, notes=notes)
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(option)} on {escape(criterion)} = {value:g} · "
                                             f"{_sha(sha)}"), commit_sha=sha)
 

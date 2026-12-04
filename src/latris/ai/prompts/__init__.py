@@ -225,7 +225,7 @@ _HYBRID = {
 _READ_ONLY = {
     "ExplainThisElement",
     # RecommendApproach is read-only: the user accepts a recommendation, which
-    # records a ModelChoice via its own route — the call never mutates.
+    # records the decision via its own route — the call never mutates.
     "RecommendApproach",
     # AttackThisModel, ScopeCheck, IdentifyResearchGaps, ScanEvidenceGaps,
     # and CrossReferenceCheck are now hybrid: their Result classes have

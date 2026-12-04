@@ -18,6 +18,7 @@ IDKind = Literal[
     "edge",
     "mapping",
     "view",
+    "evidence",
     "challenge",
     "assumption",
     "decision",
@@ -29,6 +30,7 @@ IDKind = Literal[
     "interaction",
     "elicitation",
     "dataset",
+    "scenario",
     "analysis-run",
     "finding",
     "version",
@@ -46,6 +48,9 @@ IDKind = Literal[
     "person-input",
     "telemetry-event",
     "chain",
+    "import",
+    "test",
+    "test-run",
 ]
 
 # Derived from the Literal so a new IDKind can never be added to the type
@@ -59,6 +64,9 @@ def new_id(kind: IDKind) -> str:
     Format: ``<kind>_<ULID>``. The ULID suffix is 26 Crockford-base32 chars,
     time-sortable, and collision-safe for practical purposes.
     """
+    if kind not in _ALL_KINDS:
+        # Without this an unregistered kind writes IDs that ``parse_id`` then refuses.
+        raise ValueError(f"Unknown ID kind {kind!r}: add it to IDKind, and place it in schema/targets.py")
     return f"{kind}_{ULID()}"
 
 

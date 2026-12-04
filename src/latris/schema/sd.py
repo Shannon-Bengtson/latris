@@ -30,7 +30,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from latris.schema.attributes import EntryBase, _Base
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import Provenanced
 
 
 def _non_blank(value: str, what: str) -> str:
@@ -160,7 +160,7 @@ class SDOverride(_Base):
         return _non_blank(v, "units (use 'dimensionless' for a pure number)")
 
 
-class SDScenario(_Base):
+class SDScenario(Provenanced):
     """A named what-if: the baseline model with some values changed.
 
     Saved with the model (``views/parameters/sd-scenarios.yaml``) so a report
@@ -171,15 +171,16 @@ class SDScenario(_Base):
     1 year" extends "Programme" and changes only the start year). A comparison
     measures a scenario against the one it extends when both are compared, so
     "the cost of waiting" is delayed-vs-undelayed, not delayed-vs-do-nothing.
+
+    ``id`` is what an entry about the scenario and a result that ran it refer to, so both follow a
+    rename; saving a scenario again under its name keeps its ID.
     """
 
+    id: str
     name: str
     description: str = ""
     extends: str | None = None
     overrides: list[SDOverride] = Field(default_factory=list)
-    reason: str = ""
-    origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
     source_id: str | None = None
 
     @field_validator("name")
@@ -195,7 +196,7 @@ class SDScenarioSet(_Base):
     scenarios: list[SDScenario] = Field(default_factory=list)
 
 
-class SDStoredSettings(_Base):
+class SDStoredSettings(Provenanced):
     """The model's own run settings (``views/parameters/sd-settings.yaml``), so the clock travels with it.
 
     Any field left out falls back to the default (years, 0–100, dt 0.25, rk4); options given

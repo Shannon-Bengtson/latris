@@ -27,7 +27,7 @@ def test_init_scaffolds_full_layout(tmp_path: Path, git_identity) -> None:
     assert paths.mappings_yaml.is_file()
     assert paths.descriptions_yaml.is_file()
     assert paths.confidence_yaml.is_file()
-    assert paths.evidence_links_yaml.is_file()
+    assert paths.evidence_yaml.is_file()
     # A new project is a model map and nothing more: no model type's files until one is used.
     assert not paths.view_attribute_path("cld", "polarity").exists()
     assert not any(paths.view_yaml(t).exists() or paths.role_path(t).exists() for t in ("cld", "dag", "fcm"))
@@ -68,7 +68,7 @@ def test_init_writes_correct_foundation(tmp_path: Path, git_identity) -> None:
     paths = ProjectPaths(root)
     loaded = load_model(ProjectFoundation, paths.project_yaml)
     assert loaded.statement == "Raise subscription price."
-    assert paths.version_file.read_text(encoding="utf-8").strip() == "6"
+    assert paths.version_file.read_text(encoding="utf-8").strip() == "7"
 
 
 def test_init_creates_initial_commit(tmp_path: Path, git_identity: tuple[str, str]) -> None:

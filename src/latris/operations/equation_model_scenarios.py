@@ -23,6 +23,18 @@ def load(paths: ProjectPaths) -> EquationScenarioSet:
     return load_model_or_default(EquationScenarioSet, path(paths))
 
 
+def inputs(name: str, scenarios: list[EquationScenario], candidates: dict) -> tuple[dict, dict]:
+    """The scenario as a run's inputs, in the model's own units."""
+    from latris.operations.scenarios import in_units_of
+
+    values = {}
+    for o in chain(name, scenarios)[0].overrides:
+        if o.target_id not in candidates:
+            raise ValueError(f"the scenario {name!r} changes a value that is no longer an input of the model")
+        values[o.target_id] = in_units_of(candidates[o.target_id], o.value, o.units)
+    return values, {}
+
+
 def chain(name: str, scenarios: list[EquationScenario]) -> list[EquationScenario]:
     """The scenario named ``name``, as a one-element chain: these scenarios don't extend one another."""
     found = [s for s in scenarios if s.name.casefold() == name.casefold()]

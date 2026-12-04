@@ -1,6 +1,9 @@
-"""Evidence link operations — attach citations to (target, attribute) pairs.
+"""Evidence operations: cite a source on a claim, a (target, attribute) pair, and check it.
 
-Per the concept doc: citations attach to attributes, not bare entities.
+A citation is an entry (``schema/provenance.Evidence``); ``operations/provenance.py`` constructs and
+stores it. A person's check of one (reading the source and recording a verdict) is the check on the
+ladder: it writes ``checked``. Evidence from a dataset is the same entry, naming a dataset where a
+citation names a source.
 """
 
 from __future__ import annotations
@@ -8,22 +11,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from latris.operations._resolve import resolve_target as _resolve_target_id
+from latris.operations import provenance as _entries
+from latris.operations._actor import check as _check
 from latris.operations.commit import auto_commit
+from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
+from latris.repo.yaml_io import load_model
 from latris.schema import (
-    DataLink,
-    DataLinkSet,
     DatasetLibrary,
-    EvidenceLink,
-    EvidenceLinkSet,
-    Informants,
+    Evidence,
     ReferenceLibrary,
-    Substrate,
     SupportVerdict,
 )
-from latris.schema.common import default_origin
 
 
 def _load_library(paths) -> ReferenceLibrary:
@@ -38,11 +37,10 @@ def add_evidence(
     bibkey: str,
     *,
     verified_by: Literal["human", "ai"] = "human",
-    informants: Informants | None = None,
     notes: str | None = None,
     contradicts: bool = False,
     root: Path | None = None,
-) -> tuple[EvidenceLink, str]:
+) -> tuple[Evidence, str]:
     """Cite ``bibkey`` on a (target, attribute) claim.
 
     ``contradicts=True`` records a source that argues *against* the claim
@@ -52,11 +50,8 @@ def add_evidence(
     """
     paths = require_project(root)
 
-    if target:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id: str | None = _resolve_target_id(target, substrate)
-    else:
-        target_id = None
+    address = _resolve_address(target, paths, attribute=attribute)
+    target_id, attribute = address.target_id, address.attribute or attribute
 
     library = _load_library(paths)
     matching_ref = next((r for r in library.entries if r.bibkey == bibkey), None)
@@ -65,7 +60,7 @@ def add_evidence(
             f"unknown reference {bibkey!r}. Add it first with `latris ref add {bibkey} --title ...`"
         )
 
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    store = _entries.load_entries(paths, Evidence)
 
     dup = next(
         (e for e in store.entries if e.target_id == target_id and e.attribute == attribute and e.bibkey == bibkey),
@@ -84,42 +79,38 @@ def add_evidence(
 
     source_access = compute_source_access(matching_ref)
 
-    link = EvidenceLink(
+    link = _entries.new_entry(
+        Evidence,
+        paths,
         target_id=target_id,
         attribute=attribute,
         bibkey=bibkey,
-        informants=informants or Informants(),
-        notes=notes,
+        statement=(notes or "").strip(),
         verified_by=verified_by,
         source_access=source_access,
         stance="against" if contradicts else "for",
-        origin=default_origin(),
     )
     store.entries.append(link)
-    dump_model(store, paths.evidence_links_yaml)
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{target_id[:15]}…" if target_id else "model"
     sha = auto_commit(
         paths.root,
         subject=f'Attached {"contradicting " if contradicts else ""}evidence "{bibkey}" to {target_label}/{attribute}',
         body=f"target: {target_id or 'model'}\nattribute: {attribute}\nverified_by: {verified_by}",
-        paths=[paths.evidence_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
 
 
 def _resolve_link(
-    store: EvidenceLinkSet,
+    store,  # noqa: ANN001 — the evidence log
     target: str | None,
     attribute: str,
     bibkey: str,
     paths,
-) -> EvidenceLink:
-    if target is None:
-        target_id: str | None = None
-    else:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id = _resolve_target_id(target, substrate)
+) -> Evidence:
+    target_id = _resolve_address(target, paths).target_id
     match = next(
         (
             e
@@ -136,26 +127,29 @@ def _resolve_link(
 
 def remove_evidence(
     target: str | None,
-    attribute: str,
-    bibkey: str,
+    attribute: str | None = None,
+    bibkey: str | None = None,
     *,
     rationale: str | None = None,
     root: Path | None = None,
-) -> tuple[EvidenceLink, str]:
-    """Detach an evidence link by (target, attribute, bibkey).
+) -> tuple[Evidence, str]:
+    """Detach a citation: by (target, attribute, bibkey), or by its ID given alone as ``target``.
 
     The rationale is written into the commit body when present —
     that's the audit record (per the git-native design).
     """
     paths = require_project(root)
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
-    link = _resolve_link(store, target, attribute, bibkey, paths)
-    store.entries = [
-        e
-        for e in store.entries
-        if not (e.target_id == link.target_id and e.attribute == link.attribute and e.bibkey == link.bibkey)
-    ]
-    dump_model(store, paths.evidence_links_yaml)
+    store = _entries.load_entries(paths, Evidence)
+    if attribute is None and bibkey is None:
+        found = _entries.get_entry(target or "", kind="evidence", root=paths.root)
+        assert isinstance(found, Evidence)
+        link, attribute, bibkey = found, found.attribute, found.bibkey
+    elif attribute is None or bibkey is None:
+        raise ValueError("Name the citation by its ID, or by all three: the target, the attribute and the source.")
+    else:
+        link = _resolve_link(store, target, attribute, bibkey, paths)
+    store.entries = [e for e in store.entries if e.id != link.id]
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{link.target_id[:15]}…" if link.target_id else "model"
     body = f"target: {link.target_id or 'model'}\nattribute: {link.attribute}\nbibkey: {link.bibkey}"
@@ -165,9 +159,26 @@ def remove_evidence(
         paths.root,
         subject=f'Detached evidence "{bibkey}" from {target_label}/{attribute}',
         body=body,
-        paths=[paths.evidence_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
+
+
+def _record_verdict(
+    link: Evidence, verdict: SupportVerdict, rationale: str, checked_by: str | None, root: Path
+) -> None:
+    """Set the verdict, add the reason to the citation's rationale, and say whether a person has
+    checked it: a person's verdict is the check; any other change of verdict leaves it unchecked,
+    since what was checked is no longer what is there; and an AI confirming the verdict a person
+    recorded (adding a quote, say) leaves the person's check standing."""
+    who = {"human": " (checked by a person)", "ai": " (checked by an AI)"}.get(checked_by or "", "")
+    line = f"verdict {link.support_verdict} → {verdict}{who}: {rationale}"
+    link.rationale = f"{link.rationale}\n{line}" if link.rationale else line
+    if checked_by == "human" and verdict != "unverified":
+        link.checked = _check(root)
+    elif verdict != link.support_verdict:
+        link.checked = None
+    link.support_verdict = verdict
 
 
 def set_evidence_support_verdict(
@@ -180,13 +191,18 @@ def set_evidence_support_verdict(
     quote: str | None = None,
     checked_by: Literal["human", "ai"] | None = None,
     root: Path | None = None,
-) -> tuple[EvidenceLink, str]:
+) -> tuple[Evidence, str]:
     """Record a check: whether the source supports the claim it is cited for.
 
-    ``checked_by`` (a person reading the source, or an AI) is recorded in
-    the note; ``verified_by`` keeps saying who attached the citation.
-    The rationale is appended to ``notes``, so the audit chain stays in the
-    YAML alongside the commit message.
+    ``checked_by`` (a person reading the source, or an AI) is recorded with
+    the reason; ``verified_by`` keeps saying who attached the citation.
+    The reason is appended to the citation's ``rationale``, one line per
+    check, so the audit chain stays in the YAML alongside the commit message.
+
+    A person's check is the check on the ladder: it writes ``checked``.
+    Anything else that changes the verdict (an AI's check, a demotion) leaves
+    the citation unchecked, since nobody has confirmed it as it now stands;
+    an AI's check that keeps a person's verdict leaves their check standing.
 
     A ``quote`` is looked up in the text Latris holds for the source
     (``_quotes.locate_quote``). Found: the quote, its location and what it
@@ -198,7 +214,7 @@ def set_evidence_support_verdict(
     from latris.operations._quotes import has_stored_text, locate_quote
 
     paths = require_project(root)
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    store = _entries.load_entries(paths, Evidence)
     link = _resolve_link(store, target, attribute, bibkey, paths)
     old_verdict = link.support_verdict
     if old_verdict == new_verdict and (quote is None or quote == link.quote):
@@ -228,10 +244,7 @@ def set_evidence_support_verdict(
                 "supports can be recorded without --quote."
             )
 
-    link.support_verdict = new_verdict
-    who = {"human": " (checked by a person)", "ai": " (checked by an AI)"}.get(checked_by or "", "")
-    note_addition = f"verdict {old_verdict} → {new_verdict}{who}: {rationale}"
-    link.notes = f"{link.notes}\n{note_addition}" if link.notes else note_addition
+    _record_verdict(link, new_verdict, rationale, checked_by, paths.root)
 
     link.quote = quote or None
     link.quote_location = match.location if match else None
@@ -240,7 +253,7 @@ def set_evidence_support_verdict(
         # What the check rests on: the text the quote was found in.
         link.source_access = match.tier
 
-    dump_model(store, paths.evidence_links_yaml)
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{link.target_id[:15]}…" if link.target_id else "model"
     subject_verb = (
@@ -255,7 +268,7 @@ def set_evidence_support_verdict(
         paths.root,
         subject=f'{subject_verb} evidence "{bibkey}" on {target_label}/{attribute}: {old_verdict} → {new_verdict}',
         body=body,
-        paths=[paths.evidence_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
 
@@ -266,31 +279,38 @@ def _load_dataset_library(paths) -> DatasetLibrary:
     return load_model(DatasetLibrary, paths.data_datasets_yaml)
 
 
-def add_data_link(
+def add_data_evidence(
     target: str | None,
     dataset_id: str,
     *,
+    attribute: str | None = None,
     column_names: list[str] | None = None,
     statistic: str | None = None,
     value: str | None = None,
+    statement: str | None = None,
     rationale: str | None = None,
-    notes: str | None = None,
+    derived: bool = False,
     root: Path | None = None,
-) -> tuple[DataLink, str]:
-    """Manually attach a data-evidence link to an element or the model."""
+) -> tuple[Evidence, str]:
+    """Cite a dataset on a (target, attribute) claim: the columns it rests on, what was measured and
+    what it came to. With no ``attribute`` the claim is that the thing belongs in the model
+    (``existence``), or for the model as a whole, its ``statement``. ``derived`` marks evidence a build
+    wrote from the data itself (origin ``data-derived``); otherwise it is whoever is at the keyboard's."""
     paths = require_project(root)
 
-    if target:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id: str | None = _resolve_target_id(target, substrate)
-    else:
-        target_id = None
+    address = _resolve_address(target, paths)
+    attribute = attribute or ("statement" if address.target_id is None else "existence")
+    address = _resolve_address(target, paths, attribute=attribute)
+    target_id, attribute = address.target_id, address.attribute or attribute
 
     library = _load_dataset_library(paths)
-    if not any(d.id == dataset_id for d in library.entries):
+    dataset = next((d for d in library.entries if d.id == dataset_id), None) or next(
+        (d for d in library.entries if d.name.lower() == dataset_id.strip().lower()), None
+    )
+    if dataset is None:
         raise ValueError(f"unknown dataset {dataset_id!r}. Add a dataset first with `latris data add ...`")
+    dataset_id = dataset.id
 
-    dataset = next(d for d in library.entries if d.id == dataset_id)
     column_names = [c.strip() for c in (column_names or []) if c and c.strip()]
     known = {c.name for c in dataset.columns}
     unknown = [c for c in column_names if c not in known]
@@ -300,34 +320,37 @@ def add_data_link(
             f"Its columns: {', '.join(sorted(known))}"
         )
 
-    store = load_model_or_default(DataLinkSet, paths.data_links_yaml)
-    if any(_same_data_link(e, target_id, dataset_id, column_names) for e in store.entries):
+    store = _entries.load_entries(paths, Evidence)
+    if any(_same_data_evidence(e, target_id, dataset_id, column_names) for e in store.entries):
         raise ValueError("That data evidence is already attached here.")
 
-    link = DataLink(
+    link = _entries.new_entry(
+        Evidence,
+        paths,
         target_id=target_id,
-        attribute="existence",
+        attribute=attribute,
         dataset_id=dataset_id,
-        column_names=column_names or [],
-        statistic=statistic,
-        value=value,
-        rationale=rationale,
-        notes=notes,
-        origin="human-direct",
+        column_names=column_names,
+        statistic=statistic or None,
+        value=value or None,
+        statement=(statement or "").strip(),
+        rationale=(rationale or "").strip(),
+        source_access="full_text",
+        **({"origin": "data-derived"} if derived else {}),
     )
     store.entries.append(link)
-    dump_model(store, paths.data_links_yaml)
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{target_id[:15]}…" if target_id else "model"
     sha = auto_commit(
         paths.root,
         subject=f"Attached data evidence from {dataset_id[:20]} to {target_label}",
-        paths=[paths.data_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
 
 
-def _same_data_link(link: DataLink, target_id: str | None, dataset_id: str, column_names: list[str]) -> bool:
+def _same_data_evidence(link: Evidence, target_id: str | None, dataset_id: str, column_names: list[str]) -> bool:
     return (
         link.target_id == target_id
         and link.dataset_id == dataset_id
@@ -335,30 +358,27 @@ def _same_data_link(link: DataLink, target_id: str | None, dataset_id: str, colu
     )
 
 
-def remove_data_link(
+def remove_data_evidence(
     target: str | None,
     dataset_id: str,
     *,
     column_names: list[str] | None = None,
     rationale: str | None = None,
     root: Path | None = None,
-) -> tuple[DataLink, str]:
-    """Detach a data-evidence link, found by (target, dataset, columns). The rationale goes in the commit body."""
+) -> tuple[Evidence, str]:
+    """Detach evidence from a dataset, found by (target, dataset, columns). The rationale goes in the
+    commit body."""
     from latris.operations.errors import NotFoundError
 
     paths = require_project(root)
-    if target:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id: str | None = _resolve_target_id(target, substrate)
-    else:
-        target_id = None
-    store = load_model_or_default(DataLinkSet, paths.data_links_yaml)
+    target_id = _resolve_address(target, paths).target_id
+    store = _entries.load_entries(paths, Evidence)
     columns = column_names or []
-    found = next((e for e in store.entries if _same_data_link(e, target_id, dataset_id, columns)), None)
+    found = next((e for e in store.entries if _same_data_evidence(e, target_id, dataset_id, columns)), None)
     if found is None:
         raise NotFoundError("no such data evidence is attached here")
-    store.entries.remove(found)
-    dump_model(store, paths.data_links_yaml)
+    store.entries = [e for e in store.entries if e.id != found.id]
+    _entries.save_entries(paths, Evidence, store)
     target_label = f"{target_id[:15]}…" if target_id else "model"
     body = f"target: {target_id or 'model'}\ndataset: {dataset_id}\ncolumns: {', '.join(columns) or '-'}"
     if rationale:
@@ -367,6 +387,6 @@ def remove_data_link(
         paths.root,
         subject=f"Detached data evidence {dataset_id[:20]} from {target_label}",
         body=body,
-        paths=[paths.data_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return found, sha

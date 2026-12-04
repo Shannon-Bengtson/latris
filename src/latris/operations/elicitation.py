@@ -9,6 +9,7 @@ import re
 from datetime import date
 from pathlib import Path
 
+from latris.operations._actor import check
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -197,7 +198,7 @@ def finalise_session(
             for entry in store.entries:
                 if entry.target_id == ta.target_id and entry.attribute == ta.attribute:
                     entry.origin = "human-elicited"
-                    entry.verification = "human-verified"
+                    entry.checked = check(paths.root)
                     entry.source_id = session.id
                     modified = True
         if modified:

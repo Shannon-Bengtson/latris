@@ -33,13 +33,14 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _ft_engine as engine
+from latris.operations._actor import check, with_check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
 from latris.schema.bow_tie import BT_ELEMENTS, BTBarrierEntry, BTBarrierSet, BTFrequencyEntry, BTFrequencySet
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPE = "bow_tie"
 EDGE_KINDS = ("causal", "relation", "logical")  # a line of the diagram, however the link was drawn
@@ -111,7 +112,7 @@ def set_barrier(
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[BTBarrierEntry, str]:
     """Update a barrier's type, status, owner, probability of failure on demand or provenance.
@@ -124,11 +125,11 @@ def set_barrier(
     current = next((e for e in store.entries if e.target_id == tid), None)
     data = current.model_dump() if current else {"target_id": tid}
     given = {"barrier_type": barrier_type, "status": status, "owner": owner, "pfd": pfd, "notes": notes,
-             "origin": origin, "source_id": source_id, "verification": verification}
+             "origin": origin, "source_id": source_id, "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a type, status, owner, failure probability, notes or source")
-    entry = BTBarrierEntry.model_validate({**data, **changed})
+    entry = BTBarrierEntry.model_validate({**data, **with_check(paths.root, changed)})
     replace_entry(store, entry)
     body = "\n".join(f"{k}: {v}" for k, v in changed.items())
     sha = _store.save(paths, "barrier", store, subject=f"Set bow-tie barrier {label}: {', '.join(changed)}",
@@ -142,7 +143,7 @@ def set_frequency(
     *,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[BTFrequencyEntry, str]:
@@ -150,7 +151,7 @@ def set_frequency(
     paths = require_project(root)
     tid, label = _require(paths, target, "threat", "a frequency")
     entry = BTFrequencyEntry(target_id=tid, frequency=frequency, origin=origin, source_id=source_id,
-                             verification=verification, notes=notes)
+                             checked=check(paths.root, checked), notes=notes)
     store = get_frequencies(root=paths.root)
     replace_entry(store, entry)
     sha = _store.save(paths, "frequency", store, subject=f"Set bow-tie threat frequency {label} = {frequency:g}/year",
@@ -433,7 +434,7 @@ def _barrier_row(bt: BowTie, b: str, side: str, lines: int, factors: list[dict[s
         "type": e.barrier_type if e else None, "status": e.status if e else "in_place",
         "owner": e.owner if e else None, "pfd": e.pfd if e else None,
         "origin": e.origin if e else None, "source": e.source_id if e else None,
-        "verification": e.verification if e else None, "weak": e is None or e.pfd is None or e.is_weak,
+        "checked": e.checked is not None if e else None, "weak": e is None or e.pfd is None or e.is_weak,
         "lines": lines, "escalation_factors": factors, "raw": raw,
     }
 

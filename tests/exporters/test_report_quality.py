@@ -370,12 +370,48 @@ def test_reader_packs_say_when_nothing_is_written_up(project: Path) -> None:
     assert "A claim" in md_exporter.render(ProjectPaths(project), pack="review", ai=False)
 
 
-def test_reader_packs_drop_bylines_and_tool_names(project: Path) -> None:
+def test_reader_packs_drop_bylines_and_the_audit_says_which_ai_proposed_it(project: Path) -> None:
     from latris.operations.provenance import add_assumption
+    from latris.schema.common import produced_by
 
-    add_assumption("Hours are self-reported", "Surfaced by AttackThisModel: Rosters may differ.", root=project)
+    # An assumption an AI call proposed says so in its fields, not in its words.
+    with produced_by("interaction_01EXAMPLE", agent="claude-opus"):
+        entry, _ = add_assumption("Hours are self-reported", "Rosters may differ.", root=project)
+    assert (entry.origin, entry.source_id, entry.agent) == ("ai-proposed", "interaction_01EXAMPLE", "claude-opus")
     client = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
     assert "- **Hours are self-reported** — _Rosters may differ._" in client
-    assert "AttackThisModel" not in client and "_by " not in client
+    assert "claude-opus" not in client and "_by " not in client
     audit = md_exporter.render(ProjectPaths(project), pack="audit", ai=False)
-    assert "Surfaced by AttackThisModel" in audit and "_by " in audit
+    assert "proposed by claude-opus, for" in audit
+
+
+def test_each_things_provenance_is_shown_beside_it_in_the_words_the_cli_uses(project: Path) -> None:
+    """A factor's or link's block follows the table it is in: the same rows, in the same order, as
+    `latris provenance` prints. A thing nothing has been said about isn't listed, and a pack for a reader
+    leaves out what has been closed."""
+    from latris.operations import provenance as entries
+    from latris.operations import provenance_view as pv
+
+    entries.add_entry("assumption", "Hours are reported honestly", rationale="Audited.", target="Workload", root=project)
+    question, _ = entries.add_entry("question", "Does it differ by site?", target="Workload -> Burnout", root=project)
+
+    out = md_exporter.render(ProjectPaths(project), pack="audit", ai=False)
+    factors = out.split("### What is recorded about each factor")[1].split("\n## ")[0]
+    assert "**Workload** (written by a person)" in factors
+    assert "- Assumptions: Hours are reported honestly: Audited." in factors
+    assert "Burnout" not in factors  # nothing has been said about it: it isn't listed, and nothing says so
+    links = out.split("### What is recorded about each link")[1].split("\n## ")[0]
+    assert "**Workload → Burnout** (written by a person)" in links
+    assert "- Evidence: (polarity) Smith & Lee 2021 (not checked against the source)" in links
+    assert "- Questions: Does it differ by site?" in links
+
+    # The same rows the command line prints.
+    said = dict(pv.block_rows(pv.block("Workload -> Burnout", root=project)))
+    assert all(f"- {label}: {text}" in links for label, text in said.items())
+
+    entries.close_entry(question.id, outcome="answered", rationale="No: the sites were pooled.", root=project)
+    audit = md_exporter.render(ProjectPaths(project), pack="audit", ai=False)
+    assert "Does it differ by site? [answered by Test Runner" in audit  # closed, and still on record
+    client = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
+    assert "Does it differ by site?" not in client.split("### What is recorded about each link")[1].split("\n## ")[0]
+    assert "smith2021" not in client

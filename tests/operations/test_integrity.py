@@ -27,7 +27,7 @@ factors:
   - {label: Burnout, description: Exhaustion from the work.}
   - label: Departures
 links:
-  - {from: Workload, to: Burnout, polarity: "+", reason: More hours wear people down., sources: [smith2024],
+  - {from: Workload, to: Burnout, polarity: "+", rationale: More hours wear people down., sources: [smith2024],
      confidence: high}
   - {from: Burnout, to: Departures, polarity: "+"}
 sources:
@@ -134,9 +134,9 @@ def test_hand_edited_dangling_endpoint_and_target(project: Path) -> None:
 
 def test_unknown_bibkey_and_duplicates_by_hand(project: Path) -> None:
     paths = ProjectPaths(project)
-    ev = load_raw(paths.evidence_links_yaml)
+    ev = load_raw(paths.evidence_yaml)
     ev["entries"][0]["bibkey"] = "nosuch2020"
-    dump_raw(ev, paths.evidence_links_yaml)
+    dump_raw(ev, paths.evidence_yaml)
     sub = load_raw(paths.conceptual_yaml)
     sub["edges"].append(dict(sub["edges"][0], id="edge_01J0000000000000000000000Z"))
     sub["entities"].append(dict(sub["entities"][0], id="node_01J0000000000000000000000Z"))
@@ -209,7 +209,7 @@ def test_over_long_extract_on_disk_is_a_warning(project: Path) -> None:
     assert report.ok and {p.kind for p in report.problems} == {"extract_too_long"}
 
 
-def test_mappings_views_and_data_links_pointing_at_nothing(project: Path) -> None:
+def test_mappings_and_views_pointing_at_nothing(project: Path) -> None:
     paths = ProjectPaths(project)
     gone = "node_01J0000000000000000000000Z"
     dump_raw({"entries": [{"l2_id": gone}], "left_out": [{"l2_id": "edge_01J0000000000000000000000Z"}]},
@@ -217,14 +217,13 @@ def test_mappings_views_and_data_links_pointing_at_nothing(project: Path) -> Non
     view = {"kind": "cld", "entity_ids": [gone], "edge_ids": []}
     dump_raw(view, paths.view_yaml("cld"))
     dump_raw(["not", "a", "view"], paths.view_yaml("fcm"))  # not a mapping: nothing to check
-    dump_raw({"entries": [{"target_id": gone, "dataset_id": "dataset_01J0000000000000000000000Z"}]},
-             paths.data_links_yaml)
+    dump_raw({"entries": [{"id": "evidence_01J0000000000000000000000Z", "attribute": "statement",
+                           "dataset_id": "dataset_01J0000000000000000000000Z"}]}, paths.evidence_yaml)
 
     problems = check_integrity(root=project).problems
     dangling = {p.where: p.ids for p in problems if p.kind == "dangling_target"}
     assert dangling["substrate/mappings.yaml"] == ["edge_01J0000000000000000000000Z", gone]
     assert dangling["views/cld.yaml"] == [gone]
-    assert dangling["substrate/attributes/data-links.yaml"] == [gone]
     assert "views/fcm.yaml" not in dangling
     unknown = next(p for p in problems if p.kind == "unknown_dataset")
     assert unknown.ids == ["dataset_01J0000000000000000000000Z"] and unknown.severity == "error"

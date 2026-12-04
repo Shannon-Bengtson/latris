@@ -30,7 +30,7 @@ class DatasetVersion(_Base):
     row_count: int
     column_count: int
     column_names: list[str] = Field(default_factory=list)
-    created_by: HumanActor | None = None
+    author: HumanActor | None = None
 
 
 class DatasetVersionLibrary(_Base):

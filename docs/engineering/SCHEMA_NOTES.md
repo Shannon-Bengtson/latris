@@ -22,11 +22,10 @@ small and the git history load-bearing.
 | When a commit was made | **Git** | `commit_timestamp(sha, root)` in `repo/git.py` |
 | Who committed a row | **Git** | `git log --format=%an,%ae` |
 | Branch / version parentage | **Git** (commit graph + refs) | `repo/lineage_index.py` |
-| Workflow gate state (`Maturity`) | **Schema** | `entity.maturity` |
-| Evidence audit axes (`source_access`, `support_verdict`, `quote`) | **Schema** | `EvidenceLink` fields |
-| Multi-actor lifecycle (`Informants`) | **Schema** | `entry.informants` |
-| Semantic attribution diverging from commit author (`authored_by`, `raised_by`, `opened_by`) | **Schema** | dedicated fields — survive rebases/squashes/amends that would corrupt git author |
-| Event timestamps semantically distinct from creation (`held_at`, `resolved_at`, `signed_at`, `at`, `updated_at`) | **Schema** | dedicated fields |
+| Where a thing stands on the ladder (`Maturity`) | **Computed** from its `checked` and the sign-offs about it | `operations/maturity.py::Ladder` |
+| Evidence audit axes (`source_access`, `support_verdict`, `quote`) | **Schema** | `Evidence` fields |
+| Semantic attribution diverging from commit author (`author`) | **Schema** | dedicated fields — survive rebases/squashes/amends that would corrupt git author |
+| Event timestamps semantically distinct from creation (`held_at`, `signed_at`, `at`, `updated_at`) | **Schema** | dedicated fields |
 
 ### What the schema deliberately does NOT carry
 
@@ -37,15 +36,14 @@ small and the git history load-bearing.
 - `parent_id` / `parent_branch` on `LineageNode` — git already knows
   branch parentage. The lineage tree is materialised by walking refs
   and `git merge-base`, then enriched with the workflow-only fields
-  (`name`, `maturity`, `relationship`, `notes`).
+  (`name`, `checked`, `relationship`, `notes`).
 - Top-level `ProjectFoundation.created_at` / `updated_at` — the
   project IS the git repo; first commit is its creation, last commit
   is its update.
 
 ### What the schema deliberately DOES carry (despite a git equivalent)
 
-- `authored_by` / `raised_by` / `opened_by` / `created_by` on log
-  rows and milestones — semantic attribution can legitimately diverge
+- `author` on entries, versions, milestones, datasets and runs — semantic attribution can legitimately diverge
   from the commit author (e.g. Alice's notes are committed by Bob).
   Rebases, squashes, and amends would corrupt these if they were
   derived from `git log`.
@@ -66,14 +64,140 @@ small and the git history load-bearing.
 - **Format:** 26-char Crockford base32. Prefixed by kind in YAML for
   readability (`node_01H...`, `edge_01H...`) but the prefix is cosmetic and
   not part of the ID proper.
+- **Kinds are registered.** `schema/ids.py::IDKind` lists every kind;
+  `new_id` refuses one that isn't there. Each kind is also placed in
+  `schema/targets.py` (next section).
+
+## What an entry can be about (targets)
+
+Evidence, an assumption, a decision, a question, a challenge and a
+sign-off are each about a part of the model, addressed by `target_id` and
+optionally an attribute. `schema/targets.py` is the registry of what can
+be addressed:
+
+| Kind | `target_id` | Attributes an entry may name |
+|---|---|---|
+| the model | none (`null`) | `framing`, the project's own text (`statement`, `background`, `boundary`, `exclusions`, `predictions`, `coverage_dimensions`, `granularity_level`, `audience`), and once for each model type its choice and its settings: `model_type:<id>`, `settings:<id>` |
+| a factor | `node_…` | `description`, `existence`, and a value it holds |
+| a link | `edge_…` | `description`, `existence`, `confidence`, and a value it holds |
+| a finding | `finding_…` | `statement` |
+| a mapping | its ID in the view | none |
+| a version, a milestone | `version_…`, `milestone_…` | none |
+| a source | `reference_…` | none |
+| a dataset | `dataset_…` | `description` |
+| a result | `analysis-run_…` | none |
+| a scenario | `scenario_…` | `description`, `values` |
+| a test | `test_…` | `statement`, `criterion`, `failure` (what a waiver is a decision about) |
+
+A value a factor or link holds is named by its model type's own attribute
+(`polarity`, `weight`) or written with the model type (`sd:constant`,
+`bn:cpt`), as ranges already write them. A model type declares the values
+it holds in `ModelTypeSpec.values`; `<type>:<name>` is refused when the
+type doesn't declare the name, and the refusal lists what it does. More
+may follow the name to narrow it (`event_tree:probability:pump=fails`).
+
+Every other ID kind is placed too, with the reason: entries, the records a
+`source_id` points at, and plumbing never are targets (`NOT_TARGETS`). A new
+`IDKind` that isn't placed fails `tests/schema/test_targets.py`.
+
+`operations/targets.py` is the one resolver. Every writer of an entry
+passes what it was given through `resolve` and stores the ID it returns:
+nothing (the model), a factor's label, a link as `From -> To`, a source's
+citation key, a dataset's or a scenario's name, an ID or an unambiguous
+start of one. Where a name is two things (a factor and a dataset called
+the same) it says so and asks for the kind, written before the name:
+`dataset:Survey`, `scenario:Programme`.
+What names nothing, or an attribute the thing can't have, is refused and
+nothing is written. `name_of` gives the name a reader sees: a source by
+its authors and year, a dataset by its name, a result by its analysis and
+the day it was run.
+
+A source (`Reference`), a dataset (`Dataset`) and a result (`AnalysisRun`)
+carry the provenance fields like a factor does, and stand on the same
+ladder. A source or a dataset is stamped with its origin when it is added,
+and a change to it clears its check (a corrected detail, a snapshot, a
+data operation). A dataset's sign-off covers its file as well as its
+description. A result is `computed`, or `imported` when it was computed
+elsewhere and recorded here (an external estimate, whose review is the
+run's `checked`); a run that replaces an older one starts unchecked.
+
+A test (`ModelTest`, `schema/model_tests.py`) says what to do to the model
+(`setup.changes`, or `setup.sweep` for one input across a range), what to
+read (`observe`) and what must be true of it (`criterion`: `expect`, `min`
+and `max`, `equals` with a `tolerance`, or `rank` against another output;
+its kind says which it uses); its `rationale` is why the model must behave so. Where
+an agreement test holds two model types to the same answer, `other` is the second
+type's side (its own changes and output). A test against data has `data`: the dataset
+and its content hash, the columns, the split (`none`, or `temporal` with what is fitted
+on the rows before) and a hash of the held-out rows. An implied-independence test has `independence`: the dataset
+and its content hash, the other factor, the factors held fixed and the column that holds each. A test that came with a library model has `library`:
+the model, which of its checks it is, and the analysis whose recorded result the check reads. Where the criterion comes from a source, the source is evidence on the test's
+`criterion`, not a field of the test. Its state
+(passed, failed, waived, inconclusive, not run) is never stored: it is
+worked out from its latest run, and a run counts only while the test asks
+what it asked then (`definition`, a hash) and the model is what it was
+(`model_fingerprint`, the fingerprint results use). A run is never edited
+or removed. A failure a person accepts is a decision about the test's
+`failure`; it covers that failure and no later one. Design and what is
+built: [MODEL_TESTING.md](MODEL_TESTING.md).
+
+A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
+`id`. Saving a scenario again under its name keeps the ID; `latris
+scenario rename` changes the name and nothing else, and the scenarios
+that extend it follow. A result records the ID of each saved scenario it
+ran (`fingerprint_inputs.scenario_ids`): it is judged out of date by what
+the scenario changes, found by that ID, not by what the scenario is
+called or whether it has been checked, and a run made after a rename is
+a run of the same analysis (`analysis_results.analysis_identity`).
+`operations/scenarios.py` holds what is the same for every model type's
+scenarios.
+
+Why a model type was chosen is a decision about the model, on
+`model_type:<id>`: `project choose <type> --rationale` writes it (or gives
+the standing one a new reason, clearing its check), and retiring the type
+closes it as `reversed`, so it stays on record. A type chosen with no
+reason has no decision. The report's Modelling Approach section and the
+handover check read the standing decisions
+(`operations/project.current_model_choices`). There is no separate log.
+
+An entry about a result names the run it was written about. Shown with
+the newest run of the same analysis (`operations/provenance_view.py`), it
+says it is about an earlier run, and whether the numbers have changed
+since.
+
+`tests/operations/test_every_entry_every_target.py` is the guard that a
+kind of target is whole: every kind of entry goes on it by name, shows in
+its block, beside it in the report and in the diff, and is kept or removed
+with it. The ladder (`operations/maturity.py`) and the element-scoped AI
+context find their target the same way. Design and what comes next:
+[`PROVENANCE.md`](PROVENANCE.md).
 
 ## Schema version
 
 Lives at `.graph-tooling/version` in every project. Single integer. Bumped
-when a breaking schema change lands. Loader refuses to open a project
-whose version is newer than the installed tool.
+when a breaking schema change lands. A project saved in another version is
+refused at the one door every operation and route goes through
+(`repo/project.py::check_schema_version`), with the reason and what to do:
+an earlier one is carried over with `latris export spec` there and `latris
+build --spec` here; a newer one needs a newer Latris.
 
-**Current: v6** (was v5). v6 dropped redundant write-time timestamps
+**Current: v7** (was v6). v7 is the one rule for provenance
+([`PROVENANCE.md`](PROVENANCE.md), [#144](https://github.com/Shannon-Bengtson/latris/issues/144)), and it
+lands in steps. So far: `verification` (`unverified` / `ai-verified` / `human-verified`) is gone from
+everything that carried it, replaced by `checked` (who checked it and when, or nothing; see "Origin and
+the check" below); and the stored `maturity` is gone from factors, links, findings, mappings, versions
+and milestones, with the rung worked out instead (see "The ladder" below). A finding's `reviewed_at` /
+`reviewed_by` went with it (its `checked` says both), and a `Signoff` gained `fingerprint` and
+`withdrawn`; and the seven kinds of entry share one base with
+one name each for who, what and why, and live in `provenance/`, one file each, written by one module
+(evidence moved there from `substrate/attributes/evidence-links.yaml`, challenges from `ai/challenges.yaml`;
+see "Provenance entries" below); every other record's who is `author`
+and every value's why is `rationale`; `informants` is gone; and a model type's settings, scenarios, mappings,
+versions and milestones carry the whole provenance block. The v6 → v7 transition is a **hard break** like the one before it: there are no
+aliases and no migration, a file that still says `verification:` or `maturity:` is refused on load, and the library's
+models are rebuilt from their build specs.
+
+v6 dropped redundant write-time timestamps
 (``created_at``/``opened_at``/``raised_at``/``registered_at``/``run_at``/
 ``performed_at``/``timestamp``) from every model whose ``id`` is a ULID
 — the ULID encodes the timestamp at millisecond precision, so the
@@ -107,8 +231,14 @@ Errors (block handover):
   a node or link that exists. `node remove` / `edge remove` delete those
   rows in the same commit; `latris check integrity --fix` removes rows
   left by older removals or hand edits.
-- Every citation's `bibkey` is in the reference library; every data
-  link's `dataset_id` is a registered dataset.
+- Every citation's `bibkey` is in the reference library; evidence from
+  a dataset names a registered one (`dataset_id`).
+- Every challenge, question, sign-off, assumption and decision is about
+  the model or about something with an ID (`unknown_target`). Text kept
+  where an ID belongs (a label, a typo) is an error: older versions stored
+  what `decision add --target` and `question add --target` were given.
+  `latris check integrity --fix` points those that name a factor or link
+  at it.
 
 Warnings: a `source_id` that doesn't match its origin (table above) or
 doesn't resolve; a finding that supersedes an unrecorded finding; a
@@ -116,32 +246,35 @@ stored source extract over 2000 characters (`SNAPSHOT_EXTRACT_MAX`,
 enforced when an extract is written).
 
 Info: challenges, questions, signoffs, assumptions, decisions and
-findings about a removed node or link. These are history and are kept.
+findings about something since removed (a node, a link, a finding, a
+milestone). These are history and are kept.
 
 ## Entity → file map
 
 | Design term | Pydantic model | On-disk file |
 |---|---|---|
 | Project foundation | `ProjectFoundation` | `project.yaml` |
-| Library origin | `LibraryOrigin` | `provenance/library-origin.yaml` (only in a project started from a library model: which one, and the Latris version that built it) |
+| Imports | `ImportLog` | `provenance/imports.yaml` (only in a project a model was brought into: a library model, a share link, a spec from another project; see "The record of an import"). Projects made before it have `provenance/library-origin.yaml` (`LibraryOrigin`), which is read and never written |
 | Research base refs | `ReferenceLibrary` | `research-base/references.yaml` (structured store; `references.bib` is created empty and reserved for BibTeX import/export) |
 | Research notes | *(Markdown, free-form)* | `research-base/notes.md` |
 | Substrate (L2) | `Substrate` | `substrate/conceptual.yaml` |
 | Attribute: description | `DescriptionSet` | `substrate/attributes/descriptions.yaml` |
 | Attribute: confidence | `ConfidenceSet` | `substrate/attributes/confidence.yaml` |
 | Attribute: polarity | `PolaritySet` | `substrate/attributes/polarity.yaml` |
-| Evidence links | `EvidenceLinkSet` | `substrate/attributes/evidence-links.yaml` |
 | Layer 2 ↔ 3 mapping (and what's left out of a type) | `MappingRegistry` (`entries`, `left_out`) | `substrate/mappings.yaml` |
 | Any formal view (CLD, DAG, FCM, …) | `View` (single class; `kind` validated against `MODEL_TYPE_REGISTRY`) | `views/{kind}.yaml` |
+| Evidence (citations) | `EvidenceLog` | `provenance/evidence.yaml` |
 | Assumptions | `AssumptionLog` | `provenance/assumptions.yaml` |
 | Decisions | `DecisionLog` | `provenance/decisions.yaml` |
 | Signoffs | `SignoffLog` | `provenance/signoffs.yaml` |
 | Sessions | `SessionLog` | `provenance/sessions.yaml` |
 | Questions | `QuestionLog` | `provenance/questions.yaml` |
 | Exclusions | `ExclusionLog` | `provenance/exclusions.yaml` |
-| Predictions | `PredictionLog` | `provenance/predictions.yaml` |
+| Tests against outcomes (claims, and what happened) | `PredictionLog` | `provenance/predictions.yaml` |
+| Tests of the model | `ModelTestRegister` | `tests/tests.yaml` |
+| Test runs | `ModelTestRun` (one per line, append-only) | `tests/runs.jsonl` |
 | Person input at checkpoints (and the pace) | `PersonInputLog` | `provenance/person-input.yaml` |
-| Challenges | `ChallengeLog` | `ai/challenges.yaml` |
+| Challenges | `ChallengeLog` | `provenance/challenges.yaml` |
 | AI interactions | `AIInteraction` (one per line) | `ai/interactions.jsonl` |
 | AI project context | *(Markdown, free-form)* | `ai/project-context.md` |
 | Layout (excluded from semantic diff) | `LayoutFile` | `layout/<view>.layout.yaml` |
@@ -197,7 +330,7 @@ findings about a removed node or link. These are history and are kept.
 | Equation-model values, formulas and scenarios | see [`EQUATION_MODEL.md`](EQUATION_MODEL.md) | `views/parameters/equation_model-{value,formula,scenarios}.yaml` | **built** |
 | Argument-map links and claims | see [`ARGUMENT_MAP.md`](ARGUMENT_MAP.md) | `views/parameters/argument_map-{link,claim}.yaml` | **built** |
 | Model contracts (inputs and outputs) | see [`PREDICT.md`](PREDICT.md) | `views/contracts/<model_type>.yaml` | **built** |
-| Model-type choices and their reasons | `ModelChoiceLog` | `provenance/model-choices.yaml` | **built** |
+| Model-type choices and their reasons | `Decision` about the project, attribute `model_type:<id>` | `provenance/decisions.yaml` | **built** |
 
 **Parameterized views and the analysis layer.** The `views/parameters/*`
 files hold the quantification of a structure the modeller already drew —
@@ -216,32 +349,177 @@ monte-carlo`, cells `fault_tree:probability`, `bow_tie:pfd`, `bow_tie:frequency`
 and Markov models (`dt`/`markov psa`, cells `decision_tree:payoff|value|probability|probabilities`,
 `markov:transition|cost|utility|leaving[:<strategy id>]`). See the PARAMETERS design spec (held in the private design docs).
 
-## Maturity ladder
+## The ladder
 
-`Maturity = Literal["proposed", "reviewed", "approved"]`, applied
-uniformly to `Entity`, `Edge`, `Finding`, `Mapping`, `LineageNode`,
-and `Milestone`. The single chokepoint is
-`operations/maturity.py`: `propose()`, `mark_reviewed()`,
-`approve()` (atomically writes a `Signoff` row), and
-`compute_badges()` (derived badges for has-evidence /
-has-challenges / has-formalism / has-quantification /
-has-confirmed-prediction). Attribute entries do not carry their
-own maturity — the parent entity/edge owns it. Per-cell
-uncertainty lives in `Confidence` and the `EvidenceLink`
-audit axes. Full design in the MATURITY_LADDER design spec (held in the private design docs).
+One ladder, three rungs: `Maturity = Literal["proposed", "checked",
+"signed-off"]` (`schema/maturity.py`; `RUNG_WORDS` has the words a person
+reads). It applies to `Entity`, `Edge`, `Finding`, `Mapping`,
+`LineageNode` and `Milestone`, and **no file stores it**. The rung is
+worked out from two things that are stored:
+
+- the thing's `checked` (`Check | None`: a person and a time; see "Origin
+  and the check" below);
+- the sign-offs about it (`provenance/signoffs.yaml`, `Signoff.target_id`;
+  a sign-off with no target is about the model, which is what a version's
+  sign-off is).
+
+A thing with a standing sign-off is **signed off**; otherwise one with a
+check is **checked**; otherwise it is **proposed**.
+
+**A sign-off covers a state.** `Signoff.fingerprint` is a hash of what was
+signed, taken when it was given: the thing without its provenance fields
+(origin, source, check), or for the model as a whole, `conceptual.yaml`
+and every file under `views/` with those fields stripped. A sign-off
+*stands* while it isn't withdrawn and the thing's fingerprint still equals
+it. So editing a signed-off finding, renaming a signed-off factor, or
+changing the model under a signed-off version drops the rung without
+anyone doing anything, and the record stays: the report prints it as
+"given for an earlier state". Put the thing back exactly and it stands
+again. Checking a thing doesn't change its fingerprint. A sign-off with no
+fingerprint never stands.
+
+`Signoff.withdrawn` (`Check | None`) is who took a sign-off back and when;
+the row is kept.
+
+The single chokepoint is `operations/maturity.py`:
+
+- `Ladder(paths, ref=None)` reads the sign-offs once and answers
+  `rung(thing)`, `accepted(thing)` (above proposed), `standing(thing)`
+  and `project_rung()`. With `ref`, it reads the model and the sign-offs
+  as they were at that commit, without checking anything out (how
+  `predict` reports a pinned version's review state, and how the lineage
+  tree reads another branch).
+- `describe(thing)` / `described(things)` are a thing's `model_dump` plus
+  the computed `"maturity"`: what the API returns for findings, versions
+  and milestones. `/api/state` carries a `maturity` map by ID for
+  factors, links, findings, milestones and the current version.
+- The three moves: `propose()` clears the check and withdraws a standing
+  sign-off; `mark_checked()` records the check (a person only);
+  `approve()` writes the sign-off with its fingerprint. `set_rung()`
+  picks between them.
+- `compute_badges()` (derived badges for has-evidence / has-challenges /
+  has-formalism / has-quantification / has-confirmed-prediction).
+
+Changing a thing clears its check: editing a finding, renaming or
+retyping a factor or a link. A mapping a person makes is checked by them;
+one the AI proposes is not until `mapping approve`. A version's own check
+doesn't lapse when the model under it changes (only its sign-off does):
+it says a person looked at the version, not at each later edit.
+
+Attribute values aren't on the ladder (they carry `checked` alone); the
+factor or link owns the rung. Per-cell uncertainty lives in `Confidence`
+and the `Evidence` audit axes. Design: [`PROVENANCE.md`](PROVENANCE.md)
+→ "One ladder".
+
+## Provenance entries
+
+An entry is a note about a target: evidence, an assumption, a decision, an
+exclusion, a question, a challenge or a sign-off
+([`PROVENANCE.md`](PROVENANCE.md) → "Entries"). They share one base,
+`schema/provenance.py::Entry`, on top of the provenance fields
+(`schema/common.py::Provenanced`: `origin`, `source_id`, `checked`,
+`rationale`):
+
+```
+id          the kind is in the id
+target_id   what it is about (see "What an entry can be about"), or none for the model
+attribute   one claim about that thing, when it is narrower than the thing
+statement   the assumption, the decision, the question, the argument, what a sign-off accepts
+author      the responsible person, always a HumanActor
+agent       the AI agent that wrote it, when one did
+closed      {outcome, rationale, author, at}, or none while the entry stands
+```
+
+| Kind | Adds | Closed as |
+|---|---|---|
+| `Evidence` (always names an `attribute`) | one of `bibkey` (a source) or `dataset_id` (a dataset, with `column_names`, `statistic`, `value`), and its audit axes: `verified_by`, `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
+| `Assumption` | | `withdrawn` |
+| `Decision` (needs a `rationale`) | | `reversed` |
+| `Exclusion` (needs a `rationale`) | | `lifted` |
+| `Question` | `concerns`: what raised it, when Latris did | `answered`, `abandoned` |
+| `Challenge` | `conversation` | `retained-unchanged`, `retained-with-caveat`, `modified`, `split`, `removed`, `unresolved` |
+| `Signoff` | `role`, `signed_at`, `fingerprint` | `withdrawn` |
+
+- **One name each.** Who is `author`, what it says is `statement`, why is
+  `rationale`. A question's text, a challenge's argument and a sign-off's
+  scope are all `statement`; a sign-off's notes are its `rationale`.
+- **An entry stands until it is closed.** `closed` keeps the outcome and
+  the reason and the entry stays in its file. Nothing stores "open": a
+  question is open while `closed` is empty, a challenge's `state` is read
+  from `closed.outcome` (a property, not a field), and a sign-off taken
+  back is closed as `withdrawn`. An outcome the kind doesn't have is
+  refused.
+- **An AI's entry says so.** The person is always the `author`. When an AI
+  agent drives the session, the entry is `origin: ai-proposed` and `agent`
+  names it; the report reads "proposed by *agent*, for *person*". A
+  question Latris raises itself (a link's sign changed under its written
+  reason) is `origin: computed`.
+- **Payloads are the stored shape.** The API and `--json` return an entry
+  as it is stored; a reader tells open from closed by `closed`.
+- **Evidence.** A citation's `statement` is the citer's note on it (it may
+  be empty). Each check of it (`evidence check`, an AI's interrogation)
+  sets the `support_verdict` and adds a line to its `rationale`: the old
+  verdict, the new one, who checked, and why. A person's check is the
+  check on the ladder and writes `checked`; anything else that changes the
+  verdict clears it (an AI confirming a person's verdict leaves it). Readers that show one note beside a citation read
+  `Evidence.notes`, a property: the statement, then the rationale.
+- **One file per kind, in `provenance/`.** `schema/provenance.py::ENTRY_KINDS`
+  is the registry: each kind's name (also the kind of its IDs), its model,
+  its log and the `ProjectPaths` property of its file.
+- **One writer.** `operations/provenance.py` is the only module that
+  constructs an entry (`new_entry`: the ID, the responsible person, the
+  origin, the agent) or writes an entry file (`append`, `save_entries`).
+  The operations that add behaviour to a kind (`operations/evidence.py`,
+  `operations/challenges.py`, the sign-offs in `operations/maturity.py`)
+  call it. `tests/operations/test_one_writer.py` fails when anything else
+  does either, and its list of exceptions is empty.
+- **Removal.** Evidence describes its target and goes with it; the other
+  six are what was argued about it and stay (`operations/_cascade.py`;
+  `check integrity` lists them as about something since removed).
+- **The same verbs.** `schema/provenance.py::ENTRY_VERBS` names them:
+  `add`, `list`, `show`, `edit`, `close`, `remove`. `operations/provenance.py`
+  has one function for each that takes the kind (`add_entry`,
+  `list_entries`, `get_entry`, `edit_entry`, `close_entry`, `remove_entry`);
+  evidence and sign-offs keep their own `add`, since a citation names a
+  source and a sign-off stores a fingerprint. `VERBS_NOT_FOR` lists the two
+  a kind doesn't have, with the reason: a citation is never closed, a
+  sign-off never edited. An entry is named by its ID or enough of its
+  start to name one (four characters or more).
+  - `edit` changes only what it is given, re-validates the entry, and
+    clears its `checked`. A closed entry is not edited. Of a citation,
+    only the note (`statement`) is editable: its claim and source are
+    what it is.
+  - `close` needs an outcome where the kind has more than one, and a
+    rationale. It is a person's call (`operations/_actor.py::require_person`).
+  - `remove` takes the entry out of its file, for a mistake. An agent may
+    remove an `ai-proposed` entry that stands and that nobody has
+    checked; anything else is a person's call.
+- **One view, one wording.** `operations/provenance_view.py` is the only
+  place that says what an entry or a thing's block reads as. It is
+  read-only and returns two shapes: `EntryView` (an entry with what it is
+  about named, its byline, whether it stands) and `Block` (one thing:
+  its origin in words, its check, its rung, its rationale, the record of
+  what produced it, and its entries by kind, in `ENTRY_KINDS` order). The
+  CLI (`latris provenance`, every `list` and `show`), the API
+  (`GET /api/provenance`) and the report (`exporters/markdown.py`, beside
+  each factor and link) render those, so they can't disagree. A reader
+  pack leaves out closed entries, the record of what produced the thing
+  and who-did-what notes. A source is named by its authors and year,
+  never its key.
+- **One vocabulary.** What an entry is about is `target`, the claim about
+  it `attribute`, the reason `rationale`, the text `statement`: as CLI
+  options (`tests/cli/test_entry_verbs.py`) and as API fields
+  (`tests/server/test_one_vocabulary.py`, whose list of older request
+  models only shrinks).
+
+`tests/operations/test_entries.py` pins the base, what each kind adds and
+how each closes; `tests/operations/test_one_ladder.py` pins that a person's
+citation check is the check.
 
 ## Evidence attaches to attributes, not entities
 
-This is a load-bearing concept-doc commitment. `EvidenceLink` keys by
+This is a load-bearing concept-doc commitment. `Evidence` keys by
 `(target_id, attribute_name) → list[Citation]`, not by `target_id` alone.
-
-## Informants list
-
-Every attribute carries a list of informants with roles:
-`proposed_by`, `extended_by`, `contested_by`, `approved_by`. Each entry is
-an `Actor` — `HumanActor` (name + optional email), `AIActor` (model id),
-or `ExpertActor` (see "Expert as actor" below). Used by the semantic
-diff to show who touched what.
 
 ## Expert as actor
 
@@ -253,47 +531,132 @@ right type when someone participates not as the modeller but as a
 domain authority being elicited from. Full design in the ELICITATION
 design spec (held in the private design docs).
 
-## Provenance origin and verification axes
+## Origin and the check
 
-Attribute values, findings, data links and quantitative parameter cells
-carry two orthogonal provenance fields (`Entity` and `Edge` carry
-`origin` only; `EvidenceLink` carries `origin` plus its own audit axes —
-`verified_by`, `source_access`, `support_verdict`, quote — instead of
-`verification`, see `schema/common.py`):
+Every thing with provenance carries the same four fields, declared once
+(`schema/common.py::Provenanced`): factors, links, every attribute value
+and range, scenarios, table rows, a model type's settings, mappings, data
+links, findings, versions, milestones and every entry.
 
 ```
-ProvenanceOrigin       = human-direct | human-elicited | ai-proposed
-                       | data-derived | imported | mixed
-ProvenanceVerification = unverified   | ai-verified   | human-verified
+origin:    ProvenanceOrigin = human-direct | human-elicited | ai-proposed
+                            | data-derived | imported | mixed | computed
+source_id: str | None       = the record of what produced it
+checked:   Check | None     = {author: HumanActor, at: datetime}
+rationale: str              = why it is this and not something else ("" when none was given)
 ```
 
-Default is `human-direct` / `unverified` so existing data is
-backwards-compatible. The split exists because the same value can be
-(say) data-derived but human-verified, or AI-proposed but
-human-verified, and conflating the two loses audit signal.
+`tests/schema/test_one_block.py` is the guard: a stored model that
+declares any of the four without inheriting `Provenanced` fails it, unless
+it is on the short list of things that aren't a thing with provenance (the
+reason an entry was closed, say), and that list only shrinks. The same
+test keeps the names the block replaced from coming back: one name for who
+(`author`, not `authored_by`, `raised_by`, `opened_by`, `created_by`,
+`set_by`, `registered_by` or `run_by`), one for why (`rationale`, not
+`reason`), and no `informants` (four lists of actors on every value that
+no operation ever wrote).
+
+Evidence carries the block like every other entry, beside its own audit
+axes (`verified_by`, `source_access`, `support_verdict`, quote), which say
+what was read and what was found. Its `checked` is written by a person's
+citation check and by nothing else: there is no second step.
+
+`origin` says where a thing came from and never changes when someone
+looks at it. `checked` says a person has confirmed it is right as
+recorded: who, and when. The two are separate because the same value
+can be data-derived and checked, or AI-proposed and checked, and
+folding them together loses that. Three rules, each with a test
+(`tests/operations/test_checked.py`, `tests/schema/test_provenance_axes.py`):
+
+- **Only a person checks.** `Check.author` is a `HumanActor`; a session
+  an AI agent drives (`LATRIS_DEFAULT_ORIGIN` set) is refused a check,
+  unless it is recording what the person told it (`--confirmed-by-person`)
+  (`operations/_actor.py::check`, the one place a check is made).
+- **Changing a thing clears its check.** Setting a value again, or
+  editing one field of it, leaves it unchecked unless the same call
+  says a person has checked it (`operations/_actor.py::with_check`).
+- **Unchecked or contested is weak.** `EntryBase.is_weak` is what the
+  sensitivity and importance results flag.
+
+Operations and routes take `checked: bool` (the CLI's `--verified`, a
+build spec's `verified:`) and store the `Check`; result payloads carry
+`"checked": true | false`. `checked` is the second rung of the one
+ladder (proposed, checked, signed off); see "The ladder" above.
+
+What is stored uses the one name, and so does what a person or an agent
+types: the CLI's `--rationale`, a build spec's `rationale:` and
+`statement:`, the request bodies of the routes and the operations'
+`rationale` argument (`tests/server/test_one_vocabulary.py`,
+`tests/cli/test_entry_verbs.py`). Two things keep the word `reason`: an
+argument map's link, where it names the reason premises share, and the
+`reason` key in result payloads the report words.
+
+### A check that came from another model
+
+`Check.given_in` names the model a check was made in when it arrived with
+an import: "Asia (library)", or the name of the project a spec was
+exported from. It is None for a check made here. The build spec carries a
+check as `checked: {by, at, given_in}` and a build stores it as it was
+made, never as the builder's (PROVENANCE.md → "Taken from somewhere
+else"; `tests/operations/test_import_changes_nothing.py`).
+
+### The record of an import
+
+`provenance/imports.yaml` (`ImportLog` of `ImportRecord`, IDs `import_…`)
+holds one record per model brought in: `kind` (`library`, `share-link`,
+`spec`), `name`, `library_id`, `latris_version`, `author`, `at`, `things`
+(the IDs that came with it) and `items` (a fingerprint of each thing as
+the source stated it, by a readable name: `factor: Smoking`,
+`sd.constants: Contact rate`). `provenance/library-origin.yaml` is what
+older projects have instead; it is read, never written.
 
 ## Source-id reference pattern
 
-Every cell that didn't come from `human-direct` carries a
-`source_id: str | None` pointing to the originating record in the
-appropriate log:
+A thing's `origin` says how it came to be; its `source_id` points at the
+record of what produced it. The kinds of record are registered once
+(`schema/origins.py::ORIGIN_KINDS`), each with the origins that may point
+at it:
 
-| Origin | Pointer target |
-|---|---|
-| `human-elicited` | `ElicitationSession.id` (in `provenance/elicitations/...`) |
-| `ai-proposed` | `AIInteraction.id` (in `ai/interactions.jsonl`) |
-| `data-derived` | `AnalysisRun.id` (in `analysis/runs.jsonl`) |
-| `human-direct` | `null` |
-| `imported` | `null`, or the source project's pointer (needn't resolve locally) |
-| `mixed` | any one of the three records above, or `null` |
+| Record | Kind of ID | Stored in | A thing's origin |
+|---|---|---|---|
+| An AI call (`AIInteraction`) | `interaction` | `ai/interactions.jsonl` | `ai-proposed` |
+| An analysis run (`AnalysisRun`) | `analysis-run` | `analysis/runs.jsonl` | `data-derived` (a fitted value), `computed` (a result) |
+| An elicitation session (`ElicitationSession`) | `elicitation` | `provenance/elicitations/...` | `human-elicited` |
+| A working session (`Session`) | `session` | `provenance/sessions.yaml` | `human-elicited` |
+| A person's answer at a checkpoint (`PersonInput`) | `person-input` | `provenance/person-input.yaml` | `human-direct` |
+| A review session (`ReviewSession`) | `review-session` | `provenance/review-sessions.yaml` | `human-direct` |
 
-`latris check integrity` reports a `source_id` that names the wrong kind
-of record for its origin, or no recorded one, as a warning.
+`mixed` may point at any of them. `imported` carries the source project's
+pointer, which needn't resolve here. `source_id` is optional everywhere:
+a person's own work usually has none.
 
-This is polymorphic by convention — the field is just a string, and
-the target log to look in is determined by `origin`. The future
-`latris` library will resolve these via
-`session.source_record()` / `cell.source_record()` etc.
+Each kind keeps its own file and fields (a call its prompt and cost, a run
+its seed and settings, a session its attendees). One function finds any of
+them, `operations/origins.py::resolve_origin_record(source_id)`, and
+returns it in one shape, `schema/origins.py::OriginRecord`: `id`, `kind`,
+`words` ("an AI call"), `author`, `agent`, `at`, `read` (the datasets or
+parts of the model it read) and `summary`. `OriginRecord` is how a record
+is read, never how one is stored. A new kind of record is one entry in the
+registry and one reader beside the resolver;
+`tests/operations/test_origins.py` fails when either is missing, and when
+an ID kind placed as an origin in `schema/targets.py` isn't registered.
+
+`latris check integrity` reads its rule from the registry: a `source_id`
+that names a kind of record its origin can't point at is a
+`source_mismatch`, and one of the right kind that isn't recorded here is a
+`dangling_source`. Both are warnings.
+
+**What writes one.** Applying an AI proposal: every apply goes through
+`ai/interactions.py::apply_proposal`, which allots the call's ID first
+and writes under `schema/common.py::produced_by(call_id, agent=model)`.
+Every factor, link, value and entry the proposal adds then carries
+`origin: ai-proposed`, `source_id: <the call>` and, on an entry, the model
+as `agent` (`tests/ai/test_applied_provenance.py`; nothing else calls a
+proposal's `apply`). The same context is there for any other producer.
+Outside it, what a command writes takes its origin from who ran it: a
+person's is `human-direct`, an AI agent's on the command line is
+`ai-proposed` with the agent named and no `source_id`, because an agent
+driving the CLI leaves no recorded call to point at.
 
 ## First-class data and analysis objects
 
@@ -326,7 +689,7 @@ Per-formalism parameter files live under `views/parameters/`:
 `dag-coefficients.yaml`, `fault_tree-probability.yaml`, plus shared
 `node-state-spaces.yaml`. Each parameter cell is keyed
 `(target_id, parameter_name, ...)` and carries the same `origin /
-verification / source_id / informants` machinery as attributes —
+checked / source_id / rationale` block as attributes —
 so a CPT row produced by SHELF elicitation, fitted from data, or
 typed in by hand all coexist with full per-row audit. Validation
 (does every required cell exist? does it conform to the view's
@@ -361,9 +724,9 @@ on attributes. Never silently overwritten; resolution requires going through
 
 The "data-driven backlog" entries have progressed:
 - **Provenance-axis split** — **done** (M11). `ProvenanceOrigin` (6
-  values) × `ProvenanceVerification` (3 values) on attribute values and
-  parameter cells; origin only on entities and edges; evidence links use
-  their own audit axes.
+  values) on everything; the second axis, once `ProvenanceVerification`, is
+  now `checked` (see "Origin and the check"); evidence links use their own
+  audit axes.
 - **`Dataset`** — **done.** Full data wrangling system (schema, 39 ops,
   versioning, audit trail).
 - **`AnalysisRun`** — **done.** `operations/analysis_runs.py` writes
@@ -481,7 +844,7 @@ not connectable by edges). For CLD / BN / SD work the log model is
 correct ("we're treating this rate as constant" is narration about the
 model, not part of it). For GSN it isn't. The two can coexist —
 assumption-as-node lives in substrate, assumption-as-log captures
-rationale + maturity — but resolving how they relate is best done
+rationale and where it stands on the ladder — but resolving how they relate is best done
 *after* a worked GSN example exists. Don't pre-decide.
 
 **Why these are registered but not built.** Registration as `planned`

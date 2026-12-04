@@ -22,6 +22,8 @@ from latris.schema import (
     AssumptionLog,
     Challenge,
     ChallengeLog,
+    Check,
+    Closure,
     ColumnSpec,
     ConfidenceEntry,
     ConfidenceSet,
@@ -44,15 +46,14 @@ from latris.schema import (
     ElicitationLog,
     ElicitationSession,
     Entity,
-    EvidenceLink,
-    EvidenceLinkSet,
+    Evidence,
+    EvidenceLog,
     Exclusion,
     ExclusionLog,
     ExpertActor,
     FloatEntry,
     FloatSet,
     HumanActor,
-    Informants,
     LineageNode,
     Mapping,
     MappingRegistry,
@@ -173,7 +174,7 @@ def _fixtures() -> dict[str, BaseModel]:
         "substrate_populated": Substrate(entities=[node_a, node_b], edges=[edge]),
         "mappings": MappingRegistry(
             entries=[
-                Mapping(l2_id=node_a.id, l3_view="cld", l3_id=node_a.id, origin="ai-proposed", maturity="approved"),
+                Mapping(l2_id=node_a.id, l3_view="cld", l3_id=node_a.id, origin="ai-proposed", checked=Check(author=ALICE)),
             ]
         ),
         "descriptions": DescriptionSet(
@@ -181,7 +182,6 @@ def _fixtures() -> dict[str, BaseModel]:
                 DescriptionEntry(
                     target_id=node_a.id,
                     value="The posted retail price.",
-                    informants=Informants(proposed_by=[ALICE]),
                 ),
             ]
         ),
@@ -221,7 +221,7 @@ def _fixtures() -> dict[str, BaseModel]:
             ],
             correlations=[
                 ParameterCorrelation(target_id=edge.id, a=f"{edge.id}|markov:transition",
-                                     b=f"{node_a.id}|markov:cost", rho=0.6, reason="same trial"),
+                                     b=f"{node_a.id}|markov:cost", rho=0.6, rationale="same trial"),
             ],
         ),
         "settings_sd": SDSettings(dt=0.5, final_time=50.0),
@@ -268,12 +268,17 @@ def _fixtures() -> dict[str, BaseModel]:
                 ),
             ]
         ),
-        "evidence": EvidenceLinkSet(
+        "evidence": EvidenceLog(
             entries=[
-                EvidenceLink(
+                Evidence(
+                    id="evidence_01EXAMPLE",
+                    author=HumanActor(name="Ada"),
                     target_id=edge.id,
                     attribute="polarity",
                     bibkey="smith2023",
+                    statement="The headline estimate.",
+                    rationale="verdict unverified → supports (checked by a person): read section 3",
+                    checked=Check(author=HumanActor(name="Ada")),
                     verified_by="human",
                     source_access="full_text",
                     support_verdict="supports",
@@ -283,7 +288,6 @@ def _fixtures() -> dict[str, BaseModel]:
                         page=12,
                         offset=440,
                     ),
-                    informants=Informants(approved_by=[ALICE]),
                 ),
             ]
         ),
@@ -295,7 +299,10 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("assumption"),
                     statement="Market is liquid.",
                     rationale="Per industry norm.",
-                    authored_by=ALICE,
+                    author=ALICE,
+                    origin="ai-proposed",
+                    agent="claude-code",
+                    closed=Closure(outcome="withdrawn", rationale="Shown false by the 2025 data.", author=BOB, at=FIXED_DT),
                 ),
             ]
         ),
@@ -309,17 +316,17 @@ def _fixtures() -> dict[str, BaseModel]:
                     questions=["Missing anything?", "Which of these can you change?"],
                     answers="Add transport costs. We control shift length.",
                     covers=[node_a.id, node_b.id],
-                    relayed_by="latris-mcp",
-                    authored_by=ALICE,
-                    recorded_at=datetime(2026, 11, 22, 9, 30, tzinfo=UTC),
+                    agent="latris-mcp",
+                    author=ALICE,
+                    at=datetime(2026, 11, 22, 9, 30, tzinfo=UTC),
                 ),
                 PersonInput(
                     id=new_id("person-input"),
                     checkpoint="values",
                     outcome="skipped",
-                    reason="The person asked to just build.",
-                    authored_by=ALICE,
-                    recorded_at=datetime(2026, 11, 22, 9, 40, tzinfo=UTC),
+                    rationale="The person asked to just build.",
+                    author=ALICE,
+                    at=datetime(2026, 11, 22, 9, 40, tzinfo=UTC),
                 ),
             ],
         ),
@@ -329,7 +336,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("decision"),
                     statement="Excluded macroeconomic shocks.",
                     rationale="Out of scope for Q1 window.",
-                    authored_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -337,10 +344,11 @@ def _fixtures() -> dict[str, BaseModel]:
             entries=[
                 Signoff(
                     id=new_id("signoff"),
-                    reviewer=BOB,
+                    author=BOB,
                     role="Senior reviewer",
-                    scope="Substrate v0.1",
+                    statement="Substrate v0.1",
                     signed_at=FIXED_DT,
+                    fingerprint="0123456789abcdef",
                 ),
             ]
         ),
@@ -352,7 +360,7 @@ def _fixtures() -> dict[str, BaseModel]:
         "questions": QuestionLog(
             entries=[
                 Question(
-                    id=new_id("question"), question="Does seasonality apply?", raised_by=ALICE
+                    id=new_id("question"), statement="Does seasonality apply?", author=ALICE
                 ),
             ]
         ),
@@ -362,7 +370,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("exclusion"),
                     statement="No cross-border effects.",
                     rationale="Scope of study.",
-                    authored_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -372,7 +380,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("prediction"),
                     statement="Demand drops 8% within 6 months.",
                     horizon="6 months",
-                    authored_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -381,12 +389,12 @@ def _fixtures() -> dict[str, BaseModel]:
                 Challenge(
                     id=new_id("challenge"),
                     target_id=edge.id,
-                    argument="Price is co-determined with demand — the edge direction is arguable.",
+                    attribute="polarity",
+                    statement="Price is co-determined with demand — the edge direction is arguable.",
                     conversation=[
                         ConversationTurn(speaker=ALICE, message="Consider the simultaneity bias.", at=FIXED_DT),
                     ],
-                    state="open",
-                    opened_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -407,7 +415,6 @@ def _fixtures() -> dict[str, BaseModel]:
                     kind="variable",
                     label="Emissions",
                     origin="data-derived",
-                    verification="human-verified",
                     source_id="analysis-run_01EXAMPLE",
                 ),
             ]
@@ -420,7 +427,6 @@ def _fixtures() -> dict[str, BaseModel]:
                     to_id="node_B",
                     kind="causal",
                     origin="ai-proposed",
-                    verification="unverified",
                     source_id="interaction_01EXAMPLE",
                 ),
             ]
@@ -431,15 +437,16 @@ def _fixtures() -> dict[str, BaseModel]:
                     target_id="node_X",
                     value="Sourced from expert elicitation.",
                     origin="human-elicited",
-                    verification="human-verified",
                     source_id="elicitation_01EXAMPLE",
-                    informants=Informants(proposed_by=[EXPERT_DR_SMITH]),
                 ),
             ]
         ),
-        "evidence_with_provenance": EvidenceLinkSet(
+        "evidence_with_provenance": EvidenceLog(
             entries=[
-                EvidenceLink(
+                Evidence(
+                    id="evidence_01EXAMPLE2",
+                    author=HumanActor(name="Ada"),
+                    agent="claude-code",
                     target_id="edge_Y",
                     attribute="polarity",
                     bibkey="jones2024",
@@ -452,18 +459,6 @@ def _fixtures() -> dict[str, BaseModel]:
             ]
         ),
         # -- M11: new schema stubs --
-        "expert_actor_in_informants": DescriptionSet(
-            entries=[
-                DescriptionEntry(
-                    target_id="node_Z",
-                    value="Expert-contributed.",
-                    informants=Informants(
-                        proposed_by=[EXPERT_DR_SMITH],
-                        approved_by=[ALICE],
-                    ),
-                ),
-            ]
-        ),
         "elicitation_log_empty": ElicitationLog(),
         "elicitation_log_populated": ElicitationLog(
             entries=[
@@ -511,29 +506,29 @@ def _fixtures() -> dict[str, BaseModel]:
                     rows=1200,
                     license="CC-BY-4.0",
                     storage_policy="committed",
-                    registered_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
         "lineage_node": LineageNode(
             id=new_id("version"),
             name="CLD after workshop",
-            maturity="proposed",
+            checked=Check(author=ALICE),
             relationship="original",
-            created_by=ALICE,
+            author=ALICE,
             notes="Initial version.",
         ),
         "lineage_node_alternative": LineageNode(
             id=new_id("version"),
             name="What-if: remove feedback loop",
             relationship="alternative",
-            created_by=BOB,
+            author=BOB,
         ),
         "lineage_node_archived": LineageNode(
             id=new_id("version"),
             name="Superseded line",
             relationship="alternative",
-            created_by=BOB,
+            author=BOB,
             archived=True,
             superseded_by=new_id("version"),
         ),
@@ -541,8 +536,7 @@ def _fixtures() -> dict[str, BaseModel]:
             id=new_id("milestone"),
             name="Pre-workshop baseline",
             commit_sha="a" * 40,
-            maturity="proposed",
-            created_by=ALICE,
+            author=ALICE,
             notes="Stable state before Tuesday's session.",
             latris_version="0.23.0",
         ),
@@ -553,13 +547,13 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("milestone"),
                     name="Draft 1",
                     commit_sha="b" * 40,
-                    created_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
         "analysis_run": AnalysisRun(
             id=new_id("analysis-run"),
-            run_by=ALICE,
+            author=ALICE,
             purpose="structure-learning",
             algorithm="pgmpy.HillClimbSearch",
             library_version="pgmpy==0.1.25",
@@ -590,7 +584,7 @@ def _fixtures() -> dict[str, BaseModel]:
                         ColumnSpec(name="region", dtype="string", role="feature"),
                     ],
                     storage_policy="committed",
-                    registered_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -685,7 +679,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     row_count=1200,
                     column_count=5,
                     column_names=["date", "price", "volume", "region", "source"],
-                    created_by=ALICE,
+                    author=ALICE,
                 ),
                 DatasetVersion(
                     id=new_id("data-version"),
@@ -696,7 +690,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     row_count=1153,
                     column_count=4,
                     column_names=["date", "price", "volume", "region"],
-                    created_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -739,9 +733,8 @@ def test_lineage_node_backward_compat_without_archived(tmp_path: Path) -> None:
     path.write_text(
         "id: version_01OLD\n"
         "name: Pre-archived version\n"
-        "maturity: proposed\n"
         "relationship: original\n"
-        "created_by:\n"
+        "author:\n"
         "  name: Alice\n"
         "  email: alice@example.com\n",
         encoding="utf-8",
