@@ -138,6 +138,38 @@ class Independence(SchemaModel):
     of: str  # the other factor
     given: list[str] = Field(default_factory=list)  # the factors held fixed
     columns: dict[str, str]  # factor ID → the dataset's column
+    # ``linear``: the partial correlation of the columns. ``rank``: of their ranks (Spearman), which sees
+    # any dependence that only rises or only falls, straight or not.
+    measure: Literal["linear", "rank"] = "linear"
+
+
+Refuter = Literal["placebo", "random-common-cause", "subset", "negative-control"]
+
+
+class Refutation(SchemaModel):
+    """An effect estimate put to a refuter: the effect of ``treatment`` on the factor the test reads
+    (``observe``), estimated again from a dataset changed in a way with a known answer. ``placebo``
+    shuffles the treatment's column and ``negative-control`` reads an outcome the treatment can't affect
+    (``control_column``): the estimate must vanish. ``random-common-cause`` adjusts for a column of noise
+    and ``subset`` keeps a random ``share`` of the rows: the estimate must not move. The seed is recorded,
+    so a run is the same every time."""
+
+    dataset_id: str
+    dataset_sha256: str  # the dataset's content when the test was written
+    treatment: str  # factor ID
+    refuter: Refuter
+    seed: int = 0
+    share: float = Field(default=0.8, gt=0.0, lt=1.0)  # subset: the share of rows kept
+    control_column: str | None = None  # negative-control: the outcome the treatment can't affect
+    adjust: list[str] | None = None  # the adjustment set, when the person gave one (factor IDs)
+    columns: dict[str, str] = Field(default_factory=dict)  # factor ID → column, where the person said
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Refutation:
+        if (self.refuter == "negative-control") != (self.control_column is not None):
+            raise ValueError("a negative-control refutation names the column of an outcome the treatment can't "
+                             "affect, and no other refuter does")
+        return self
 
 
 class LibraryCheck(SchemaModel):
@@ -197,6 +229,7 @@ class ModelTest(Provenanced):
     other: Counterpart | None = None  # the other model type's side, when the test holds two types to agree
     data: DataSetup | None = None  # the observations and the split, when the test is against data
     independence: Independence | None = None  # an independence the structure implies, against a dataset
+    refutation: Refutation | None = None  # an effect estimate put to a refuter, against a dataset
     library: LibraryCheck | None = None  # the library model's check this test is, when it came with one
     criterion: Criterion
     author: HumanActor

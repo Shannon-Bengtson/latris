@@ -7,8 +7,10 @@ given the others', with its interval and the number of rows. A clear dependence 
 implies none says the structure is wrong, before any effect is estimated from it (Textor et al. 2016).
 
 The criterion is the person's: how large a partial correlation still counts as none. Latris ships no
-threshold. The measure is linear: it can miss a dependence that isn't a straight line, and the outcome
-says so. A model type can have these when it declares ``Formalism.implies_independences``. Design:
+threshold. The measure is linear by default: it can miss a dependence that isn't a straight line, and
+the outcome says so. ``rank`` measures the same on the columns' ranks (Spearman): it sees any dependence
+that only rises or only falls, and can still miss one that rises and then falls. A model type can have
+these when it declares ``Formalism.implies_independences``. Design:
 ``docs/engineering/MODEL_TESTING.md`` → "Tests against data".
 """
 
@@ -81,13 +83,16 @@ def implied_basis(paths: ProjectPaths) -> list[tuple[str, str, list[str]]]:
     return out
 
 
-def partial_correlation(frame: Any, x: str, y: str, given: list[str]) -> Found:
+def partial_correlation(frame: Any, x: str, y: str, given: list[str], *, rank: bool = False) -> Found:
     """The correlation of columns ``x`` and ``y`` of ``frame`` once each has had its straight-line
-    dependence on the ``given`` columns taken out. Raises ValueError when it can't be computed."""
+    dependence on the ``given`` columns taken out. ``rank``: of the complete rows' ranks in each column
+    (Spearman's partial correlation). Raises ValueError when it can't be computed."""
     import numpy as np
 
     used = frame[[x, y, *given]]
     kept = used.dropna()
+    if rank:
+        kept = kept.rank()
     n, k = len(kept), len(given)
     if n < k + 3:
         raise ValueError(f"{n} complete row{'s' if n != 1 else ''} are too few to measure a dependence given "
@@ -131,6 +136,14 @@ def _frame(paths: ProjectPaths, setup: Independence, ids: list[str], names: dict
     import pandas as pd
 
     return pd.DataFrame(out)
+
+
+_MEASURED = {"linear": "Partial correlation", "rank": "Partial rank correlation (Spearman)"}
+_SEES = {
+    "linear": "A linear measure: it can miss a dependence that isn't a straight line.",
+    "rank": "A rank measure: it sees a dependence that only rises or only falls, straight or not, and can miss "
+            "one that rises and then falls.",
+}
 
 
 def _r(x: float) -> str:
@@ -177,7 +190,7 @@ def _check(test: ModelTest, paths: ProjectPaths) -> None:
     frame = _prepare(test, paths)
     assert setup is not None
     x, y, *given = (setup.columns[i] for i in _ids(test))
-    partial_correlation(frame, x, y, given)
+    partial_correlation(frame, x, y, given, rank=setup.measure == "rank")
 
 
 def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
@@ -193,7 +206,7 @@ def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
             return Measured("inconclusive", "The test could not be run: the dataset has changed since the test "
                             "was written. Write the test again for the dataset as it is.")
         x, y, *given = (setup.columns[i] for i in _ids(test))
-        found = partial_correlation(frame, x, y, given)
+        found = partial_correlation(frame, x, y, given, rank=setup.measure == "rank")
     except ValueError as exc:
         return Measured("inconclusive", f"The test could not be run: {exc}")
     limit = test.criterion.max
@@ -204,8 +217,8 @@ def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
     rows = f"{found.rows} row{'s' if found.rows != 1 else ''}"
     if found.dropped:
         rows += f" ({found.dropped} left out for a missing value)"
-    detail = (f"Partial correlation {_r(found.r)}{interval} on {rows}; the test requires at most "
-              f"{number(limit)} in size. A linear measure: it can miss a dependence that isn't a straight line.")
+    detail = (f"{_MEASURED[setup.measure]} {_r(found.r)}{interval} on {rows}; the test requires at most "
+              f"{number(limit)} in size. {_SEES[setup.measure]}")
     return Measured("passed" if size <= limit else "failed", detail, size)
 
 
@@ -217,7 +230,7 @@ def _words(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
     given = f" given {', '.join(names.get(i, i) for i in setup.given)}" if setup.given else ""
     claim = f"{what} is independent of {names.get(setup.of, setup.of)}{given}"
     if c.max is not None:
-        claim += f": partial correlation at most {number(c.max)} in size"
+        claim += f": partial {'rank ' if setup.measure == 'rank' else ''}correlation at most {number(c.max)} in size"
     return names.get(setup.dataset_id, "the dataset"), claim
 
 

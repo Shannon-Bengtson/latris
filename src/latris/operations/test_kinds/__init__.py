@@ -79,6 +79,7 @@ def _load() -> None:
         data,
         independence,
         library,
+        refutation,
         verification,
     )
 
