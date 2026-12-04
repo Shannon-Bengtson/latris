@@ -394,7 +394,7 @@
      "max": 1.0
     },
     "given": {},
-    "reason": "median 0.1, error factor 3",
+    "rationale": "median 0.1, error factor 3",
     "verified": false
    },
    {
@@ -408,7 +408,7 @@
      "max": 1.0
     },
     "given": {},
-    "reason": "",
+    "rationale": "",
     "verified": true
    },
    {
@@ -421,7 +421,7 @@
      "max": 1.0
     },
     "given": {},
-    "reason": "median 0.01, error factor 10; generic LOPA value; site test records not reviewed",
+    "rationale": "median 0.01, error factor 10; generic LOPA value; site test records not reviewed",
     "verified": false
    }
   ]
@@ -554,7 +554,7 @@
     "given": {
      "Gas detected": "no"
     },
-    "reason": "elicited: 'about 30%, could be 10–60%'",
+    "rationale": "elicited: 'about 30%, could be 10–60%'",
     "verified": false
    },
    {
@@ -566,7 +566,7 @@
      "sd": 0.04089341849845361
     },
     "given": {},
-    "reason": "median 0.02, error factor 5",
+    "rationale": "median 0.02, error factor 5",
     "verified": false
    }
   ]

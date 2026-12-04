@@ -230,7 +230,7 @@ factors:
   - label: Support
   - label: Stress
 links:
-  - {from: Support, to: Stress, polarity: "+", reason: Peers help., description: Good support reduces stress.}
+  - {from: Support, to: Stress, polarity: "+", rationale: Peers help., description: Good support reduces stress.}
 """
     build_ops.build_from_spec(build_ops.load_spec(spec), root=root)
     item = next(i for i in handover_check(root=root).items if i.kind == "contradictions")

@@ -33,7 +33,7 @@ server's ``apply_changes`` operations so one vocabulary serves both.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import ConfigDict, Field, model_validator
 
@@ -46,6 +46,23 @@ from latris.schema.substrate import EdgeKind, EntityKind
 
 class _Spec(SchemaModel):
     """Shared base for build-spec models (strict; see ``schema._base``)."""
+
+
+class _Reworded(_Spec):
+    """A block whose key was renamed to the shared word (``rationale``, ``statement``).
+
+    A spec written before the rename, and every share link already in circulation, still spells it the old
+    way, so the old key is read as the new one. Nothing writes it."""
+
+    _old_keys: ClassVar[dict[str, str]] = {"reason": "rationale"}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_keys(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        renamed = {old: new for old, new in cls._old_keys.items() if old in data and new not in data}
+        return {renamed.get(key, key): value for key, value in data.items()} if renamed else data
 
 
 class SpecCheck(_Spec):
@@ -76,7 +93,7 @@ class SpecFactor(_Spec):
     contradicts: list[str | SpecCitation] = Field(default_factory=list)
 
 
-class SpecLink(_Spec):
+class SpecLink(_Reworded):
     from_: str = Field(alias="from")
     to: str
     kind: EdgeKind | None = None  # default: the model type's own (causal; dependency in an equation model…)
@@ -135,8 +152,10 @@ class SpecDecision(_Spec):
     target: str | None = None  # a factor label, or a link as "From -> To"
 
 
-class SpecChallenge(_Spec):
+class SpecChallenge(_Reworded):
     """An open challenge: someone disputes a factor or link."""
+
+    _old_keys: ClassVar[dict[str, str]] = {"argument": "statement"}
 
     statement: str
     target: str | None = None  # a factor label, or a link as "From -> To"
@@ -204,7 +223,7 @@ class SpecSDTable(_SpecParam):
     extrapolate: Literal["clamp", "linear"] = "clamp"
 
 
-class SpecUncertainty(_SpecParam):
+class SpecUncertainty(_SpecParam, _Reworded):
     """A distribution over a constant's or stock's value, in its own units."""
 
     node: str
@@ -213,7 +232,7 @@ class SpecUncertainty(_SpecParam):
     rationale: str = ""
 
 
-class SpecScenario(_Spec):
+class SpecScenario(_Reworded):
     """A named what-if: ``set`` holds 'Variable=value [units]' assignments."""
 
     name: str
@@ -299,7 +318,7 @@ class SpecFTProbability(_Spec):
     notes: str | None = None
 
 
-class SpecRiskUncertainty(_SpecParam):
+class SpecRiskUncertainty(_SpecParam, _Reworded):
     """How uncertain a risk model's number is, for Monte Carlo: a fault-tree event's probability, a bow-tie
     barrier's PFD or threat's frequency, an event-tree heading's P(yes) (``given`` its condition, as in the
     probability entry) or initiating frequency.
@@ -463,7 +482,7 @@ class SpecEquationFormula(_SpecParam):
     verified: bool = False
 
 
-class SpecEquationUncertainty(_SpecParam):
+class SpecEquationUncertainty(_SpecParam, _Reworded):
     """A distribution over an input's or parameter's value, in its own units."""
 
     node: str
@@ -473,7 +492,7 @@ class SpecEquationUncertainty(_SpecParam):
     verified: bool = False
 
 
-class SpecEquationScenario(_SpecParam):
+class SpecEquationScenario(_SpecParam, _Reworded):
     """A named set of input values: ``set`` holds 'Quantity=value [units]' assignments."""
 
     name: str
@@ -555,7 +574,7 @@ class SpecArgumentMap(_Spec):
     claims: list[SpecArgumentClaim] = Field(default_factory=list)
 
 
-class SpecPsaRange(_SpecParam):
+class SpecPsaRange(_SpecParam, _Reworded):
     """How uncertain a decision tree's or Markov model's input is, for probabilistic sensitivity analysis.
 
     ``target`` names a factor or a link ('A -> B'); ``quantity`` says which of its numbers (decision tree:
@@ -573,7 +592,7 @@ class SpecPsaRange(_SpecParam):
     verified: bool = False
 
 
-class SpecPsaCorrelation(_SpecParam):
+class SpecPsaCorrelation(_SpecParam, _Reworded):
     """Two ranged values that move together (``rho``, a rank correlation): each end named as in
     :class:`SpecPsaRange`, with its quantity and (Markov) strategy where needed."""
 
@@ -738,7 +757,7 @@ class SpecNoisyOr(_SpecParam):
     active: str | None = None  # the node's state the causes push toward (the effect happening)
 
 
-class SpecBNUncertainty(_SpecParam):
+class SpecBNUncertainty(_SpecParam, _Reworded):
     """How well a probability table is known: worth about ``n`` observations (``row``: one row only)."""
 
     node: str
@@ -747,7 +766,7 @@ class SpecBNUncertainty(_SpecParam):
     rationale: str = ""
 
 
-class SpecBNScenario(_Spec):
+class SpecBNScenario(_Reworded):
     """A named what-if over the network. ``observe``/``set``: {factor: state}; ``soft``/``likelihood``:
     {factor: {state: value}}; ``tables``: 'Factor[Parent=state,…]=p1,p2,…' or 'Factor=p1,p2,…'."""
 

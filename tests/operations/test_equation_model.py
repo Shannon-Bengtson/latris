@@ -266,7 +266,7 @@ def test_uncertainty_and_monte_carlo(project):
         eq.set_uncertainty("Roughness", "uniform", {"min": 0.04, "max": 0.05}, root=project)
     with pytest.raises(ValueError, match="an uncertainty range belongs to"):
         eq.set_uncertainty("Velocity", "uniform", {"min": 0, "max": 1}, root=project)
-    eq.set_uncertainty("Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, reason="by eye",
+    eq.set_uncertainty("Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, rationale="by eye",
                        root=project)
     p = eq.monte_carlo(runs=300, seed=3, root=project)
     out = p["outputs"][0]
@@ -321,7 +321,7 @@ equation_model:
     - {node: Discharge, role: output, expression: velocity * flow_area, units: m**3/s}
     - {node: Flow area, role: computed, expression: width * depth, units: m**2}
   uncertainty:
-    - {node: Velocity, distribution: normal, params: {mean: 0.9, sd: 0.1}, reason: gauging scatter}
+    - {node: Velocity, distribution: normal, params: {mean: 0.9, sd: 0.1}, rationale: gauging scatter}
   scenarios:
     - {name: Flood, set: ["Depth=2.5 m"], description: bankfull}
 analyses:

@@ -71,7 +71,7 @@ def leave_out(
     l2_query: str,
     view_kind: str,
     *,
-    reason: str | None = None,
+    rationale: str | None = None,
     root: Path | None = None,
 ) -> tuple[LeftOut, str]:
     """Leave a factor or link out of a model type's view, and keep it out (mapping it again puts it back).
@@ -82,13 +82,13 @@ def leave_out(
         raise ValueError(f"{l2_id} is already left out of {view_kind}")
 
     registry.entries = [m for m in registry.entries if not (m.l2_id == l2_id and m.l3_view == view_kind)]
-    entry = LeftOut(l2_id=l2_id, l3_view=view_kind, rationale=reason)
+    entry = LeftOut(l2_id=l2_id, l3_view=view_kind, rationale=rationale)
     registry.left_out.append(entry)
     dump_model(registry, paths.mappings_yaml)
     sha = auto_commit(
         paths.root,
         subject=f"Leave {l2_id[:20]} out of {view_kind}",
-        body=reason,
+        body=rationale,
         provenance="human-authored",
         paths=[paths.mappings_yaml],
     )

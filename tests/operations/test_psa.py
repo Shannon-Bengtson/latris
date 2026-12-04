@@ -254,7 +254,7 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     r = client.post("/api/dt/range", json={"target": "Licensed, high", "clear": True})
     assert r.status_code == 200 and client.get("/api/dt/range").json()["count"] == 3
     r = client.post("/api/dt/correlation", json={"target": "Launched, high", "other": "Launched, low", "rho": 0.5,
-                                                 "reason": "one finance model"})
+                                                 "rationale": "one finance model"})
     assert r.status_code == 200 and r.json()["result"]["rho"] == 0.5
     p = client.post("/api/dt/psa", json={"runs": 100, "record": False}).json()["result"]
     assert p["correlations"][0]["reason"] == "one finance model" and p["evppi"]

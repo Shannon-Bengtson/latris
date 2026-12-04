@@ -761,7 +761,7 @@ def set_scenario(
     assignments: list[str],
     *,
     description: str = "",
-    reason: str = "",
+    rationale: str = "",
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
     checked: bool = False,
@@ -776,11 +776,11 @@ def set_scenario(
         raise ValueError("a scenario gives each quantity one value")
     store = get_scenarios(root=paths.root)
     scenario = EquationScenario(id=kept_id(name, store.scenarios), name=name, description=description,
-                                overrides=overrides, rationale=reason, origin=origin, source_id=source_id,
+                                overrides=overrides, rationale=rationale, origin=origin, source_id=source_id,
                                 checked=check(paths.root, checked))
     store.scenarios = [s for s in store.scenarios if s.name.casefold() != scenario.name.casefold()] + [scenario]
     sha = _store.save(paths, "scenarios", store, subject=f"Set equation-model scenario {scenario.name}",
-                      body="\n".join(assignments) + f"\norigin: {origin}\nsource_id: {source_id}\nreason: {reason}")
+                      body="\n".join(assignments) + f"\norigin: {origin}\nsource_id: {source_id}\nreason: {rationale}")
     return scenario, sha
 
 
@@ -808,7 +808,7 @@ def set_uncertainty(
     distribution: str,
     params: dict[str, float],
     *,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     checked: bool = False,
@@ -819,14 +819,14 @@ def set_uncertainty(
     ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
     """
     paths = require_project(root)
-    params, reason = smp.from_mean_sd(distribution, params, reason)
+    params, rationale = smp.from_mean_sd(distribution, params, rationale)
     tid, label = _factor(paths, target)
     _require_role(paths, tid, label, VALUE_ROLES, "an uncertainty range")
     current = next((e for e in get_values(root=paths.root).entries if e.target_id == tid), None)
     if current is None:
         raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
     entry = ParameterUncertainty(target_id=tid, distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=CELL, rationale=reason, source_id=source_id, origin=origin,
+                                 parameter_cell_id=CELL, rationale=rationale, source_id=source_id, origin=origin,
                                  checked=check(paths.root, checked))
     sampler = smp.Sampler(entry)
     lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
@@ -839,7 +839,7 @@ def set_uncertainty(
     pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
     sha = auto_commit(paths.root, subject=f"Set uncertainty on {label}: {distribution}({pretty})",
                       body=f"target: {tid}\ncell: {CELL}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {reason}", paths=[paths.parameter_uncertainty_yaml])
+                           f"reason: {rationale}", paths=[paths.parameter_uncertainty_yaml])
     return entry, sha
 
 

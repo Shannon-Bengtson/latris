@@ -109,7 +109,7 @@ def test_challenge_nonexistent_target_404(client: TestClient) -> None:
         "/api/challenges",
         json={
             "target": "node_DOESNOTEXIST12345678ABCDE",
-            "argument": "This is wrong",
+            "statement": "This is wrong",
         },
     )
     assert resp.status_code == 404

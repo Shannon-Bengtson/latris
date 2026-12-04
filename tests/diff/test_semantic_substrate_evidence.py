@@ -372,7 +372,7 @@ def test_mappings_and_left_out(two_node_project_root: Path) -> None:
     (added,) = _diff_last(root)
     assert (added.kind, added.summary, added.change) == ("mapping_added", "Put Price in the fcm view", "changed")
 
-    mapping_ops.leave_out(price.id, "fcm", reason="not a concept here", root=root)
+    mapping_ops.leave_out(price.id, "fcm", rationale="not a concept here", root=root)
     events = {e.kind: e.summary for e in _diff_last(root)}
     assert events == {
         "mapping_removed": "Took Price out of the fcm view",

@@ -78,7 +78,7 @@ def add_routes(router: APIRouter, model_type: str) -> None:
                     "commit_sha": psa.clear_range(model_type, body.target, quantity=body.quantity,
                                                   strategy=body.strategy, root=root)}
         entry, sha = psa.set_range(model_type, body.target, body.distribution, body.params, quantity=body.quantity,
-                                   strategy=body.strategy, reason=body.rationale, source_id=body.source_id,
+                                   strategy=body.strategy, rationale=body.rationale, source_id=body.source_id,
                                    origin=body.origin, checked=body.checked, root=root)
         return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
@@ -92,7 +92,8 @@ def add_routes(router: APIRouter, model_type: str) -> None:
         if body.clear:
             return {"result": {"cleared": [body.target, body.other]},
                     "commit_sha": psa.clear_correlation(model_type, body.target, body.other, **names, root=root)}
-        entry, sha = psa.set_correlation(model_type, body.target, body.other, body.rho, **names, reason=body.rationale,
+        entry, sha = psa.set_correlation(model_type, body.target, body.other, body.rho, **names,
+                                         rationale=body.rationale,
                                          source_id=body.source_id, origin=body.origin,
                                          checked=body.checked, root=root)
         return {"result": entry.model_dump(mode="json"), "commit_sha": sha}

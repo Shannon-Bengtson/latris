@@ -339,7 +339,8 @@ def _apply(block: Any, verified_by: str, root: Path) -> int:
         n += 1
     for s in block.scenarios:
         eq.set_scenario(s.name, list(s.set), description=s.description, rationale=s.rationale,
-                        origin=s.origin or origin, source_id=s.source, checked=spec_checked(s.verified, verified_by), root=root)
+                        origin=s.origin or origin, source_id=s.source,
+                        checked=spec_checked(s.verified, verified_by), root=root)
         n += 1
     return n
 

@@ -85,7 +85,7 @@ def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
         "/api/challenges",
         json={
             "target": edge_id,
-            "argument": "This link may be indirect via atmospheric chemistry",
+            "statement": "This link may be indirect via atmospheric chemistry",
         },
     )
     assert r4.status_code in (200, 201)
@@ -100,7 +100,7 @@ def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
     r5 = client.post(
         f"/api/challenges/{ch_id}/resolve",
         json={
-            "state": "retained-with-caveat",
+            "outcome": "retained-with-caveat",
             "rationale": "Accepted as simplification; noted in assumptions",
         },
     )

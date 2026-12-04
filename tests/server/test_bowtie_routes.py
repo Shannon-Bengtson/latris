@@ -61,7 +61,7 @@ def test_element_errors(client: TestClient, project: Path) -> None:
 def test_uncertainty_set_list_clear(client: TestClient, project: Path) -> None:
     assert client.get("/api/bowtie/uncertainty").json() == {"uncertainty": [], "count": 0}
     r = client.post("/api/bowtie/uncertainty", json={"target": "Gas detection", "distribution": "uniform",
-                                                     "params": {"min": 0.1, "max": 0.3}, "reason": "vendor data"})
+                                                     "params": {"min": 0.1, "max": 0.3}, "rationale": "vendor data"})
     assert r.status_code == 200
     assert r.json()["result"]["params"] == {"min": 0.1, "max": 0.3}
     assert r.json()["result"]["parameter_cell_id"] == "bow_tie:pfd"

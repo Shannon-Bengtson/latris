@@ -179,7 +179,7 @@ def set_scenario(
     *,
     description: str = "",
     extends: str | None = None,
-    reason: str = "",
+    rationale: str = "",
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
     root: Path | None = None,
@@ -202,7 +202,7 @@ def set_scenario(
         parent = _find(extends, store.scenarios).name  # canonical spelling; refuses an unknown name
     scenario = SDScenario(
         id=kept_id(name, store.scenarios), name=name, description=description, extends=parent,
-        overrides=list(overrides.values()), rationale=reason,
+        overrides=list(overrides.values()), rationale=rationale,
         origin=origin, source_id=source_id,
     )
     if parent is not None and parent.lower() == scenario.name.lower():
@@ -216,7 +216,7 @@ def set_scenario(
         paths.root,
         subject=f"Set SD scenario {scenario.name}",
         body=(f"changes: {changes}\n" + (f"extends: {parent}\n" if parent else "")
-              + f"origin: {origin}\nsource_id: {source_id}\nreason: {reason}"),
+              + f"origin: {origin}\nsource_id: {source_id}\nreason: {rationale}"),
         paths=[p],
     )
     return scenario, sha

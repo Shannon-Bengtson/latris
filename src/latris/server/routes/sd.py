@@ -250,7 +250,7 @@ def list_scenarios(root: Root) -> dict[str, Any]:
 @router.post("/scenario")
 def set_scenario(body: ScenarioRequest, root: Root) -> dict[str, Any]:
     scenario, sha = sd_scenarios.set_scenario(
-        body.name, body.set, description=body.description, extends=body.extends, reason=body.rationale,
+        body.name, body.set, description=body.description, extends=body.extends, rationale=body.rationale,
         source_id=body.source_id, origin=body.origin, root=root,  # type: ignore[arg-type]
     )
     return {"result": scenario.model_dump(mode="json"), "commit_sha": sha}
@@ -312,7 +312,7 @@ def list_uncertainty(root: Root) -> dict[str, Any]:
 @router.post("/uncertainty")
 def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
     entry, sha = uncertainty.set_uncertainty(
-        body.target, body.distribution, body.params, reason=body.rationale, source_id=body.source_id,
+        body.target, body.distribution, body.params, rationale=body.rationale, source_id=body.source_id,
         origin=body.origin, root=root,  # type: ignore[arg-type]
     )
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}

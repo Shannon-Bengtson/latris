@@ -62,9 +62,9 @@ def test_data_evidence_checks_columns_refuses_duplicates_and_can_be_removed(clie
     ("path", "body"),
     [
         ("/api/provenance/assumptions", {"statement": "   "}),
-        ("/api/provenance/questions", {"question": ""}),
+        ("/api/provenance/questions", {"statement": ""}),
         ("/api/provenance/decisions", {"statement": " ", "rationale": "x"}),
-        ("/api/challenges", {"argument": "  "}),
+        ("/api/challenges", {"statement": "  "}),
     ],
 )
 def test_a_blank_record_is_refused(client: TestClient, path: str, body: dict) -> None:

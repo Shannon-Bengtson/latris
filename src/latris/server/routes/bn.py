@@ -332,7 +332,7 @@ def set_scenario(body: ScenarioRequest, root: Root) -> dict[str, Any]:
 
     scenario, sha = bn_scenarios.set_scenario(
         body.name, observe=body.observe, soft=body.soft, likelihood=body.likelihood, set_=body.set,
-        tables=body.tables, extends=body.extends, description=body.description, reason=body.rationale,
+        tables=body.tables, extends=body.extends, description=body.description, rationale=body.rationale,
         source_id=body.source_id, origin=body.origin, root=root,  # type: ignore[arg-type]
     )
     return {"result": scenario.model_dump(mode="json"), "commit_sha": sha}
@@ -384,7 +384,7 @@ def set_uncertainty(body: TableUncertaintyRequest, root: Root) -> dict[str, Any]
     from latris.operations import uncertainty
 
     entry, sha = uncertainty.set_table_uncertainty(
-        body.node, body.n, row=body.row, reason=body.rationale, source_id=body.source_id,
+        body.node, body.n, row=body.row, rationale=body.rationale, source_id=body.source_id,
         origin=body.origin, root=root,  # type: ignore[arg-type]
     )
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}

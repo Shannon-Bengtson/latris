@@ -120,7 +120,9 @@ label carried checks, never import approvals, and run the same prose checks.
   checks resting on them, and `ShareLink.left_out` (CLI: a warning and
   `left_out` in the JSON) says so. Still too large: it refuses and points to
   `latris sync share`.
-- `PAYLOAD_VERSION` is 2; links of version 1 still open.
+- `PAYLOAD_VERSION` is 2; links of version 1 still open. So do links whose
+  spec spells `rationale` as `reason` and a challenge's `statement` as
+  `argument`, as every link made before those keys were renamed does.
 
 Still open: a structured "carried" label on the evidence link and in the
 report (today it's in the check's note); sign-offs (to arrive as "signed off in

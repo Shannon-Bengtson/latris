@@ -228,7 +228,7 @@ def set_range(
     *,
     quantity: str | None = None,
     strategy: str | None = None,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     checked: bool = False,
@@ -249,10 +249,10 @@ def set_range(
     elif distribution == "dirichlet":
         raise ValueError("a Dirichlet goes on a whole set of probabilities: a chance node, or a Markov state with "
                          "--quantity leaving")
-    params, reason = smp.from_mean_sd(distribution, params, reason)
+    params, rationale = smp.from_mean_sd(distribution, params, rationale)
     params = _bounded(distribution, params, t["bounded"] and distribution != "dirichlet")
     entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], rationale=reason, source_id=source_id, origin=origin,
+                                 parameter_cell_id=t["cell"], rationale=rationale, source_id=source_id, origin=origin,
                                  checked=check(paths.root, checked))
     if distribution != "dirichlet":
         sampler = smp.Sampler(entry)
@@ -266,7 +266,7 @@ def set_range(
     pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
     sha = auto_commit(paths.root, subject=f"Set PSA range on {t['label']}: {distribution}({pretty})",
                       body=f"target: {t['id']}\ncell: {t['cell']}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {reason}", paths=[paths.parameter_uncertainty_yaml])
+                           f"reason: {rationale}", paths=[paths.parameter_uncertainty_yaml])
     return entry, sha
 
 
@@ -308,7 +308,7 @@ def set_correlation(
     other_quantity: str | None = None,
     strategy: str | None = None,
     other_strategy: str | None = None,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     checked: bool = False,
@@ -317,7 +317,7 @@ def set_correlation(
     """Say two ranged values move together — rank correlation ``rho`` (e.g. two estimates from one study)."""
     pair = {"target": target, "other": other, "rho": rho, "quantity": quantity, "other_quantity": other_quantity,
             "strategy": strategy, "other_strategy": other_strategy}
-    entries, sha = set_correlations(model_type, [pair], reason=reason, source_id=source_id, origin=origin,
+    entries, sha = set_correlations(model_type, [pair], rationale=rationale, source_id=source_id, origin=origin,
                                     checked=checked, root=root)
     return entries[0], sha
 
@@ -326,7 +326,7 @@ def set_correlations(
     model_type: str,
     pairs: list[dict[str, Any]],
     *,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     checked: bool = False,
@@ -341,7 +341,7 @@ def set_correlations(
     for p in pairs:
         a = _ranged(model_type, p["target"], p.get("quantity"), p.get("strategy"), paths)
         b = _ranged(model_type, p["other"], p.get("other_quantity"), p.get("other_strategy"), paths)
-        entry = ParameterCorrelation(target_id=a["id"], a=a["key"], b=b["key"], rho=p["rho"], rationale=reason,
+        entry = ParameterCorrelation(target_id=a["id"], a=a["key"], b=b["key"], rho=p["rho"], rationale=rationale,
                                      source_id=source_id, origin=origin, checked=check(paths.root, checked))
         s.correlations = [c for c in s.correlations if {c.a, c.b} != {a["key"], b["key"]}] + [entry]
         entries.append(entry)
@@ -356,7 +356,7 @@ def set_correlations(
         subject = f"Correlate {len(labels)} pairs of ranged values"
     body = "".join(f"a: {a['key']}\nb: {b['key']}\nrho: {rho}\n" for a, b, rho in labels)
     sha = auto_commit(paths.root, subject=subject,
-                      body=f"{body}origin: {origin}\nsource_id: {source_id}\nreason: {reason}",
+                      body=f"{body}origin: {origin}\nsource_id: {source_id}\nreason: {rationale}",
                       paths=[paths.parameter_uncertainty_yaml])
     return entries, sha
 

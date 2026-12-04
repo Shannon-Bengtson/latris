@@ -27,7 +27,7 @@ factors:
   - {label: Burnout, description: Exhaustion from the work.}
   - label: Departures
 links:
-  - {from: Workload, to: Burnout, polarity: "+", reason: More hours wear people down., sources: [smith2024],
+  - {from: Workload, to: Burnout, polarity: "+", rationale: More hours wear people down., sources: [smith2024],
      confidence: high}
   - {from: Burnout, to: Departures, polarity: "+"}
 sources:

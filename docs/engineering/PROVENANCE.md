@@ -640,10 +640,9 @@ renames land together.
    words another way (SCHEMA_NOTES.md → "Provenance entries").
    Three things are as they were, each for a reason. `evidence add` still
    takes its claim and its source as arguments, since a citation without
-   them is nothing. The build spec and the older request bodies keep
+   them is nothing. The build spec and the older request bodies kept
    their field names (`reason`, `argument`, `question`, `scope`, `notes`)
-   until step 5 rewrites the spec to carry the whole block; the guard
-   lists them and the list only shrinks. And the older route for each
+   until step 5, which renamed them: the guard's list is empty. And the older route for each
    kind stays beside the shared ones until the app has moved to those.
    The guard "every kind of entry on every kind of target" arrives with
    step 4, where the new kinds of target have to pass it.

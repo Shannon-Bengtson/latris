@@ -95,7 +95,7 @@ def test_set_uncertainty_checks_target_and_value(sd_bathtub_root):
     with pytest.raises(ValueError):
         uncertainty.set_uncertainty("Inflow", "uniform", {"min": 1, "max": 9}, root=root)  # a flow
     entry, _ = uncertainty.set_uncertainty(
-        "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, reason="plumber's estimate", origin="ai-proposed",
+        "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, rationale="plumber's estimate", origin="ai-proposed",
         root=root,
     )
     assert entry.parameter_cell_id == "sd:constant" and entry.origin == "ai-proposed"
@@ -110,7 +110,7 @@ def test_set_uncertainty_checks_target_and_value(sd_bathtub_root):
 def test_a_beta_or_gamma_takes_a_mean_and_sd(sd_bathtub_root):
     """As a decision tree's or Markov model's ranges already do (``psa``): converted by the method of
     moments, with the mean and sd as given kept in the reason."""
-    entry, _ = uncertainty.set_uncertainty("Drain Rate", "gamma", {"mean": 0.1, "sd": 0.02}, reason="guess",
+    entry, _ = uncertainty.set_uncertainty("Drain Rate", "gamma", {"mean": 0.1, "sd": 0.02}, rationale="guess",
                                            root=sd_bathtub_root)
     assert entry.params == pytest.approx({"shape": 25.0, "scale": 0.004})
     assert entry.rationale == "mean 0.1, sd 0.02; guess"

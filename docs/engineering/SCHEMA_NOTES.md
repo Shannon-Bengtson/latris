@@ -560,12 +560,13 @@ build spec's `verified:`) and store the `Check`; result payloads carry
 `"checked": true | false`. `checked` is the second rung of the one
 ladder (proposed, checked, signed off); see "The ladder" above.
 
-What is stored uses the one name. What a person or an agent types doesn't
-yet everywhere: the CLI's `--rationale` and `--notes`, a build spec's
-`reason:`, the request bodies of the routes, and the `reason` key in some
-result payloads keep their names until the vocabulary step
-([#145](https://github.com/Shannon-Bengtson/latris/issues/145)), which
-brings its own guard.
+What is stored uses the one name, and so does what a person or an agent
+types: the CLI's `--rationale`, a build spec's `rationale:` and
+`statement:`, the request bodies of the routes and the operations'
+`rationale` argument (`tests/server/test_one_vocabulary.py`,
+`tests/cli/test_entry_verbs.py`). Two things keep the word `reason`: an
+argument map's link, where it names the reason premises share, and the
+`reason` key in result payloads the report words.
 
 ## Source-id reference pattern
 

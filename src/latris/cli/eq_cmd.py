@@ -222,7 +222,7 @@ def scenario(
         emit({"removed": name}, human=lambda: console.print(f"[green]removed[/green] scenario {escape(name)} · "
                                                             f"{_sha(sha)}"), commit_sha=sha)
         return
-    saved, sha = eq.set_scenario(name, set_, description=description, reason=reason, source_id=source,
+    saved, sha = eq.set_scenario(name, set_, description=description, rationale=reason, source_id=source,
                                  origin=origin, checked=verified)  # type: ignore[arg-type]
     emit(saved, human=lambda: console.print(f"[green]scenario[/green] {escape(saved.name)}: "
                                             f"{escape(', '.join(set_))} · {_sha(sha)}"), commit_sha=sha)
@@ -282,7 +282,7 @@ def uncertainty(
     raw = {"min": min_, "mode": mode, "max": max_, "mean": mean, "sd": sd, "alpha": alpha, "beta": beta,
            "shape": shape, "scale": scale}
     entry, sha = eq.set_uncertainty(target, distribution, {k: v for k, v in raw.items() if v is not None},
-                                    reason=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
+                                    rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
                                     checked=verified)
     pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
     emit(entry.model_dump(mode="json"),

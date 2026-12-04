@@ -144,10 +144,10 @@ latris build --spec model.yaml [--verified-by human|ai]   # '-' reads stdin
 
 `build` adds a whole model from one YAML or JSON spec — `factors` (label,
 kind, description, sources, contradicts), `links` (from, to, kind, polarity,
-reason, weight, description, confidence, sources, contradicts), `sources` (key, title, authors,
+rationale, weight, description, confidence, sources, contradicts), `sources` (key, title, authors,
 year, container, doi, url, notes), `assumptions` (text, or text + target +
 rationale), `questions`, `findings` (statement, category, detail, targets;
-recorded as proposed), `challenges` (argument, target), `interpretation`
+recorded as proposed), `challenges` (statement, target), `interpretation`
 (section, prose, by), `decisions` (statement, rationale, target), `outcome`
 and an optional `model_type` — as **one commit**. Links and citations refer to
 factors by label and to sources by key, from the spec or already in the
@@ -155,7 +155,9 @@ project. The whole spec is checked first and nothing changes if anything
 fails to resolve; a step that can only fail while it is applied (`bn.learn`
 from a dataset that doesn't fit the network) rolls the build back, files it
 created included. Field names match the hosted MCP server's
-`apply_changes` operations. See `src/latris/schema/build_spec.py`.
+`apply_changes` operations. See `src/latris/schema/build_spec.py`. A spec
+written before these keys were renamed spelt a link's or a range's `rationale` as `reason` and
+a challenge's `statement` as `argument`; those still read.
 
 ## Substrate: Nodes And Edges
 

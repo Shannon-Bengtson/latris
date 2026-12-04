@@ -268,7 +268,7 @@ def test_reject_records_optional_reason(client: TestClient, project: Path) -> No
     )
     interaction_id = resp.json()["interaction_id"]
 
-    resp = client.post(f"/api/ai/reject/{interaction_id}", json={"reason": "wrong-scope"})
+    resp = client.post(f"/api/ai/reject/{interaction_id}", json={"rationale": "wrong-scope"})
     assert resp.status_code == 200
 
     interactions = client.get("/api/ai/interactions").json()

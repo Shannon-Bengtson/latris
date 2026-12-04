@@ -25,7 +25,7 @@ def test_record_signoff(client: TestClient) -> None:
         "/api/provenance/signoffs",
         json={
             "role": "Lead modeller",
-            "scope": "v0.1 structure",
+            "statement": "v0.1 structure",
         },
     )
     assert resp.status_code == 201

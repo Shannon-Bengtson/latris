@@ -172,7 +172,7 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
         links.append(SpecLink.model_validate({
             "from": labels[edge.from_id], "to": labels[edge.to_id], "kind": edge.kind,
             "polarity": pol.value if pol and pol.value in ("+", "-") else None,
-            "reason": pol.rationale if pol else None,
+            "rationale": pol.rationale if pol else None,
             "weight": weights.get(edge.id), "description": descriptions.get(edge.id),
             "confidence": confidence.get(edge.id),
             "sources": cites(edge.id, against=False), "contradicts": cites(edge.id, against=True),

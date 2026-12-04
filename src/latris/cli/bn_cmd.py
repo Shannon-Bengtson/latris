@@ -514,7 +514,7 @@ def set_uncertainty(
     """
     from latris.operations import uncertainty
 
-    entry, sha = uncertainty.set_table_uncertainty(node, n, row=row, reason=reason, source_id=source,
+    entry, sha = uncertainty.set_table_uncertainty(node, n, row=row, rationale=reason, source_id=source,
                                                    origin=origin)  # type: ignore[arg-type]
     label = _labels().get(entry.target_id, entry.target_id)
     if json_mode():
@@ -780,7 +780,7 @@ def set_scenario(
 
     scenario, sha = bn_scenarios.set_scenario(
         name, observe=observe, soft=soft, likelihood=likelihood, set_=set_, tables=table, extends=extends,
-        description=description, reason=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
+        description=description, rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
     )
     changes = bn_scenarios.describe_changes(scenario, _labels())
     if json_mode():

@@ -896,17 +896,17 @@ def build_example(ex: WorkedExample) -> None:
           - from: Workload per volunteer
             to: Volunteer burnout
             polarity: "+"
-            reason: More hours per person, more exhaustion.
+            rationale: More hours per person, more exhaustion.
             confidence: medium
             sources: [smith2021]
           - from: Volunteer burnout
             to: Volunteer departures
             polarity: "+"
-            reason: Exhausted volunteers leave.
+            rationale: Exhausted volunteers leave.
           - from: Volunteer departures
             to: Workload per volunteer
             polarity: "+"
-            reason: Fewer people share the same work.
+            rationale: Fewer people share the same work.
             confidence: by-definition   # accounting: needs no source
         sources:
           - key: smith2021
@@ -3034,10 +3034,10 @@ def build_example(ex: WorkedExample) -> None:
             outcome: Volunteers
             factors: [{label: Shift length}, {label: Burnout}, {label: Volunteers}, {label: Recognition}]
             links:
-              - {from: Shift length, to: Burnout, polarity: "+", reason: Long shifts exhaust people.}
-              - {from: Burnout, to: Volunteers, polarity: "-", reason: Exhausted volunteers leave.}
-              - {from: Volunteers, to: Shift length, polarity: "-", reason: Fewer people cover the same hours.}
-              - {from: Recognition, to: Volunteers, polarity: "+", reason: Thanked volunteers stay longer.}
+              - {from: Shift length, to: Burnout, polarity: "+", rationale: Long shifts exhaust people.}
+              - {from: Burnout, to: Volunteers, polarity: "-", rationale: Exhausted volunteers leave.}
+              - {from: Volunteers, to: Shift length, polarity: "-", rationale: Fewer people cover the same hours.}
+              - {from: Recognition, to: Volunteers, polarity: "+", rationale: Thanked volunteers stay longer.}
             """)
         ex.transcript.append("```yaml" + chr(10) + ask_spec + "```" + chr(10))
         ex.note("The agent builds straight from the request; the build output ends with the checkpoint it "

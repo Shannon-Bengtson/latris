@@ -78,7 +78,7 @@ def register(app: typer.Typer, model_type: str) -> None:
         raw = {"mean": mean, "sd": sd, "min": min_, "mode": mode, "max": max_, "alpha": alpha, "beta": beta,
                "shape": shape, "scale": scale, "n": n}
         entry, sha = psa.set_range(model_type, target, distribution, {k: v for k, v in raw.items() if v is not None},
-                                   quantity=quantity, strategy=strategy, reason=reason, source_id=source,
+                                   quantity=quantity, strategy=strategy, rationale=reason, source_id=source,
                                    origin=origin,  # type: ignore[arg-type]
                                    checked=verified)
         pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
@@ -209,7 +209,7 @@ def register_correlate(app: typer.Typer, model_type: str) -> None:
                  human=lambda: console.print(f"[green]cleared[/green] {escape(target)} ~ {escape(other)} · "
                                              f"commit [cyan]{sha[:10]}[/cyan]"), commit_sha=sha)
             return
-        entry, sha = psa.set_correlation(model_type, target, other, rho, **names, reason=reason, source_id=source,
+        entry, sha = psa.set_correlation(model_type, target, other, rho, **names, rationale=reason, source_id=source,
                                          origin=origin,  # type: ignore[arg-type]
                                          checked=verified)
         emit(entry.model_dump(mode="json"),

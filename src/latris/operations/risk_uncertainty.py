@@ -174,7 +174,7 @@ def set_uncertainty(
     params: dict[str, float],
     *,
     given: list[tuple[str, str]] | None = None,
-    reason: str = "",
+    rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     checked: bool = False,
@@ -197,11 +197,11 @@ def set_uncertainty(
                              "optional min/max")
         m, ef = params.pop("median"), params.pop("error_factor")
         params.update(error_factor_lognormal(m, ef))
-        reason = f"median {m:g}, error factor {ef:g}" + (f"; {reason}" if reason else "")
-    params, reason = smp.from_mean_sd(distribution, params, reason)
+        rationale = f"median {m:g}, error factor {ef:g}" + (f"; {rationale}" if rationale else "")
+    params, rationale = smp.from_mean_sd(distribution, params, rationale)
     params = _bounded(distribution, params, t["quantity"])
     entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], rationale=reason, source_id=source_id, origin=origin,
+                                 parameter_cell_id=t["cell"], rationale=rationale, source_id=source_id, origin=origin,
                                  checked=check(paths.root, checked))
     sampler = smp.Sampler(entry)
     lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
@@ -216,7 +216,7 @@ def set_uncertainty(
     subject = f"Set uncertainty on {t['label']} ({t['quantity']}): {distribution}({pretty})"
     sha = auto_commit(paths.root, subject=subject,
                       body=f"target: {t['id']}\ncell: {t['cell']}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {reason}", paths=[path])
+                           f"reason: {rationale}", paths=[path])
     return entry, sha
 
 

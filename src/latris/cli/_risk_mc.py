@@ -75,7 +75,7 @@ def register(app: typer.Typer, model_type: str) -> None:
                "mean": mean, "sd": sd, "alpha": alpha, "beta": beta, "shape": shape, "scale": scale}
         entry, sha = ru.set_uncertainty(model_type, target, distribution, {k: v for k, v in raw.items()
                                                                            if v is not None},
-                                        given=cond or None, reason=reason, source_id=source,  # type: ignore[arg-type]
+                                        given=cond or None, rationale=reason, source_id=source,  # type: ignore[arg-type]
                                         origin=origin,  # type: ignore[arg-type]
                                         checked=verified)
         pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())

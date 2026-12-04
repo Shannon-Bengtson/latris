@@ -38,7 +38,7 @@ def mapping_leave_out(
     reason: str = typer.Option(None, "--rationale", "-r", help="Why it doesn't belong in this model type."),
 ) -> None:
     """Leave a factor or link out of a model type, and keep it out (`mapping add` puts it back)."""
-    entry, sha = mapping_ops.leave_out(l2_id, view, reason=reason)
+    entry, sha = mapping_ops.leave_out(l2_id, view, rationale=reason)
     console.print(f"Left [cyan]{l2_id}[/cyan] out of {view} ([cyan]{sha[:10]}[/cyan])", highlight=False)
 
 

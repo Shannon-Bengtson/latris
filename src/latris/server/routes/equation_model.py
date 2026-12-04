@@ -138,7 +138,7 @@ def remove(body: NodeRequest, root: Root) -> dict[str, Any]:
 
 @router.post("/scenario")
 def set_scenario(body: ScenarioRequest, root: Root) -> dict[str, Any]:
-    scenario, sha = eq.set_scenario(body.name, body.set, description=body.description, reason=body.rationale,
+    scenario, sha = eq.set_scenario(body.name, body.set, description=body.description, rationale=body.rationale,
                                     origin=body.origin, source_id=body.source_id, checked=body.checked,
                                     root=root)
     return {"result": scenario.model_dump(mode="json"), "commit_sha": sha}
@@ -151,7 +151,7 @@ def remove_scenario(name: str, root: Root) -> dict[str, Any]:
 
 @router.post("/uncertainty")
 def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
-    entry, sha = eq.set_uncertainty(body.node, body.distribution, body.params, reason=body.rationale,
+    entry, sha = eq.set_uncertainty(body.node, body.distribution, body.params, rationale=body.rationale,
                                     origin=body.origin, source_id=body.source_id, checked=body.checked,
                                     root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}

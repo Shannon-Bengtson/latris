@@ -71,7 +71,7 @@ def test_auto_project_again_writes_nothing(client: TestClient, project_with_grap
 def test_leave_out_and_put_back(client: TestClient) -> None:
     client.post("/api/views/cld/auto-project")
     node_id = client.get("/api/nodes").json()[0]["id"]
-    r = client.post("/api/views/mappings/leave-out", json={"l2_query": node_id, "view_kind": "cld", "reason": "x"})
+    r = client.post("/api/views/mappings/leave-out", json={"l2_query": node_id, "view_kind": "cld", "rationale": "x"})
     assert r.status_code == 200 and r.json()["result"]["rationale"] == "x"
     client.post("/api/views/cld/auto-project")
     state = client.get("/api/state").json()["mappings"]

@@ -30,17 +30,17 @@ links:
   - from: Workload per volunteer
     to: Volunteer burnout
     polarity: "+"
-    reason: More hours per person, more exhaustion.
+    rationale: More hours per person, more exhaustion.
     confidence: high
     sources: [smith2024]
   - from: Volunteer burnout
     to: Volunteer departures
     polarity: "+"
-    reason: Exhausted volunteers leave.
+    rationale: Exhausted volunteers leave.
   - from: Volunteer departures
     to: Workload per volunteer
     polarity: "+"
-    reason: Fewer people share the same work.
+    rationale: Fewer people share the same work.
     contradicts: [tuohy2015]
 sources:
   - key: smith2024

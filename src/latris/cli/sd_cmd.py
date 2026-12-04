@@ -652,7 +652,7 @@ def set_scenario(
     from latris.operations import sd_scenarios
 
     scenario, sha = sd_scenarios.set_scenario(
-        name, assignments, description=description, extends=extends, reason=reason, source_id=source,
+        name, assignments, description=description, extends=extends, rationale=reason, source_id=source,
         origin=origin,  # type: ignore[arg-type]
     )
     labels = _labels()
@@ -744,7 +744,7 @@ def set_uncertainty(
            "shape": shape, "scale": scale}
     params = {k: v for k, v in raw.items() if v is not None}
     entry, sha = uncertainty.set_uncertainty(
-        target, distribution, params, reason=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
+        target, distribution, params, rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
     )
     label = _labels().get(entry.target_id, entry.target_id)
     if json_mode():

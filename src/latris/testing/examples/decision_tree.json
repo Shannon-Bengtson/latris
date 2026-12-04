@@ -259,7 +259,7 @@
      "mean": 0.4,
      "sd": 0.1
     },
-    "reason": "market survey, 200 respondents",
+    "rationale": "market survey, 200 respondents",
     "source": "market-survey-2026"
    },
    {
@@ -269,7 +269,7 @@
      "mean": 500,
      "sd": 100
     },
-    "reason": "finance model scenarios",
+    "rationale": "finance model scenarios",
     "source": "finance-model"
    },
    {
@@ -279,7 +279,7 @@
      "mean": -200,
      "sd": 60
     },
-    "reason": "finance model scenarios",
+    "rationale": "finance model scenarios",
     "source": "finance-model"
    }
   ]

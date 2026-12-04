@@ -378,7 +378,7 @@ latris build --spec model.yaml
 #     - {label: Burnout}
 #     - {label: Volunteer departures}
 #   links:
-#     - {from: Workload, to: Burnout, polarity: "+", reason: "More hours, more exhaustion.",
+#     - {from: Workload, to: Burnout, polarity: "+", rationale: "More hours, more exhaustion.",
 #        confidence: high, sources: [smith2021], contradicts: [tuohy2015]}
 #   sources:
 #     - {key: smith2021, title: Volunteer burnout, authors: ["Smith, J"], year: 2021,
@@ -392,7 +392,7 @@ latris build --spec model.yaml
 #   findings:                            # recorded as proposed; a person checks them
 #     - {statement: "Workload drives departures through burnout.", category: dynamics,
 #        targets: ["Workload -> Burnout"]}
-#   challenges: [{argument: "Burnout may follow intent to leave.", target: "Burnout"}]
+#   challenges: [{statement: "Burnout may follow intent to leave.", target: "Burnout"}]
 #   interpretation:                      # prose for report sections
 #     - {section: answer_to_question, prose: "Volunteers leave mainly because...", by: ai}
 

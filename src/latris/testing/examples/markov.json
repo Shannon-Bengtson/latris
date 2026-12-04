@@ -171,7 +171,7 @@
      "mean": 0.1,
      "sd": 0.02
     },
-    "reason": "registry, 5-year follow-up",
+    "rationale": "registry, 5-year follow-up",
     "source": "disease-registry"
    },
    {
@@ -182,7 +182,7 @@
      "mean": 0.06,
      "sd": 0.015
     },
-    "reason": "trial arm, 95% CI 0.03–0.09",
+    "rationale": "trial arm, 95% CI 0.03–0.09",
     "source": "phase-3-trial"
    },
    {
@@ -193,7 +193,7 @@
      "mean": 3000,
      "sd": 600
     },
-    "reason": "NHS reference costs"
+    "rationale": "NHS reference costs"
    },
    {
     "target": "Sick",
@@ -203,7 +203,7 @@
      "mean": 0.6,
      "sd": 0.05
     },
-    "reason": "EQ-5D survey"
+    "rationale": "EQ-5D survey"
    }
   ]
  },

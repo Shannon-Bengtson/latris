@@ -60,7 +60,7 @@ def flood(_template: Path, tmp_path: Path, git_identity) -> Path:
 
 
 def _scenarios(root: Path) -> None:
-    bn_scenarios.set_scenario("Stronger levee", tables=["Levee Holds=0.99,0.01"], reason="Upgrade", root=root)
+    bn_scenarios.set_scenario("Stronger levee", tables=["Levee Holds=0.99,0.01"], rationale="Upgrade", root=root)
     bn_scenarios.set_scenario("Stronger levee, storm season", extends="Stronger levee",
                               tables=["Heavy Rain=0.6,0.4"], root=root)
     bn_scenarios.set_scenario("Storm", observe=["Heavy Rain=yes"], root=root)

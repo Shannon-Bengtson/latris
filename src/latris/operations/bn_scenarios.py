@@ -205,7 +205,7 @@ def set_scenario(
     tables: list[str] | None = None,
     extends: str | None = None,
     description: str = "",
-    reason: str = "",
+    rationale: str = "",
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
     root: Path | None = None,
@@ -225,7 +225,7 @@ def set_scenario(
     scenario = BNScenario(
         id=kept_id(name, store.scenarios), name=name.strip(), description=description, extends=parent,
         evidence=evidence, soft=soft_d,
-        likelihood=like_d, interventions=interventions, tables=overrides, rationale=reason, origin=origin,
+        likelihood=like_d, interventions=interventions, tables=overrides, rationale=rationale, origin=origin,
         source_id=source_id,
     )
     if parent is not None and parent.lower() == scenario.name.lower():
@@ -240,7 +240,7 @@ def set_scenario(
         subject=f"Set BN scenario {scenario.name}",
         body=("changes: " + "; ".join(describe_changes(scenario, labels)) + "\n"
               + (f"extends: {parent}\n" if parent else "")
-              + f"origin: {origin}\nsource_id: {source_id}\nreason: {reason}"),
+              + f"origin: {origin}\nsource_id: {source_id}\nreason: {rationale}"),
         paths=[p],
     )
     return scenario, sha
