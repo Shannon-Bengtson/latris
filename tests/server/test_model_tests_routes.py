@@ -38,7 +38,7 @@ def test_no_tests_is_said(client: TestClient) -> None:
     behaviour = [k for k in kinds if k["step"] == "test.behaviour"]
     assert len(behaviour) == 8 and all("no behaviour tests" in k["unable"] for k in behaviour)
     assert {k["kind"] for k in kinds if k["step"] == "test.verification"} == {
-        "units", "conservation", "step-size", "reproduces"}
+        "units", "conservation", "step-size", "reproduces", "convergence"}
     assert all(k["unable"] is None for k in client.get("/api/tests/kinds").json()["result"])
     ran = client.post("/api/tests/run", json={}).json()
     assert ran["commit_sha"] is None and ran["result"]["ran"] == []

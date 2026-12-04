@@ -30,7 +30,8 @@ from latris.schema.build_spec import (
     SpecCheck,
     SpecCitation,
     SpecQuestion,
-    spec_test_position,
+    spec_place,
+    spec_scenario,
 )
 from latris.schema.common import stamped_as
 from latris.schema.model_types import default_edge_kind
@@ -149,11 +150,14 @@ class _SpecCheck:
         """*name* must be a factor, or a link written ``A -> B``."""
         if name is None:
             return
-        position = spec_test_position(name)
-        if position is not None:
-            if not 1 <= position <= len(self.spec.tests):
-                self.problems.append(f"{where}: the spec has no {name} (it has {len(self.spec.tests)} tests)")
+        place = spec_place(name)
+        if place is not None:
+            have = len(getattr(self.spec, place[0]))
+            if not 1 <= place[1] <= have:
+                self.problems.append(f"{where}: the spec has no {name} (it has {have} {place[0]})")
             return
+        if spec_scenario(name) is not None:
+            return  # found when the entry is recorded, once the model's scenarios are saved
         ends = split_link(name)
         if ends is None:
             if not self.known_factor(name):
@@ -431,7 +435,8 @@ class _Build:
         self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
-        self.test_ids: dict[int, str] = {}  # place among the spec's tests → the test recorded
+        # ("tests" or "findings", place in the spec) → what the build recorded there
+        self.placed: dict[tuple[str, int], str] = {}
         self.edge_ids = {
             (next(n.label for n in substrate.entities if n.id == e.from_id).casefold(),
              next(n.label for n in substrate.entities if n.id == e.to_id).casefold()): e.id
@@ -448,14 +453,26 @@ class _Build:
     def _target_id(self, name: str | None) -> str | None:
         if name is None:
             return None
-        position = spec_test_position(name)
-        if position is not None:
-            # A test the build couldn't record: what was said about it is kept, about the model.
-            return self.test_ids.get(position)
+        place = spec_place(name)
+        if place is not None:
+            # One the build couldn't record: what was said about it is kept, about the model.
+            return self.placed.get(place)
+        scenario = spec_scenario(name)
+        if scenario is not None:
+            return self._scenario_id(name, scenario)
         ends = split_link(name)
         if ends is None:
             return self.node_ids.get(name.casefold(), name)
         return self.edge_ids[(ends[0].casefold(), ends[1].casefold())]
+
+    def _scenario_id(self, name: str, scenario: str) -> str | None:
+        from latris.operations.scenarios import saved
+
+        found = next((s.id for model_type, s in saved(self.paths) if model_type == self.model_type
+                      and s.name.casefold() == scenario.casefold()), None)
+        if found is None:
+            self.result.notes.append(f"{name}: no scenario of that name is saved, so the entry is about the model")
+        return found
 
     def _cite(self, target: str, attribute: str, items: list[str | SpecCitation], *, against: bool = False) -> None:
         from latris.operations._actor import written_by_person
@@ -623,6 +640,14 @@ class _Build:
         from latris.operations.provenance import add_assumption, add_question, log_decision
 
         spec, result, target_id = self.spec, self.result, self._target_id
+        # Findings first: an assumption, a challenge or a decision can be about one.
+        for i, f in enumerate(spec.findings if self.model_type else (), 1):  # refused by the check with no type
+            finding, _ = record_new_finding(
+                f.statement, f.category, self.model_type, detail=f.detail,
+                target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,
+            )
+            self.placed[("findings", i)] = finding.id
+            result.findings += 1
         for a in _assumptions(spec.assumptions):
             with stamped_as(a.origin), written_by_person(self._person(a.by)):
                 add_assumption(a.text, a.rationale, target_id=target_id(a.target), root=self.root)
@@ -632,12 +657,6 @@ class _Build:
             with stamped_as(asked.origin), written_by_person(self._person(asked.by)):
                 add_question(asked.text, root=self.root)
             result.questions += 1
-        for f in spec.findings if self.model_type else ():  # refused by the check when there is no type
-            record_new_finding(
-                f.statement, f.category, self.model_type, detail=f.detail,
-                target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,
-            )
-            result.findings += 1
         for c in spec.challenges:
             with stamped_as(c.origin), written_by_person(self._person(c.by)):
                 open_challenge(target_id(c.target), c.statement, root=self.root)
@@ -668,7 +687,7 @@ def _add_spec_tests(build: _Build) -> None:
             build.result.notes.append(f"tests[{i}] ({t.kind}) not recorded: {exc}")
             continue
         build.result.tests.append(test.id)
-        build.test_ids[i] = test.id
+        build.placed[("tests", i)] = test.id
 
 
 def _run_tests(result: BuildResult, root: Path) -> None:

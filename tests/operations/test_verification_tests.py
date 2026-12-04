@@ -137,7 +137,7 @@ def test_a_stock_declared_non_negative_is_watched_and_one_that_is_not_is_left_al
 
 def test_every_declared_check_names_a_verification_kind_and_can_decide() -> None:
     automatic = {k.name for k in test_kinds.kinds() if k.automatic}
-    assert automatic == {"units", "conservation", "step-size", "reproduces"}
+    assert automatic == {"units", "conservation", "step-size", "reproduces", "convergence"}
     assert all(k.step == "test.verification" for k in test_kinds.kinds() if k.automatic)
     for plugin in formalisms.all_formalisms():
         assert set(plugin.verification) <= automatic, plugin.model_type
@@ -213,3 +213,66 @@ def test_a_result_that_no_longer_comes_out_the_same_fails(sd: Path, monkeypatch)
     model_tests.run_tests(root=sd)
     kept = _by_kind(sd)["reproduces"]
     assert kept.state == "failed" and "1 value came out different" in kept.run.detail, kept.run.detail
+
+
+def _channel(root: Path) -> Path:
+    """Discharge = velocity × width × depth, with the depth uncertain."""
+    init_project(root, statement="How much water can this channel carry?")
+    update_selected_models(["equation_model"], root=root)
+    for label in ("Depth", "Width", "Velocity", "Discharge"):
+        node_ops.add_node(label, root=root)
+    eq.set_value("Depth", 1.5, "m", role="input", root=root)
+    eq.set_value("Width", 8, "m", role="input", root=root)
+    eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
+    eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
+    eq.set_uncertainty("Depth", "uniform", {"min": 1.0, "max": 2.0}, rationale="The gauge's range.", root=root)
+    return root
+
+
+def test_a_sampled_result_is_held_to_another_seed_and_twice_the_samples(tmp_path: Path, git_identity) -> None:
+    """Ten random draws don't pin a mean down; two thousand stratified ones do. Nothing is recorded by the
+    check, and a model with no sampled result has no such test."""
+    from latris.operations import analysis_results
+    from latris.operations.analysis_replay import run_analysis
+    from latris.schema.build_spec import make_analysis
+
+    root = _channel(tmp_path / "channel")
+    run_analysis(make_analysis(kind="eq_evaluate"), root=root)
+    model_tests.run_tests(root=root)
+    assert "reproduces" in _by_kind(root) and "convergence" not in _by_kind(root)
+
+    run_analysis(make_analysis(kind="eq_monte_carlo", runs=10, seed=1, sampling="random"), root=root)
+    before = len(analysis_results.list_results(root=root))
+    model_tests.run_tests(root=root)
+    few = _by_kind(root)["convergence"]
+    assert few.state == "failed", few.run.detail
+    assert "moved by more than 5% of their interval's width" in few.run.detail
+    assert few.run.detail.endswith("More samples would steady it.")
+    assert len(analysis_results.list_results(root=root)) == before
+
+    run_analysis(make_analysis(kind="eq_monte_carlo", runs=2000, seed=1, sampling="lhs"), root=root)
+    assert _by_kind(root)["convergence"].stale  # another result is on the record
+    model_tests.run_tests(root=root)
+    many = _by_kind(root)["convergence"]
+    assert many.state == "passed", many.run.detail
+    assert many.run.detail.startswith("The 1 sampled result held with another seed and at another sample size")
+
+
+def test_what_counts_as_a_reported_number() -> None:
+    """A mean beside both ends of an interval, and a share of the variance; not an input's sampled range,
+    which has ends and no mean. A number that can't move (no width) must stay where it was."""
+    from latris.operations.test_kinds import verification
+
+    found = verification._summaries({
+        "labels": {"node_1": "Load"},
+        "end": {"node_1": {"mean": 5.0, "p50": 5.1, "p2.5": 3.0, "p97.5": 7.0, "baseline": 5.0}},
+        "outputs": [{"output": "Risk", "mean": 0.2, "p5": 0.1, "p95": 0.3, "point": 0.2}],
+        "drivers": [{"input": "Valve", "p5": 0.0, "p95": 1.0}],
+        "indices": [{"input": "X1", "S1": 0.3, "ST": 0.5, "S1_conf": 0.05, "p5": -3, "p95": 3}],
+    })
+    assert set(found) == {"end.Load.mean", "end.Load.p50", "end.Load.p2.5", "end.Load.p97.5", "outputs[Risk].mean",
+                          "outputs[Risk].p5", "outputs[Risk].p95", "indices[X1].S1", "indices[X1].ST"}
+    assert found["end.Load.mean"] == ([5.0], 4.0) and found["indices[X1].S1"] == ([0.3], 1.0)
+    was = {"a": ([5.0], 4.0), "b": ([1.0], 0.0)}
+    assert verification._moved(was, {"a": ([5.1], 9.0), "b": ([1.0], 0.0)})[:2] == (2, 0)
+    assert verification._moved(was, {"a": ([5.3], 4.0), "b": ([1.5], 0.0)})[:2] == (2, 2)

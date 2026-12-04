@@ -120,8 +120,8 @@ def _require_unique_labels(substrate: Substrate) -> None:
 
 def _namer(substrate: Substrate, labels: dict[str, str], tests: dict[str, str] | None = None
            ) -> Callable[[str | None], str | None]:
-    """How the spec names a target: a factor by its label, a link as ``from -> to``, a test the spec
-    carries by its place among them (``tests``: id → ``tests[2]``)."""
+    """How the spec names a target: a factor by its label, a link as ``from -> to``, and what else the
+    spec carries by its place or name (``tests``: id → ``tests[2]``, ``findings[1]``, ``scenario: Flood``)."""
     edges = {e.id: e for e in substrate.edges}
 
     def name(target_id: str | None) -> str | None:
@@ -311,12 +311,25 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
         context=_spec_context(foundation),
         outcome=_spec_outcome(paths, model_type, labels), factors=factors, links=links, sources=sources,
         **_spec_records(paths, model_type, _namer(substrate, labels, {
-            t: f"tests[{i}]" for i, t in enumerate(carried, 1)})),
+            **{t: f"tests[{i}]" for i, t in enumerate(carried, 1)}, **_carried_names(paths, model_type)})),
         tests=tests,
         analyses=_export_analyses(paths), carried_results=_export_carried(paths),
         **blocks,
     )
     return foundation, spec
+
+
+def _carried_names(paths: ProjectPaths, model_type: str | None) -> dict[str, str]:
+    """How an entry names a finding or a saved scenario the spec carries, by its ID."""
+    from latris.operations.findings import list_findings
+    from latris.operations.scenarios import saved
+    from latris.schema.build_spec import SPEC_SCENARIO
+
+    if not model_type:
+        return {}
+    out = {f.id: f"findings[{i}]" for i, f in enumerate(list_findings(model_type=model_type, root=paths.root), 1)}
+    out.update({s.id: SPEC_SCENARIO + s.name for mt, s in saved(paths) if mt == model_type})
+    return out
 
 
 def _stays_behind(t, labels: dict[str, str], scenario_names: dict[str, str]) -> bool:  # noqa: ANN001

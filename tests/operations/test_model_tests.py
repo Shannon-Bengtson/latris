@@ -775,22 +775,34 @@ def test_a_spec_carries_a_tests_scenario_and_what_was_said_about_the_test(projec
                                  maximum=22, rationale="The flood of record.", root=project)[0]
     add_assumption("The gauge was read at the flood's peak.", "The record says so.", target_id=flood.id,
                    root=project)
+
+    from latris.operations.findings import record_new_finding
+    from latris.operations.scenarios import saved
+    from latris.repo.layout import ProjectPaths
+
+    finding, _ = record_new_finding("The channel carries the flood of record.", "inference", MT, root=project)
+    [(_, scenario)] = saved(ProjectPaths(project))
+    add_assumption("The flood of record is the largest the reach will see.", "No larger one in 80 years.",
+                   target_id=scenario.id, root=project)
+    add_assumption("Carrying it means no overtopping.", "The banks are level.", target_id=finding.id, root=project)
     log_decision("Hold the flood to the record, not the design value.", "The record is what happened.",
                  target_id=flood.id, root=project)
 
     _, spec = export_spec(root=project)
     assert [t.scenario for t in spec.tests] == [None, "Flood"]
-    assert spec.assumptions[-1].target == "tests[2]" and spec.decisions[-1].target == "tests[2]"
+    assert [a.target for a in spec.assumptions[-3:]] == ["tests[2]", "scenario: Flood", "findings[1]"]
+    assert spec.decisions[-1].target == "tests[2]"
 
     copy, result = _copy(spec, tmp_path)
     assert result.tests_summary == "2 tests: 2 passed."
     there = model_tests.standings(root=copy)[1].test
     assert there.setup.scenario is not None and there.setup.scenario != flood.setup.scenario
-    for log in (Assumption, Decision):
-        from latris.operations import provenance as _entries
-        from latris.repo.layout import ProjectPaths
+    from latris.operations import provenance as _entries
+    from latris.operations.findings import list_findings
 
-        assert _entries.load_entries(ProjectPaths(copy), log).entries[-1].target_id == there.id
+    about = [a.target_id for a in _entries.load_entries(ProjectPaths(copy), Assumption).entries[-3:]]
+    assert about == [there.id, there.setup.scenario, list_findings(model_type=MT, root=copy)[0].id]
+    assert _entries.load_entries(ProjectPaths(copy), Decision).entries[-1].target_id == there.id
 
     spec.assumptions[-1].target = "tests[5]"
     from latris.operations.build import build_from_spec

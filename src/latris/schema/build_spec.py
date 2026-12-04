@@ -150,7 +150,9 @@ LINK_ARROWS = ("->", "→")
 
 class SpecAssumption(_Spec):
     text: str
-    target: str | None = None  # a factor label, a link as "From -> To", or a test of this spec as "tests[2]"
+    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
+    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    target: str | None = None
     rationale: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
@@ -194,14 +196,21 @@ class SpecTestChange(_Spec):
     mode: Literal["observe", "set"] | None = None
 
 
-_SPEC_TEST = re.compile(r"^tests\[(\d+)\]$")
+_SPEC_PLACE = re.compile(r"^(tests|findings)\[(\d+)\]$")
+SPEC_SCENARIO = "scenario: "  # how an entry names a saved scenario the spec carries: "scenario: Flood"
 
 
-def spec_test_position(target: str | None) -> int | None:
-    """Which of the spec's tests an entry is about (``tests[2]``: the second), or None if it names
-    something else."""
-    found = _SPEC_TEST.match((target or "").strip())
-    return int(found.group(1)) if found else None
+def spec_place(target: str | None) -> tuple[str, int] | None:
+    """Which of the spec's tests or findings an entry is about (``tests[2]``: the second test), or None if
+    it names something else."""
+    found = _SPEC_PLACE.match((target or "").strip())
+    return (found.group(1), int(found.group(2))) if found else None
+
+
+def spec_scenario(target: str | None) -> str | None:
+    """The saved scenario an entry is about (``scenario: Flood``), or None if it names something else."""
+    text = (target or "").strip()
+    return text[len(SPEC_SCENARIO):].strip() or None if text.casefold().startswith(SPEC_SCENARIO) else None
 
 
 class SpecTestSweep(_Spec):
@@ -246,7 +255,9 @@ class SpecDecision(_Spec):
 
     statement: str
     rationale: str
-    target: str | None = None  # a factor label, a link as "From -> To", or a test of this spec as "tests[2]"
+    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
+    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    target: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
 
@@ -257,7 +268,9 @@ class SpecChallenge(_Reworded):
     _old_keys: ClassVar[dict[str, str]] = {"argument": "statement"}
 
     statement: str
-    target: str | None = None  # a factor label, a link as "From -> To", or a test of this spec as "tests[2]"
+    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
+    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    target: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
 

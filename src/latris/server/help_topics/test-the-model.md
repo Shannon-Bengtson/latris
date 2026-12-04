@@ -33,6 +33,7 @@ Latris makes these checks itself; you don't write them. The first time you run t
 - **Conservation:** probabilities sum to one (Bayesian networks, Markov models, an event tree's sequences), and a system dynamics stock you declared non-negative stays so.
 - **Step size:** halving a system dynamics model's time step moves no stock's final value by more than 1%.
 - **Reproduces:** each result you have recorded comes out the same when run again. Latris re-runs it without recording anything; a result recorded later makes the check out of date until the tests run again.
+- **Convergence:** each result that draws samples (a Monte Carlo run, a probabilistic sensitivity analysis, a Sobol analysis) holds when run again with another seed and with twice the samples. Each mean and each end of an interval it reports must stay within 5% of that interval's width. A failure says which number moved furthest; more samples steady it.
 
 They appear in the list as set by Latris. While the model is incomplete a check is inconclusive, since what is missing hasn't been checked.
 

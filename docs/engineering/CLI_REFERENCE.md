@@ -989,15 +989,18 @@ dependence that isn't a straight line; a column needs numbers or exactly two
 values. If the dataset changes, or the DAG stops implying the independence,
 the test is inconclusive.
 
-Verification tests (`units`, `conservation`, `step-size`, `reproduces`) are
+Verification tests (`units`, `conservation`, `step-size`, `reproduces`,
+`convergence`) are
 checks Latris makes itself: nobody writes one. `latris test run` with no
 test named adds the ones this model can have (dimensional consistency for
 system dynamics and equation models; probabilities summing to one for
 Bayesian networks, Markov models and an event tree's sequences; for system
 dynamics also stocks declared non-negative, and whether halving the time
 step moves a stock's final value by more than 1%; for any model with
-recorded results, whether each comes out the same when run again, which
-records nothing). They are listed as set by Latris, and can be retired like
+recorded results, whether each comes out the same when run again, and
+whether each sampled one holds with another seed and twice the samples: no
+mean or interval end moving by more than 5% of the interval's width; neither
+records anything). They are listed as set by Latris, and can be retired like
 any test.
 
 A `choice` test names the option the model must choose (an MCDA's top

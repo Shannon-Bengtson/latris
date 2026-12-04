@@ -919,29 +919,39 @@ not built. It is not carried in a build spec.
   decision tree's best option, a Markov model's best strategy) is the one
   named, by its label (`Criterion.choice`, `--chooses`). Naming the factor
   that makes the choice, or `model`, is enough; the cell is filled in.
-- **What is said about a test travels in a spec**: an assumption, a
-  challenge or a decision about a test the spec carries names it by its
-  place among the spec's tests (`target: tests[2]`), and the build points
-  the entry at the test it records there. Tests are built before the
-  records for this.
+- **`convergence`**: each current result that drew samples from a seed is
+  run again with another seed, and with twice the samples (half, where it
+  already draws as many as the analysis allows), recording nothing. Every
+  mean and interval end the result reports must stay within 5% of that
+  interval's width (`verification.STABLE`). What a result reports is read
+  from the result itself: a mean beside both ends of an interval (5th to
+  95th, or 2.5th to 97.5th percentile); an input's sampled range has ends
+  and no mean and is not compared. A Sobol index is a share of the
+  variance and is compared on its own scale, 0 to 1. A sampled result that
+  reports neither (a Morris screening) is named as not compared. Like
+  `reproduces`, every type with result kinds has it and a later result
+  makes the run out of date.
+- **What is said about a test, a finding or a scenario travels in a
+  spec**: an assumption, a challenge or a decision names a test or a
+  finding the spec carries by its place (`target: tests[2]`,
+  `findings[1]`) and a saved scenario by its name (`scenario: Flood`), and
+  the build points the entry at what it records there. Tests and findings
+  are built before the other records for this.
 - **Words**: where a factor holds several parameters, a test names the one
   it means as the model type does (`Cost (weight)`), not by the cell's ID.
 
 Where it differs from the design: the design lists `ordering` for "which
 option is preferred"; that ranks two numbers, so the choice itself is its
-own kind. A waiver is a decision about one failed run, and runs are not
+own kind. The design's `convergence` says "stable" and gives no number;
+5% of the interval's width is the rule here, and with it a few hundred
+random draws will often fail on an interval's ends, which is the point. A
+waiver is a decision about one failed run, and runs are not
 carried, so in a spec it arrives as an ordinary decision about the test.
 
 Not built yet, and where each goes:
 
-- `convergence` (a sampled result is stable across seeds and at twice the
-  sample size). Re-running without recording is there now
-  (`analysis_replay.compute`). What is missing is what to compare: two
-  runs with different seeds or sizes differ in every sample, so each
-  sampled result kind has to declare the numbers it reports (a mean, an
-  interval's ends) and how close counts.
-- Entries in a spec about the other kinds of target that aren't a factor
-  or a link (a saved scenario, a finding, a dataset, a result).
+- Entries in a spec about a dataset or a result: a spec doesn't carry
+  either as a thing an entry can name.
 - The report's untested outputs, tested range, and fit to the data used
   for fitting; `predict`'s `testing` block; a sign-off recording the test
   state; findings carrying a failed test: with the kinds that need them
