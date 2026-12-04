@@ -15,6 +15,18 @@ runner = CliRunner(env={"COLUMNS": "400"})  # wide, so a table cell isn't wrappe
 
 
 @pytest.fixture(autouse=True)
+def _wide_consoles(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A console fixes its width when it is made if ``COLUMNS`` is set then, and the CLI's are made at import,
+    which may be inside another test's narrower run. Clear that, so each reads the runner's width."""
+    import sys
+
+    from rich.console import Console
+    for name, module in list(sys.modules.items()):
+        if name.startswith("latris.cli") and isinstance(getattr(module, "console", None), Console):
+            monkeypatch.setattr(module.console, "_width", None)
+
+
+@pytest.fixture(autouse=True)
 def only_the_tests_written_here(monkeypatch) -> None:
     """These are about the tests a person or an agent writes. The checks Latris adds itself when tests run
     (units, conservation, step size) have their own file: tests/operations/test_verification_tests.py."""
