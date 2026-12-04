@@ -25,7 +25,7 @@ Latris never asks you to fill one in. They are recorded as you work and shown wh
 | AI-proposed | An AI drafted it. A person approved adding it; nobody has yet confirmed it is right. |
 | From data | It was fitted to, or learned from, a dataset. |
 | Computed | Latris worked it out from the model: a result, or a question Latris raises itself. A result worked out elsewhere and recorded here is Imported. |
-| Imported | It arrived with a model you started from or brought in, and keeps what it had there. |
+| Imported | It came from outside Latris with no record of its own: a model read from another tool's file, or a result worked out elsewhere. |
 | Mixed | More than one of the above. |
 
 Origin is about how a thing arrived, and it doesn't change when someone checks it. An AI-proposed link that a person has checked is still AI-proposed, and now also checked.
@@ -47,6 +47,14 @@ How a check is recorded depends on the thing: `--verified` on the command that s
 A source, a dataset and a result are checked the same way (`latris mature review <source>`). Correcting a source's details or changing a dataset clears its check, and a result that is run again starts unchecked, since nobody has looked at the new numbers. A note about a result stays with the analysis: when it is run again the note is shown with the new result, marked as about an earlier run, and says if the numbers have changed since.
 
 A check is the second rung of one ladder: proposed, checked, signed off. See *Provenance Records*.
+
+## A model brought in from somewhere else
+
+A model opened from a share link, or built from a spec exported from another project (`latris export spec`, then `latris build --spec`), keeps what it said of itself. A link a person wrote arrives as written by a person; one an AI proposed arrives as AI-proposed. A check arrives as it was made: by that person, on that date, and it says which model it was made in ("checked by R. Haddad on 2026-11-02, in Volunteer retention"). It is never recorded as a check by whoever opened the copy. Assumptions, decisions, questions, challenges and citations name the person who wrote them there.
+
+Changing a thing here is an edit like any other, and clears its check as usual.
+
+Two limits. An AI agent building a spec by itself keeps the origins and drops the names: a spec can name anyone, and only a person's build or an import brings a check with it (the build says how many it left). And a share link carries names, never email addresses.
 
 ## Rationale
 
