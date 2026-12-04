@@ -48,6 +48,15 @@ A source, a dataset and a result are checked the same way (`latris mature review
 
 A check is the second rung of one ladder: proposed, checked, signed off. See *Provenance Records*.
 
+## The mark, in the app
+
+In the app, everything that has an origin carries a small square mark, wherever it is listed: a factor or link in the table, a value in Formalise.
+
+- **The glyph is where it came from:** a person (written or elicited), a star for an AI, bars for data, an equals sign for computed, an arrow for imported. A mark with no glyph stands for several things that came from different places, such as the rows of one table.
+- **The fill is how far it has been accepted:** outlined is Proposed, filled is Checked, filled with a ring is Signed off.
+
+Hover over a mark to read it in words. Select a factor, a link or an observation and the inspector spells it out under **Provenance**, with the one action that moves it up: **Mark as checked** on a Proposed thing, **Sign off…** on a Checked one, which asks for your role. **Back to proposed** undoes either.
+
 ## A model brought in from somewhere else
 
 A model opened from a share link, or built from a spec exported from another project (`latris export spec`, then `latris build --spec`), keeps what it said of itself. A link a person wrote arrives as written by a person; one an AI proposed arrives as AI-proposed. A check arrives as it was made: by that person, on that date, and it says which model it was made in ("checked by R. Haddad on 2026-11-02, in Volunteer retention"). It is never recorded as a check by whoever opened the copy. Assumptions, decisions, questions, challenges and citations name the person who wrote them there.
