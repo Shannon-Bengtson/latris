@@ -940,6 +940,22 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["evidence", "check", "Workload per volunteer -> Volunteer burnout", "polarity", "smith2021",
             "supports", "--by", "ai", "--rationale", "Hours per volunteer predict exhaustion.",
             "--quote", "hours per volunteer predicted emotional exhaustion"])
+    ex.note("A citation is a provenance entry like an assumption or a question. The person's check is the "
+            "check: it records who checked and when. The agent's check added the quote and kept the same "
+            "verdict, so the person's check stands; each check added a line to the entry's rationale.")
+    from latris.operations.provenance import load_entries as _load_entries
+    from latris.repo.layout import ProjectPaths as _ProjectPaths
+    from latris.schema import Evidence as _Evidence
+
+    cited = next(e for e in _load_entries(_ProjectPaths(spec_root), _Evidence).entries
+                 if e.bibkey == "smith2021" and e.support_verdict == "supports")
+    ex.transcript.append(
+        "The entry as stored (`provenance/evidence.yaml`):\n\n```\n"
+        f"id: {cited.id.split('_')[0]}_…\nbibkey: {cited.bibkey}\nauthor: {cited.author.name}\n"
+        f"support_verdict: {cited.support_verdict}\nchecked: by {cited.checked.author.name}\n"
+        f"quote_verified: {cited.quote_verified}\nrationale: |\n"
+        + "".join(f"  {line}\n" for line in cited.rationale.splitlines()) + "```\n"
+    )
     ex.note("A study read only as described in another source is cited via that source; the report says it "
             "was read second-hand. Sources and citations are corrected with commands, so each correction is "
             "in the history.")

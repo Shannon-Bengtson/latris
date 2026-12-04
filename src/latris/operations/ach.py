@@ -209,9 +209,9 @@ def leaders(score: dict[str, float]) -> list[str]:
 
 def _sources(paths, items: list[str]) -> dict[str, str]:
     """Each item's evidence status from its own citations: checked, cited, contested or none."""
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
-    ev = load_model(EvidenceLinkSet, paths.evidence_links_yaml) if paths.evidence_links_yaml.exists() else None
+    ev = load_model(EvidenceLog, paths.evidence_yaml) if paths.evidence_yaml.exists() else None
     out = {}
     for i in items:
         links = [e for e in (ev.entries if ev else []) if e.target_id == i]

@@ -14,7 +14,7 @@ from latris.operations.project import update_selected_models
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import EvidenceLinkSet, SignoffLog, Substrate
+from latris.schema import EvidenceLog, SignoffLog, Substrate
 
 runner = CliRunner()
 
@@ -93,7 +93,7 @@ def test_agent_evidence_check_defaults_to_ai(project: Path, as_agent) -> None:
             "--rationale", "Hours precede burnout.", "--quote", "Longer hours were followed by burnout"]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    link = load_model(EvidenceLinkSet, ProjectPaths(project).evidence_links_yaml).entries[0]
+    link = load_model(EvidenceLog, ProjectPaths(project).evidence_yaml).entries[0]
     assert link.support_verdict == "supports"
     assert "(checked by an AI)" in (link.notes or "")
 

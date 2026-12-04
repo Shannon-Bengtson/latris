@@ -301,7 +301,7 @@ def _definition_trace(payload: dict[str, Any]):
 
 def _fingerprint(paths) -> list[Path]:
     # The pathway check reads each link's sources, checks, assumptions and confidence.
-    return [paths.evidence_links_yaml, paths.assumptions_yaml, paths.confidence_yaml]
+    return [paths.evidence_yaml, paths.assumptions_yaml, paths.confidence_yaml]
 
 
 

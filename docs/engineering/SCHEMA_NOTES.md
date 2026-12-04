@@ -23,7 +23,7 @@ small and the git history load-bearing.
 | Who committed a row | **Git** | `git log --format=%an,%ae` |
 | Branch / version parentage | **Git** (commit graph + refs) | `repo/lineage_index.py` |
 | Where a thing stands on the ladder (`Maturity`) | **Computed** from its `checked` and the sign-offs about it | `operations/maturity.py::Ladder` |
-| Evidence audit axes (`source_access`, `support_verdict`, `quote`) | **Schema** | `EvidenceLink` fields |
+| Evidence audit axes (`source_access`, `support_verdict`, `quote`) | **Schema** | `Evidence` fields |
 | Semantic attribution diverging from commit author (`author`) | **Schema** | dedicated fields — survive rebases/squashes/amends that would corrupt git author |
 | Event timestamps semantically distinct from creation (`held_at`, `signed_at`, `at`, `updated_at`) | **Schema** | dedicated fields |
 
@@ -118,8 +118,10 @@ everything that carried it, replaced by `checked` (who checked it and when, or n
 the check" below); and the stored `maturity` is gone from factors, links, findings, mappings, versions
 and milestones, with the rung worked out instead (see "The ladder" below). A finding's `reviewed_at` /
 `reviewed_by` went with it (its `checked` says both), and a `Signoff` gained `fingerprint` and
-`withdrawn`; and the six kinds of entry in `provenance/` and `ai/challenges.yaml` share one base with
-one name each for who, what and why (see "Provenance entries" below); every other record's who is `author`
+`withdrawn`; and the seven kinds of entry share one base with
+one name each for who, what and why, and live in `provenance/`, one file each, written by one module
+(evidence moved there from `substrate/attributes/evidence-links.yaml`, challenges from `ai/challenges.yaml`;
+see "Provenance entries" below); every other record's who is `author`
 and every value's why is `rationale`; `informants` is gone; and a model type's settings, scenarios, mappings,
 versions and milestones carry the whole provenance block. The v6 → v7 transition is a **hard break** like the one before it: there are no
 aliases and no migration, a file that still says `verification:` or `maturity:` is refused on load, and the library's
@@ -189,9 +191,9 @@ milestone). These are history and are kept.
 | Attribute: description | `DescriptionSet` | `substrate/attributes/descriptions.yaml` |
 | Attribute: confidence | `ConfidenceSet` | `substrate/attributes/confidence.yaml` |
 | Attribute: polarity | `PolaritySet` | `substrate/attributes/polarity.yaml` |
-| Evidence links | `EvidenceLinkSet` | `substrate/attributes/evidence-links.yaml` |
 | Layer 2 ↔ 3 mapping (and what's left out of a type) | `MappingRegistry` (`entries`, `left_out`) | `substrate/mappings.yaml` |
 | Any formal view (CLD, DAG, FCM, …) | `View` (single class; `kind` validated against `MODEL_TYPE_REGISTRY`) | `views/{kind}.yaml` |
+| Evidence (citations) | `EvidenceLog` | `provenance/evidence.yaml` |
 | Assumptions | `AssumptionLog` | `provenance/assumptions.yaml` |
 | Decisions | `DecisionLog` | `provenance/decisions.yaml` |
 | Signoffs | `SignoffLog` | `provenance/signoffs.yaml` |
@@ -200,7 +202,7 @@ milestone). These are history and are kept.
 | Exclusions | `ExclusionLog` | `provenance/exclusions.yaml` |
 | Predictions | `PredictionLog` | `provenance/predictions.yaml` |
 | Person input at checkpoints (and the pace) | `PersonInputLog` | `provenance/person-input.yaml` |
-| Challenges | `ChallengeLog` | `ai/challenges.yaml` |
+| Challenges | `ChallengeLog` | `provenance/challenges.yaml` |
 | AI interactions | `AIInteraction` (one per line) | `ai/interactions.jsonl` |
 | AI project context | *(Markdown, free-form)* | `ai/project-context.md` |
 | Layout (excluded from semantic diff) | `LayoutFile` | `layout/<view>.layout.yaml` |
@@ -334,14 +336,14 @@ it says a person looked at the version, not at each later edit.
 
 Attribute values aren't on the ladder (they carry `checked` alone); the
 factor or link owns the rung. Per-cell uncertainty lives in `Confidence`
-and the `EvidenceLink` audit axes. Design: [`PROVENANCE.md`](PROVENANCE.md)
+and the `Evidence` audit axes. Design: [`PROVENANCE.md`](PROVENANCE.md)
 → "One ladder".
 
 ## Provenance entries
 
-An entry is a note about a target: an assumption, a decision, an exclusion,
-a question, a challenge or a sign-off (evidence joins them in a later step
-of [`PROVENANCE.md`](PROVENANCE.md)). They share one base,
+An entry is a note about a target: evidence, an assumption, a decision, an
+exclusion, a question, a challenge or a sign-off
+([`PROVENANCE.md`](PROVENANCE.md) → "Entries"). They share one base,
 `schema/provenance.py::Entry`, on top of the provenance fields
 (`schema/common.py::Provenanced`: `origin`, `source_id`, `checked`,
 `rationale`):
@@ -358,6 +360,7 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
 
 | Kind | Adds | Closed as |
 |---|---|---|
+| `Evidence` (always names an `attribute`) | `bibkey`, and its audit axes: `verified_by`, `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
 | `Assumption` | | `withdrawn` |
 | `Decision` (needs a `rationale`) | | `reversed` |
 | `Exclusion` (needs a `rationale`) | | `lifted` |
@@ -381,13 +384,34 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
   reason) is `origin: computed`.
 - **Payloads are the stored shape.** The API and `--json` return an entry
   as it is stored; a reader tells open from closed by `closed`.
+- **Evidence.** A citation's `statement` is the citer's note on it (it may
+  be empty). Each check of it (`evidence check`, an AI's interrogation)
+  sets the `support_verdict` and adds a line to its `rationale`: the old
+  verdict, the new one, who checked, and why. A person's check is the
+  check on the ladder and writes `checked`; anything else that changes the
+  verdict clears it (an AI confirming a person's verdict leaves it). Readers that show one note beside a citation read
+  `Evidence.notes`, a property: the statement, then the rationale.
+- **One file per kind, in `provenance/`.** `schema/provenance.py::ENTRY_KINDS`
+  is the registry: each kind's name (also the kind of its IDs), its model,
+  its log and the `ProjectPaths` property of its file.
+- **One writer.** `operations/provenance.py` is the only module that
+  constructs an entry (`new_entry`: the ID, the responsible person, the
+  origin, the agent) or writes an entry file (`append`, `save_entries`).
+  The operations that add behaviour to a kind (`operations/evidence.py`,
+  `operations/challenges.py`, the sign-offs in `operations/maturity.py`)
+  call it. `tests/operations/test_one_writer.py` fails when anything else
+  does either, and its list of exceptions is empty.
+- **Removal.** Evidence describes its target and goes with it; the other
+  six are what was argued about it and stay (`operations/_cascade.py`;
+  `check integrity` lists them as about something since removed).
 
 `tests/operations/test_entries.py` pins the base, what each kind adds and
-how each closes.
+how each closes; `tests/operations/test_one_ladder.py` pins that a person's
+citation check is the check.
 
 ## Evidence attaches to attributes, not entities
 
-This is a load-bearing concept-doc commitment. `EvidenceLink` keys by
+This is a load-bearing concept-doc commitment. `Evidence` keys by
 `(target_id, attribute_name) → list[Citation]`, not by `target_id` alone.
 
 ## Expert as actor
@@ -425,10 +449,10 @@ test keeps the names the block replaced from coming back: one name for who
 `reason`), and no `informants` (four lists of actors on every value that
 no operation ever wrote).
 
-`EvidenceLink` still carries `origin` and `source_id` beside its own audit
-axes (`verified_by`, `source_access`, `support_verdict`, quote) instead of
-`checked`: a piece of evidence is checked by the citation check. It joins
-the block when evidence becomes an entry.
+Evidence carries the block like every other entry, beside its own audit
+axes (`verified_by`, `source_access`, `support_verdict`, quote), which say
+what was read and what was found. Its `checked` is written by a person's
+citation check and by nothing else: there is no second step.
 
 `origin` says where a thing came from and never changes when someone
 looks at it. `checked` says a person has confirmed it is right as

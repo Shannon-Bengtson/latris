@@ -134,9 +134,9 @@ def test_hand_edited_dangling_endpoint_and_target(project: Path) -> None:
 
 def test_unknown_bibkey_and_duplicates_by_hand(project: Path) -> None:
     paths = ProjectPaths(project)
-    ev = load_raw(paths.evidence_links_yaml)
+    ev = load_raw(paths.evidence_yaml)
     ev["entries"][0]["bibkey"] = "nosuch2020"
-    dump_raw(ev, paths.evidence_links_yaml)
+    dump_raw(ev, paths.evidence_yaml)
     sub = load_raw(paths.conceptual_yaml)
     sub["edges"].append(dict(sub["edges"][0], id="edge_01J0000000000000000000000Z"))
     sub["entities"].append(dict(sub["entities"][0], id="node_01J0000000000000000000000Z"))

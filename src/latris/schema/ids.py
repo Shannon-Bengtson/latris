@@ -18,6 +18,7 @@ IDKind = Literal[
     "edge",
     "mapping",
     "view",
+    "evidence",
     "challenge",
     "assumption",
     "decision",

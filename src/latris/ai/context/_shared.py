@@ -481,7 +481,7 @@ def _project_activity_summary(
             if f.endswith("conceptual.yaml"):
                 counts["substrate"] += 1
                 bucket = bucket or "substrate"
-            elif "evidence-links.yaml" in f:
+            elif f.endswith("provenance/evidence.yaml"):
                 counts["evidence"] += 1
                 bucket = bucket or "evidence"
             elif "/attributes/" in f and f.endswith(".yaml"):

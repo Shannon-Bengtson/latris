@@ -33,7 +33,7 @@ from latris.schema import (
     DescriptionSet,
     ElicitationLog,
     ElicitationSession,
-    EvidenceLinkSet,
+    EvidenceLog,
     ExclusionLog,
     MilestoneLog,
     PolaritySet,
@@ -176,7 +176,7 @@ class _Report:
     decisions: list[Any]
     descriptions: dict[Any, Any]
     elicit_sessions: list[Any]
-    evidence: EvidenceLinkSet
+    evidence: EvidenceLog
     exclusions: list[Any]
     foundation: ProjectFoundation
     labels: dict[str, str]
@@ -240,7 +240,7 @@ def render(
         substrate.entities = [e for e in substrate.entities if e.id in members]
         substrate.edges = [e for e in substrate.edges if e.id in members]
     descriptions, confidence, polarity = _load_attr_lookup(paths)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml).entries
     decisions = load_model(DecisionLog, paths.decisions_yaml).entries

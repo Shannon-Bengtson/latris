@@ -214,6 +214,15 @@ latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]
 #   Anything else is refused.
 ```
 
+A citation is a provenance entry like an assumption or a question
+(`provenance/evidence.yaml`): it has an ID, the person responsible, and the
+agent that wrote it when one did. `--notes` is stored as its `statement`.
+Each `evidence check` sets the verdict and adds a line to its `rationale`
+(the old verdict, the new one, who checked, and why). `--by human` is the
+check on the ladder: it records who checked and when (`checked`). A check
+`--by ai` is not a person's check, and a change of verdict that isn't a
+person's check clears an earlier one.
+
 `--contradicts` records a source that argues **against** the claim. It sits
 on the same link as the sources for it; reports mark it "against", list
 the link under "Contested links" (sources for and against, plus open

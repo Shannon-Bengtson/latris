@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import EvidenceLinkSet, ProjectFoundation, ReferenceLibrary
+from latris.schema import EvidenceLog, ProjectFoundation, ReferenceLibrary
 
 
 @dataclass(frozen=True)
@@ -680,7 +680,7 @@ def _uses_formalism(paths: ProjectPaths, model_type: str) -> bool:
 
 def _has_evidence_or_references(paths: ProjectPaths) -> bool:
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     return bool(references) or bool(evidence.entries)
 
 

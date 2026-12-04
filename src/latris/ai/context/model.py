@@ -20,7 +20,7 @@ from latris.ai.context._shared import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
-from latris.schema import ChallengeLog, EvidenceLinkSet, ExclusionLog, PolaritySet, ReferenceLibrary
+from latris.schema import ChallengeLog, EvidenceLog, ExclusionLog, PolaritySet, ReferenceLibrary
 
 
 def _build_draft(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
@@ -272,7 +272,7 @@ def _build_peer_review(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPa
     substrate = _load_substrate(paths)
     asex = _relevant_assumptions_exclusions(paths)
     challenges = load_model(ChallengeLog, paths.challenges_yaml).entries
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model(EvidenceLog, paths.evidence_yaml).entries
 
     reviewer_role = inputs.get("reviewer_role", "domain expert")
 
@@ -307,7 +307,7 @@ def _build_research_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Context
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model(EvidenceLog, paths.evidence_yaml).entries
     challenges = load_model(ChallengeLog, paths.challenges_yaml).entries
 
     entity_lines = [f'"{e.label}" (kind={e.kind}, id={e.id})' for e in substrate.entities]

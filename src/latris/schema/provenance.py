@@ -1,20 +1,29 @@
 """Provenance entries: notes about a target, and the logs that hold them.
 
 An entry is evidence, an assumption, a decision, an exclusion, a question, a challenge or a
-sign-off (evidence still lives in ``schema/attributes.py``). They share one base, ``Entry``: what it
+sign-off. They share one base, ``Entry``: what it
 is about, what it says, who is responsible for it, and how it stopped standing, on top of the
 provenance fields every thing carries. Design: docs/engineering/PROVENANCE.md → "Entries".
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import AIActor, HumanActor, Provenanced, now_utc
+from latris.schema.common import (
+    AIActor,
+    HumanActor,
+    Provenanced,
+    QuoteLocation,
+    SourceAccess,
+    SupportVerdict,
+    now_utc,
+)
 
 
 class _Base(SchemaModel):
@@ -63,6 +72,59 @@ class Entry(Provenanced):
     def stands(self) -> bool:
         """Whether the entry is still open: nobody has closed it."""
         return self.closed is None
+
+
+class Evidence(Entry):
+    """A source bears on a claim: a citation on one (target, attribute) pair. ``statement`` is what the
+    source is cited for, in the citer's words (it may be empty); ``rationale`` is the reasoning behind
+    the verdict, one line per check.
+
+    A citation is on a claim, never on a thing as a whole, so ``attribute`` is always set. With no
+    ``target_id`` it is about the model.
+
+    Its own axes say what was read and what was found, which the provenance fields can't:
+
+    - ``verified_by``: who attached it (a person or an AI)
+    - ``source_access``: what the citer actually saw
+    - ``support_verdict``: whether the source backs the specific claim
+    - ``quote`` + ``quote_location``: the supporting passage, word for word
+
+    ``stance`` says what the citation is offered as (for the claim or against it);
+    ``support_verdict`` stays the result of someone reading the source, so citing a source as
+    "against" never counts as checking it. ``quote_verified`` says whether a check's quote was found
+    in the stored text of the source (None: no quote).
+
+    ``checked`` is written by a person's citation check and by nothing else: reading the source and
+    recording a verdict is the check (PROVENANCE.md → "One ladder"). Evidence is never closed: a
+    citation that is wrong is removed.
+    """
+
+    attribute: str  # type: ignore[assignment]  # evidence is always on a claim
+    statement: str = ""
+    bibkey: str
+
+    # Audit axes
+    verified_by: Literal["human", "ai"] = "human"
+    source_access: SourceAccess = "title_only"
+    support_verdict: SupportVerdict = "unverified"
+    stance: Literal["for", "against"] = "for"
+    quote: str | None = None
+    quote_location: QuoteLocation | None = None
+    quote_verified: bool | None = None
+
+    @property
+    def is_against(self) -> bool:
+        """Evidence against the claim: cited as against it, or checked and found to contradict it."""
+        return self.stance == "against" or self.support_verdict == "contradicts"
+
+    @property
+    def notes(self) -> str:
+        """What a reader is shown beside the citation: the citer's note, then each check's reasoning."""
+        return "\n".join(t for t in (self.statement, self.rationale) if t)
+
+
+class EvidenceLog(_Base):
+    entries: list[Evidence] = Field(default_factory=list)
 
 
 class Assumption(Entry):
@@ -230,3 +292,30 @@ class Prediction(_Base):
 
 class PredictionLog(_Base):
     entries: list[Prediction] = Field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class EntryKind:
+    """One kind of entry: its name (also the kind of its IDs), its model, the log that holds it and the
+    ``ProjectPaths`` property of that log's file. Every kind lives in ``provenance/``, one file each."""
+
+    name: str
+    model: type[Entry]
+    log: type[_Base]
+    file: str
+
+
+ENTRY_KINDS: tuple[EntryKind, ...] = (
+    EntryKind("evidence", Evidence, EvidenceLog, "evidence_yaml"),
+    EntryKind("assumption", Assumption, AssumptionLog, "assumptions_yaml"),
+    EntryKind("decision", Decision, DecisionLog, "decisions_yaml"),
+    EntryKind("exclusion", Exclusion, ExclusionLog, "exclusions_yaml"),
+    EntryKind("question", Question, QuestionLog, "questions_yaml"),
+    EntryKind("challenge", Challenge, ChallengeLog, "challenges_yaml"),
+    EntryKind("signoff", Signoff, SignoffLog, "signoffs_yaml"),
+)
+
+
+def entry_kind(model: type[Entry]) -> EntryKind:
+    """The registered kind of an entry model."""
+    return next(k for k in ENTRY_KINDS if k.model is model)

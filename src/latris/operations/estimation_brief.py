@@ -157,10 +157,10 @@ def _leave_out(x: str, y: str, z: set[str], edges: list[Any], labels: dict[str, 
 
 
 def _sources_by_link(paths, edges: list[Any]) -> dict[str, list[dict[str, Any]]]:
-    from latris.schema.attributes import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
     ids = {e.id for e in edges}
-    store = load_model_or_default(EvidenceLinkSet, paths.evidence_links_yaml)
+    store = load_model_or_default(EvidenceLog, paths.evidence_yaml)
     out: dict[str, list[dict[str, Any]]] = {}
     for ev in store.entries:
         if ev.target_id is not None and ev.target_id in ids:

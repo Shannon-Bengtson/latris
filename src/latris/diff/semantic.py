@@ -25,7 +25,7 @@ from latris.schema import (
     ConfidenceSet,
     DecisionLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     ExclusionLog,
     MappingRegistry,
     PolaritySet,
@@ -349,8 +349,8 @@ def _diff_attribute_set(
 
 
 def _diff_evidence(
-    old: EvidenceLinkSet | None,
-    new: EvidenceLinkSet | None,
+    old: EvidenceLog | None,
+    new: EvidenceLog | None,
     path: str,
 ) -> list[SemanticEvent]:
     old_entries = old.entries if old else []
@@ -400,6 +400,8 @@ def _diff_evidence(
             parts.append("quote location updated" if n.quote_location else "quote location removed")
         if getattr(o, "notes", None) != getattr(n, "notes", None):
             parts.append("notes updated" if n.notes else "notes removed")
+        if (o.checked is None) != (n.checked is None):
+            parts.append(_check_words(n.checked))
         if parts:
             events.append(
                 SemanticEvent(
@@ -600,7 +602,7 @@ DIFF_REGISTRY: list[tuple[str, type[BaseModel], Callable]] = [
     (_rel("descriptions_yaml"), DescriptionSet, _diff_attribute_set),
     (_rel("confidence_yaml"), ConfidenceSet, _diff_attribute_set),
     (_rel("polarity_yaml"), PolaritySet, _diff_attribute_set),
-    (_rel("evidence_links_yaml"), EvidenceLinkSet, _diff_evidence),
+    (_rel("evidence_yaml"), EvidenceLog, _diff_evidence),
     (_rel("challenges_yaml"), ChallengeLog, _diff_challenges),
     (_rel("references_yaml"), ReferenceLibrary, _diff_references),
     (_rel("assumptions_yaml"), AssumptionLog, _make_log_differ("assumption")),

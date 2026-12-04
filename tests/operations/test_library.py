@@ -15,7 +15,7 @@ from latris.operations.replications import list_replications
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
-from latris.schema import EvidenceLinkSet, ProjectFoundation, Substrate
+from latris.schema import EvidenceLog, ProjectFoundation, Substrate
 from latris.schema.replication import LibraryOrigin
 
 
@@ -60,7 +60,7 @@ def test_new_project(tmp_path: Path, git_identity: tuple[str, str]) -> None:
 def test_citations_are_recorded_as_unread(tmp_path: Path, git_identity: tuple[str, str]) -> None:
     # Nobody has read the sources for this project, so the citations aren't a person's.
     library.new_project("asia", tmp_path / "asia")
-    links = load_model(EvidenceLinkSet, ProjectPaths(tmp_path / "asia").evidence_links_yaml).entries
+    links = load_model(EvidenceLog, ProjectPaths(tmp_path / "asia").evidence_yaml).entries
     assert links and {link.verified_by for link in links} == {"ai"}
 
 

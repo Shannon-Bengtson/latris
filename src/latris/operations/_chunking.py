@@ -21,7 +21,7 @@ class Chunk:
     """A contiguous span of source text plus a stable hash.
 
     The hash is the audit-load-bearing identifier used by
-    `EvidenceLink.quote_location.chunk_hash` to point at exactly
+    `Evidence.quote_location.chunk_hash` to point at exactly
     which span the verbatim quote was matched against.
     """
 

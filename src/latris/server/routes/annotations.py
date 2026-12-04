@@ -12,7 +12,7 @@ from latris.schema import (
     AssumptionLog,
     ChallengeLog,
     DecisionLog,
-    EvidenceLinkSet,
+    EvidenceLog,
     QuestionLog,
     SignoffLog,
 )
@@ -44,7 +44,7 @@ def annotation_summary(root: Root) -> dict[str, Any]:
         global_counts[kind] = global_counts.get(kind, 0) + 1
 
     # Evidence — per-target or project-level
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     for e in evidence.entries:
         if e.target_id:
             bump(e.target_id, "evidence")

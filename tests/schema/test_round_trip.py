@@ -46,8 +46,8 @@ from latris.schema import (
     ElicitationLog,
     ElicitationSession,
     Entity,
-    EvidenceLink,
-    EvidenceLinkSet,
+    Evidence,
+    EvidenceLog,
     Exclusion,
     ExclusionLog,
     ExpertActor,
@@ -268,12 +268,17 @@ def _fixtures() -> dict[str, BaseModel]:
                 ),
             ]
         ),
-        "evidence": EvidenceLinkSet(
+        "evidence": EvidenceLog(
             entries=[
-                EvidenceLink(
+                Evidence(
+                    id="evidence_01EXAMPLE",
+                    author=HumanActor(name="Ada"),
                     target_id=edge.id,
                     attribute="polarity",
                     bibkey="smith2023",
+                    statement="The headline estimate.",
+                    rationale="verdict unverified → supports (checked by a person): read section 3",
+                    checked=Check(author=HumanActor(name="Ada")),
                     verified_by="human",
                     source_access="full_text",
                     support_verdict="supports",
@@ -436,9 +441,12 @@ def _fixtures() -> dict[str, BaseModel]:
                 ),
             ]
         ),
-        "evidence_with_provenance": EvidenceLinkSet(
+        "evidence_with_provenance": EvidenceLog(
             entries=[
-                EvidenceLink(
+                Evidence(
+                    id="evidence_01EXAMPLE2",
+                    author=HumanActor(name="Ada"),
+                    agent="claude-code",
                     target_id="edge_Y",
                     attribute="polarity",
                     bibkey="jones2024",

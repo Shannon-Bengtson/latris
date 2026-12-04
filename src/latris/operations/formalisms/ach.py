@@ -217,7 +217,7 @@ register(Formalism(
                         run=_run, definition=_definition, charts=_charts,
                         chart_kinds=("ach-matrix",)),),
     # The analysis reads each item's own citations (checked or not).
-    fingerprint_files=lambda paths: [paths.evidence_links_yaml],
+    fingerprint_files=lambda paths: [paths.evidence_yaml],
     spec_field="ach",
     spec_check=_check,
     spec_apply=_apply,

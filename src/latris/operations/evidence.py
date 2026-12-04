@@ -1,6 +1,8 @@
-"""Evidence link operations — attach citations to (target, attribute) pairs.
+"""Evidence operations: cite a source on a claim, a (target, attribute) pair, and check it.
 
-Per the concept doc: citations attach to attributes, not bare entities.
+A citation is an entry (``schema/provenance.Evidence``); ``operations/provenance.py`` constructs and
+stores it. A person's check of one (reading the source and recording a verdict) is the check on the
+ladder: it writes ``checked``. Data evidence (``DataLink``) is here too.
 """
 
 from __future__ import annotations
@@ -8,6 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
+from latris.operations import provenance as _entries
+from latris.operations._actor import check as _check
 from latris.operations.commit import auto_commit
 from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
@@ -16,12 +20,10 @@ from latris.schema import (
     DataLink,
     DataLinkSet,
     DatasetLibrary,
-    EvidenceLink,
-    EvidenceLinkSet,
+    Evidence,
     ReferenceLibrary,
     SupportVerdict,
 )
-from latris.schema.common import default_origin
 
 
 def _load_library(paths) -> ReferenceLibrary:
@@ -39,7 +41,7 @@ def add_evidence(
     notes: str | None = None,
     contradicts: bool = False,
     root: Path | None = None,
-) -> tuple[EvidenceLink, str]:
+) -> tuple[Evidence, str]:
     """Cite ``bibkey`` on a (target, attribute) claim.
 
     ``contradicts=True`` records a source that argues *against* the claim
@@ -59,7 +61,7 @@ def add_evidence(
             f"unknown reference {bibkey!r}. Add it first with `latris ref add {bibkey} --title ...`"
         )
 
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    store = _entries.load_entries(paths, Evidence)
 
     dup = next(
         (e for e in store.entries if e.target_id == target_id and e.attribute == attribute and e.bibkey == bibkey),
@@ -78,36 +80,37 @@ def add_evidence(
 
     source_access = compute_source_access(matching_ref)
 
-    link = EvidenceLink(
+    link = _entries.new_entry(
+        Evidence,
+        paths,
         target_id=target_id,
         attribute=attribute,
         bibkey=bibkey,
-        notes=notes,
+        statement=(notes or "").strip(),
         verified_by=verified_by,
         source_access=source_access,
         stance="against" if contradicts else "for",
-        origin=default_origin(),
     )
     store.entries.append(link)
-    dump_model(store, paths.evidence_links_yaml)
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{target_id[:15]}…" if target_id else "model"
     sha = auto_commit(
         paths.root,
         subject=f'Attached {"contradicting " if contradicts else ""}evidence "{bibkey}" to {target_label}/{attribute}',
         body=f"target: {target_id or 'model'}\nattribute: {attribute}\nverified_by: {verified_by}",
-        paths=[paths.evidence_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
 
 
 def _resolve_link(
-    store: EvidenceLinkSet,
+    store,  # noqa: ANN001 — the evidence log
     target: str | None,
     attribute: str,
     bibkey: str,
     paths,
-) -> EvidenceLink:
+) -> Evidence:
     target_id = _resolve_address(target, paths).target_id
     match = next(
         (
@@ -130,21 +133,17 @@ def remove_evidence(
     *,
     rationale: str | None = None,
     root: Path | None = None,
-) -> tuple[EvidenceLink, str]:
+) -> tuple[Evidence, str]:
     """Detach an evidence link by (target, attribute, bibkey).
 
     The rationale is written into the commit body when present —
     that's the audit record (per the git-native design).
     """
     paths = require_project(root)
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    store = _entries.load_entries(paths, Evidence)
     link = _resolve_link(store, target, attribute, bibkey, paths)
-    store.entries = [
-        e
-        for e in store.entries
-        if not (e.target_id == link.target_id and e.attribute == link.attribute and e.bibkey == link.bibkey)
-    ]
-    dump_model(store, paths.evidence_links_yaml)
+    store.entries = [e for e in store.entries if e.id != link.id]
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{link.target_id[:15]}…" if link.target_id else "model"
     body = f"target: {link.target_id or 'model'}\nattribute: {link.attribute}\nbibkey: {link.bibkey}"
@@ -154,9 +153,26 @@ def remove_evidence(
         paths.root,
         subject=f'Detached evidence "{bibkey}" from {target_label}/{attribute}',
         body=body,
-        paths=[paths.evidence_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
+
+
+def _record_verdict(
+    link: Evidence, verdict: SupportVerdict, rationale: str, checked_by: str | None, root: Path
+) -> None:
+    """Set the verdict, add the reason to the citation's rationale, and say whether a person has
+    checked it: a person's verdict is the check; any other change of verdict leaves it unchecked,
+    since what was checked is no longer what is there; and an AI confirming the verdict a person
+    recorded (adding a quote, say) leaves the person's check standing."""
+    who = {"human": " (checked by a person)", "ai": " (checked by an AI)"}.get(checked_by or "", "")
+    line = f"verdict {link.support_verdict} → {verdict}{who}: {rationale}"
+    link.rationale = f"{link.rationale}\n{line}" if link.rationale else line
+    if checked_by == "human" and verdict != "unverified":
+        link.checked = _check(root)
+    elif verdict != link.support_verdict:
+        link.checked = None
+    link.support_verdict = verdict
 
 
 def set_evidence_support_verdict(
@@ -169,13 +185,18 @@ def set_evidence_support_verdict(
     quote: str | None = None,
     checked_by: Literal["human", "ai"] | None = None,
     root: Path | None = None,
-) -> tuple[EvidenceLink, str]:
+) -> tuple[Evidence, str]:
     """Record a check: whether the source supports the claim it is cited for.
 
-    ``checked_by`` (a person reading the source, or an AI) is recorded in
-    the note; ``verified_by`` keeps saying who attached the citation.
-    The rationale is appended to ``notes``, so the audit chain stays in the
-    YAML alongside the commit message.
+    ``checked_by`` (a person reading the source, or an AI) is recorded with
+    the reason; ``verified_by`` keeps saying who attached the citation.
+    The reason is appended to the citation's ``rationale``, one line per
+    check, so the audit chain stays in the YAML alongside the commit message.
+
+    A person's check is the check on the ladder: it writes ``checked``.
+    Anything else that changes the verdict (an AI's check, a demotion) leaves
+    the citation unchecked, since nobody has confirmed it as it now stands;
+    an AI's check that keeps a person's verdict leaves their check standing.
 
     A ``quote`` is looked up in the text Latris holds for the source
     (``_quotes.locate_quote``). Found: the quote, its location and what it
@@ -187,7 +208,7 @@ def set_evidence_support_verdict(
     from latris.operations._quotes import has_stored_text, locate_quote
 
     paths = require_project(root)
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    store = _entries.load_entries(paths, Evidence)
     link = _resolve_link(store, target, attribute, bibkey, paths)
     old_verdict = link.support_verdict
     if old_verdict == new_verdict and (quote is None or quote == link.quote):
@@ -217,10 +238,7 @@ def set_evidence_support_verdict(
                 "supports can be recorded without --quote."
             )
 
-    link.support_verdict = new_verdict
-    who = {"human": " (checked by a person)", "ai": " (checked by an AI)"}.get(checked_by or "", "")
-    note_addition = f"verdict {old_verdict} → {new_verdict}{who}: {rationale}"
-    link.notes = f"{link.notes}\n{note_addition}" if link.notes else note_addition
+    _record_verdict(link, new_verdict, rationale, checked_by, paths.root)
 
     link.quote = quote or None
     link.quote_location = match.location if match else None
@@ -229,7 +247,7 @@ def set_evidence_support_verdict(
         # What the check rests on: the text the quote was found in.
         link.source_access = match.tier
 
-    dump_model(store, paths.evidence_links_yaml)
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{link.target_id[:15]}…" if link.target_id else "model"
     subject_verb = (
@@ -244,7 +262,7 @@ def set_evidence_support_verdict(
         paths.root,
         subject=f'{subject_verb} evidence "{bibkey}" on {target_label}/{attribute}: {old_verdict} → {new_verdict}',
         body=body,
-        paths=[paths.evidence_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
 

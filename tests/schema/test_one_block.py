@@ -36,7 +36,6 @@ NOT_THE_BLOCK = {
     "replication.ReplicationCheck": {"checked"},  # who recomputed an expected value: person, ai or no
     "bn.SensitivityFinding": {"origin", "checked", "source_id"},  # a result row, copying its table row's fields
     "provenance.ModelChoice": {"origin", "rationale"},  # becomes a decision about the model type
-    "attributes.EvidenceLink": {"origin", "source_id"},  # becomes an entry; checked by the citation check
 }
 
 

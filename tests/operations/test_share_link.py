@@ -302,9 +302,9 @@ def _section(root: Path, section_type: str):  # noqa: ANN202
 
 
 def _smith(root: Path):  # noqa: ANN202
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
-    return next(e for e in load_model(EvidenceLinkSet, ProjectPaths(root).evidence_links_yaml).entries
+    return next(e for e in load_model(EvidenceLog, ProjectPaths(root).evidence_yaml).entries
                 if e.bibkey == "smith2021")
 
 

@@ -33,9 +33,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from latris.operations._words import a_or_an
+from latris.operations.provenance import load_entries, save_entries
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, iter_jsonl, load_model, load_model_or_default, load_raw
+from latris.repo.yaml_io import iter_jsonl, load_model, load_model_or_default, load_raw
 from latris.schema.ids import parse_id
 
 if TYPE_CHECKING:
@@ -245,8 +246,8 @@ def _check_stores(check: _Pass) -> None:
         if directory.is_dir():
             store_files.extend(sorted(directory.glob("*.yaml")))
     for path in store_files:
-        if path == paths.evidence_links_yaml or path == paths.data_links_yaml:
-            continue  # checked with their own pointers (_check_evidence, _check_data_links)
+        if path == paths.data_links_yaml:
+            continue  # checked with its own pointers (_check_data_links)
         dangling = check.missing(r.get("target_id") for r in _entries(path))
         if dangling:
             check.add("error", "dangling_target",
@@ -288,7 +289,7 @@ def _check_evidence(check: _Pass) -> None:
     from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
     paths = check.paths
-    evidence = paths.evidence_links_yaml
+    evidence = paths.evidence_yaml
     library = load_model_or_default(ReferenceLibrary, paths.references_yaml)
     bibkeys = {r.bibkey for r in library.entries}
     ev_rows = _entries(evidence)
@@ -352,16 +353,13 @@ def _check_findings(check: _Pass) -> None:
 
 
 def _audit_logs(paths: ProjectPaths) -> list[tuple[Any, Path, str]]:
-    """The entry logs whose rows are about a target: (log model, file, what a row is called)."""
-    from latris.schema import AssumptionLog, ChallengeLog, DecisionLog, QuestionLog, SignoffLog
+    """The entry logs kept as history when their target goes: (entry model, file, what a row is called).
+    Evidence is not one: it describes its target and goes with it (``_check_evidence``)."""
+    from latris.schema import ENTRY_KINDS
 
-    return [
-        (ChallengeLog, paths.challenges_yaml, "challenge"),
-        (QuestionLog, paths.questions_yaml, "question"),
-        (SignoffLog, paths.signoffs_yaml, "signoff"),
-        (AssumptionLog, paths.assumptions_yaml, "assumption"),
-        (DecisionLog, paths.decisions_yaml, "decision"),
-    ]
+    order = ("challenge", "question", "signoff", "assumption", "decision")
+    kinds = {k.name: k for k in ENTRY_KINDS}
+    return [(kinds[name].model, getattr(paths, kinds[name].file), name) for name in order]
 
 
 def _is_target_id(target_id: str) -> bool:
@@ -400,7 +398,7 @@ def _check_audit_logs(check: _Pass) -> None:
     for cls, path, noun in _audit_logs(check.paths):
         if not path.exists():
             continue
-        entries: list[Any] = load_model(cls, path).entries
+        entries: list[Any] = load_entries(check.paths, cls).entries
         absent = {e.target_id for e in entries if e.target_id and e.target_id not in present}
         gone = sorted(t for t in absent if _is_target_id(t))
         never = sorted(absent - set(gone))
@@ -436,7 +434,7 @@ def resolve_unknown_targets(*, root: Path | None = None) -> tuple[int, str]:
     for cls, path, _noun in _audit_logs(paths):
         if not path.exists():
             continue
-        log = load_model(cls, path)
+        log = load_entries(paths, cls)
         touched = False
         for entry in log.entries:
             if not entry.target_id or entry.target_id in present or _is_target_id(entry.target_id):
@@ -447,8 +445,7 @@ def resolve_unknown_targets(*, root: Path | None = None) -> tuple[int, str]:
                 continue
             touched, resolved = True, resolved + 1
         if touched:
-            dump_model(log, path)
-            changed.append(path)
+            changed.append(save_entries(paths, cls, log))
     if not resolved:
         return 0, ""
     sha = auto_commit(

@@ -17,7 +17,8 @@ from pydantic import BaseModel
 
 # Ensure activations are loaded so registries are populated.
 import latris.operations._activations  # noqa: F401
-from latris.operations._actor import author, closure
+from latris.operations import provenance as _entries
+from latris.operations._actor import closure
 from latris.operations._attribute_helpers import upsert_entry
 from latris.operations._resolve import resolve_target
 from latris.operations.activation import (
@@ -32,7 +33,6 @@ from latris.schema import (
     Substrate,
 )
 from latris.schema.common import default_origin
-from latris.schema.ids import new_id
 from latris.schema.model_types import get_model_type
 from latris.schema.provenance import Question, QuestionLog
 
@@ -165,23 +165,23 @@ def _check_polarity_reason(
             changed = True
     elif old_reason and old_value is not None and old_value != value and not open_ones:
         log.entries.append(
-            Question(
-                id=new_id("question"),
+            _entries.new_entry(
+                Question,
+                paths,
                 statement=(
                     f"This link's sign changed from {old_value} to {value}, but its reason was written for "
                     f"{old_value}: “{old_reason}”. Does it still hold? Edit the reason or remove it."
                 ),
                 target_id=target_id,
-                author=author(paths.root),
                 origin="computed",  # latris raised it; nobody wrote it
+                agent=None,
                 concerns="polarity_reason",
             )
         )
         changed = True
     if not changed:
         return []
-    dump_model(log, paths.questions_yaml)
-    return [paths.questions_yaml]
+    return [_entries.save_entries(paths, Question, log)]
 
 
 def get_view_attributes(

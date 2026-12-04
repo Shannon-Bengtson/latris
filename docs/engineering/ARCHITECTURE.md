@@ -147,7 +147,6 @@ project-name/
 │   │   ├── descriptions.yaml
 │   │   ├── confidence.yaml
 │   │   ├── polarity.yaml
-│   │   ├── evidence-links.yaml    # the claim layer
 │   │   └── data-links.yaml        # data-derived provenance
 │   └── mappings.yaml              # mapping registry (Layer 2 ↔ Layer 3)
 ├── views/
@@ -172,9 +171,11 @@ project-name/
 │   ├── conceptual.layout.yaml
 │   ├── cld.layout.yaml
 │   └── dag.layout.yaml
-├── provenance/
+├── provenance/                    # the seven kinds of entry, one file each, and the other logs
+│   ├── evidence.yaml              # citations: the claim layer
 │   ├── assumptions.yaml
 │   ├── decisions.yaml
+│   ├── challenges.yaml
 │   ├── model-choices.yaml         # model types chosen, and why (project select-models)
 │   ├── signoffs.yaml
 │   ├── sessions.yaml
@@ -186,7 +187,6 @@ project-name/
 │   └── elicitations/              # per-session files
 ├── ai/
 │   ├── interactions.jsonl         # append-only AI log
-│   ├── challenges.yaml
 │   └── project-context.md
 ├── communicate/                   # report, story and explorer configuration
 ├── reports/
@@ -226,10 +226,10 @@ src/latris/
 ├── schema/            # pydantic v2 models — the data contracts
 │   ├── project.py     # project.yaml (foundation: research_question | decision)
 │   ├── substrate.py   # conceptual.yaml (entities + edges), mappings.yaml
-│   ├── attributes.py  # descriptions / confidence / polarity / evidence-links / data-links
+│   ├── attributes.py  # descriptions / confidence / polarity / data-links
 │   ├── views.py       # one View shape for every kind (kind checked against the registry)
-│   ├── provenance.py  # 8 provenance object types
-│   ├── ai.py          # challenges.yaml, interactions.jsonl record
+│   ├── provenance.py  # the seven kinds of entry (Entry, ENTRY_KINDS) and the other logs
+│   ├── ai.py          # interactions.jsonl record
 │   ├── references.py  # extended BibTeX entries
 │   ├── datasets.py    # Dataset, ColumnSpec, DatasetLibrary
 │   ├── data_actions.py # DataAction, DataActionLog (audit trail)
@@ -393,7 +393,7 @@ outside a type's own modules.
 generates its chat connector's analysis tools and `apply_changes` operations
 from the surface manifest, so a new type reaches chat with no app code.
 
-## The five chokepoint files
+## The six chokepoint files
 
 Tight single-source-of-truth helps correctness stay tractable:
 
@@ -404,6 +404,7 @@ Tight single-source-of-truth helps correctness stay tractable:
 | `repo/git.py` | All `subprocess` calls to `git` |
 | `operations/commit.py` | All commit creation + identity enforcement |
 | `schema/ids.py` | All ID generation |
+| `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`) |
 
 If you're touching one of these, pause and think — changes ripple.
 

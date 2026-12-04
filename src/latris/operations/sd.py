@@ -844,7 +844,7 @@ def record_compare(payload: dict, *, root: Path | None = None) -> tuple[str, str
 
 def _edge_evidence(paths) -> tuple[dict[tuple[str, str], str], dict[str, dict]]:
     """(from, to) → edge id, and per edge: its confidence, supporting sources, evidence against."""
-    from latris.schema.attributes import ConfidenceSet, EvidenceLinkSet
+    from latris.schema import ConfidenceSet, EvidenceLog
 
     substrate = load_model(Substrate, paths.conceptual_yaml)
     lookup = {(e.from_id, e.to_id): e.id for e in substrate.edges}
@@ -853,8 +853,8 @@ def _edge_evidence(paths) -> tuple[dict[tuple[str, str], str], dict[str, dict]]:
         for c in load_model(ConfidenceSet, paths.confidence_yaml).entries:
             if c.target_id in info:
                 info[c.target_id]["confidence"] = c.value
-    if paths.evidence_links_yaml.exists():
-        for ev in load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries:
+    if paths.evidence_yaml.exists():
+        for ev in load_model(EvidenceLog, paths.evidence_yaml).entries:
             if ev.target_id in info:
                 info[ev.target_id]["against" if ev.is_against else "sources"] += 1
     return lookup, info

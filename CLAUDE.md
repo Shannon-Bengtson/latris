@@ -78,9 +78,11 @@ pull-request text are public too.
 - **No business logic in `cli/`.** A CLI command is one parse + one call
   into `operations/` + one print. The server also imports
   `operations/` directly.
-- **Single chokepoints.** Five files own their concern: `repo/git.py`
+- **Single chokepoints.** Six files own their concern: `repo/git.py`
   (subprocess), `repo/yaml_io.py` (YAML), `repo/layout.py` (paths),
-  `operations/commit.py` (commits), `schema/ids.py` (IDs).
+  `operations/commit.py` (commits), `schema/ids.py` (IDs),
+  `operations/provenance.py` (provenance entries: constructing one and
+  writing its file).
 - **No AI-authored commits.** Even AI-proposed mutations commit as the
   responsible human; AI involvement records to `ai/interactions.jsonl`
   and the commit's `Provenance:` trailer.

@@ -252,10 +252,10 @@ def _structure(m: _Model) -> Checkpoint | None:
 
 
 def _weakest_link(m: _Model, edges: list[Any]) -> str | None:
-    from latris.schema import ConfidenceSet, EvidenceLinkSet, PolaritySet
+    from latris.schema import ConfidenceSet, EvidenceLog, PolaritySet
 
     paths = m.paths
-    evidence = load_model_or_default(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).entries
     sourced = {e.target_id for e in evidence if e.stance == "for"}
     confidence = {c.target_id: c.value for c in load_model_or_default(ConfidenceSet, paths.confidence_yaml).entries}
     polarity_path = paths.view_attribute_path("cld", "polarity")

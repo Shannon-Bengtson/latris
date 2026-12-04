@@ -49,7 +49,7 @@ def default_origin() -> ProvenanceOrigin:
 
 
 
-# -- AI interrogation Phase 1 audit axes (EvidenceLink only) ----------------
+# -- AI interrogation Phase 1 audit axes (Evidence only) ----------------
 # A single "verified" badge can't carry the four orthogonal questions a
 # reviewer needs to answer about an evidence link. The four axes below
 # split the concern: who proposed it (verified_by), what they actually
@@ -134,7 +134,7 @@ class QuoteLocation(_Base):
     """Pointer to a verbatim span in a source document.
 
     Populated by Phase 4's source-verification flow; defined here so
-    Phase 1's EvidenceLink schema is forward-compatible without
+    Phase 1's Evidence schema is forward-compatible without
     further migration. `chunk_hash` identifies a stable extract; `page`
     and `offset` locate the span within it.
     """

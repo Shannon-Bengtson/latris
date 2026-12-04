@@ -245,22 +245,27 @@ def test_names_for_a_reader(project) -> None:
 
 # ── Guard: one resolver ─────────────────────────────────────────────────
 
-# The entries that are about a target. A module that constructs one takes the target through
+# The entries that are about a target. A module that makes one (by asking the one writer for it,
+# ``operations/provenance.new_entry``, or by constructing a data link) takes the target through
 # ``operations/targets.py``, or is listed below with the reason it needn't.
-ENTRY_MODELS = {"Assumption", "Decision", "Question", "Signoff", "Challenge", "EvidenceLink", "DataLink"}
+ENTRY_MODELS = {"DataLink"}
+ENTRY_MAKERS = {"new_entry", "new_signoff"}
 
-# Constructed with an ID the same operation just made or resolved, never with what a caller typed.
-# This list only shrinks: these move behind the one writer with PROVENANCE.md's "One writer" guard.
+# Made with an ID the same operation just made or resolved, never with what a caller typed.
+# This list only shrinks.
 RESOLVED_ELSEWHERE = {
     "operations/view_attributes.py": "the question is raised about the link whose value was just set",
     "operations/compose.py": "the data links are about the factors and links the same call just created",
 }
 
 
+def _called(node: ast.Call) -> str | None:
+    return node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
+
+
 def _constructs_an_entry(tree: ast.AST) -> bool:
     return any(
-        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ENTRY_MODELS
-        for node in ast.walk(tree)
+        isinstance(node, ast.Call) and _called(node) in ENTRY_MODELS | ENTRY_MAKERS for node in ast.walk(tree)
     )
 
 

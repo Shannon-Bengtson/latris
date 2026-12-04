@@ -129,10 +129,6 @@ class ProjectPaths:
         return self.attributes_dir / "polarity.yaml"
 
     @property
-    def evidence_links_yaml(self) -> Path:
-        return self.attributes_dir / "evidence-links.yaml"
-
-    @property
     def data_links_yaml(self) -> Path:
         return self.attributes_dir / "data-links.yaml"
 
@@ -223,6 +219,15 @@ class ProjectPaths:
         return self.provenance_dir / "signoffs.yaml"
 
     @property
+    def evidence_yaml(self) -> Path:
+        """Citations: evidence on a claim, for or against it (an entry kind; schema/provenance.py)."""
+        return self.provenance_dir / "evidence.yaml"
+
+    @property
+    def challenges_yaml(self) -> Path:
+        return self.provenance_dir / "challenges.yaml"
+
+    @property
     def sessions_yaml(self) -> Path:
         return self.provenance_dir / "sessions.yaml"
 
@@ -260,10 +265,6 @@ class ProjectPaths:
     @property
     def interactions_jsonl(self) -> Path:
         return self.ai_dir / "interactions.jsonl"
-
-    @property
-    def challenges_yaml(self) -> Path:
-        return self.ai_dir / "challenges.yaml"
 
     @property
     def ai_project_context_md(self) -> Path:

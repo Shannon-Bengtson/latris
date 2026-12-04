@@ -41,7 +41,7 @@ def test_open_challenge_appends_entry(project_with_edge) -> None:
     assert ch.target_id == edge.id
     assert ch.statement == "The edge direction is arguable."
 
-    log = load_model(ChallengeLog, root / "ai" / "challenges.yaml")
+    log = load_model(ChallengeLog, root / "provenance" / "challenges.yaml")
     assert len(log.entries) == 1
     assert log.entries[0].id == ch.id
     assert _commit_count(root) == before + 1

@@ -26,7 +26,7 @@ from latris.schema import (
     AssumptionLog,
     ChallengeLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     PolaritySet,
     ProjectFoundation,
     ReferenceLibrary,
@@ -85,7 +85,7 @@ def build_narrative(paths: ProjectPaths, *, model_type: str | None = None, ai: b
         substrate.edges = [e for e in substrate.edges if e.id in members]
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml).entries
     challenges = load_model(ChallengeLog, paths.challenges_yaml).entries
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model(EvidenceLog, paths.evidence_yaml).entries
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
 
     title = foundation.name or foundation.statement

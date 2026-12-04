@@ -276,7 +276,7 @@ register(Formalism(
                         kind="argument-analysis", title="Argument map: does the conclusion stand?",
                         render=_render, analysis="argument_analyse", run=_run, definition=_definition),),
     # The evaluation reads each claim's citations (checked or not) and the open challenges on links.
-    fingerprint_files=lambda paths: [paths.evidence_links_yaml, paths.challenges_yaml],
+    fingerprint_files=lambda paths: [paths.evidence_yaml, paths.challenges_yaml],
     spec_field="argument_map",
     spec_check=_check,
     spec_apply=_apply,

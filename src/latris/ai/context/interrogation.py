@@ -18,7 +18,7 @@ from latris.ai.context._shared import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
-from latris.schema import DescriptionSet, EvidenceLinkSet, PolaritySet, ReferenceLibrary
+from latris.schema import DescriptionSet, EvidenceLog, PolaritySet, ReferenceLibrary
 
 
 def _load_reference_for_verify(bibkey: str, paths: ProjectPaths):
@@ -36,7 +36,7 @@ def _load_reference_for_verify(bibkey: str, paths: ProjectPaths):
 def _build_verify_claim_against_source(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
     """Context for the AI interrogation Phase 4a VerifyClaimAgainstSource prompt.
 
-    Element-scope: pulls the EvidenceLink, the Reference's source
+    Element-scope: pulls the Evidence, the Reference's source
     snapshot extract (must be present — otherwise we raise before
     paying for an LLM call), and the claim text. The user message
     instructs the model to find a verbatim quote in the extract or
@@ -49,7 +49,7 @@ def _build_verify_claim_against_source(paths: ProjectPaths, inputs: dict[str, An
     bibkey = inputs.get("bibkey", "")
     claim = inputs.get("claim", "")
 
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     link = next(
         (
             e
@@ -189,7 +189,7 @@ def _build_challenge_edge(paths: ProjectPaths, inputs: dict[str, Any]) -> Contex
     evidence_lines: list[str] = []
     refs = load_model(ReferenceLibrary, paths.references_yaml)
     ref_titles = {r.bibkey: r.title for r in refs.entries}
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     for ev in evidence.entries:
         if ev.target_id == edge.id:
             title = ref_titles.get(ev.bibkey, "")
@@ -255,7 +255,7 @@ def _build_evidence_demote(paths: ProjectPaths, inputs: dict[str, Any]) -> Conte
 
     refs = load_model(ReferenceLibrary, paths.references_yaml)
     ref = next((r for r in refs.entries if r.bibkey == bibkey), None)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     link = next(
         (
             e

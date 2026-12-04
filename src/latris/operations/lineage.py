@@ -29,7 +29,7 @@ from latris.schema import (
     AssumptionLog,
     ChallengeLog,
     DecisionLog,
-    EvidenceLinkSet,
+    EvidenceLog,
     HumanActor,
     LineageNode,
     Maturity,
@@ -281,8 +281,8 @@ def _global_annotation_counts_for_branch(
     """
     # (relative_path, model_class, entries_attr, annotation_key)
     _SOURCES: list[tuple[str, type, str]] = [
-        ("substrate/attributes/evidence-links.yaml", EvidenceLinkSet, "evidence"),
-        ("ai/challenges.yaml", ChallengeLog, "challenge"),
+        ("provenance/evidence.yaml", EvidenceLog, "evidence"),
+        ("provenance/challenges.yaml", ChallengeLog, "challenge"),
         ("provenance/assumptions.yaml", AssumptionLog, "assumption"),
         ("provenance/decisions.yaml", DecisionLog, "decision"),
         ("provenance/questions.yaml", QuestionLog, "question"),

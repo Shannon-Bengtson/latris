@@ -26,7 +26,7 @@ class MaturityBadges(SchemaModel):
     """Derived facts about an artifact, computed at fetch time.
 
     Never persisted. The canonical source for each badge is the
-    related store (EvidenceLink, Challenge, FloatSet, formalism
+    related store (Evidence, Challenge, FloatSet, formalism
     field, Prediction). Surfaced in the GUI as small icons next to
     the maturity chip — passive signal, not a workflow click.
     """

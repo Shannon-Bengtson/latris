@@ -15,7 +15,7 @@ from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import DecisionLog, EvidenceLinkSet
+from latris.schema import DecisionLog, EvidenceLog
 
 SPEC = """
 outcome: Departures
@@ -71,7 +71,7 @@ def test_a_person_can_check_a_citation_against_its_source(project: Path) -> None
         "--rationale", "Table 3: hours predict exhaustion.",
     ])
     assert result.exit_code == 0, result.output
-    link = load_model(EvidenceLinkSet, ProjectPaths(project).evidence_links_yaml).entries[0]
+    link = load_model(EvidenceLog, ProjectPaths(project).evidence_yaml).entries[0]
     assert link.support_verdict == "supports"
     assert link.verified_by == "human"  # who attached it is unchanged
     assert "(checked by a person)" in (link.notes or "")

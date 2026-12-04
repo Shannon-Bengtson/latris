@@ -11,6 +11,7 @@ Provenance records explain the reasoning around the model, not just the model st
 
 ## Record types
 
+- **Evidence:** a source cited for or against one claim (see *Evidence and Claims*).
 - **Assumptions:** things treated as true for modelling purposes.
 - **Decisions:** unforced choices such as scope or modelling judgement calls.
 - **Questions:** unresolved issues for later review.

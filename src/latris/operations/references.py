@@ -528,13 +528,13 @@ def remove_reference(
         )
 
     # Referential integrity: check evidence links.
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import Evidence, EvidenceLog
 
-    evidence_path = paths.evidence_links_yaml
+    evidence_path = paths.evidence_yaml
     touched = [library_path]
     citing = []
     if evidence_path.exists():
-        evidence = load_model(EvidenceLinkSet, evidence_path)
+        evidence = load_model(EvidenceLog, evidence_path)
         citing = [e for e in evidence.entries if e.bibkey == ref.bibkey]
         if citing and not with_citations:
             raise ReferenceInUseError(
@@ -543,8 +543,10 @@ def remove_reference(
                 "Remove those citations first."
             )
         if citing:
+            from latris.operations.provenance import save_entries
+
             evidence.entries = [e for e in evidence.entries if e.bibkey != ref.bibkey]
-            dump_model(evidence, evidence_path)
+            save_entries(paths, Evidence, evidence)
             touched.append(evidence_path)
 
     library.entries = [r for r in library.entries if r.bibkey != ref.bibkey]

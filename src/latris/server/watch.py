@@ -80,10 +80,13 @@ def _classify_scope(path_str: str) -> str | None:
     if "/provenance/" in p:
         if "/elicitations/" in p:
             return "elicitations"
+        # Two entry kinds keep the scope of the part of the state they are served in.
+        if p.endswith("/evidence.yaml"):
+            return "attributes"
+        if p.endswith("/challenges.yaml"):
+            return "challenges"
         return "provenance"
     if "/ai/" in p:
-        if "challenges" in p:
-            return "challenges"
         return "ai_interactions"
     if "/analysis/" in p:
         if "interpretation" in p:

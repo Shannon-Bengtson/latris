@@ -527,12 +527,12 @@ def coverage_ratio(model_type: str, paths) -> tuple[int, int, float]:
     empty model has nothing to be uncited about, so it should not
     auto-trigger hedge mode on coverage grounds alone).
     """
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
     substrate = _scoped_substrate(paths, model_type)
-    evidence_path = paths.evidence_links_yaml
+    evidence_path = paths.evidence_yaml
     evidence = (
-        load_model_or_default(EvidenceLinkSet, evidence_path)
+        load_model_or_default(EvidenceLog, evidence_path)
     )
 
     all_ids, _ = _coverage_ids(substrate, paths, model_type)
@@ -833,15 +833,15 @@ def _extract_evidence_gaps(model_type: str, paths) -> list[str]:
     """Cross-reference evidence coverage against entities.
 
     Reports linked vs supported separately. A "linked" element has at least
-    one EvidenceLink; a "supported" element has at least one link with
+    one Evidence; a "supported" element has at least one link with
     ``support_verdict == "supports"``. Conflating these inflates apparent
     coverage when most links are unverified title-only inferences.
     """
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
     substrate = _scoped_substrate(paths, model_type)
-    evidence_path = paths.evidence_links_yaml
-    evidence = load_model_or_default(EvidenceLinkSet, evidence_path)
+    evidence_path = paths.evidence_yaml
+    evidence = load_model_or_default(EvidenceLog, evidence_path)
 
     linked_ids = _for_ids(evidence, paths, model_type)
     supported_ids = _supported_ids(evidence, paths, model_type)
@@ -868,11 +868,11 @@ def _extract_evidence_gaps(model_type: str, paths) -> list[str]:
 
 def _extract_evidence_coverage(model_type: str, paths) -> list[str]:
     """Cross-reference audit: uncited elements AND unused references."""
-    from latris.schema import EvidenceLinkSet, ReferenceLibrary
+    from latris.schema import EvidenceLog, ReferenceLibrary
 
     substrate = _scoped_substrate(paths, model_type)
-    evidence_path = paths.evidence_links_yaml
-    evidence = load_model_or_default(EvidenceLinkSet, evidence_path)
+    evidence_path = paths.evidence_yaml
+    evidence = load_model_or_default(EvidenceLog, evidence_path)
     refs = load_model_or_default(ReferenceLibrary, paths.references_yaml)
 
     all_ids, noun = _coverage_ids(substrate, paths, model_type)
@@ -903,7 +903,7 @@ def _extract_evidence_coverage(model_type: str, paths) -> list[str]:
     if contested:
         claims.append(f"Contested ({len(contested)}): " + "; ".join(contested[:5]))
 
-    # References not linked to any element. EvidenceLink joins to References
+    # References not linked to any element. Evidence joins to References
     # via `bibkey`, not by Reference.id — comparing the two means joining on
     # bibkey on both sides.
     bibkeys_used = {e.bibkey for e in evidence.entries}
@@ -1027,15 +1027,15 @@ def _extract_implications(model_type: str, paths) -> list[str]:
 
 def _extract_confidence(model_type: str, paths) -> list[str]:
     """Compute confidence indicators from evidence density and finding maturity."""
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
     substrate = _scoped_substrate(paths, model_type)
-    evidence_path = paths.evidence_links_yaml
-    evidence = load_model_or_default(EvidenceLinkSet, evidence_path)
+    evidence_path = paths.evidence_yaml
+    evidence = load_model_or_default(EvidenceLog, evidence_path)
 
     all_ids, noun = _coverage_ids(substrate, paths, model_type)
     total_elements = len(all_ids)
-    # Links cover an element if at least one EvidenceLink targets it.
+    # Links cover an element if at least one Evidence targets it.
     # Supported coverage requires support_verdict == "supports" — i.e. the
     # source was actually read and the claim was backed. Reporting only the
     # linked-percentage rewards title-only citation stuffing.
@@ -1085,7 +1085,7 @@ def _extract_open_questions(model_type: str, paths) -> list[str]:
         if open_qs:
             claims.extend([f"Open question: {q.statement}" for q in open_qs[:6]])
 
-    from latris.schema import ChallengeLog, EvidenceLinkSet
+    from latris.schema import ChallengeLog, EvidenceLog
 
     substrate = _scoped_substrate(paths, model_type)
     if paths.challenges_yaml.exists():
@@ -1093,8 +1093,8 @@ def _extract_open_questions(model_type: str, paths) -> list[str]:
         for c in open_challenges[:4]:
             on = f" ({_element_names(substrate, [c.target_id])[0]})" if c.target_id else ""
             claims.append(f"Open challenge{on}: {c.statement}")
-    if paths.evidence_links_yaml.exists():
-        for contested in _contested(substrate, load_model(EvidenceLinkSet, paths.evidence_links_yaml))[:4]:
+    if paths.evidence_yaml.exists():
+        for contested in _contested(substrate, load_model(EvidenceLog, paths.evidence_yaml))[:4]:
             claims.append(f"Sources disagree — {contested}")
 
     findings = _load_findings(paths, model_type)

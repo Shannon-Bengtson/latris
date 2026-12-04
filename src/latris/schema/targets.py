@@ -72,6 +72,7 @@ _ORIGIN = "a record of what produced a thing (a `source_id` points at it), not a
 _PLUMBING = "plumbing: it asserts nothing about the model"
 
 NOT_TARGETS: dict[IDKind, str] = {
+    "evidence": _ENTRY,
     "challenge": _ENTRY,
     "assumption": _ENTRY,
     "decision": _ENTRY,

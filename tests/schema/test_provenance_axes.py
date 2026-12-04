@@ -10,15 +10,19 @@ from pydantic import ValidationError
 from latris.schema import (
     AIActor,
     Check,
+    Evidence,
     ExpertActor,
     HumanActor,
     QuoteLocation,
 )
-from latris.schema.attributes import (
-    DescriptionEntry,
-    EvidenceLink,
-)
+from latris.schema.attributes import DescriptionEntry
 from latris.schema.substrate import Edge, Entity
+
+
+def _evidence(**fields):
+    """A citation as stored: an entry, so it has an ID and a responsible person."""
+    return Evidence(id="evidence_01TEST", author=HumanActor(name="Ada"), **fields)
+
 
 # -- Defaults: a person's own work, not yet checked --
 
@@ -46,13 +50,14 @@ def test_description_entry_defaults():
 
 
 def test_evidence_link_defaults():
-    """EvidenceLink no longer carries the vestigial `verification` field
+    """Evidence no longer carries the vestigial `verification` field
     or `reviewed_by_human` flag (Phase 1 of the AI interrogation layer).
     The new audit axes are verified_by, source_access, support_verdict,
     quote, and quote_location."""
-    e = EvidenceLink(target_id="x", attribute="polarity", bibkey="ref1")
+    e = _evidence(target_id="x", attribute="polarity", bibkey="ref1")
     assert e.origin == "human-direct"
     assert e.source_id is None
+    assert e.checked is None and e.statement == "" and e.rationale == "" and e.closed is None
     # New axes — conservative defaults.
     assert e.verified_by == "human"
     assert e.source_access == "title_only"
@@ -193,7 +198,7 @@ def test_all_origin_values_accepted(origin):
     assert e.origin == origin
 
 
-# -- AI interrogation Phase 1: EvidenceLink audit axes --
+# -- AI interrogation Phase 1: Evidence audit axes --
 
 
 @pytest.mark.parametrize(
@@ -201,7 +206,7 @@ def test_all_origin_values_accepted(origin):
     ["title_only", "abstract", "full_text_chunk", "full_text"],
 )
 def test_all_source_access_values_accepted(source_access):
-    link = EvidenceLink(
+    link = _evidence(
         target_id="x", attribute="polarity", bibkey="ref1", source_access=source_access
     )
     assert link.source_access == source_access
@@ -212,7 +217,7 @@ def test_all_source_access_values_accepted(source_access):
     ["unverified", "supports", "contradicts", "orthogonal", "insufficient_extract"],
 )
 def test_all_support_verdict_values_accepted(verdict):
-    link = EvidenceLink(
+    link = _evidence(
         target_id="x", attribute="polarity", bibkey="ref1", support_verdict=verdict
     )
     assert link.support_verdict == verdict
@@ -220,19 +225,19 @@ def test_all_support_verdict_values_accepted(verdict):
 
 def test_invalid_source_access_rejected():
     with pytest.raises(ValidationError):
-        EvidenceLink(target_id="x", attribute="polarity", bibkey="ref1", source_access="hearsay")
+        _evidence(target_id="x", attribute="polarity", bibkey="ref1", source_access="hearsay")
 
 
 def test_invalid_support_verdict_rejected():
     with pytest.raises(ValidationError):
-        EvidenceLink(target_id="x", attribute="polarity", bibkey="ref1", support_verdict="probably")
+        _evidence(target_id="x", attribute="polarity", bibkey="ref1", support_verdict="probably")
 
 
 def test_evidence_link_with_full_audit_trail():
     """An evidence link with the full audit trail Phase 4 will produce:
     AI proposer, full-text chunk seen, claim verified by verbatim quote
     at a known chunk + page + offset."""
-    link = EvidenceLink(
+    link = _evidence(
         target_id="edge_01ABC",
         attribute="polarity",
         bibkey="smith2023",
@@ -266,18 +271,18 @@ def test_quote_location_chunk_hash_required():
 
 
 def test_evidence_link_rejects_unknown_extra_fields():
-    """The pre-Phase-1 fields (`reviewed_by_human`, EvidenceLink-level
+    """The pre-Phase-1 fields (`reviewed_by_human`, Evidence-level
     `verification`) are gone; passing them in raises rather than
     silently round-tripping into the YAML."""
     with pytest.raises(ValidationError):
-        EvidenceLink(
+        _evidence(
             target_id="x",
             attribute="polarity",
             bibkey="ref1",
             reviewed_by_human=True,  # type: ignore[call-arg]
         )
     with pytest.raises(ValidationError):
-        EvidenceLink(
+        _evidence(
             target_id="x",
             attribute="polarity",
             bibkey="ref1",

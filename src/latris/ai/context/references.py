@@ -17,7 +17,7 @@ from latris.ai.context._shared import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import ChallengeLog, EvidenceLinkSet, QuestionLog, ReferenceLibrary
+from latris.schema import ChallengeLog, EvidenceLog, QuestionLog, ReferenceLibrary
 from latris.schema.interpretation import INTERPRET_SECTION_IDS
 
 
@@ -25,7 +25,7 @@ def _build_expand_bibliography(paths: ProjectPaths, inputs: dict[str, Any]) -> C
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     focus = inputs.get("focus_area", "")
 
     by_id = {e.id: e for e in substrate.entities}
@@ -89,7 +89,7 @@ def _build_cross_reference_check(paths: ProjectPaths, inputs: dict[str, Any]) ->
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
 
     by_id = {e.id: e for e in substrate.entities}
 
@@ -153,7 +153,7 @@ def _build_summarize_reference(paths: ProjectPaths, inputs: dict[str, Any]) -> C
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
 
     bibkey = inputs["bibkey"]
     ref = next((r for r in refs.entries if r.bibkey == bibkey), None)
@@ -224,7 +224,7 @@ def _build_scan_evidence_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     refs = load_model(ReferenceLibrary, paths.references_yaml)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     asex = _relevant_assumptions_exclusions(paths)
     model_type = inputs.get("model_type", "cld")
 

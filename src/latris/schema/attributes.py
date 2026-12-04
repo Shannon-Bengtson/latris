@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from typing import Literal
 
 from pydantic import Field, model_validator
@@ -9,9 +8,6 @@ from latris.schema._base import SchemaModel
 from latris.schema.common import (
     Provenanced,
     ProvenanceOrigin,
-    QuoteLocation,
-    SourceAccess,
-    SupportVerdict,
 )
 
 # "by-definition": true by definition or accounting (departures reduce the
@@ -36,7 +32,7 @@ class EntryBase(Provenanced):
 
     Maturity is no longer per-attribute — it lives on the parent Entity/Edge.
     Per-cell uncertainty is still expressible via Confidence and the
-    EvidenceLink audit axes. Full design in
+    Evidence audit axes. Full design in
     docs/engineering/SCHEMA_NOTES.md → "The ladder".
     """
 
@@ -209,83 +205,10 @@ class ParameterUncertaintySet(_Base):
     correlations: list[ParameterCorrelation] = Field(default_factory=list)
 
 
-class EvidenceLink(_Base):
-    """A citation attached to a specific (target, attribute) pair.
-
-    Per the concept doc: citations attach to attributes, not bare entities.
-    When target_id is None, the evidence supports the project/model as a whole.
-
-    Provenance is split across four orthogonal axes (Phase 1 of the AI
-    interrogation layer, see docs/engineering/AI_LAYER.md):
-
-    - ``verified_by``: who proposed it (human or ai)
-    - ``source_access``: what the proposer actually saw at proposal time
-    - ``support_verdict``: whether the source backs the specific claim
-    - ``quote`` + ``quote_location``: verbatim supporting span
-
-    ``stance`` says what the citation is offered as (evidence for the claim
-    or against it); ``support_verdict`` stays the result of someone reading
-    the source, so citing a source as "against" never counts as checking
-    it. ``quote_verified`` says whether a check's quote was found in the
-    stored text of the source (None: no quote).
-
-    A single ``ai-verified`` label conflated all four; the new shape
-    makes structural lies (AI labelled a paper "verified" without
-    reading it) impossible to express.
-    """
-
-    target_id: str | None = None
-    attribute: str
-    bibkey: str
-    notes: str | None = None
-    origin: ProvenanceOrigin = "human-direct"
-    source_id: str | None = None
-
-    # Audit axes
-    verified_by: Literal["human", "ai"] = "human"
-    source_access: SourceAccess = "title_only"
-    support_verdict: SupportVerdict = "unverified"
-    stance: Literal["for", "against"] = "for"
-    quote: str | None = None
-    quote_location: QuoteLocation | None = None
-    quote_verified: bool | None = None
-
-    @property
-    def is_against(self) -> bool:
-        """Evidence against the claim: cited as against it, or checked and found to contradict it."""
-        return self.stance == "against" or self.support_verdict == "contradicts"
-
-    @property
-    def checked(self) -> bool:
-        return self.support_verdict != "unverified"
-
-
-class EvidenceLinkSet(_Base):
-    entries: list[EvidenceLink] = Field(default_factory=list)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _split_stance(cls, data):  # noqa: ANN001, ANN206
-        # Before 0.7.7 a source cited as against a claim was stored as
-        # support_verdict=contradicts, as if it had been checked. On load,
-        # unless a check recorded that verdict (its note says
-        # "→ contradicts"), it becomes an unchecked citation against it.
-        if not isinstance(data, dict):
-            return data
-        entries = []
-        for e in data.get("entries") or []:
-            if isinstance(e, dict) and "stance" not in e and e.get("support_verdict") == "contradicts":
-                e = {**e, "stance": "against"}
-                if not re.search(r"→ contradicts", e.get("notes") or ""):
-                    e["support_verdict"] = "unverified"
-            entries.append(e)
-        return {**data, "entries": entries}
-
-
 class DataLink(Provenanced):
     """Data-driven evidence attached to a specific (target, attribute) pair.
 
-    Parallel to EvidenceLink but for data-derived evidence. When a node or edge
+    Parallel to Evidence but for data-derived evidence. When a node or edge
     is created from a dataset column or a statistical relationship, a DataLink
     records the provenance: which dataset, which column(s), what was measured.
     """

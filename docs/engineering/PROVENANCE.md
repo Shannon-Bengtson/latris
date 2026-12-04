@@ -1,8 +1,8 @@
 # Provenance: one rule for everything
 
 *Proposed 2026-12-03, agreed 2026-12-04. Built so far: the target
-registry and the one resolver ("Order of work", step 1); the rest is
-proposed. It changes [`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance
+registry and the one resolver ("Order of work", step 1), and most of step
+2 (what is built is noted there); the rest is proposed. It changes [`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance
 sections, the file map and the schema version); that doc is updated when
 the schema changes, not before. [`MODEL_TESTING.md`](MODEL_TESTING.md)
 relies on it.*
@@ -590,9 +590,15 @@ renames land together.
    Built so far: `checked` in place of `verification`, and the ladder
    (the stored `maturity` gone, the rung computed, a sign-off carrying
    the fingerprint of what it covered and standing only while that still
-   matches; SCHEMA_NOTES.md → "The ladder"). Still to come: `Entry` and
-   `OriginRecord` with the renames, `origin` on entries, and the files
-   under `provenance/`.
+   matches; SCHEMA_NOTES.md → "The ladder"); `Entry` and its seven kinds
+   with the renames and `origin` on entries; the block on every thing;
+   the entry files under `provenance/` with `operations/provenance.py`
+   their one writer, and evidence checked by the citation check; the
+   guards one block, one writer and one ladder (SCHEMA_NOTES.md →
+   "Provenance entries"). Still to come: `OriginRecord`, an AI's applied
+   proposal stamped with its call, and every `source_id` resolving.
+   Evidence from a dataset is still a `DataLink`, beside the entries; it
+   becomes evidence when a dataset becomes a target (step 4).
 3. **The same verbs and one view** ([#145](https://github.com/Shannon-Bengtson/latris/issues/145)).
    `add`, `list`, `show`, `edit`, `close` and `remove` for every kind;
    `latris provenance`, the API route, and the block in the report beside

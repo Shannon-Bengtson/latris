@@ -594,8 +594,8 @@ regenerate it (`pytest tests/test_worked_example.py --slow`) and commit
 the updated transcript.
 
 Hard rules when modifying this repo: no business logic in `cli/` (one
-parse + one call into `operations/` + one print); respect the five
+parse + one call into `operations/` + one print); respect the six
 chokepoints (`repo/git.py`, `repo/yaml_io.py`, `repo/layout.py`,
-`operations/commit.py`, `schema/ids.py`); no AI-authored commits; no
+`operations/commit.py`, `schema/ids.py`, `operations/provenance.py`); no AI-authored commits; no
 secrets on disk. See [`CLAUDE.md`](CLAUDE.md) and
 [`src/latris/CLAUDE.md`](src/latris/CLAUDE.md).

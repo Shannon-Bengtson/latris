@@ -13,7 +13,7 @@ from latris.ai.context._shared import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
-from latris.schema import EvidenceLinkSet, ReferenceLibrary
+from latris.schema import EvidenceLog, ReferenceLibrary
 
 
 def _build_interpret_section(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
@@ -43,9 +43,9 @@ def _build_interpret_section(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
 
     # Evidence links summary
     evidence = (
-        load_model(EvidenceLinkSet, paths.evidence_links_yaml)
-        if paths.evidence_links_yaml.exists()
-        else EvidenceLinkSet()
+        load_model(EvidenceLog, paths.evidence_yaml)
+        if paths.evidence_yaml.exists()
+        else EvidenceLog()
     )
     n_evidence = len(evidence.entries)
 

@@ -25,7 +25,7 @@ from latris.repo.yaml_io import load_model
 if TYPE_CHECKING:
     from latris.operations.analysis_results import ReportResult
     from latris.repo.layout import ProjectPaths
-    from latris.schema import EvidenceLinkSet, Substrate
+    from latris.schema import EvidenceLog, Substrate
     from latris.schema.interpretation import InterpretSection
 
 # Where each item is put right, for a surface to take the reader there: the links' sources, the source
@@ -66,7 +66,7 @@ class _Project:
     paths: ProjectPaths
     types: list[str]  # the model types being checked
     substrate: Substrate
-    evidence: EvidenceLinkSet
+    evidence: EvidenceLog
 
     @property
     def several(self) -> bool:
@@ -95,7 +95,7 @@ class _Project:
 
 def handover_check(*, model_type: str | None = None, root: Path | None = None) -> HandoverReport:
     """What's left before a board sees the model — for ``model_type``, or every model type it is."""
-    from latris.schema import EvidenceLinkSet, ProjectFoundation, Substrate
+    from latris.schema import EvidenceLog, ProjectFoundation, Substrate
 
     paths = require_project(root)
     foundation = load_model(ProjectFoundation, paths.project_yaml)
@@ -107,8 +107,8 @@ def handover_check(*, model_type: str | None = None, root: Path | None = None) -
         types=types,
         substrate=load_model(Substrate, paths.conceptual_yaml),
         evidence=(
-            load_model(EvidenceLinkSet, paths.evidence_links_yaml)
-            if paths.evidence_links_yaml.exists() else EvidenceLinkSet()
+            load_model(EvidenceLog, paths.evidence_yaml)
+            if paths.evidence_yaml.exists() else EvidenceLog()
         ),
     )
     items = [item for check in _CHECKS for item in check(project)]

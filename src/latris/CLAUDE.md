@@ -11,7 +11,7 @@ plugins in `operations/formalisms/` render their report sections with
 it, never with an exporter's private helpers. `server/` is at the same
 layer as `cli/` (both consume `operations/`).
 
-## Five chokepoints
+## Six chokepoints
 
 All access to these concerns goes through exactly one file:
 
@@ -23,6 +23,11 @@ All access to these concerns goes through exactly one file:
 - `operations/commit.py` — every commit (`auto_commit`), plus
   batch grouping via `ContextVar`
 - `schema/ids.py` — every ID (ULID-based, prefix-resolvable)
+- `operations/provenance.py` — every provenance entry (evidence,
+  assumption, decision, exclusion, question, challenge, sign-off):
+  `new_entry` constructs one, `append` / `save_entries` write its file in
+  `provenance/`. Nothing else does either
+  (`tests/operations/test_one_writer.py`)
 
 ## Adding a new feature (end-to-end trace)
 

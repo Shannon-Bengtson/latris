@@ -20,7 +20,7 @@ from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import (
     ChallengeLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     PolaritySet,
     QuestionLog,
     Substrate,
@@ -40,7 +40,7 @@ def readiness(root: Root) -> dict[str, Any]:
     descriptions = load_model(DescriptionSet, paths.descriptions_yaml)
     polarity_path = paths.view_attribute_path("cld", "polarity")
     polarity = load_model_or_default(PolaritySet, polarity_path)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     challenges = load_model(ChallengeLog, paths.challenges_yaml)
     questions = load_model(QuestionLog, paths.questions_yaml)
 

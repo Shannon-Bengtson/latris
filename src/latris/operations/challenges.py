@@ -1,6 +1,7 @@
 """Challenge workflow — attack a model element, resolve to a terminal state.
 
-Challenges are stored in ``ai/challenges.yaml`` and evolve through two states:
+Challenges are stored in ``provenance/challenges.yaml`` (written through
+``operations/provenance.py``) and evolve through two states:
 ``open`` (default on creation) and one of six terminal states on resolution.
 The presence of an open ``Challenge`` for a target surfaces in the GUI as a
 ``has_challenges`` derived badge — see ``operations/maturity.py``.
@@ -11,19 +12,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import get_args
 
+from latris.operations import provenance as _entries
 from latris.operations._actor import author as _author
 from latris.operations._actor import closure as _closure
-from latris.operations._actor import written_by as _written_by
 from latris.operations.commit import auto_commit
 from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import (
     Challenge,
-    ChallengeLog,
     ChallengeState,
     ConversationTurn,
-    new_id,
 )
 
 TERMINAL_STATES: tuple[ChallengeState, ...] = tuple(s for s in get_args(ChallengeState) if s != "open")
@@ -46,12 +44,12 @@ def _resolve_challenge(query: str, entries: list[Challenge]) -> Challenge:
 
 def list_challenges(root: Path | None = None) -> list[Challenge]:
     paths = require_project(root)
-    return list(load_model(ChallengeLog, paths.challenges_yaml).entries)
+    return list(_entries.load_entries(paths, Challenge).entries)
 
 
 def get_challenge(query: str, root: Path | None = None) -> Challenge:
     paths = require_project(root)
-    log = load_model(ChallengeLog, paths.challenges_yaml)
+    log = _entries.load_entries(paths, Challenge)
     return _resolve_challenge(query, log.entries)
 
 
@@ -69,17 +67,10 @@ def open_challenge(
     address = _resolve_address(target, paths, attribute=attribute)
     target_id, attribute = address.target_id, address.attribute
 
-    challenge = Challenge(
-        id=new_id("challenge"),
-        target_id=target_id,
-        attribute=attribute,
-        statement=argument.strip(),
-        **_written_by(paths.root),
+    challenge = _entries.new_entry(
+        Challenge, paths, target_id=target_id, attribute=attribute, statement=argument.strip()
     )
-
-    log = load_model(ChallengeLog, paths.challenges_yaml)
-    log.entries.append(challenge)
-    dump_model(log, paths.challenges_yaml)
+    _entries.append(paths, challenge)
 
     label = f"{target_id[:15]}…" if target_id else "model"
     suffix = f"/{attribute}" if attribute else ""
@@ -105,13 +96,13 @@ def resolve_challenge(
         raise ValueError(f"unknown state {state!r}. Valid terminal states: {', '.join(TERMINAL_STATES)}")
 
     paths = require_project(root)
-    log = load_model(ChallengeLog, paths.challenges_yaml)
+    log = _entries.load_entries(paths, Challenge)
     challenge = _resolve_challenge(query, log.entries)
     if challenge.state != "open":
         raise ValueError(f"challenge {challenge.id} is already resolved (state: {challenge.state!r})")
 
     challenge.closed = _closure(paths.root, state, rationale)
-    dump_model(log, paths.challenges_yaml)
+    _entries.save_entries(paths, Challenge, log)
 
     body_lines = [f"id: {challenge.id}", f"state: {state}"]
     if rationale:
@@ -132,7 +123,7 @@ def add_turn(
     root: Path | None = None,
 ) -> tuple[Challenge, str]:
     paths = require_project(root)
-    log = load_model(ChallengeLog, paths.challenges_yaml)
+    log = _entries.load_entries(paths, Challenge)
     challenge = _resolve_challenge(query, log.entries)
     if challenge.state != "open":
         raise ValueError(
@@ -142,7 +133,7 @@ def add_turn(
 
     turn = ConversationTurn(speaker=_author(paths.root), message=message)
     challenge.conversation.append(turn)
-    dump_model(log, paths.challenges_yaml)
+    _entries.save_entries(paths, Challenge, log)
 
     sha = auto_commit(
         paths.root,

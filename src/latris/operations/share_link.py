@@ -43,7 +43,7 @@ from latris.schema import (
     ConfidenceSet,
     DecisionLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     PolaritySet,
     ProjectFoundation,
     QuestionLog,
@@ -145,7 +145,7 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
     }
     weights = {e.target_id: e.value
                for e in load_model_or_default(FloatSet, paths.view_attribute_path("fcm", "weight")).entries}
-    evidence = load_model_or_default(EvidenceLinkSet, paths.evidence_links_yaml).entries
+    evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).entries
 
     def cites(target_id: str, *, against: bool) -> list[str | SpecCitation]:
         """Each source cited on the target, with the check made of it (by its key alone when unchecked)."""

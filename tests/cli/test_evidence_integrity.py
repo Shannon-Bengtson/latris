@@ -16,7 +16,7 @@ from latris.operations.project import update_selected_models
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
-from latris.schema import EvidenceLink, EvidenceLinkSet, ReferenceLibrary
+from latris.schema import Evidence, EvidenceLog, ReferenceLibrary
 
 SPEC = """
 outcome: Departures
@@ -51,11 +51,11 @@ def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
     return root
 
 
-def _links(root: Path) -> list[EvidenceLink]:
-    return load_model(EvidenceLinkSet, ProjectPaths(root).evidence_links_yaml).entries
+def _links(root: Path) -> list[Evidence]:
+    return load_model(EvidenceLog, ProjectPaths(root).evidence_yaml).entries
 
 
-def _link(root: Path, key: str) -> EvidenceLink:
+def _link(root: Path, key: str) -> Evidence:
     return next(e for e in _links(root) if e.bibkey == key)
 
 
@@ -106,7 +106,8 @@ def test_a_persons_unfound_quote_is_recorded_and_flagged(project: Path) -> None:
 
 
 def test_a_legacy_quote_is_not_trusted(tmp_path: Path) -> None:
-    legacy = EvidenceLink.model_validate({
+    legacy = Evidence.model_validate({
+        "id": "evidence_01LEGACY", "author": {"name": "Ada"},
         "target_id": "edge_x", "attribute": "polarity", "bibkey": "a",
         "support_verdict": "supports", "quote": "paraphrase", "source_access": "full_text_chunk",
     })
@@ -129,16 +130,6 @@ def test_citing_against_is_not_checking(project: Path) -> None:
     assert link.stance == "against" and link.support_verdict == "contradicts"
     report = _report(project)
     assert "## Contested links" in report and "checked: the source does argue against it" in report
-
-
-def test_old_against_citations_are_migrated() -> None:
-    attached, checked = EvidenceLinkSet.model_validate({"entries": [
-        {"target_id": "e", "attribute": "polarity", "bibkey": "t", "support_verdict": "contradicts"},
-        {"target_id": "e", "attribute": "polarity", "bibkey": "u", "support_verdict": "contradicts",
-         "notes": "verdict unverified → contradicts (checked by a person): says the opposite"},
-    ]}).entries
-    assert attached.stance == "against" and attached.support_verdict == "unverified"
-    assert checked.stance == "against" and checked.support_verdict == "contradicts"
 
 
 # ── Correcting sources, as recorded changes ──────────────────────────

@@ -217,9 +217,9 @@ class Map:
 
 
 def _evidence(paths, ids: list[str]) -> dict[str, str]:
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
-    ev = load_model(EvidenceLinkSet, paths.evidence_links_yaml) if paths.evidence_links_yaml.exists() else None
+    ev = load_model(EvidenceLog, paths.evidence_yaml) if paths.evidence_yaml.exists() else None
     out = {}
     for i in ids:
         links = [e for e in (ev.entries if ev else []) if e.target_id == i]

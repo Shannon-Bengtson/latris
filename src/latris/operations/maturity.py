@@ -12,7 +12,7 @@ sign-offs; a sign-off stands while the thing is as it was when signed (``Signoff
 hasn't been withdrawn, so nothing says "signed off" after its sign-off lapsed. Every caller that sets
 or reads a rung goes through this module.
 
-Derived badges (``compute_badges``) read from EvidenceLink, Challenge, FloatSet, formalism stores,
+Derived badges (``compute_badges``) read from Evidence, Challenge, FloatSet, formalism stores,
 and Prediction; never persisted.
 
 Design: ``docs/engineering/PROVENANCE.md`` → "One ladder".
@@ -29,10 +29,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from latris.operations._actor import agent as _agent
+from latris.operations import provenance as _entries
 from latris.operations._actor import author as _author
 from latris.operations._actor import check as _check
-from latris.operations._actor import closure as _closure
 from latris.operations.commit import auto_commit
 from latris.operations.targets import Address
 from latris.operations.targets import resolve as _resolve_address
@@ -44,14 +43,13 @@ from latris.repo.yaml_io import (
     iter_jsonl,
     load_model,
     load_model_from_string,
-    load_model_or_default,
     load_raw,
     load_raw_text,
     rewrite_jsonl,
 )
 from latris.schema import (
     ChallengeLog,
-    EvidenceLinkSet,
+    EvidenceLog,
     Finding,
     HumanActor,
     LineageNode,
@@ -63,9 +61,7 @@ from latris.schema import (
     Signoff,
     SignoffLog,
     Substrate,
-    new_id,
 )
-from latris.schema.common import now_utc
 from latris.schema.maturity import MATURITY_ORDER, RUNG_WORDS
 
 
@@ -306,12 +302,7 @@ def _withdraw(target_id: str, things: list[Any], paths: ProjectPaths) -> Path | 
     standing = {s.id for thing in things for s in ladder.standing(thing)}
     if not standing:
         return None
-    log = load_model(SignoffLog, paths.signoffs_yaml)
-    for s in log.entries:
-        if s.id in standing:
-            s.closed = _closure(paths.root, "withdrawn", "taken back to proposed")
-    dump_model(log, paths.signoffs_yaml)
-    return paths.signoffs_yaml
+    return _entries.withdraw_signoffs(paths, standing, "taken back to proposed")
 
 
 def propose(target: str, *, root: Path | None = None) -> tuple[Maturity, str]:
@@ -371,20 +362,11 @@ def approve(
     resolved_id, things, _, _ = _resolve_open(target, paths)
     actor = reviewer if reviewer is not None else _author(paths.root)
 
-    signoff = Signoff(
-        id=new_id("signoff"),
-        author=actor,
-        agent=_agent(),
-        role=role,
-        statement=scope,
-        target_id=resolved_id,
-        signed_at=now_utc(),
-        rationale=(notes or "").strip(),
+    signoff = _entries.new_signoff(
+        paths, target_id=resolved_id, role=role, statement=scope, rationale=notes, author=actor,
         fingerprint=Ladder(paths).fingerprint(things[0]),
     )
-    log = load_model_or_default(SignoffLog, paths.signoffs_yaml)
-    log.entries.append(signoff)
-    dump_model(log, paths.signoffs_yaml)
+    _entries.append(paths, signoff)
 
     sha = auto_commit(
         paths.root,
@@ -438,8 +420,8 @@ def compute_badges(
     paths = require_project(root)
 
     has_evidence = False
-    if paths.evidence_links_yaml.exists():
-        ev = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    if paths.evidence_yaml.exists():
+        ev = load_model(EvidenceLog, paths.evidence_yaml)
         has_evidence = any(e.target_id == target_id for e in ev.entries)
 
     has_challenges = False

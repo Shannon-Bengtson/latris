@@ -17,7 +17,7 @@ from latris.operations import evidence as evidence_ops
 from latris.operations import nodes as node_ops
 from latris.operations import references as ref_ops
 from latris.repo import git
-from latris.schema import Check, EvidenceLink, EvidenceLinkSet, HumanActor, Substrate
+from latris.schema import Check, Evidence, EvidenceLog, HumanActor, Substrate
 from latris.schema.common import QuoteLocation
 from latris.schema.substrate import Edge, Entity
 
@@ -151,12 +151,15 @@ def test_substrate_reordering_is_not_a_change() -> None:
 E = "evidence/links.yaml"
 
 
-def _link(bibkey: str = "smith2023", target: str | None = "node_a", **kw) -> EvidenceLink:
-    return EvidenceLink(target_id=target, attribute=kw.pop("attribute", "description"), bibkey=bibkey, **kw)
+def _link(bibkey: str = "smith2023", target: str | None = "node_a", **kw) -> Evidence:
+    return Evidence(
+        id=f"evidence_{bibkey}", author=HumanActor(name="Ada"), target_id=target,
+        attribute=kw.pop("attribute", "description"), bibkey=bibkey, **kw,
+    )
 
 
-def _set(*links: EvidenceLink) -> EvidenceLinkSet:
-    return EvidenceLinkSet(entries=list(links))
+def _set(*links: Evidence) -> EvidenceLog:
+    return EvidenceLog(entries=list(links))
 
 
 @pytest.mark.parametrize("pair", [(None, None), ("same", "same")])
@@ -233,7 +236,7 @@ def test_evidence_check_reports_every_axis_that_moved() -> None:
 
 
 def test_evidence_notes_and_quote_location_changes_are_reported() -> None:
-    (notes,) = _diff_evidence(_set(_link()), _set(_link(notes="reread")), E)
+    (notes,) = _diff_evidence(_set(_link()), _set(_link(statement="reread")), E)
     assert notes.summary.endswith(": notes updated")
     (located,) = _diff_evidence(_set(_link()), _set(_link(quote_location=QuoteLocation(chunk_hash="h", page=4))), E)
     assert located.summary.endswith(": quote location updated")
@@ -292,7 +295,7 @@ def test_diff_evidence_detached_and_checked(two_node_project_root: Path) -> None
         quote="A passage that Latris does not hold.", checked_by="human", root=root,
     )
     (requoted,) = [e for e in _diff_last(root) if e.kind.startswith("evidence")]
-    assert requoted.summary.endswith("quote updated; quote_verified: None → False; notes updated")
+    assert requoted.summary.endswith("quote updated; quote_verified: None → False; notes updated; checked by Test Runner")
 
     evidence_ops.remove_evidence(price.id, "description", "smith2023", root=root)
     (detached,) = [e for e in _diff_last(root) if e.kind.startswith("evidence")]

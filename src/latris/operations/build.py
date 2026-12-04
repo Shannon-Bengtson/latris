@@ -254,11 +254,11 @@ class _SpecCheck:
 
 def _existing_citations(paths) -> set[tuple[str, str, str]]:
     """(target, attribute, source key) of every citation already in the project."""
-    from latris.schema import EvidenceLinkSet
+    from latris.schema import EvidenceLog
 
-    if not paths.evidence_links_yaml.exists():
+    if not paths.evidence_yaml.exists():
         return set()
-    store = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    store = load_model(EvidenceLog, paths.evidence_yaml)
     return {(e.target_id, e.attribute, e.bibkey) for e in store.entries}
 
 

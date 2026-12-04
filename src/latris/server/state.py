@@ -26,7 +26,7 @@ from latris.schema import (
     DatasetVersionLibrary,
     DecisionLog,
     DescriptionSet,
-    EvidenceLinkSet,
+    EvidenceLog,
     ExclusionLog,
     FloatSet,
     LineageNode,
@@ -53,7 +53,7 @@ from latris.schema.review import ReviewSessionLog
 class AttributeState(BaseModel):
     descriptions: DescriptionSet
     confidence: ConfidenceSet
-    evidence: EvidenceLinkSet
+    evidence: EvidenceLog
     data_links: DataLinkSet
 
 
@@ -133,7 +133,7 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
     polarity = load_model_or_default(PolaritySet, polarity_path)
     fcm_weight_path = paths.view_attribute_path("fcm", "weight")
     fcm_weight = load_model_or_default(FloatSet, fcm_weight_path)
-    evidence = load_model(EvidenceLinkSet, paths.evidence_links_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
     data_links = load_model_or_default(DataLinkSet, paths.data_links_yaml)
 
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml)
