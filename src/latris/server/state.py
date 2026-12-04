@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from latris.operations.maturity import Ladder
 from latris.operations.references import load_library as load_ref_library
 from latris.perf import span
 from latris.repo import git
@@ -41,6 +42,7 @@ from latris.schema import (
 )
 from latris.schema.findings import Finding
 from latris.schema.interpretation import InterpretationStore
+from latris.schema.maturity import Maturity
 from latris.schema.provenance import ModelChoiceLog
 from latris.schema.references import ReferenceLibrary
 from latris.schema.review import ReviewSessionLog
@@ -102,6 +104,9 @@ class ProjectState(BaseModel):
     datasets: DatasetLibrary
     versions: DatasetVersionLibrary
     lineage: LineageState
+    # The rung each factor, link, finding, milestone and the current version is on, by ID: proposed,
+    # checked or signed-off. Computed (``operations/maturity.py``); no file stores it.
+    maturity: dict[str, Maturity]
 
 
 def load_full_state(paths: ProjectPaths) -> dict[str, Any]:
@@ -179,6 +184,11 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
         if paths.interpretation_yaml.exists() else InterpretationStore()
     )
 
+    ladder = Ladder(paths)
+    on_ladder: list[Any] = [*substrate.entities, *substrate.edges, *findings, *milestone_log.entries]
+    if lineage_node is not None:
+        on_ladder.append(lineage_node)
+
     return ProjectState(
         project=foundation,
         substrate=substrate,
@@ -201,4 +211,5 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
         datasets=datasets,
         versions=versions,
         lineage=LineageState(current_node=lineage_node, milestones=milestone_log, current_branch=current_branch),
+        maturity={thing.id: ladder.rung(thing) for thing in on_ladder},
     )

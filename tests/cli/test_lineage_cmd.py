@@ -31,8 +31,8 @@ def _ok(*args: str) -> str:
 
 
 def test_tree_milestones_and_alternatives(project: Path) -> None:
-    out = _ok("milestone", "Baseline", "--maturity", "reviewed", "--notes", "first cut")
-    assert "'Baseline' (reviewed)" in out
+    out = _ok("milestone", "Baseline", "--maturity", "checked", "--notes", "first cut")
+    assert "'Baseline' (checked)" in out
     out = _ok("alternative", "What-if", "--from", "Baseline", "--notes", "try it")
     assert "created alternative" in out and "lineage/" in out
     add_node("Weather", root=project)
@@ -44,7 +44,12 @@ def test_tree_milestones_and_alternatives(project: Path) -> None:
     assert "◆ With weather (proposed)" in tree
 
     assert "switched to 'What drives demand?'" in _ok("switch", "main")
-    assert "◆ Baseline (reviewed)" in _ok("tree")
+    assert "◆ Baseline (checked)" in _ok("tree")
+    # A version signed off reads "signed off" in the tree, until the model under it changes.
+    assert "(signed off)" in _ok("update", "--maturity", "signed-off")
+    assert "(original, signed off)" in _ok("tree")
+    add_node("Season", root=project)
+    assert "(original, proposed)" in _ok("tree")
     out = _ok("compare", "Baseline", "What-if")
     assert "Added (1)" in out
     assert "Weather" in out
@@ -66,8 +71,8 @@ def test_restore_preferred_update(project: Path) -> None:
     _ok("switch", "main")
     assert "preferred → " in _ok("preferred", "main")
 
-    out = _ok("update", "--name", "Main line", "--maturity", "approved", "--notes", "done")
-    assert "updated version 'Main line' (approved)" in out
+    out = _ok("update", "--name", "Main line", "--maturity", "signed-off", "--notes", "done")
+    assert "updated version 'Main line' (signed off)" in out
     assert "no changes" in _ok("update", "--name", "Main line")
 
 

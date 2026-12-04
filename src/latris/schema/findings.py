@@ -17,7 +17,6 @@ Six categories map to report subsections:
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
@@ -25,11 +24,9 @@ from pydantic import Field
 from latris.schema._base import SchemaModel
 from latris.schema.common import (
     Check,
-    HumanActor,
     Informants,
     ProvenanceOrigin,
 )
-from latris.schema.maturity import Maturity
 
 FindingCategory = Literal[
     "structure",
@@ -66,7 +63,6 @@ class Finding(_Base):
     id: str
     category: FindingCategory
     model_type: str
-    maturity: Maturity = "proposed"
 
     # Human-readable
     statement: str
@@ -89,10 +85,6 @@ class Finding(_Base):
     model_commit: str = ""
     target_ids: list[str] = Field(default_factory=list)
     related_attributes: list[str] = Field(default_factory=list)
-
-    # Event timestamps (creation is derived from id via id_timestamp())
-    reviewed_at: datetime | None = None
-    reviewed_by: HumanActor | None = None
 
 
 class FindingLog(_Base):

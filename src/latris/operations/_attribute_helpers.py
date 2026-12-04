@@ -6,7 +6,7 @@ pydantic stores — callers still own file I/O and commits.
 
 Maturity no longer lives on attribute entries (it sits on the parent
 Entity/Edge); see ``operations/maturity.py`` for the chokepoint and
-``docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"`` for the design rationale.
+``docs/engineering/SCHEMA_NOTES.md → "The ladder"`` for the design rationale.
 """
 
 from __future__ import annotations

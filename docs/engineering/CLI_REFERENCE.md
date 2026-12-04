@@ -222,16 +222,26 @@ challenges), and leave it out of evidence coverage. In a build spec, use
 
 ## Maturity
 
-Maturity is a separate top-level `mature` group (the ladder
-proposed → reviewed → approved applies to entities, edges, findings,
-mappings, lineage nodes, and milestones). `approve` atomically writes a
-`Signoff` row.
+The ladder has three rungs: **proposed → checked → signed off**. It applies
+to factors, links, findings, mappings, versions and milestones. No file
+stores a rung: it is worked out from the thing's check (a person and a
+time) and the sign-offs about it.
 
 ```bash
-latris mature propose <target-id>
-latris mature review <target-id>
-latris mature approve <target-id>
+latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
+latris mature review <target-id>     # checked: records you and the time on the thing
+latris mature approve <target-id> [--role ...] [--scope ...] [--notes ...]   # signed off: writes a sign-off
 ```
+
+A sign-off covers the thing as it was when given. Change the thing (rename
+a factor, edit a finding, change the model under a signed-off version) and
+the sign-off no longer stands: the record stays, the rung drops back, and
+the report says it was given for an earlier state. Renaming or retyping a
+factor or link also clears its check. A withdrawn sign-off stays on record
+with who withdrew it and when.
+
+`version milestone --maturity`, `version update --maturity` and `finding
+list --maturity` take `proposed`, `checked` or `signed-off`.
 
 **Run by an AI agent** (the shell sets `CLAUDECODE`, `AI_AGENT` or
 `LATRIS_AGENT`): new work is recorded `ai-proposed`, `--by` /
@@ -300,7 +310,7 @@ latris version switch <version-id>
 latris version tree
 latris version compare <from> <to>   # a version or a checkpoint on either side
 latris version preferred <version-id>
-latris version update [--name ...] [--maturity ...] [--notes ...]   # the current version's metadata
+latris version update [--name ...] [--maturity proposed|checked|signed-off] [--notes ...]   # the current version's metadata
 
 # versions on a shared project (see Sync)
 latris version sync-status                      # per-version sync state: published / local / ahead / behind
@@ -360,7 +370,7 @@ alternative step count as one loop). Sections appear in the pack's own
 order: `client` and `publication` are grouped into parts (`##` Summary,
 The model, What the analysis shows, How confident we are, Technical
 appendix, with each section a `###` beneath), lead with the answer and
-leave out the change log (`history`). They show approved findings only,
+leave out the change log (`history`). They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
 earlier ones. `--report-url` adds a link to the
@@ -760,7 +770,7 @@ latris contract output <model_type> <node> [--name] [--kind value|series|distrib
 latris contract remove <model_type> <name>
 latris contract check [-m TYPE]                   # exit 1 if it no longer fits the model
 latris contract diff <base> [head] [-m TYPE]      # breaking / compatible / internal; exit 1 if breaking
-latris predict [--set name=value …] [--inputs FILE|-] [-m TYPE] [PIN] [--require reviewed|approved]
+latris predict [--set name=value …] [--inputs FILE|-] [-m TYPE] [PIN] [--require checked|signed-off]
 ```
 
 `PIN` names the version to run. Exactly: `--version NAME` and/or
@@ -814,7 +824,7 @@ latris completeness mark-added <item>    # mark a flagged gap as addressed
 
 ```bash
 latris finding add "<statement>" [--category structure] [--model-type cld] [--target <node|edge>] [--detail "..."]
-latris finding list
+latris finding list [--maturity proposed|checked|signed-off]
 latris finding show <finding-id>
 latris finding check-stale    # flag findings whose underlying state changed
 ```

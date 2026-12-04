@@ -3,8 +3,8 @@
 Everything here is already in the project — this only gathers it: links
 nobody has sourced, citations nobody has checked against their source,
 cited sources with nothing on file showing they were read, checks resting
-on a quote that isn't in the source's stored text, findings waiting for a
-person's approval, report sections without prose or with prose the model
+on a quote that isn't in the source's stored text, findings no person has
+checked, report sections without prose or with prose the model
 has outgrown, descriptions that contradict their link's polarity, and
 broken references between files (``check_integrity``). Each item says how
 to fix it. Contested links aren't on the list: showing both sides is the
@@ -218,20 +218,22 @@ def _unfound_quotes(project: _Project) -> list[HandoverItem]:
 
 def _unapproved_findings(project: _Project) -> list[HandoverItem]:
     from latris.operations.findings import list_findings
+    from latris.operations.maturity import Ladder
 
     types, several = project.types, project.several
+    ladder = Ladder(project.paths)
     waiting = [
         f for f in list_findings(model_type=None if several or not types else types[0], root=project.paths.root)
-        if f.maturity in ("proposed", "reviewed") and f.model_type in types
+        if not ladder.accepted(f) and f.model_type in types
     ]
     if not waiting:
         return []
     return [HandoverItem(
         "unapproved_findings", len(waiting),
-        f"{len(waiting)} finding{'s' if len(waiting) != 1 else ''} waiting for a person's approval "
+        f"{len(waiting)} finding{'s' if len(waiting) != 1 else ''} waiting for a person to check "
         "(the client report leaves them out)",
-        fix="a person reads each and approves it, or drops it",
-        command="`latris mature approve <finding-id>`",
+        fix="a person reads each and marks it checked (or signs it off), or drops it",
+        command="`latris mature review <finding-id>`",
         area="findings",
         examples=[f"{f.statement} ({f.model_type})" if several else f.statement for f in waiting[:5]],
         target_ids=_unique(t for f in waiting for t in f.target_ids if t in project.element_ids),

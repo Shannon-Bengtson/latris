@@ -216,7 +216,6 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
                 targets=[n for n in (name(t) for t in f.target_ids) if n],
             )
             for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
-            if f.maturity in ("proposed", "reviewed", "approved")
         ],
         "challenges": [
             SpecChallenge(argument=c.argument, target=name(c.target_id))

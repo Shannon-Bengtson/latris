@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from latris.operations._actor import check
 from latris.operations._resolve import resolve_target as _resolve_l2_id
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import LeftOut, Mapping, MappingRegistry, Substrate
+from latris.schema.common import default_origin
 
 
 def _load(root: Path | None):
@@ -33,8 +35,8 @@ def map_to_view(
 ) -> tuple[Mapping, str]:
     """Map a substrate element to a view (putting it back if it was left out). Returns (Mapping, commit_sha).
 
-    AI-proposed mappings land at ``maturity="proposed"`` and
-    ``origin="ai-proposed"``; human-direct mappings auto-approve.
+    A mapping an AI proposed lands unchecked, with ``origin="ai-proposed"``; one a person makes
+    is checked by them in making it.
     """
     paths, registry, substrate = _load(root)
     l2_id = _resolve_l2_id(l2_query, substrate)
@@ -50,7 +52,7 @@ def map_to_view(
         l3_view=view_kind,
         l3_id=effective_l3_id,
         origin="ai-proposed" if ai_proposed else "human-direct",
-        maturity="proposed" if ai_proposed else "approved",
+        checked=None if ai_proposed or default_origin() != "human-direct" else check(paths.root),
     )
     registry.entries.append(mapping)
     registry.left_out = [x for x in registry.left_out if not (x.l2_id == l2_id and x.l3_view == view_kind)]
@@ -117,13 +119,13 @@ def approve_mapping(
     *,
     root: Path | None = None,
 ) -> tuple[Mapping, str]:
-    """Mark an existing mapping as approved (``maturity="approved"``)."""
+    """Accept an existing mapping: record that a person has checked it."""
     paths, registry, substrate = _load(root)
     l2_id = _resolve_l2_id(l2_query, substrate)
 
     for m in registry.entries:
         if m.l2_id == l2_id and m.l3_view == view_kind:
-            m.maturity = "approved"
+            m.checked = check(paths.root)
             dump_model(registry, paths.mappings_yaml)
             sha = auto_commit(
                 paths.root,

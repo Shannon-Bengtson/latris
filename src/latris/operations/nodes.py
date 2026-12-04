@@ -79,6 +79,7 @@ def rename_node(
         raise ValueError(f"node {entity.id} already has label {new_label!r}")
     _ensure_label_free(new_label, substrate, except_id=entity.id)
     entity.label = new_label
+    entity.checked = None  # what was checked is no longer what is there
     dump_model(substrate, paths.conceptual_yaml)
     sha = auto_commit(
         paths.root,
@@ -101,6 +102,7 @@ def retype_node(
     if old_kind == new_kind:
         raise ValueError(f"node {entity.id} already has kind {new_kind!r}")
     entity.kind = new_kind
+    entity.checked = None  # what was checked is no longer what is there
     dump_model(substrate, paths.conceptual_yaml)
     sha = auto_commit(
         paths.root,

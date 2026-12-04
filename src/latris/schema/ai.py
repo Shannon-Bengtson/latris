@@ -73,7 +73,7 @@ class AIInteraction(_Base):
     # Whether a human adopted the AI proposal. Renamed from `approval`
     # to `adoption` to avoid colliding with the Maturity ladder's
     # `approved` value (the word "approved" now means "this artifact is
-    # fit for the model"). See docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    # fit for the model"). See docs/engineering/SCHEMA_NOTES.md → "The ladder".
     #
     # `failed` records a call that never produced a parseable response —
     # the adapter raised before we had a `parsed` proposal. The error

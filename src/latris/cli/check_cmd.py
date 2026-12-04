@@ -74,7 +74,7 @@ def handover(
     """Is the model ready to hand to a board? Lists what's left, and how to fix each.
 
     Checks: links with no source, citations nobody has checked against their
-    source, findings waiting for approval, report sections without prose, and
+    source, findings no person has checked, report sections without prose, and
     descriptions that contradict their link's polarity. Exits 1 if anything
     is left.
     """
@@ -87,7 +87,7 @@ def handover(
     def human() -> None:
         if report.ready:
             console.print("[green]Ready to hand over:[/green] every link sourced, every citation checked, "
-                          "findings approved, every section written.")
+                          "findings checked, every section written.")
             return
         n = len(report.items)
         console.print(f"[bold]Ready to hand over: no[/bold] — {n} thing{'s' if n != 1 else ''} to do\n")

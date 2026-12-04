@@ -22,6 +22,7 @@ from latris.schema import (
     AssumptionLog,
     Challenge,
     ChallengeLog,
+    Check,
     ColumnSpec,
     ConfidenceEntry,
     ConfidenceSet,
@@ -173,7 +174,7 @@ def _fixtures() -> dict[str, BaseModel]:
         "substrate_populated": Substrate(entities=[node_a, node_b], edges=[edge]),
         "mappings": MappingRegistry(
             entries=[
-                Mapping(l2_id=node_a.id, l3_view="cld", l3_id=node_a.id, origin="ai-proposed", maturity="approved"),
+                Mapping(l2_id=node_a.id, l3_view="cld", l3_id=node_a.id, origin="ai-proposed", checked=Check(author=ALICE)),
             ]
         ),
         "descriptions": DescriptionSet(
@@ -515,7 +516,7 @@ def _fixtures() -> dict[str, BaseModel]:
         "lineage_node": LineageNode(
             id=new_id("version"),
             name="CLD after workshop",
-            maturity="proposed",
+            checked=Check(author=ALICE),
             relationship="original",
             created_by=ALICE,
             notes="Initial version.",
@@ -538,7 +539,6 @@ def _fixtures() -> dict[str, BaseModel]:
             id=new_id("milestone"),
             name="Pre-workshop baseline",
             commit_sha="a" * 40,
-            maturity="proposed",
             created_by=ALICE,
             notes="Stable state before Tuesday's session.",
             latris_version="0.23.0",
@@ -736,7 +736,6 @@ def test_lineage_node_backward_compat_without_archived(tmp_path: Path) -> None:
     path.write_text(
         "id: version_01OLD\n"
         "name: Pre-archived version\n"
-        "maturity: proposed\n"
         "relationship: original\n"
         "created_by:\n"
         "  name: Alice\n"

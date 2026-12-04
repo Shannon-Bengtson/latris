@@ -100,11 +100,17 @@ def test_approve_mapping(project):
     mapping_ops.map_to_view(a.id, "cld", ai_proposed=True, root=root)
     mappings = mapping_ops.list_mappings("cld", root=root)
     assert mappings[0].origin == "ai-proposed"
-    assert mappings[0].maturity == "proposed"
+    assert mappings[0].checked is None
 
     mapping_ops.approve_mapping(a.id, "cld", root=root)
     mappings = mapping_ops.list_mappings("cld", root=root)
-    assert mappings[0].maturity == "approved"
+    assert mappings[0].checked is not None
+
+
+def test_a_mapping_a_person_makes_is_checked_by_them(project, git_identity):
+    root, a, _, _ = project
+    mapping, _ = mapping_ops.map_to_view(a.id, "cld", root=root)
+    assert mapping.origin == "human-direct" and mapping.checked.author.name == git_identity[0]
 
 
 def test_map_by_label(project):

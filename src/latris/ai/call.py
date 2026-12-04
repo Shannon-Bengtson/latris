@@ -16,7 +16,7 @@ through ``auto_commit``. One code path for mutation, many callers.
 
 The interaction's adoption state is named ``adoption`` (not ``approval``)
 so the word "approved" stays reserved for the unified Maturity ladder
-on modelling artifacts; see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+on modelling artifacts; see docs/engineering/SCHEMA_NOTES.md → "The ladder".
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ class CallOutcome:
     interaction_id: str
     # Whether the human adopted the AI proposal: "approved" | "rejected"
     # | "pending". Distinct from artifact maturity (see
-    # docs/engineering/SCHEMA_NOTES.md → "Maturity ladder").
+    # docs/engineering/SCHEMA_NOTES.md → "The ladder").
     adoption: str
     applied_ids: list[str]  # empty for rejected, read-only, or pending results
     cost_usd: float | None

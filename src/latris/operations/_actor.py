@@ -42,6 +42,12 @@ def check(root: Path, checked: bool = True) -> Check | None:
     return Check(author=author(root))
 
 
+def stamp(root: Path) -> Check:
+    """Who and when, for a record that isn't a check: a sign-off taken back. Same shape, different act,
+    so it isn't refused to a session an agent drives."""
+    return Check(author=author(root))
+
+
 def with_check(root: Path, changed: dict) -> dict:
     """The fields an edit writes, with ``checked`` as it should be stored: the check made now when the caller
     says a person has checked it, and none otherwise. Changing a thing clears its check, so an edit that

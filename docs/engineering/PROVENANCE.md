@@ -587,6 +587,12 @@ renames land together.
    moved under `provenance/`. Library models, examples and the worked
    example rebuilt. Guards: one writer, one ladder, every `source_id`
    resolves.
+   Built so far: `checked` in place of `verification`, and the ladder
+   (the stored `maturity` gone, the rung computed, a sign-off carrying
+   the fingerprint of what it covered and standing only while that still
+   matches; SCHEMA_NOTES.md → "The ladder"). Still to come: `Entry` and
+   `OriginRecord` with the renames, `origin` on entries, and the files
+   under `provenance/`.
 3. **The same verbs and one view** ([#145](https://github.com/Shannon-Bengtson/latris/issues/145)).
    `add`, `list`, `show`, `edit`, `close` and `remove` for every kind;
    `latris provenance`, the API route, and the block in the report beside

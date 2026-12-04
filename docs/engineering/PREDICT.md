@@ -124,7 +124,11 @@ helper (`layout.contract_path`) refuses anything that isn't a plain identifier: 
 chooses a file.
 
 `predict` never refuses a version for being unreviewed: it reports the review state and leaves the
-decision to the caller. A pipeline that wants a gate passes `require="approved"` (or `"reviewed"`).
+decision to the caller. A pipeline that wants a gate passes `require="signed-off"` (or `"checked"`).
+`review.maturity` is the version's rung on the ladder (`proposed`, `checked` or `signed-off`), read at
+the pinned commit: a sign-off counts only if the model there is still the one that was signed
+(SCHEMA_NOTES.md → "The ladder"). Up to schema v6 the values were `reviewed` and `approved`; a
+caller that passed those to `require` now gets a `ValueError` naming the two accepted values.
 
 ## Pinning a version
 

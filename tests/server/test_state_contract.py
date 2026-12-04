@@ -34,6 +34,7 @@ EXPECTED_TOP_KEYS = {
     "datasets",
     "versions",
     "lineage",
+    "maturity",
 }
 
 EXPECTED_ATTRIBUTE_KEYS = {"descriptions", "confidence", "evidence", "data_links"}
@@ -79,6 +80,21 @@ def test_full_state_provenance_keys(populated_project) -> None:
 def test_full_state_lineage_keys(populated_project) -> None:
     state = load_full_state(populated_project)
     assert set(state["lineage"].keys()) == EXPECTED_LINEAGE_KEYS
+
+
+def test_state_carries_the_rung_of_everything_on_the_ladder(populated_project) -> None:
+    """No file stores a rung, so the state says it: by ID, for each factor, link, finding and milestone."""
+    from latris.operations import maturity
+
+    state = load_full_state(populated_project)
+    ids = [e["id"] for e in state["substrate"]["entities"]] + [e["id"] for e in state["substrate"]["edges"]]
+    assert ids and all(state["maturity"][i] == "proposed" for i in ids)
+    assert all("maturity" not in e for e in state["substrate"]["entities"])
+
+    maturity.mark_checked(ids[0], root=populated_project.root)
+    maturity.approve(ids[-1], root=populated_project.root)
+    after = load_full_state(populated_project)["maturity"]
+    assert (after[ids[0]], after[ids[-1]]) == ("checked", "signed-off")
 
 
 def test_substrate_has_entities_and_edges(populated_project) -> None:

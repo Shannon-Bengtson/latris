@@ -21,7 +21,7 @@ text describes:
 |---|---|
 | Interpretation prose, verbatim | Source checks: verdict, who checked, source access, quote, quote location, quote verified |
 | Finding statements and details | Source extracts (the text quotes are looked up in) |
-| Citations (which source on which attribute, for or against) | Finding maturity: approved and reviewed findings arrive as proposed |
+| Citations (which source on which attribute, for or against) | Finding checks and sign-offs: checked and signed-off findings arrive as proposed |
 | Open challenges | Resolved challenges and their outcomes |
 | | Sign-offs and the git history |
 
@@ -56,7 +56,7 @@ carried is never silently claimed.
 
 1. **Carry the evidence trail.** Add to the payload (bump `PAYLOAD_VERSION`)
    each evidence link's check (verdict, by, source access, quote, quote
-   location), each source's extract and extract kind, finding maturity,
+   location), each source's extract and extract kind, finding checks,
    resolved challenges with their outcome, and sign-offs. Schema first:
    extend `BuildSpec` and round-trip-test it before `share_link.py` or
    `build` use the new fields.
@@ -65,11 +65,11 @@ carried is never silently claimed.
      (back to unchecked) if it isn't found;
    - label carried checks as *carried over from the original model*, not as
      checked by whoever opened the link, and say so in the report;
-   - never import an approval or sign-off as one: record "approved in the
+   - never import a check or sign-off as one: record "signed off in the
      original" for a person to confirm.
 3. **Mark prose stale when its evidence changed.** Carry with each
    interpretation section a fingerprint of the facts it was written against
-   (citations checked, findings approved, open challenges; the inputs to its
+   (citations checked, findings checked, open challenges; the inputs to its
    claims). On import, recompute it. If it differs, mark the section stale so
    the report, `interpret list` and `check handover` say it was written
    against a different version. This also catches any future path that
@@ -88,7 +88,7 @@ carried is never silently claimed.
    `MAX_PAYLOAD_BYTES` stays the limit; past it, `latris link` should say what
    it left out and point to `latris sync share` instead of dropping it silently.
 
-**Tests.** A round-trip test: build a model with checks, extracts, approved
+**Tests.** A round-trip test: build a model with checks, extracts, checked
 findings, a resolved challenge and interpretation prose; `latris link`; rebuild
 from the link; assert that the trail survives with the labels above, or that
 the affected prose is marked stale. Add the round trip to the worked example.
@@ -123,7 +123,7 @@ label carried checks, never import approvals, and run the same prose checks.
 - `PAYLOAD_VERSION` is 2; links of version 1 still open.
 
 Still open: a structured "carried" label on the evidence link and in the
-report (today it's in the check's note); approvals (to arrive as "approved in
+report (today it's in the check's note); sign-offs (to arrive as "signed off in
 the original" for a person to confirm), resolved challenges and sign-offs;
 parts 4 and 5; and the app's `/open` import and connector, if they don't go
 through `build_from_spec`.

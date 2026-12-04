@@ -784,7 +784,8 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.run(["attr", "set", em_to_aqi, "confidence", "high"])
     ex.run(["mature", "review", em_to_aqi])
-    ex.note("Marked the Emissions→AQI edge as reviewed (entity-level maturity).")
+    ex.note("Marked the Emissions→AQI link checked: the file records who checked it and when. No file stores "
+            "the rung itself; it is worked out from the check and the sign-offs.")
     ex.run(["mature", "review", aqi_to_health])
     ex.run(["mature", "propose", aqi_to_health])
     ex.note("A review can be taken back: the AQI→Health edge goes back to proposed.")
@@ -2633,7 +2634,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Mark the version a pipeline should use, then keep working. The contract is edited like "
             "anything else: here the roughness is exposed under a caller-friendly name, and the bed slope "
             "is withdrawn.")
-    ex.run(["version", "milestone", "Signed off", "--maturity", "approved"])
+    ex.run(["version", "milestone", "Signed off", "--maturity", "signed-off"])
     ex.run(["contract", "input", "equation_model", "Roughness", "--name", "mannings_n", "-d",
             "Manning's roughness coefficient"])
     ex.run(["contract", "output", "equation_model", "Velocity"])
@@ -2642,15 +2643,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Would moving a pipeline from the signed-off version to this one break it? Yes: an input it "
             "may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade.")
     ex.run(["contract", "diff", "Signed off"], expect_fail=True)
-    ex.note("The pinned version still runs exactly as it was, and can be required to be approved. With "
+    ex.note("The pinned version still runs exactly as it was, and can be required to be signed off. With "
             "`--json` the whole result is one object for a pipeline to read.")
-    ex.run(["predict", "--ref", "Signed off", "--require", "approved", "--set", "bed_slope=0.002"])
+    ex.run(["predict", "--ref", "Signed off", "--require", "signed-off", "--set", "bed_slope=0.002"])
     ex.run(["--json", "predict", "--ref", "Signed off", "--set", "flow_depth=2"])
     ex.note("`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone "
             "on it. `contract show` prints the rest of what to write down: the commit, and the latris that "
             "version was written with, which is the one to install.")
     ex.run(["contract", "show", "--version", "main", "--milestone", "Signed off"])
-    ex.run(["predict", "--version", "main", "--milestone", "Signed off", "--require", "approved"])
+    ex.run(["predict", "--version", "main", "--milestone", "Signed off", "--require", "signed-off"])
     os.chdir(ex.root)
 
     # ── 12. Interpret phase ───────────────────────────────────────────
@@ -2946,7 +2947,10 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.note("Switch back to the original and update the version metadata.")
     ex.run(["version", "switch", "main"])
-    ex.run(["version", "update", "--name", "Air Quality CLD v1", "--maturity", "approved"])
+    ex.run(["version", "update", "--name", "Air Quality CLD v1", "--maturity", "signed-off"])
+    ex.note("A sign-off covers the model as it was when signed. The version tree shows where each version and "
+            "milestone stands; change the model and this version drops back until it is signed again.")
+    ex.run(["version", "tree"])
 
     ex.note("Tag the original as the preferred (canonical) model.")
     ex.run(["version", "preferred", "main"])

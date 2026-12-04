@@ -43,7 +43,7 @@ class Model:
     def predict(self, inputs: dict[str, Any] | None = None, *, require: str | None = None) -> dict[str, Any]:
         """Run the model. ``inputs``: contract input name → a number (in the input's units), a string with
         units (``"250 cm"``) or a state's name. Returns ``outputs``, the ``inputs`` used, ``warnings`` and
-        ``provenance``. ``require="approved"`` refuses a version that hasn't been approved."""
+        ``provenance``. ``require="signed-off"`` (or ``"checked"``) refuses a version that hasn't reached that rung."""
         return self._loaded.predict(inputs, require=require)
 
     def predict_many(self, rows: list[dict[str, Any]], *, require: str | None = None) -> list[dict[str, Any]]:

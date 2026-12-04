@@ -294,7 +294,7 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
     Attribute entries no longer carry their own ``maturity`` (workflow
     maturity now lives on the parent Entity/Edge). Per-cell signal here
     is value + contested + whether a person has checked it — see
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
     """
     out: dict[str, Any] = {}
     for attr_name, model_cls, path_attr in (

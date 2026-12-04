@@ -88,7 +88,7 @@ def test_substrate_one_node_and_edge_added_and_removed() -> None:
     [
         ("label", "Rainfall", "node_renamed", 'Renamed "Rain" → "Rainfall"'),
         ("kind", "event", "node_retyped", 'Retyped node "Rain": variable → event'),
-        ("maturity", "approved", "node_maturity_changed", 'Node "Rain" maturity: proposed → approved'),
+        ("checked", Check(author=HumanActor(name="R")), "node_check_changed", 'Node "Rain": checked by R'),
         ("origin", "ai-proposed", "node_origin_changed", 'Node "Rain" origin: human-direct → ai-proposed'),
     ],
 )
@@ -103,7 +103,7 @@ def test_substrate_node_field_changes(field, value, kind, summary) -> None:
     ("field", "value", "kind", "summary"),
     [
         ("kind", "temporal", "edge_kind_changed", 'Changed edge kind "Rain" → "Flow": relation → temporal'),
-        ("maturity", "reviewed", "edge_maturity_changed", 'Edge "Rain" → "Flow" maturity: proposed → reviewed'),
+        ("checked", Check(author=HumanActor(name="R")), "edge_check_changed", 'Edge "Rain" → "Flow": checked by R'),
         ("origin", "ai-proposed", "edge_origin_changed", 'Edge "Rain" → "Flow" origin: human-direct → ai-proposed'),
     ],
 )
@@ -117,10 +117,11 @@ def test_substrate_edge_field_changes(field, value, kind, summary) -> None:
 def test_substrate_several_changes_on_one_node() -> None:
     new = _base()
     new.entities[0].label = "Rainfall"
-    new.entities[0].maturity = "reviewed"
-    events = _diff_substrate(_base(), new, P)
-    assert _kinds(events) == ["node_renamed", "node_maturity_changed"]
-    assert events[1].summary == 'Node "Rainfall" maturity: proposed → reviewed'
+    old = _base()
+    old.entities[0].checked = Check(author=HumanActor(name="R"))
+    events = _diff_substrate(old, new, P)
+    assert _kinds(events) == ["node_renamed", "node_check_changed"]
+    assert events[1].summary == 'Node "Rainfall": check cleared'
 
 
 def test_substrate_renamed_endpoint_names_edge_by_new_label() -> None:
@@ -304,9 +305,9 @@ def test_diff_edge_change_names_endpoints(two_node_project_root: Path) -> None:
     edge = edge_ops.list_edges(root=root)[0]
     from latris.operations import maturity as maturity_ops
 
-    maturity_ops.mark_reviewed(edge.id, root=root)
+    maturity_ops.mark_checked(edge.id, root=root)
     (event,) = _diff_last(root)
-    assert (event.kind, event.summary) == ("edge_maturity_changed", 'Edge "Price" → "Demand" maturity: proposed → reviewed')
+    assert event.kind == "edge_check_changed" and event.summary.startswith('Edge "Price" → "Demand": checked by ')
 
 
 # ── the other stores, and the engine ────────────────────────────────────

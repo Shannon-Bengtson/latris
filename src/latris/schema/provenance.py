@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import HumanActor, now_utc
+from latris.schema.common import Check, HumanActor, now_utc
 
 
 class _Base(SchemaModel):
@@ -62,15 +62,21 @@ class ModelChoiceLog(_Base):
 
 
 class Signoff(_Base):
-    """Formal review approval — project-level or per-element."""
+    """A named person, with a role, formally accepts a thing: the top rung of the ladder.
+
+    It stands while the thing is as it was when signed (``fingerprint``,
+    ``operations/maturity.py``) and it hasn't been withdrawn. A thing with a standing sign-off
+    is signed off; nothing else says so."""
 
     id: str
     reviewer: HumanActor
     role: str = "Reviewer"
     scope: str = "Model"
-    target_id: str | None = None  # entity/edge id, or None for project-level
+    target_id: str | None = None  # what it is about (schema/targets.py), or None for the project
     signed_at: datetime = Field(default_factory=now_utc)
     notes: str | None = None
+    fingerprint: str = ""  # the state of the thing it covered; empty when none was recorded
+    withdrawn: Check | None = None  # who took it back, and when
 
 
 class SignoffLog(_Base):
@@ -112,7 +118,7 @@ class Question(_Base):
     Uses ``disposition`` rather than ``status`` so the word ``status``
     stays reserved for the unified Maturity ladder
     (``proposed | reviewed | approved``). See
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
     """
 
     id: str

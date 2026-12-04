@@ -114,16 +114,16 @@ def test_diff_attribute_value_changed(project: Path) -> None:
 
 
 def test_diff_maturity_change(project: Path) -> None:
-    """Maturity now sits on the parent Entity/Edge — diff records
-    `node_maturity_changed`, not per-attribute changes.
+    """A check sits on the factor or link itself — the diff records
+    `node_check_changed`, not per-attribute changes.
     """
     from latris.operations import maturity as maturity_ops
 
     a, _ = node_ops.add_node("A", root=project)
     attr_ops.set_attribute(a.id, "description", "d", root=project)
-    maturity_ops.mark_reviewed(a.id, root=project)
+    maturity_ops.mark_checked(a.id, root=project)
     events = _diff_last(project)
-    assert any(e.kind == "node_maturity_changed" and "reviewed" in e.summary for e in events)
+    assert any(e.kind == "node_check_changed" and "checked by" in e.summary for e in events)
 
 
 # ---- evidence ----

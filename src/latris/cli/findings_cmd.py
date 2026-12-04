@@ -1,4 +1,4 @@
-"""Findings CLI — add, list, show, advance maturity, check-stale."""
+"""Findings CLI — add, list, show, check-stale. A finding moves on the ladder with `latris mature`."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ console = Console()
 
 _MATURITY_STYLE = {
     "proposed": "yellow",
-    "reviewed": "blue",
-    "approved": "green",
+    "checked": "blue",
+    "signed-off": "green",
 }
 
 
@@ -75,7 +75,7 @@ def list_cmd(
     maturity: str | None = typer.Option(
         None,
         "--maturity",
-        help="Filter by maturity (proposed/reviewed/approved).",
+        help="Only findings on this rung: proposed, checked or signed-off.",
     ),
     target_id: str | None = typer.Option(None, "--target", "-t", help="Filter by target entity/edge ID."),
     limit: int | None = typer.Option(None, "--limit", "-n", help="Maximum number of findings to show."),
@@ -91,8 +91,10 @@ def list_cmd(
         limit=limit,
     )
 
+    from latris.operations.maturity import RUNG_WORDS, described, rungs
+
     if json_mode():
-        emit(results, human=lambda: None)
+        emit(described(results), human=lambda: None)
         return
     if not results:
         console.print("[dim](no findings match the filters)[/dim]")
@@ -102,16 +104,18 @@ def list_cmd(
     table.add_column("ID", style="dim", max_width=20)
     table.add_column("Category")
     table.add_column("Model")
-    table.add_column("Maturity")
+    table.add_column("Rung")
     table.add_column("Statement", max_width=60)
 
+    on = rungs(results)
     for f in results:
-        style = _MATURITY_STYLE.get(f.maturity, "")
+        rung = on[f.id]
+        style = _MATURITY_STYLE.get(rung, "")
         table.add_row(
             f.id[:20] + "…",
             f.category,
             f.model_type,
-            f"[{style}]{f.maturity}[/{style}]",
+            f"[{style}]{RUNG_WORDS[rung]}[/{style}]",
             f.statement[:60] + ("…" if len(f.statement) > 60 else ""),
         )
 
@@ -126,18 +130,20 @@ def show_cmd(
 ) -> None:
     """Show a single finding in detail."""
     from latris.operations.findings import get_finding
+    from latris.operations.maturity import RUNG_WORDS, rungs
 
     f = get_finding(query)
-    style = _MATURITY_STYLE.get(f.maturity, "")
+    rung = rungs([f])[f.id]
+    style = _MATURITY_STYLE.get(rung, "")
 
     console.print(f"[bold]ID:[/bold]        {f.id}")
     console.print(f"[bold]Category:[/bold]  {f.category}")
     console.print(f"[bold]Model:[/bold]     {f.model_type}")
-    console.print(f"[bold]Maturity:[/bold]  [{style}]{f.maturity}[/{style}]")
+    console.print(f"[bold]Rung:[/bold]      [{style}]{RUNG_WORDS[rung]}[/{style}]")
     console.print(f"[bold]Origin:[/bold]    {f.origin}")
     console.print(f"[bold]Created:[/bold]   {id_timestamp(f.id).isoformat()}")
-    if f.reviewed_by:
-        console.print(f"[bold]Reviewed:[/bold]  {f.reviewed_by.name} ({f.reviewed_at})")
+    if f.checked:
+        console.print(f"[bold]Checked:[/bold]   {f.checked.author.name} ({f.checked.at.date().isoformat()})")
     if f.supersedes:
         console.print(f"[bold]Supersedes:[/bold] {', '.join(f.supersedes)}")
     console.print()
@@ -153,10 +159,10 @@ def show_cmd(
 @app.command("check-stale")
 @handle_cli_errors
 def check_stale_cmd() -> None:
-    """Check all active (proposed or reviewed) findings for staleness."""
+    """Check every finding that isn't signed off for staleness."""
     from latris.operations.findings import check_staleness, list_findings
 
-    active = list_findings(maturity="proposed") + list_findings(maturity="reviewed")
+    active = list_findings(maturity="proposed") + list_findings(maturity="checked")
     if not active:
         console.print("[dim](no active findings)[/dim]")
         return
@@ -172,5 +178,5 @@ def check_stale_cmd() -> None:
 
     console.print(f"[yellow]{len(stale)} finding(s) may be stale:[/yellow]\n")
     for f in stale:
-        console.print(f"  • [{f.maturity}] {f.statement[:60]}…  ({f.id[:20]}…)")
-    console.print("\nUse [bold]mature <id>[/bold] to advance findings, or `git rm` the finding to retract it.")
+        console.print(f"  • {f.statement[:60]}…  ({f.id[:20]}…)")
+    console.print("\nUse [bold]mature review <id>[/bold] to mark one checked, or `git rm` the finding to retract it.")

@@ -150,6 +150,10 @@ def record_signoff(
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[Signoff, str]:
+    """Record a sign-off about the model, or about one thing in it. It carries the fingerprint of what
+    it covers, so it stands only while that is unchanged (``operations/maturity.py``)."""
+    from latris.operations.maturity import signoff_fingerprint
+
     paths = require_project(root)
     target_id = resolve_id(target_id, paths)
     effective_scope = scope or ("Model" if target_id is None else name_of(target_id, paths))
@@ -160,6 +164,7 @@ def record_signoff(
         scope=effective_scope,
         target_id=target_id,
         notes=notes,
+        fingerprint=signoff_fingerprint(target_id, paths),
     )
     _append(SignoffLog, paths.signoffs_yaml, entry)
     label = target_id[:15] + "…" if target_id else "model"

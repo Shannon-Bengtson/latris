@@ -35,7 +35,7 @@ class MissingVariable(SchemaModel):
 
     Uses ``disposition`` rather than ``status`` so the word ``status``
     stays reserved for the unified Maturity ladder. See
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
     """
 
     id: str = Field(default_factory=lambda: new_id("missing-var"))

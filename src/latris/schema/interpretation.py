@@ -94,7 +94,7 @@ class InterpretSection(_Base):
 
     # Content-derivation state (renamed from `status` — the word is
     # reserved for the unified Maturity ladder; see
-    # docs/engineering/SCHEMA_NOTES.md → "Maturity ladder").
+    # docs/engineering/SCHEMA_NOTES.md → "The ladder").
     generation_state: InterpretSectionGenerationState = "empty"
     model_commit: str = ""
 

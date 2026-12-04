@@ -90,6 +90,7 @@ def retype_edge(
     if old_kind == new_kind:
         raise ValueError(f"edge {edge.id} already has kind {new_kind!r}")
     edge.kind = new_kind
+    edge.checked = None  # what was checked is no longer what is there
 
     labels = {e.id: e.label for e in substrate.entities}
     src_label = labels.get(edge.from_id, edge.from_id)

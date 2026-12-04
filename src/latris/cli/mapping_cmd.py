@@ -61,14 +61,14 @@ def mapping_list(
     table.add_column("View")
     table.add_column("L3 ID")
     table.add_column("Origin")
-    table.add_column("Maturity")
+    table.add_column("Checked")
     for m in mappings:
         table.add_row(
             m.l2_id[:25] + ("…" if len(m.l2_id) > 25 else ""),
             m.l3_view,
             m.l3_id[:25] + ("…" if len(m.l3_id) > 25 else ""),
             m.origin,
-            m.maturity,
+            m.checked.author.name if m.checked else "[dim]not yet[/dim]",
         )
     console.print(table)
 
@@ -80,7 +80,7 @@ def mapping_approve(
     view: str = typer.Argument(..., help="View: cld | dag."),
     confirmed_by_person: bool = CONFIRMED_BY_PERSON,
 ) -> None:
-    """Approve an AI-proposed mapping."""
+    """Accept an AI-proposed mapping: record that you have checked it."""
     require_person(confirmed_by_person, "Approving a mapping")
     mapping, sha = mapping_ops.approve_mapping(l2_id, view)
     console.print(f"Approved mapping [cyan]{mapping.l2_id[:20]}…[/cyan] ↔ {view}")

@@ -133,6 +133,11 @@ def _diff_project(
     return events
 
 
+def _check_words(checked: Any) -> str:
+    """What happened to a thing's check, for a reader: who made it, or that it was cleared."""
+    return f"checked by {checked.author.name}" if checked else "check cleared"
+
+
 def _diff_substrate(
     old: Substrate | None,
     new: Substrate | None,
@@ -180,11 +185,11 @@ def _diff_substrate(
                     {"id": new_e.id},
                 )
             )
-        if old_e.maturity != new_e.maturity:
+        if (old_e.checked is None) != (new_e.checked is None):
             events.append(
                 SemanticEvent(
-                    "node_maturity_changed",
-                    f'Node "{new_e.label}" maturity: {old_e.maturity} → {new_e.maturity}',
+                    "node_check_changed",
+                    f'Node "{new_e.label}": ' + _check_words(new_e.checked),
                     path,
                     {"id": new_e.id},
                 )
@@ -246,11 +251,11 @@ def _diff_substrate(
                     {"id": new_e.id},
                 )
             )
-        if old_e.maturity != new_e.maturity:
+        if (old_e.checked is None) != (new_e.checked is None):
             events.append(
                 SemanticEvent(
-                    "edge_maturity_changed",
-                    f'Edge "{src}" → "{dst}" maturity: {old_e.maturity} → {new_e.maturity}',
+                    "edge_check_changed",
+                    f'Edge "{src}" → "{dst}": ' + _check_words(new_e.checked),
                     path,
                     {"id": new_e.id},
                 )
@@ -332,7 +337,7 @@ def _diff_attribute_set(
         if o.origin != n.origin:
             parts.append(f"origin: {o.origin} → {n.origin}")
         if (o.checked is None) != (n.checked is None):
-            parts.append(f"checked by {n.checked.author.name}" if n.checked else "check cleared")
+            parts.append(_check_words(n.checked))
         if parts:
             events.append(
                 SemanticEvent(

@@ -1,31 +1,53 @@
-"""Maturity operations — single chokepoint for the unified maturity ladder.
+"""The one ladder: how far a thing has been accepted. Single chokepoint.
 
-Sets ``maturity`` on any modelling artifact (Entity, Edge, Finding,
-Mapping, LineageNode, Milestone). All callers go through this module
-per the five-chokepoints rule (``src/latris/CLAUDE.md``).
-``approve()`` atomically writes a ``Signoff`` row as the audit
-artifact for the ``approved`` transition.
+Three rungs, the same on every thing that can be checked (a factor, a link, a finding, a mapping,
+a milestone, a version):
 
-Derived badges (``compute_badges``) read from EvidenceLink, Challenge,
-FloatSet, formalism stores, and Prediction — never persisted. Full
-design in ``docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"``.
+- **proposed**: nobody has confirmed it; the thing's ``checked`` is empty;
+- **checked**: a person has confirmed it is right as recorded; ``checked`` says who and when;
+- **signed off**: a named person, with a role, formally accepts it; a standing ``Signoff`` is about it.
+
+The rung is read, never stored. ``rung`` / ``Ladder.rung`` compute it from ``checked`` and the
+sign-offs; a sign-off stands while the thing is as it was when signed (``Signoff.fingerprint``) and it
+hasn't been withdrawn, so nothing says "signed off" after its sign-off lapsed. Every caller that sets
+or reads a rung goes through this module.
+
+Derived badges (``compute_badges``) read from EvidenceLink, Challenge, FloatSet, formalism stores,
+and Prediction; never persisted.
+
+Design: ``docs/engineering/PROVENANCE.md`` → "One ladder".
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
+from collections.abc import Callable, Iterable
+from functools import cached_property
 from pathlib import Path
-from typing import get_args
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# ---------------------------------------------------------------------------
-# Author identity
-# ---------------------------------------------------------------------------
 from latris.operations._actor import author as _author
+from latris.operations._actor import check as _check
+from latris.operations._actor import stamp as _stamp
 from latris.operations.commit import auto_commit
+from latris.operations.targets import Address
 from latris.operations.targets import resolve as _resolve_address
+from latris.repo import git
+from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, iter_jsonl, load_model, load_model_or_default
+from latris.repo.yaml_io import (
+    dump_model,
+    iter_jsonl,
+    load_model,
+    load_model_from_string,
+    load_model_or_default,
+    load_raw,
+    load_raw_text,
+    rewrite_jsonl,
+)
 from latris.schema import (
     EvidenceLinkSet,
     Finding,
@@ -43,6 +65,7 @@ from latris.schema import (
 )
 from latris.schema.ai import ChallengeLog
 from latris.schema.common import now_utc
+from latris.schema.maturity import MATURITY_ORDER, RUNG_WORDS
 
 
 class _ParameterEntries(BaseModel):
@@ -51,154 +74,283 @@ class _ParameterEntries(BaseModel):
     model_config = ConfigDict(extra="ignore")
     entries: list[dict] = Field(default_factory=list)
 
+
 # ---------------------------------------------------------------------------
-# Target dispatch
+# Fingerprints: the state of a thing a sign-off covered
+# ---------------------------------------------------------------------------
+
+# Where a thing came from and who has accepted it. Not part of what it says, so checking a thing, or
+# recording where it came from, doesn't make a sign-off about it lapse.
+# ``supersedes`` is a pointer other findings add to a finding, not what it says.
+_PROVENANCE_FIELDS = frozenset({"origin", "source_id", "source_type", "checked", "informants", "supersedes"})
+
+
+def _digest(content: Any) -> str:
+    text = json.dumps(content, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def fingerprint_of(thing: BaseModel) -> str:
+    """Hash of what a thing says, without its provenance block."""
+    return _digest(thing.model_dump(mode="json", exclude=set(_PROVENANCE_FIELDS)))
+
+
+def _without_provenance(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_provenance(v) for k, v in value.items() if k not in _PROVENANCE_FIELDS}
+    if isinstance(value, list):
+        return [_without_provenance(v) for v in value]
+    return value
+
+
+def project_fingerprint(paths: ProjectPaths, *, ref: str | None = None) -> str:
+    """Hash of what the model says: the map, and every file under ``views/`` (types, values, mappings),
+    each without its provenance blocks. What a sign-off about the project, or about a version, covered.
+
+    With ``ref``, of the model as committed there (another version's branch), read without a checkout."""
+    conceptual = paths.conceptual_yaml.relative_to(paths.root).as_posix()
+    content: dict[str, Any] = {}
+    if ref is None:
+        files = [paths.conceptual_yaml]
+        views = paths.root / "views"
+        if views.exists():
+            files += sorted(f for f in views.rglob("*.yaml") if f.is_file())
+        for f in files:
+            if f.exists():
+                content[f.relative_to(paths.root).as_posix()] = _without_provenance(load_raw(f))
+    else:
+        for rel in sorted(git.list_files(paths.root, ref, [conceptual, "views"])):
+            if rel.endswith(".yaml"):
+                content[rel] = _without_provenance(load_raw_text(git.show_file(paths.root, ref, rel)))
+    return _digest(content)
+
+
+def _signoffs(paths: ProjectPaths, ref: str | None) -> list[Signoff]:
+    if ref is None:
+        return load_model(SignoffLog, paths.signoffs_yaml).entries if paths.signoffs_yaml.exists() else []
+    try:
+        text = git.show_file(paths.root, ref, paths.signoffs_yaml.relative_to(paths.root).as_posix())
+        return load_model_from_string(SignoffLog, text).entries
+    except (git.GitError, ValueError):  # no sign-offs at that ref, or not a readable log
+        return []
+
+
+# ---------------------------------------------------------------------------
+# The ladder, read
 # ---------------------------------------------------------------------------
 
 
-def _set_maturity_in_substrate(target_id: str, maturity: Maturity, paths) -> Path | None:
-    """Find target in substrate (entity or edge) and set its maturity. Returns the path written."""
-    substrate = load_model(Substrate, paths.conceptual_yaml)
-    for ent in substrate.entities:
-        if ent.id == target_id:
-            ent.maturity = maturity
-            dump_model(substrate, paths.conceptual_yaml)
-            return paths.conceptual_yaml
-    for edge in substrate.edges:
-        if edge.id == target_id:
-            edge.maturity = maturity
-            dump_model(substrate, paths.conceptual_yaml)
-            return paths.conceptual_yaml
-    return None
+def _id_of(thing: Any) -> str:
+    """The ID a sign-off about ``thing`` carries (``schema/targets.py``: a mapping goes by its ``l3_id``)."""
+    return thing.id if hasattr(thing, "id") else thing.l3_id
 
 
-def _set_maturity_in_mappings(target_id: str, maturity: Maturity, paths) -> Path | None:
-    """Find a Mapping by l3_id and set its maturity. Returns the path written."""
-    if not paths.mappings_yaml.exists():
-        return None
-    registry = load_model(MappingRegistry, paths.mappings_yaml)
-    # l3_id isn't unique across views: set every mapping with it, as the
-    # findings setter does for its matches.
-    matches = [m for m in registry.entries if m.l3_id == target_id]
-    if not matches:
-        return None
-    for m in matches:
-        m.maturity = maturity
-    dump_model(registry, paths.mappings_yaml)
-    return paths.mappings_yaml
+class Ladder:
+    """A project's sign-offs, read once, to say which rung each thing is on.
+
+    With ``ref``, the ladder as committed there: for a version on another branch, or a milestone
+    read from one (``operations/lineage.py``, ``operations/predict.py``)."""
+
+    def __init__(self, paths: ProjectPaths, *, ref: str | None = None) -> None:
+        self._paths = paths
+        self._ref = ref
+        self.signoffs: list[Signoff] = _signoffs(paths, ref)
+
+    @cached_property
+    def project_fingerprint(self) -> str:
+        return project_fingerprint(self._paths, ref=self._ref)
+
+    def fingerprint(self, thing: Any | None) -> str:
+        """The state a sign-off about ``thing`` covers; the whole model for the project and for a version."""
+        if thing is None or isinstance(thing, LineageNode):
+            return self.project_fingerprint
+        return fingerprint_of(thing)
+
+    def about(self, target_id: str | None) -> list[Signoff]:
+        return [s for s in self.signoffs if s.target_id == target_id]
+
+    def stands(self, signoff: Signoff, thing: Any | None) -> bool:
+        """Whether ``signoff`` still holds: not withdrawn, and the thing is as it was when signed."""
+        if signoff.withdrawn is not None or not signoff.fingerprint:
+            return False
+        return signoff.fingerprint == self.fingerprint(thing)
+
+    def standing(self, thing: Any | None) -> list[Signoff]:
+        """The sign-offs about ``thing`` (``None``: the project) that still hold."""
+        target_id = None if thing is None else _id_of(thing)
+        return [s for s in self.about(target_id) if self.stands(s, thing)]
+
+    def rung(self, thing: Any) -> Maturity:
+        if self.standing(thing):
+            return "signed-off"
+        return "checked" if thing.checked is not None else "proposed"
+
+    def accepted(self, thing: Any) -> bool:
+        """Whether a person stands behind ``thing``: it is checked, or signed off."""
+        return self.rung(thing) != "proposed"
+
+    def project_rung(self) -> Maturity:
+        """The project's own rung: signed off while a sign-off about the project stands. A project has no
+        ``checked`` of its own."""
+        return "signed-off" if self.standing(None) else "proposed"
 
 
-def _set_maturity_in_findings(target_id: str, maturity: Maturity, paths) -> Path | None:
-    """Find a Finding by id and set its maturity. Returns the path written."""
-    if not paths.findings_jsonl.exists():
-        return None
-    records = list(iter_jsonl(Finding, paths.findings_jsonl))
-    found = False
-    for r in records:
-        if r.id == target_id:
-            r.maturity = maturity
-            found = True
-    if not found:
-        return None
-    from latris.repo.yaml_io import rewrite_jsonl
-
-    rewrite_jsonl(records, paths.findings_jsonl)
-    return paths.findings_jsonl
+def rungs(things: Iterable[Any], *, root: Path | None = None) -> dict[str, Maturity]:
+    """The rung each of ``things`` is on, by its ID."""
+    ladder = Ladder(require_project(root))
+    return {_id_of(t): ladder.rung(t) for t in things}
 
 
-def _set_maturity_in_milestones(target_id: str, maturity: Maturity, paths) -> Path | None:
-    """Find a Milestone by id on the current branch and set its maturity."""
-    if not paths.milestones_yaml.exists():
-        return None
-    log = load_model(MilestoneLog, paths.milestones_yaml)
-    for m in log.entries:
-        if m.id == target_id:
-            m.maturity = maturity
-            dump_model(log, paths.milestones_yaml)
-            return paths.milestones_yaml
-    return None
+def describe(thing: BaseModel, *, root: Path | None = None, ladder: Ladder | None = None) -> dict[str, Any]:
+    """``thing`` as a payload for a reader (an API response, ``--json``): its fields, and the rung it is on
+    as ``maturity``. The rung isn't in the file, so a payload that left it out couldn't say it."""
+    ladder = ladder or Ladder(require_project(root))
+    return {**thing.model_dump(mode="json"), "maturity": ladder.rung(thing)}
 
 
-def _set_maturity_in_lineage(target_id: str, maturity: Maturity, paths) -> Path | None:
-    """If target_id is the current LineageNode id, set its maturity."""
-    if not paths.lineage_node_yaml.exists():
-        return None
-    node = load_model(LineageNode, paths.lineage_node_yaml)
-    if node.id != target_id:
-        return None
-    node.maturity = maturity
-    dump_model(node, paths.lineage_node_yaml)
-    return paths.lineage_node_yaml
+def described(things: Iterable[BaseModel], *, root: Path | None = None) -> list[dict[str, Any]]:
+    """``describe`` for each of ``things``, reading the sign-offs once."""
+    ladder = Ladder(require_project(root))
+    return [describe(t, ladder=ladder) for t in things]
 
 
-def _resolve_and_set(target: str, maturity: Maturity, paths) -> tuple[str, Path]:
-    """Resolve *target* with the one resolver (``operations/targets.py``), set its maturity,
-    and return ``(resolved_id, file_path)``.
-    """
-    # The setters below assign without pydantic validation, so check the level here,
-    # before anything is written.
-    if maturity not in get_args(Maturity):
-        raise ValueError(f"unknown maturity {maturity!r}: expected one of {', '.join(get_args(Maturity))}")
+def at_least(rung: str, level: str) -> bool:
+    """Whether ``rung`` is ``level`` or higher on the ladder."""
+    order: tuple[str, ...] = MATURITY_ORDER
+    return order.index(rung) >= order.index(level)
+
+
+# ---------------------------------------------------------------------------
+# Finding the thing a target names, to read it or change it
+# ---------------------------------------------------------------------------
+
+_NO_RUNG = (
+    "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
+    "a milestone or a version (a sign-off about the whole model is `latris signoff record`)"
+)
+
+
+def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Callable[[], None]]:
+    """The stored things ``address`` names, the file they are in, and how to write that file back."""
+    kind, tid = address.kind, address.target_id
+    if tid is None:
+        raise ValueError(_NO_RUNG)
+    if kind in ("factor", "link"):
+        substrate = load_model(Substrate, paths.conceptual_yaml)
+        pool: list[Any] = list(substrate.entities if kind == "factor" else substrate.edges)
+        return [x for x in pool if x.id == tid], paths.conceptual_yaml, lambda: dump_model(
+            substrate, paths.conceptual_yaml)
+    if kind == "mapping":
+        registry = load_model(MappingRegistry, paths.mappings_yaml)
+        # l3_id isn't unique across views: every mapping with it is the target.
+        return [m for m in registry.entries if m.l3_id == tid], paths.mappings_yaml, lambda: dump_model(
+            registry, paths.mappings_yaml)
+    if kind == "finding":
+        records = list(iter_jsonl(Finding, paths.findings_jsonl))
+        return [r for r in records if r.id == tid], paths.findings_jsonl, lambda: rewrite_jsonl(
+            records, paths.findings_jsonl)
+    if kind == "milestone":
+        log = load_model(MilestoneLog, paths.milestones_yaml)
+        return [m for m in log.entries if m.id == tid], paths.milestones_yaml, lambda: dump_model(
+            log, paths.milestones_yaml)
+    if kind == "version":
+        node = load_model(LineageNode, paths.lineage_node_yaml)
+        return [node] if node.id == tid else [], paths.lineage_node_yaml, lambda: dump_model(
+            node, paths.lineage_node_yaml)
+    raise ValueError(_NO_RUNG)
+
+
+def _resolve_open(target: str, paths: ProjectPaths) -> tuple[str, list[Any], Path, Callable[[], None]]:
     address = _resolve_address(target, paths)
-    setter = _SETTERS.get(address.kind)
-    if setter is None or address.target_id is None:
-        raise ValueError(
-            "the model as a whole has no maturity of its own: name a factor, a link, a mapping, a finding, "
-            "a milestone or a version"
-        )
-    path = setter(address.target_id, maturity, paths)
-    assert path is not None, f"{address.kind} {address.target_id} resolved but was not found to set"
-    return address.target_id, path
+    things, path, save = _open(address, paths)
+    assert address.target_id is not None and things, f"{address.kind} {address.target_id} resolved but was not found"
+    return address.target_id, things, path, save
 
 
-# How each kind of target (``schema/targets.py``) has its maturity set.
-_SETTERS = {
-    "factor": _set_maturity_in_substrate,
-    "link": _set_maturity_in_substrate,
-    "mapping": _set_maturity_in_mappings,
-    "finding": _set_maturity_in_findings,
-    "milestone": _set_maturity_in_milestones,
-    "version": _set_maturity_in_lineage,
-}
-
-
-# ---------------------------------------------------------------------------
-# Public API — set maturity
-# ---------------------------------------------------------------------------
-
-
-def propose(
-    target: str,
-    *,
-    root: Path | None = None,
-) -> tuple[Maturity, str]:
-    """Set *target* maturity to ``proposed``. Returns (new_maturity, commit_sha)."""
+def rung(target: str, *, root: Path | None = None) -> Maturity:
+    """The rung ``target`` is on (a factor, link, finding, mapping, milestone or version, however named)."""
     paths = require_project(root)
-    resolved_id, file_path = _resolve_and_set(target, "proposed", paths)
+    _, things, _, _ = _resolve_open(target, paths)
+    return Ladder(paths).rung(things[0])
+
+
+def signoff_fingerprint(target_id: str | None, paths: ProjectPaths) -> str:
+    """The fingerprint a sign-off about ``target_id`` records now: of the thing, or of the whole model for
+    the project (``None``) and for a version. Empty for a target whose state can't be read here."""
+    ladder = Ladder(paths)
+    if target_id is None:
+        return ladder.project_fingerprint
+    from latris.schema.targets import kind_of_id
+
+    kind = kind_of_id(target_id)
+    if kind is None:
+        return ""
+    try:
+        things, _, _ = _open(Address(kind.name, target_id), paths)
+    except (ValueError, OSError):
+        return ""
+    return ladder.fingerprint(things[0]) if things else ""
+
+
+# ---------------------------------------------------------------------------
+# The ladder, set
+# ---------------------------------------------------------------------------
+
+
+def _withdraw(target_id: str, things: list[Any], paths: ProjectPaths) -> Path | None:
+    """Take back every sign-off about the target that still stands. Returns the file written, if any."""
+    if not paths.signoffs_yaml.exists():
+        return None
+    ladder = Ladder(paths)
+    standing = {s.id for thing in things for s in ladder.standing(thing)}
+    if not standing:
+        return None
+    log = load_model(SignoffLog, paths.signoffs_yaml)
+    for s in log.entries:
+        if s.id in standing:
+            s.withdrawn = _stamp(paths.root)
+    dump_model(log, paths.signoffs_yaml)
+    return paths.signoffs_yaml
+
+
+def propose(target: str, *, root: Path | None = None) -> tuple[Maturity, str]:
+    """Put ``target`` back to proposed: clear its check and withdraw any sign-off about it that stands.
+    Returns (rung, commit_sha)."""
+    paths = require_project(root)
+    resolved_id, things, path, save = _resolve_open(target, paths)
+    for thing in things:
+        thing.checked = None
+    save()
+    written = [path]
+    withdrawn = _withdraw(resolved_id, things, paths)
+    if withdrawn is not None:
+        written.append(withdrawn)
     sha = auto_commit(
         paths.root,
-        subject=f"Maturity → proposed: {resolved_id[:20]}…",
-        body=f"target: {resolved_id}",
-        paths=[file_path],
+        subject=f"Back to proposed: {resolved_id[:20]}…",
+        body=f"target: {resolved_id}" + ("\nsign-off withdrawn" if withdrawn is not None else ""),
+        paths=written,
     )
     return "proposed", sha
 
 
-def mark_reviewed(
-    target: str,
-    *,
-    root: Path | None = None,
-) -> tuple[Maturity, str]:
-    """Set *target* maturity to ``reviewed``. Returns (new_maturity, commit_sha)."""
+def mark_checked(target: str, *, root: Path | None = None) -> tuple[Maturity, str]:
+    """Record that a person has checked ``target``: who and when. Returns (rung, commit_sha); the rung is
+    ``signed-off`` when a sign-off about it already stands."""
     paths = require_project(root)
-    resolved_id, file_path = _resolve_and_set(target, "reviewed", paths)
+    resolved_id, things, path, save = _resolve_open(target, paths)
+    made = _check(paths.root)
+    assert made is not None
+    for thing in things:
+        thing.checked = made
+    save()
     sha = auto_commit(
         paths.root,
-        subject=f"Maturity → reviewed: {resolved_id[:20]}…",
-        body=f"target: {resolved_id}",
-        paths=[file_path],
+        subject=f"Checked: {resolved_id[:20]}…",
+        body=f"target: {resolved_id}\nchecked by: {made.author.name}",
+        paths=[path],
     )
-    return "reviewed", sha
+    return Ladder(paths).rung(things[0]), sha
 
 
 def approve(
@@ -210,14 +362,12 @@ def approve(
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[Maturity, str]:
-    """Set *target* maturity to ``approved`` and write a ``Signoff`` row.
+    """Sign ``target`` off: write a ``Signoff`` about it, with the fingerprint of what it covers.
 
-    The Signoff is the audit artifact for the approval transition; the
-    maturity field is the workflow gate. See
-    ``docs/engineering/SCHEMA_NOTES.md → "Maturity ladder"``.
-    """
+    The sign-off is the only thing written: the rung is read from it, so it can't be said twice. It
+    stands until the thing changes or it is withdrawn (``propose``)."""
     paths = require_project(root)
-    resolved_id, file_path = _resolve_and_set(target, "approved", paths)
+    resolved_id, things, _, _ = _resolve_open(target, paths)
     actor = reviewer if reviewer is not None else _author(paths.root)
 
     signoff = Signoff(
@@ -228,6 +378,7 @@ def approve(
         target_id=resolved_id,
         signed_at=now_utc(),
         notes=notes,
+        fingerprint=Ladder(paths).fingerprint(things[0]),
     )
     log = load_model_or_default(SignoffLog, paths.signoffs_yaml)
     log.entries.append(signoff)
@@ -235,11 +386,31 @@ def approve(
 
     sha = auto_commit(
         paths.root,
-        subject=f"Maturity → approved: {resolved_id[:20]}…",
-        body=f"target: {resolved_id}\nreviewer: {actor.name}",
-        paths=[file_path, paths.signoffs_yaml],
+        subject=f"Signed off: {resolved_id[:20]}…",
+        body=f"target: {resolved_id}\nreviewer: {actor.name}\nrole: {role}",
+        paths=[paths.signoffs_yaml],
     )
-    return "approved", sha
+    return "signed-off", sha
+
+
+def set_rung(
+    target: str,
+    level: str,
+    *,
+    role: str = "Reviewer",
+    scope: str = "Model",
+    notes: str | None = None,
+    root: Path | None = None,
+) -> tuple[Maturity, str]:
+    """Move ``target`` to ``level``: ``proposed`` (``propose``), ``checked`` (``mark_checked``) or
+    ``signed-off`` (``approve``)."""
+    if level == "proposed":
+        return propose(target, root=root)
+    if level == "checked":
+        return mark_checked(target, root=root)
+    if level == "signed-off":
+        return approve(target, role=role, scope=scope, notes=notes, root=root)
+    raise ValueError(f"unknown rung {level!r}: expected one of {', '.join(MATURITY_ORDER)}")
 
 
 # ---------------------------------------------------------------------------
@@ -324,8 +495,20 @@ def compute_badges(
 
 
 __all__ = [
+    "MATURITY_ORDER",
+    "Ladder",
+    "RUNG_WORDS",
     "approve",
+    "at_least",
     "compute_badges",
-    "mark_reviewed",
+    "describe",
+    "described",
+    "fingerprint_of",
+    "mark_checked",
+    "project_fingerprint",
     "propose",
+    "rung",
+    "rungs",
+    "set_rung",
+    "signoff_fingerprint",
 ]

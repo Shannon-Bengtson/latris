@@ -85,7 +85,7 @@ def test_get_polarity_after_set(client: TestClient, two_nodes_and_edge) -> None:
 
 
 # Per-attribute "mature" endpoint was removed when maturity moved to
-# the parent Entity/Edge — see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+# the parent Entity/Edge — see docs/engineering/SCHEMA_NOTES.md → "The ladder".
 # Use POST /api/maturity/{target}/{level} instead (entity-level chokepoint).
 
 

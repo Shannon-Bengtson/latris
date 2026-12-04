@@ -164,7 +164,7 @@ def test_a_pinned_version_runs_as_it_was(project):
 
     contract.init("equation_model", root=project)
     v1 = git.head_sha(project)
-    milestone, _ = lineage.create_milestone("Signed off", maturity="approved", root=project)
+    milestone, _ = lineage.create_milestone("Signed off", maturity="signed-off", root=project)
     eq.set_value("Velocity", 1.2, "m/s", root=project)
 
     now = predict.predict(root=project)
@@ -174,13 +174,13 @@ def test_a_pinned_version_runs_as_it_was(project):
     assert then["provenance"]["commit"] == v1 and then["provenance"]["ref"] == v1
     assert (pinned_cache_dir() / v1 / ".graph-tooling").is_dir() and not (pinned_cache_dir() / v1 / ".git").exists()
 
-    named = predict.predict(ref="Signed off", require="approved", root=project)  # a milestone, by its name
+    named = predict.predict(ref="Signed off", require="signed-off", root=project)  # a milestone, by its name
     assert named["provenance"]["commit"] == milestone.commit_sha
     assert named["outputs"]["discharge"]["value"] == pytest.approx(Q)
-    assert named["provenance"]["review"]["milestone"] == {"name": "Signed off", "maturity": "approved"}
+    assert named["provenance"]["review"]["milestone"] == {"name": "Signed off", "maturity": "signed-off"}
     assert predict.predict(ref=v1[:10], root=project)["provenance"]["commit"] == v1  # a prefix; reuses the export
-    with pytest.raises(ValueError, match="is proposed, not approved"):
-        predict.predict(require="approved", root=project)
+    with pytest.raises(ValueError, match="is proposed, not signed-off"):
+        predict.predict(require="signed-off", root=project)
     with pytest.raises(ValueError, match="require must be"):
         predict.predict(require="blessed", root=project)
     with pytest.raises(ValueError, match="no commit, milestone or version"):
@@ -366,7 +366,7 @@ def test_routes(project):
     assert r["outputs"]["discharge"]["value"] == pytest.approx(16) and r["provenance"]["commit"]
     assert c.post("/api/predict", json={"ref": v1}).json()["outputs"]["discharge"]["value"] == pytest.approx(Q)
     assert c.post("/api/predict", json={"inputs": {"nope": 1}}).status_code == 422
-    assert c.post("/api/predict", json={"require": "approved"}).status_code == 422
+    assert c.post("/api/predict", json={"require": "signed-off"}).status_code == 422
     assert _commits(project) == before
 
     # pinned exactly, by a version's name and a milestone's
@@ -429,7 +429,7 @@ def test_cli(project, tmp_path):
     data = json.loads(run("--json", "predict", "--inputs", "-", stdin='{"depth": 3}'))["result"]
     assert data["inputs"]["depth"]["value"] == 3
     assert "unknown input" in run("predict", "--set", "nope=1", code=2)
-    run("predict", "--require", "approved", code=2)
+    run("predict", "--require", "signed-off", code=2)
     run("predict", "--inputs", "-", stdin="[1, 2]", code=2)
     run("contract", "input", "equation_model", "Depth", "--default", "none", "--required")
     assert "is required" in run("predict", code=2)
@@ -589,10 +589,10 @@ def _two_versions(project: Path):
     from latris.operations import lineage
 
     contract.init("equation_model", root=project)
-    main_ms, _ = lineage.create_milestone("Signed off", maturity="approved", root=project)
+    main_ms, _ = lineage.create_milestone("Signed off", maturity="signed-off", root=project)
     lineage.create_alternative("Wider channel", root=project)
     eq.set_value("Width", 12, "m", root=project)
-    wide_ms, _ = lineage.create_milestone("Wide signed off", maturity="reviewed", root=project)
+    wide_ms, _ = lineage.create_milestone("Wide signed off", maturity="checked", root=project)
     eq.set_value("Width", 20, "m", root=project)  # the version moves on past its milestone
     wide_tip = git.head_sha(project)
     lineage.switch_version("main", root=project)
@@ -605,7 +605,7 @@ def test_a_version_and_a_milestone_name_exactly_what_runs(project):
     exact = predict.predict(version="Wider channel", milestone="Wide signed off", root=project)
     assert exact["provenance"]["commit"] == wide_ms.commit_sha
     assert exact["outputs"]["discharge"]["value"] == pytest.approx(0.9 * 12 * 1.5)
-    assert exact["provenance"]["review"]["milestone"] == {"name": "Wide signed off", "maturity": "reviewed"}
+    assert exact["provenance"]["review"]["milestone"] == {"name": "Wide signed off", "maturity": "checked"}
     assert exact["provenance"]["review"]["version"] == "Wider channel"
     # a version alone is its latest save; a milestone alone is found on whichever version has it
     assert predict.predict(version="Wider channel", root=project)["provenance"]["commit"] == wide_tip

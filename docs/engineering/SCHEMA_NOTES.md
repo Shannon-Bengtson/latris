@@ -22,7 +22,7 @@ small and the git history load-bearing.
 | When a commit was made | **Git** | `commit_timestamp(sha, root)` in `repo/git.py` |
 | Who committed a row | **Git** | `git log --format=%an,%ae` |
 | Branch / version parentage | **Git** (commit graph + refs) | `repo/lineage_index.py` |
-| Workflow gate state (`Maturity`) | **Schema** | `entity.maturity` |
+| Where a thing stands on the ladder (`Maturity`) | **Computed** from its `checked` and the sign-offs about it | `operations/maturity.py::Ladder` |
 | Evidence audit axes (`source_access`, `support_verdict`, `quote`) | **Schema** | `EvidenceLink` fields |
 | Multi-actor lifecycle (`Informants`) | **Schema** | `entry.informants` |
 | Semantic attribution diverging from commit author (`authored_by`, `raised_by`, `opened_by`) | **Schema** | dedicated fields — survive rebases/squashes/amends that would corrupt git author |
@@ -37,7 +37,7 @@ small and the git history load-bearing.
 - `parent_id` / `parent_branch` on `LineageNode` — git already knows
   branch parentage. The lineage tree is materialised by walking refs
   and `git merge-base`, then enriched with the workflow-only fields
-  (`name`, `maturity`, `relationship`, `notes`).
+  (`name`, `checked`, `relationship`, `notes`).
 - Top-level `ProjectFoundation.created_at` / `updated_at` — the
   project IS the git repo; first commit is its creation, last commit
   is its update.
@@ -100,7 +100,7 @@ passes what it was given through `resolve` and stores the ID it returns:
 nothing (the model), a factor's label, a link as `From -> To`, an ID or an
 unambiguous prefix. What names nothing, or an attribute the thing can't
 have, is refused and nothing is written. `name_of` gives the name a
-reader sees. Maturity (`operations/maturity.py`) and the element-scoped AI
+reader sees. The ladder (`operations/maturity.py`) and the element-scoped AI
 context find their target the same way. Design and what comes next:
 [`PROVENANCE.md`](PROVENANCE.md).
 
@@ -114,8 +114,11 @@ whose version is newer than the installed tool.
 ([`PROVENANCE.md`](PROVENANCE.md), [#144](https://github.com/Shannon-Bengtson/latris/issues/144)), and it
 lands in steps. So far: `verification` (`unverified` / `ai-verified` / `human-verified`) is gone from
 everything that carried it, replaced by `checked` (who checked it and when, or nothing; see "Origin and
-the check" below). The v6 → v7 transition is a **hard break** like the one before it: there are no
-aliases and no migration, a file that still says `verification:` is refused on load, and the library's
+the check" below); and the stored `maturity` is gone from factors, links, findings, mappings, versions
+and milestones, with the rung worked out instead (see "The ladder" below). A finding's `reviewed_at` /
+`reviewed_by` went with it (its `checked` says both), and a `Signoff` gained `fingerprint` and
+`withdrawn`. The v6 → v7 transition is a **hard break** like the one before it: there are no
+aliases and no migration, a file that still says `verification:` or `maturity:` is refused on load, and the library's
 models are rebuilt from their build specs.
 
 v6 dropped redundant write-time timestamps
@@ -268,19 +271,67 @@ monte-carlo`, cells `fault_tree:probability`, `bow_tie:pfd`, `bow_tie:frequency`
 and Markov models (`dt`/`markov psa`, cells `decision_tree:payoff|value|probability|probabilities`,
 `markov:transition|cost|utility|leaving[:<strategy id>]`). See the PARAMETERS design spec (held in the private design docs).
 
-## Maturity ladder
+## The ladder
 
-`Maturity = Literal["proposed", "reviewed", "approved"]`, applied
-uniformly to `Entity`, `Edge`, `Finding`, `Mapping`, `LineageNode`,
-and `Milestone`. The single chokepoint is
-`operations/maturity.py`: `propose()`, `mark_reviewed()`,
-`approve()` (atomically writes a `Signoff` row), and
-`compute_badges()` (derived badges for has-evidence /
-has-challenges / has-formalism / has-quantification /
-has-confirmed-prediction). Attribute entries do not carry their
-own maturity — the parent entity/edge owns it. Per-cell
-uncertainty lives in `Confidence` and the `EvidenceLink`
-audit axes. Full design in the MATURITY_LADDER design spec (held in the private design docs).
+One ladder, three rungs: `Maturity = Literal["proposed", "checked",
+"signed-off"]` (`schema/maturity.py`; `RUNG_WORDS` has the words a person
+reads). It applies to `Entity`, `Edge`, `Finding`, `Mapping`,
+`LineageNode` and `Milestone`, and **no file stores it**. The rung is
+worked out from two things that are stored:
+
+- the thing's `checked` (`Check | None`: a person and a time; see "Origin
+  and the check" below);
+- the sign-offs about it (`provenance/signoffs.yaml`, `Signoff.target_id`;
+  a sign-off with no target is about the model, which is what a version's
+  sign-off is).
+
+A thing with a standing sign-off is **signed off**; otherwise one with a
+check is **checked**; otherwise it is **proposed**.
+
+**A sign-off covers a state.** `Signoff.fingerprint` is a hash of what was
+signed, taken when it was given: the thing without its provenance fields
+(origin, source, check), or for the model as a whole, `conceptual.yaml`
+and every file under `views/` with those fields stripped. A sign-off
+*stands* while it isn't withdrawn and the thing's fingerprint still equals
+it. So editing a signed-off finding, renaming a signed-off factor, or
+changing the model under a signed-off version drops the rung without
+anyone doing anything, and the record stays: the report prints it as
+"given for an earlier state". Put the thing back exactly and it stands
+again. Checking a thing doesn't change its fingerprint. A sign-off with no
+fingerprint never stands.
+
+`Signoff.withdrawn` (`Check | None`) is who took a sign-off back and when;
+the row is kept.
+
+The single chokepoint is `operations/maturity.py`:
+
+- `Ladder(paths, ref=None)` reads the sign-offs once and answers
+  `rung(thing)`, `accepted(thing)` (above proposed), `standing(thing)`
+  and `project_rung()`. With `ref`, it reads the model and the sign-offs
+  as they were at that commit, without checking anything out (how
+  `predict` reports a pinned version's review state, and how the lineage
+  tree reads another branch).
+- `describe(thing)` / `described(things)` are a thing's `model_dump` plus
+  the computed `"maturity"`: what the API returns for findings, versions
+  and milestones. `/api/state` carries a `maturity` map by ID for
+  factors, links, findings, milestones and the current version.
+- The three moves: `propose()` clears the check and withdraws a standing
+  sign-off; `mark_checked()` records the check (a person only);
+  `approve()` writes the sign-off with its fingerprint. `set_rung()`
+  picks between them.
+- `compute_badges()` (derived badges for has-evidence / has-challenges /
+  has-formalism / has-quantification / has-confirmed-prediction).
+
+Changing a thing clears its check: editing a finding, renaming or
+retyping a factor or a link. A mapping a person makes is checked by them;
+one the AI proposes is not until `mapping approve`. A version's own check
+doesn't lapse when the model under it changes (only its sign-off does):
+it says a person looked at the version, not at each later edit.
+
+Attribute values aren't on the ladder (they carry `checked` alone); the
+factor or link owns the rung. Per-cell uncertainty lives in `Confidence`
+and the `EvidenceLink` audit axes. Design: [`PROVENANCE.md`](PROVENANCE.md)
+→ "One ladder".
 
 ## Evidence attaches to attributes, not entities
 
@@ -340,9 +391,7 @@ folding them together loses that. Three rules, each with a test
 Operations and routes take `checked: bool` (the CLI's `--verified`, a
 build spec's `verified:`) and store the `Check`; result payloads carry
 `"checked": true | false`. `checked` is the second rung of the one
-ladder (proposed, checked, signed off); the rest of the ladder, and
-what replaces the stored `maturity`, is in
-[`PROVENANCE.md`](PROVENANCE.md) → "One ladder".
+ladder (proposed, checked, signed off); see "The ladder" above.
 
 ## Source-id reference pattern
 
@@ -553,7 +602,7 @@ not connectable by edges). For CLD / BN / SD work the log model is
 correct ("we're treating this rate as constant" is narration about the
 model, not part of it). For GSN it isn't. The two can coexist —
 assumption-as-node lives in substrate, assumption-as-log captures
-rationale + maturity — but resolving how they relate is best done
+rationale and where it stands on the ladder — but resolving how they relate is best done
 *after* a worked GSN example exists. Don't pre-decide.
 
 **Why these are registered but not built.** Registration as `planned`

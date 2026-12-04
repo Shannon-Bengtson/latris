@@ -30,7 +30,7 @@ from latris.repo.yaml_io import (
 from latris.schema import (
     Substrate,
 )
-from latris.schema.common import HumanActor, ProvenanceOrigin, default_origin, now_utc
+from latris.schema.common import ProvenanceOrigin, default_origin
 from latris.schema.findings import (
     Finding,
     FindingCategory,
@@ -125,14 +125,18 @@ def list_findings(
     limit: int | None = None,
     root: Path | None = None,
 ) -> list[Finding]:
-    """Read findings with optional filters, newest first."""
+    """Read findings with optional filters, newest first. ``maturity`` is the rung a finding is on
+    (``operations/maturity.py``): proposed, checked or signed-off."""
     records = list(iter_findings(root=root))
     if category is not None:
         records = [r for r in records if r.category == category]
     if model_type is not None:
         records = [r for r in records if r.model_type == model_type]
     if maturity is not None:
-        records = [r for r in records if r.maturity == maturity]
+        from latris.operations.maturity import Ladder
+
+        ladder = Ladder(require_project(root))
+        records = [r for r in records if ladder.rung(r) == maturity]
     if target_id is not None:
         records = [r for r in records if target_id in r.target_ids]
     records.reverse()  # newest first
@@ -160,42 +164,6 @@ def get_finding(
     raise ValueError(f"no finding matches {query!r}")
 
 
-def set_finding_maturity(
-    query: str,
-    *,
-    maturity: Maturity,
-    reviewed_by: HumanActor | None = None,
-    root: Path | None = None,
-) -> tuple[Finding, str]:
-    """Update a finding's maturity. Rewrites the whole JSONL atomically.
-
-    Note: setting maturity to ``approved`` does NOT auto-write a Signoff
-    here — use ``operations/maturity.py::approve()`` for that. This
-    function exists for low-level edits and back-compat with internal
-    callers (e.g. supersession).
-    """
-    paths = require_project(root)
-    target = get_finding(query, root=paths.root)
-    all_records = list(iter_findings(root=paths.root))
-    for r in all_records:
-        if r.id == target.id:
-            r.maturity = maturity
-            if reviewed_by is not None:
-                r.reviewed_by = reviewed_by
-                r.reviewed_at = now_utc()
-            target = r
-            break
-
-    rewrite_jsonl(all_records, paths.findings_jsonl)
-    sha = auto_commit(
-        paths.root,
-        subject=f"Finding {target.id[:20]}…: {maturity}",
-        body=f"category: {target.category}",
-        paths=[paths.findings_jsonl],
-    )
-    return target, sha
-
-
 def edit_finding(
     query: str,
     *,
@@ -206,8 +174,8 @@ def edit_finding(
 ) -> tuple[Finding, str]:
     """Change what a finding says. Rewrites the JSONL and commits.
 
-    A finding that was reviewed or approved goes back to ``proposed`` when its
-    words change: the review was of what it said before. Raises ``ValueError``
+    A finding that was checked goes back to proposed when its words change: the
+    check was of what it said before (and a sign-off about it lapses, by its fingerprint). Raises ``ValueError``
     for a blank statement, or when nothing would change.
     """
     paths = require_project(root)
@@ -228,10 +196,7 @@ def edit_finding(
         if r.id == target.id:
             for k, v in changes.items():
                 setattr(r, k, v)
-            if r.maturity != "proposed":
-                r.maturity = "proposed"
-                r.reviewed_by = None
-                r.reviewed_at = None
+            r.checked = None
             target = r
             break
     rewrite_jsonl(all_records, paths.findings_jsonl)
@@ -278,9 +243,8 @@ def supersede_matching(
     (model_type, category, target_ids).
 
     Adds the *new_finding_id* (if given) to each prior finding's
-    ``supersedes`` pointer list. Prior findings keep their existing
-    maturity — the typed pointer is the supersession signal, not a
-    status flag (see docs/engineering/SCHEMA_NOTES.md → "Maturity ladder").
+    ``supersedes`` pointer list. Prior findings stay on the rung they
+    were on — the typed pointer is the supersession signal, not a status flag.
 
     Returns the list of findings that were marked superseded.
     """
@@ -380,8 +344,7 @@ def findings_from_loops(
                 id=new_id("finding"),
                 category="structure",
                 model_type="cld",
-                maturity="proposed",
-                statement="No feedback loops were detected in the model.",
+                    statement="No feedback loops were detected in the model.",
                 origin="data-derived",
                 source_type="analysis-run",
                 model_commit=model_commit,
@@ -416,7 +379,6 @@ def findings_from_loops(
             id=new_id("finding"),
             category="structure",
             model_type="cld",
-            maturity="proposed",
             statement=statement,
             detail=detail,
             payload={
@@ -496,7 +458,6 @@ def findings_from_centrality(
             id=new_id("finding"),
             category="sensitivity",
             model_type="cld",
-            maturity="proposed",
             statement=statement,
             detail=detail,
             payload={
@@ -557,7 +518,6 @@ def findings_from_propagation(
             id=new_id("finding"),
             category="inference",
             model_type="cld",
-            maturity="proposed",
             statement=statement,
             payload={
                 "source_id": source_id,
@@ -614,7 +574,6 @@ def findings_from_dseparation(
             id=new_id("finding"),
             category="inference",
             model_type="dag",
-            maturity="proposed",
             statement=statement,
             payload={
                 "x": x,
@@ -682,7 +641,6 @@ def findings_from_adjustment_sets(
             id=new_id("finding"),
             category="inference",
             model_type="dag",
-            maturity="proposed",
             statement=statement,
             payload={
                 "exposure_id": exposure_id,
@@ -733,7 +691,6 @@ def findings_from_fcm_inference(
             id=new_id("finding"),
             category="dynamics",
             model_type="fcm",
-            maturity="proposed",
             statement=statement,
             payload={
                 "activations": result.activations,

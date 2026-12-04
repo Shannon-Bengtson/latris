@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations.commit import auto_commit
+from latris.operations.maturity import Ladder
 from latris.repo import git
 from latris.repo.project import ProjectPaths, require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_from_string
@@ -572,7 +573,7 @@ def _ghost_for_branch(root: Path, remote: str, branch: str) -> dict[str, Any]:
             {
                 "version_id": node.id,
                 "name": node.name,
-                "maturity": node.maturity,
+                "maturity": Ladder(require_project(root), ref=f"{remote}/{branch}").rung(node),
                 "created_by": node.created_by.model_dump(mode="json"),
             }
         )

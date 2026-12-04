@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from latris.diff.semantic import SemanticEvent
 from latris.operations import lineage as lineage_ops
 from latris.operations import sync as sync_ops
+from latris.operations.maturity import describe
 from latris.repo.git import GitError
 from latris.schema import Maturity
 from latris.server.deps import Root
@@ -88,7 +89,7 @@ def get_tree(root: Root, include_archived: bool = False) -> dict[str, Any]:
 @router.get("/current")
 def get_current(root: Root) -> dict[str, Any]:
     node = lineage_ops.ensure_root_lineage(root)
-    return node.model_dump(mode="json")
+    return describe(node, root=root)
 
 
 @router.post("/milestone", status_code=201)
@@ -100,7 +101,7 @@ def create_milestone(body: MilestoneRequest, root: Root) -> dict[str, Any]:
         root=root,
     )
     mark_own_mutation()
-    return {"result": milestone.model_dump(mode="json"), "commit_sha": sha}
+    return {"result": describe(milestone, root=root), "commit_sha": sha}
 
 
 @router.post("/alternative", status_code=201)
@@ -112,7 +113,7 @@ def create_alternative(body: AlternativeRequest, root: Root) -> dict[str, Any]:
         root=root,
     )
     mark_own_mutation()
-    return {"result": node.model_dump(mode="json"), "branch": branch}
+    return {"result": describe(node, root=root), "branch": branch}
 
 
 @router.post("/restore", status_code=201)
@@ -124,7 +125,7 @@ def restore_from_milestone(body: RestoreRequest, root: Root) -> dict[str, Any]:
         root=root,
     )
     mark_own_mutation()
-    return {"result": node.model_dump(mode="json"), "branch": branch}
+    return {"result": describe(node, root=root), "branch": branch}
 
 
 @router.post("/switch")
@@ -134,7 +135,7 @@ def switch_version(body: SwitchRequest, root: Root) -> dict[str, Any]:
     # Result may be a dict or LineageNode depending on resolution path.
     if isinstance(result, dict):
         return {"result": result}
-    return {"result": result.model_dump(mode="json")}
+    return {"result": describe(result, root=root)}
 
 
 @router.patch("/version")
@@ -146,7 +147,7 @@ def update_version(body: VersionUpdateRequest, root: Root) -> dict[str, Any]:
         root=root,
     )
     mark_own_mutation()
-    return {"result": node.model_dump(mode="json"), "commit_sha": sha}
+    return {"result": describe(node, root=root), "commit_sha": sha}
 
 
 @router.post("/preferred")

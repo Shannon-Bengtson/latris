@@ -38,7 +38,7 @@ class EntryBase(_Base):
     Maturity is no longer per-attribute — it lives on the parent Entity/Edge.
     Per-cell uncertainty is still expressible via Confidence and the
     EvidenceLink audit axes. Full design in
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
     """
 
     target_id: str

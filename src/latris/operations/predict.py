@@ -25,14 +25,16 @@ from typing import Any
 from latris.operations import contract as contract_ops
 from latris.operations._units import with_units
 from latris.operations.errors import NotFoundError
+from latris.operations.maturity import Ladder
 from latris.operations.predictors import Candidate, Predictor
 from latris.repo import git
 from latris.repo.layout import ProjectPaths, pinned_cache_dir
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string
 from latris.schema.contract import Contract, ContractInput
+from latris.schema.maturity import MATURITY_ORDER
 
-REVIEW_LEVELS = ("proposed", "reviewed", "approved")
+REVIEW_LEVELS = MATURITY_ORDER  # the one ladder: proposed, checked, signed-off
 
 
 def _span(lo: float | None, hi: float | None, units: str) -> str:
@@ -119,7 +121,8 @@ def _milestones(name: str, paths: ProjectPaths, refs: list[tuple[Any, str]]) -> 
             continue
         for m in log.entries:
             if name in (m.id, m.name) and m.id not in found:
-                found[m.id] = {"name": m.name, "maturity": m.maturity, "commit": m.commit_sha,
+                # the rung is read where the milestone was: a sign-off about it is committed on that version
+                found[m.id] = {"name": m.name, "maturity": Ladder(paths, ref=ref).rung(m), "commit": m.commit_sha,
                                "latris_version": m.latris_version, "version": node.name if node else "main"}
     return list(found.values())
 
@@ -205,13 +208,13 @@ def materialise(commit: str, paths: ProjectPaths) -> Path:
 
 
 def _review(paths: ProjectPaths, milestone: dict[str, Any] | None) -> dict[str, Any]:
-    """Who has stood behind this version: the version's own maturity, and the milestone's if one was named."""
+    """Who has stood behind this version: the rung the version is on, and the milestone's if one was named."""
     from latris.schema.lineage import LineageNode
 
     out: dict[str, Any] = {"version": None, "maturity": None, "milestone": milestone}
     if paths.lineage_node_yaml.exists():
         node = load_model(LineageNode, paths.lineage_node_yaml)
-        out.update(version=node.name, maturity=node.maturity)
+        out.update(version=node.name, maturity=Ladder(paths).rung(node))
     return out
 
 
@@ -312,7 +315,7 @@ class LoadedModel:
         Returns ``{"outputs": {name: {value | series | distribution | choice, units, label}}, "inputs": {name: {value,
         units, source}}, "warnings": [...], "provenance": {...}}``. An input left out takes the contract's
         default, else the model's own value. A value outside its valid range is used as given and reported
-        in ``warnings``. ``require`` ("reviewed" or "approved") refuses a version that hasn't reached it.
+        in ``warnings``. ``require`` ("checked" or "signed-off") refuses a version that hasn't reached it.
         """
         self._require(require)
         if self.problems:
@@ -390,7 +393,7 @@ class LoadedModel:
         if not level:
             return
         if level not in REVIEW_LEVELS[1:]:
-            raise ValueError("require must be 'reviewed' or 'approved'")
+            raise ValueError("require must be 'checked' or 'signed-off'")
         review = self.provenance["review"]
         have = (review["milestone"] or {}).get("maturity") or review["maturity"] or "proposed"
         if REVIEW_LEVELS.index(have) < REVIEW_LEVELS.index(level):

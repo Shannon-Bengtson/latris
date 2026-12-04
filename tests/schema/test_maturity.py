@@ -9,7 +9,7 @@ from latris.schema.maturity import MATURITY_ORDER, Maturity, MaturityBadges
 
 
 def test_maturity_order_is_three_step():
-    assert MATURITY_ORDER == ("proposed", "reviewed", "approved")
+    assert MATURITY_ORDER == ("proposed", "checked", "signed-off")
 
 
 def test_maturity_badges_default_all_false():
@@ -40,6 +40,6 @@ def test_maturity_badges_rejects_unknown_field():
 
 
 def test_maturity_literal_accepts_three_values():
-    for value in ("proposed", "reviewed", "approved"):
+    for value in ("proposed", "checked", "signed-off"):
         m: Maturity = value  # type: ignore[assignment]
         assert m in MATURITY_ORDER

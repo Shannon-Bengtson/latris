@@ -17,7 +17,7 @@ Provenance records explain the reasoning around the model, not just the model st
 - **Exclusions:** deliberate out-of-scope items.
 - **Predictions:** expected observations if the model is right.
 - **Sessions:** workshops, interviews, or elicitation activities.
-- **Sign-offs:** formal review approvals.
+- **Sign-offs:** a named person signing off the model, or one part of it.
 - **Challenges:** arguments against a model element or claim.
 
 ## What a record is about
@@ -30,12 +30,26 @@ Evidence and challenges can also name what about the part they concern: its desc
 
 Every value a model holds (a probability, a score, a range, a formula) records where it came from and whether a person has checked it. Marking a value checked (`--verified` on the command that sets it) stores who checked it and when. Change the value afterwards and the check is cleared, because what was checked is no longer what is there. Only a person checks: an AI can propose a value, never mark it checked. Results flag the values that matter most and that nobody has checked.
 
+## Proposed, checked, signed off
+
+Factors, links, findings, mappings, versions and milestones each stand on one ladder:
+
+- **Proposed:** it has been added, by a person or an AI, and nobody has confirmed it.
+- **Checked:** a person has looked at it and confirmed it. Latris records who and when (`latris mature review <thing>`).
+- **Signed off:** a named person has signed it off in a given role (`latris mature approve <thing> --role "..."`). The sign-off is a record of its own, listed under Sign-offs.
+
+Latris doesn't store which rung a thing is on: it works it out from the check and the sign-offs, so the two can't disagree.
+
+A sign-off covers the thing as it was when signed. Change it afterwards (rename a factor, edit a finding, change the model under a signed-off version) and the sign-off no longer counts: the thing drops back, and the report shows the sign-off as given for an earlier state. Renaming or retyping a factor or link also clears its check. Nothing is deleted. `latris mature propose <thing>` takes a thing back to proposed: it clears the check and marks a standing sign-off withdrawn, with who withdrew it and when.
+
+Only a person checks or signs off. An AI agent can record one only when you have looked at the thing yourself and asked it to.
+
 ## Best practice
 
 Record why a choice was made, what it affects, and who was involved. This makes exports more credible and reduces the burden of reconstructing decisions later.
 
 ## Removing things keeps the history
 
-Removing a node or link also removes what describes it — its description, confidence, polarity, citations, parameter values, roles and mappings — in the same change. Challenges, questions, sign-offs, assumptions, decisions and findings about it are kept: they are the record of what was argued and approved.
+Removing a node or link also removes what describes it — its description, confidence, polarity, citations, parameter values, roles and mappings — in the same change. Challenges, questions, sign-offs, assumptions, decisions and findings about it are kept: they are the record of what was argued and signed off.
 
 `latris check integrity` checks that every reference between the project's files resolves: no link to a missing node, no citation of a source that isn't in the library, no two nodes with the same name, no duplicate links. The handover check includes it. It also reports a record about something that was never in the model (projects made with older versions could keep a label as text). `latris check integrity --fix` clears rows left behind by older removals or hand edits, and points those records at the factor or link they name.

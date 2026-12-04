@@ -394,8 +394,8 @@ class TestHedgeMode:
         assert hedge_mode_active("cld", ProjectPaths(project)) is True
 
     def test_inactive_with_accepted_findings(self, project: Path):
-        """Even at zero coverage, approved findings suppress hedge mode."""
-        from latris.operations.findings import record_new_finding, set_finding_maturity
+        """Even at zero coverage, findings a person has checked suppress hedge mode."""
+        from latris.operations.findings import record_new_finding
         from latris.operations.interpret import hedge_mode_active
 
         finding, _ = record_new_finding(
@@ -404,7 +404,9 @@ class TestHedgeMode:
             model_type="cld",
             root=project,
         )
-        set_finding_maturity(finding.id, maturity="approved", root=project)
+        from latris.operations.maturity import mark_checked
+
+        mark_checked(finding.id, root=project)
         assert hedge_mode_active("cld", ProjectPaths(project)) is False
 
     def test_inactive_above_threshold(self, tmp_path: Path, git_identity):

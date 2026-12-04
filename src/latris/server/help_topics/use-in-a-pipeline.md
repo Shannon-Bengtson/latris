@@ -57,7 +57,7 @@ A pipeline names exactly what it runs, in three parts:
 
 `latris contract show --version "Wider channel" --milestone "Signed off"` prints what to write down: the version, the milestone, the commit, and "written with latris 0.23.0". Put that latris version in the pipeline's requirements (`latris==0.23.0`). If the pipeline runs an older latris than the model was signed off with, every result carries a warning saying which to install. A model written before latris recorded this shows "(not recorded)".
 
-Predict never refuses an unreviewed version: it reports the review state. A pipeline that wants a gate adds `--require approved`.
+Predict never refuses an unreviewed version: it reports the review state. A pipeline that wants a gate adds `--require signed-off` (or `--require checked`). A sign-off counts only while the model is still the one that was signed.
 
 From Python:
 
@@ -65,7 +65,7 @@ From Python:
 import latris
 model = latris.load("path/to/project", version="Wider channel", milestone="Signed off")
 model.written_with            # "0.23.0": the latris to install
-result = model.predict({"depth": 2.5}, require="approved")
+result = model.predict({"depth": 2.5}, require="signed-off")
 ```
 
 ## Moving to a newer version

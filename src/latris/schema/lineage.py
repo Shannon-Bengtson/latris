@@ -11,8 +11,7 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import HumanActor
-from latris.schema.maturity import Maturity
+from latris.schema.common import Check, HumanActor
 
 
 class _Base(SchemaModel):
@@ -29,11 +28,11 @@ class LineageNode(_Base):
 
     id: str
     name: str
-    maturity: Maturity = "proposed"
+    checked: Check | None = None
     relationship: Literal["original", "alternative"]
     created_by: HumanActor
     notes: str | None = None
-    # Lifecycle (orthogonal to maturity): a version retired by a Reconcile
+    # Lifecycle (apart from the ladder): a version retired by a Reconcile
     # decision is archived rather than deleted, recording the surviving
     # version that superseded it. Additive + defaulted so pre-existing
     # committed lineage-node.yaml round-trips unchanged.
@@ -51,7 +50,7 @@ class Milestone(_Base):
     id: str
     name: str
     commit_sha: str
-    maturity: Maturity = "proposed"
+    checked: Check | None = None
     created_by: HumanActor
     notes: str | None = None
     # The latris the milestone was marked with: what a pipeline pinned to it should install

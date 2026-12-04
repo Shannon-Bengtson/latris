@@ -46,6 +46,7 @@ from latris.schema import (
     Substrate,
 )
 from latris.schema.ids import id_timestamp
+from latris.schema.maturity import RUNG_WORDS
 
 
 def _md_escape(text: str) -> str:
@@ -192,6 +193,8 @@ class _Report:
     sessions: list[Any]
     show_ids: bool
     signoffs: list[Any]
+    # The one ladder (``operations/maturity.py``): which rung each thing is on, read from the sign-offs.
+    ladder: Any
     substrate: Substrate
     # Everything an entry can be about, by ID: what to call it (``operations/targets.names``).
     target_names: dict[str, str]
@@ -223,6 +226,7 @@ def render(
     fenced ``latris-chart`` block before each result for the app to draw.
     """
     from latris.exporters.packs import get_pack
+    from latris.operations.maturity import Ladder
 
     included = None
     if sections:
@@ -321,6 +325,7 @@ def render(
         sessions=sessions,
         show_ids=show_ids,
         signoffs=signoffs,
+        ladder=Ladder(paths),
         substrate=substrate,
         reader=pack in _READER_PACKS,
         parted=bool(pack and get_pack(pack).parts and not sections),
@@ -700,6 +705,19 @@ def _section_decisions(rep: _Report) -> None:
         rep.out.append("")
 
 
+def _signoff_standing(rep: _Report, signoff: Any) -> str:
+    """What to add to a sign-off that no longer stands: it was taken back, or what it covered has changed."""
+    if signoff.withdrawn is not None:
+        return f" _(withdrawn by {_actor_name(signoff.withdrawn.author)}, {signoff.withdrawn.at.date().isoformat()})_"
+    from latris.operations.maturity import signoff_fingerprint
+
+    covered = signoff_fingerprint(signoff.target_id, rep.paths)
+    if signoff.fingerprint and signoff.fingerprint != covered:
+        what = "the model" if signoff.target_id is None else "what it covers"
+        return f" _(given for an earlier state: {what} has changed since)_"
+    return ""
+
+
 def _section_signoffs(rep: _Report) -> None:
     if rep.include("signoffs"):
         rep.out.append("## Sign-offs")
@@ -712,7 +730,7 @@ def _section_signoffs(rep: _Report) -> None:
                 rep.out.append(
                     f"- **{s.role}** on _{_md_escape(s.scope)}_ — "
                     f"{_actor_name(s.reviewer)}, {s.signed_at.date().isoformat()}"
-                    f"{notes}"
+                    f"{notes}{_signoff_standing(rep, s)}"
                 )
         rep.out.append("")
 
@@ -990,22 +1008,21 @@ def _section_analyses(rep: _Report) -> None:
 
 def _section_findings(rep: _Report) -> None:
     if rep.include("findings"):
-        # Client/publication packs only show approved findings.
-        visible_maturities = {"proposed", "reviewed", "approved"}
+        # Client/publication packs only show findings a person stands behind (checked, or signed off).
+        rung = {f.id: rep.ladder.rung(f) for f in rep.all_findings}
+        visible = list(rep.all_findings)
         if rep.pack == "client" or rep.pack == "publication":
-            visible_maturities = {"approved"}
-
-        visible = [f for f in rep.all_findings if f.maturity in visible_maturities]
+            visible = [f for f in rep.all_findings if rung[f.id] != "proposed"]
         if rep.reader and not visible:
             return  # a reader pack carries no empty section (drafts wait for approval)
 
         rep.out.append("## Findings")
         rep.out.append("")
-        waiting = sum(1 for f in rep.all_findings if f.maturity in {"proposed", "reviewed"} and f not in visible)
+        waiting = sum(1 for f in rep.all_findings if f not in visible)
         if not visible and waiting:
             rep.out.append(
                 f"_{waiting} draft finding{'s are' if waiting != 1 else ' is'} not shown here "
-                f"until a person approves {'them' if waiting != 1 else 'it'}._"
+                f"until a person checks {'them' if waiting != 1 else 'it'}._"
             )
         elif not visible:
             rep.out.append("_No findings recorded._")
@@ -1017,10 +1034,11 @@ def _section_findings(rep: _Report) -> None:
                 rep.out.append(f"### {cat.title()}")
                 rep.out.append("")
                 for f in cat_findings:
-                    draft_marker = " _(proposed)_" if f.maturity == "proposed" else ""
+                    draft_marker = " _(proposed)_" if rung[f.id] == "proposed" else ""
                     date_str = id_timestamp(f.id).date().isoformat()
                     rep.out.append(
-                        f"- **{_md_escape(f.statement)}**{draft_marker}  _({f.model_type}, {f.maturity}, {date_str})_"
+                        f"- **{_md_escape(f.statement)}**{draft_marker}  "
+                        f"_({f.model_type}, {RUNG_WORDS[rung[f.id]]}, {date_str})_"
                     )
                     if f.detail:
                         for line in f.detail.splitlines():
@@ -1066,7 +1084,7 @@ def _section_milestones(rep: _Report) -> None:
                 date = milestone_dates.get(m.commit_sha)
                 date_str = date.date().isoformat() if date else "—"
                 rep.out.append(
-                    f"- **{_md_escape(m.name)}** ({m.maturity}) — "
+                    f"- **{_md_escape(m.name)}** ({RUNG_WORDS[rep.ladder.rung(m)]}) — "
                     f"by {_actor_name(m.created_by)}, "
                     f"{date_str}{notes}"
                 )

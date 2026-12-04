@@ -173,9 +173,9 @@ def test_maturity_goes_through_the_same_resolver(project) -> None:
     signed = [s.target_id for s in load_model(SignoffLog, ProjectPaths(root).signoffs_yaml).entries]
     assert signed[1] == finding.id and signed[0].startswith("edge_")
     with pytest.raises(ValueError, match="nothing matches"):
-        maturity.mark_reviewed("Staffing", root=root)
-    with pytest.raises(ValueError, match="the model as a whole has no maturity of its own"):
-        maturity.mark_reviewed("", root=root)
+        maturity.mark_checked("Staffing", root=root)
+    with pytest.raises(ValueError, match="the model as a whole isn't checked item by item"):
+        maturity.mark_checked("", root=root)
 
 
 # ── Integrity: removed is history, never-anything is an error ───────────

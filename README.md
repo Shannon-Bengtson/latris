@@ -389,7 +389,7 @@ latris build --spec model.yaml
 #        rationale: "Demand data only covers 2019-2023."}
 #   questions: ["Does recognition matter independently of workload?"]
 #   decisions: [{statement: "Left out paid staff.", rationale: "The program has none."}]
-#   findings:                            # recorded as proposed; a person approves them
+#   findings:                            # recorded as proposed; a person checks them
 #     - {statement: "Workload drives departures through burnout.", category: dynamics,
 #        targets: ["Workload -> Burnout"]}
 #   challenges: [{argument: "Burnout may follow intent to leave.", target: "Burnout"}]
@@ -439,7 +439,7 @@ Choosing a report — pick the pack for whoever will read it
 
 | Pack | For | What's in it |
 |---|---|---|
-| `client` | a client, board or funder | **answer first**, in parts: Summary (answer, size, approved findings), The model (diagrams), What the analysis shows (current results, written-up findings), How confident we are (confidence, contested links, what the person reviewed, assumptions, exclusions), then a Technical appendix (links, factors, evidence, methods, sources) — only written-up interpretation and current results; no internal IDs, bylines or change log |
+| `client` | a client, board or funder | **answer first**, in parts: Summary (answer, size, the findings a person has checked), The model (diagrams), What the analysis shows (current results, written-up findings), How confident we are (confidence, contested links, what the person reviewed, assumptions, exclusions), then a Technical appendix (links, factors, evidence, methods, sources) — only written-up interpretation and current results; no internal IDs, bylines or change log |
 | `publication` | a paper or public write-up | as `client`, with full references |
 | `review` | a reviewer checking the model | evidence, open challenges and questions, findings |
 | `workshop` | a stakeholder session | structure, assumptions, open questions, session notes |
@@ -549,8 +549,9 @@ Tips for agents:
   volunteers) take `confidence: by-definition` (or `latris attr set <link>
   confidence by-definition`). They need no source: they don't count against
   coverage, and the figure draws them solid rather than as unproven.
-- **Findings you add are proposed.** The client report lists only approved
-  ones (it says how many are waiting); a person approves each with
+- **Findings you add are proposed.** The client report lists only the ones
+  a person has checked (it says how many are waiting); a person checks each
+  with `latris mature review <finding-id>`, or signs it off with
   `latris mature approve <finding-id>`.
 - **`latris ai task apply` stops for a person's y/N** before it changes the
   model — by design. Leave the task and response files for them; results
@@ -561,7 +562,7 @@ Tips for agents:
 - **Before handing over, run `latris check handover`.** It lists what's
   left — links with no source, citations not checked against their source,
   cited sources with nothing on file showing they were read, checks whose
-  quote isn't in the stored text, findings waiting for approval, sections
+  quote isn't in the stored text, findings no person has checked, sections
   without prose or written before the model last changed, contradictions,
   broken references between files (`latris check integrity`) — each with
   how to fix it, and exits 1 until it's clear. Tell the person

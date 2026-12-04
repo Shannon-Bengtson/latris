@@ -1,8 +1,9 @@
-"""Maturity operations: propose / mark_reviewed / approve across every artifact store (#70).
+"""The one ladder: propose / mark_checked / approve across every store, and the rung read back (#70, #144).
 
-Each round trip sets maturity through the public operation, reloads the store from disk and checks that
-only that item's ``maturity`` changed, that the commit touched only the store it should, and that a target
-nothing matches (or whose store doesn't exist yet) is refused without writing anything.
+Each round trip moves a thing through the public operation, reloads the store from disk and checks that
+only that item's ``checked`` changed, that the commit touched only the files it should, and that a target
+nothing matches (or whose store doesn't exist yet) is refused without writing anything. The rung is never
+stored: it is read from ``checked`` and the sign-offs that still stand.
 """
 
 from __future__ import annotations
@@ -30,9 +31,15 @@ from latris.schema import (
 
 SETTERS = [
     (maturity_ops.propose, "proposed"),
-    (maturity_ops.mark_reviewed, "reviewed"),
-    (maturity_ops.approve, "approved"),
+    (maturity_ops.mark_checked, "checked"),
+    (maturity_ops.approve, "signed-off"),
 ]
+
+
+def _written(root: Path, level: str, store: Path) -> set[str]:
+    """The files a move to ``level`` commits: the thing's own store for its check, the sign-offs for a sign-off."""
+    paths = require_project(root)
+    return {_rel(root, paths.signoffs_yaml if level == "signed-off" else store)}
 
 
 def _head(root: Path) -> str:
@@ -53,10 +60,10 @@ def _rel(root: Path, path: Path) -> str:
 
 
 def _dumps(items, changed_id: str, key: str = "id") -> tuple[dict, list[dict]]:
-    """The changed item without its maturity, and every other item in full."""
+    """The changed item without its check, and every other item in full."""
     target = next(i for i in items if getattr(i, key) == changed_id)
     return (
-        target.model_dump(mode="json", exclude={"maturity"}),
+        target.model_dump(mode="json", exclude={"checked"}),
         [i.model_dump(mode="json") for i in items if getattr(i, key) != changed_id],
     )
 
@@ -80,7 +87,7 @@ def test_entity_round_trip(two_node_project_root: Path, setter, level) -> None:
     before = load_model(Substrate, paths.conceptual_yaml)
     price = next(e for e in before.entities if e.label == "Price")
     if level == "proposed":  # start somewhere else so the change is visible
-        maturity_ops.mark_reviewed(price.id, root=root)
+        maturity_ops.mark_checked(price.id, root=root)
         before = load_model(Substrate, paths.conceptual_yaml)
     head = _head(root)
 
@@ -89,13 +96,11 @@ def test_entity_round_trip(two_node_project_root: Path, setter, level) -> None:
     assert result == level
     assert sha == _head(root) != head
     after = load_model(Substrate, paths.conceptual_yaml)
-    assert next(e for e in after.entities if e.id == price.id).maturity == level
+    assert maturity_ops.rung(price.id, root=root) == level
+    assert (next(e for e in after.entities if e.id == price.id).checked is not None) == (level == "checked")
     assert _dumps(after.entities, price.id) == _dumps(before.entities, price.id)
     assert [e.model_dump() for e in after.edges] == [e.model_dump() for e in before.edges]
-    expected = {_rel(root, paths.conceptual_yaml)}
-    if level == "approved":
-        expected.add(_rel(root, paths.signoffs_yaml))
-    assert _files_in_head(root) == expected
+    assert _files_in_head(root) == _written(root, level, paths.conceptual_yaml)
     assert _clean(root)
 
 
@@ -105,23 +110,24 @@ def test_edge_round_trip_by_id_and_by_name(two_node_project_root: Path) -> None:
     before = load_model(Substrate, paths.conceptual_yaml)
     edge = before.edges[0]
 
-    maturity_ops.mark_reviewed(edge.id, root=root)
+    maturity_ops.mark_checked(edge.id, root=root)
     mid = load_model(Substrate, paths.conceptual_yaml)
-    assert mid.edges[0].maturity == "reviewed"
-    assert mid.edges[0].model_dump(exclude={"maturity"}) == edge.model_dump(exclude={"maturity"})
+    assert mid.edges[0].checked is not None and maturity_ops.rung(edge.id, root=root) == "checked"
+    assert mid.edges[0].model_dump(exclude={"checked"}) == edge.model_dump(exclude={"checked"})
     assert [e.model_dump() for e in mid.entities] == [e.model_dump() for e in before.entities]
 
     maturity_ops.propose("Price -> Demand", root=root)
-    assert load_model(Substrate, paths.conceptual_yaml).edges[0].maturity == "proposed"
+    assert load_model(Substrate, paths.conceptual_yaml).edges[0].checked is None
+    assert maturity_ops.rung(edge.id, root=root) == "proposed"
 
 
 def test_edge_by_id_prefix(two_node_project_root: Path) -> None:
     root = two_node_project_root
     paths = require_project(root)
     edge = load_model(Substrate, paths.conceptual_yaml).edges[0]
-    level, _ = maturity_ops.mark_reviewed(edge.id[:12], root=root)
-    assert level == "reviewed"
-    assert load_model(Substrate, paths.conceptual_yaml).edges[0].maturity == "reviewed"
+    level, _ = maturity_ops.mark_checked(edge.id[:12], root=root)
+    assert level == "checked"
+    assert load_model(Substrate, paths.conceptual_yaml).edges[0].checked is not None
 
 
 def test_approve_writes_signoff(two_node_project_root: Path, git_identity) -> None:
@@ -142,6 +148,8 @@ def test_approve_writes_signoff(two_node_project_root: Path, git_identity) -> No
     assert second.reviewer == reviewer
     assert (second.role, second.scope, second.notes) == ("Lead", "Factor", "ok")
     assert first.id != second.id
+    # each records the state of the factor it covered
+    assert first.fingerprint == second.fingerprint == maturity_ops.fingerprint_of(price) != ""
 
 
 def test_unknown_target_is_refused(two_node_project_root: Path) -> None:
@@ -167,14 +175,11 @@ def test_mapping_round_trip(two_node_project_root: Path, setter, level) -> None:
     assert result == level
     after = load_model(MappingRegistry, paths.mappings_yaml)
     target = next(m for m in after.entries if m.l3_id == "fcmnode.price")
-    assert target.maturity == level
+    assert maturity_ops.Ladder(paths).rung(target) == level
     assert _dumps(after.entries, "fcmnode.price", key="l3_id") == _dumps(before.entries, "fcmnode.price", key="l3_id")
     assert after.left_out == before.left_out
     assert load_model(Substrate, paths.conceptual_yaml) == sub_before
-    expected = {_rel(root, paths.mappings_yaml)}
-    if level == "approved":
-        expected.add(_rel(root, paths.signoffs_yaml))
-    assert _files_in_head(root) == expected
+    assert _files_in_head(root) == _written(root, level, paths.mappings_yaml)
 
 
 def test_mapping_setter_sets_every_mapping_with_the_l3_id(two_node_project_root: Path) -> None:
@@ -184,9 +189,10 @@ def test_mapping_setter_sets_every_mapping_with_the_l3_id(two_node_project_root:
     price, _ = load_model(Substrate, paths.conceptual_yaml).entities
     mapping_ops.map_to_view(price.id, "fcm", l3_id="shared.price", root=root)
     mapping_ops.map_to_view(price.id, "cld", l3_id="shared.price", root=root)
-    maturity_ops.mark_reviewed("shared.price", root=root)
+    maturity_ops.mark_checked("shared.price", root=root)
     after = load_model(MappingRegistry, paths.mappings_yaml)
-    assert [m.maturity for m in after.entries if m.l3_id == "shared.price"] == ["reviewed", "reviewed"]
+    ladder = maturity_ops.Ladder(paths)
+    assert [ladder.rung(m) for m in after.entries if m.l3_id == "shared.price"] == ["checked", "checked"]
 
 
 def test_ambiguous_label_is_reported_as_ambiguous(two_node_project_root: Path) -> None:
@@ -201,7 +207,7 @@ def test_ambiguous_label_is_reported_as_ambiguous(two_node_project_root: Path) -
     sub.entities.append(Entity(id="node_01ZZZZZZZZZZZZZZZZZZZZZZZZ", kind=price.kind, label=price.label.upper()))
     dump_model(sub, paths.conceptual_yaml)
     with pytest.raises(ValueError, match="ambiguous"):
-        maturity_ops.mark_reviewed(price.label, root=root)
+        maturity_ops.mark_checked(price.label, root=root)
 
 
 def test_mapping_store_missing(two_node_project_root: Path) -> None:
@@ -228,7 +234,7 @@ def test_finding_round_trip(two_node_project_root: Path, setter, level) -> None:
     paths = require_project(root)
     first, second = _two_findings(root)
     if level == "proposed":
-        maturity_ops.mark_reviewed(second.id, root=root)
+        maturity_ops.mark_checked(second.id, root=root)
     before = list(iter_jsonl(Finding, paths.findings_jsonl))
     sub_before = load_model(Substrate, paths.conceptual_yaml)
 
@@ -237,14 +243,13 @@ def test_finding_round_trip(two_node_project_root: Path, setter, level) -> None:
     assert result == level
     after = list(iter_jsonl(Finding, paths.findings_jsonl))
     assert [f.id for f in after] == [first.id, second.id]  # order kept, nothing duplicated
-    assert next(f for f in after if f.id == second.id).maturity == level
+    assert maturity_ops.rung(second.id, root=root) == level
+    assert maturity_ops.rung(first.id, root=root) == "proposed"
     assert _dumps(after, second.id) == _dumps(before, second.id)
     assert load_model(Substrate, paths.conceptual_yaml) == sub_before
-    expected = {_rel(root, paths.findings_jsonl)}
-    if level == "approved":
-        expected.add(_rel(root, paths.signoffs_yaml))
+    if level == "signed-off":
         assert load_model(SignoffLog, paths.signoffs_yaml).entries[-1].target_id == second.id
-    assert _files_in_head(root) == expected
+    assert _files_in_head(root) == _written(root, level, paths.findings_jsonl)
 
 
 def test_findings_store_missing(empty_project_root: Path) -> None:
@@ -270,7 +275,7 @@ def test_unknown_finding_id_leaves_findings_untouched(two_node_project_root: Pat
 def test_milestone_round_trip(two_node_project_root: Path, setter, level) -> None:
     root = two_node_project_root
     paths = require_project(root)
-    start = "reviewed" if level == "proposed" else "proposed"
+    start = "checked" if level == "proposed" else "proposed"
     m1, _ = lineage_ops.create_milestone("First draft", maturity=start, notes="n1", root=root)
     m2, _ = lineage_ops.create_milestone("Second draft", maturity=start, root=root)
     before = load_model(MilestoneLog, paths.milestones_yaml).entries
@@ -281,13 +286,11 @@ def test_milestone_round_trip(two_node_project_root: Path, setter, level) -> Non
     assert result == level
     after = load_model(MilestoneLog, paths.milestones_yaml).entries
     assert [m.id for m in after] == [m1.id, m2.id]
-    assert after[0].maturity == level
+    ladder = maturity_ops.Ladder(paths)
+    assert (ladder.rung(after[0]), ladder.rung(after[1])) == (level, start)
     assert _dumps(after, m1.id) == _dumps(before, m1.id)
     assert load_model(LineageNode, paths.lineage_node_yaml) == node_before
-    expected = {_rel(root, paths.milestones_yaml)}
-    if level == "approved":
-        expected.add(_rel(root, paths.signoffs_yaml))
-    assert _files_in_head(root) == expected
+    assert _files_in_head(root) == _written(root, level, paths.milestones_yaml)
 
 
 def test_milestone_store_missing(two_node_project_root: Path) -> None:
@@ -316,7 +319,7 @@ def test_lineage_round_trip(two_node_project_root: Path, setter, level) -> None:
     paths = require_project(root)
     node = lineage_ops.ensure_root_lineage(root)
     if level == "proposed":
-        maturity_ops.mark_reviewed(node.id, root=root)
+        maturity_ops.mark_checked(node.id, root=root)
     before = load_model(LineageNode, paths.lineage_node_yaml)
     milestones_before = paths.milestones_yaml.read_text(encoding="utf-8")
 
@@ -324,13 +327,10 @@ def test_lineage_round_trip(two_node_project_root: Path, setter, level) -> None:
 
     assert result == level
     after = load_model(LineageNode, paths.lineage_node_yaml)
-    assert after.maturity == level
-    assert after.model_dump(exclude={"maturity"}) == before.model_dump(exclude={"maturity"})
+    assert maturity_ops.Ladder(paths).rung(after) == level
+    assert after.model_dump(exclude={"checked"}) == before.model_dump(exclude={"checked"})
     assert paths.milestones_yaml.read_text(encoding="utf-8") == milestones_before
-    expected = {_rel(root, paths.lineage_node_yaml)}
-    if level == "approved":
-        expected.add(_rel(root, paths.signoffs_yaml))
-    assert _files_in_head(root) == expected
+    assert _files_in_head(root) == _written(root, level, paths.lineage_node_yaml)
 
 
 def test_lineage_store_missing(two_node_project_root: Path) -> None:
@@ -349,20 +349,152 @@ def test_other_lineage_id_is_refused(two_node_project_root: Path) -> None:
     assert paths.lineage_node_yaml.read_text(encoding="utf-8") == text
 
 
-# ── Invalid maturity ─────────────────────────────────────────────────────
+# ── The rung is read, never stored ───────────────────────────────────────
 
 
-@pytest.mark.parametrize("bad", ["bogus", "Approved", "", None])
-def test_invalid_maturity_is_refused_before_writing(two_node_project_root: Path, bad) -> None:
-    """The setters assign without validation, so the chokepoint checks the level before anything is written."""
+@pytest.mark.parametrize("bad", ["bogus", "Checked", "approved", "reviewed", ""])
+def test_an_unknown_rung_is_refused_before_writing(two_node_project_root: Path, bad) -> None:
     root = two_node_project_root
     paths = require_project(root)
     price = load_model(Substrate, paths.conceptual_yaml).entities[0]
     text = paths.conceptual_yaml.read_text(encoding="utf-8")
-    with pytest.raises(ValueError, match="maturity"):
-        maturity_ops._resolve_and_set(price.id, bad, paths)
+    with pytest.raises(ValueError, match="unknown rung"):
+        maturity_ops.set_rung(price.id, bad, root=root)
     assert paths.conceptual_yaml.read_text(encoding="utf-8") == text
-    assert load_model(Substrate, paths.conceptual_yaml).entities[0].maturity == price.maturity
+
+
+def test_no_file_stores_a_rung(two_node_project_root: Path) -> None:
+    """Nothing on disk says "maturity": signing off writes a sign-off, and the rung is read from it."""
+    root = two_node_project_root
+    paths = require_project(root)
+    price = load_model(Substrate, paths.conceptual_yaml).entities[0]
+    finding, _ = record_new_finding("First", "structure", "cld", root=root)
+    lineage_ops.create_milestone("Draft", maturity="signed-off", root=root)
+    maturity_ops.approve(price.id, root=root)
+    maturity_ops.mark_checked(finding.id, root=root)
+    for path in sorted(root.rglob("*")):
+        if path.is_file() and ".git" not in path.parts and path.suffix in {".yaml", ".jsonl"}:
+            assert "maturity" not in path.read_text(encoding="utf-8"), path
+
+
+def test_set_rung_moves_through_all_three(two_node_project_root: Path) -> None:
+    root = two_node_project_root
+    for level in ("checked", "signed-off", "proposed", "signed-off"):
+        result, _ = maturity_ops.set_rung("Price", level, role="Lead", root=root)
+        assert result == level == maturity_ops.rung("Price", root=root)
+
+
+def test_a_signoff_lapses_when_the_thing_changes(two_node_project_root: Path) -> None:
+    """Changing a thing clears its check, and a sign-off about it no longer stands: it covered what was there."""
+    from latris.operations import nodes as node_ops
+
+    root = two_node_project_root
+    paths = require_project(root)
+    maturity_ops.mark_checked("Price", root=root)
+    maturity_ops.approve("Price", root=root)
+    assert maturity_ops.rung("Price", root=root) == "signed-off"
+
+    node_ops.rename_node("Price", "Unit price", root=root)
+
+    assert maturity_ops.rung("Unit price", root=root) == "proposed"
+    price = next(e for e in load_model(Substrate, paths.conceptual_yaml).entities if e.label == "Unit price")
+    ladder = maturity_ops.Ladder(paths)
+    (signoff,) = ladder.about(price.id)
+    assert signoff.withdrawn is None and not ladder.stands(signoff, price)  # kept as a record, no longer standing
+
+    node_ops.rename_node("Unit price", "Price", root=root)  # back to what was signed
+    assert maturity_ops.rung("Price", root=root) == "signed-off"
+
+
+@pytest.mark.parametrize("change", ["retype_node", "retype_edge"])
+def test_retyping_clears_the_check(two_node_project_root: Path, change) -> None:
+    from latris.operations import edges as edge_ops
+    from latris.operations import nodes as node_ops
+
+    root = two_node_project_root
+    target = "Price" if change == "retype_node" else "Price -> Demand"
+    maturity_ops.mark_checked(target, root=root)
+    if change == "retype_node":
+        node_ops.retype_node("Price", "event", root=root)
+    else:
+        edge_ops.retype_edge("Price -> Demand", "temporal", root=root)
+    assert maturity_ops.rung(target, root=root) == "proposed"
+
+
+def test_checking_a_thing_does_not_lapse_its_signoff(two_node_project_root: Path) -> None:
+    """Who has accepted a thing isn't part of what it says: the fingerprint leaves the provenance block out."""
+    root = two_node_project_root
+    maturity_ops.approve("Price", root=root)
+    level, _ = maturity_ops.mark_checked("Price", root=root)
+    assert level == "signed-off" == maturity_ops.rung("Price", root=root)
+
+
+def test_propose_withdraws_a_standing_signoff_and_keeps_it_on_record(two_node_project_root: Path, git_identity) -> None:
+    root = two_node_project_root
+    paths = require_project(root)
+    price = load_model(Substrate, paths.conceptual_yaml).entities[0]
+    maturity_ops.approve(price.id, root=root)
+
+    maturity_ops.propose(price.id, root=root)
+
+    assert maturity_ops.rung(price.id, root=root) == "proposed"
+    (signoff,) = maturity_ops.Ladder(paths).about(price.id)
+    assert signoff.withdrawn is not None and signoff.withdrawn.author.name == git_identity[0]
+    assert _files_in_head(root) == {_rel(root, paths.signoffs_yaml)}  # the factor had no check to clear
+    # a withdrawn sign-off never comes back, even though the factor is as it was
+    assert maturity_ops.rung(price.id, root=root) == "proposed"
+
+
+def test_a_project_signoff_stands_until_the_model_changes(two_node_project_root: Path) -> None:
+    from latris.operations import nodes as node_ops
+    from latris.operations import provenance as prov_ops
+
+    root = two_node_project_root
+    paths = require_project(root)
+    assert maturity_ops.Ladder(paths).project_rung() == "proposed"
+    signoff, _ = prov_ops.record_signoff(role="Lead", root=root)
+    assert signoff.fingerprint == maturity_ops.project_fingerprint(paths)
+    assert maturity_ops.Ladder(paths).project_rung() == "signed-off"
+
+    maturity_ops.mark_checked("Price", root=root)  # a check isn't a change to the model
+    assert maturity_ops.Ladder(paths).project_rung() == "signed-off"
+
+    node_ops.add_node("Supply", root=root)
+    assert maturity_ops.Ladder(paths).project_rung() == "proposed"
+
+
+def test_a_version_signoff_covers_the_model_and_is_read_from_another_branch(two_node_project_root: Path) -> None:
+    from latris.operations import nodes as node_ops
+
+    root = two_node_project_root
+    paths = require_project(root)
+    node = lineage_ops.ensure_root_lineage(root)
+    maturity_ops.mark_checked(node.id, root=root)  # writes the version's own file
+    maturity_ops.approve(node.id, root=root)
+    node = load_model(LineageNode, paths.lineage_node_yaml)
+    assert maturity_ops.Ladder(paths).rung(node) == "signed-off"
+    assert maturity_ops.Ladder(paths, ref="HEAD").rung(node) == "signed-off"  # as committed, without a checkout
+    assert maturity_ops.project_fingerprint(paths, ref="HEAD") == maturity_ops.project_fingerprint(paths)
+
+    node_ops.add_node("Supply", root=root)
+    assert maturity_ops.Ladder(paths).rung(node) == "checked"  # the sign-off covered the model as it was
+    assert maturity_ops.Ladder(paths, ref="HEAD").rung(node) == "checked"
+    assert maturity_ops.Ladder(paths, ref="HEAD~1").rung(node) == "signed-off"
+
+
+def test_the_model_as_a_whole_has_no_check(two_node_project_root: Path) -> None:
+    with pytest.raises(ValueError, match="isn't checked item by item"):
+        maturity_ops.mark_checked("", root=two_node_project_root)
+
+
+def test_an_ai_driven_session_cannot_mark_checked(two_node_project_root: Path, monkeypatch) -> None:
+    from latris.schema.common import DEFAULT_ORIGIN_ENV
+
+    monkeypatch.setenv(DEFAULT_ORIGIN_ENV, "ai-proposed")
+    head = _head(two_node_project_root)
+    with pytest.raises(ValueError, match="only a person can mark something checked"):
+        maturity_ops.mark_checked("Price", root=two_node_project_root)
+    assert _head(two_node_project_root) == head and _clean(two_node_project_root)
 
 
 # ── Derived badges ───────────────────────────────────────────────────────

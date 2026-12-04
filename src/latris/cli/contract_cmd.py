@@ -296,7 +296,7 @@ def predict(
                                                 "version's name (default: the project as it is now)."),
     version: str = _VERSION,
     milestone: str = _MILESTONE,
-    require: str = typer.Option(None, "--require", help="Refuse a version that isn't at least: reviewed | approved."),
+    require: str = typer.Option(None, "--require", help="Refuse a version that isn't at least: checked | signed-off."),
 ) -> None:
     """Run the model on inputs you give and print its outputs. Nothing is recorded.
 

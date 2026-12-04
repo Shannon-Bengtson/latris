@@ -68,7 +68,7 @@ def test_the_spec_carries_targets_findings_challenges_and_prose(built: Path) -> 
     assert assumptions[1].rationale == "Same roster rules."
     assert load_model(ReferenceLibrary, paths.references_yaml).entries[0].notes == "n=412; burnout OR 2.1"
     (finding,) = list_findings(root=built)
-    assert finding.maturity == "proposed" and len(finding.target_ids) == 2
+    assert finding.checked is None and len(finding.target_ids) == 2
     (challenge,) = load_model(ChallengeLog, paths.challenges_yaml).entries
     assert challenge.state == "open" and challenge.target_id.startswith("edge_")
     answer = next(s for s in load_interpretation(root=built).sections if s.section_type == "answer_to_question")

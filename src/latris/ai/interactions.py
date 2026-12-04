@@ -8,7 +8,7 @@ The log doubles as bespoke project memory: a future retrieval layer will
 query by target_id/related_attribute/adoption to assemble context for the
 next call. The field is named ``adoption`` (not ``approval``) so the
 word "approved" stays reserved for the unified Maturity ladder; see
-docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+docs/engineering/SCHEMA_NOTES.md → "The ladder".
 """
 
 from __future__ import annotations
@@ -168,7 +168,7 @@ def set_adoption(
 
     "approved" / "rejected" here mean "the human adopted the AI proposal"
     or "the human rejected it" — distinct from artifact maturity. See
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
 
     ``rejection_reason`` is the optional human note captured on the reject
     path (docs/engineering/TELEMETRY.md); ignored for approvals.

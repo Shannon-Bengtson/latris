@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from latris.operations._actor import author as _author
+from latris.operations._actor import check as _check
 from latris.operations._resolve import ResolveError
 from latris.operations.commit import auto_commit
+from latris.operations.maturity import Ladder, describe
 from latris.repo import git
 from latris.repo.lineage_index import build_lineage_index
 from latris.repo.project import require_project
@@ -103,13 +105,16 @@ def create_milestone(
     ensure_root_lineage(root)
 
     import latris
+    from latris.operations import maturity as ladder_ops
 
+    if maturity not in ladder_ops.MATURITY_ORDER:
+        raise ValueError(f"unknown rung {maturity!r}: expected one of {', '.join(ladder_ops.MATURITY_ORDER)}")
     sha = git.head_sha(root)
     milestone = Milestone(
         id=new_id("milestone"),
         name=name,
         commit_sha=sha,
-        maturity=maturity,
+        checked=_check(root, maturity != "proposed"),  # signing it off records the check too
         created_by=_author(root),
         notes=notes,
         latris_version=latris.__version__,
@@ -124,6 +129,8 @@ def create_milestone(
         subject=f"Marked milestone: {name}",
         paths=[paths.milestones_yaml],
     )
+    if maturity == "signed-off":
+        _, commit_sha = ladder_ops.approve(milestone.id, scope=f"Milestone {name}", root=root)
     return milestone, commit_sha
 
 
@@ -335,7 +342,8 @@ def get_lineage_tree(root: Path | None = None, *, include_archived: bool = False
         log = load_model(MilestoneLog, paths.milestones_yaml)
         current_id = _current_version_id(nodes, current)
         if current_id:
-            milestones[current_id] = [m.model_dump(mode="json") for m in log.entries]
+            ladder = Ladder(paths)
+            milestones[current_id] = [describe(m, ladder=ladder) for m in log.entries]
 
     current_id = _current_version_id(nodes, current)
     preferred_id = _read_preferred(paths, nodes)
@@ -354,7 +362,12 @@ def get_lineage_tree(root: Path | None = None, *, include_archived: bool = False
     sync_info = _sync_info(root)
 
     return {
-        "nodes": [n.model_dump(mode="json") for n in nodes],
+        # Each version with the rung it is on, read on its own branch (its sign-offs are committed there).
+        "nodes": [
+            describe(n, ladder=Ladder(paths, ref=None if index.branch_for_node.get(n.id, current) == current
+                                      else index.branch_for_node[n.id]))
+            for n in nodes
+        ],
         "edges": [
             {"source": parent_id, "target": child_id}
             for parent_id, child_id in index.edges
@@ -418,7 +431,8 @@ def update_version(
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[LineageNode, str]:
-    """Update the current version's name, maturity, or notes."""
+    """Update the current version's name or notes, or move it on the ladder (``maturity``: back to
+    proposed, checked by you, or signed off; ``operations/maturity.py``)."""
     paths = require_project(root)
     root = paths.root
     node = ensure_root_lineage(root)
@@ -427,22 +441,26 @@ def update_version(
     if name is not None and name != node.name:
         node.name = name
         dirty = True
-    if maturity is not None and maturity != node.maturity:
-        node.maturity = maturity
-        dirty = True
     if notes is not None and notes != node.notes:
         node.notes = notes
         dirty = True
 
-    if not dirty:
-        return node, ""
+    sha = ""
+    if dirty:
+        dump_model(node, paths.lineage_node_yaml)
+        sha = auto_commit(
+            root,
+            subject=f"Updated version: {node.name}",
+            paths=[paths.lineage_node_yaml],
+        )
+    if maturity is not None:
+        from latris.operations import maturity as ladder_ops
 
-    dump_model(node, paths.lineage_node_yaml)
-    sha = auto_commit(
-        root,
-        subject=f"Updated version: {node.name}",
-        paths=[paths.lineage_node_yaml],
-    )
+        if not paths.lineage_node_yaml.exists():  # a root version synthesised for a project that has none yet
+            dump_model(node, paths.lineage_node_yaml)
+        if maturity != ladder_ops.Ladder(paths).rung(node):
+            _, sha = ladder_ops.set_rung(node.id, maturity, scope=f"Version {node.name}", root=root)
+            node = load_model(LineageNode, paths.lineage_node_yaml)
     return node, sha
 
 
@@ -616,11 +634,9 @@ def reconcile(
     # contested version's metadata (the loser line may be a synthesised root
     # with no committed lineage-node.yaml of its own).
     created_by = node["created_by"] if isinstance(node, dict) else node.created_by.model_dump()
-    maturity = node["maturity"] if isinstance(node, dict) else node.maturity
     arch_node = LineageNode(
         id=archived_id,
         name=f"{name} (archived)",
-        maturity=maturity,
         relationship="alternative",
         created_by=HumanActor(**created_by) if isinstance(created_by, dict) else created_by,
         archived=True,

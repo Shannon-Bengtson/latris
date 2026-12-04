@@ -260,7 +260,7 @@ def test_clone_brings_every_version_and_its_milestones(
     root, pid = shared
     lineage.create_alternative("Option B", root=root)
     add_node("Subsidy", root=root)
-    milestone, _ = lineage.create_milestone("B signed off", maturity="approved", root=root)
+    milestone, _ = lineage.create_milestone("B signed off", maturity="signed-off", root=root)
     sync.authed_publish_version("Option B", root=root)
     lineage.switch_version("main", root=root)
     sync.add_member("bob@example.org", "collaborator", root=root)
@@ -268,7 +268,7 @@ def test_clone_brings_every_version_and_its_milestones(
     _, dest = sync.clone_named("Coastal", tmp_path / "bob")
     assert git.list_branches(dest) == ["main"]
     pinned = predict.pin(None, ProjectPaths(dest), version="Option B", milestone="B signed off")
-    assert pinned.commit == milestone.commit_sha and pinned.milestone == {"name": "B signed off", "maturity": "approved"}
+    assert pinned.commit == milestone.commit_sha and pinned.milestone == {"name": "B signed off", "maturity": "signed-off"}
     assert pinned.written_with
 
 

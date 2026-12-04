@@ -2,7 +2,7 @@
 
 The maturity-advancement helper was removed when maturity moved off
 attribute entries onto the parent Entity/Edge — see
-``operations/maturity.py`` and docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+``operations/maturity.py`` and docs/engineering/SCHEMA_NOTES.md → "The ladder".
 """
 
 from dataclasses import dataclass, field

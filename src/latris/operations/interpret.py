@@ -15,6 +15,7 @@ from latris.operations.interpret_registry import (
     MODEL_WIDE_SECTIONS,
     get_sections_for_model_types,
 )
+from latris.operations.maturity import Ladder
 from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -545,8 +546,9 @@ def coverage_ratio(model_type: str, paths) -> tuple[int, int, float]:
 
 
 def accepted_findings_count(model_type: str, paths) -> int:
-    """Count findings whose maturity is ``approved`` for a given model type."""
-    return sum(1 for f in _load_findings(paths, model_type) if f.maturity == "approved")
+    """Count the findings of a model type that a person has checked (or signed off)."""
+    ladder = Ladder(paths)
+    return sum(1 for f in _load_findings(paths, model_type) if ladder.accepted(f))
 
 
 def hedge_mode_active(model_type: str, paths) -> bool:
@@ -718,8 +720,9 @@ def _extract_key_findings(model_type: str, paths) -> list[str]:
             plugin.findings_priority if plugin and plugin.findings_priority
             else ("inference", "dynamics", "sensitivity", "structure")
         )
-        accepted = [f for f in findings if f.maturity == "approved"]
-        drafts = [f for f in findings if f.maturity == "proposed"]
+        ladder = Ladder(paths)
+        accepted = [f for f in findings if ladder.accepted(f)]
+        drafts = [f for f in findings if not ladder.accepted(f)]
         ranked = accepted + drafts
 
         def sort_key(f: Finding) -> int:
@@ -1042,7 +1045,8 @@ def _extract_confidence(model_type: str, paths) -> list[str]:
     supported_pct = int(100 * supported_elements / max(total_elements, 1))
 
     findings = _load_findings(paths, model_type)
-    accepted = len([f for f in findings if f.maturity == "approved"])
+    ladder = Ladder(paths)
+    accepted = len([f for f in findings if ladder.accepted(f)])
     total_findings = len(findings)
     maturity_pct = int(100 * accepted / max(total_findings, 1)) if total_findings else 0
 
@@ -1050,7 +1054,7 @@ def _extract_confidence(model_type: str, paths) -> list[str]:
         f"Evidence coverage: {linked_pct}% of {noun} have a source "
         f"({supported_pct}% verified as supporting; "
         f"{linked_pct - supported_pct}% unverified or proposed).",
-        f"Finding maturity: {accepted}/{total_findings} findings approved ({maturity_pct}%).",
+        f"Findings checked: {accepted}/{total_findings} checked by a person ({maturity_pct}%).",
     ]
 
     if supported_pct < 50:

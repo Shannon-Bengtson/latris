@@ -49,7 +49,7 @@ class ModelTypeSpec:
 
     Uses ``availability`` rather than ``status`` so the word ``status``
     stays reserved for the unified Maturity ladder. See
-    docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
+    docs/engineering/SCHEMA_NOTES.md → "The ladder".
     """
 
     id: str

@@ -71,7 +71,7 @@ def test_mapping_approve_happy(two_node_project_root: Path, monkeypatch):
     assert r.exit_code == 0, r.output
     assert "Approved" in r.output
     m = mapping_ops.list_mappings(root=two_node_project_root)[0]
-    assert m.maturity == "approved"
+    assert m.checked is not None
 
 
 def test_mapping_approve_missing_errors(two_node_project_root: Path, monkeypatch):

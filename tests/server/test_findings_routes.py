@@ -137,23 +137,36 @@ def test_update_maturity(client: TestClient) -> None:
     created = _record(client)
     resp = client.patch(
         f"/api/findings/{created['id']}/maturity",
-        json={
-            "maturity": "reviewed",
-            "reviewer_name": "Reviewer Rita",
-            "reviewer_email": "rita@example.com",
-        },
+        json={"maturity": "checked"},
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["finding"]["maturity"] == "reviewed"
-    assert data["finding"]["reviewed_by"]["name"] == "Reviewer Rita"
+    assert data["finding"]["maturity"] == "checked"
+    assert data["finding"]["checked"]["author"]["name"]  # the person the server runs as
     assert data["commit_sha"]
+
+    # signing it off writes a sign-off with the role given; the rung is read from it
+    resp = client.patch(f"/api/findings/{created['id']}/maturity", json={"maturity": "signed-off", "role": "Lead"})
+    assert resp.status_code == 200 and resp.json()["finding"]["maturity"] == "signed-off"
+    listed = client.get("/api/findings", params={"maturity": "signed-off"}).json()
+    assert [f["id"] for f in listed["findings"]] == [created["id"]]
+    signoffs = client.get("/api/state").json()["provenance"]["signoffs"]["entries"]
+    assert [(s["target_id"], s["role"]) for s in signoffs] == [(created["id"], "Lead")]
+
+    # and back to proposed withdraws it
+    resp = client.patch(f"/api/findings/{created['id']}/maturity", json={"maturity": "proposed"})
+    assert resp.json()["finding"]["maturity"] == "proposed" and resp.json()["finding"]["checked"] is None
+
+
+def test_update_maturity_refuses_an_old_rung_name(client: TestClient) -> None:
+    created = _record(client)
+    assert client.patch(f"/api/findings/{created['id']}/maturity", json={"maturity": "approved"}).status_code == 422
 
 
 def test_update_maturity_unknown_finding_422(client: TestClient) -> None:
     resp = client.patch(
         "/api/findings/finding_DOESNOTEXIST123456789/maturity",
-        json={"maturity": "reviewed", "reviewer_name": "Rita"},
+        json={"maturity": "checked"},
     )
     assert resp.status_code == 422
 
@@ -166,12 +179,12 @@ def test_update_maturity_unknown_finding_422(client: TestClient) -> None:
 
 def test_edit_changes_the_words_and_sends_a_reviewed_finding_back_to_proposed(client: TestClient) -> None:
     created = _record(client)
-    client.patch(f"/api/findings/{created['id']}/maturity", json={"maturity": "reviewed", "reviewer_name": "Rita"})
+    client.patch(f"/api/findings/{created['id']}/maturity", json={"maturity": "checked"})
     resp = client.patch(f"/api/findings/{created['id']}", json={"statement": "Balancing loop caps growth", "detail": "B1"})
     assert resp.status_code == 200, resp.text
     f = resp.json()["finding"]
     assert (f["statement"], f["detail"], f["category"]) == ("Balancing loop caps growth", "B1", "structure")
-    assert f["maturity"] == "proposed" and f["reviewed_by"] is None
+    assert f["maturity"] == "proposed" and f["checked"] is None
     assert client.get(f"/api/findings/{created['id']}").json()["finding"]["statement"] == "Balancing loop caps growth"
 
 
