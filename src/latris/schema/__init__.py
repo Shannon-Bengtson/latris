@@ -1,9 +1,5 @@
 from latris.schema.ai import (
     AIInteraction,
-    Challenge,
-    ChallengeLog,
-    ChallengeState,
-    ConversationTurn,
 )
 from latris.schema.analysis import AnalysisRun, ReportSelection
 from latris.schema.attributes import (
@@ -44,6 +40,7 @@ from latris.schema.common import (
     ExpertActor,
     HumanActor,
     Informants,
+    Provenanced,
     ProvenanceOrigin,
     QuoteLocation,
     SourceAccess,
@@ -101,8 +98,14 @@ from latris.schema.project import ProjectFoundation
 from latris.schema.provenance import (
     Assumption,
     AssumptionLog,
+    Challenge,
+    ChallengeLog,
+    ChallengeState,
+    Closure,
+    ConversationTurn,
     Decision,
     DecisionLog,
+    Entry,
     Exclusion,
     ExclusionLog,
     Prediction,
@@ -194,6 +197,9 @@ __all__ = [
     "Challenge",
     "ChallengeLog",
     "ChallengeState",
+    "Closure",
+    "Entry",
+    "Provenanced",
     "Confidence",
     "ConfidenceEntry",
     "ConfidenceSet",

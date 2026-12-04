@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 # Ensure activations are loaded so registries are populated.
 import latris.operations._activations  # noqa: F401
-from latris.operations._actor import author
+from latris.operations._actor import author, closure
 from latris.operations._attribute_helpers import upsert_entry
 from latris.operations._resolve import resolve_target
 from latris.operations.activation import (
@@ -146,32 +146,34 @@ def _check_polarity_reason(
     open_ones = [
         q
         for q in log.entries
-        if q.target_id == target_id and q.concerns == "polarity_reason" and q.disposition == "open"
+        if q.target_id == target_id and q.concerns == "polarity_reason" and q.stands
     ]
     old_reason = getattr(before, "rationale", None) if before is not None else None
     old_value = getattr(before, "value", None) if before is not None else None
     changed = False
     if reason_given:
         for q in open_ones:
-            q.disposition = "resolved"
-            q.resolution = (
+            q.closed = closure(
+                paths.root,
+                "answered",
                 "The reason was removed."
                 if not rationale
                 else "The reason was kept: it holds for the new sign."
                 if rationale == old_reason
-                else "The reason was rewritten."
+                else "The reason was rewritten.",
             )
             changed = True
     elif old_reason and old_value is not None and old_value != value and not open_ones:
         log.entries.append(
             Question(
                 id=new_id("question"),
-                question=(
+                statement=(
                     f"This link's sign changed from {old_value} to {value}, but its reason was written for "
                     f"{old_value}: “{old_reason}”. Does it still hold? Edit the reason or remove it."
                 ),
                 target_id=target_id,
-                raised_by=author(paths.root),
+                author=author(paths.root),
+                origin="computed",  # latris raised it; nobody wrote it
                 concerns="polarity_reason",
             )
         )

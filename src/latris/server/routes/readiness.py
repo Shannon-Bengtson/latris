@@ -53,7 +53,7 @@ def readiness(root: Root) -> dict[str, Any]:
     pol_edge_ids = {e.target_id for e in polarity.entries if e.target_id in edge_ids}
     evidence_ids = {e.target_id for e in evidence.entries}
     open_challenges = [c for c in challenges.entries if c.state == "open"]
-    open_questions = [q for q in questions.entries if q.disposition == "open"]
+    open_questions = [q for q in questions.entries if q.stands]
 
     nodes_without_desc = [e for e in substrate.entities if e.id not in desc_ids]
     edges_without_polarity = [e for e in substrate.edges if e.id not in pol_edge_ids]

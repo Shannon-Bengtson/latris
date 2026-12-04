@@ -208,8 +208,8 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
             SpecAssumption(text=a.statement, target=name(a.target_id), rationale=a.rationale)
             for a in load_model_or_default(AssumptionLog, paths.assumptions_yaml).entries
         ],
-        "questions": [q.question for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries
-                      if q.disposition == "open"],
+        "questions": [q.statement for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries
+                      if q.stands],
         "findings": [
             SpecFinding(
                 statement=f.statement, category=f.category, detail=f.detail,
@@ -218,7 +218,7 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
             for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
         ],
         "challenges": [
-            SpecChallenge(argument=c.argument, target=name(c.target_id))
+            SpecChallenge(argument=c.statement, target=name(c.target_id))
             for c in load_model_or_default(ChallengeLog, paths.challenges_yaml).entries if c.state == "open"
         ],
         "decisions": [

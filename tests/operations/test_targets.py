@@ -155,14 +155,14 @@ def test_evidence_and_challenges_check_the_attribute(project) -> None:
     link, _ = evidence.add_evidence(None, "framing", "smith2023", root=root)
     assert (link.target_id, link.attribute) == (None, "framing")
     challenge, _ = challenges.open_challenge("Workload", "Not so.", attribute="description", root=root)
-    assert (challenge.target_id, challenge.target_attribute) == (workload.id, "description")
+    assert (challenge.target_id, challenge.attribute) == (workload.id, "description")
 
 
 def test_a_signoff_says_what_it_covers_in_words(project) -> None:
     root, _, _, link = project
     entry, _ = provenance.record_signoff(target_id="Workload -> Burnout", root=root)
-    assert (entry.target_id, entry.scope) == (link.id, "Workload → Burnout")
-    assert provenance.record_signoff(root=root)[0].scope == "Model"
+    assert (entry.target_id, entry.statement) == (link.id, "Workload → Burnout")
+    assert provenance.record_signoff(root=root)[0].statement == "Model"
 
 
 def test_maturity_goes_through_the_same_resolver(project) -> None:
@@ -187,7 +187,7 @@ def _decision_about(root: Path, target_id: str) -> None:
     log = load_model(DecisionLog, paths.decisions_yaml)
     log.entries.append(
         Decision(id=new_id("decision"), statement="Keep it.", rationale="It matters.", target_id=target_id,
-                 authored_by=HumanActor(name="Test"))
+                 author=HumanActor(name="Test"))
     )
     dump_model(log, paths.decisions_yaml)
     git.run_git(["commit", "-am", "decision"], cwd=root)

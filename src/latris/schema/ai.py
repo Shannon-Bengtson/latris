@@ -6,50 +6,15 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import AIActor, HumanActor, now_utc
+from latris.schema.common import HumanActor
 
 # Whether a human adopted an AI interaction's proposal (``failed``: the call never produced one).
 Adoption = Literal["pending", "approved", "rejected", "failed"]
 
-ChallengeState = Literal[
-    "open",
-    "retained-unchanged",
-    "retained-with-caveat",
-    "modified",
-    "split",
-    "removed",
-    "unresolved",
-]
 
 
 class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
-
-
-class ConversationTurn(_Base):
-    """One exchange in a challenge or AI-mediated discussion."""
-
-    speaker: HumanActor | AIActor
-    message: str
-    at: datetime = Field(default_factory=now_utc)
-
-
-class Challenge(_Base):
-    """A challenge attacks a specific link or attribute, resolves to a terminal state."""
-
-    id: str
-    target_id: str | None = None  # entity/edge id, or None for project-level
-    target_attribute: str | None = None
-    argument: str
-    conversation: list[ConversationTurn] = Field(default_factory=list)
-    state: ChallengeState = "open"
-    opened_by: HumanActor | AIActor
-    resolved_at: datetime | None = None
-    resolution_rationale: str | None = None
-
-
-class ChallengeLog(_Base):
-    entries: list[Challenge] = Field(default_factory=list)
 
 
 class AIInteraction(_Base):

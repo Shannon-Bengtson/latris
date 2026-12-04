@@ -1081,9 +1081,9 @@ def _extract_open_questions(model_type: str, paths) -> list[str]:
 
     if questions_path.exists():
         log = load_model(QuestionLog, questions_path)
-        open_qs = [q for q in log.entries if q.disposition == "open"]
+        open_qs = [q for q in log.entries if q.stands]
         if open_qs:
-            claims.extend([f"Open question: {q.question}" for q in open_qs[:6]])
+            claims.extend([f"Open question: {q.statement}" for q in open_qs[:6]])
 
     from latris.schema import ChallengeLog, EvidenceLinkSet
 
@@ -1092,7 +1092,7 @@ def _extract_open_questions(model_type: str, paths) -> list[str]:
         open_challenges = [c for c in load_model(ChallengeLog, paths.challenges_yaml).entries if c.state == "open"]
         for c in open_challenges[:4]:
             on = f" ({_element_names(substrate, [c.target_id])[0]})" if c.target_id else ""
-            claims.append(f"Open challenge{on}: {c.argument}")
+            claims.append(f"Open challenge{on}: {c.statement}")
     if paths.evidence_links_yaml.exists():
         for contested in _contested(substrate, load_model(EvidenceLinkSet, paths.evidence_links_yaml))[:4]:
             claims.append(f"Sources disagree — {contested}")

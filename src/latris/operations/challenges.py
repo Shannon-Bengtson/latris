@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import get_args
 
 from latris.operations._actor import author as _author
+from latris.operations._actor import closure as _closure
+from latris.operations._actor import written_by as _written_by
 from latris.operations.commit import auto_commit
 from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
@@ -23,7 +25,6 @@ from latris.schema import (
     ConversationTurn,
     new_id,
 )
-from latris.schema.common import now_utc
 
 TERMINAL_STATES: tuple[ChallengeState, ...] = tuple(s for s in get_args(ChallengeState) if s != "open")
 
@@ -71,10 +72,9 @@ def open_challenge(
     challenge = Challenge(
         id=new_id("challenge"),
         target_id=target_id,
-        target_attribute=attribute,
-        argument=argument,
-        state="open",
-        opened_by=_author(paths.root),
+        attribute=attribute,
+        statement=argument.strip(),
+        **_written_by(paths.root),
     )
 
     log = load_model(ChallengeLog, paths.challenges_yaml)
@@ -110,9 +110,7 @@ def resolve_challenge(
     if challenge.state != "open":
         raise ValueError(f"challenge {challenge.id} is already resolved (state: {challenge.state!r})")
 
-    challenge.state = state
-    challenge.resolved_at = now_utc()
-    challenge.resolution_rationale = rationale
+    challenge.closed = _closure(paths.root, state, rationale)
     dump_model(log, paths.challenges_yaml)
 
     body_lines = [f"id: {challenge.id}", f"state: {state}"]

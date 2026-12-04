@@ -1,38 +1,85 @@
+"""Provenance entries: notes about a target, and the logs that hold them.
+
+An entry is evidence, an assumption, a decision, an exclusion, a question, a challenge or a
+sign-off (evidence still lives in ``schema/attributes.py``). They share one base, ``Entry``: what it
+is about, what it says, who is responsible for it, and how it stopped standing, on top of the
+provenance fields every thing carries. Design: docs/engineering/PROVENANCE.md → "Entries".
+"""
+
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import Check, HumanActor, now_utc
+from latris.schema.common import AIActor, HumanActor, Provenanced, now_utc
 
 
 class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
 
 
-class Assumption(_Base):
+class Closure(_Base):
+    """How an entry stopped standing: what happened to it, why, who said so and when."""
+
+    outcome: str  # one of the entry kind's OUTCOMES
+    rationale: str = ""
+    author: HumanActor
+    at: datetime = Field(default_factory=now_utc)
+
+
+class Entry(Provenanced):
+    """A note about a target. The base of every kind of entry.
+
+    ``target_id`` is the thing it is about (``schema/targets.py``), or None for the model as a whole;
+    ``attribute`` narrows it to one claim about that thing. ``author`` is the responsible person,
+    always; when an AI agent did the writing, ``origin`` is ``ai-proposed`` and ``agent`` names it.
+    An entry stands until it is closed: ``closed`` keeps the outcome and the reason, and the entry
+    stays on record."""
+
+    OUTCOMES: ClassVar[tuple[str, ...]] = ()  # how this kind of entry can be closed
+    REQUIRES_RATIONALE: ClassVar[bool] = False
+
     id: str
-    statement: str
-    rationale: str | None = None
     target_id: str | None = None
-    authored_by: HumanActor
+    attribute: str | None = None
+    statement: str
+    author: HumanActor
+    agent: str | None = None
+    closed: Closure | None = None
+
+    @model_validator(mode="after")
+    def _well_formed(self) -> Entry:
+        kind = type(self).__name__.lower()
+        if self.REQUIRES_RATIONALE and not self.rationale.strip():
+            raise ValueError(f"a {kind} needs a rationale: without one it says nothing")
+        if self.closed is not None and self.closed.outcome not in self.OUTCOMES:
+            raise ValueError(f"a {kind} is closed as one of {', '.join(self.OUTCOMES)}, not {self.closed.outcome!r}")
+        return self
+
+    @property
+    def stands(self) -> bool:
+        """Whether the entry is still open: nobody has closed it."""
+        return self.closed is None
+
+
+class Assumption(Entry):
+    """This is taken as true without being shown."""
+
+    OUTCOMES = ("withdrawn",)
 
 
 class AssumptionLog(_Base):
     entries: list[Assumption] = Field(default_factory=list)
 
 
-class Decision(_Base):
+class Decision(Entry):
     """An unforced choice taken during modelling — e.g. 'chose not to include X'."""
 
-    id: str
-    statement: str
-    rationale: str
-    target_id: str | None = None
-    authored_by: HumanActor
+    OUTCOMES = ("reversed",)
+    REQUIRES_RATIONALE = True
 
 
 class DecisionLog(_Base):
@@ -61,22 +108,20 @@ class ModelChoiceLog(_Base):
     entries: list[ModelChoice] = Field(default_factory=list)
 
 
-class Signoff(_Base):
+class Signoff(Entry):
     """A named person, with a role, formally accepts a thing: the top rung of the ladder.
 
-    It stands while the thing is as it was when signed (``fingerprint``,
-    ``operations/maturity.py``) and it hasn't been withdrawn. A thing with a standing sign-off
-    is signed off; nothing else says so."""
+    ``statement`` says what is accepted (its scope) and ``rationale`` holds the signer's notes. It
+    stands while the thing is as it was when signed (``fingerprint``, ``operations/maturity.py``) and
+    it hasn't been closed as withdrawn. A thing with a standing sign-off is signed off; nothing else
+    says so."""
 
-    id: str
-    reviewer: HumanActor
+    OUTCOMES = ("withdrawn",)
+
+    statement: str = "Model"
     role: str = "Reviewer"
-    scope: str = "Model"
-    target_id: str | None = None  # what it is about (schema/targets.py), or None for the project
     signed_at: datetime = Field(default_factory=now_utc)
-    notes: str | None = None
     fingerprint: str = ""  # the state of the thing it covered; empty when none was recorded
-    withdrawn: Check | None = None  # who took it back, and when
 
 
 class SignoffLog(_Base):
@@ -109,26 +154,13 @@ class SessionLog(_Base):
     entries: list[Session] = Field(default_factory=list)
 
 
-QuestionDisposition = Literal["open", "resolved", "abandoned"]
+class Question(Entry):
+    """This isn't settled: open until it is answered or abandoned. ``closed.rationale`` is the answer."""
 
+    OUTCOMES = ("answered", "abandoned")
 
-class Question(_Base):
-    """Unresolved structural issue, parked for later.
-
-    Uses ``disposition`` rather than ``status`` so the word ``status``
-    stays reserved for the unified Maturity ladder
-    (``proposed | reviewed | approved``). See
-    docs/engineering/SCHEMA_NOTES.md → "The ladder".
-    """
-
-    id: str
-    question: str
-    target_id: str | None = None
-    raised_by: HumanActor
-    disposition: QuestionDisposition = "open"
-    resolution: str | None = None
     # What raised the question, when latris raised it rather than a person: "polarity_reason" is a link whose
-    # sign changed under a written reason. latris resolves such a question itself once the reason is edited or
+    # sign changed under a written reason. latris answers such a question itself once the reason is edited or
     # removed (operations/view_attributes.py).
     concerns: Literal["polarity_reason"] | None = None
 
@@ -137,17 +169,52 @@ class QuestionLog(_Base):
     entries: list[Question] = Field(default_factory=list)
 
 
-class Exclusion(_Base):
-    """Scope boundary / negative claim / validity-limit statement."""
+class Exclusion(Entry):
+    """Scope boundary / negative claim / validity-limit statement: this was left out on purpose."""
 
-    id: str
-    statement: str
-    rationale: str
-    authored_by: HumanActor
+    OUTCOMES = ("lifted",)
+    REQUIRES_RATIONALE = True
 
 
 class ExclusionLog(_Base):
     entries: list[Exclusion] = Field(default_factory=list)
+
+
+ChallengeState = Literal[
+    "open",
+    "retained-unchanged",
+    "retained-with-caveat",
+    "modified",
+    "split",
+    "removed",
+    "unresolved",
+]
+
+
+class ConversationTurn(_Base):
+    """One exchange in a challenge or AI-mediated discussion."""
+
+    speaker: HumanActor | AIActor
+    message: str
+    at: datetime = Field(default_factory=now_utc)
+
+
+class Challenge(Entry):
+    """Someone disputes a thing, or one claim about it (``attribute``). ``statement`` is the argument.
+
+    It is closed by what happened to the thing challenged; ``state`` reads that outcome, or ``open``."""
+
+    OUTCOMES = ("retained-unchanged", "retained-with-caveat", "modified", "split", "removed", "unresolved")
+
+    conversation: list[ConversationTurn] = Field(default_factory=list)
+
+    @property
+    def state(self) -> ChallengeState:
+        return self.closed.outcome if self.closed else "open"  # type: ignore[return-value]
+
+
+class ChallengeLog(_Base):
+    entries: list[Challenge] = Field(default_factory=list)
 
 
 class Prediction(_Base):

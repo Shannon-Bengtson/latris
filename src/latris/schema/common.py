@@ -22,6 +22,7 @@ ProvenanceOrigin = Literal[
     "data-derived",
     "imported",
     "mixed",
+    "computed",  # worked out from the model by Latris: a result, a question Latris raised
 ]
 
 DEFAULT_ORIGIN_ENV = "LATRIS_DEFAULT_ORIGIN"
@@ -108,6 +109,17 @@ class Check(_Base):
 
     author: HumanActor
     at: datetime = Field(default_factory=now_utc)
+
+
+class Provenanced(_Base):
+    """The provenance fields, the same on every thing and every entry: where it came from, what
+    produced it, whether a person has checked it, and why it is what it is.
+    Design: docs/engineering/PROVENANCE.md → "Provenance fields"."""
+
+    origin: ProvenanceOrigin = "human-direct"
+    source_id: str | None = None  # the record of what produced it: an AI call, a run, a session
+    checked: Check | None = None
+    rationale: str = ""
 
 
 class Informants(_Base):

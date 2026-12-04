@@ -324,13 +324,12 @@ def test_challenge_on_the_model_as_a_whole(empty_project_root: Path) -> None:
 
 def test_challenge_reopened_turns_added_and_removed() -> None:
     from latris.diff.semantic import _diff_challenges
-    from latris.schema import ChallengeLog
-    from latris.schema.ai import Challenge, ConversationTurn
+    from latris.schema import Challenge, ChallengeLog, Closure, ConversationTurn
 
     me = HumanActor(name="R")
-    old = Challenge(id="challenge_1", target_id="node_a", target_attribute="polarity", argument="x",
-                    opened_by=me, state="modified")
-    new = old.model_copy(update={"state": "open", "conversation": [ConversationTurn(speaker=me, message="m")]})
+    old = Challenge(id="challenge_1", target_id="node_a", attribute="polarity", statement="x",
+                    author=me, closed=Closure(outcome="modified", author=me))
+    new = old.model_copy(update={"closed": None, "conversation": [ConversationTurn(speaker=me, message="m")]})
     events = _diff_challenges(ChallengeLog(entries=[old]), ChallengeLog(entries=[new]), "p")
     assert _kinds(events) == ["challenge_reopened", "challenge_turns_added"]
     assert events[1].summary == "Added 1 turn(s) to challenge challenge_1"
@@ -390,7 +389,7 @@ def test_log_entry_and_reference_removed() -> None:
     from latris.schema.provenance import Assumption
     from latris.schema.references import Reference
 
-    a = Assumption(id="assumption_01HABCDEFGHJKMNPQRS", statement="s", authored_by=HumanActor(name="R"))
+    a = Assumption(id="assumption_01HABCDEFGHJKMNPQRS", statement="s", author=HumanActor(name="R"))
     (gone,) = _make_log_differ("assumption")(AssumptionLog(entries=[a]), None, "p")
     assert (gone.kind, gone.summary) == ("assumption_removed", "Removed assumption assumption_01HA…")
     (ref,) = _diff_references(ReferenceLibrary(entries=[Reference(bibkey="k", title="T")]), None, "p")

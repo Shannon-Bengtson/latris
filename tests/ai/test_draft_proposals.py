@@ -208,7 +208,7 @@ def test_counter_pathway_apply_logs_one_question_by_default(tmp_path, git_identi
 
     log = load_model(QuestionLog, paths.questions_yaml)
     assert len(log.entries) == 1
-    text = log.entries[0].question
+    text = log.entries[0].statement
     assert "Workload intensification" in text
     assert "Compressed weeks" in text
 

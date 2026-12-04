@@ -178,7 +178,7 @@ def _try_ai_narrative(
 
         assumption_lines = [f"  {a.statement}" for a in assumptions]
         challenge_lines = [
-            f"  [{c.state}] {labels.get(c.target_id, c.target_id[:12])}: {c.argument[:80]}" for c in challenges
+            f"  [{c.state}] {labels.get(c.target_id, c.target_id[:12])}: {c.statement[:80]}" for c in challenges
         ]
         history_lines = [f"  {date}: {summary}" for date, summary in history_entries]
 

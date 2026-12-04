@@ -105,7 +105,7 @@ def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
         },
     )
     assert r5.status_code == 200
-    assert r5.json()["result"]["state"] == "retained-with-caveat"
+    assert r5.json()["result"]["closed"]["outcome"] == "retained-with-caveat"
 
 
 def test_undo_reverts_last_operation(client: TestClient) -> None:

@@ -75,7 +75,7 @@ def test_create_milestone_approved(project: Path) -> None:
     ladder = Ladder(ProjectPaths(project))
     assert ladder.rung(milestone) == "signed-off" and milestone.checked is not None
     (signoff,) = ladder.about(milestone.id)
-    assert signoff.scope == "Milestone v1 signed off"
+    assert signoff.statement == "Milestone v1 signed off"
     checked, _ = create_milestone("v2 checked", maturity="checked", root=project)
     assert Ladder(ProjectPaths(project)).rung(checked) == "checked"
     with pytest.raises(ValueError, match="unknown rung"):

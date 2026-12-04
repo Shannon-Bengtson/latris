@@ -38,8 +38,8 @@ def test_a_flip_under_a_reason_asks_whether_it_still_holds(empty_project_root: P
     set_view_attribute(link, "cld", "polarity", "+", rationale="More cars, more exhaust.", root=empty_project_root)
     set_view_attribute(link, "cld", "polarity", "-", root=empty_project_root)
     [q] = _questions(empty_project_root)
-    assert q.target_id == link and q.concerns == "polarity_reason" and q.disposition == "open"
-    assert "from + to -" in q.question and "More cars, more exhaust." in q.question
+    assert q.target_id == link and q.concerns == "polarity_reason" and q.stands
+    assert "from + to -" in q.statement and "More cars, more exhaust." in q.statement
     assert _reason(empty_project_root, link) == "More cars, more exhaust."  # kept until the person decides
 
 
@@ -65,7 +65,7 @@ def test_editing_or_removing_the_reason_answers_it(
     set_view_attribute(link, "cld", "polarity", "-", root=empty_project_root)
     set_view_attribute(link, "cld", "polarity", "-", rationale=reason, root=empty_project_root)
     [q] = _questions(empty_project_root)
-    assert q.disposition == "resolved" and resolution in (q.resolution or "")
+    assert q.closed.outcome == "answered" and resolution in q.closed.rationale
     assert _reason(empty_project_root, link) == kept
 
 

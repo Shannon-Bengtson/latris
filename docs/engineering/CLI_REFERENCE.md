@@ -267,6 +267,12 @@ latris prediction add "..." --horizon ...
 #   is about the model as a whole. The report names each record's target.
 ```
 
+Each of these, and a challenge, is stored and returned (`--json`) in one
+shape: `statement` (the text), `author` (the responsible person), `origin`
+(with `agent`, when an AI agent wrote it), `rationale`, `target_id`,
+`attribute` and `closed` (what happened to it, why, by whom and when; empty
+while it stands). SCHEMA_NOTES.md → "Provenance entries".
+
 ## Checkpoints (asking the person)
 
 ```bash

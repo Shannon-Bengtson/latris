@@ -185,7 +185,7 @@ def test_add_assumption(client: TestClient) -> None:
 def test_add_question(client: TestClient) -> None:
     resp = client.post("/api/provenance/questions", json={"question": "Is this causal?"})
     assert resp.status_code == 201
-    assert "causal" in resp.json()["result"]["question"]
+    assert "causal" in resp.json()["result"]["statement"]
 
 
 def test_log_decision(client: TestClient) -> None:
@@ -235,7 +235,7 @@ def test_challenge_lifecycle(client: TestClient) -> None:
     # List
     challenges = client.get("/api/challenges").json()
     assert len(challenges) == 1
-    assert challenges[0]["state"] == "retained-with-caveat"
+    assert challenges[0]["closed"]["outcome"] == "retained-with-caveat"
 
 
 # ── Undo ──────────────────────────────────────────────────────────────

@@ -40,7 +40,7 @@ def test_add_assumption(project: Path, git_identity) -> None:
     )
     assert entry.statement == "Market is liquid."
     assert entry.rationale == "Industry norm."
-    assert entry.authored_by.name == git_identity[0]
+    assert entry.author.name == git_identity[0]
 
     log = load_model(AssumptionLog, project / "provenance" / "assumptions.yaml")
     assert len(log.entries) == 1
@@ -62,9 +62,9 @@ def test_log_decision_requires_rationale(project: Path) -> None:
 
 def test_record_signoff(project: Path, git_identity) -> None:
     entry, _ = ops.record_signoff(role="Senior reviewer", scope="Substrate v0.1", root=project)
-    assert entry.reviewer.name == git_identity[0]
+    assert entry.author.name == git_identity[0]
     assert entry.role == "Senior reviewer"
-    assert entry.scope == "Substrate v0.1"
+    assert entry.statement == "Substrate v0.1"
 
     log = load_model(SignoffLog, project / "provenance" / "signoffs.yaml")
     assert log.entries[0].id == entry.id
@@ -91,8 +91,8 @@ def test_record_session_with_attendees(project: Path) -> None:
 
 def test_add_question(project: Path, git_identity) -> None:
     entry, _ = ops.add_question("Does seasonality apply?", root=project)
-    assert entry.raised_by.name == git_identity[0]
-    assert entry.disposition == "open"
+    assert entry.author.name == git_identity[0]
+    assert entry.stands
 
     log = load_model(QuestionLog, project / "provenance" / "questions.yaml")
     assert log.entries[0].id == entry.id

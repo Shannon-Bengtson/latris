@@ -100,8 +100,8 @@ def list_() -> None:
             c.id,
             f"[{state_style}]{c.state}[/{state_style}]",
             c.target_id[:20] + "…",
-            c.target_attribute or "—",
-            (c.argument[:60] + "…") if len(c.argument) > 60 else c.argument,
+            c.attribute or "—",
+            (c.statement[:60] + "…") if len(c.statement) > 60 else c.statement,
         )
     console.print(table)
 
@@ -116,14 +116,15 @@ def show(
     console.print(f"[bold]id:[/bold] {ch.id}")
     console.print(f"[bold]state:[/bold] {ch.state}")
     console.print(f"[bold]target:[/bold] {ch.target_id}")
-    if ch.target_attribute:
-        console.print(f"[bold]attribute:[/bold] {ch.target_attribute}")
-    console.print(f"[bold]argument:[/bold] {ch.argument}")
-    console.print(f"[bold]opened:[/bold] {id_timestamp(ch.id).isoformat()} by {getattr(ch.opened_by, 'name', ch.opened_by)}")  # noqa: E501
-    if ch.resolved_at:
-        console.print(f"[bold]resolved:[/bold] {ch.resolved_at.isoformat()}")
-        if ch.resolution_rationale:
-            console.print(f"[bold]rationale:[/bold] {ch.resolution_rationale}")
+    if ch.attribute:
+        console.print(f"[bold]attribute:[/bold] {ch.attribute}")
+    console.print(f"[bold]argument:[/bold] {ch.statement}")
+    by = ch.author.name + (f" (proposed by {ch.agent or 'AI'})" if ch.origin == "ai-proposed" else "")
+    console.print(f"[bold]opened:[/bold] {id_timestamp(ch.id).isoformat()} by {by}")
+    if ch.closed:
+        console.print(f"[bold]resolved:[/bold] {ch.closed.at.isoformat()} by {ch.closed.author.name}")
+        if ch.closed.rationale:
+            console.print(f"[bold]rationale:[/bold] {ch.closed.rationale}")
     if ch.conversation:
         console.print("[bold]conversation:[/bold]")
         for i, t in enumerate(ch.conversation, 1):

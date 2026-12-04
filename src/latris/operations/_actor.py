@@ -13,9 +13,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from latris.operations.commit import FOR_PERSON_ENV
+from latris.operations.commit import FOR_PERSON_ENV, RECORDED_BY_AGENT_ENV
 from latris.repo import git
-from latris.schema import Check, HumanActor
+from latris.schema import Check, Closure, HumanActor
 from latris.schema.common import default_origin
 
 
@@ -23,6 +23,22 @@ def author(root: Path) -> HumanActor:
     """The responsible human, from the configured git identity."""
     name, email = git.ensure_identity(root)
     return HumanActor(name=name, email=email)
+
+
+def agent() -> str | None:
+    """The AI agent doing the writing, when one is driving this session; None for a person."""
+    return os.environ.get(RECORDED_BY_AGENT_ENV, "").strip() or None
+
+
+def written_by(root: Path) -> dict:
+    """Who is writing an entry now, as the fields it stores: the responsible person, where the entry
+    comes from (a person, or an AI's proposal) and the agent that wrote it when one did."""
+    return {"author": author(root), "origin": default_origin(), "agent": agent()}
+
+
+def closure(root: Path, outcome: str, rationale: str | None = None) -> Closure:
+    """An entry closed now, by the configured person: the outcome and the reason."""
+    return Closure(outcome=outcome, rationale=(rationale or "").strip(), author=author(root))
 
 
 def check(root: Path, checked: bool = True) -> Check | None:
@@ -39,12 +55,6 @@ def check(root: Path, checked: bool = True) -> Check | None:
             "only a person can mark something checked, and this session is driven by an AI agent: "
             "leave it for the person to check"
         )
-    return Check(author=author(root))
-
-
-def stamp(root: Path) -> Check:
-    """Who and when, for a record that isn't a check: a sign-off taken back. Same shape, different act,
-    so it isn't refused to a session an agent drives."""
     return Check(author=author(root))
 
 

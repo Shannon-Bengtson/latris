@@ -184,5 +184,5 @@ def records_about(paths: ProjectPaths, ids: Collection[str]) -> list[str]:
 
     gone = set(ids)
     out = [f"finding: {f.statement}" for f in list_findings(root=paths.root) if gone.intersection(f.target_ids)]
-    out += [f"challenge: {c.argument}" for c in list_challenges(root=paths.root) if c.target_id in gone]
+    out += [f"challenge: {c.statement}" for c in list_challenges(root=paths.root) if c.target_id in gone]
     return out

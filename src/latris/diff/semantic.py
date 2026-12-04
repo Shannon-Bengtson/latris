@@ -472,11 +472,11 @@ def _diff_challenges(
     added, removed, changed = _keyed_diff(old_entries, new_entries, key=lambda c: c.id)
     events: list[SemanticEvent] = []
     for c in added:
-        suffix = f"/{c.target_attribute}" if c.target_attribute else ""
+        suffix = f"/{c.attribute}" if c.attribute else ""
         events.append(
             SemanticEvent(
                 "challenge_opened",
-                f"Opened challenge on {_name(c.target_id)}{suffix}: {_truncate(c.argument, 40)}",
+                f"Opened challenge on {_name(c.target_id)}{suffix}: {_truncate(c.statement, 40)}",
                 path,
                 target_id=c.target_id,
             )
@@ -521,9 +521,7 @@ def _diff_challenges(
 
 
 def _summarise_log_entry(entry, kind: str) -> str:
-    statement = (
-        getattr(entry, "statement", None) or getattr(entry, "question", None) or getattr(entry, "scope", None) or ""
-    )
+    statement = getattr(entry, "statement", None) or ""
     verb = {
         "assumption": "Logged assumption",
         "decision": "Logged decision",

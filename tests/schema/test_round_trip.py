@@ -23,6 +23,7 @@ from latris.schema import (
     Challenge,
     ChallengeLog,
     Check,
+    Closure,
     ColumnSpec,
     ConfidenceEntry,
     ConfidenceSet,
@@ -296,7 +297,10 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("assumption"),
                     statement="Market is liquid.",
                     rationale="Per industry norm.",
-                    authored_by=ALICE,
+                    author=ALICE,
+                    origin="ai-proposed",
+                    agent="claude-code",
+                    closed=Closure(outcome="withdrawn", rationale="Shown false by the 2025 data.", author=BOB, at=FIXED_DT),
                 ),
             ]
         ),
@@ -330,7 +334,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("decision"),
                     statement="Excluded macroeconomic shocks.",
                     rationale="Out of scope for Q1 window.",
-                    authored_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -338,10 +342,11 @@ def _fixtures() -> dict[str, BaseModel]:
             entries=[
                 Signoff(
                     id=new_id("signoff"),
-                    reviewer=BOB,
+                    author=BOB,
                     role="Senior reviewer",
-                    scope="Substrate v0.1",
+                    statement="Substrate v0.1",
                     signed_at=FIXED_DT,
+                    fingerprint="0123456789abcdef",
                 ),
             ]
         ),
@@ -353,7 +358,7 @@ def _fixtures() -> dict[str, BaseModel]:
         "questions": QuestionLog(
             entries=[
                 Question(
-                    id=new_id("question"), question="Does seasonality apply?", raised_by=ALICE
+                    id=new_id("question"), statement="Does seasonality apply?", author=ALICE
                 ),
             ]
         ),
@@ -363,7 +368,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("exclusion"),
                     statement="No cross-border effects.",
                     rationale="Scope of study.",
-                    authored_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -382,12 +387,12 @@ def _fixtures() -> dict[str, BaseModel]:
                 Challenge(
                     id=new_id("challenge"),
                     target_id=edge.id,
-                    argument="Price is co-determined with demand — the edge direction is arguable.",
+                    attribute="polarity",
+                    statement="Price is co-determined with demand — the edge direction is arguable.",
                     conversation=[
                         ConversationTurn(speaker=ALICE, message="Consider the simultaneity bias.", at=FIXED_DT),
                     ],
-                    state="open",
-                    opened_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),

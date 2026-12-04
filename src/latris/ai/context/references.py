@@ -43,11 +43,11 @@ def _build_expand_bibliography(paths: ProjectPaths, inputs: dict[str, Any]) -> C
     # Load provenance concerns that drive research needs
     challenges = load_model(ChallengeLog, paths.challenges_yaml)
     open_challenges = [c for c in challenges.entries if c.state == "open"]
-    challenge_lines = [f"  - [{c.target_id[:12]}] {c.argument[:100]}" for c in open_challenges]
+    challenge_lines = [f"  - [{c.target_id[:12]}] {c.statement[:100]}" for c in open_challenges]
 
     questions = load_model(QuestionLog, paths.questions_yaml)
-    open_questions = [q for q in questions.entries if q.disposition == "open"]
-    question_lines = [f"  - {q.question}" for q in open_questions]
+    open_questions = [q for q in questions.entries if q.stands]
+    question_lines = [f"  - {q.statement}" for q in open_questions]
 
     asex = _relevant_assumptions_exclusions(paths)
     assumption_lines = [f"  - {a}" for a in asex["assumptions"]]

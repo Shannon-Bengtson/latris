@@ -73,7 +73,7 @@ def _build_attack(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
     entity_lines = [f'"{e.label}" ({e.kind}, id={e.id})' for e in entities]
     edge_lines = _edge_lines(substrate)
 
-    challenge_lines = [f"{c.state}: {c.argument[:60]}" for c in challenges]
+    challenge_lines = [f"{c.state}: {c.statement[:60]}" for c in challenges]
     activity = _project_activity_summary(paths)
 
     user_message = (
@@ -120,7 +120,7 @@ def _build_find_counter_pathway(paths: ProjectPaths, inputs: dict[str, Any]) -> 
     entity_lines = [f'"{e.label}" ({e.kind}, id={e.id})' for e in entities]
     edge_lines = _edge_lines(substrate)
 
-    challenge_lines = [f"{c.state}: {c.argument[:60]}" for c in challenges]
+    challenge_lines = [f"{c.state}: {c.statement[:60]}" for c in challenges]
 
     user_message = (
         f"# Project foundation\n"
@@ -279,7 +279,7 @@ def _build_peer_review(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPa
     entity_lines = [f'"{e.label}" ({e.kind})' for e in substrate.entities]
     edge_lines = _edge_lines(substrate)
 
-    challenge_lines = [f"{c.state}: {c.argument[:60]}" for c in challenges]
+    challenge_lines = [f"{c.state}: {c.statement[:60]}" for c in challenges]
     evidence_lines = [f"{ev.target_id}/{ev.attribute} ← {ev.bibkey}" for ev in evidence]
     activity = _project_activity_summary(paths)
 
@@ -319,7 +319,7 @@ def _build_research_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Context
 
     evidence_lines = [f"{ev.target_id}/{ev.attribute} ← {ev.bibkey}" for ev in evidence]
     ref_lines = [f"{r.bibkey}: {r.title}" for r in references]
-    open_challenges = [f"{c.target_id}: {c.argument[:60]}" for c in challenges if c.state == "open"]
+    open_challenges = [f"{c.target_id}: {c.statement[:60]}" for c in challenges if c.state == "open"]
     activity = _project_activity_summary(paths)
 
     user_message = (

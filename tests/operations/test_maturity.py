@@ -143,10 +143,10 @@ def test_approve_writes_signoff(two_node_project_root: Path, git_identity) -> No
     entries = load_model(SignoffLog, paths.signoffs_yaml).entries
     assert entries[: len(before)] == before
     first, second = entries[len(before):]
-    assert first.target_id == price.id and first.reviewer.name == git_identity[0]
-    assert (first.role, first.scope, first.notes) == ("Reviewer", "Model", None)
-    assert second.reviewer == reviewer
-    assert (second.role, second.scope, second.notes) == ("Lead", "Factor", "ok")
+    assert first.target_id == price.id and first.author.name == git_identity[0]
+    assert (first.role, first.statement, first.rationale) == ("Reviewer", "Model", "")
+    assert second.author == reviewer
+    assert (second.role, second.statement, second.rationale) == ("Lead", "Factor", "ok")
     assert first.id != second.id
     # each records the state of the factor it covered
     assert first.fingerprint == second.fingerprint == maturity_ops.fingerprint_of(price) != ""
@@ -400,7 +400,7 @@ def test_a_signoff_lapses_when_the_thing_changes(two_node_project_root: Path) ->
     price = next(e for e in load_model(Substrate, paths.conceptual_yaml).entities if e.label == "Unit price")
     ladder = maturity_ops.Ladder(paths)
     (signoff,) = ladder.about(price.id)
-    assert signoff.withdrawn is None and not ladder.stands(signoff, price)  # kept as a record, no longer standing
+    assert signoff.closed is None and not ladder.stands(signoff, price)  # kept as a record, no longer standing
 
     node_ops.rename_node("Unit price", "Price", root=root)  # back to what was signed
     assert maturity_ops.rung("Price", root=root) == "signed-off"
@@ -439,7 +439,7 @@ def test_propose_withdraws_a_standing_signoff_and_keeps_it_on_record(two_node_pr
 
     assert maturity_ops.rung(price.id, root=root) == "proposed"
     (signoff,) = maturity_ops.Ladder(paths).about(price.id)
-    assert signoff.withdrawn is not None and signoff.withdrawn.author.name == git_identity[0]
+    assert signoff.closed.outcome == "withdrawn" and signoff.closed.author.name == git_identity[0]
     assert _files_in_head(root) == {_rel(root, paths.signoffs_yaml)}  # the factor had no check to clear
     # a withdrawn sign-off never comes back, even though the factor is as it was
     assert maturity_ops.rung(price.id, root=root) == "proposed"

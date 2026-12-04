@@ -39,7 +39,7 @@ def test_open_challenge_appends_entry(project_with_edge) -> None:
     )
     assert ch.state == "open"
     assert ch.target_id == edge.id
-    assert ch.argument == "The edge direction is arguable."
+    assert ch.statement == "The edge direction is arguable."
 
     log = load_model(ChallengeLog, root / "ai" / "challenges.yaml")
     assert len(log.entries) == 1
@@ -60,7 +60,7 @@ def test_open_with_attribute_records_target_attribute(project_with_edge) -> None
     view_attr_ops.set_view_attribute(edge.id, "cld", "polarity", "-", root=root)
 
     ch, _ = ch_ops.open_challenge(edge.id, "Polarity disputed.", attribute="polarity", root=root)
-    assert ch.target_attribute == "polarity"
+    assert ch.attribute == "polarity"
     assert ch.target_id == edge.id
     assert ch.state == "open"
 
@@ -79,7 +79,7 @@ def test_open_with_attribute_not_present_is_silent(project_with_edge) -> None:
         attribute="polarity",
         root=root,
     )
-    assert ch.target_attribute == "polarity"
+    assert ch.attribute == "polarity"
 
 
 def test_resolve_to_terminal_state(project_with_edge) -> None:
@@ -93,8 +93,8 @@ def test_resolve_to_terminal_state(project_with_edge) -> None:
         root=root,
     )
     assert resolved.state == "retained-with-caveat"
-    assert resolved.resolved_at is not None
-    assert resolved.resolution_rationale == "Caveat about scope."
+    assert resolved.closed is not None and resolved.closed.at is not None
+    assert resolved.closed.rationale == "Caveat about scope."
 
 
 def test_resolve_refuses_open_state(project_with_edge) -> None:
@@ -157,7 +157,7 @@ def test_list_and_get(project_with_edge) -> None:
     assert [c.id for c in listed] == [ch1.id, ch2.id]
 
     fetched = ch_ops.get_challenge(ch1.id, root=root)
-    assert fetched.argument == "arg1"
+    assert fetched.statement == "arg1"
 
 
 def test_challenge_on_node(project_with_edge) -> None:
@@ -185,7 +185,7 @@ def test_resolve_all_terminal_states(project_with_edge, state) -> None:
     ch, _ = ch_ops.open_challenge(edge.id, "testing each state", root=root)
     resolved, sha = ch_ops.resolve_challenge(ch.id, state, root=root)
     assert resolved.state == state
-    assert resolved.resolved_at is not None
+    assert resolved.closed is not None and resolved.closed.at is not None
     assert len(sha) == 40
 
 
@@ -214,7 +214,7 @@ def test_open_challenge_against_description_records_target_attribute(project_wit
     attr_ops.set_attribute(a.id, "description", "High price level", root=root)
     ch, _ = ch_ops.open_challenge(a.id, "Description is vague.", attribute="description", root=root)
 
-    assert ch.target_attribute == "description"
+    assert ch.attribute == "description"
     assert ch.target_id == a.id
     assert ch.state == "open"
 

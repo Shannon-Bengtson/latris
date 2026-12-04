@@ -182,7 +182,7 @@ def test_record_listings_speak_json(project: Path) -> None:
     assert findings[0]["statement"] == "Workload drives departures through burnout."
     CliRunner().invoke(app, ["challenge", "open", "Burnout", "It may follow intent to leave."])
     challenges = json.loads(CliRunner().invoke(app, ["--json", "challenge", "list"]).output)["result"]
-    assert challenges[0]["argument"] == "It may follow intent to leave."
+    assert challenges[0]["statement"] == "It may follow intent to leave."
     shown = json.loads(CliRunner().invoke(app, ["--json", "project", "show"]).output)["result"]
     assert shown["statement"] == "Why do volunteers leave?"
 

@@ -84,7 +84,7 @@ def test_agent_needs_the_persons_say_so_for_judgements(project: Path, as_agent, 
 def test_agent_approval_for_person_keeps_person_as_reviewer(project: Path, as_agent, git_identity) -> None:
     assert runner.invoke(app, ["mature", "approve", "Workload", "--confirmed-by-person"]).exit_code == 0
     signoff = load_model(SignoffLog, ProjectPaths(project).signoffs_yaml).entries[-1]
-    assert signoff.reviewer.name == git_identity[0]
+    assert signoff.author.name == git_identity[0]
     assert "Provenance: human-authored" in _last_message(project)
 
 

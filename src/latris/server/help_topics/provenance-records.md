@@ -26,6 +26,12 @@ A record is about the model as a whole, or about one part of it: a factor, a lin
 
 Evidence and challenges can also name what about the part they concern: its description, that it belongs in the model (`existence`), a link's confidence, or a value it holds (`polarity`, `weight`).
 
+## Who wrote it, and how it ends
+
+Every record names the person responsible for it. When an AI agent wrote it for you, the record says that too, and the audit report reads "proposed by *agent*, for *you*". A question Latris raises itself, such as when a link's sign changes under the reason written for it, reads "raised by Latris".
+
+A record that no longer applies is closed, not deleted: it keeps what happened to it, why, who closed it and when. A challenge is resolved, a sign-off is withdrawn, and a question Latris raised is answered when you deal with what raised it. Closed records stay in the audit report and are left out of the client report.
+
 ## Checked values
 
 Every value a model holds (a probability, a score, a range, a formula) records where it came from and whether a person has checked it. Marking a value checked (`--verified` on the command that sets it) stores who checked it and when. Change the value afterwards and the check is cleared, because what was checked is no longer what is there. Only a person checks: an AI can propose a value, never mark it checked. Results flag the values that matter most and that nobody has checked.

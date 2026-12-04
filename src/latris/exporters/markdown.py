@@ -643,11 +643,32 @@ def _section_evidence(rep: _Report) -> None:
                 rep.out.append("")
 
 
-def _byline(rep: _Report, actor: Any, entry_id: str) -> str:
-    """Who recorded a log entry and when — tracking a reader pack leaves out."""
+def _entry_author(entry: Any) -> str:
+    """Who an entry is by, as a reader should hear it: the person, or the AI that proposed it for them."""
+    person = _actor_name(entry.author)
+    if entry.origin == "ai-proposed":
+        return f"proposed by {entry.agent or 'AI'}, for {person}"
+    if entry.origin == "computed":
+        return "raised by Latris"
+    return person
+
+
+def _entry_byline(rep: _Report, entry: Any) -> str:
+    """Who recorded an entry and when, and how it was closed if it was — tracking a reader pack leaves out."""
     if rep.reader:
         return ""
-    return f"  _by {_actor_name(actor)}, {id_timestamp(entry_id).date().isoformat()}_"
+    by = _raised_by(entry, "by")
+    closed = ""
+    if entry.closed is not None:
+        why = f": {entry.closed.rationale}" if entry.closed.rationale else ""
+        closed = (f" _({entry.closed.outcome} by {_actor_name(entry.closed.author)}, "
+                  f"{entry.closed.at.date().isoformat()}{why})_")
+    return f"  _{by}, {id_timestamp(entry.id).date().isoformat()}_{closed}"
+
+
+def _standing(rep: _Report, entries: list[Any]) -> list[Any]:
+    """The entries a pack lists: all of them for the record, only those still standing for a reader."""
+    return [e for e in entries if e.closed is None] if rep.reader else list(entries)
 
 
 def _target_names(paths: ProjectPaths, labels: dict[str, str]) -> dict[str, str]:
@@ -677,15 +698,16 @@ def _section_assumptions(rep: _Report) -> None:
     if rep.include("assumptions"):
         rep.out.append("## Assumptions")
         rep.out.append("")
-        if not rep.assumptions:
+        assumptions = _standing(rep, rep.assumptions)
+        if not assumptions:
             rep.out.append("_None._")
         else:
-            for a in rep.assumptions:
+            for a in assumptions:
                 why = _reader_text(a.rationale) if rep.reader else a.rationale
                 rationale = f" — _{why}_" if why else ""
                 rep.out.append(
                     f"- **{_md_escape(a.statement)}**{_about(rep, a.target_id)}{rationale}"
-                    + _byline(rep, a.authored_by, a.id)
+                    + _entry_byline(rep, a)
                 )
         rep.out.append("")
 
@@ -694,21 +716,22 @@ def _section_decisions(rep: _Report) -> None:
     if rep.include("decisions"):
         rep.out.append("## Decisions")
         rep.out.append("")
-        if not rep.decisions:
+        decisions = _standing(rep, rep.decisions)
+        if not decisions:
             rep.out.append("_None._")
         else:
-            for d in rep.decisions:
+            for d in decisions:
                 rep.out.append(
                     f"- **{_md_escape(d.statement)}**{_about(rep, d.target_id)} — _{d.rationale}_"
-                    + _byline(rep, d.authored_by, d.id)
+                    + _entry_byline(rep, d)
                 )
         rep.out.append("")
 
 
 def _signoff_standing(rep: _Report, signoff: Any) -> str:
     """What to add to a sign-off that no longer stands: it was taken back, or what it covered has changed."""
-    if signoff.withdrawn is not None:
-        return f" _(withdrawn by {_actor_name(signoff.withdrawn.author)}, {signoff.withdrawn.at.date().isoformat()})_"
+    if signoff.closed is not None:
+        return f" _(withdrawn by {_actor_name(signoff.closed.author)}, {signoff.closed.at.date().isoformat()})_"
     from latris.operations.maturity import signoff_fingerprint
 
     covered = signoff_fingerprint(signoff.target_id, rep.paths)
@@ -726,10 +749,10 @@ def _section_signoffs(rep: _Report) -> None:
             rep.out.append("_None._")
         else:
             for s in rep.signoffs:
-                notes = f" — _{s.notes}_" if s.notes else ""
+                notes = f" — _{s.rationale}_" if s.rationale else ""
                 rep.out.append(
-                    f"- **{s.role}** on _{_md_escape(s.scope)}_ — "
-                    f"{_actor_name(s.reviewer)}, {s.signed_at.date().isoformat()}"
+                    f"- **{s.role}** on _{_md_escape(s.statement)}_ — "
+                    f"{_actor_name(s.author)}, {s.signed_at.date().isoformat()}"
                     f"{notes}{_signoff_standing(rep, s)}"
                 )
         rep.out.append("")
@@ -796,23 +819,28 @@ def _section_person_input(rep: _Report) -> None:
     rep.out.append("")
 
 
+def _raised_by(entry: Any, verb: str = "raised by") -> str:
+    """"raised by R. Haddad", or the entry's own account of itself when an AI proposed it or Latris raised it."""
+    by = _entry_author(entry)
+    return by if by.startswith(("proposed by", "raised by")) else f"{verb} {by}"
+
+
 def _section_questions(rep: _Report) -> None:
     if rep.include("questions"):
         rep.out.append("## Open questions")
         rep.out.append("")
-        open_qs = [q for q in rep.questions if q.disposition == "open"]
+        open_qs = [q for q in rep.questions if q.stands]
         # Defensive filter: drop prompt-engineering meta-questions that
         # leaked from RaiseQuestions / SuggestCitations (a 4DWW capability
         # bug). These are tooling concerns, not project concerns, and
         # should never reach a partner-facing report.
-        open_qs = [q for q in open_qs if not _is_meta_question(q.question)]
+        open_qs = [q for q in open_qs if not _is_meta_question(q.statement)]
         if not open_qs:
             rep.out.append("_None._")
         else:
             for q in open_qs:
                 rep.out.append(
-                    f"- {_md_escape(q.question)}{_about(rep, q.target_id)} _(raised by "
-                    f"{_actor_name(q.raised_by)}, "
+                    f"- {_md_escape(q.statement)}{_about(rep, q.target_id)} _({_raised_by(q)}, "
                     f"{id_timestamp(q.id).date().isoformat()})_"
                 )
         rep.out.append("")
@@ -822,11 +850,12 @@ def _section_exclusions(rep: _Report) -> None:
     if rep.include("exclusions"):
         rep.out.append("## Exclusions")
         rep.out.append("")
-        if not rep.exclusions:
+        exclusions = _standing(rep, rep.exclusions)
+        if not exclusions:
             rep.out.append("_None._")
         else:
-            for e in rep.exclusions:
-                rep.out.append(f"- **{_md_escape(e.statement)}** — _{e.rationale}_" + _byline(rep, e.authored_by, e.id))
+            for e in exclusions:
+                rep.out.append(f"- **{_md_escape(e.statement)}** — _{e.rationale}_" + _entry_byline(rep, e))
         rep.out.append("")
 
 
@@ -863,10 +892,10 @@ def _section_challenges(rep: _Report) -> None:
             else:
                 for c in open_cs:
                     target_label = rep.labels.get(c.target_id, c.target_id)
-                    attr = f"/{c.target_attribute}" if c.target_attribute else ""
+                    attr = f"/{c.attribute}" if c.attribute else ""
                     rep.out.append(
-                        f"- **{target_label}{attr}**: {_md_escape(c.argument)}  "
-                        f"_(opened by {_actor_name(c.opened_by)}, "
+                        f"- **{target_label}{attr}**: {_md_escape(c.statement)}  "
+                        f"_({_raised_by(c, 'opened by')}, "
                         f"{id_timestamp(c.id).date().isoformat()})_"
                     )
             rep.out.append("")
@@ -877,12 +906,12 @@ def _section_challenges(rep: _Report) -> None:
             else:
                 for c in closed_cs:
                     target_label = rep.labels.get(c.target_id, c.target_id)
-                    attr = f"/{c.target_attribute}" if c.target_attribute else ""
-                    rationale = f" — _{c.resolution_rationale}_" if c.resolution_rationale else ""
+                    attr = f"/{c.attribute}" if c.attribute else ""
+                    rationale = f" — _{c.closed.rationale}_" if c.closed.rationale else ""
                     rep.out.append(
                         f"- **{target_label}{attr}** → `{c.state}`"
-                        f"{rationale}  _({_md_escape(c.argument)}, "
-                        f"{_actor_name(c.opened_by)}, "
+                        f"{rationale}  _({_md_escape(c.statement)}, "
+                        f"{_entry_author(c)}, "
                         f"{id_timestamp(c.id).date().isoformat()})_"
                     )
             rep.out.append("")
@@ -1137,7 +1166,7 @@ def _render_contested(evidence, challenges, labels: dict[str, str], references) 
     open_challenges: dict[str, list[str]] = {}
     for c in challenges:
         if c.state == "open" and c.target_id:
-            open_challenges.setdefault(c.target_id, []).append(c.argument)
+            open_challenges.setdefault(c.target_id, []).append(c.statement)
     targets = sorted(set(against) | set(open_challenges), key=lambda t: labels.get(t, t))
     if not targets:
         return []

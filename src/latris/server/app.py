@@ -27,7 +27,7 @@ from latris.operations._resolve import ResolveError
 from latris.operations.errors import NotFoundError
 from latris.repo.git import GitError, IdentityError
 from latris.repo.layout import ProjectPaths
-from latris.repo.project import NotAProjectError
+from latris.repo.project import NotAProjectError, SchemaVersionError
 from latris.repo.yaml_io import load_model
 from latris.schema import (
     ProjectFoundation,
@@ -241,6 +241,10 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.state.project_root = project_root.resolve() if project_root is not None else None
 
     # ── Exception handlers ────────────────────────────────────────────
+    @app.exception_handler(SchemaVersionError)
+    async def _schema_version(_request: Request, exc: SchemaVersionError) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"error": "schema_version", "detail": str(exc)})
+
     @app.exception_handler(NotAProjectError)
     async def _not_a_project(_request: Request, exc: NotAProjectError) -> JSONResponse:
         return JSONResponse(status_code=404, content={"error": "not_a_project", "detail": str(exc)})

@@ -618,7 +618,7 @@ class TestNonDestructiveValueSet:
         self._suggest(edge_id, "-").apply(paths)  # AI disagrees
         assert self._polarity(paths, edge_id) == "+"  # NOT clobbered
         qs = self._questions_on(paths, edge_id)
-        assert len(qs) == 1 and "polarity" in qs[0].question  # disagreement recorded
+        assert len(qs) == 1 and "polarity" in qs[0].statement  # disagreement recorded
 
     def test_same_value_is_noop(self, tmp_path: Path, git_identity) -> None:
         from latris.operations.view_attributes import set_view_attribute
@@ -820,7 +820,7 @@ class TestChallengeEdgeProposal:
         affected = proposal.apply(paths)
         assert len(affected) == 1
         questions = load_model(QuestionLog, paths.questions_yaml).entries
-        assert any("four-day work week productivity meta-analysis" in q.question for q in questions)
+        assert any("four-day work week productivity meta-analysis" in q.statement for q in questions)
 
     def test_polarity_flip_sets_view_attribute(self, project: Path, paths: ProjectPaths) -> None:
         from latris.ai.proposals import ChallengeEdgeProposal

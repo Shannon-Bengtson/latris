@@ -29,9 +29,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from latris.operations._actor import agent as _agent
 from latris.operations._actor import author as _author
 from latris.operations._actor import check as _check
-from latris.operations._actor import stamp as _stamp
+from latris.operations._actor import closure as _closure
 from latris.operations.commit import auto_commit
 from latris.operations.targets import Address
 from latris.operations.targets import resolve as _resolve_address
@@ -49,6 +50,7 @@ from latris.repo.yaml_io import (
     rewrite_jsonl,
 )
 from latris.schema import (
+    ChallengeLog,
     EvidenceLinkSet,
     Finding,
     HumanActor,
@@ -63,7 +65,6 @@ from latris.schema import (
     Substrate,
     new_id,
 )
-from latris.schema.ai import ChallengeLog
 from latris.schema.common import now_utc
 from latris.schema.maturity import MATURITY_ORDER, RUNG_WORDS
 
@@ -171,7 +172,7 @@ class Ladder:
 
     def stands(self, signoff: Signoff, thing: Any | None) -> bool:
         """Whether ``signoff`` still holds: not withdrawn, and the thing is as it was when signed."""
-        if signoff.withdrawn is not None or not signoff.fingerprint:
+        if signoff.closed is not None or not signoff.fingerprint:
             return False
         return signoff.fingerprint == self.fingerprint(thing)
 
@@ -308,7 +309,7 @@ def _withdraw(target_id: str, things: list[Any], paths: ProjectPaths) -> Path | 
     log = load_model(SignoffLog, paths.signoffs_yaml)
     for s in log.entries:
         if s.id in standing:
-            s.withdrawn = _stamp(paths.root)
+            s.closed = _closure(paths.root, "withdrawn", "taken back to proposed")
     dump_model(log, paths.signoffs_yaml)
     return paths.signoffs_yaml
 
@@ -372,12 +373,13 @@ def approve(
 
     signoff = Signoff(
         id=new_id("signoff"),
-        reviewer=actor,
+        author=actor,
+        agent=_agent(),
         role=role,
-        scope=scope,
+        statement=scope,
         target_id=resolved_id,
         signed_at=now_utc(),
-        notes=notes,
+        rationale=(notes or "").strip(),
         fingerprint=Ladder(paths).fingerprint(things[0]),
     )
     log = load_model_or_default(SignoffLog, paths.signoffs_yaml)

@@ -25,8 +25,8 @@ small and the git history load-bearing.
 | Where a thing stands on the ladder (`Maturity`) | **Computed** from its `checked` and the sign-offs about it | `operations/maturity.py::Ladder` |
 | Evidence audit axes (`source_access`, `support_verdict`, `quote`) | **Schema** | `EvidenceLink` fields |
 | Multi-actor lifecycle (`Informants`) | **Schema** | `entry.informants` |
-| Semantic attribution diverging from commit author (`authored_by`, `raised_by`, `opened_by`) | **Schema** | dedicated fields — survive rebases/squashes/amends that would corrupt git author |
-| Event timestamps semantically distinct from creation (`held_at`, `resolved_at`, `signed_at`, `at`, `updated_at`) | **Schema** | dedicated fields |
+| Semantic attribution diverging from commit author (`author`) | **Schema** | dedicated fields — survive rebases/squashes/amends that would corrupt git author |
+| Event timestamps semantically distinct from creation (`held_at`, `signed_at`, `at`, `updated_at`) | **Schema** | dedicated fields |
 
 ### What the schema deliberately does NOT carry
 
@@ -44,8 +44,7 @@ small and the git history load-bearing.
 
 ### What the schema deliberately DOES carry (despite a git equivalent)
 
-- `authored_by` / `raised_by` / `opened_by` / `created_by` on log
-  rows and milestones — semantic attribution can legitimately diverge
+- `author` on entries (and `created_by` on milestones) — semantic attribution can legitimately diverge
   from the commit author (e.g. Alice's notes are committed by Bob).
   Rebases, squashes, and amends would corrupt these if they were
   derived from `git log`.
@@ -107,8 +106,11 @@ context find their target the same way. Design and what comes next:
 ## Schema version
 
 Lives at `.graph-tooling/version` in every project. Single integer. Bumped
-when a breaking schema change lands. Loader refuses to open a project
-whose version is newer than the installed tool.
+when a breaking schema change lands. A project saved in another version is
+refused at the one door every operation and route goes through
+(`repo/project.py::check_schema_version`), with the reason and what to do:
+an earlier one is carried over with `latris export spec` there and `latris
+build --spec` here; a newer one needs a newer Latris.
 
 **Current: v7** (was v6). v7 is the one rule for provenance
 ([`PROVENANCE.md`](PROVENANCE.md), [#144](https://github.com/Shannon-Bengtson/latris/issues/144)), and it
@@ -117,7 +119,8 @@ everything that carried it, replaced by `checked` (who checked it and when, or n
 the check" below); and the stored `maturity` is gone from factors, links, findings, mappings, versions
 and milestones, with the rung worked out instead (see "The ladder" below). A finding's `reviewed_at` /
 `reviewed_by` went with it (its `checked` says both), and a `Signoff` gained `fingerprint` and
-`withdrawn`. The v6 → v7 transition is a **hard break** like the one before it: there are no
+`withdrawn`; and the six kinds of entry in `provenance/` and `ai/challenges.yaml` share one base with
+one name each for who, what and why (see "Provenance entries" below). The v6 → v7 transition is a **hard break** like the one before it: there are no
 aliases and no migration, a file that still says `verification:` or `maturity:` is refused on load, and the library's
 models are rebuilt from their build specs.
 
@@ -333,6 +336,54 @@ factor or link owns the rung. Per-cell uncertainty lives in `Confidence`
 and the `EvidenceLink` audit axes. Design: [`PROVENANCE.md`](PROVENANCE.md)
 → "One ladder".
 
+## Provenance entries
+
+An entry is a note about a target: an assumption, a decision, an exclusion,
+a question, a challenge or a sign-off (evidence joins them in a later step
+of [`PROVENANCE.md`](PROVENANCE.md)). They share one base,
+`schema/provenance.py::Entry`, on top of the provenance fields
+(`schema/common.py::Provenanced`: `origin`, `source_id`, `checked`,
+`rationale`):
+
+```
+id          the kind is in the id
+target_id   what it is about (see "What an entry can be about"), or none for the model
+attribute   one claim about that thing, when it is narrower than the thing
+statement   the assumption, the decision, the question, the argument, what a sign-off accepts
+author      the responsible person, always a HumanActor
+agent       the AI agent that wrote it, when one did
+closed      {outcome, rationale, author, at}, or none while the entry stands
+```
+
+| Kind | Adds | Closed as |
+|---|---|---|
+| `Assumption` | | `withdrawn` |
+| `Decision` (needs a `rationale`) | | `reversed` |
+| `Exclusion` (needs a `rationale`) | | `lifted` |
+| `Question` | `concerns`: what raised it, when Latris did | `answered`, `abandoned` |
+| `Challenge` | `conversation` | `retained-unchanged`, `retained-with-caveat`, `modified`, `split`, `removed`, `unresolved` |
+| `Signoff` | `role`, `signed_at`, `fingerprint` | `withdrawn` |
+
+- **One name each.** Who is `author`, what it says is `statement`, why is
+  `rationale`. A question's text, a challenge's argument and a sign-off's
+  scope are all `statement`; a sign-off's notes are its `rationale`.
+- **An entry stands until it is closed.** `closed` keeps the outcome and
+  the reason and the entry stays in its file. Nothing stores "open": a
+  question is open while `closed` is empty, a challenge's `state` is read
+  from `closed.outcome` (a property, not a field), and a sign-off taken
+  back is closed as `withdrawn`. An outcome the kind doesn't have is
+  refused.
+- **An AI's entry says so.** The person is always the `author`. When an AI
+  agent drives the session, the entry is `origin: ai-proposed` and `agent`
+  names it; the report reads "proposed by *agent*, for *person*". A
+  question Latris raises itself (a link's sign changed under its written
+  reason) is `origin: computed`.
+- **Payloads are the stored shape.** The API and `--json` return an entry
+  as it is stored; a reader tells open from closed by `closed`.
+
+`tests/operations/test_entries.py` pins the base, what each kind adds and
+how each closes.
+
 ## Evidence attaches to attributes, not entities
 
 This is a load-bearing concept-doc commitment. `EvidenceLink` keys by
@@ -367,7 +418,7 @@ piece of evidence is checked by the citation check; see
 
 ```
 origin:  ProvenanceOrigin = human-direct | human-elicited | ai-proposed
-                          | data-derived | imported | mixed
+                          | data-derived | imported | mixed | computed
 checked: Check | None     = {author: HumanActor, at: datetime}
 ```
 

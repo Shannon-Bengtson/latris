@@ -12,7 +12,9 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+from latris.operations._actor import agent as _agent
 from latris.operations._actor import author as _author
+from latris.operations._actor import written_by as _written_by
 from latris.operations._logs import append_entry as _append
 from latris.operations.commit import auto_commit
 from latris.operations.targets import name_of, resolve_id
@@ -61,9 +63,9 @@ def add_assumption(
     entry = Assumption(
         id=new_id("assumption"),
         statement=statement,
-        rationale=rationale,
+        rationale=(rationale or "").strip(),
         target_id=target_id,
-        authored_by=_author(paths.root),
+        **_written_by(paths.root),
     )
     _append(AssumptionLog, paths.assumptions_yaml, entry)
     sha = auto_commit(
@@ -88,9 +90,9 @@ def log_decision(
     entry = Decision(
         id=new_id("decision"),
         statement=statement,
-        rationale=rationale,
+        rationale=_required(rationale, "A decision's rationale"),
         target_id=target_id,
-        authored_by=_author(paths.root),
+        **_written_by(paths.root),
     )
     _append(DecisionLog, paths.decisions_yaml, entry)
     sha = auto_commit(
@@ -149,7 +151,7 @@ def record_signoff(
     scope: str | None = None,
     notes: str | None = None,
     root: Path | None = None,
-) -> tuple[Signoff, str]:
+) -> tuple[Signoff, str]:  # ``scope`` is stored as the sign-off's statement, ``notes`` as its rationale
     """Record a sign-off about the model, or about one thing in it. It carries the fingerprint of what
     it covers, so it stands only while that is unchanged (``operations/maturity.py``)."""
     from latris.operations.maturity import signoff_fingerprint
@@ -159,11 +161,12 @@ def record_signoff(
     effective_scope = scope or ("Model" if target_id is None else name_of(target_id, paths))
     entry = Signoff(
         id=new_id("signoff"),
-        reviewer=_author(paths.root),
+        author=_author(paths.root),
+        agent=_agent(),
         role=role,
-        scope=effective_scope,
+        statement=effective_scope,
         target_id=target_id,
-        notes=notes,
+        rationale=(notes or "").strip(),
         fingerprint=signoff_fingerprint(target_id, paths),
     )
     _append(SignoffLog, paths.signoffs_yaml, entry)
@@ -216,9 +219,9 @@ def add_question(
     target_id = resolve_id(target_id, paths)
     entry = Question(
         id=new_id("question"),
-        question=question,
+        statement=question,
         target_id=target_id,
-        raised_by=_author(paths.root),
+        **_written_by(paths.root),
     )
     _append(QuestionLog, paths.questions_yaml, entry)
     sha = auto_commit(
@@ -239,9 +242,9 @@ def add_exclusion(
     paths = require_project(root)
     entry = Exclusion(
         id=new_id("exclusion"),
-        statement=statement,
-        rationale=rationale,
-        authored_by=_author(paths.root),
+        statement=_required(statement, "An exclusion"),
+        rationale=_required(rationale, "An exclusion's rationale"),
+        **_written_by(paths.root),
     )
     _append(ExclusionLog, paths.exclusions_yaml, entry)
     sha = auto_commit(

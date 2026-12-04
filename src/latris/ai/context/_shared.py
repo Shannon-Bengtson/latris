@@ -367,10 +367,10 @@ def _existing_challenges_for_target(paths: ProjectPaths, target_id: str) -> list
         out.append(
             {
                 "id": c.id,
-                "attribute": c.target_attribute,
+                "attribute": c.attribute,
                 "state": c.state,
-                "argument": c.argument,
-                "resolution_rationale": c.resolution_rationale,
+                "argument": c.statement,
+                "resolution_rationale": c.closed.rationale if c.closed else None,
             }
         )
     return out

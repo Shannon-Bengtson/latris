@@ -2851,6 +2851,19 @@ def build_example(ex: WorkedExample) -> None:
 
         trailer = _git.run_git(["log", "-1", "--format=%B"], cwd=ex.root).stdout.strip().splitlines()[-2:]
         ex.transcript.append("The commit message ends:\n\n```\n" + "\n".join(trailer) + "\n```\n")
+        ex.note("An assumption, a question or a challenge the agent writes says so too. The person stays "
+                "the one responsible for it; the entry records that an AI proposed it, and which agent.")
+        ex.run(["question", "add", "Does peer support matter apart from workload?", "--target", "Peer support"])
+        from latris.repo.layout import ProjectPaths as _Paths
+        from latris.repo.yaml_io import load_model as _load
+        from latris.schema import QuestionLog as _QuestionLog
+
+        asked = _load(_QuestionLog, _Paths(ex.root).questions_yaml).entries[-1]
+        ex.transcript.append(
+            "The entry as stored (`provenance/questions.yaml`):\n\n```\n"
+            f"statement: {asked.statement}\nauthor: {asked.author.name}\norigin: {asked.origin}\n"
+            f"agent: {asked.agent}\n```\n"
+        )
     finally:
         _clear_agent_env()
 

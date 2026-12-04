@@ -40,7 +40,7 @@ def _links(paths: ProjectPaths) -> list:
 
 
 def _questions(paths: ProjectPaths) -> list[str]:
-    return [q.question for q in load_model(QuestionLog, paths.questions_yaml).entries]
+    return [q.statement for q in load_model(QuestionLog, paths.questions_yaml).entries]
 
 
 # ── ExpandBibliographyProposal ───────────────────────────────────────────────
