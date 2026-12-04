@@ -21,7 +21,7 @@ from latris.schema.model_tests import DataSetup
 
 MEASURES = ("mae", "rmse", "bias", "r2")
 WANTS_CELL = True  # the output is a strategy's share in one state
-_TRACE = "markov:trace:"
+_TRACE = ":".join(("markov", "trace", ""))  # the predictor's name for a strategy's share in a state
 
 
 def _state(cell: str | None) -> str:

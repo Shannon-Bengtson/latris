@@ -54,7 +54,7 @@ def test_every_kind_is_an_entry_with_the_same_fields() -> None:
     # What each kind adds, and nothing else: the names for who, why and what are the base's.
     assert {k.__name__: sorted(set(k.model_fields) - base) for k in KINDS} == {
         "Assumption": [], "Decision": [], "Exclusion": [], "Question": ["concerns"],
-        "Challenge": ["conversation"], "Signoff": ["fingerprint", "role", "signed_at"],
+        "Challenge": ["conversation"], "Signoff": ["fingerprint", "role", "signed_at", "tests"],
     }
 
 

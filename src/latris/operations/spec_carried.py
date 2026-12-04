@@ -109,12 +109,14 @@ def keep_signoffs(paths: ProjectPaths, signoffs: list[SpecSignoff], target_id: C
     stood covers the thing as built here; one that didn't is on record and doesn't stand."""
     from latris.operations._actor import author
     from latris.operations.provenance import append, carried_closure, new_signoff
+    from latris.operations.targets import resolve_id
 
     kept = 0
     for s in signoffs:
         tid = target_id(s.target)
         if s.target is not None and tid is None:
             continue
+        tid = resolve_id(tid, paths)
         entry = new_signoff(
             paths, target_id=tid, role=s.role, statement=s.scope, rationale=s.notes,
             author=HumanActor(name=s.by) if s.by else author(paths.root), fingerprint=None if s.stands else "",

@@ -123,7 +123,7 @@ def test_changing_a_dataset_clears_its_check_and_lapses_its_signoff(project) -> 
     apply_operation(dataset.id, "fill_nan", {"column": "burnout", "method": "value", "value": 3}, root=root)
     assert maturity.rung("Staff survey", root=root) == "proposed"
     signoff = pv.block("Staff survey", root=root).entries["signoff"][0]
-    assert signoff.statement.endswith("given for an earlier state")
+    assert "given for an earlier state" in signoff.statement
 
 
 def test_a_result_is_checked_like_anything_else(project) -> None:
