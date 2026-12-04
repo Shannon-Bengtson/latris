@@ -12,17 +12,24 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import HumanActor
+from latris.schema.common import HumanActor, Provenanced, ProvenanceOrigin
 
 
 class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
 
 
-class AnalysisRun(_Base):
-    """Record of a single algorithm execution against the project."""
+class AnalysisRun(Provenanced):
+    """Record of a single algorithm execution against the project: a result.
+
+    It carries the provenance fields like everything else. A result computed here is ``computed`` and
+    points at nothing: the run is itself the activity, and records what it read. One computed elsewhere
+    and recorded here is ``imported``. ``checked`` says a person has looked at the numbers and accepts
+    them; a run that replaces an older one starts unchecked. ``rationale`` is why it was run.
+    Design: docs/engineering/PROVENANCE.md → "Results"."""
 
     id: str
+    origin: ProvenanceOrigin = "computed"
     author: HumanActor
     purpose: Literal[
         "structure-learning",

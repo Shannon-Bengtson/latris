@@ -14,6 +14,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from latris.cli._entry_verbs import print_block
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit, json_mode
 
@@ -82,5 +83,6 @@ def show(dataset: str = typer.Argument(..., help="Dataset name or id.")) -> None
         for c in d.columns:
             t.add_row(escape(c.name), escape(str(c.dtype)))
         console.print(t)
+        print_block(console, d.id)
 
     emit(d.model_dump(mode="json"), human=human)

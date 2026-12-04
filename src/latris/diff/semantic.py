@@ -529,7 +529,9 @@ def _summarise_log_entry(entry, kind: str) -> str:
         "exclusion": "Logged exclusion",
         "prediction": "Logged prediction",
     }.get(kind, "Added")
-    return f"{verb}: {_truncate(statement, 60)}"
+    target_id = getattr(entry, "target_id", None)
+    about = f" about {_name(target_id)}" if target_id else ""  # with no target it is about the model
+    return f"{verb}{about}: {_truncate(statement, 60)}"
 
 
 def _make_log_differ(kind: str):
@@ -544,6 +546,7 @@ def _make_log_differ(kind: str):
                     f"{kind}_added",
                     _summarise_log_entry(e, kind),
                     path,
+                    target_id=getattr(e, "target_id", None),
                 )
             )
         for e in removed:
@@ -705,9 +708,17 @@ def _parse_name_status_z(stream: str) -> list[tuple[str, str]]:
     return out
 
 
-def _labels(*substrates: Substrate | None) -> dict[str, str]:
-    """Factor labels and "From → To" link names across the states compared (the later state wins)."""
+def _labels(root: Path, *substrates: Substrate | None) -> dict[str, str]:
+    """What to call each thing an event can be about: factor labels and "From → To" link names across the
+    states compared (the later state wins), over the names of everything else an entry can be about
+    (a source, a dataset, a result, a finding) as the project has them now."""
     out: dict[str, str] = {}
+    try:
+        from latris.operations.targets import names
+
+        out.update(names(root))
+    except Exception:  # noqa: BLE001 - a file that doesn't load mustn't stop the diff that would show why
+        pass
     for sub in substrates:
         if sub is None:
             continue
@@ -720,7 +731,7 @@ def _labels(*substrates: Substrate | None) -> dict[str, str]:
 def diff_commits(root: Path, base: str, head: str) -> list[SemanticEvent]:
     conceptual = _rel("conceptual_yaml")
     token = _LABELS.set(_labels(
-        _load_at(root, base, conceptual, Substrate), _load_at(root, head, conceptual, Substrate),
+        root, _load_at(root, base, conceptual, Substrate), _load_at(root, head, conceptual, Substrate),
     ))
     try:
         return _diff_commits(root, base, head)
@@ -753,7 +764,7 @@ def _diff_commits(root: Path, base: str, head: str) -> list[SemanticEvent]:
 def diff_working_tree(root: Path) -> list[SemanticEvent]:
     conceptual = _rel("conceptual_yaml")
     token = _LABELS.set(_labels(
-        _load_at(root, "HEAD", conceptual, Substrate), _load_at(root, None, conceptual, Substrate),
+        root, _load_at(root, "HEAD", conceptual, Substrate), _load_at(root, None, conceptual, Substrate),
     ))
     try:
         return _diff_working_tree(root)

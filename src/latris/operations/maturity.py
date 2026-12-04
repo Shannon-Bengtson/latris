@@ -92,6 +92,14 @@ def fingerprint_of(thing: BaseModel) -> str:
     return _digest(thing.model_dump(mode="json", exclude=set(_PROVENANCE_FIELDS)))
 
 
+def _file_digest(path: Path) -> str:
+    """Hash of a file's bytes; empty when it isn't there (a dataset kept outside the project)."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()[:16] if path.is_file() else ""
+    except OSError:
+        return ""
+
+
 def _without_provenance(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: _without_provenance(v) for k, v in value.items() if k not in _PROVENANCE_FIELDS}
@@ -161,6 +169,9 @@ class Ladder:
         """The state a sign-off about ``thing`` covers; the whole model for the project and for a version."""
         if thing is None or isinstance(thing, LineageNode):
             return self.project_fingerprint
+        location = getattr(thing, "location", None) if type(thing).__name__ == "Dataset" else None
+        if location:  # a dataset is its file as well as its description: a changed value changes it
+            return _digest({"dataset": fingerprint_of(thing), "file": _file_digest(self._paths.root / location)})
         return fingerprint_of(thing)
 
     def about(self, target_id: str | None) -> list[Signoff]:
@@ -223,7 +234,8 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone or a version (a sign-off about the whole model is `latris signoff add`)"
+    "a milestone, a version, a source, a dataset or a result (a sign-off about the whole model is "
+    "`latris signoff add`)"
 )
 
 
@@ -254,6 +266,24 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
         node = load_model(LineageNode, paths.lineage_node_yaml)
         return [node] if node.id == tid else [], paths.lineage_node_yaml, lambda: dump_model(
             node, paths.lineage_node_yaml)
+    if kind == "source":
+        from latris.schema.references import ReferenceLibrary
+
+        library = load_model(ReferenceLibrary, paths.references_yaml)
+        return [r for r in library.entries if r.id == tid], paths.references_yaml, lambda: dump_model(
+            library, paths.references_yaml)
+    if kind == "dataset":
+        from latris.schema.datasets import DatasetLibrary
+
+        datasets = load_model(DatasetLibrary, paths.data_datasets_yaml)
+        return [d for d in datasets.entries if d.id == tid], paths.data_datasets_yaml, lambda: dump_model(
+            datasets, paths.data_datasets_yaml)
+    if kind == "result":
+        from latris.schema.analysis import AnalysisRun
+
+        runs = list(iter_jsonl(AnalysisRun, paths.analysis_runs_jsonl))
+        return [r for r in runs if r.id == tid], paths.analysis_runs_jsonl, lambda: rewrite_jsonl(
+            runs, paths.analysis_runs_jsonl)
     raise ValueError(_NO_RUNG)
 
 

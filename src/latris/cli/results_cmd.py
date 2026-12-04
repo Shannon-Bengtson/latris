@@ -7,6 +7,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from latris.cli._entry_verbs import print_block
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit, json_mode
 
@@ -90,6 +91,7 @@ def show(run: str = typer.Argument(..., help="Run ID or a prefix of it.")) -> No
         return
     console.print(f"[bold]{record.result_kind}[/bold] · {record.id}\n{escape(record.output_summary)}\n")
     console.print(escape(json.dumps(payload, indent=1)[:20000]))
+    print_block(console, record.id)
 
 
 def _set_hidden(run: str, hidden: bool) -> None:

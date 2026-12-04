@@ -119,6 +119,12 @@ def test_record_external_beside_latris_review_and_stale(project):
     assert reviewed["checked"] is True and reviewed["reviewed_by"] == "Test Runner"
     (ext,) = [r for r in report_results(model_types=["dag"], root=project) if r.run.result_kind == eb.KIND]
     assert ext.run.id == reviewed_id  # the review replaces the unreviewed run in reports
+    # The result says it was computed elsewhere, and the review is a person's check of it, where the
+    # check on anything else is (the block on the run), as well as in the payload.
+    assert ext.run.origin == "imported" and ext.run.checked.author.name == "Test Runner"
+    unreviewed = next(r.run for r in report_results(model_types=["dag"], include_hidden=True, root=project)
+                      if r.run.result_kind == "dag-estimate")
+    assert (unreviewed.origin, unreviewed.checked) == ("computed", None)
 
     # The DAG changes after the brief: the estimate answers a DAG that no longer exists.
     edge_ops.add_edge("Income", "Exercise", kind="causal", root=project)

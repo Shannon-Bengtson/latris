@@ -282,7 +282,10 @@ def _check_evidence(check: _Pass) -> None:
     library = load_model_or_default(ReferenceLibrary, paths.references_yaml)
     bibkeys = {r.bibkey for r in library.entries}
     ev_rows = _entries(evidence)
-    dangling = check.missing(r.get("target_id") for r in ev_rows)
+    # A citation can be on anything an entry can be about that has a claim to support, not only a
+    # factor or a link.
+    present = _present_targets(paths, check.element_ids)
+    dangling = sorted({str(r["target_id"]) for r in ev_rows if r.get("target_id") and r["target_id"] not in present})
     if dangling:
         check.add("error", "dangling_target",
                   f"{len(dangling)} citation target(s) aren't in the model", evidence, dangling)
@@ -373,6 +376,12 @@ def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
     present.update(str(r["l3_id"]) for r in _entries(paths.mappings_yaml) if r.get("l3_id"))
     present.update(str(r["id"]) for r in _entries(paths.milestones_yaml) if r.get("id"))
     present.update(_jsonl_ids(Finding, paths.findings_jsonl))
+    present.update(str(r["id"]) for r in _entries(paths.references_yaml) if r.get("id"))
+    present.update(str(r["id"]) for r in _entries(paths.data_datasets_yaml) if r.get("id"))
+    if paths.analysis_runs_jsonl.exists():
+        from latris.schema.analysis import AnalysisRun
+
+        present.update(_jsonl_ids(AnalysisRun, paths.analysis_runs_jsonl))
     if paths.lineage_node_yaml.exists():
         node = load_raw(paths.lineage_node_yaml)
         if isinstance(node, dict) and node.get("id"):

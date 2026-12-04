@@ -83,22 +83,47 @@ be addressed:
 | a finding | `finding_…` | `statement` |
 | a mapping | its ID in the view | none |
 | a version, a milestone | `version_…`, `milestone_…` | none |
+| a source | `reference_…` | none |
+| a dataset | `dataset_…` | `description` |
+| a result | `analysis-run_…` | none |
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,
 `bn:cpt`), as ranges already write them.
 
-Every other ID kind is placed too, with the reason: datasets, results and
-sources become targets later (`NOT_YET_TARGETS`); entries, the records a
-`source_id` points at, and plumbing never are (`NOT_TARGETS`). A new
+Every other ID kind is placed too, with the reason: entries, the records a
+`source_id` points at, and plumbing never are targets (`NOT_TARGETS`). A new
 `IDKind` that isn't placed fails `tests/schema/test_targets.py`.
 
 `operations/targets.py` is the one resolver. Every writer of an entry
 passes what it was given through `resolve` and stores the ID it returns:
-nothing (the model), a factor's label, a link as `From -> To`, an ID or an
-unambiguous prefix. What names nothing, or an attribute the thing can't
-have, is refused and nothing is written. `name_of` gives the name a
-reader sees. The ladder (`operations/maturity.py`) and the element-scoped AI
+nothing (the model), a factor's label, a link as `From -> To`, a source's
+citation key, a dataset's name, an ID or an unambiguous start of one.
+Where a name is two things (a factor and a dataset called the same) it
+says so and asks for the kind, written before the name: `dataset:Survey`.
+What names nothing, or an attribute the thing can't have, is refused and
+nothing is written. `name_of` gives the name a reader sees: a source by
+its authors and year, a dataset by its name, a result by its analysis and
+the day it was run.
+
+A source (`Reference`), a dataset (`Dataset`) and a result (`AnalysisRun`)
+carry the provenance fields like a factor does, and stand on the same
+ladder. A source or a dataset is stamped with its origin when it is added,
+and a change to it clears its check (a corrected detail, a snapshot, a
+data operation). A dataset's sign-off covers its file as well as its
+description. A result is `computed`, or `imported` when it was computed
+elsewhere and recorded here (an external estimate, whose review is the
+run's `checked`); a run that replaces an older one starts unchecked.
+
+An entry about a result names the run it was written about. Shown with
+the newest run of the same analysis (`operations/provenance_view.py`), it
+says it is about an earlier run, and whether the numbers have changed
+since.
+
+`tests/operations/test_every_entry_every_target.py` is the guard that a
+kind of target is whole: every kind of entry goes on it by name, shows in
+its block, beside it in the report and in the diff, and is kept or removed
+with it. The ladder (`operations/maturity.py`) and the element-scoped AI
 context find their target the same way. Design and what comes next:
 [`PROVENANCE.md`](PROVENANCE.md).
 

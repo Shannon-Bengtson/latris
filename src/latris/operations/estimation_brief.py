@@ -540,12 +540,20 @@ def _record(payload: dict[str, Any], fp: str | None, root: Path) -> tuple[str, s
         metrics={"estimate": payload["estimate"], **({"n": payload["n"]} if payload["n"] is not None else {})},
         affected_target_ids=[payload["treatment_id"], payload["outcome_id"]],
         model_fingerprint=fp,
+        imported=True,  # computed elsewhere and recorded here
+        checked=_person_check(root) if payload["checked"] else None,
         commit_subject=(f"Analysis: external {payload['estimator']} estimate of {payload['treatment']} on "
                         f"{payload['outcome']}" + (" (reviewed)" if payload["checked"]
                                                    else "")),
         root=root,
     )
     return sha, run.id
+
+
+def _person_check(root: Path) -> Any:
+    from latris.operations._actor import check
+
+    return check(root)
 
 
 def review_external(run_id: str, *, root: Path | None = None) -> tuple[str, str, dict[str, Any]]:

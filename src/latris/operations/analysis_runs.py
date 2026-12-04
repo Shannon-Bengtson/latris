@@ -21,6 +21,7 @@ from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_jsonl_append
 from latris.schema import AnalysisRun, HumanActor, new_id
+from latris.schema.common import Check
 
 RunPurpose = Literal[
     "structure-learning",
@@ -64,12 +65,16 @@ def record_run(
     analysis_key: str = "",
     model_fingerprint: str = "",
     run_id: str | None = None,
+    imported: bool = False,
+    checked: Check | None = None,
     commit: bool = True,
     root: Path | None = None,
 ) -> tuple[AnalysisRun, str | None]:
     """Append a new :class:`AnalysisRun` to ``analysis/runs.jsonl``.
 
-    ``author`` and ``input_model_commit`` are filled from git automatically.
+    ``author`` and ``input_model_commit`` are filled from git automatically. A run is ``computed``;
+    ``imported`` says it was computed elsewhere and recorded here. ``checked`` is a person's check of
+    the numbers, when the run is recorded with one.
     Returns the record and the commit SHA (``None`` if ``commit=False``).
     """
     paths = require_project(root)
@@ -92,6 +97,8 @@ def record_run(
         result_kind=result_kind,
         analysis_key=analysis_key,
         model_fingerprint=model_fingerprint,
+        origin="imported" if imported else "computed",
+        checked=checked,
     )
     dump_jsonl_append(record, paths.analysis_runs_jsonl)
 

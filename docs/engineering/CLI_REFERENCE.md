@@ -297,8 +297,9 @@ latris <kind> edit <id> [--statement "..."] [--rationale "..."] [--target <targe
 latris <kind> close <id> [--outcome <outcome>] --rationale "..."
 latris <kind> remove <id>
 # --target: what the entry is about: a factor (label, ID or prefix), a link ("From -> To", or its edge ID),
-#   or the ID of a finding, mapping, milestone or version. It is stored as the ID; a target that names
-#   nothing is refused. Without it, the entry is about the model as a whole.
+#   a source (its citation key), a dataset (its name), or the ID of a result, finding, mapping, milestone
+#   or version. Where a name is two things, say which: dataset:Survey. It is stored as the ID; a target
+#   that names nothing is refused. Without it, the entry is about the model as a whole.
 # --attribute: the one claim about the target it concerns (polarity, description, existence, a value).
 # <id>: the entry's ID, or enough of its start to name one entry (as `list` prints it).
 ```

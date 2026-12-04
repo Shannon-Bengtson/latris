@@ -31,6 +31,7 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import AnalysisRun, ReportSelection, Substrate, new_id
+from latris.schema.common import Check
 
 
 @dataclass(frozen=True)
@@ -227,6 +228,8 @@ def record_result(
     duration_seconds: float | None = None,
     commit_subject: str | None = None,
     model_fingerprint: str | None = None,
+    imported: bool = False,
+    checked: Check | None = None,
     root: Path | None = None,
 ) -> tuple[str, AnalysisRun]:
     """Write ``payload`` to ``analysis/outputs/<run_id>.json``, log the run, commit both.
@@ -235,6 +238,7 @@ def record_result(
     fits, which its fingerprint leaves out (see :func:`fingerprint`). ``model_fingerprint`` records the
     fingerprint of an earlier state of the model instead of the current one: a result computed elsewhere from
     that state (an external estimate answering a brief) is then out of date if the model has changed since.
+    ``imported`` says the result was computed elsewhere, and ``checked`` carries a person's check of it.
     Returns (commit_sha, run).
     """
     paths = require_project(root)
@@ -266,6 +270,8 @@ def record_result(
         analysis_key=key,
         model_fingerprint=model_fingerprint or fingerprint(paths, model_type, scenarios=scenarios,
                                                            uncertainty=uncertainty, fitted=fitted),
+        imported=imported,
+        checked=checked,
         commit=False,
         root=paths.root,
     )

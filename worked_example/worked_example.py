@@ -1553,6 +1553,19 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["results", "hide", _loops_run.id])
     ex.run(["results", "unhide", _loops_run.id])
 
+    ex.note("A source, a dataset and a result are things like any other: an entry goes on one with the same "
+            "commands (a source by its key, a dataset by its name, a result by its run's ID), each stands on "
+            "the same ladder, and its block is printed where it is shown. An entry about a result is shown "
+            "with the newest run of that analysis, and says so when the numbers have changed since.")
+    ex.run(["challenge", "add", "Guideline values are for annual means, not peaks.", "--target", "who2021"])
+    ex.run(["assumption", "add", "Monitoring sites are representative of the city.", "--target", "dataset:monitoring",
+            "--rationale", "Sites were placed by population density."])
+    ex.run(["question", "add", "Why does the balancing loop take over so early?", "--target", _loops_run.id])
+    ex.run(["mature", "review", "who2021"])
+    ex.run(["provenance", "who2021"])
+    ex.run(["data", "show", "monitoring"])
+    ex.run(["provenance", _loops_run.id])
+
     # ── 7.15 SD clock and delays ──────────────────────────────────────
     ex.section(
         "System Dynamics — The Clock and Delays",

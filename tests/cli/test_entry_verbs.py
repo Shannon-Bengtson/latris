@@ -229,3 +229,27 @@ def test_provenance_prints_a_things_block_and_the_register(project: Path) -> Non
     assert [v["kind"] for v in _json("provenance", "--kind", "question")["result"]] == ["question"]
     text = runner.invoke(app, ["provenance"]).output
     assert "Assumptions (1)" in text and "Workload → Burnout (existence): Does it differ by site?" in text
+
+
+def test_a_source_a_dataset_and_a_result_are_named_like_anything_else(project: Path, tmp_path: Path) -> None:
+    """An entry goes on a source by its key and a dataset by its name, and the thing's block is printed
+    where the thing is shown."""
+    csv = tmp_path / "survey.csv"
+    csv.write_text("hours,burnout\n40,2\n55,4\n", encoding="utf-8")
+    assert runner.invoke(app, ["data", "add", str(csv), "--name", "Survey"]).exit_code == 0
+    runner.invoke(app, ["ref", "add", "smith2021", "--title", "Hours", "--author", "Smith, J", "--year", "2021"])
+
+    about_source = _json("challenge", "add", "One hospital only", "--target", "smith2021")["result"]
+    assert about_source["target_id"].startswith("reference_")
+    about_data = _json("assumption", "add", "The sample is representative", "--target", "dataset:survey")["result"]
+    assert about_data["target_id"].startswith("dataset_")
+
+    assert runner.invoke(app, ["provenance", "smith2021"]).output.splitlines()[:2] == [
+        "Smith 2021    written by a person", "  Challenges    One hospital only"]
+    shown = runner.invoke(app, ["data", "show", "Survey"]).output
+    assert "Survey    written by a person" in shown and "Assumptions   The sample is representative" in shown
+
+    listed = _json("assumption", "list", "--target", "Survey")["result"]
+    assert [e["id"] for e in listed] == [about_data["id"]]
+    register = runner.invoke(app, ["provenance"]).output
+    assert "Survey: The sample is representative" in register and "Smith 2021: One hospital only" in register

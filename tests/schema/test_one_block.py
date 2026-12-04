@@ -68,10 +68,23 @@ def test_a_model_with_any_of_the_block_inherits_all_of_it() -> None:
 
 def test_every_thing_on_the_ladder_and_every_entry_carries_the_block() -> None:
     from latris.schema import CPTRow, DataLink, Edge, Entity, Finding, LineageNode, Mapping, Milestone
+    from latris.schema.analysis import AnalysisRun
     from latris.schema.attributes import EntryBase
+    from latris.schema.datasets import Dataset
+    from latris.schema.references import Reference
 
-    for model in (Entity, Edge, Finding, Mapping, LineageNode, Milestone, EntryBase, Entry, CPTRow, DataLink):
+    for model in (Entity, Edge, Finding, Mapping, LineageNode, Milestone, EntryBase, Entry, CPTRow, DataLink,
+                  Reference, Dataset, AnalysisRun):
         assert issubclass(model, Provenanced), model.__name__
+
+
+def test_a_result_is_computed_unless_it_says_otherwise() -> None:
+    from latris.schema.analysis import AnalysisRun
+    from latris.schema.common import HumanActor
+
+    run = AnalysisRun(id="analysis-run_1", author=HumanActor(name="A"), purpose="other", algorithm="x",
+                      library_version="1")
+    assert run.origin == "computed" and run.checked is None
 
 
 def test_the_retired_names_stay_retired() -> None:

@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import now_utc
+from latris.schema.common import Provenanced, now_utc
 from latris.schema.ids import new_id
 
 MAX_BIBKEY_LENGTH = 200
@@ -63,8 +63,9 @@ class SourceSnapshot(SchemaModel):
     kind: SourceSnapshotKind = "abstract"
 
 
-class Reference(SchemaModel):
-    """A single citation in the reference library."""
+class Reference(Provenanced):
+    """A single citation in the reference library: a source. It carries the provenance fields like
+    everything else: who or what added it, and whether a person has checked its details."""
 
     id: str = Field(default_factory=lambda: new_id("reference"))
     bibkey: str
@@ -81,6 +82,17 @@ class Reference(SchemaModel):
     # The key of the source this one was read through (a review quoting a
     # primary study): the citation is second-hand, and the report says so.
     cited_via: str | None = None
+
+
+def source_name(ref: Reference) -> str:
+    """A source for a reader: "Smith & Lee 2021", or its title when no author is recorded. Never its key,
+    which a reader outside the work has no use for."""
+    surnames = [a.split(",")[0].strip() for a in (ref.authors or []) if a.strip()]
+    if not surnames:
+        return ref.title
+    who = surnames[0] if len(surnames) == 1 else f"{surnames[0]} & {surnames[1]}" if len(surnames) == 2 else (
+        f"{surnames[0]} et al.")
+    return f"{who} {ref.year}" if ref.year else who
 
 
 class ReferenceLibrary(SchemaModel):

@@ -56,16 +56,18 @@ FINDING = TargetKind(name="finding", id_kind="finding", words="a finding", attri
 MAPPING = TargetKind(name="mapping", id_kind="mapping", words="a mapping")
 VERSION = TargetKind(name="version", id_kind="version", words="a version")
 MILESTONE = TargetKind(name="milestone", id_kind="milestone", words="a milestone")
+# A source is named by its citation key; a dataset by its name; a result by the ID of its run.
+SOURCE = TargetKind(name="source", id_kind="reference", words="a source")
+DATASET = TargetKind(name="dataset", id_kind="dataset", words="a dataset", attributes=("description",))
+RESULT = TargetKind(name="result", id_kind="analysis-run", words="a result")
 
-TARGET_KINDS: tuple[TargetKind, ...] = (PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE)
+TARGET_KINDS: tuple[TargetKind, ...] = (
+    PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT,
+)
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Order of work"):
 # each needs its provenance shown where the thing is shown before entries may be written about it.
-NOT_YET_TARGETS: dict[IDKind, str] = {
-    "dataset": "a dataset: its provenance is not yet shown where the dataset is",
-    "analysis-run": "a result: its provenance is not yet shown where the result is",
-    "reference": "a source: its provenance is not yet shown where the source is",
-}
+NOT_YET_TARGETS: dict[IDKind, str] = {}
 
 _ENTRY = "an entry: entries are about parts of the model, never about each other"
 _ORIGIN = "a record of what produced a thing (a `source_id` points at it), not a part of the model"

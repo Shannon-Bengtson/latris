@@ -83,8 +83,11 @@ resolve by ID, prefix, or the two labels as `From -> To`.
 
 Evidence, assumptions, decisions, questions, challenges and sign-offs
 are about a target: the model, a factor, a link, a finding, a mapping,
-a milestone or a version (`schema/targets.py`, the registry; every
-`IDKind` is placed there). A writer of one passes what it was given
+a milestone, a version, a source, a dataset or a result
+(`schema/targets.py`, the registry; every `IDKind` is placed there). A
+new kind of target is a registry entry, a way to find it in
+`operations/targets.py` and a way to open it in `operations/maturity.py`;
+`tests/operations/test_every_entry_every_target.py` names what is missing. A writer of one passes what it was given
 through `operations/targets.py::resolve` and stores the ID; never store
 the text a caller typed, and never resolve a target any other way
 (`tests/operations/test_targets.py` checks). Design and the remaining

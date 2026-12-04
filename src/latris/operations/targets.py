@@ -9,7 +9,10 @@ holds the entry writers to this module.
 
 ``operations/_resolve.py`` stays what it is: how a factor or a link is found
 by label, "From -> To", ID or prefix. This module uses it for those two kinds
-and adds the others.
+and adds the others: each by its ID or enough of its start, and a source or a
+dataset also by the name a person knows it by (its citation key, its name).
+Where a name could be two things, ``resolve`` says so and asks for the kind
+(``dataset:Survey``).
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ from latris.repo.project import require_project
 from latris.repo.yaml_io import iter_jsonl, load_model
 from latris.schema import Substrate
 from latris.schema.targets import FACTOR, LINK, PROJECT, TARGET_KINDS, TargetKind, target_kind
+
+MIN_PREFIX = 4  # characters of an ID after its kind, as for a factor or a link (operations/_resolve.py)
 
 
 @dataclass(frozen=True)
@@ -80,12 +85,75 @@ def _version_ids(paths: ProjectPaths) -> dict[str, str]:
     return {node.id: node.name}
 
 
-# Kind name → {id: name for a reader}, for the kinds found by exact ID. Tried in this order.
+def _references(paths: ProjectPaths) -> list:
+    from latris.schema.references import ReferenceLibrary
+
+    if not paths.references_yaml.exists():
+        return []
+    return load_model(ReferenceLibrary, paths.references_yaml).entries
+
+
+def _source_ids(paths: ProjectPaths) -> dict[str, str]:
+    from latris.schema.references import source_name
+
+    return {r.id: source_name(r) for r in _references(paths)}
+
+
+def _datasets(paths: ProjectPaths) -> list:
+    from latris.schema.datasets import DatasetLibrary
+
+    if not paths.data_datasets_yaml.exists():
+        return []
+    return load_model(DatasetLibrary, paths.data_datasets_yaml).entries
+
+
+def _dataset_ids(paths: ProjectPaths) -> dict[str, str]:
+    return {d.id: d.name for d in _datasets(paths)}
+
+
+def result_name(run: object) -> str:
+    """A result for a reader: its analysis and the day it was run ("Simulation, 2026-12-04")."""
+    from latris.operations.analysis_results import result_surfaces
+    from latris.schema.ids import id_timestamp
+
+    titles = {s.kind: s.title for s in result_surfaces()}
+    kind, algorithm, run_id = (getattr(run, a) for a in ("result_kind", "algorithm", "id"))
+    return f"{titles.get(kind) or algorithm}, {id_timestamp(run_id).date().isoformat()}"
+
+
+def _result_ids(paths: ProjectPaths) -> dict[str, str]:
+    from latris.schema.analysis import AnalysisRun
+
+    if not paths.analysis_runs_jsonl.exists():
+        return {}
+    return {r.id: result_name(r) for r in iter_jsonl(AnalysisRun, paths.analysis_runs_jsonl)}
+
+
+# Kind name → {id: name for a reader}, for the kinds found by ID. Tried in this order.
 _STORES = {
     "mapping": _mapping_ids,
     "finding": _finding_ids,
     "milestone": _milestone_ids,
     "version": _version_ids,
+    "source": _source_ids,
+    "dataset": _dataset_ids,
+    "result": _result_ids,
+}
+
+
+def _source_names(paths: ProjectPaths) -> dict[str, str]:
+    return {r.bibkey: r.id for r in _references(paths)}
+
+
+def _dataset_names(paths: ProjectPaths) -> dict[str, str]:
+    return {d.name.lower(): d.id for d in _datasets(paths)}
+
+
+# Kind name → {what a person calls one: its id}, for the kinds a person knows by a name that isn't in the
+# model map: a source by its citation key, a dataset by its name (any case).
+_NAMED: dict[str, tuple] = {
+    "source": (_source_names, lambda q: q),
+    "dataset": (_dataset_names, str.lower),
 }
 assert {FACTOR.name, LINK.name, PROJECT.name} | set(_STORES) == {k.name for k in TARGET_KINDS}, (
     "every target kind in schema/targets.py needs a way to be found here"
@@ -150,20 +218,77 @@ def resolve(
         return Address(PROJECT.name, None, check_attribute(PROJECT, attribute))
     query = query.strip()
     substrate = substrate if substrate is not None else _substrate(paths)
-    try:
-        target_id = _resolve_element(query, substrate)
-    except ResolveError as not_an_element:
-        for name, ids in _STORES.items():
-            if query in ids(paths):
-                kind = target_kind(name)
-                return Address(kind.name, query, check_attribute(kind, attribute))
-        if not str(not_an_element).startswith("nothing matches"):
-            raise  # an ambiguous label or prefix, or "A -> B" naming no link or several: say that
-        raise ResolveError(
-            f"nothing matches {query!r}: not a factor, a link, a finding, a mapping, a milestone or a version"
-        ) from None
-    kind = FACTOR if any(e.id == target_id for e in substrate.entities) else LINK
-    return Address(kind.name, target_id, check_attribute(kind, attribute))
+    named_kind, sep, rest = query.partition(":")
+    if sep and rest.strip() and named_kind.strip().lower() in _KIND_NAMES:
+        try:  # "dataset:Survey": the kind is said, so only that kind is looked in
+            found = _find(rest.strip(), paths, substrate, only=named_kind.strip().lower())
+        except ResolveError as not_that_kind:
+            try:  # ... unless the whole text is itself a name ("Outcome: mortality" is a factor's label)
+                found = _find(query, paths, substrate)
+            except ResolveError:
+                raise not_that_kind from None
+    else:
+        found = _find(query, paths, substrate)
+    kind = target_kind(found[0])
+    return Address(kind.name, found[1], check_attribute(kind, attribute))
+
+
+_KIND_NAMES = {k.name for k in TARGET_KINDS if k.id_kind is not None}
+_ALL_WORDS = [k.words for k in TARGET_KINDS if k.id_kind is not None]
+_WORDS = ", ".join(_ALL_WORDS[:-1]) + " or " + _ALL_WORDS[-1]
+
+
+def _by_name(query: str, paths: ProjectPaths, only: str | None) -> list[tuple[str, str]]:
+    """(kind, id) of each source or dataset a person calls ``query``."""
+    found = []
+    for name, (names_of, normal) in _NAMED.items():
+        if only in (None, name):
+            target_id = names_of(paths).get(normal(query))
+            if target_id is not None:
+                found.append((name, target_id))
+    return found
+
+
+def _by_id(query: str, paths: ProjectPaths, only: str | None) -> list[tuple[str, str]]:
+    """(kind, id) of everything outside the model map whose ID ``query`` is, or starts."""
+    stores = {name: ids(paths) for name, ids in _STORES.items() if only in (None, name)}
+    exact = [(name, query) for name, ids in stores.items() if query in ids]
+    id_kind, sep, start = query.partition("_")
+    if exact or not sep or len(start) < MIN_PREFIX:
+        return exact[:1]  # an ID names one thing; an earlier store wins where IDs are shared (a mapping's)
+    return [(name, i) for name, ids in stores.items() if target_kind(name).id_kind == id_kind
+            for i in ids if i.startswith(query)]
+
+
+def _find(query: str, paths: ProjectPaths, substrate: Substrate, only: str | None = None) -> tuple[str, str]:
+    """(kind, id) of the one thing ``query`` names, among every kind or ``only`` the one said."""
+    found: list[tuple[str, str]] = []
+    element_error: ResolveError | None = None
+    if only in (None, FACTOR.name, LINK.name):
+        try:
+            target_id = _resolve_element(query, substrate)
+            kind = FACTOR if any(e.id == target_id for e in substrate.entities) else LINK
+            if only in (None, kind.name):
+                found.append((kind.name, target_id))
+        except ResolveError as not_an_element:
+            element_error = not_an_element
+    if not found:
+        found += _by_id(query, paths, only)
+    found += [f for f in _by_name(query, paths, only) if f not in found]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        kinds = [k for k, _ in found]
+        if len(set(kinds)) == 1:
+            raise ResolveError(f"{query!r} starts the ID of {len(found)} {kinds[0]}s; give more of it")
+        say = " or ".join(f"`{k}:{query}`" for k in dict.fromkeys(kinds))
+        words = " and ".join(target_kind(k).words for k in dict.fromkeys(kinds))
+        raise ResolveError(f"{query!r} names {words}; say which: {say}")
+    if element_error is not None and not str(element_error).startswith("nothing matches"):
+        raise element_error  # an ambiguous label or prefix, or "A -> B" naming no link or several: say that
+    if only is not None:
+        raise ResolveError(f"nothing matches {query!r}: not {target_kind(only).words}")
+    raise ResolveError(f"nothing matches {query!r}: not {_WORDS}")
 
 
 def resolve_id(

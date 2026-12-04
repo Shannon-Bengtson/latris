@@ -22,16 +22,16 @@ from latris.repo.yaml_io import dump_model, dump_raw, load_raw
 from latris.schema import HumanActor
 from latris.schema.origins import ALL_ORIGINS, ANY_KIND, NOT_HERE, ORIGIN_KINDS, OriginRecord, kinds_for
 from latris.schema.review import ReviewSession, ReviewSessionLog
-from latris.schema.targets import NOT_TARGETS, NOT_YET_TARGETS
+from latris.schema.targets import NOT_TARGETS, kind_of_id
 
 # ── The registry ────────────────────────────────────────────────────────
 
 
 def test_every_kind_of_origin_record_is_registered_and_nothing_else_is() -> None:
     """``schema/targets.py`` says which ID kinds are records of what produced a thing; a result is one
-    too, and will also be a target."""
+    too, and is also a target: a value fitted to data points at the run, and an entry can be about it."""
     said_to_be = {kind for kind, why in NOT_TARGETS.items() if why.startswith("a record of what produced")}
-    assert "analysis-run" in NOT_YET_TARGETS
+    assert kind_of_id("analysis-run_1").name == "result"
     assert {k.id_kind for k in ORIGIN_KINDS} == said_to_be | {"analysis-run"}
 
 

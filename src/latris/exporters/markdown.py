@@ -453,15 +453,21 @@ def _section_results(rep: _Report) -> None:
     if rep.include("results"):
         from latris.exporters.results import render_results
 
-        rep.out.extend(
-            render_results(
-                rep.paths,
-                model_types=[rep.model_type] if rep.model_type else None,
-                chart_markers=rep.chart_markers,
-                show_ids=rep.show_ids,
-                current_only=rep.reader,
-            )
+        model_types = [rep.model_type] if rep.model_type else None
+        lines = render_results(
+            rep.paths,
+            model_types=model_types,
+            chart_markers=rep.chart_markers,
+            show_ids=rep.show_ids,
+            current_only=rep.reader,
         )
+        rep.out.extend(lines)
+        if lines:
+            from latris.operations.analysis_results import report_results
+
+            shown = [r.run for r in report_results(model_types=model_types, root=rep.paths.root)
+                     if not (rep.reader and r.stale)]
+            _recorded_about(rep, shown, "result", "What is recorded about these results")
 
 
 def _section_modelling_approach(rep: _Report) -> None:
@@ -963,6 +969,7 @@ def _section_references(rep: _Report) -> None:
                     line += f" _Read as cited in {_short_citation(via)}, not first-hand._"
                 rep.out.append(line)
         rep.out.append("")
+        _recorded_about(rep, list(rep.references), "source", "What is recorded about each source")
 
 
 def _section_elicitations(rep: _Report) -> None:
@@ -1005,6 +1012,7 @@ def _section_datasets(rep: _Report) -> None:
                     f"| {_md_escape(d.name)} | {d.source_type} | {rows} | {cols} | {_md_escape(d.description)} |"
                 )
         rep.out.append("")
+        _recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
 
 
 def _section_data_actions(rep: _Report) -> None:
@@ -1050,6 +1058,10 @@ def _section_analyses(rep: _Report) -> None:
                     f"{_md_escape(r.output_summary)} |"
                 )
         rep.out.append("")
+        # A run the Results section shows has its block there; the others have theirs here.
+        _recorded_about(
+            rep, [r for r in rep.analysis_runs if not r.result_kind], "result", "What is recorded about each run"
+        )
 
 
 def _section_findings(rep: _Report) -> None:
@@ -1091,6 +1103,7 @@ def _section_findings(rep: _Report) -> None:
                             rep.out.append(f"  {_md_escape(line)}")
                 rep.out.append("")
         rep.out.append("")
+        _recorded_about(rep, visible, "finding", "What is recorded about each finding")
 
 
 def _section_interpretation(rep: _Report) -> None:
@@ -1135,6 +1148,7 @@ def _section_milestones(rep: _Report) -> None:
                     f"{date_str}{notes}"
                 )
         rep.out.append("")
+        _recorded_about(rep, list(rep.milestones), "milestone", "What is recorded about each milestone")
 
 
 

@@ -164,9 +164,10 @@ context's resolver and the contract's `model` case become calls to it.
 
 Built as `operations/targets.py::resolve` for the kinds registered so
 far: with nothing named it returns the model, and it finds a factor or a
-link by what a person types and a finding, mapping, milestone or version
-by its id. Names for scenarios, datasets, tests and sources, and the
-`kind:name` form, arrive with those kinds (step 4).
+link by what a person types, a source by its key, a dataset by its name,
+and anything else by its id or enough of its start. Where a name is two
+things it asks for the kind, written `dataset:Survey`. Names for scenarios
+and tests arrive with those kinds.
 
 ### Results
 
@@ -648,6 +649,19 @@ renames land together.
    one at a time, each passing the guard: values and ranges, scenarios
    (with ids), datasets, results, sources, the choice of model type.
    Tests arrive with MODEL_TESTING.md.
+   Built so far: sources, datasets and results. Each carries the block,
+   stands on the ladder and is found by the resolver; its block is shown
+   where it is (`data show`, `results show`, and in the report beside
+   sources, datasets, results, findings and milestones); an entry about
+   a result follows the analysis to its newest run. The guard "every
+   entry on every target" is written
+   (`tests/operations/test_every_entry_every_target.py`), less the two
+   parts that wait for step 5 (a build-spec round trip and a share link).
+   It found two gaps on the way in: the integrity check called a
+   citation on a finding dangling, and didn't know a source, a dataset or
+   a result was there. Still to come in this step: a value's attribute
+   checked against what its model type declares, scenarios, the choice of
+   model type, and the two carried over from step 2.
 5. **Imports keep what they bring** ([#147](https://github.com/Shannon-Bengtson/latris/issues/147)):
    the build spec carries the whole block, each library model states its
    own provenance, the import record, and the question raised when the

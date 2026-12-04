@@ -31,7 +31,7 @@ from latris.schema import ENTRY_KINDS, Entry, Evidence, Signoff
 from latris.schema.ids import id_timestamp
 from latris.schema.origins import ORIGIN_WORDS, OriginRecord
 from latris.schema.provenance import entry_kind
-from latris.schema.references import ReferenceLibrary
+from latris.schema.references import ReferenceLibrary, source_name
 
 _VERDICT_WORDS = {
     "unverified": "not checked against the source",
@@ -51,6 +51,9 @@ class EntryView(BaseModel):
     target_id: str | None = None
     attribute: str | None = None
     statement: str  # what it says, in one line: for a citation, its source and what was found
+    # What a reader needs to know about what it was written about: an entry about a result that has
+    # been run again says so, and whether the numbers have changed since.
+    note: str = ""
     rationale: str = ""
     by: str  # "R. Haddad", "proposed by an agent, for R. Haddad", "raised by Latris"
     at: datetime
@@ -96,16 +99,6 @@ def byline(entry: Entry) -> str:
     return entry.author.name
 
 
-def source_name(ref: Any) -> str:
-    """A source for a reader: "Smith & Lee 2021", or its title when no author is recorded."""
-    surnames = [a.split(",")[0].strip() for a in (ref.authors or []) if a.strip()]
-    if not surnames:
-        return ref.title
-    who = surnames[0] if len(surnames) == 1 else f"{surnames[0]} & {surnames[1]}" if len(surnames) == 2 else (
-        f"{surnames[0]} et al.")
-    return f"{who} {ref.year}" if ref.year else who
-
-
 def _said(entry: Entry, project: _Project, thing: Any | None) -> str:
     """What the entry says in one line."""
     ladder = project.ladder
@@ -139,6 +132,7 @@ def _view(entry: Entry, project: _Project, thing: Any | None) -> EntryView:
         target_id=entry.target_id,
         attribute=entry.attribute,
         statement=_said(entry, project, thing),
+        note=project.run_note(entry.target_id),
         rationale="" if isinstance(entry, Evidence) else entry.rationale,
         by=byline(entry),
         at=id_timestamp(entry.id),
@@ -185,6 +179,47 @@ class _Project:
     def view(self, entry: Entry) -> EntryView:
         return _view(entry, self, self.thing(entry.target_id))
 
+    # A result is run again and again. An entry names the run it was written about, and is shown with
+    # the newest run of the same analysis (PROVENANCE.md → "Results").
+
+    @cached_property
+    def _runs(self) -> dict[str, Any]:
+        from latris.repo.yaml_io import iter_jsonl
+        from latris.schema.analysis import AnalysisRun
+
+        path = self.paths.analysis_runs_jsonl
+        return {r.id: r for r in iter_jsonl(AnalysisRun, path)} if path.exists() else {}
+
+    def _same_analysis(self, run_id: str | None) -> list[Any]:
+        """The runs of the analysis ``run_id`` is a run of, oldest first; nothing for anything else."""
+        run = self._runs.get(run_id) if run_id is not None and run_id.startswith("analysis-run_") else None
+        if run is None:
+            return []
+        if not (run.result_kind and run.analysis_key):
+            return [run]
+        same = (run.result_kind, run.analysis_key)  # as reports tell one analysis from another
+        return [r for r in self._runs.values() if (r.result_kind, r.analysis_key) == same]
+
+    @cached_property
+    def _numbers(self) -> dict[str, Any]:
+        return {}
+
+    def _numbers_of(self, run: Any) -> Any:
+        if run.id not in self._numbers:
+            from latris.operations.analysis_results import load_payload
+
+            self._numbers[run.id] = load_payload(run, root=self.paths.root)
+        return self._numbers[run.id]
+
+    def run_note(self, target_id: str | None) -> str:
+        """What to say of an entry about ``target_id`` when that is a result since run again."""
+        runs = self._same_analysis(target_id)
+        if target_id is None or not runs or runs[-1].id == target_id:
+            return ""
+        was, now = self._numbers_of(self._runs[target_id]), self._numbers_of(runs[-1])
+        changed = was is not None and now is not None and was != now
+        return "about an earlier run" + ("; the numbers have changed since" if changed else "")
+
     def block(self, target_id: str | None, kind: str, attribute: str | None = None, thing: Any | None = None) -> Block:
         thing = thing if thing is not None else self.thing(target_id)
         out = Block(
@@ -199,7 +234,9 @@ class _Project:
             out.produced_by = resolve_origin_record(thing.source_id, root=self.paths.root)
         elif target_id is None:
             out.rung = self.ladder.project_rung()
-        for entry in self.about(target_id):
+        runs = self._same_analysis(target_id)
+        earlier = [r.id for r in runs[:-1]] if runs and runs[-1].id == target_id else []
+        for entry in [e for run_id in earlier for e in self.about(run_id)] + self.about(target_id):
             if attribute is None or entry.attribute == attribute:
                 out.entries.setdefault(entry_kind(type(entry)).name, []).append(self.view(entry))
         return out
@@ -266,7 +303,8 @@ def _said_and_stands(v: EntryView, tracking: bool = True) -> str:
     simply "a person wrote it and it stands". Without ``tracking``, only what it says and why."""
     notes = [n for n in (v.by if v.by.startswith(("proposed by", "raised by")) else "", v.checked, v.closed) if n]
     why = f": {v.rationale}" if v.rationale and v.kind in ("assumption", "decision", "exclusion") else ""
-    return f"{v.statement}{why}" + (f" [{'; '.join(notes)}]" if notes and tracking else "")
+    note = f" ({v.note})" if v.note else ""
+    return f"{v.statement}{why}{note}" + (f" [{'; '.join(notes)}]" if notes and tracking else "")
 
 
 def block_standing(b: Block, *, for_reader: bool = False) -> str:
@@ -310,7 +348,7 @@ def entry_lines(v: EntryView) -> list[str]:
     """One entry in full, as text: what it is and is about, what it says, why, who, and what became of it."""
     kind = next(k for k in ENTRY_KINDS if k.name == v.kind)
     about = f"{v.about} ({v.attribute})" if v.attribute else v.about
-    lines = [f"{v.id}    {kind.words} about {about}", _row("Says", v.statement)]
+    lines = [f"{v.id}    {kind.words} about {about}" + (f" ({v.note})" if v.note else ""), _row("Says", v.statement)]
     if v.rationale:
         lines.append(_row("Why", v.rationale))
     lines.append(_row("By", f"{v.by}, {_day(v.at)}"))

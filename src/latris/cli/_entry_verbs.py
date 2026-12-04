@@ -21,7 +21,8 @@ from latris.operations import provenance_view as view
 from latris.schema.provenance import ENTRY_VERBS, VERBS_NOT_FOR, entry_kind_named
 
 TARGET_HELP = (
-    "What it's about: a factor's label or ID, a link as 'From -> To', or another thing's ID. "
+    "What it's about: a factor's label or ID, a link as 'From -> To', a source's key, a dataset's name, "
+    "or another thing's ID (a result, a finding). Where a name is two things, say which: dataset:Survey. "
     "Omit for the model."
 )
 ATTRIBUTE_HELP = "The one claim about the target it concerns (e.g. polarity, description)."
@@ -33,6 +34,13 @@ ATTRIBUTE = typer.Option(None, "--attribute", "-a", help=ATTRIBUTE_HELP)
 def print_lines(console: Console, lines: list[str]) -> None:
     for line in lines:
         console.print(line, markup=False, highlight=False, soft_wrap=True)
+
+
+def print_block(console: Console, target_id: str) -> None:
+    """A thing's provenance block, where the thing is shown: how it came to be, whether a person has
+    checked it, and what has been said about it (the words ``latris provenance`` prints)."""
+    console.print()
+    print_lines(console, view.block_lines(view.block(target_id)))
 
 
 def added(console: Console, entry: object, sha: str, verb: str = "logged") -> None:
