@@ -285,16 +285,21 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
         return [r for r in runs if r.id == tid], paths.analysis_runs_jsonl, lambda: rewrite_jsonl(
             runs, paths.analysis_runs_jsonl)
     if kind == "scenario":
-        from latris.operations.scenarios import stores
-
-        for _model_type, store in stores():
-            held = store.load(paths)
-            found = [s for s in held.scenarios if s.id == tid]
-            if found:
-                file = store.path(paths)
-                return found, file, lambda held=held, file=file: dump_model(held, file)  # type: ignore[misc]
-        return [], paths.parameters_dir, lambda: None
+        return _open_scenario(tid, paths)
     raise ValueError(_NO_RUNG)
+
+
+def _open_scenario(tid: str, paths: ProjectPaths) -> tuple[list[Any], Path, Callable[[], None]]:
+    """A saved scenario, in whichever model type's store holds it."""
+    from latris.operations.scenarios import stores
+
+    for _model_type, store in stores():
+        held = store.load(paths)
+        found = [s for s in held.scenarios if s.id == tid]
+        if found:
+            file = store.path(paths)
+            return found, file, lambda held=held, file=file: dump_model(held, file)  # type: ignore[misc]
+    return [], paths.parameters_dir, lambda: None
 
 
 def thing_at(address: Address, paths: ProjectPaths) -> Any | None:

@@ -468,10 +468,15 @@ def _section_results(rep: _Report) -> None:
             shown = [r.run for r in report_results(model_types=model_types, root=rep.paths.root)
                      if not (rep.reader and r.stale)]
             _recorded_about(rep, shown, "result", "What is recorded about these results")
-        # A scenario's block sits where its results are; with none run yet, under its own heading.
+        # A scenario's block sits where its results are; with none run yet, under its own heading. Its
+        # reason is already said where the scenario is described, so only one that something has been
+        # said about, or that a person has checked, gets a block.
+        from latris.operations import provenance_view as pv
         from latris.operations.scenarios import saved
 
         scenarios = [s for held_by, s in saved(rep.paths) if rep.model_type in (None, held_by)]
+        said_about = {b.target_id for b in pv.blocks(scenarios, "scenario", root=rep.paths.root) if b.entries}
+        scenarios = [s for s in scenarios if s.id in said_about or s.checked is not None]
         at = len(rep.out)
         _recorded_about(rep, scenarios, "scenario", "What is recorded about each scenario")
         if len(rep.out) > at and not lines:

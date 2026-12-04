@@ -161,7 +161,23 @@ def _dataset_names(paths: ProjectPaths) -> dict[str, str]:
 
 
 def _scenario_names(paths: ProjectPaths) -> dict[str, str]:
-    return {s.name.lower(): s.id for s in _scenarios(paths)}
+    """Scenario name → ID. Two model types can each save a scenario under one name: that name then
+    names neither, and asking for it says so."""
+    from latris.operations.scenarios import saved
+
+    held: dict[str, list[tuple[str, str]]] = {}
+    for model_type, s in saved(paths):
+        held.setdefault(s.name.lower(), []).append((model_type, s.id))
+    return {name: _OneOfSeveral(name, found) if len(found) > 1 else found[0][1] for name, found in held.items()}
+
+
+class _OneOfSeveral(str):
+    """A name several scenarios share: looking it up refuses, naming them."""
+
+    def __new__(cls, name: str, found: list[tuple[str, str]]) -> _OneOfSeveral:
+        self = super().__new__(cls, name)
+        self.found = found  # type: ignore[attr-defined]
+        return self
 
 
 # Kind name → {what a person calls one: its id}, for the kinds a person knows by a name that isn't in the
@@ -268,6 +284,10 @@ def _by_name(query: str, paths: ProjectPaths, only: str | None) -> list[tuple[st
     for name, (names_of, normal) in _NAMED.items():
         if only in (None, name):
             target_id = names_of(paths).get(normal(query))
+            if isinstance(target_id, _OneOfSeveral):
+                which = ", ".join(f"{i} ({model_type})" for model_type, i in target_id.found)  # type: ignore[attr-defined]
+                raise ValueError(f"{len(target_id.found)} scenarios are called {query!r}; "  # type: ignore[attr-defined]
+                                 f"name one by its ID (`latris scenario list`): {which}")
             if target_id is not None:
                 found.append((name, target_id))
     return found

@@ -21,7 +21,7 @@ from latris.operations import provenance_view as view
 from latris.schema.provenance import ENTRY_VERBS, VERBS_NOT_FOR, entry_kind_named
 
 TARGET_HELP = (
-    "What it's about: a factor's label or ID, a link as 'From -> To', a source's key, a dataset's name, "
+    "What it's about: a factor's label or ID, a link as 'From -> To', a source's key, a dataset's or scenario's name, "
     "or another thing's ID (a result, a finding). Where a name is two things, say which: dataset:Survey. "
     "Omit for the model."
 )

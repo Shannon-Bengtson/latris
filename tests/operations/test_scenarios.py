@@ -120,3 +120,17 @@ def test_the_command_and_the_routes(sd_bathtub_root, monkeypatch) -> None:
     back = client.post(path, json={"scenario": scenario.id, "new_name": "Faster drain"})
     assert back.status_code == 200 and back.json()["result"]["name"] == "Faster drain"
     assert client.post(path, json={"scenario": "Nothing", "new_name": "X"}).status_code in (404, 422)
+
+
+def test_a_name_two_model_types_both_use_asks_for_the_id(sd_bathtub_root) -> None:
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import dump_model
+    from latris.schema.bn import BNScenario, BNScenarioSet
+
+    root = sd_bathtub_root
+    mine, _ = sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2"], root=root)
+    other = BNScenario(id="scenario_01J0000000000000000000000Z", name="Faster drain", evidence={"n": "yes"})
+    dump_model(BNScenarioSet(scenarios=[other]), ProjectPaths(root).view_attribute_path("bn", "scenarios"))
+    with pytest.raises(ValueError, match="2 scenarios are called"):
+        targets.resolve("Faster drain", root)
+    assert targets.resolve(mine.id, root).target_id == mine.id

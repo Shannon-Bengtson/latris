@@ -207,7 +207,7 @@ def _scenario_defs(model_type: str, names: list[str], paths: ProjectPaths, ids: 
     return out
 
 
-def analysis_identity(run: AnalysisRun) -> tuple[str | None, str]:
+def analysis_identity(run: AnalysisRun) -> tuple[str, str]:
     """What makes two runs the same analysis: the kind and the key, with each scenario the run recorded
     the ID of named by that ID, so a run made after a rename is still a run of the same analysis."""
     ids = _fingerprint_inputs(run).get("scenario_ids") or {}
@@ -218,10 +218,10 @@ def analysis_identity(run: AnalysisRun) -> tuple[str | None, str]:
     except ValueError:
         names = None
     if isinstance(names, list):
-        return run.result_kind, head + sep + json.dumps(sorted(ids.get(str(n), str(n)) for n in names))
+        return run.result_kind or "", head + sep + json.dumps(sorted(ids.get(str(n), str(n)) for n in names))
     for name in sorted(ids, key=len, reverse=True):
         key = key.replace(name, ids[name])
-    return run.result_kind, key
+    return run.result_kind or "", key
 
 
 def _fingerprint_inputs(run: AnalysisRun) -> dict[str, Any]:
@@ -358,7 +358,8 @@ class ReportResult:
 
 
 def _scope(run: AnalysisRun) -> frozenset[str]:
-    """The scenarios a simulation compared: a JSON list since 0.9.1, comma-separated before."""
+    """The scenarios a simulation compared, each by its ID where the run recorded one (so a renamed
+    scenario is the same scenario): a JSON list since 0.9.1, comma-separated before."""
     rest = analysis_identity(run)[1].split("|", 1)[-1]
     try:
         names = json.loads(rest)
