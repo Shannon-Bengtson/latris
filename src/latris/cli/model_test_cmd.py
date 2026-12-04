@@ -202,6 +202,28 @@ def kinds(model_type: str = _TYPE) -> None:
     emit(rows, human=human)
 
 
+@app.command("implied")
+@handle_cli_errors
+def implied(model_type: str = _TYPE) -> None:
+    """List the independences a causal DAG implies: what there is to test against data."""
+    from latris.operations import model_tests
+
+    rows = model_tests.implied_independences(model_type)
+
+    def human() -> None:
+        if not rows:
+            console.print("The structure implies no independences: every pair of linked factors is joined "
+                          "directly.")
+            return
+        for r in rows:
+            mark = f"[dim]tested by {r['test_id']}[/dim]" if r["test_id"] else "[yellow]not tested[/yellow]"
+            console.print(f"{escape(r['statement'])}  {mark}")
+        console.print("[dim]Test one against a dataset: latris test add implied-independence --observe A "
+                      "--independent-of B --given C --dataset D --max X --rationale \"...\"[/dim]")
+
+    emit(rows, human=human)
+
+
 @app.command("add")
 @handle_cli_errors
 def add(

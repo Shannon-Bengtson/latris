@@ -58,6 +58,29 @@ def implied(paths: ProjectPaths, x: str, y: str, given: list[str]) -> bool:
     return ga.d_separation(edges, {x}, {y}, set(given))
 
 
+def implied_basis(paths: ProjectPaths) -> list[tuple[str, str, list[str]]]:
+    """The independences that, together, say everything the structure implies (the local Markov property):
+    each factor is independent of every factor before it that isn't one of its direct causes, given its
+    direct causes. Each is ``(factor, the other, given)``. Factors with no link are left out: an unlinked
+    factor may only be unfinished. Raises ValueError when the links form a loop."""
+    from latris.operations import graph_analysis as ga
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    edges = ga.causal_edges(load_model(Substrate, paths.conceptual_yaml).edges)
+    if not edges:
+        return []
+    order = ga.topological_sort(edges)
+    parents: dict[str, list[str]] = {}
+    for e in edges:
+        parents.setdefault(e.to_id, []).append(e.from_id)
+    out = []
+    for i, later in enumerate(order):
+        mine = sorted(set(parents.get(later, [])), key=order.index)
+        out += [(later, earlier, mine) for earlier in order[:i] if earlier not in mine]
+    return out
+
+
 def partial_correlation(frame: Any, x: str, y: str, given: list[str]) -> Found:
     """The correlation of columns ``x`` and ``y`` of ``frame`` once each has had its straight-line
     dependence on the ``given`` columns taken out. Raises ValueError when it can't be computed."""

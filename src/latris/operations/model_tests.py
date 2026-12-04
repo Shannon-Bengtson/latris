@@ -522,6 +522,34 @@ def add_test(
     return test, git.head_sha(paths.root)
 
 
+def implied_independences(model_type: str | None = None, *, root: Path | None = None) -> list[dict[str, Any]]:
+    """The independences the model's structure implies, as a person reads them, and the test that holds
+    each against data when there is one: what there is to test before an effect is read from the structure."""
+    from latris.operations.project import active_model_type
+    from latris.operations.targets import names as target_names
+    from latris.operations.test_kinds import independence
+
+    paths = require_project(root)
+    model_type = active_model_type(model_type, root=paths.root)
+    why_not = independence.unable(model_type)
+    if why_not:
+        raise ValueError(why_not)
+    names = target_names(paths)
+    tested = {}
+    for t in load(paths).tests:
+        if t.independence is not None and t.retired is None and t.model_type == model_type:
+            tested[(frozenset((t.observe.target_id, t.independence.of)), frozenset(t.independence.given))] = t.id
+    out = []
+    for x, y, given in independence.implied_basis(paths):
+        words = f"{names.get(x, x)} is independent of {names.get(y, y)}"
+        if given:
+            words += f" given {', '.join(names.get(i, i) for i in given)}"
+        out.append({"factor": x, "of": y, "given": given, "statement": words,
+                    "labels": {i: names.get(i, i) for i in (x, y, *given)},
+                    "test_id": tested.get((frozenset((x, y)), frozenset(given)))})
+    return out
+
+
 def add_library_checks(model_type: str, checks: list[tuple[LibraryCheck, str, str]],
                        root: Path | None = None) -> tuple[list[ModelTest], str | None]:
     """Record the checks a library model came with as tests of the project started from it, and run them:

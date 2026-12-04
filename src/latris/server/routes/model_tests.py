@@ -122,6 +122,13 @@ def _all(root: Root, retired: bool) -> dict[str, Any]:
     return {"summary": model_tests.summary(found), "tests": [model_tests.describe(s) for s in found]}
 
 
+@router.get("/implied")
+def list_implied(root: Root, model_type: str | None = None) -> dict[str, Any]:
+    """The independences the model's structure implies (a causal DAG), each with the test that holds it
+    against data when there is one."""
+    return {"result": model_tests.implied_independences(model_type, root=root)}
+
+
 @router.get("/kinds")
 def list_kinds(root: Root, model_type: str | None = None) -> dict[str, Any]:
     """The kinds of test, by step of the Test stage; ``unable`` says why ``model_type`` can't have one."""

@@ -85,6 +85,7 @@ A causal DAG says more than which factor causes which. Where no open path joins 
 `latris test add implied-independence --observe "Grip strength" --independent-of "Exercise" --given "Age" --dataset survey --max 0.1 --rationale "A partial correlation under 0.1 is too small to change what we adjust for."`
 
 - Columns are matched to factors by name; `--column-for "Exercise=exercise_hours"` gives one that is named differently.
+- `latris test implied` lists the independences your DAG implies and which of them have a test.
 - A test the DAG doesn't imply is refused. `latris analyse d-sep` checks whether two factors are separated.
 - The run reports the partial correlation of the two factors given the others, its 95% interval and the number of rows.
 - `--max` is how large a partial correlation still counts as none. It is yours to set, with your reason; there is no default.

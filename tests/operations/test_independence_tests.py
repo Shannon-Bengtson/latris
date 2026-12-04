@@ -228,6 +228,28 @@ def test_the_cli_and_the_report(heart: Path) -> None:
     assert "Partial correlation" in report
 
 
+def test_what_the_structure_implies_is_listed(heart: Path) -> None:
+    found = model_tests.implied_independences(root=heart)
+    said = {r["statement"] for r in found}
+    assert "Grip strength is independent of Exercise given Age" in said \
+        or "Exercise is independent of Grip strength given Age" in said
+    assert not any("Heart health is independent of Exercise" in s or "Exercise is independent of Age" in s
+                   for s in said)
+    # Every one listed is implied (d-separation), and none is listed twice.
+    paths = ProjectPaths(heart)
+    assert all(kind.implied(paths, r["factor"], r["of"], r["given"]) for r in found)
+    assert len({(frozenset((r["factor"], r["of"]))) for r in found}) == len(found)
+    assert all(r["test_id"] is None for r in found)
+    test = _add(heart, "Exercise", "Grip strength", ["Age"])  # either way round is the same independence
+    after = model_tests.implied_independences(root=heart)
+    assert [r["test_id"] for r in after if {r["factor"], r["of"]} == {test.observe.target_id,
+                                                                      test.independence.of}] == [test.id]
+    listed = CliRunner().invoke(app, ["test", "implied"])
+    assert listed.exit_code == 0 and "not tested" in listed.output and "tested by" in listed.output
+    with pytest.raises(ValueError, match="causal DAG"):
+        model_tests.implied_independences("cld", root=heart)
+
+
 def test_the_route(heart: Path) -> None:
     from fastapi.testclient import TestClient
 
@@ -247,3 +269,6 @@ def test_the_route(heart: Path) -> None:
     assert client.post("/api/tests", json=body).status_code == 422
     kinds = client.get("/api/tests/kinds", params={"model_type": "dag"}).json()["result"]
     assert next(k for k in kinds if k["kind"] == "implied-independence")["unable"] is None
+    listed = client.get("/api/tests/implied").json()["result"]
+    assert [r["test_id"] for r in listed].count(added["id"]) == 1
+    assert client.get("/api/tests/implied", params={"model_type": "sd"}).status_code == 422

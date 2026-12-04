@@ -37,7 +37,7 @@ one are by command group.
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
-| **Test** | `test add`, `test confirm`, `test edit`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
+| **Test** | `test add`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
@@ -907,6 +907,7 @@ latris test add held-out-fit --observe <factor> --dataset <name> --time COL [--c
                           [--measure rmse|mae|bias|r2] [--max X | --min X] --rationale "..."
 latris test add implied-independence --observe <factor> --independent-of <factor> [--given <factor>]…
                           --dataset <name> [--column-for "factor=column"]… --max X --rationale "..."
+latris test implied [-m dag]                      # the independences a causal DAG implies, and which are tested
 latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
                           --tolerance … --above|--below …] [--clear min|max|tolerance]
 latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
@@ -973,7 +974,9 @@ are independent given those; the test measures that in a dataset before any
 effect is read from the DAG. `--observe` and `--independent-of` name the two
 factors and `--given` the ones held fixed; columns are matched to factors by
 name, and `--column-for` gives one that is named differently. A test the DAG
-doesn't imply is refused (`latris analyse d-sep` checks one). The run
+doesn't imply is refused (`latris analyse d-sep` checks one; `latris test
+implied` lists the ones it does imply: each factor against every earlier
+factor that isn't one of its direct causes, given its direct causes). The run
 reports the partial correlation of the two columns given the others, its 95%
 interval and the number of rows. `--max` is how large a partial correlation
 still counts as none (between 0 and 1): it is yours to set, with your

@@ -2385,6 +2385,7 @@ def build_example(ex: WorkedExample) -> None:
             "Latris ships none.")
     ex.run(["node", "add", "Grip strength", "--kind", "variable"])
     ex.run(["edge", "add", "Age", "Grip strength"])
+    ex.run(["test", "implied"])
     ex.run(["test", "add", "implied-independence", "--observe", "Grip strength", "--independent-of", "Exercise",
             "--given", "Age", "--dataset", "survey", "--column-for", "Exercise=exercise_hours", "--max", "0.1",
             "--rationale", "A partial correlation under 0.1 is too small to change what we adjust for."])

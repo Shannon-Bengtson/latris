@@ -873,8 +873,10 @@ no measure, and this one is linear, so it can miss a dependence that is not
 a straight line (the outcome says so); a column with more than two
 categories is refused. The outcome is decided by the point estimate
 against the threshold; the interval is reported beside it and does not
-decide. Listing every independence a DAG implies, and writing a test for
-each at once, is not built: a person names each one. Refutations (#54) are
+decide. `latris test implied` (`GET /api/tests/implied`) lists the
+independences a DAG implies (the local Markov property: each factor against
+every earlier one that isn't a direct cause, given its direct causes) and
+which have a test; writing a test for each at once is not built. Refutations (#54) are
 not built. It is not carried in a build spec.
 
 Not built yet, and where each goes:
