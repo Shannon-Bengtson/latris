@@ -28,6 +28,8 @@ def built(tmp_path_factory) -> Path:
         for who in ("AUTHOR", "COMMITTER"):
             mp.setenv(f"GIT_{who}_NAME", "Test Runner")
             mp.setenv(f"GIT_{who}_EMAIL", "test-runner@example.invalid")
+        # The checks the library model brings as tests have their own file (test_library_check_tests.py).
+        mp.setattr(library, "_keep_checks", lambda rep, root, runs: None)
         library.new_project("sir-epidemic", root)
     return root
 

@@ -40,6 +40,7 @@ from latris.schema.model_tests import (
     DataSetup,
     DataSplit,
     Independence,
+    LibraryCheck,
     ModelTest,
     ModelTestRegister,
     ModelTestRun,
@@ -99,6 +100,8 @@ def definition(test: ModelTest) -> str:
         asked["data"] = said(test.data)
     if test.independence is not None:
         asked["independence"] = said(test.independence)
+    if test.library is not None:
+        asked["library"] = said(test.library)
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -460,6 +463,8 @@ def add_test(
     if k.automatic:
         raise ValueError(f"nobody writes a {k.name} test: Latris makes this check itself when the tests are run "
                          "(`latris test run`)")
+    if k.comes_with:
+        raise ValueError(f"nobody writes a {k.name} test: {k.comes_with}")
     rationale = (rationale or "").strip()
     if not rationale:
         raise ValueError("a test needs a rationale: why must the model behave this way?")
@@ -515,6 +520,29 @@ def add_test(
         with batch(paths.root, subject=subject):
             cited()
     return test, git.head_sha(paths.root)
+
+
+def add_library_checks(model_type: str, checks: list[tuple[LibraryCheck, str, str]],
+                       root: Path | None = None) -> tuple[list[ModelTest], str | None]:
+    """Record the checks a library model came with as tests of the project started from it, and run them:
+    each ``(check, statement, rationale)``. They are imported, not anyone's expectation here: the library
+    says what the source reports, and the project keeps being held to it as it is changed."""
+    from latris.operations.predictors import MODEL
+
+    paths = require_project(root)
+    if not checks:
+        return [], None
+    register = load(paths)
+    author = _actor.author(paths.root)
+    added = [ModelTest(id=new_id("test"), model_type=model_type, kind="library-check", statement=statement,
+                       observe=Observation(target_id=MODEL), criterion=Criterion(), rationale=rationale,
+                       library=check, origin="imported", author=author)
+             for check, statement, rationale in checks]
+    register.tests.extend(added)
+    auto_commit(paths.root, subject=f"Tests added: {len(added)} check{'s' if len(added) != 1 else ''} from the "
+                f"library model {checks[0][0].library_id}", paths=[_save(paths, register)])
+    _, sha = run_tests([t.id for t in added], root=paths.root)
+    return added, sha
 
 
 def _add_automatic(paths: ProjectPaths, register: ModelTestRegister) -> list[ModelTest]:
@@ -575,6 +603,9 @@ def edit_test(
     if test_kinds.kind(test.kind).automatic:
         raise ValueError(f"a {test.kind} test is Latris's own check: there is nothing in it to edit (retire it "
                          "if it doesn't apply)")
+    if test.library is not None and criterion:
+        raise ValueError("this test is the library model's check: what it holds is the source's result, which "
+                         "isn't edited here (retire it if the project no longer models the source)")
     if statement is None and rationale is None and not criterion:
         raise ValueError("say what to change: the statement, the rationale, or the criterion")
     unknown = sorted(set(criterion or {}) - set(_CRITERION_WORDS))

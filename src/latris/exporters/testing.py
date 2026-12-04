@@ -20,6 +20,8 @@ def _set_by(s: Any) -> str:
     test = s.test
     if test.origin == "computed":
         return "Latris"
+    if test.library is not None:
+        return f"the library ({test.author.name} loaded the model)"
     if test.origin != "ai-proposed":
         return test.author.name
     who = f"AI ({test.agent})" if test.agent else "AI"

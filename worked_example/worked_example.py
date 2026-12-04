@@ -3118,6 +3118,9 @@ def build_example(ex: WorkedExample) -> None:
             "says what it now says differently, and `--ask` raises an open question about each difference. "
             "Nothing in the project is changed; here nothing has.")
     os.chdir(ex.root.parent / "front-door")
+    ex.note("The results the original must reproduce came with the project as its first comparison tests, set by "
+            "the library and already run. Change the model and they say where it stopped reproducing its source.")
+    ex.run(["test", "list"])
     ex.run(["replicate", "changed"])
     ex.run(["replicate", "changed", "--ask"])
     os.chdir(ex.root)

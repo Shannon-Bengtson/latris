@@ -51,6 +51,9 @@ class Kind:
     # It reads the model's structure, not an output of a run: its test names factors and says what the
     # structure implies of them (``add_test(independence=…)``).
     structural: bool = False
+    # Nobody writes one: where it comes from instead, as a refusal says it ("it comes with a model started
+    # from the library").
+    comes_with: str | None = None
 
     def __post_init__(self) -> None:
         require_step(self.step, "test")
@@ -72,6 +75,7 @@ def _load() -> None:
         comparison,
         data,
         independence,
+        library,
         verification,
     )
 

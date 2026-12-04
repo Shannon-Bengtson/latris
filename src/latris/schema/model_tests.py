@@ -137,6 +137,17 @@ class Independence(SchemaModel):
     columns: dict[str, str]  # factor ID → the dataset's column
 
 
+class LibraryCheck(SchemaModel):
+    """A result the library model this project started from must reproduce
+    (``docs/engineering/REPLICATIONS.md``): which model, which of its checks, and the analysis whose
+    recorded result the check reads (none when it reads the model's structure)."""
+
+    library_id: str
+    check_id: str
+    result_kind: str | None = None  # the analysis, as results are told apart
+    analysis_key: str | None = None  # (``analysis_results.analysis_identity``)
+
+
 class Criterion(SchemaModel):
     """What must be true of what was read. Which fields a kind of test uses is the kind's to say."""
 
@@ -182,6 +193,7 @@ class ModelTest(Provenanced):
     other: Counterpart | None = None  # the other model type's side, when the test holds two types to agree
     data: DataSetup | None = None  # the observations and the split, when the test is against data
     independence: Independence | None = None  # an independence the structure implies, against a dataset
+    library: LibraryCheck | None = None  # the library model's check this test is, when it came with one
     criterion: Criterion
     author: HumanActor
     agent: str | None = None  # the AI that wrote it, when one did

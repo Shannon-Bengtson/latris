@@ -121,7 +121,12 @@ your own. `latris init <name> --from <id>` creates the project, builds the
 model, runs its analyses and prints how many of its results reproduce the
 original; the project's question is the model's, and
 `provenance/imports.yaml` records which model it started from, who loaded
-it and what came with it. Its citations are recorded as attached by an AI
+it and what came with it. The results the original must reproduce become
+the project's first comparison tests (`latris test list`; kind
+`library-check`, set by the library and already run), so the project keeps
+being held to its source as it is changed. One reads as inconclusive when
+the result it reads is out of date: run that analysis again, then `latris
+test run`. Its citations are recorded as attached by an AI
 (nobody has read the sources for this project), and so is everything else
 a model's file doesn't say a person wrote or checked. `latris replicate
 changed` says what the library model says differently now than when it was

@@ -749,6 +749,33 @@ merged):
   preferring the same option) is not built; and a test of two types is
   not carried in a build spec, which holds one model type.
 
+**Step 3, a library model's checks** (#150; on its branch until merged):
+
+- `library-check` (`test_kinds/library.py`, step `test.comparison`): a
+  project started from a library model (`init --from`, `/api/library`)
+  gets each of the model's checks as a test, added and run when the model
+  is loaded (`library._keep_checks`, `model_tests.add_library_checks`).
+  Nobody writes one (`Kind.comes_with`); they are recorded as `imported`
+  and the report says the library set them.
+- The test's `library` (`LibraryCheck`) names the model, the check, and
+  the analysis whose recorded result the check reads
+  (`analysis_results.analysis_identity`), or none when the check reads
+  the model's structure. The expected value and tolerance stay in the
+  library and are read from it at each run.
+- A test never runs an analysis. The run reads the latest recorded result
+  of that analysis; when the model has changed since it was recorded, the
+  run is inconclusive and says which result to bring up to date.
+- Its criterion can't be edited; a project that departs from its source
+  on purpose retires the test with its reason.
+
+Where it differs from the design: a project loaded before this has no such
+tests, and nothing adds them afterwards. If a later Latris corrects a
+check's expected value, the test holds the project to the corrected value
+with no record of the change on the test (`replicate changed` reports what
+the library says differently). The citation is the check's own words (the
+page or table) as the test's rationale, not evidence on its criterion. It
+is not carried in a build spec.
+
 **Step 3, tests against outcomes scored** (#150; on its branch until
 merged):
 

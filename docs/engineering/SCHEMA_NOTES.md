@@ -130,7 +130,8 @@ an agreement test holds two model types to the same answer, `other` is the secon
 type's side (its own changes and output). A test against data has `data`: the dataset
 and its content hash, the columns, the split (`none`, or `temporal` with what is fitted
 on the rows before) and a hash of the held-out rows. An implied-independence test has `independence`: the dataset
-and its content hash, the other factor, the factors held fixed and the column that holds each. Where the criterion comes from a source, the source is evidence on the test's
+and its content hash, the other factor, the factors held fixed and the column that holds each. A test that came with a library model has `library`:
+the model, which of its checks it is, and the analysis whose recorded result the check reads. Where the criterion comes from a source, the source is evidence on the test's
 `criterion`, not a field of the test. Its state
 (passed, failed, waived, inconclusive, not run) is never stored: it is
 worked out from its latest run, and a run counts only while the test asks

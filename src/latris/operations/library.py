@@ -258,6 +258,7 @@ def _load(rep: Replication, root: Path) -> LibraryLoad:
         allow_empty=True,
     )
     outcomes = reps.measure_checks(rep.id, root, runs)
+    _keep_checks(rep, paths.root, runs)
     return LibraryLoad(
         id=rep.id,
         title=rep.title,
@@ -266,6 +267,22 @@ def _load(rep: Replication, root: Path) -> LibraryLoad:
         passed=all(o.passed for o in outcomes),
         outcomes=outcomes,
     )
+
+
+def _keep_checks(rep: Replication, root: Path, runs: list[str]) -> None:
+    """The model's checks become the project's first comparison tests, so it keeps being held to its source
+    as it is changed (``operations/test_kinds/library``)."""
+    from latris.operations import model_tests
+    from latris.operations.analysis_results import analysis_identity, get_result
+    from latris.schema.model_tests import LibraryCheck
+
+    checks = []
+    for check in rep.checks:
+        index = getattr(check.measure, "analysis", None)
+        kind, key = analysis_identity(get_result(runs[index], root=root)[0]) if index is not None else (None, None)
+        checks.append((LibraryCheck(library_id=rep.id, check_id=check.id, result_kind=kind, analysis_key=key),
+                       check.claim, check.where or f"The library model's source gives this ({check.basis})."))
+    model_tests.add_library_checks(rep.model_type, checks, root=root)
 
 
 def origin(root: Path | None = None) -> LibraryOrigin | None:
