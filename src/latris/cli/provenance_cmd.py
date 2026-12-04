@@ -52,7 +52,9 @@ decision_app = typer.Typer(
 def decision_log(
     statement: str = typer.Argument(..., help="The decision taken."),
     rationale: str = typer.Option(..., "--rationale", "-r", help="Why this decision was taken."),
-    target: str = typer.Option(None, "--target", "-t", help="Node or edge ID this decision is about."),
+    target: str = typer.Option(
+        None, "--target", "-t", help="What it's about: node or edge ID, prefix, label, or a link as 'From -> To'."
+    ),
 ) -> None:
     """Log an unforced modelling decision."""
     entry, sha = ops.log_decision(statement, rationale, target_id=target)
@@ -124,7 +126,9 @@ question_app = typer.Typer(help="Log unresolved structural questions.", no_args_
 @handle_cli_errors
 def question_add(
     question: str = typer.Argument(..., help="The open question."),
-    target: str = typer.Option(None, "--target", "-t", help="Node or edge ID this question is about."),
+    target: str = typer.Option(
+        None, "--target", "-t", help="What it's about: node or edge ID, prefix, label, or a link as 'From -> To'."
+    ),
 ) -> None:
     """Log an unresolved structural question."""
     entry, sha = ops.add_question(question, target_id=target)

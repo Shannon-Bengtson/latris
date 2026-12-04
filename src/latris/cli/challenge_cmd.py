@@ -23,7 +23,9 @@ console = Console()
 @app.command("open")
 @handle_cli_errors
 def open_(
-    target: str = typer.Argument(..., help="Node ID/label or edge ID to challenge."),
+    target: str = typer.Argument(
+        ..., help="What to challenge: a factor (label or ID) or a link ('From -> To' or its edge ID)."
+    ),
     argument: str = typer.Argument(..., help="The argument against the target."),
     attribute: str = typer.Option(
         None,

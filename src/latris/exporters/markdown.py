@@ -193,6 +193,8 @@ class _Report:
     show_ids: bool
     signoffs: list[Any]
     substrate: Substrate
+    # Everything an entry can be about, by ID: what to call it (``operations/targets.names``).
+    target_names: dict[str, str]
     # A pack for people outside the modelling work: no internal IDs, bylines or tracking notes.
     reader: bool = False
     # The pack groups its sections into parts (``PackConfig.parts``).
@@ -305,6 +307,7 @@ def render(
         exclusions=exclusions,
         foundation=foundation,
         labels=labels,
+        target_names=_target_names(paths, labels),
         milestones=milestones,
         model_type=model_type,
         narrative=narrative,
@@ -642,6 +645,21 @@ def _byline(rep: _Report, actor: Any, entry_id: str) -> str:
     return f"  _by {_actor_name(actor)}, {id_timestamp(entry_id).date().isoformat()}_"
 
 
+def _target_names(paths: ProjectPaths, labels: dict[str, str]) -> dict[str, str]:
+    from latris.operations.targets import names
+
+    return {**names(paths), **labels}
+
+
+def _about(rep: _Report, target_id: str | None) -> str:
+    """Which part of the model an entry is about (nothing, when it is about the model as a whole)."""
+    if not target_id:
+        return ""
+    from latris.operations.targets import name_of
+
+    return f" (about _{_md_escape(name_of(target_id, known=rep.target_names))}_)"
+
+
 # "Surfaced by AttackThisModel: …" — the name of the tool that raised it, which means nothing to a reader.
 _TOOL_PREFIX = re.compile(r"^Surfaced by [A-Z][A-Za-z]+:\s*")
 
@@ -660,7 +678,10 @@ def _section_assumptions(rep: _Report) -> None:
             for a in rep.assumptions:
                 why = _reader_text(a.rationale) if rep.reader else a.rationale
                 rationale = f" — _{why}_" if why else ""
-                rep.out.append(f"- **{_md_escape(a.statement)}**{rationale}" + _byline(rep, a.authored_by, a.id))
+                rep.out.append(
+                    f"- **{_md_escape(a.statement)}**{_about(rep, a.target_id)}{rationale}"
+                    + _byline(rep, a.authored_by, a.id)
+                )
         rep.out.append("")
 
 
@@ -672,7 +693,10 @@ def _section_decisions(rep: _Report) -> None:
             rep.out.append("_None._")
         else:
             for d in rep.decisions:
-                rep.out.append(f"- **{_md_escape(d.statement)}** — _{d.rationale}_" + _byline(rep, d.authored_by, d.id))
+                rep.out.append(
+                    f"- **{_md_escape(d.statement)}**{_about(rep, d.target_id)} — _{d.rationale}_"
+                    + _byline(rep, d.authored_by, d.id)
+                )
         rep.out.append("")
 
 
@@ -769,7 +793,7 @@ def _section_questions(rep: _Report) -> None:
         else:
             for q in open_qs:
                 rep.out.append(
-                    f"- {_md_escape(q.question)} _(raised by "
+                    f"- {_md_escape(q.question)}{_about(rep, q.target_id)} _(raised by "
                     f"{_actor_name(q.raised_by)}, "
                     f"{id_timestamp(q.id).date().isoformat()})_"
                 )

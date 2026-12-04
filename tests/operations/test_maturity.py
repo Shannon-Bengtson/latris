@@ -64,7 +64,7 @@ def _dumps(items, changed_id: str, key: str = "id") -> tuple[dict, list[dict]]:
 def _assert_refused(root: Path, target: str) -> None:
     head = _head(root)
     for fn, _ in SETTERS:
-        with pytest.raises(ValueError, match="no entity, edge, mapping, finding, milestone, or lineage node"):
+        with pytest.raises(ValueError, match="nothing matches"):
             fn(target, root=root)
     assert _head(root) == head
     assert _clean(root)
@@ -218,7 +218,7 @@ def test_mapping_store_missing(two_node_project_root: Path) -> None:
 
 def _two_findings(root: Path) -> tuple[Finding, Finding]:
     a, _ = record_new_finding("First", "structure", "cld", detail="d1", payload={"n": 1}, root=root)
-    b, _ = record_new_finding("Second", "dynamics", "cld", target_ids=["node_x"], root=root)
+    b, _ = record_new_finding("Second", "dynamics", "cld", target_ids=["Price"], root=root)
     return a, b
 
 

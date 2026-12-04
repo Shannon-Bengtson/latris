@@ -15,6 +15,7 @@ from pathlib import Path
 from latris.operations._actor import author as _author
 from latris.operations._logs import append_entry as _append
 from latris.operations.commit import auto_commit
+from latris.operations.targets import name_of, resolve_id
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import (
@@ -56,12 +57,7 @@ def add_assumption(
 ) -> tuple[Assumption, str]:
     statement = _required(statement, "An assumption")
     paths = require_project(root)
-    if target_id:
-        # Accept what evidence accepts: an ID, a prefix, a factor label or a link as "From -> To".
-        from latris.operations._resolve import resolve_target
-        from latris.schema import Substrate
-
-        target_id = resolve_target(target_id, load_model(Substrate, paths.conceptual_yaml))
+    target_id = resolve_id(target_id, paths)
     entry = Assumption(
         id=new_id("assumption"),
         statement=statement,
@@ -88,6 +84,7 @@ def log_decision(
 ) -> tuple[Decision, str]:
     statement = _required(statement, "A decision")
     paths = require_project(root)
+    target_id = resolve_id(target_id, paths)
     entry = Decision(
         id=new_id("decision"),
         statement=statement,
@@ -154,7 +151,8 @@ def record_signoff(
     root: Path | None = None,
 ) -> tuple[Signoff, str]:
     paths = require_project(root)
-    effective_scope = scope or ("Model" if target_id is None else target_id)
+    target_id = resolve_id(target_id, paths)
+    effective_scope = scope or ("Model" if target_id is None else name_of(target_id, paths))
     entry = Signoff(
         id=new_id("signoff"),
         reviewer=_author(paths.root),
@@ -210,6 +208,7 @@ def add_question(
 ) -> tuple[Question, str]:
     question = _required(question, "A question")
     paths = require_project(root)
+    target_id = resolve_id(target_id, paths)
     entry = Question(
         id=new_id("question"),
         question=question,

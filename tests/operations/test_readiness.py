@@ -152,7 +152,7 @@ def test_empty_graph_cld_not_ready(tmp_path: Path, git_identity, monkeypatch):
 
 def _make_section(section_type: str, model_type: str, generation_state: str) -> InterpretSection:
     return InterpretSection(
-        id=new_id("is"),
+        id=new_id("interpret-section"),
         section_type=section_type,  # type: ignore[arg-type]
         model_type=model_type,
         generation_state=generation_state,  # type: ignore[arg-type]

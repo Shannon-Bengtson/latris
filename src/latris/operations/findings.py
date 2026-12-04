@@ -84,8 +84,11 @@ def record_new_finding(
     from an AI interaction, not from a person.
     """
     from latris.operations.project import active_model_type
+    from latris.operations.targets import resolve
 
     paths = require_project(root)
+    # What the finding concerns: resolved like any target (a label, "From -> To", an ID), stored as IDs.
+    resolved_ids = [resolve(t, paths).target_id for t in target_ids or [] if t and t.strip()]
     model_type = active_model_type(model_type, root=paths.root)  # None: the project's own first type
     origin = origin or default_origin()
     if source_type is None:
@@ -100,7 +103,7 @@ def record_new_finding(
         origin=origin,
         source_id=source_id,
         source_type=source_type,
-        target_ids=list(target_ids or []),
+        target_ids=[t for t in resolved_ids if t],
         related_attributes=list(related_attributes or []),
         model_commit=git.head_sha(paths.root),
     )

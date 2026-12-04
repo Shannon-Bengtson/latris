@@ -7,7 +7,12 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from latris.operations.handover import HandoverReport, handover_check
-from latris.operations.integrity import IntegrityProblem, check_integrity, remove_dangling_rows
+from latris.operations.integrity import (
+    IntegrityProblem,
+    check_integrity,
+    remove_dangling_rows,
+    resolve_unknown_targets,
+)
 from latris.server.deps import Root
 
 router = APIRouter(prefix="/api/checks", tags=["checks"])
@@ -25,13 +30,18 @@ def handover(root: Root, model_type: str | None = None) -> HandoverReport:
 
 class IntegrityFix(BaseModel):
     removed: int  # rows about factors and links that no longer exist, removed
-    commit_sha: str  # "" when there was nothing to remove
+    resolved: int = 0  # records whose target was kept as text, now pointed at the factor or link it names
+    commit_sha: str  # the last commit made; "" when there was nothing to do
     remaining: list[IntegrityProblem]  # what's still broken (needs a person: a duplicate label, an unknown source…)
 
 
 @router.post("/integrity/fix", response_model=IntegrityFix)
 def fix_integrity(root: Root) -> IntegrityFix:
-    """Remove the rows left behind by deleted factors and links (one commit; history kept), and say what's
-    still broken."""
+    """Remove the rows left behind by deleted factors and links (one commit; history kept), point records
+    whose target was kept as text at the factor or link it names, and say what's still broken."""
     removed, sha = remove_dangling_rows(root=root)
-    return IntegrityFix(removed=removed, commit_sha=sha, remaining=check_integrity(root=root).errors)
+    resolved, resolved_sha = resolve_unknown_targets(root=root)
+    return IntegrityFix(
+        removed=removed, resolved=resolved, commit_sha=resolved_sha or sha,
+        remaining=check_integrity(root=root).errors,
+    )

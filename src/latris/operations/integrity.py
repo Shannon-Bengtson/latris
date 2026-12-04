@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from latris.operations._words import a_or_an
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
-from latris.repo.yaml_io import iter_jsonl, load_model, load_model_or_default, load_raw
+from latris.repo.yaml_io import dump_model, iter_jsonl, load_model, load_model_or_default, load_raw
 from latris.schema.ids import parse_id
 
 if TYPE_CHECKING:
@@ -60,7 +60,7 @@ class IntegrityProblem:
     severity: Severity
     # e.g. dangling_edge_endpoint | dangling_target | unknown_bibkey | unknown_dataset | duplicate_label
     # | duplicate_edge | duplicate_id | malformed_id | source_mismatch | dangling_source
-    # | dangling_supersedes | extract_too_long | audit_target_removed
+    # | dangling_supersedes | extract_too_long | audit_target_removed | unknown_target
     kind: str
     message: str
     where: str  # project-relative file the problem lives in
@@ -351,27 +351,113 @@ def _check_findings(check: _Pass) -> None:
         check.check_source(f.origin, f.source_id, path, f"finding {f.id}")
 
 
-def _check_audit_logs(check: _Pass) -> None:
-    """History about removed elements: kept, and listed so a reviewer isn't surprised."""
+def _audit_logs(paths: ProjectPaths) -> list[tuple[Any, Path, str]]:
+    """The entry logs whose rows are about a target: (log model, file, what a row is called)."""
     from latris.schema import AssumptionLog, ChallengeLog, DecisionLog, QuestionLog, SignoffLog
 
-    paths = check.paths
-    audit_logs = [
+    return [
         (ChallengeLog, paths.challenges_yaml, "challenge"),
         (QuestionLog, paths.questions_yaml, "question"),
         (SignoffLog, paths.signoffs_yaml, "signoff"),
         (AssumptionLog, paths.assumptions_yaml, "assumption"),
         (DecisionLog, paths.decisions_yaml, "decision"),
     ]
-    for cls, path, noun in audit_logs:
+
+
+def _is_target_id(target_id: str) -> bool:
+    """Is this a well-formed ID of a kind an entry can be about (``schema/targets.py``)?"""
+    from latris.schema.targets import kind_of_id
+
+    try:
+        parse_id(target_id)
+    except ValueError:
+        return False
+    return kind_of_id(target_id) is not None
+
+
+def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
+    """The ID of everything an entry can be about that is in the project now (``schema/targets.py``).
+
+    Read leniently, as the rest of this check reads: a malformed file is this check's to report, not to
+    stop on."""
+    from latris.schema import Finding
+
+    present = set(element_ids)
+    present.update(str(r["l3_id"]) for r in _entries(paths.mappings_yaml) if r.get("l3_id"))
+    present.update(str(r["id"]) for r in _entries(paths.milestones_yaml) if r.get("id"))
+    present.update(_jsonl_ids(Finding, paths.findings_jsonl))
+    if paths.lineage_node_yaml.exists():
+        node = load_raw(paths.lineage_node_yaml)
+        if isinstance(node, dict) and node.get("id"):
+            present.add(str(node["id"]))
+    return present
+
+
+def _check_audit_logs(check: _Pass) -> None:
+    """Entries about something not in the project: history about a thing since removed (kept, and listed
+    so a reviewer isn't surprised), or about something that was never anything (an error)."""
+    present = _present_targets(check.paths, check.element_ids)
+    for cls, path, noun in _audit_logs(check.paths):
         if not path.exists():
             continue
-        entries = load_model(cls, path).entries
-        gone = sorted({e.target_id for e in entries if e.target_id and e.target_id not in check.element_ids})
+        entries: list[Any] = load_model(cls, path).entries
+        absent = {e.target_id for e in entries if e.target_id and e.target_id not in present}
+        gone = sorted(t for t in absent if _is_target_id(t))
+        never = sorted(absent - set(gone))
         if gone:
             check.add("info", "audit_target_removed",
-                      f"{len(gone)} {noun} record(s) are about node(s)/link(s) since removed (kept as history)",
+                      f"{len(gone)} {noun} record(s) are about something since removed (kept as history)",
                       path, gone)
+        if never:
+            check.add("error", "unknown_target",
+                      f"{len(never)} {noun} record(s) are about something that isn't in the model and never was "
+                      "(text kept where an ID belongs) — `latris check integrity --fix` resolves those that "
+                      "name a factor or a link",
+                      path, never)
+
+
+def resolve_unknown_targets(*, root: Path | None = None) -> tuple[int, str]:
+    """Give entries whose target was kept as text (a label, "From -> To") the ID it names now.
+
+    Entries written before every writer resolved its target can hold the text as typed. Those that name
+    one factor or link today are pointed at it; the rest are left for ``check_integrity`` to report.
+
+    Returns ``(entries_changed, commit_sha)``; ``(0, "")`` when there was nothing to do.
+    """
+    from latris.operations import targets
+    from latris.operations.commit import auto_commit
+    from latris.schema import Substrate
+
+    paths = require_project(root)
+    substrate = load_model(Substrate, paths.conceptual_yaml)
+    present = _present_targets(paths, {e.id for e in substrate.entities} | {e.id for e in substrate.edges})
+    changed: list[Path] = []
+    resolved = 0
+    for cls, path, _noun in _audit_logs(paths):
+        if not path.exists():
+            continue
+        log = load_model(cls, path)
+        touched = False
+        for entry in log.entries:
+            if not entry.target_id or entry.target_id in present or _is_target_id(entry.target_id):
+                continue
+            try:
+                entry.target_id = targets.resolve_id(entry.target_id, paths, substrate=substrate)
+            except ValueError:
+                continue
+            touched, resolved = True, resolved + 1
+        if touched:
+            dump_model(log, path)
+            changed.append(path)
+    if not resolved:
+        return 0, ""
+    sha = auto_commit(
+        paths.root,
+        subject=f"Resolved the target of {resolved} record(s) kept as text",
+        body=None,
+        paths=changed,
+    )
+    return resolved, sha
 
 
 def remove_dangling_rows(*, root: Path | None = None) -> tuple[int, str]:

@@ -41,28 +41,21 @@ def add_cmd(
     ),
     detail: str = typer.Option("", "--detail", help="Supporting detail or reasoning."),
     target: list[str] = typer.Option(
-        None, "--target", "-t", help="Node or edge the finding concerns (ID, or a node label). Repeatable."
+        None, "--target", "-t",
+        help="Factor or link the finding concerns (ID, label, or a link as 'From -> To'). Repeatable.",
     ),
 ) -> None:
     """Record a finding by hand — e.g. what a loop analysis showed.
 
     Findings appear in the report's findings section.
     """
-    from latris.operations._resolve import resolve_target
     from latris.operations.findings import record_new_finding
-    from latris.repo.project import require_project
-    from latris.repo.yaml_io import load_model
-    from latris.schema import Substrate
     from latris.schema.findings import FINDING_CATEGORIES
 
     if category not in FINDING_CATEGORIES:
         raise ValueError(f"category must be one of: {', '.join(FINDING_CATEGORIES)}")
-    target_ids = None
-    if target:
-        substrate = load_model(Substrate, require_project().conceptual_yaml)
-        target_ids = [resolve_target(t, substrate) for t in target]
     finding, sha = record_new_finding(
-        statement, category, model_type or None, detail=detail, target_ids=target_ids  # type: ignore[arg-type]
+        statement, category, model_type or None, detail=detail, target_ids=target  # type: ignore[arg-type]
     )
     emit(
         finding,

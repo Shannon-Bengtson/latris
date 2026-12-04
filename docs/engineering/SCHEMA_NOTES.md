@@ -66,6 +66,43 @@ small and the git history load-bearing.
 - **Format:** 26-char Crockford base32. Prefixed by kind in YAML for
   readability (`node_01H...`, `edge_01H...`) but the prefix is cosmetic and
   not part of the ID proper.
+- **Kinds are registered.** `schema/ids.py::IDKind` lists every kind;
+  `new_id` refuses one that isn't there. Each kind is also placed in
+  `schema/targets.py` (next section).
+
+## What an entry can be about (targets)
+
+Evidence, an assumption, a decision, a question, a challenge and a
+sign-off are each about a part of the model, addressed by `target_id` and
+optionally an attribute. `schema/targets.py` is the registry of what can
+be addressed:
+
+| Kind | `target_id` | Attributes an entry may name |
+|---|---|---|
+| the model | none (`null`) | `framing`, and the project's own text: `statement`, `background`, `boundary`, `exclusions`, `predictions`, `coverage_dimensions`, `granularity_level`, `audience` |
+| a factor | `node_…` | `description`, `existence`, and a value it holds |
+| a link | `edge_…` | `description`, `existence`, `confidence`, and a value it holds |
+| a finding | `finding_…` | `statement` |
+| a mapping | its ID in the view | none |
+| a version, a milestone | `version_…`, `milestone_…` | none |
+
+A value a factor or link holds is named by its model type's own attribute
+(`polarity`, `weight`) or written with the model type (`sd:constant`,
+`bn:cpt`), as ranges already write them.
+
+Every other ID kind is placed too, with the reason: datasets, results and
+sources become targets later (`NOT_YET_TARGETS`); entries, the records a
+`source_id` points at, and plumbing never are (`NOT_TARGETS`). A new
+`IDKind` that isn't placed fails `tests/schema/test_targets.py`.
+
+`operations/targets.py` is the one resolver. Every writer of an entry
+passes what it was given through `resolve` and stores the ID it returns:
+nothing (the model), a factor's label, a link as `From -> To`, an ID or an
+unambiguous prefix. What names nothing, or an attribute the thing can't
+have, is refused and nothing is written. `name_of` gives the name a
+reader sees. Maturity (`operations/maturity.py`) and the element-scoped AI
+context find their target the same way. Design and what comes next:
+[`PROVENANCE.md`](PROVENANCE.md).
 
 ## Schema version
 
@@ -109,6 +146,12 @@ Errors (block handover):
   left by older removals or hand edits.
 - Every citation's `bibkey` is in the reference library; every data
   link's `dataset_id` is a registered dataset.
+- Every challenge, question, sign-off, assumption and decision is about
+  the model or about something with an ID (`unknown_target`). Text kept
+  where an ID belongs (a label, a typo) is an error: older versions stored
+  what `decision log --target` and `question add --target` were given.
+  `latris check integrity --fix` points those that name a factor or link
+  at it.
 
 Warnings: a `source_id` that doesn't match its origin (table above) or
 doesn't resolve; a finding that supersedes an unrecorded finding; a
@@ -116,7 +159,8 @@ stored source extract over 2000 characters (`SNAPSHOT_EXTRACT_MAX`,
 enforced when an extract is written).
 
 Info: challenges, questions, signoffs, assumptions, decisions and
-findings about a removed node or link. These are history and are kept.
+findings about something since removed (a node, a link, a finding, a
+milestone). These are history and are kept.
 
 ## Entity → file map
 

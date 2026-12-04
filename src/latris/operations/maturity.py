@@ -22,8 +22,8 @@ from pydantic import BaseModel, ConfigDict, Field
 # Author identity
 # ---------------------------------------------------------------------------
 from latris.operations._actor import author as _author
-from latris.operations._resolve import resolve_edge, resolve_edge_by_name, resolve_entity
 from latris.operations.commit import auto_commit
+from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, iter_jsonl, load_model, load_model_or_default
 from latris.schema import (
@@ -132,50 +132,34 @@ def _set_maturity_in_lineage(target_id: str, maturity: Maturity, paths) -> Path 
 
 
 def _resolve_and_set(target: str, maturity: Maturity, paths) -> tuple[str, Path]:
-    """Resolve *target* across substrate / mappings / findings / lineage / milestones,
-    set its maturity, and return ``(resolved_id, file_path)``.
+    """Resolve *target* with the one resolver (``operations/targets.py``), set its maturity,
+    and return ``(resolved_id, file_path)``.
     """
     # The setters below assign without pydantic validation, so check the level here,
     # before anything is written.
     if maturity not in get_args(Maturity):
         raise ValueError(f"unknown maturity {maturity!r}: expected one of {', '.join(get_args(Maturity))}")
-    # Try substrate label/prefix resolution first.
-    substrate = load_model(Substrate, paths.conceptual_yaml)
-    # An ambiguous label or prefix is kept and raised if nothing else
-    # matches, rather than ending as a generic "no … matches".
-    ambiguity: ValueError | None = None
-    try:
-        ent = resolve_entity(target, substrate.entities)
-        path = _set_maturity_in_substrate(ent.id, maturity, paths)
-        if path is not None:
-            return ent.id, path
-    except ValueError as exc:
-        if "ambiguous" in str(exc):
-            ambiguity = exc
-    try:
-        edge = resolve_edge_by_name(target, substrate) or resolve_edge(target, substrate.edges)
-        path = _set_maturity_in_substrate(edge.id, maturity, paths)
-        if path is not None:
-            return edge.id, path
-    except ValueError as exc:
-        # "is ambiguous", or "A -> B" matching more than one link.
-        if ambiguity is None and ("ambiguous" in str(exc) or "use an edge ID" in str(exc)):
-            ambiguity = exc
+    address = _resolve_address(target, paths)
+    setter = _SETTERS.get(address.kind)
+    if setter is None or address.target_id is None:
+        raise ValueError(
+            "the model as a whole has no maturity of its own: name a factor, a link, a mapping, a finding, "
+            "a milestone or a version"
+        )
+    path = setter(address.target_id, maturity, paths)
+    assert path is not None, f"{address.kind} {address.target_id} resolved but was not found to set"
+    return address.target_id, path
 
-    # Fall back to ID-based dispatch across other artifact stores.
-    for resolver in (
-        _set_maturity_in_mappings,
-        _set_maturity_in_findings,
-        _set_maturity_in_milestones,
-        _set_maturity_in_lineage,
-    ):
-        path = resolver(target, maturity, paths)
-        if path is not None:
-            return target, path
 
-    if ambiguity is not None:
-        raise ambiguity
-    raise ValueError(f"no entity, edge, mapping, finding, milestone, or lineage node matches {target!r}")
+# How each kind of target (``schema/targets.py``) has its maturity set.
+_SETTERS = {
+    "factor": _set_maturity_in_substrate,
+    "link": _set_maturity_in_substrate,
+    "mapping": _set_maturity_in_mappings,
+    "finding": _set_maturity_in_findings,
+    "milestone": _set_maturity_in_milestones,
+    "version": _set_maturity_in_lineage,
+}
 
 
 # ---------------------------------------------------------------------------

@@ -179,16 +179,18 @@ agents: read these before changing code.
     (contract and predict, the public Python API),
     [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
     [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md).
-15. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — proposal, not
+15. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — agreed, not
     built: a Test stage between Analyse and Interpret (verification,
     behaviour tests, tests against data, comparison tests, tests against
     outcomes), what moves into it, and what the report shows when a model has
     no tests.
-16. [`PROVENANCE.md`](engineering/PROVENANCE.md) — proposal, not built:
-    one rule for provenance. Anything that asserts something can be the
-    target of an entry (evidence, assumption, decision, exclusion, open
-    question, challenge, sign-off); everything authored carries the same
-    four fields; and the guards that keep new features to the rule.
+16. [`PROVENANCE.md`](engineering/PROVENANCE.md) — agreed, the first
+    step built (the target registry and the one resolver): one rule for
+    provenance. Anything that asserts something can be the target of an
+    entry (evidence, assumption, decision, exclusion, question, challenge,
+    sign-off); everything authored carries the same four fields; and the
+    guards that keep new features to the rule. Its "Order of work" has the
+    steps and their issues.
 
 ### The worked example (`../worked_example/`)
 

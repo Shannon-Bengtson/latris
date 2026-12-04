@@ -51,7 +51,7 @@ def test_record_finding(client: TestClient) -> None:
             "category": "structure",
             "model_type": "cld",
             "detail": "between Price and Demand",
-            "target_ids": ["node_x"],
+            "target_ids": ["Price"],
         },
     )
     assert resp.status_code == 200
@@ -93,11 +93,17 @@ def test_list_filters(client: TestClient) -> None:
 
 
 def test_list_filter_by_target(client: TestClient) -> None:
-    _record(client, target_ids=["node_alpha"])
-    _record(client, statement="Other", target_ids=["node_beta"])
-    data = client.get("/api/findings", params={"target_id": "node_alpha"}).json()
+    (price_id,) = _record(client, target_ids=["Price"])["target_ids"]  # named by label, stored as the ID
+    _record(client, statement="Other", target_ids=["Demand"])
+    data = client.get("/api/findings", params={"target_id": price_id}).json()
     assert data["count"] == 1
-    assert data["findings"][0]["target_ids"] == ["node_alpha"]
+    assert data["findings"][0]["target_ids"] == [price_id]
+    # What names nothing is refused, not stored as text.
+    refused = client.post(
+        "/api/findings",
+        json={"statement": "X", "category": "structure", "model_type": "cld", "target_ids": ["node_alpha"]},
+    )
+    assert refused.status_code == 404 and "nothing matches 'node_alpha'" in refused.json()["detail"]
 
 
 # ── get by id ────────────────────────────────────────────────────────

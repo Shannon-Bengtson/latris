@@ -8,8 +8,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from latris.operations._resolve import resolve_target as _resolve_target_id
 from latris.operations.commit import auto_commit
+from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import (
@@ -20,7 +20,6 @@ from latris.schema import (
     EvidenceLinkSet,
     Informants,
     ReferenceLibrary,
-    Substrate,
     SupportVerdict,
 )
 from latris.schema.common import default_origin
@@ -52,11 +51,8 @@ def add_evidence(
     """
     paths = require_project(root)
 
-    if target:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id: str | None = _resolve_target_id(target, substrate)
-    else:
-        target_id = None
+    address = _resolve_address(target, paths, attribute=attribute)
+    target_id, attribute = address.target_id, address.attribute or attribute
 
     library = _load_library(paths)
     matching_ref = next((r for r in library.entries if r.bibkey == bibkey), None)
@@ -115,11 +111,7 @@ def _resolve_link(
     bibkey: str,
     paths,
 ) -> EvidenceLink:
-    if target is None:
-        target_id: str | None = None
-    else:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id = _resolve_target_id(target, substrate)
+    target_id = _resolve_address(target, paths).target_id
     match = next(
         (
             e
@@ -280,11 +272,7 @@ def add_data_link(
     """Manually attach a data-evidence link to an element or the model."""
     paths = require_project(root)
 
-    if target:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id: str | None = _resolve_target_id(target, substrate)
-    else:
-        target_id = None
+    target_id = _resolve_address(target, paths).target_id
 
     library = _load_dataset_library(paths)
     if not any(d.id == dataset_id for d in library.entries):
@@ -347,11 +335,7 @@ def remove_data_link(
     from latris.operations.errors import NotFoundError
 
     paths = require_project(root)
-    if target:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id: str | None = _resolve_target_id(target, substrate)
-    else:
-        target_id = None
+    target_id = _resolve_address(target, paths).target_id
     store = load_model_or_default(DataLinkSet, paths.data_links_yaml)
     columns = column_names or []
     found = next((e for e in store.entries if _same_data_link(e, target_id, dataset_id, columns)), None)

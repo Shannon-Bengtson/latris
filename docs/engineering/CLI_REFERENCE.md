@@ -202,6 +202,9 @@ latris evidence check <target> <attribute> <bibkey> supports|against|off-topic|t
     # an AI's quote that isn't found is refused, and an AI's `supports` needs one.
 latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]
 # <target>: a factor (label or ID) or a link ("From -> To", or its edge ID)
+# <attribute>: description, existence, confidence (links), or a value the target holds:
+#   its model type's attribute (polarity, weight) or written with the type (sd:constant).
+#   Anything else is refused.
 ```
 
 `--contradicts` records a source that argues **against** the claim. It sits
@@ -235,13 +238,16 @@ asked the agent to record it (the commit says so).
 ## Provenance Logs
 
 ```bash
-latris assumption add "..."
-latris decision log "..."
-latris signoff record --reviewer "..." --role "..." --scope "..."
+latris assumption add "..." [--rationale "..."] [--target <target>]
+latris decision log "..." --rationale "..." [--target <target>]
+latris signoff record --role "..." --scope "..." [--notes "..."]
 latris session record --attendees "..." --notes-file ...
-latris question add "..."
-latris exclusion add "..."
+latris question add "..." [--target <target>]
+latris exclusion add "..." --rationale "..."
 latris prediction add "..." --horizon ...
+# --target: what the record is about: a factor (label, ID or prefix) or a link ("From -> To", or its
+#   edge ID). It is stored as the ID; a target that names nothing is refused. Without it, the record
+#   is about the model as a whole. The report names each record's target.
 ```
 
 ## Checkpoints (asking the person)
@@ -259,7 +265,7 @@ driving the CLI also sees the open one after `build` and `check handover`.
 ## Challenges
 
 ```bash
-latris challenge open <edge-id> "argument..."
+latris challenge open <target> "argument..." [--attribute <attribute>]   # target and attribute as for `evidence add`
 latris challenge turn <challenge-id> "..."
 latris challenge resolve <challenge-id> --state retained|retained-caveat|modified|split|removed|unresolved
 latris challenge list
@@ -779,7 +785,8 @@ latris results unhide <run>
 latris check coherence    # cross-artefact coherence checks over the project
 latris check handover     # ready for a board? what's left, each with its fix (exit 1 until clear)
 latris check integrity    # does every reference between files resolve? (exit 1 on errors)
-latris check integrity --fix   # first remove rows left by deleted nodes/links; --all also lists history notes
+latris check integrity --fix   # first remove rows left by deleted nodes/links, and point records whose
+                               # target was kept as text at the factor or link it names; --all also lists history notes
 ```
 
 `check integrity` is listed in SCHEMA_NOTES.md § Invariants.

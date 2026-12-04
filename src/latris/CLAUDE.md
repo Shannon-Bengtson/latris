@@ -72,7 +72,18 @@ it with no other change.
 
 `operations/_resolve.py` resolves entities by: exact ID → label
 (case-insensitive) → ID prefix (min 4 chars after `_`). Edges
-resolve by ID or prefix only (no label lookup).
+resolve by ID, prefix, or the two labels as `From -> To`.
+
+## What an entry is about
+
+Evidence, assumptions, decisions, questions, challenges and sign-offs
+are about a target: the model, a factor, a link, a finding, a mapping,
+a milestone or a version (`schema/targets.py`, the registry; every
+`IDKind` is placed there). A writer of one passes what it was given
+through `operations/targets.py::resolve` and stores the ID; never store
+the text a caller typed, and never resolve a target any other way
+(`tests/operations/test_targets.py` checks). Design and the remaining
+steps: `docs/engineering/PROVENANCE.md`.
 
 ## Root parameter convention
 

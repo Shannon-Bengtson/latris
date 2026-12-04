@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import get_args
 
 from latris.operations._actor import author as _author
-from latris.operations._resolve import resolve_target as _resolve_target_id
 from latris.operations.commit import auto_commit
+from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import (
@@ -21,7 +21,6 @@ from latris.schema import (
     ChallengeLog,
     ChallengeState,
     ConversationTurn,
-    Substrate,
     new_id,
 )
 from latris.schema.common import now_utc
@@ -66,11 +65,8 @@ def open_challenge(
         raise ValueError("A challenge needs some text.")
     paths = require_project(root)
 
-    if target:
-        substrate = load_model(Substrate, paths.conceptual_yaml)
-        target_id: str | None = _resolve_target_id(target, substrate)
-    else:
-        target_id = None
+    address = _resolve_address(target, paths, attribute=attribute)
+    target_id, attribute = address.target_id, address.attribute
 
     challenge = Challenge(
         id=new_id("challenge"),

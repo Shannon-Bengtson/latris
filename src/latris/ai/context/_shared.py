@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from latris.ai import interactions as inter_ops
-from latris.operations._resolve import resolve_edge, resolve_entity
 from latris.perf import span
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
@@ -252,14 +251,13 @@ def _cld_loop_guidance(
 
 
 def _resolve_target(paths: ProjectPaths, query: str) -> tuple[str, str]:
-    """Return (kind, full_id) where kind is 'node' or 'edge'."""
-    substrate = _load_substrate(paths)
-    try:
-        entity = resolve_entity(query, substrate.entities)
-        return "node", entity.id
-    except ValueError:
-        edge = resolve_edge(query, substrate.edges)
-        return "edge", edge.id
+    """Return (kind, full_id) where kind is 'node' or 'edge': the factor or link ``query`` names."""
+    from latris.operations.targets import resolve
+
+    address = resolve(query, paths)
+    if address.kind not in ("factor", "link") or address.target_id is None:
+        raise ValueError(f"{query!r} is {address.kind}, not a factor or a link")
+    return ("node" if address.kind == "factor" else "edge"), address.target_id
 
 
 def _neighbours_of_node(substrate: Substrate, node_id: str) -> dict[str, list[dict[str, str]]]:

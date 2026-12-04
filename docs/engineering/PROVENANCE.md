@@ -1,9 +1,11 @@
 # Provenance: one rule for everything
 
-*Proposed 2026-12-03. Nothing here is built. It changes
-[`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance sections, the file
-map and the schema version); that doc is updated when the schema changes,
-not before. [`MODEL_TESTING.md`](MODEL_TESTING.md) relies on it.*
+*Proposed 2026-12-03, agreed 2026-12-04. Built so far: the target
+registry and the one resolver ("Order of work", step 1); the rest is
+proposed. It changes [`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance
+sections, the file map and the schema version); that doc is updated when
+the schema changes, not before. [`MODEL_TESTING.md`](MODEL_TESTING.md)
+relies on it.*
 
 Latris records where each part of a model came from and what has been said
 about it. It does so well for factors and links, and unevenly for
@@ -68,6 +70,13 @@ Read from the code on 2026-12-03 (`schema/`, `operations/`, `cli/`,
 | **Scenarios** | Carry `origin`, `verification` and `reason`, have no id, and can't be cited for, questioned or challenged. |
 | **Finding the target** | Four separate mechanisms: `_resolve.resolve_target`, the maturity module's own dispatch (factors, links, findings, mappings, versions, milestones), the AI context's `_resolve_target`, and the contract's special `model` target. |
 | **Ids** | `log_model_choice` writes ids of kind `model-choice`, which isn't a registered kind; `parse_id` rejects ids the tool itself wrote. |
+
+*Since fixed, by step 1 of "Order of work": every writer resolves its
+target and refuses one that names nothing; a citation's and a challenge's
+attribute is checked; the four ways of finding a target are one;
+`model-choice` is a registered id kind; and the report says what each
+assumption, decision and question is about. The table is kept as the
+record of what was found.*
 
 Each of these was added correctly for the feature in front of it. There
 was no rule to follow, so each feature made its own choice.
@@ -151,6 +160,12 @@ so and asks for the kind (`scenario:Programme`). Every command, route,
 build-spec field and chat operation that names a target goes through it;
 nothing stores a target it hasn't resolved. The maturity dispatch, the AI
 context's resolver and the contract's `model` case become calls to it.
+
+Built as `operations/targets.py::resolve` for the kinds registered so
+far: with nothing named it returns the model, and it finds a factor or a
+link by what a person types and a finding, mapping, milestone or version
+by its id. Names for scenarios, datasets, tests and sources, and the
+`kind:name` form, arrive with those kinds (step 4).
 
 ### Results
 
@@ -553,26 +568,40 @@ Settled with the founder while planning (2026-12-03):
 
 ## Order of work
 
-Schema version 7, one hard break, so the renames land together.
+Each step is a pull request that leaves the suite green, and each brings
+its guard with it. Schema version 7 is one hard break, in step 2, so the
+renames land together.
 
-1. The guards, as ratchets with today's gaps listed.
-2. The target registry and the one resolver; every existing caller moved
-   to it. Fixes the unresolved targets and the unregistered id kind.
-3. `Provenanced`, `Entry` and `OriginRecord`: the renames (`rationale`,
+1. **Targets** (built). The registry (`schema/targets.py`) and the one
+   resolver (`operations/targets.py`); every writer of an entry moved to
+   it, with maturity and the element-scoped AI context. A target that
+   names nothing is refused, an attribute is checked against its kind,
+   `check integrity` tells a removed target from one that was never
+   anything, and the report names each entry's target. Guards: every id
+   kind placed, one resolver. No change to any file's format.
+2. **One block and one ladder** ([#144](https://github.com/Shannon-Bengtson/latris/issues/144)).
+   `Provenanced`, `Entry` and `OriginRecord`: the renames (`rationale`,
    `author`, `statement`, `attribute`), `informants` removed, entries given
    `origin`, `checked` in place of `verification` and the stored
    `maturity`, the ladder computed in `operations/maturity.py`, the files
    moved under `provenance/`. Library models, examples and the worked
-   example rebuilt.
-4. The uniform verbs, with `close` and `remove` for every kind.
-5. `latris provenance`, the API route, and the block in the report beside
-   each thing.
-6. The new target kinds, one at a time, each passing the guard: values
-   and ranges, scenarios (with ids), datasets, results, findings, sources,
-   the choice of model type. Tests arrive with MODEL_TESTING.md.
-7. Imports keep what they bring: the build spec carries the whole block,
-   each library model states its own provenance, the import record, and
-   the question raised when the source has changed (#114).
+   example rebuilt. Guards: one writer, one ladder, every `source_id`
+   resolves.
+3. **The same verbs and one view** ([#145](https://github.com/Shannon-Bengtson/latris/issues/145)).
+   `add`, `list`, `show`, `edit`, `close` and `remove` for every kind;
+   `latris provenance`, the API route, and the block in the report beside
+   each thing. Guard: one vocabulary.
+4. **More kinds of target** ([#146](https://github.com/Shannon-Bengtson/latris/issues/146)),
+   one at a time, each passing the guard: values and ranges, scenarios
+   (with ids), datasets, results, sources, the choice of model type.
+   Tests arrive with MODEL_TESTING.md.
+5. **Imports keep what they bring** ([#147](https://github.com/Shannon-Bengtson/latris/issues/147)):
+   the build spec carries the whole block, each library model states its
+   own provenance, the import record, and the question raised when the
+   source has changed (#114). Guard: an import changes nothing.
+
+The Test stage (MODEL_TESTING.md → "Order of work") starts after step 2,
+since a test carries the block and the ladder.
 
 Every step changes the documents it makes wrong, in the same pull
 request: the help topics (`provenance-records`, `evidence-claims`,
@@ -580,8 +609,6 @@ request: the help topics (`provenance-records`, `evidence-claims`,
 and a new one that explains origin and checking in one place),
 CLI_REFERENCE.md, SCHEMA_NOTES.md, AI_LAYER.md, `llms.txt` and the worked
 example.
-
-Each becomes an issue when this proposal is agreed.
 
 ## Not changed
 

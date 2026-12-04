@@ -46,6 +46,8 @@ what to do.
 | `tests/operations/test_workflow_declarations.py` | Every analysis and edit operation declares its step in the workflow structure (`schema/workflow.py`), and the classification is pinned. |
 | `tests/test_places.py` | Every CLI command, server route and help topic declares its place in the workflow structure (`PLACE` in its module, `place:` in a topic's header); composites name what they carry out; the CLI reference's "Commands by stage and track" index is current (`python scripts/gen_cli_index.py`). |
 | `tests/schema/test_model_types.py` | Model-type text is about the method, never the GUI's status. |
+| `tests/schema/test_targets.py` | Every ID kind is placed in `schema/targets.py`: something a provenance entry can be about, something that will be, or something that never is, with the reason. |
+| `tests/operations/test_targets.py` | One resolver: a module that writes an entry (an assumption, a decision, a question, a sign-off, a challenge, evidence) finds its target with `operations/targets.py`, and each writer refuses a target that names nothing. The two modules that write an entry about an ID they just made are listed there; the list only shrinks. |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
 

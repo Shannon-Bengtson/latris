@@ -125,26 +125,35 @@ def integrity(
         False, "--all", help="Also list history (challenges, findings, signoffs) about removed elements."
     ),
     fix: bool = typer.Option(
-        False, "--fix", help="First remove rows about nodes/links that no longer exist (one commit; history kept)."
+        False, "--fix",
+        help="First remove rows about nodes/links that no longer exist (history kept), and point records "
+        "whose target was kept as text at the factor or link it names.",
     ),
 ) -> None:
     """Does every reference between the project's files resolve?
 
     Errors: a link to a missing node, a row about a missing node or link, a
     citation of a source not in the library, a dataset that isn't
-    registered, two nodes with one label, duplicate links, malformed IDs.
+    registered, two nodes with one label, duplicate links, malformed IDs, a
+    record about something that was never in the model.
     Warnings: a source_id that doesn't match its origin or doesn't resolve,
     an over-long stored extract. Exits 1 if there are errors.
     """
     from dataclasses import asdict
 
-    from latris.operations.integrity import check_integrity, remove_dangling_rows
+    from latris.operations.integrity import check_integrity, remove_dangling_rows, resolve_unknown_targets
 
     if fix:
         removed, sha = remove_dangling_rows()
         if removed and not json_mode():
             console.print(
                 f"[green]removed[/green] {removed} row(s) about deleted nodes/links · commit [cyan]{sha[:10]}[/cyan]"
+            )
+        resolved, sha = resolve_unknown_targets()
+        if resolved and not json_mode():
+            console.print(
+                f"[green]resolved[/green] the target of {resolved} record(s) kept as text · "
+                f"commit [cyan]{sha[:10]}[/cyan]"
             )
     report = check_integrity()
 

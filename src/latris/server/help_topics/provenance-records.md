@@ -20,6 +20,12 @@ Provenance records explain the reasoning around the model, not just the model st
 - **Sign-offs:** formal review approvals.
 - **Challenges:** arguments against a model element or claim.
 
+## What a record is about
+
+A record is about the model as a whole, or about one part of it: a factor, a link, a finding. Name the part by its label, or a link as `From -> To`; Latris stores which one you meant, so the record follows it through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing.
+
+Evidence and challenges can also name what about the part they concern: its description, that it belongs in the model (`existence`), a link's confidence, or a value it holds (`polarity`, `weight`).
+
 ## Best practice
 
 Record why a choice was made, what it affects, and who was involved. This makes exports more credible and reduces the burden of reconstructing decisions later.
@@ -28,4 +34,4 @@ Record why a choice was made, what it affects, and who was involved. This makes 
 
 Removing a node or link also removes what describes it — its description, confidence, polarity, citations, parameter values, roles and mappings — in the same change. Challenges, questions, sign-offs, assumptions, decisions and findings about it are kept: they are the record of what was argued and approved.
 
-`latris check integrity` checks that every reference between the project's files resolves: no link to a missing node, no citation of a source that isn't in the library, no two nodes with the same name, no duplicate links. The handover check includes it. `latris check integrity --fix` clears rows left behind by older removals or hand edits.
+`latris check integrity` checks that every reference between the project's files resolves: no link to a missing node, no citation of a source that isn't in the library, no two nodes with the same name, no duplicate links. The handover check includes it. It also reports a record about something that was never in the model (projects made with older versions could keep a label as text). `latris check integrity --fix` clears rows left behind by older removals or hand edits, and points those records at the factor or link they name.

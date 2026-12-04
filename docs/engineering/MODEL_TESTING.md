@@ -1,6 +1,7 @@
 # Model testing: the Test stage
 
-*Proposed 2026-12-03. Nothing here is built. It changes
+*Proposed 2026-12-03, agreed 2026-12-04. Nothing here is built; the order
+and the issues are under "Order of work". It changes
 [`WORKFLOW_STRUCTURE.md`](WORKFLOW_STRUCTURE.md) (a new stage, a renamed
 track, one register moved), so that doc is updated when the registry
 changes, not before.*
@@ -573,23 +574,26 @@ stage, as each other stage has.
 
 ## Order of work
 
-1. The registry change, the `ModelTest` schema and register, the report
+After PROVENANCE.md's step 2 (one block and one ladder), since a test
+carries both.
+
+1. **The stage and the register** ([#148](https://github.com/Shannon-Bengtson/latris/issues/148)).
+   The registry change, the `ModelTest` schema and register, the report
    section (which starts by saying "No tests recorded" for every existing
    model), and the track rename.
-2. Behaviour tests for the ten types with a predictor, the build-spec
-   block, and the checkpoint questions.
-3. Verification tests: units surfaced, step size, convergence,
-   conservation, reproduces.
-4. Comparison tests: against a published value, between two model types
-   of one project, and a library model's checks carried into its project.
-5. Tests against data: splits with enforcement, the measures for
-   quantities and time series (system dynamics calibration first), then
-   probabilities (Bayesian networks), then survival.
-6. Coverage of intervals, tying Monte Carlo ranges to held-out data.
-7. Tests against outcomes: the register moved and scored.
-8. A DAG's implied independences, and refutations (#54).
-
-Each becomes an issue when this proposal is agreed.
+2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149)).
+   Behaviour tests for the ten types with a predictor, the build-spec
+   block, and the checkpoint questions; then verification tests: units
+   surfaced, step size, convergence, conservation, reproduces.
+3. **The rest** ([#150](https://github.com/Shannon-Bengtson/latris/issues/150),
+   split when it is next up). Comparison tests: against a published
+   value, between two model types of one project, and a library model's
+   checks carried into its project. Tests against data: splits with
+   enforcement, the measures for quantities and time series (system
+   dynamics calibration first), then probabilities (Bayesian networks),
+   then survival. Coverage of intervals, tying Monte Carlo ranges to
+   held-out data. Tests against outcomes: the register moved and scored.
+   A DAG's implied independences, and refutations (#54).
 
 ## Left for later
 

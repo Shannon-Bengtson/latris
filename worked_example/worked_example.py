@@ -853,6 +853,13 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["decision", "log", "Keep as single composite index rather than per-pollutant",
             "--rationale", "Per-pollutant split deferred to Phase 2.",
             "--target", nids["Air Quality Index"]])
+    ex.note("A target is named the way a person would name it: a factor's label, or a link as "
+            "\"From -> To\". The record stores the ID it resolves to, so it follows the factor through "
+            "renames, and the report says what each record is about. A target that names nothing is "
+            "refused, so a typo can't leave a record about nothing.")
+    ex.run(["question", "add", "Is the index weighted by population?", "--target", "Air Quality Index"])
+    ex.run(["decision", "log", "Treat congestion as one factor", "--rationale", "No data to split it.",
+            "--target", "Congestion levels"], expect_fail=True)
 
     ex.run(["prediction", "add",
             "AQI will improve 15% in areas with new green corridors",
