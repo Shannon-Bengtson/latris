@@ -34,9 +34,9 @@ def table(headers: list[str], rows: list[list[str]]) -> list[str]:
     return out
 
 
-def grounding(origin: str | None, verification: str | None) -> str:
+def grounding(origin: str | None, checked: object) -> str:
     """How far to trust a number, in words: reviewed, or where it came from."""
-    if verification == "human-verified":
+    if checked:
         return "reviewed"
     who = {"ai-proposed": "AI-proposed", "data-derived": "from data", "human-elicited": "elicited"}.get(
         origin or "", "entered"

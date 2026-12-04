@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
@@ -26,7 +26,7 @@ class UncertaintyRequest(BaseModel):
     reason: str = ""
     source_id: str | None = None
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
     clear: bool = False
 
 
@@ -59,7 +59,7 @@ def add_routes(router: APIRouter, model_type: str) -> None:
                     "commit_sha": ru.clear_uncertainty(model_type, body.target, given=given, root=root)}
         entry, sha = ru.set_uncertainty(model_type, body.target, body.distribution, body.params, given=given,
                                         reason=body.reason, source_id=body.source_id,
-                                        origin=body.origin, verification=body.verification,  # type: ignore[arg-type]
+                                        origin=body.origin, checked=body.checked,  # type: ignore[arg-type]
                                         root=root)
         return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 

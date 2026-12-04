@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from latris.repo.yaml_io import dump_model, load_model
+from latris.schema.common import Check, HumanActor
 from latris.schema.equation_model import (
     EquationFormulaEntry,
     EquationFormulaSet,
@@ -51,7 +52,7 @@ def test_scenario_rules():
 def test_round_trip(tmp_path: Path):
     values = EquationValueSet(entries=[EquationValueEntry(
         target_id="n", value=0.03, units="s/m**(1/3)", valid_min=0.01, valid_max=0.2, source_id="chow-1959",
-        notes="natural channel", verification="human-verified")])
+        notes="natural channel", checked=Check(author=HumanActor(name="A")))])
     formulas = EquationFormulaSet(entries=[EquationFormulaEntry(
         target_id="v", expression="hydraulic_radius ** (2/3) * SQRT(slope) / roughness", units="m/s",
         source_id="manning-1891", notes="uniform flow")])

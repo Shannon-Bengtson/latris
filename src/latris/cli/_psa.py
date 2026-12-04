@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 console = Console()
@@ -80,7 +80,7 @@ def register(app: typer.Typer, model_type: str) -> None:
         entry, sha = psa.set_range(model_type, target, distribution, {k: v for k, v in raw.items() if v is not None},
                                    quantity=quantity, strategy=strategy, reason=reason, source_id=source,
                                    origin=origin,  # type: ignore[arg-type]
-                                   verification=verification(verified))
+                                   checked=verified)
         pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
         emit(entry.model_dump(mode="json"),
              human=lambda: console.print(f"[green]range[/green] {escape(target)} ~ {entry.distribution}({pretty}) · "
@@ -211,7 +211,7 @@ def register_correlate(app: typer.Typer, model_type: str) -> None:
             return
         entry, sha = psa.set_correlation(model_type, target, other, rho, **names, reason=reason, source_id=source,
                                          origin=origin,  # type: ignore[arg-type]
-                                         verification=verification(verified))
+                                         checked=verified)
         emit(entry.model_dump(mode="json"),
              human=lambda: console.print(f"[green]correlated[/green] {escape(target)} ~ {escape(other)} "
                                          f"(rank {rho:+g}) · commit [cyan]{sha[:10]}[/cyan]"), commit_sha=sha)

@@ -12,7 +12,7 @@ from latris.operations.formalisms import (
     ResultKind,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
 )
 
 _ROLE_NAMES = {"input": "Input", "parameter": "Parameter", "computed": "Computed", "output": "Output"}
@@ -326,20 +326,20 @@ def _apply(block: Any, verified_by: str, root: Path) -> int:
     for v in block.values:
         eq.set_value(v.node, v.value, v.units, role=v.role, valid_min=v.valid_min, valid_max=v.valid_max,
                      notes=v.notes, origin=v.origin or origin, source_id=v.source,
-                     verification=spec_verification(v.verified, verified_by), root=root)
+                     checked=spec_checked(v.verified, verified_by), root=root)
         n += 1
     for f in block.formulas:
         eq.set_formula(f.node, f.expression, f.units, role=f.role, notes=f.notes, origin=f.origin or origin,
-                       source_id=f.source, verification=spec_verification(f.verified, verified_by), root=root)
+                       source_id=f.source, checked=spec_checked(f.verified, verified_by), root=root)
         n += 1
     for u in block.uncertainty:
         eq.set_uncertainty(u.node, u.distribution, dict(u.params), reason=u.reason, source_id=u.source,
-                           origin=u.origin or origin, verification=spec_verification(u.verified, verified_by),
+                           origin=u.origin or origin, checked=spec_checked(u.verified, verified_by),
                            root=root)
         n += 1
     for s in block.scenarios:
         eq.set_scenario(s.name, list(s.set), description=s.description, reason=s.reason, origin=s.origin or origin,
-                        source_id=s.source, verification=spec_verification(s.verified, verified_by), root=root)
+                        source_id=s.source, checked=spec_checked(s.verified, verified_by), root=root)
         n += 1
     return n
 
@@ -359,7 +359,7 @@ def _export(paths, labels: dict[str, str]):
         return None
 
     def verified(e) -> bool:
-        return e.verification == "human-verified"
+        return e.checked is not None
 
     values = [SpecEquationValue(node=labels[e.target_id], role=roles[e.target_id], value=e.value,  # type: ignore[arg-type]
                                 units=e.units, valid_min=e.valid_min, valid_max=e.valid_max, notes=e.notes,

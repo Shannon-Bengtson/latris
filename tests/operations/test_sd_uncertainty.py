@@ -261,7 +261,7 @@ def test_tornado_ranks_by_swing_with_closed_form_values(sd_bathtub_root):
     inflow = rows["Inflow Rate"]
     assert inflow["range_source"] == "±10%"
     assert inflow["swing"] == pytest.approx(_exact(10, inflow=5.5) - _exact(10, inflow=4.5), rel=1e-4)
-    assert all(r["weak"] for r in payload["parameters"])  # nothing is human-verified in the fixture
+    assert all(r["weak"] for r in payload["parameters"])  # nothing is checked in the fixture
     assert payload["baseline"] == pytest.approx(_exact(10), rel=1e-5)
 
 

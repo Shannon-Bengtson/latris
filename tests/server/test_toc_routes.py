@@ -56,7 +56,6 @@ def test_prior(client: TestClient, project: Path) -> None:
     ({"link": "Training -> Skills", "prior": 1.7}, 422, "less than 1"),
     ({"link": "Training -> Skills", "prior": 0}, 422, "greater than 0"),
     ({"link": "Training -> Skills", "prior": 0.5, "origin": "bogus"}, 422, "origin"),
-    ({"link": "Training -> Skills", "prior": 0.5, "verification": "bogus"}, 422, "verification"),
     ({"link": "Training", "prior": 0.5}, 422, "is a factor"),
     ({"link": "Other -> Skills", "prior": 0.5}, 422, "give both ends a level"),
     ({"link": "Skills -> Training", "prior": 0.5}, 404, "no link"),

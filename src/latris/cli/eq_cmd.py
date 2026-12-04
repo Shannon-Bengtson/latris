@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 app = typer.Typer(help="Equation model: quantities joined by sourced formulas, with units and no clock.",
@@ -61,7 +61,7 @@ def _set_value(role: str, target: str, value: float, units: str, valid_min, vali
     from latris.operations import equation_model as eq
 
     entry, sha = eq.set_value(target, value, units, role=role, valid_min=valid_min, valid_max=valid_max, notes=notes,
-                              origin=origin, source_id=source, verification=verification(verified))
+                              origin=origin, source_id=source, checked=verified)
     emit(entry, human=lambda: console.print(f"[green]{role}[/green] {escape(target)} = {_v(value, entry.units)} · "
                                             f"{_sha(sha)}"), commit_sha=sha)
 
@@ -125,7 +125,7 @@ def formula(
 
     entry, sha = eq.set_formula(target, expression, units, role="output" if output else "computed", notes=notes,
                                 origin=origin, source_id=source,  # type: ignore[arg-type]
-                                verification=verification(verified), link=not no_link)
+                                checked=verified, link=not no_link)
     emit(entry, human=lambda: console.print(f"[green]formula[/green] {escape(target)} = {escape(entry.expression)} "
                                             f"(in {_u(entry.units) or 'no units'}) · {_sha(sha)}"),
          commit_sha=sha)
@@ -223,7 +223,7 @@ def scenario(
                                                             f"{_sha(sha)}"), commit_sha=sha)
         return
     saved, sha = eq.set_scenario(name, set_, description=description, reason=reason, source_id=source,
-                                 origin=origin, verification=verification(verified))  # type: ignore[arg-type]
+                                 origin=origin, checked=verified)  # type: ignore[arg-type]
     emit(saved, human=lambda: console.print(f"[green]scenario[/green] {escape(saved.name)}: "
                                             f"{escape(', '.join(set_))} · {_sha(sha)}"), commit_sha=sha)
 
@@ -283,7 +283,7 @@ def uncertainty(
            "shape": shape, "scale": scale}
     entry, sha = eq.set_uncertainty(target, distribution, {k: v for k, v in raw.items() if v is not None},
                                     reason=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
-                                    verification=verification(verified))
+                                    checked=verified)
     pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
     emit(entry.model_dump(mode="json"),
          human=lambda: console.print(f"[green]uncertainty[/green] {escape(target)} ~ {entry.distribution}({pretty}) · "

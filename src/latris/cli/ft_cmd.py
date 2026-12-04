@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
 
 app = typer.Typer(help="Fault tree operations.", no_args_is_help=True)
@@ -96,7 +96,7 @@ def probability(
     from latris.operations import fault_tree as ft
 
     entry, sha = ft.set_probability(target, value, origin=origin, source_id=source,  # type: ignore[arg-type]
-                                    verification=verification(verified), notes=notes)
+                                    checked=verified, notes=notes)
     if json_mode():
         emit(entry, human=lambda: None, commit_sha=sha)
         return

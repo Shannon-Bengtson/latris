@@ -10,7 +10,7 @@ src/latris/ai/registry.py 1
 src/latris/ai/render.py 1
 src/latris/cli/_psa.py 2
 src/latris/cli/ach_cmd.py 1
-src/latris/cli/argument_cmd.py 4
+src/latris/cli/argument_cmd.py 3
 src/latris/cli/bn_cmd.py 6
 src/latris/cli/bowtie_cmd.py 1
 src/latris/cli/build_cmd.py 2

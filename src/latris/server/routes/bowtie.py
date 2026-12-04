@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from latris.operations import bow_tie as bt
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 from latris.server.routes import _formalism
 from latris.server.routes._formalism import ProvenanceFields
@@ -44,7 +44,7 @@ class BarrierRequest(BaseModel):
     pfd: float | None = None
     origin: ProvenanceOrigin | None = None
     source_id: str | None = None
-    verification: ProvenanceVerification | None = None
+    checked: bool | None = None
     notes: str | None = None
 
 

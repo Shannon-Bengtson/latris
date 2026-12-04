@@ -15,9 +15,6 @@ from typing import Any
 from latris.operations.formalisms import ChatOp, ChatTool, Formalism, ResultKind, default_origin, register
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
-_REVIEWED = "human-verified"
-
-
 # ── results: render ──────────────────────────────────────────────────
 
 
@@ -135,7 +132,7 @@ def _render_monte_carlo(p: dict[str, Any]) -> list[str]:
             continue
         n = f"worth about {t['n']:g} observations" if t.get("n") else "some rows uncertain"
         why = f" — {t['reason']}" if t.get("reason") else ""
-        out.append(f"- {t['label']}: {n}{why} ({md.grounding(t.get('origin'), t.get('verification'))})")
+        out.append(f"- {t['label']}: {n}{why} ({md.grounding(t.get('origin'), t.get('checked'))})")
     fixed = [t["label"] for t in p["tables"] if t["fixed"]]
     if fixed:
         out.append(f"- Held fixed: {', '.join(fixed)}")
@@ -237,7 +234,7 @@ def _render_sensitivity(p: dict[str, Any]) -> list[str]:
                 f"{_pct(f.get('low', 0.0))}–{_pct(f.get('high', 1.0))} "
                 f"({f.get('range_source', 'any value from 0 to 1')})",
                 f"{f['influence'] * 100:.1f} points",
-                md.grounding(f.get("origin"), f.get("verification")),
+                md.grounding(f.get("origin"), f.get("checked")),
             ]
         )
     out += md.table(["Probability", "Value", "Range tried", "Target moves by up to", "Grounding"], rows)
@@ -313,7 +310,7 @@ def _claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     if drivers:
         top = drivers[0]
         t = tables.get(top["node"], {})
-        unreviewed = t.get("verification") != _REVIEWED
+        unreviewed = not t.get("checked")
         note = f", and its uncertainty is {_who(t.get('origin'))} and not yet reviewed" if unreviewed else ""
         out["sensitivity"].append(f"The spread comes mostly from {top['label']}'s probability table{note}.")
         if unreviewed:
@@ -506,7 +503,7 @@ def _claims(paths, section: str) -> list[str]:
                 "all complete and normalised, structure acyclic."]
     if section == "gaps":
         rows = [r for cpt in bn_ops.get_cpts(root=paths.root).entries for r in cpt.rows]
-        unreviewed = [r for r in rows if r.verification != _REVIEWED]
+        unreviewed = [r for r in rows if r.checked is None]
         if unreviewed:
             return [f"{len(unreviewed)} of {len(rows)} probability row(s) not yet reviewed by a person."]
     return []

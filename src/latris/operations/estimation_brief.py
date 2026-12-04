@@ -16,7 +16,7 @@ Latris hands that step off and records what comes back.
   result in the analysis run log, marked external and unverified. When it answers a brief, the result is
   fingerprinted to the DAG the brief described, so it reads as out of date once the DAG has changed. It is
   shown beside Latris's own regression estimate for the same effect, never in its place.
-- :func:`review_external` — a person marks an external estimate reviewed (``human-verified``), as for other
+- :func:`review_external` — a person marks an external estimate reviewed (checked), as for other
   evidence. The run log is append-only, so the review is a new run of the same analysis.
 """
 
@@ -189,7 +189,7 @@ def _links(paths, x: str, y: str, z: set[str], edges: list[Any], labels: dict[st
     for e in sorted(edges, key=lambda e: (labels[e.from_id], labels[e.to_id])):
         if e.from_id in relevant and e.to_id in relevant:
             out.append({"from": labels[e.from_id], "to": labels[e.to_id], "id": e.id,
-                        "verification": e.verification, "origin": e.origin,
+                        "checked": e.checked is not None, "origin": e.origin,
                         **({"reason": why[e.id]} if e.id in why else {}),
                         "sources": sources.get(e.id, [])})
     return out
@@ -379,7 +379,7 @@ def render_markdown(b: dict[str, Any]) -> str:
             src = "; ".join(s["source"] + ("" if s["stance"] == "for" else " (against)") for s in ln["sources"])
             lines.append(f"- {ln['from']} → {ln['to']}" + (f": {ln['reason']}" if ln.get("reason") else "")
                          + (f" [{src}]" if src else " [no source]")
-                         + ("" if ln["verification"] == "human-verified" else " (not yet checked by a person)"))
+                         + ("" if ln["checked"] else " (not yet checked by a person)"))
         lines.append("")
     lines += ["## Assumptions", ""] + [f"- {a}" for a in b["assumptions"]] + [""]
     m = b["model"]
@@ -495,7 +495,7 @@ def record_external(
         "estimator": estimator.strip(), "software": _clean(software), "measure": _clean(measure), "n": n,
         "data_source": _clean(data_source), "adjustment": None if z_ids is None else sorted(labels[i] for i in z_ids),
         "brief": brief_ref, "code_ref": _clean(code_ref), "notes": _clean(notes),
-        "external": True, "origin": default_origin(), "verification": "unverified", "reviewed_by": None,
+        "external": True, "origin": default_origin(), "checked": False, "reviewed_by": None,
         "latris_estimate": _latris_estimate(x, y, paths.root),
         "warnings": warnings,
     }
@@ -541,7 +541,7 @@ def _record(payload: dict[str, Any], fp: str | None, root: Path) -> tuple[str, s
         affected_target_ids=[payload["treatment_id"], payload["outcome_id"]],
         model_fingerprint=fp,
         commit_subject=(f"Analysis: external {payload['estimator']} estimate of {payload['treatment']} on "
-                        f"{payload['outcome']}" + (" (reviewed)" if payload["verification"] == "human-verified"
+                        f"{payload['outcome']}" + (" (reviewed)" if payload["checked"]
                                                    else "")),
         root=root,
     )
@@ -549,7 +549,7 @@ def _record(payload: dict[str, Any], fp: str | None, root: Path) -> tuple[str, s
 
 
 def review_external(run_id: str, *, root: Path | None = None) -> tuple[str, str, dict[str, Any]]:
-    """A person marks an external estimate reviewed. Records the same result again, ``human-verified`` and
+    """A person marks an external estimate reviewed. Records the same result again, checked and
     naming the reviewer, judged against the same DAG as before. Returns (commit_sha, run_id, payload)."""
     from latris.operations.analysis_results import load_payload
     from latris.operations.analysis_runs import iter_runs
@@ -572,7 +572,7 @@ def review_external(run_id: str, *, root: Path | None = None) -> tuple[str, str,
     if payload is None:
         raise NotFoundError(f"the result of {run_id!r} is missing")
     name, email = git.get_effective_identity(paths.root)
-    payload = {**payload, "verification": "human-verified", "reviewed_by": name or email}
+    payload = {**payload, "checked": True, "reviewed_by": name or email}
     sha, new_id = _record(payload, run.model_fingerprint or None, paths.root)
     return sha, new_id, payload
 
@@ -584,6 +584,6 @@ def _g(v: float | None) -> str:
 def describe(p: dict[str, Any]) -> str:
     ci = f" (95% CI {_g(p['ci_low'])} to {_g(p['ci_high'])})" if p.get("ci_low") is not None else ""
     by = f"{p['estimator']}" + (f", {p['software']}" if p.get("software") else "")
-    status = "reviewed" if p.get("verification") == "human-verified" else "unverified"
+    status = "reviewed" if p.get("checked") else "unverified"
     return (f"External estimate of the effect of {p['treatment']} on {p['outcome']} ({by}; {status}): "
             f"{_g(p['estimate'])}{' ' + p['measure'] if p.get('measure') else ''}{ci}")

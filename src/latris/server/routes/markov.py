@@ -11,7 +11,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from latris.operations import markov
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 from latris.server.routes import _formalism
 from latris.server.routes._formalism import ProvenanceFields
@@ -72,7 +72,7 @@ class RewardRequest(BaseModel):
     notes: str | None = None
     origin: ProvenanceOrigin | None = None
     source_id: str | None = None
-    verification: ProvenanceVerification | None = None
+    checked: bool | None = None
 
 
 class StartRequest(BaseModel):

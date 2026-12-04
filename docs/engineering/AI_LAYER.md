@@ -28,7 +28,7 @@ The code honours five non-negotiables:
 Product rule: AI should reduce the provenance burden, not increase it.
 For field-level provenance and rationale work, the intended pattern is
 AI drafts the value, the user approves/edits/rejects, and approval records
-the origin and verification state automatically. The user should rarely
+the origin automatically, and the check when the person makes one. The user should rarely
 feel like they are filling out a separate provenance form.
 
 ### Provenance is captured at the point of the structural edit

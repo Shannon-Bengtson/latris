@@ -279,7 +279,7 @@ def test_build_spec(built):
     assert p["frequency"]["top"] == pytest.approx(0.01)
     assert p["frequency"]["consequences"]["Fire"] == pytest.approx(0.002)
     ins = next(b for b in p["barriers"] if b["barrier"] == "Inspection programme")
-    assert (ins["type"], ins["owner"], ins["verification"]) == ("human", "Integrity engineer", "human-verified")
+    assert (ins["type"], ins["owner"], ins["checked"]) == ("human", "Integrity engineer", True)
     assert bt.flags(p)["unprotected"] == ["Loss of containment → Fire"]  # the only mitigation barrier is degraded
 
 

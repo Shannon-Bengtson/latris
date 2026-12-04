@@ -72,6 +72,13 @@ latris replicate build ID DIR                    # one as a project of your own,
 latris --json <group> <command> ...
 ```
 
+`--verified`, on the commands that set a value, records that you have
+checked it: the value is stored with `checked` (your name and the time).
+Setting or editing the value again without `--verified` clears that, and a
+session an AI agent drives is refused the flag: only a person checks (a
+build with `--verified-by human --confirmed-by-person` is how an agent
+records what a person checked and told it).
+
 `--json` (before the command group) makes supported commands print one
 JSON object instead of rich text: `{"result": ..., "commit_sha": ...}` for
 mutations (the server routes' shape) and `{"result": [...]}` for listings.
@@ -410,7 +417,7 @@ their sources, and the model's commit and fingerprint; Markdown for a person,
 JSON for an agent. `record-estimate` records the result as external and
 unverified (`dag-external-estimate`), beside Latris's own regression estimate;
 with `--brief` it goes out of date once the DAG changes. `review-estimate`
-marks it reviewed by you (`human-verified`); an AI-driven session can't.
+marks it reviewed by you (`checked`); an AI-driven session can't.
 Variables resolve by ID, label, or prefix.
 
 ## Data

@@ -49,7 +49,7 @@ Each is `latris sd …` on the command line (e.g. `latris sd check`, `latris sd 
 ## Sensitivity analysis
 
 - **`analyse global-sensitivity sd --variable <variable> [--metric …] [--method sobol|morris]`** — every ranged value varied at once: each one's share of the result's variance, alone and through interactions (see the Analyse Canvas topic). Needs two or more ranges.
-- **`sd sensitivity <variable>`** — a tornado: each constant and initial value swung across its range's 5th–95th percentile (or ±10%), ranked by how far it moves one result (`--metric final|peak|peak-time|min|mean|total|at:T`); values with a stated range rank apart from ±10% probes, values with no effect in the run are marked inactive, and values that aren't human-verified are flagged.
+- **`sd sensitivity <variable>`** — a tornado: each constant and initial value swung across its range's 5th–95th percentile (or ±10%), ranked by how far it moves one result (`--metric final|peak|peak-time|min|mean|total|at:T`); values with a stated range rank apart from ±10% probes, values with no effect in the run are marked inactive, and values no person has checked are flagged.
 
 ## Estimation from data (calibration)
 

@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import Field, field_validator
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import Check, ProvenanceOrigin
 from latris.schema.maturity import Maturity
 
 EntityKind = Literal[
@@ -134,8 +134,8 @@ class Entity(_Base):
     label: str
     maturity: Maturity = "proposed"
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
     source_id: str | None = None
+    checked: Check | None = None
 
 
 class Edge(_Base):
@@ -145,8 +145,8 @@ class Edge(_Base):
     kind: EdgeKind = GENERAL_EDGE_KIND
     maturity: Maturity = "proposed"
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
     source_id: str | None = None
+    checked: Check | None = None
 
 
 class Substrate(_Base):

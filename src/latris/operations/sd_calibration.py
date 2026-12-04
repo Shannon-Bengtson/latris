@@ -68,7 +68,7 @@ def _parameters(paths, model, substrate, fit: list[str]) -> list[dict[str, Any]]
             raise CalibrationError(f"{ent.label} is neither a constant nor a stock; only constants and stocks' "
                                    "starting values can be fitted")
         entry = stored.get(ent.id)
-        if entry is not None and (entry.origin in PROTECTED_ORIGINS or entry.verification == "human-verified"):
+        if entry is not None and (entry.origin in PROTECTED_ORIGINS or entry.checked is not None):
             who = "elicited" if entry.origin in PROTECTED_ORIGINS else "verified by a person"
             raise CalibrationError(f"{ent.label}'s value was {who}, so the fit leaves it alone; take it out of --fit "
                                    "(or change its provenance first if it should be fitted)")

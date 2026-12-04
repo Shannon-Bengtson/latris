@@ -228,7 +228,7 @@ def test_an_sd_model_travels_with_its_analyses(sd_bathtub_root: Path, tmp_path: 
     assert not result.notes and len(result.analyses) == 4 and result.parameters >= 10
     assert _comparable(copy) == _comparable(root)
     (range_,) = uncertainty.list_uncertainty(root=copy)
-    assert range_.origin == "ai-proposed" and range_.verification == "unverified"
+    assert range_.origin == "ai-proposed" and range_.checked is None
 
 
 def test_a_bn_model_travels_with_its_query(tmp_path: Path, git_identity) -> None:

@@ -71,7 +71,7 @@ def expand_noisy_or(entry: NoisyOrEntry, state_spaces: dict[str, list[str]]) -> 
                 parent_states={p_: s for p_, s in zip(entry.parents, combo, strict=True)},
                 p=p,
                 origin=entry.origin,
-                verification=entry.verification,
+                checked=entry.checked,
                 source_id=entry.source_id,
             )
         )
@@ -81,7 +81,7 @@ def expand_noisy_or(entry: NoisyOrEntry, state_spaces: dict[str, list[str]]) -> 
         states=list(entry.states),
         rows=rows,
         origin=entry.origin,
-        verification=entry.verification,
+        checked=entry.checked,
         source_id=entry.source_id,
     )
 

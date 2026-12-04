@@ -407,7 +407,6 @@ def _fixtures() -> dict[str, BaseModel]:
                     kind="variable",
                     label="Emissions",
                     origin="data-derived",
-                    verification="human-verified",
                     source_id="analysis-run_01EXAMPLE",
                 ),
             ]
@@ -420,7 +419,6 @@ def _fixtures() -> dict[str, BaseModel]:
                     to_id="node_B",
                     kind="causal",
                     origin="ai-proposed",
-                    verification="unverified",
                     source_id="interaction_01EXAMPLE",
                 ),
             ]
@@ -431,7 +429,6 @@ def _fixtures() -> dict[str, BaseModel]:
                     target_id="node_X",
                     value="Sourced from expert elicitation.",
                     origin="human-elicited",
-                    verification="human-verified",
                     source_id="elicitation_01EXAMPLE",
                     informants=Informants(proposed_by=[EXPERT_DR_SMITH]),
                 ),

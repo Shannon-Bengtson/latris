@@ -10,7 +10,7 @@ Stored (one file each, via the generic view-attribute path convention):
 - ``views/parameters/bn-cpt.yaml``          — :class:`CPTSet`
 - ``views/parameters/bn-scenarios.yaml``    — :class:`BNScenarioSet` (named what-ifs)
 
-Each CPT row carries its own provenance (origin / verification / source), so a
+Each CPT row carries its own provenance (origin / checked / source), so a
 single elicited conditional distribution is independently attributable — and a
 one-number edit is a one-line, sourced git diff.
 
@@ -27,9 +27,9 @@ from pydantic import Field, model_validator
 
 from latris.schema.attributes import EntryBase, _Base
 from latris.schema.common import (
+    Check,
     Informants,
     ProvenanceOrigin,
-    ProvenanceVerification,
 )
 
 
@@ -71,7 +71,7 @@ class CPTRow(_Base):
     parent_states: dict[str, str] = Field(default_factory=dict)
     p: list[float]
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: Check | None = None
     source_id: str | None = None
     contested: bool = False
     informants: Informants = Field(default_factory=Informants)
@@ -148,7 +148,7 @@ class NoisyOrLink(_Base):
     active_state: str
     prob: float
     origin: ProvenanceOrigin = "human-elicited"
-    verification: ProvenanceVerification = "unverified"
+    checked: Check | None = None
     source_id: str | None = None
 
     @model_validator(mode="after")
@@ -221,10 +221,10 @@ class SensitivityFinding(_Base):
     influence: float
     baseline_prob: float
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
     source_id: str | None = None
     contested: bool = False
-    weak: bool = False  # influential but not human-verified (or contested)
+    weak: bool = False  # influential but not checked by a person (or contested)
     low: float = 0.0  # the range the cell was swept across
     high: float = 1.0
     range_source: str = "any value from 0 to 1"  # or "5th–95th percentile, worth n observations"
@@ -291,7 +291,7 @@ class BNScenario(_Base):
     tables: list[BNTableOverride] = Field(default_factory=list)
     reason: str = ""
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: Check | None = None
     source_id: str | None = None
 
     @model_validator(mode="after")

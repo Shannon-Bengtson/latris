@@ -55,7 +55,7 @@ def _build(root: Path) -> None:
     eq.set_value("Width", 8, "m", role="input", root=root)
     eq.set_value("Slope", 0.001, "dimensionless", role="input", root=root)
     eq.set_value("Roughness", 0.035, "s/m**(1/3)", role="parameter", valid_min=0.025, valid_max=0.05,
-                 source_id="chow1959", verification="human-verified", root=root)
+                 source_id="chow1959", checked=True, root=root)
     eq.set_formula("Hydraulic radius", "width * depth / (width + 2 * depth)", "m", role="computed", root=root)
     eq.set_formula("Velocity", "hydraulic_radius ** (2/3) * SQRT(slope) / roughness", "m/s", role="computed",
                    source_id="manning1891", root=root)

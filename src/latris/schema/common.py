@@ -47,11 +47,6 @@ def default_origin() -> ProvenanceOrigin:
     return value  # type: ignore[return-value]
 
 
-ProvenanceVerification = Literal[
-    "unverified",
-    "ai-verified",
-    "human-verified",
-]
 
 # -- AI interrogation Phase 1 audit axes (EvidenceLink only) ----------------
 # A single "verified" badge can't carry the four orthogonal questions a
@@ -104,6 +99,15 @@ class ExpertActor(_Base):
 
 
 Actor = Annotated[HumanActor | AIActor | ExpertActor, Field(discriminator="kind")]
+
+
+class Check(_Base):
+    """A person's confirmation that a thing is right as recorded: the second rung of the ladder
+    (proposed, checked, signed off). Only a person checks; changing the thing clears it.
+    Design: docs/engineering/PROVENANCE.md → "One ladder"."""
+
+    author: HumanActor
+    at: datetime = Field(default_factory=now_utc)
 
 
 class Informants(_Base):

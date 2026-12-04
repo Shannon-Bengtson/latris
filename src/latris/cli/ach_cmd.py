@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 app = typer.Typer(help="Analysis of competing hypotheses.", no_args_is_help=True)
@@ -82,7 +82,7 @@ def rate(
     from latris.operations import ach
 
     entry, sha = ach.set_rating(item, hypothesis, rating, rationale=rationale, origin=origin,  # type: ignore[arg-type]
-                                verification=verification(verified))
+                                checked=verified)
     emit(entry, human=lambda: console.print(f"[green]rated[/green] {escape(item)} vs {escape(hypothesis)}: "
                                             f"{entry.rating} · {_sha(sha)}"), commit_sha=sha)
 

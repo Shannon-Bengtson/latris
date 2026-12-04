@@ -252,7 +252,7 @@ def _tables_report(
                 "row_overrides": len([c for c in node_specs if c != BN_TABLE]),
                 "reason": first.reason,
                 "origin": first.origin,
-                "verification": first.verification,
+                "checked": first.checked is not None,
                 "noisy_or": node in noisy,
             }
         )

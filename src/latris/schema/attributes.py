@@ -7,9 +7,9 @@ from pydantic import Field, model_validator
 
 from latris.schema._base import SchemaModel
 from latris.schema.common import (
+    Check,
     Informants,
     ProvenanceOrigin,
-    ProvenanceVerification,
     QuoteLocation,
     SourceAccess,
     SupportVerdict,
@@ -47,13 +47,13 @@ class EntryBase(_Base):
     contested: bool = False
     contested_views: list[str] = Field(default_factory=list)
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: Check | None = None
     source_id: str | None = None
 
     @property
     def is_weak(self) -> bool:
-        """Not checked by a person against its source, or contested — worth flagging when it matters."""
-        return self.verification != "human-verified" or self.contested
+        """Not checked by a person, or contested — worth flagging when it matters."""
+        return self.checked is None or self.contested
 
 
 _EntryBase = EntryBase  # the old private name, kept for anything importing it
@@ -309,7 +309,7 @@ class DataLink(_Base):
     notes: str | None = None
     informants: Informants = Field(default_factory=Informants)
     origin: ProvenanceOrigin = "data-derived"
-    verification: ProvenanceVerification = "unverified"
+    checked: Check | None = None
     source_id: str | None = None
 
 

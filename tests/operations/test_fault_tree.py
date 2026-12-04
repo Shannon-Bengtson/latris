@@ -144,7 +144,7 @@ def test_analysis_qualitative_then_quantified(project):
     p_power = 3 * q * q * (1 - q) + q ** 3
     assert payload["probability"]["exact"] == pytest.approx(1 - (1 - p_pumps) * (1 - p_power))
     assert payload["importance"][0]["event"] in ("Pump A fails", "Pump B fails")
-    assert all(i["weak"] for i in payload["importance"])  # nothing human-verified
+    assert all(i["weak"] for i in payload["importance"])  # nothing checked by a person
     assert payload["cut_sets"][0]["events"] == ["Pump A fails", "Pump B fails"]  # most likely pair first
 
 
@@ -228,8 +228,8 @@ def test_build_spec(built):
     payload = ft.analyse(root=root)
     assert payload["single_points"] == ["Control fault"]
     assert payload["probability"]["exact"] == pytest.approx(1 - (1 - 0.0002) * (1 - 0.001))
-    verified = {i["event"]: i["verification"] for i in payload["importance"]}
-    assert verified == {"Pump A fails": "human-verified", "Pump B fails": "unverified", "Control fault": "unverified"}
+    verified = {i["event"]: i["checked"] for i in payload["importance"]}
+    assert verified == {"Pump A fails": True, "Pump B fails": False, "Control fault": False}
 
 
 def test_build_spec_checks(tmp_path, git_identity):

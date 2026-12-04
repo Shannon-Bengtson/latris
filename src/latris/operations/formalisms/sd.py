@@ -31,10 +31,10 @@ def _table(headers: list[str], rows: list[list[str]]) -> list[str]:
     return t(headers, rows)
 
 
-def _grounding(origin: str | None, verification: str | None) -> str:
+def _grounding(origin: str | None, checked: object) -> str:
     from latris.exporters.results import _grounding as g
 
-    return g(origin, verification)
+    return g(origin, checked)
 
 
 # ── how the report shows each result ─────────────────────────────────
@@ -49,7 +49,7 @@ def _simulation(p: dict[str, Any]) -> list[str]:
         why = f" _{sc['reason']}_" if sc.get("reason") else ""
         desc = f" — {sc['description']}" if sc.get("description") else ""
         out.append(
-            f"- **{sc['name']}**{desc}: {changes}.{why} ({_grounding(sc.get('origin'), sc.get('verification'))})"
+            f"- **{sc['name']}**{desc}: {changes}.{why} ({_grounding(sc.get('origin'), sc.get('checked'))})"
         )
     if len(scenarios) > 1:
         out.append("")
@@ -108,7 +108,7 @@ def _monte_carlo(p: dict[str, Any]) -> list[str]:
         why = f" — {prm['reason']}" if prm.get("reason") else ""
         out.append(
             f"- {prm['label']} ~ {prm['distribution']}({pretty}) {prm['units']}{why} "
-            f"({_grounding(prm.get('origin'), prm.get('verification'))})"
+            f"({_grounding(prm.get('origin'), prm.get('checked'))})"
         )
     for prm in p.get("skipped_parameters", []):
         out.append(f"- {prm['label']}: {prm['reason']}")
@@ -163,7 +163,7 @@ def _sensitivity(p: dict[str, Any]) -> list[str]:
                 r["range_source"],
                 f"{_f(r['result_low'])} → {_f(r['result_high'])}",
                 _f(r["swing"]),
-                _grounding(r.get("origin"), r.get("verification")),
+                _grounding(r.get("origin"), r.get("checked")),
             ]
         )
     out += _table(["Value", "Range tested", "Range from", f"{p['label']} range", "Swing", "Grounding"], rows)

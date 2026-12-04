@@ -24,10 +24,10 @@ from pydantic import Field
 
 from latris.schema._base import SchemaModel
 from latris.schema.common import (
+    Check,
     HumanActor,
     Informants,
     ProvenanceOrigin,
-    ProvenanceVerification,
 )
 from latris.schema.maturity import Maturity
 
@@ -77,8 +77,8 @@ class Finding(_Base):
 
     # Provenance
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
     source_id: str | None = None
+    checked: Check | None = None
     source_type: FindingSourceType = "human-direct"
     informants: Informants = Field(default_factory=Informants)
 

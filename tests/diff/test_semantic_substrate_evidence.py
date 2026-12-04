@@ -17,7 +17,7 @@ from latris.operations import evidence as evidence_ops
 from latris.operations import nodes as node_ops
 from latris.operations import references as ref_ops
 from latris.repo import git
-from latris.schema import EvidenceLink, EvidenceLinkSet, HumanActor, Informants, Substrate
+from latris.schema import Check, EvidenceLink, EvidenceLinkSet, HumanActor, Informants, Substrate
 from latris.schema.common import QuoteLocation
 from latris.schema.substrate import Edge, Entity
 
@@ -90,10 +90,6 @@ def test_substrate_one_node_and_edge_added_and_removed() -> None:
         ("kind", "event", "node_retyped", 'Retyped node "Rain": variable → event'),
         ("maturity", "approved", "node_maturity_changed", 'Node "Rain" maturity: proposed → approved'),
         ("origin", "ai-proposed", "node_origin_changed", 'Node "Rain" origin: human-direct → ai-proposed'),
-        (
-            "verification", "human-verified", "node_verification_changed",
-            'Node "Rain" verification: unverified → human-verified',
-        ),
     ],
 )
 def test_substrate_node_field_changes(field, value, kind, summary) -> None:
@@ -109,10 +105,6 @@ def test_substrate_node_field_changes(field, value, kind, summary) -> None:
         ("kind", "temporal", "edge_kind_changed", 'Changed edge kind "Rain" → "Flow": relation → temporal'),
         ("maturity", "reviewed", "edge_maturity_changed", 'Edge "Rain" → "Flow" maturity: proposed → reviewed'),
         ("origin", "ai-proposed", "edge_origin_changed", 'Edge "Rain" → "Flow" origin: human-direct → ai-proposed'),
-        (
-            "verification", "ai-verified", "edge_verification_changed",
-            'Edge "Rain" → "Flow" verification: unverified → ai-verified',
-        ),
     ],
 )
 def test_substrate_edge_field_changes(field, value, kind, summary) -> None:
@@ -357,13 +349,13 @@ def test_attribute_changes_and_removal() -> None:
 
     old = DescriptionEntry(target_id="node_a", value="Rain")
     new = old.model_copy(update={
-        "contested": True, "origin": "ai-proposed", "verification": "human-verified",
+        "contested": True, "origin": "ai-proposed", "checked": Check(author=HumanActor(name="R")),
         "informants": Informants(proposed_by=[HumanActor(name="R")]),
     })
     (event,) = _diff_attribute_set(DescriptionSet(entries=[old]), DescriptionSet(entries=[new]), "p")
     assert event.summary == (
         "description on node_a: contested: False → True; informants updated; origin: human-direct → ai-proposed; "
-        "verification: unverified → human-verified"
+        "checked by R"
     )
     (removed,) = _diff_attribute_set(DescriptionSet(entries=[old]), None, "p")
     assert (removed.kind, removed.summary) == ("attribute_removed", "Removed description from node_a")

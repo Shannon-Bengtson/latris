@@ -12,7 +12,7 @@ from latris.operations.formalisms import (
     ResultKind,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
 )
 
 _SOURCE_WORDS = {"checked": "its source checked", "cited": "a source not yet checked", "none": "no source",
@@ -131,12 +131,12 @@ def _apply(block, verified_by: str, root: Path) -> int:
     for it in block.items:
         ach.set_item(it.node, credibility=it.credibility, relevance=it.relevance, notes=it.notes,
                      origin=it.origin or default_origin(verified_by), source_id=it.source,
-                     verification=spec_verification(it.verified, verified_by), root=root)
+                     checked=spec_checked(it.verified, verified_by), root=root)
         n += 1
     for r in block.ratings:
         ach.set_rating(r.item, r.hypothesis, r.rating, rationale=r.rationale,
                        origin=r.origin or default_origin(verified_by),
-                       verification=spec_verification(r.verified, verified_by), root=root)
+                       checked=spec_checked(r.verified, verified_by), root=root)
         n += 1
     return n
 
@@ -150,10 +150,10 @@ def _export(paths, labels: dict[str, str]):
     if not elements:
         return None
     items = [SpecACHItem(node=labels[i.target_id], credibility=i.credibility, relevance=i.relevance, notes=i.notes,
-                         source=i.source_id, origin=i.origin, verified=i.verification == "human-verified")
+                         source=i.source_id, origin=i.origin, verified=i.checked is not None)
              for i in ach.get_items(root=paths.root).entries if i.target_id in labels]
     ratings = [SpecACHRating(item=labels[r.target_id], hypothesis=labels[r.hypothesis], rating=r.rating,
-                             rationale=r.rationale, origin=r.origin, verified=r.verification == "human-verified")
+                             rationale=r.rationale, origin=r.origin, verified=r.checked is not None)
                for r in ach.get_ratings(root=paths.root).entries
                if r.target_id in labels and r.hypothesis in labels]
     return SpecACH(elements=elements, items=items, ratings=ratings)

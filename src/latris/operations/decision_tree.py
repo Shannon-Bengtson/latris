@@ -34,12 +34,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from latris.operations._actor import check, with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.schema.decision_tree import (
     DT_ELEMENTS,
     DTBranchEntry,
@@ -114,7 +115,7 @@ def set_branch(
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[DTBranchEntry, str]:
     """Set a branch's label, probability (chance branches), value along it, or provenance; only what's given changes."""
@@ -132,11 +133,12 @@ def set_branch(
     store = get_branches(root=paths.root)
     current = next((b for b in store.entries if b.target_id == eid), None)
     given = {"label": label, "probability": probability, "value": value, "notes": notes, "origin": origin,
-             "source_id": source_id, "verification": verification}
+             "source_id": source_id, "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a label, probability, value, notes or source")
-    entry = DTBranchEntry.model_validate({**(current.model_dump() if current else {"target_id": eid}), **changed})
+    entry = DTBranchEntry.model_validate({**(current.model_dump() if current else {"target_id": eid}),
+            **with_check(paths.root, changed)})
     replace_entry(store, entry)
     labels = {x.id: x.label for x in sub.entities}
     sha = _store.save(paths, "branch", store,
@@ -152,13 +154,14 @@ def set_payoff(
     *,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[DTPayoffEntry, str]:
     paths = require_project(root)
     tid, label = _node(paths, target, "terminal")
-    entry = DTPayoffEntry(target_id=tid, value=value, origin=origin, source_id=source_id, verification=verification,
+    entry = DTPayoffEntry(target_id=tid, value=value, origin=origin, source_id=source_id,
+                          checked=check(paths.root, checked),
                           notes=notes)
     store = get_payoffs(root=paths.root)
     replace_entry(store, entry)

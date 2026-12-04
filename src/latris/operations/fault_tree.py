@@ -31,11 +31,12 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _ft_engine as engine
+from latris.operations._actor import check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification, default_origin
+from latris.schema.common import ProvenanceOrigin, default_origin
 from latris.schema.fault_tree import (
     FT_EVENT_TYPES,
     FTGateEntry,
@@ -119,7 +120,7 @@ def set_probability(
     *,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[FTProbabilityEntry, str]:
@@ -133,12 +134,12 @@ def set_probability(
             "events take a probability — the others follow from their gates"
         )
     entry = FTProbabilityEntry(target_id=tid, probability=probability, origin=origin, source_id=source_id,
-                               verification=verification, notes=notes)
+                               checked=check(paths.root, checked), notes=notes)
     store = get_probabilities(root=paths.root)
     replace_entry(store, entry)
     sha = _store.save(paths, "probability", store, subject=f"Set fault-tree probability of {label} = {probability:g}",
         body=f"target: {tid}\nprobability: {probability}\norigin: {origin}\nsource_id: {source_id}\n"
-            f"verification: {verification}")
+            f"checked: {checked}")
     return entry, sha
 
 
@@ -332,7 +333,7 @@ def analyse(*, max_order: int | None = None, root: Path | None = None) -> dict[s
             {"event": lab[i.event], "probability": i.probability, "birnbaum": i.birnbaum,
              "fussell_vesely": i.fussell_vesely, "raw": i.raw,
              "origin": tree.probabilities[i.event].origin,
-             "verification": tree.probabilities[i.event].verification,
+             "checked": tree.probabilities[i.event].checked is not None,
              "source": tree.probabilities[i.event].source_id, "weak": tree.probabilities[i.event].is_weak}
             for i in q.importance
         ],

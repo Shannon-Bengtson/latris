@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._options import ORIGIN_HELP, verification
+from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit
 
 app = typer.Typer(help="Markov cohort models: costs and outcomes over time, and cost-effectiveness.",
@@ -80,7 +80,7 @@ def transition(
         raise typer.BadParameter("give the probability (or --remove to take the value away)")
     entry, sha = markov.set_transition(link, probability, strategy=strategy, origin=origin,  # type: ignore[arg-type]
                                        source_id=source, notes=notes, from_cycle=from_cycle, to_cycle=to_cycle,
-                                       clock=clock, verification=verification(verified))
+                                       clock=clock, checked=verified)
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(link)} = {probability:g}"
                                             + (f" under {escape(strategy)}" if strategy else "")
                                             + (f", {entry.cycles_text()}" if entry.timed else "") + f" · {_sha(sha)}"),
@@ -121,7 +121,7 @@ def hazard(
     entry, sha = markov.set_hazard(link, distribution, rate, shape=shape, hazard_ratio=hazard_ratio, clock=clock,
                                    strategy=strategy,
                                    origin=origin, source_id=source, notes=notes,  # type: ignore[arg-type]
-                                   verification=verification(verified))
+                                   checked=verified)
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(link)}: {escape(entry.describe())}"
                                             + (f" under {escape(strategy)}" if strategy else "") + f" · {_sha(sha)}"),
          commit_sha=sha)
@@ -159,7 +159,7 @@ def reward(
     given = {"cost": cost, "utility": utility, "source_id": source, "origin": origin, "notes": notes}
     kwargs = {k: v for k, v in given.items() if v is not None}
     if verified is not None:
-        kwargs["verification"] = verification(verified)
+        kwargs["checked"] = verified
     entry, sha = markov.set_reward(state, strategy=strategy, from_cycle=from_cycle, to_cycle=to_cycle, clock=clock,
                                    **kwargs)
     emit(entry, human=lambda: console.print(f"[green]set[/green] {escape(state)}: {', '.join(kwargs)}"

@@ -329,7 +329,7 @@ def comparison(runs: list[ScenarioRun], model: SDModel | None = None) -> dict[st
             s = r.scenario
             entry.update({
                 "description": s.description, "reason": s.reason, "origin": s.origin,
-                "verification": s.verification, "source_id": s.source_id,
+                "checked": s.checked is not None, "source_id": s.source_id,
                 "overrides": [override_view(o) for o in s.overrides],
             })
             base_end = {v: base.series[v][-1] for v in variables if base.series[v]}

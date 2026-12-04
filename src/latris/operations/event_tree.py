@@ -26,12 +26,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from latris.operations._actor import check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.schema.event_tree import (
     ET_ELEMENTS,
     ETFrequencyEntry,
@@ -177,7 +178,7 @@ def set_probability(
     given: list[tuple[str, str]] | None = None,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[ETProbabilityEntry, str]:
@@ -189,7 +190,7 @@ def set_probability(
     if any(c.heading == hid for c in cond):
         raise ValueError("a heading's probability can't be conditional on its own answer")
     entry = ETProbabilityEntry(target_id=hid, p_yes=p_yes, given=sorted(cond, key=lambda c: c.heading),
-                               origin=origin, source_id=source_id, verification=verification, notes=notes)
+                               origin=origin, source_id=source_id, checked=check(paths.root, checked), notes=notes)
     key = (hid, frozenset((c.heading, c.answer) for c in cond))
     store = get_probabilities(root=paths.root)
     store.entries = [e for e in store.entries
@@ -207,7 +208,7 @@ def set_frequency(
     *,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[ETFrequencyEntry, str]:
@@ -216,7 +217,7 @@ def set_frequency(
     substrate = load_model(Substrate, paths.conceptual_yaml)
     tid, label = _require(paths, substrate, target, "initiating_event")
     entry = ETFrequencyEntry(target_id=tid, frequency=frequency, origin=origin, source_id=source_id,
-                             verification=verification, notes=notes)
+                             checked=check(paths.root, checked), notes=notes)
     store = get_frequencies(root=paths.root)
     replace_entry(store, entry)
     sha = _store.save(paths, "frequency", store,
@@ -462,7 +463,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     payload["missing"] = list(missing)
     payload["values"] = [
         {"heading": lab[e.target_id], "given": tree.answer_text([(c.heading, c.answer) for c in e.given]),
-         "p_yes": e.p_yes, "origin": e.origin, "source": e.source_id, "verification": e.verification,
+         "p_yes": e.p_yes, "origin": e.origin, "source": e.source_id, "checked": e.checked is not None,
          "weak": e.is_weak}
         for e in used.values()
     ]

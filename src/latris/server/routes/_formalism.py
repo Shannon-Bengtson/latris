@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
@@ -23,12 +23,12 @@ class ProvenanceFields(BaseModel):
 
     origin: ProvenanceOrigin = "human-direct"
     source_id: str | None = None
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
     notes: str | None = None
 
     def provenance(self) -> dict[str, Any]:
         """The fields as keyword arguments for an operation."""
-        return {"origin": self.origin, "source_id": self.source_id, "verification": self.verification,
+        return {"origin": self.origin, "source_id": self.source_id, "checked": self.checked is not None,
                 "notes": self.notes}
 
 

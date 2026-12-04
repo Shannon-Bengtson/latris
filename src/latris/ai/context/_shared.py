@@ -293,7 +293,7 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
 
     Attribute entries no longer carry their own ``maturity`` (workflow
     maturity now lives on the parent Entity/Edge). Per-cell signal here
-    is value + contested + verification — see
+    is value + contested + whether a person has checked it — see
     docs/engineering/SCHEMA_NOTES.md → "Maturity ladder".
     """
     out: dict[str, Any] = {}
@@ -307,7 +307,7 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
                 out[attr_name] = {
                     "value": e.value,
                     "contested": e.contested,
-                    "verification": e.verification,
+                    "checked": e.checked is not None,
                 }
                 break
     # View-specific attributes (CLD polarity)
@@ -318,7 +318,7 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
             out["polarity"] = {
                 "value": e.value,
                 "contested": e.contested,
-                "verification": e.verification,
+                "checked": e.checked is not None,
             }
             break
     return out

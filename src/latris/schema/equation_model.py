@@ -22,7 +22,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from latris.schema.attributes import EntryBase, _Base
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import Check, ProvenanceOrigin
 
 EquationRole = Literal["input", "parameter", "computed", "output"]
 EQUATION_ROLES: tuple[str, ...] = ("input", "parameter", "computed", "output")
@@ -120,7 +120,7 @@ class EquationScenario(_Base):
     overrides: list[EquationOverride] = Field(min_length=1)
     reason: str = ""
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: Check | None = None
     source_id: str | None = None
 
     @field_validator("name")

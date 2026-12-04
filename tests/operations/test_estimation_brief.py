@@ -100,7 +100,7 @@ def test_record_external_beside_latris_review_and_stale(project):
     sha, run_id, p = eb.record_external("Exercise", "Heart health", 2.1, ci_low=1.8, ci_high=2.4, estimator="IPW",
                                         software="R 4.4", brief=b, code_ref="https://example.org/run/1",
                                         root=project)
-    assert p["external"] and p["verification"] == "unverified" and p["origin"] == "human-direct"
+    assert p["external"] and p["checked"] is False and p["origin"] == "human-direct"
     assert p["adjustment"] == ["Age"] and p["brief"]["fingerprint"] == b["model"]["fingerprint"]
     assert p["latris_estimate"]["estimate"] == pytest.approx(own["effect"]["estimate"]) and not p["warnings"]
     res = {r.run.result_kind: r for r in report_results(model_types=["dag"], root=project)}
@@ -116,7 +116,7 @@ def test_record_external_beside_latris_review_and_stale(project):
     assert any("hasn't been reviewed" in c for c in extract_claims("open_questions", "dag", root=project))
 
     _, reviewed_id, reviewed = eb.review_external(run_id[:20], root=project)
-    assert reviewed["verification"] == "human-verified" and reviewed["reviewed_by"] == "Test Runner"
+    assert reviewed["checked"] is True and reviewed["reviewed_by"] == "Test Runner"
     (ext,) = [r for r in report_results(model_types=["dag"], root=project) if r.run.result_kind == eb.KIND]
     assert ext.run.id == reviewed_id  # the review replaces the unreviewed run in reports
 
@@ -246,7 +246,7 @@ def test_cli_brief_record_review(project, tmp_path):
     path = tmp_path / "brief.json"
     out = runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health", "-d", "survey", "--column",
                               "Exercise=exercise_hours", "--format", "json", "-o", str(path)])
-    assert out.exit_code == 0 and "adjust for Age" in out.output, out.output
+    assert out.exit_code == 0 and "adjust for Age" in " ".join(out.output.split()), out.output  # the path may wrap
     assert json.loads(path.read_text())["data"]["columns"]["Exercise"] == "exercise_hours"
     assert runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health", "--format", "xml"]).exit_code != 0
     assert runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health", "--column", "oops"]).exit_code != 0

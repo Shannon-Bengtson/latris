@@ -547,7 +547,7 @@ def review_estimate_cmd(
     """Mark an external estimate reviewed by you: you have checked how it was made.
 
     The run log is append-only, so this records the estimate again, marked
-    human-verified and naming you. An AI-driven session can't review.
+    checked and naming you. An AI-driven session can't review.
     """
     from latris.operations import estimation_brief
 

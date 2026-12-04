@@ -10,13 +10,40 @@ sources (``get_effective_identity`` / ``head_author``); they do not use this.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from latris.operations.commit import FOR_PERSON_ENV
 from latris.repo import git
-from latris.schema import HumanActor
+from latris.schema import Check, HumanActor
+from latris.schema.common import default_origin
 
 
 def author(root: Path) -> HumanActor:
     """The responsible human, from the configured git identity."""
     name, email = git.ensure_identity(root)
     return HumanActor(name=name, email=email)
+
+
+def check(root: Path, checked: bool = True) -> Check | None:
+    """The check a person makes now (``checked``), or none: what a thing's ``checked`` field holds.
+
+    Only a person checks: the check names the configured identity, and a session an AI agent drives
+    (``LATRIS_DEFAULT_ORIGIN`` set to anything but a person's own work) is refused one, unless the
+    agent is recording what the person told it (``--confirmed-by-person``; the commit then says so).
+    Design: docs/engineering/PROVENANCE.md → "One ladder"."""
+    if not checked:
+        return None
+    if default_origin() != "human-direct" and os.environ.get(FOR_PERSON_ENV) != "1":
+        raise ValueError(
+            "only a person can mark something checked, and this session is driven by an AI agent: "
+            "leave it for the person to check"
+        )
+    return Check(author=author(root))
+
+
+def with_check(root: Path, changed: dict) -> dict:
+    """The fields an edit writes, with ``checked`` as it should be stored: the check made now when the caller
+    says a person has checked it, and none otherwise. Changing a thing clears its check, so an edit that
+    doesn't say so leaves it unchecked."""
+    return {**changed, "checked": check(root, changed.get("checked") is True)}

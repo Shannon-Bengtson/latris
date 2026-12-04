@@ -1099,9 +1099,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.section(
         "Bayesian Network — Sensitivity",
         "Rank the CPT parameters by how much they move a target posterior, "
-        "annotated with each parameter's provenance. Nothing here is "
-        "human-verified yet, so every influential parameter is flagged weak — "
-        "the ranking tells you which to verify first. Read-only on the CPTs.",
+        "annotated with each parameter's provenance. Nobody has checked "
+        "anything here yet, so every influential parameter is flagged weak — "
+        "the ranking tells you which to check first. Read-only on the CPTs.",
     )
     ex.run(["bn", "sensitivity", "Respiratory Health", "--state", "poor",
             "--top", "8", "--no-record"])

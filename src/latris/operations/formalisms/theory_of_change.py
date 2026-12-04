@@ -12,7 +12,7 @@ from latris.operations.formalisms import (
     ResultKind,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
 )
 
 
@@ -128,11 +128,11 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
     link = {e.id: f"{labels[e.from_id]} -> {labels[e.to_id]}" for e in sub.edges
             if e.from_id in labels and e.to_id in labels}
     priors = [SpecToCPrior(link=link[p.target_id], prior=p.prior, notes=p.notes, source=p.source_id,
-                           origin=p.origin, verified=p.verification == "human-verified")
+                           origin=p.origin, verified=p.checked is not None)
               for p in pt.get_priors(root=paths.root).entries if p.target_id in link]
     tests = [SpecToCTest(link=link[t.target_id], name=t.name, p_if_true=t.p_if_true, p_if_false=t.p_if_false,
                          found=t.found, description=t.description, notes=t.notes, source=t.source_id,
-                         origin=t.origin, verified=t.verification == "human-verified")
+                         origin=t.origin, verified=t.checked is not None)
              for t in pt.get_tests(root=paths.root).entries if t.target_id in link]
     return SpecToC(levels=entries, priors=priors, tests=tests)
 
@@ -194,11 +194,11 @@ def _apply(block, verified_by: str, root: Path) -> int:
         toc.set_level(lv.node, lv.level, root=root)
     for p in block.priors:
         pt.set_prior(p.link, p.prior, origin=p.origin or default_origin(verified_by), source_id=p.source,
-                     verification=spec_verification(p.verified, verified_by), notes=p.notes, root=root)
+                     checked=spec_checked(p.verified, verified_by), notes=p.notes, root=root)
     for t in block.tests:
         pt.set_test(t.link, t.name, p_if_true=t.p_if_true, p_if_false=t.p_if_false, found=t.found,
                     description=t.description, notes=t.notes, origin=t.origin or default_origin(verified_by),
-                    source_id=t.source, verification=spec_verification(t.verified, verified_by), root=root)
+                    source_id=t.source, checked=spec_checked(t.verified, verified_by), root=root)
     return len(block.levels) + len(block.priors) + len(block.tests)
 
 

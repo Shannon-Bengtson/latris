@@ -21,7 +21,6 @@ from latris.exporters import md
 from latris.operations.carried_results import carried_note
 from latris.repo.layout import ProjectPaths
 
-_HUMAN_VERIFIED = "human-verified"
 # Where a reader is told the results they aren't shown live. The hosted report swaps this sentence for
 # one that points into the app, so keep it a sentence of its own.
 HISTORY_NOTE = "They're kept in the project's analysis history."

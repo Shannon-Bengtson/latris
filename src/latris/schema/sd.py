@@ -30,7 +30,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from latris.schema.attributes import EntryBase, _Base
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import Check, ProvenanceOrigin
 
 
 def _non_blank(value: str, what: str) -> str:
@@ -179,7 +179,7 @@ class SDScenario(_Base):
     overrides: list[SDOverride] = Field(default_factory=list)
     reason: str = ""
     origin: ProvenanceOrigin = "human-direct"
-    verification: ProvenanceVerification = "unverified"
+    checked: Check | None = None
     source_id: str | None = None
 
     @field_validator("name")

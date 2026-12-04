@@ -110,7 +110,15 @@ Lives at `.graph-tooling/version` in every project. Single integer. Bumped
 when a breaking schema change lands. Loader refuses to open a project
 whose version is newer than the installed tool.
 
-**Current: v6** (was v5). v6 dropped redundant write-time timestamps
+**Current: v7** (was v6). v7 is the one rule for provenance
+([`PROVENANCE.md`](PROVENANCE.md), [#144](https://github.com/Shannon-Bengtson/latris/issues/144)), and it
+lands in steps. So far: `verification` (`unverified` / `ai-verified` / `human-verified`) is gone from
+everything that carried it, replaced by `checked` (who checked it and when, or nothing; see "Origin and
+the check" below). The v6 → v7 transition is a **hard break** like the one before it: there are no
+aliases and no migration, a file that still says `verification:` is refused on load, and the library's
+models are rebuilt from their build specs.
+
+v6 dropped redundant write-time timestamps
 (``created_at``/``opened_at``/``raised_at``/``registered_at``/``run_at``/
 ``performed_at``/``timestamp``) from every model whose ``id`` is a ULID
 — the ULID encodes the timestamp at millisecond precision, so the
@@ -297,24 +305,44 @@ right type when someone participates not as the modeller but as a
 domain authority being elicited from. Full design in the ELICITATION
 design spec (held in the private design docs).
 
-## Provenance origin and verification axes
+## Origin and the check
 
-Attribute values, findings, data links and quantitative parameter cells
-carry two orthogonal provenance fields (`Entity` and `Edge` carry
-`origin` only; `EvidenceLink` carries `origin` plus its own audit axes —
-`verified_by`, `source_access`, `support_verdict`, quote — instead of
-`verification`, see `schema/common.py`):
+Factors, links, attribute values, findings, data links and quantitative
+parameter cells carry two separate provenance fields (`EvidenceLink`
+carries `origin` plus its own audit axes — `verified_by`,
+`source_access`, `support_verdict`, quote — instead of `checked`: a
+piece of evidence is checked by the citation check; see
+`schema/common.py`):
 
 ```
-ProvenanceOrigin       = human-direct | human-elicited | ai-proposed
-                       | data-derived | imported | mixed
-ProvenanceVerification = unverified   | ai-verified   | human-verified
+origin:  ProvenanceOrigin = human-direct | human-elicited | ai-proposed
+                          | data-derived | imported | mixed
+checked: Check | None     = {author: HumanActor, at: datetime}
 ```
 
-Default is `human-direct` / `unverified` so existing data is
-backwards-compatible. The split exists because the same value can be
-(say) data-derived but human-verified, or AI-proposed but
-human-verified, and conflating the two loses audit signal.
+`origin` says where a thing came from and never changes when someone
+looks at it. `checked` says a person has confirmed it is right as
+recorded: who, and when. The two are separate because the same value
+can be data-derived and checked, or AI-proposed and checked, and
+folding them together loses that. Three rules, each with a test
+(`tests/operations/test_checked.py`, `tests/schema/test_provenance_axes.py`):
+
+- **Only a person checks.** `Check.author` is a `HumanActor`; a session
+  an AI agent drives (`LATRIS_DEFAULT_ORIGIN` set) is refused a check,
+  unless it is recording what the person told it (`--confirmed-by-person`)
+  (`operations/_actor.py::check`, the one place a check is made).
+- **Changing a thing clears its check.** Setting a value again, or
+  editing one field of it, leaves it unchecked unless the same call
+  says a person has checked it (`operations/_actor.py::with_check`).
+- **Unchecked or contested is weak.** `EntryBase.is_weak` is what the
+  sensitivity and importance results flag.
+
+Operations and routes take `checked: bool` (the CLI's `--verified`, a
+build spec's `verified:`) and store the `Check`; result payloads carry
+`"checked": true | false`. `checked` is the second rung of the one
+ladder (proposed, checked, signed off); the rest of the ladder, and
+what replaces the stored `maturity`, is in
+[`PROVENANCE.md`](PROVENANCE.md) → "One ladder".
 
 ## Source-id reference pattern
 
@@ -370,7 +398,7 @@ Per-formalism parameter files live under `views/parameters/`:
 `dag-coefficients.yaml`, `fault_tree-probability.yaml`, plus shared
 `node-state-spaces.yaml`. Each parameter cell is keyed
 `(target_id, parameter_name, ...)` and carries the same `origin /
-verification / source_id / informants` machinery as attributes —
+checked / source_id / informants` machinery as attributes —
 so a CPT row produced by SHELF elicitation, fitted from data, or
 typed in by hand all coexist with full per-row audit. Validation
 (does every required cell exist? does it conform to the view's
@@ -405,9 +433,9 @@ on attributes. Never silently overwritten; resolution requires going through
 
 The "data-driven backlog" entries have progressed:
 - **Provenance-axis split** — **done** (M11). `ProvenanceOrigin` (6
-  values) × `ProvenanceVerification` (3 values) on attribute values and
-  parameter cells; origin only on entities and edges; evidence links use
-  their own audit axes.
+  values) on everything; the second axis, once `ProvenanceVerification`, is
+  now `checked` (see "Origin and the check"); evidence links use their own
+  audit axes.
 - **`Dataset`** — **done.** Full data wrangling system (schema, 39 ops,
   versioning, audit trail).
 - **`AnalysisRun`** — **done.** `operations/analysis_runs.py` writes

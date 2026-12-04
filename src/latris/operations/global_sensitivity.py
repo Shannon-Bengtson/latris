@@ -543,7 +543,7 @@ def analyse(model_type: str, *, method: str = "sobol", n: int | None = None, see
             sampler = samplers.get(key)
             row: dict[str, Any] = {"input": prob.labels[key], "distribution": spec.distribution,
                                    "point": prob.points.get(key), "reason": spec.reason,
-                                   "weak": spec.verification != "human-verified" or spec.contested,
+                                   "weak": spec.checked is None or spec.contested,
                                    "p5": sampler.quantile(0.05) if sampler else None,
                                    "p95": sampler.quantile(0.95) if sampler else None,
                                    "group": key in prob.groups}

@@ -11,7 +11,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from latris.operations import equation_model as eq
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 from latris.server.routes import _formalism
 from latris.server.routes._formalism import ProvenanceFields
@@ -68,7 +68,7 @@ class ScenarioRequest(BaseModel):
     reason: str = ""
     origin: ProvenanceOrigin = "human-direct"
     source_id: str | None = None
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
 
 
 class UncertaintyRequest(BaseModel):
@@ -78,7 +78,7 @@ class UncertaintyRequest(BaseModel):
     reason: str = ""
     origin: ProvenanceOrigin = "human-direct"
     source_id: str | None = None
-    verification: ProvenanceVerification = "unverified"
+    checked: bool = False
 
 
 class EvaluateRequest(BaseModel):
@@ -139,7 +139,7 @@ def remove(body: NodeRequest, root: Root) -> dict[str, Any]:
 @router.post("/scenario")
 def set_scenario(body: ScenarioRequest, root: Root) -> dict[str, Any]:
     scenario, sha = eq.set_scenario(body.name, body.set, description=body.description, reason=body.reason,
-                                    origin=body.origin, source_id=body.source_id, verification=body.verification,
+                                    origin=body.origin, source_id=body.source_id, checked=body.checked,
                                     root=root)
     return {"result": scenario.model_dump(mode="json"), "commit_sha": sha}
 
@@ -152,7 +152,7 @@ def remove_scenario(name: str, root: Root) -> dict[str, Any]:
 @router.post("/uncertainty")
 def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
     entry, sha = eq.set_uncertainty(body.node, body.distribution, body.params, reason=body.reason,
-                                    origin=body.origin, source_id=body.source_id, verification=body.verification,
+                                    origin=body.origin, source_id=body.source_id, checked=body.checked,
                                     root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 

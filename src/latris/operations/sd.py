@@ -640,7 +640,7 @@ def _provenance(paths) -> dict[str, dict]:
     for store in (_load(paths, SDConstantSet, "constant"), _load(paths, SDStockSet, "initial_value")):
         for e in store.entries:
             out[e.target_id] = {
-                "origin": e.origin, "verification": e.verification, "source_id": e.source_id,
+                "origin": e.origin, "checked": e.checked is not None, "source_id": e.source_id,
                 "contested": e.contested,
             }
     return out

@@ -34,12 +34,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations._actor import check, with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.schema.process_tracing import PTPriorEntry, PTPriorSet, PTTestEntry, PTTestSet
 
 MODEL_TYPE = "theory_of_change"
@@ -82,14 +83,15 @@ def set_prior(
     *,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[PTPriorEntry, str]:
     """Set how confident you are in a link before the tests (default 0.5)."""
     paths = require_project(root)
     eid, name = _link(paths, link)
-    entry = PTPriorEntry(target_id=eid, prior=prior, origin=origin, source_id=source_id, verification=verification,
+    entry = PTPriorEntry(target_id=eid, prior=prior, origin=origin, source_id=source_id,
+                         checked=check(paths.root, checked),
                          notes=notes)
     store = get_priors(root=paths.root)
     replace_entry(store, entry)
@@ -109,7 +111,7 @@ def set_test(
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[PTTestEntry, str]:
     """Add or update a test on a link. A new test needs both probabilities; afterwards only what's given changes."""
@@ -121,7 +123,7 @@ def set_test(
     store = get_tests(root=paths.root)
     current = next((t for t in store.entries if (t.target_id, t.name) == (eid, name)), None)
     given = {"p_if_true": p_if_true, "p_if_false": p_if_false, "found": found, "description": description,
-             "notes": notes, "origin": origin, "source_id": source_id, "verification": verification}
+             "notes": notes, "origin": origin, "source_id": source_id, "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if current is None and ("p_if_true" not in changed or "p_if_false" not in changed):
         raise ValueError("a new test needs both probabilities: how likely the evidence is if the link holds "
@@ -129,7 +131,7 @@ def set_test(
     if current is not None and not changed:
         raise ValueError("nothing to set for this test")
     base = current.model_dump() if current else {"target_id": eid, "name": name}
-    entry = PTTestEntry.model_validate({**base, **changed})
+    entry = PTTestEntry.model_validate({**base, **with_check(paths.root, changed)})
     replace_entry(store, entry, "target_id", "name")
     sha = _store.save(paths, "pt_test", store, subject=f"Process tracing: test '{name}' on {lname}",
         body=f"edge: {eid}\n" + "\n".join(f"{k}: {v}" for k, v in changed.items()))

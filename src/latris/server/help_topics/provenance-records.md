@@ -26,6 +26,10 @@ A record is about the model as a whole, or about one part of it: a factor, a lin
 
 Evidence and challenges can also name what about the part they concern: its description, that it belongs in the model (`existence`), a link's confidence, or a value it holds (`polarity`, `weight`).
 
+## Checked values
+
+Every value a model holds (a probability, a score, a range, a formula) records where it came from and whether a person has checked it. Marking a value checked (`--verified` on the command that sets it) stores who checked it and when. Change the value afterwards and the check is cleared, because what was checked is no longer what is there. Only a person checks: an AI can propose a value, never mark it checked. Results flag the values that matter most and that nobody has checked.
+
 ## Best practice
 
 Record why a choice was made, what it affects, and who was involved. This makes exports more credible and reduces the burden of reconstructing decisions later.

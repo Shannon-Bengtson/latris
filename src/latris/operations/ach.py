@@ -32,13 +32,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from latris.operations._actor import check, with_check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
 from latris.schema.ach import ACH_ELEMENTS, RATINGS, ACHItemEntry, ACHItemSet, ACHRatingEntry, ACHRatingSet
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPE = "ach"
 LEVEL_WEIGHT = {"high": 1.0, "medium": 0.7, "low": 0.4}
@@ -91,7 +92,7 @@ def set_item(
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[ACHItemEntry, str]:
     """Set an evidence item's credibility and relevance; only the fields given change."""
@@ -100,11 +101,12 @@ def set_item(
     store = get_items(root=paths.root)
     current = next((e for e in store.entries if e.target_id == tid), None)
     given = {"credibility": credibility, "relevance": relevance, "notes": notes, "origin": origin,
-             "source_id": source_id, "verification": verification}
+             "source_id": source_id, "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a credibility, relevance, notes or source")
-    entry = ACHItemEntry.model_validate({**(current.model_dump() if current else {"target_id": tid}), **changed})
+    entry = ACHItemEntry.model_validate({**(current.model_dump() if current else {"target_id": tid}),
+            **with_check(paths.root, changed)})
     replace_entry(store, entry)
     sha = _store.save(paths, "item", store, subject=f"Set ACH evidence item {label}: {', '.join(changed)}",
         body=f"target: {tid}\n" + "\n".join(f"{k}: {v}" for k, v in changed.items()))
@@ -118,7 +120,7 @@ def set_rating(
     *,
     rationale: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ACHRatingEntry, str]:
     """Rate how an evidence item bears on a hypothesis: CC, C, N, I or II."""
@@ -130,7 +132,7 @@ def set_rating(
     iid, ilabel = _require(paths, item, "evidence_item")
     hid, hlabel = _require(paths, hypothesis, "hypothesis")
     entry = ACHRatingEntry(target_id=iid, hypothesis=hid, rating=rating, rationale=rationale,  # type: ignore[arg-type]
-                           origin=origin, verification=verification)
+                           origin=origin, checked=check(paths.root, checked))
     store = get_ratings(root=paths.root)
     replace_entry(store, entry, "target_id", "hypothesis")
     sha = _store.save(paths, "rating", store, subject=f"Rated ACH {ilabel} against {hlabel}: {rating}",
@@ -264,7 +266,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
         non_diagnostic=[lab[i] for i in non_diagnostic],
         linchpins=[{"item": lab[i], "sources": srcs[i], "credibility":
                     (m.weights.get(i) or ACHItemEntry(target_id="-")).credibility} for i in linchpins],
-        unverified_ratings=sum(1 for r in m.ratings.values() if r.verification != "human-verified"),
+        unverified_ratings=sum(1 for r in m.ratings.values() if r.checked is None),
         ai_ratings=sum(1 for r in m.ratings.values() if r.origin == "ai-proposed"),
     )
     return payload

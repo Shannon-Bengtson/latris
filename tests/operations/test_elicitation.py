@@ -93,8 +93,8 @@ def test_finalise_marks_the_elicited_attributes(project: Path, price: str) -> No
     assert s.phase == "finalised" and sha == git.head_sha(project)
     paths = require_project(project)
     conf = {e.target_id: e for e in load_model(ConfidenceSet, paths.confidence_yaml).entries}
-    assert (conf[price].origin, conf[price].verification, conf[price].source_id) == (
-        "human-elicited", "human-verified", session.id)
+    assert (conf[price].origin, conf[price].source_id) == ("human-elicited", session.id)
+    assert conf[price].checked is not None and conf[price].checked.author.name
     assert conf[other].origin != "human-elicited"  # not a target
     (desc,) = load_model(DescriptionSet, paths.descriptions_yaml).entries
     assert desc.origin != "human-elicited"  # a target's other attribute is untouched

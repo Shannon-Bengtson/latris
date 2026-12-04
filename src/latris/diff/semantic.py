@@ -198,15 +198,6 @@ def _diff_substrate(
                     {"id": new_e.id},
                 )
             )
-        if old_e.verification != new_e.verification:
-            events.append(
-                SemanticEvent(
-                    "node_verification_changed",
-                    f'Node "{new_e.label}" verification: {old_e.verification} → {new_e.verification}',
-                    path,
-                    {"id": new_e.id},
-                )
-            )
         if old_e.source_id != new_e.source_id:
             events.append(
                 SemanticEvent(
@@ -269,15 +260,6 @@ def _diff_substrate(
                 SemanticEvent(
                     "edge_origin_changed",
                     f'Edge "{src}" → "{dst}" origin: {old_e.origin} → {new_e.origin}',
-                    path,
-                    {"id": new_e.id},
-                )
-            )
-        if old_e.verification != new_e.verification:
-            events.append(
-                SemanticEvent(
-                    "edge_verification_changed",
-                    f'Edge "{src}" → "{dst}" verification: {old_e.verification} → {new_e.verification}',
                     path,
                     {"id": new_e.id},
                 )
@@ -349,8 +331,8 @@ def _diff_attribute_set(
             parts.append("notes updated" if n.notes else "notes removed")
         if o.origin != n.origin:
             parts.append(f"origin: {o.origin} → {n.origin}")
-        if o.verification != n.verification:
-            parts.append(f"verification: {o.verification} → {n.verification}")
+        if (o.checked is None) != (n.checked is None):
+            parts.append(f"checked by {n.checked.author.name}" if n.checked else "check cleared")
         if parts:
             events.append(
                 SemanticEvent(

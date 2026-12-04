@@ -49,13 +49,14 @@ from typing import Any
 
 from latris.operations import _sampling as smp
 from latris.operations import uncertainty as unc
+from latris.operations._actor import check
 from latris.operations._resolve import resolve_target
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Substrate
 from latris.schema.attributes import ParameterCorrelation, ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.schema.markov import HAZARD_WORDS
 
 MODEL_TYPES = ("decision_tree", "markov")
@@ -230,7 +231,7 @@ def set_range(
     reason: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ParameterUncertainty, str]:
     """Give a decision tree's or Markov model's input a distribution for PSA (replacing any previous one).
@@ -252,7 +253,7 @@ def set_range(
     params = _bounded(distribution, params, t["bounded"] and distribution != "dirichlet")
     entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
                                  parameter_cell_id=t["cell"], reason=reason, source_id=source_id, origin=origin,
-                                 verification=verification)
+                                 checked=check(paths.root, checked))
     if distribution != "dirichlet":
         sampler = smp.Sampler(entry)
         lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
@@ -310,14 +311,14 @@ def set_correlation(
     reason: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ParameterCorrelation, str]:
     """Say two ranged values move together — rank correlation ``rho`` (e.g. two estimates from one study)."""
     pair = {"target": target, "other": other, "rho": rho, "quantity": quantity, "other_quantity": other_quantity,
             "strategy": strategy, "other_strategy": other_strategy}
     entries, sha = set_correlations(model_type, [pair], reason=reason, source_id=source_id, origin=origin,
-                                    verification=verification, root=root)
+                                    checked=checked, root=root)
     return entries[0], sha
 
 
@@ -328,7 +329,7 @@ def set_correlations(
     reason: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[list[ParameterCorrelation], str]:
     """Several correlations at once, checked together (one commit): a set that holds jointly can fail as soon as
@@ -341,7 +342,7 @@ def set_correlations(
         a = _ranged(model_type, p["target"], p.get("quantity"), p.get("strategy"), paths)
         b = _ranged(model_type, p["other"], p.get("other_quantity"), p.get("other_strategy"), paths)
         entry = ParameterCorrelation(target_id=a["id"], a=a["key"], b=b["key"], rho=p["rho"], reason=reason,
-                                     source_id=source_id, origin=origin, verification=verification)
+                                     source_id=source_id, origin=origin, checked=check(paths.root, checked))
         s.correlations = [c for c in s.correlations if {c.a, c.b} != {a["key"], b["key"]}] + [entry]
         entries.append(entry)
         labels.append((a, b, p["rho"]))
@@ -389,7 +390,7 @@ def _correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[di
     store = unc.load(paths)
     prefix = f"|{model_type}:"
     return [{"a": labels[c.a], "b": labels[c.b], "rho": c.rho, "reason": c.reason,
-             "weak": c.verification != "human-verified"}
+             "weak": c.checked is None}
             for c in store.correlations if prefix in c.a and c.a in labels and c.b in labels]
 
 
@@ -447,7 +448,7 @@ def _driver(label: str, e: ParameterUncertainty, point: float | None, column: li
         lo, hi = smp.Sampler(e).quantile(0.05), smp.Sampler(e).quantile(0.95)
     return {"input": label, "point": point, "distribution": e.distribution, "params": dict(e.params),
             "reason": e.reason, "origin": e.origin, "source": e.source_id,
-            "weak": e.verification != "human-verified" or e.contested, "p5": lo, "p95": hi,
+            "weak": e.checked is None or e.contested, "p5": lo, "p95": hi,
             "spearman": smp.spearman(column, target)}
 
 

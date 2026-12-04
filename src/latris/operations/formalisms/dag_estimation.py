@@ -124,7 +124,7 @@ def _ext_render(p: dict[str, Any]) -> list[str]:
     from latris.operations.estimation_brief import describe
 
     out = [describe(p) + ".", ""]
-    status = ("Reviewed by " + p["reviewed_by"] if p.get("verification") == "human-verified"
+    status = ("Reviewed by " + p["reviewed_by"] if p.get("checked")
               else "Not yet reviewed by a person")
     made = "; ".join(x for x in (
         f"from {p['data_source']}" if p.get("data_source") else "",
@@ -161,7 +161,7 @@ def _ext_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["confidence_assessment"].append(
             f"The external {p['estimator']} estimate of {p['treatment']} → {p['outcome']} lies outside the 95% "
             f"interval of Latris's own regression estimate; the two methods disagree.")
-    if p.get("verification") != "human-verified":
+    if not p.get("checked"):
         out["open_questions"].append(f"The external {p['estimator']} estimate of {p['treatment']} → {p['outcome']} "
                                      "hasn't been reviewed by a person.")
     for w in p.get("warnings") or []:

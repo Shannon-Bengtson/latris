@@ -590,6 +590,6 @@ class TestDataLinkSchema:
         link = DataLink(dataset_id="ds_01")
         assert link.attribute == "existence"
         assert link.origin == "data-derived"
-        assert link.verification == "unverified"
+        assert link.checked is None
         assert link.column_names == []
         assert link.target_id is None

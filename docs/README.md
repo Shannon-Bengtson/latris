@@ -141,7 +141,7 @@ agents: read these before changing code.
    architecture, module layout, repository layout, CLI ↔ GUI boundary,
    the five chokepoint files.
 2. [`SCHEMA_NOTES.md`](engineering/SCHEMA_NOTES.md) — pydantic models
-   to YAML mapping; provenance origin/verification axes; source-id
+   to YAML mapping; provenance origin and the check; source-id
    reference pattern.
 3. [`GIT_INTEGRATION.md`](engineering/GIT_INTEGRATION.md) — auto-commit,
    identity enforcement, semantic diffs, collaboration model.

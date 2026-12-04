@@ -203,7 +203,7 @@ def record_external_estimate(body: ExternalEstimateRequest, root: Root) -> dict[
 
 @router.post("/external-estimates/{run_id}/review")
 def review_external_estimate(run_id: str, root: Root) -> dict[str, Any]:
-    """A person marks an external estimate reviewed (recorded again, human-verified)."""
+    """A person marks an external estimate reviewed (recorded again, checked)."""
     from latris.operations import estimation_brief as eb
 
     sha, new_id, payload = eb.review_external(run_id, root=root)

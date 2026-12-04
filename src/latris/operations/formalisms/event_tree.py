@@ -14,9 +14,8 @@ from latris.operations.formalisms import (
     _risk_mc,
     default_origin,
     register,
-    spec_verification,
+    spec_checked,
 )
-from latris.schema.common import ProvenanceVerification
 
 
 def _structure_claims(p: dict[str, Any]) -> list[str]:
@@ -191,14 +190,14 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
     ]
     probs = [
         SpecETProbability(node=labels[p.target_id], p_yes=p.p_yes, given={labels[c.heading]: c.answer for c in p.given},
-                          source=p.source_id, origin=p.origin, verified=p.verification == "human-verified",
+                          source=p.source_id, origin=p.origin, verified=p.checked is not None,
                           notes=p.notes)
         for p in et.get_probabilities(root=paths.root).entries
         if p.target_id in labels and all(c.heading in labels for c in p.given)
     ]
     f = next((x for x in et.get_frequencies(root=paths.root).entries if x.target_id in labels), None)
     freq = SpecETFrequency(node=labels[f.target_id], frequency=f.frequency, source=f.source_id, origin=f.origin,
-                           verified=f.verification == "human-verified", notes=f.notes) if f else None
+                           verified=f.checked is not None, notes=f.notes) if f else None
     return SpecEventTree(elements=elements, order=[labels[h] for h in s.headings] if ok else [], sequences=seqs,
                          probabilities=probs, frequency=freq,
                          uncertainty=_risk_mc.spec_export("event_tree", paths, labels))
@@ -210,8 +209,8 @@ def _apply(spec_et, verified_by: str, root: Path) -> int:
 
     origin_default = default_origin(verified_by)
 
-    def verification(v: bool) -> ProvenanceVerification:
-        return spec_verification(v, verified_by)
+    def checked(v: bool) -> bool:
+        return spec_checked(v, verified_by)
 
     n = 0
     for e in spec_et.elements:
@@ -225,12 +224,12 @@ def _apply(spec_et, verified_by: str, root: Path) -> int:
         n += 1
     for p in spec_et.probabilities:
         et_ops.set_probability(p.node, p.p_yes, given=list(p.given.items()), origin=p.origin or origin_default,
-                               source_id=p.source, verification=verification(p.verified), notes=p.notes, root=root)
+                               source_id=p.source, checked=checked(p.verified), notes=p.notes, root=root)
         n += 1
     if spec_et.frequency:
         f = spec_et.frequency
         et_ops.set_frequency(f.node, f.frequency, origin=f.origin or origin_default, source_id=f.source,
-                             verification=verification(f.verified), notes=f.notes, root=root)
+                             checked=checked(f.verified), notes=f.notes, root=root)
         n += 1
     return n + _risk_mc.spec_apply("event_tree", spec_et.uncertainty, verified_by, root)
 

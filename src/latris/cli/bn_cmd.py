@@ -535,7 +535,7 @@ def list_uncertainty() -> None:
     specs = uncertainty.bn_specs(require_project(None))
     labels = _labels()
     rows = [{"node": labels.get(node, node), "cell": cell, "n": e.params["n"], "reason": e.reason,
-             "origin": e.origin, "verification": e.verification}
+             "origin": e.origin, "checked": e.checked is not None}
             for node, cells in specs.items() for cell, e in cells.items()]
     if json_mode():
         emit(rows, human=lambda: None)
@@ -620,7 +620,7 @@ def monte_carlo(
     for t in out["tables"]:
         if t["fixed"]:
             continue
-        flag = "" if t["verification"] == "human-verified" else f" [yellow]({t['origin']}, unverified)[/yellow]"
+        flag = "" if t["checked"] else f" [yellow]({t['origin']}, unverified)[/yellow]"
         n = f"worth {t['n']:g}" if t["n"] else "row overrides only"
         console.print(f"  {escape(t['label'])}: {n}{flag}" + (f" — {escape(t['reason'])}" if t["reason"] else ""))
     fixed = [t["label"] for t in out["tables"] if t["fixed"]]
@@ -648,7 +648,7 @@ def sensitivity(
     """Rank CPT parameters by their influence on P(target=state), with provenance.
 
     Each conditional is swept over its range; the tornado shows which parameters
-    move the conclusion — and flags those that aren't human-verified, so you see
+    move the conclusion — and flags those a person hasn't checked, so you see
     when the answer hinges on weakly-grounded cells.
     """
     from latris.operations import bn_sensitivity
@@ -672,7 +672,7 @@ def sensitivity(
                 {"node": labels.get(f.node_id, f.node_id),
                  "given": {labels.get(k, k): v for k, v in f.parent_states.items()},
                  "state": f.state, "influence": round(f.influence, 4), "origin": f.origin,
-                 "human_verified": f.verification == "human-verified", "weakly_grounded": bool(f.weak)}
+                 "human_verified": f.checked is not None, "weakly_grounded": bool(f.weak)}
                 for f in result.findings
             ],
         }
@@ -697,7 +697,7 @@ def sensitivity(
         node = labels.get(f.node_id, f.node_id[:12])
         cond_str = ", ".join(f"{labels.get(k, k[:8])}={v}" for k, v in f.parent_states.items()) or "(prior)"
         param = f"{node} | {cond_str}"
-        verified = "✓" if f.verification == "human-verified" else ("[yellow]⚠ weak[/yellow]" if f.weak else "")
+        verified = "✓" if f.checked is not None else ("[yellow]⚠ weak[/yellow]" if f.weak else "")
         infl = f"{f.influence:.3f}"
         if f.weak and f.influence > 0:
             infl = f"[yellow]{infl}[/yellow]"
@@ -802,7 +802,7 @@ def scenarios() -> None:
     labels = _labels()
     if json_mode():
         emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.reason,
-               "origin": s.origin, "verification": s.verification, "source_id": s.source_id,
+               "origin": s.origin, "checked": s.checked is not None, "source_id": s.source_id,
                "changes": bn_scenarios.describe_changes(s, labels)} for s in items], human=lambda: None)
         return
     if not items:

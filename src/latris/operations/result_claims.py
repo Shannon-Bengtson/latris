@@ -20,8 +20,6 @@ from typing import Any
 
 from latris.repo.layout import ProjectPaths
 
-_REVIEWED = "human-verified"
-
 
 def _f(x: float) -> str:
     return f"{x:.4g}"
@@ -64,7 +62,7 @@ def _simulation(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             )
             out["answer_to_question"].append(claim)
             out["implications"].append(claim)
-        if sc.get("verification") != _REVIEWED and sc.get("origin") == "ai-proposed":
+        if not sc.get("checked") and sc.get("origin") == "ai-proposed":
             out["open_questions"].append(f"Scenario {sc['name']}'s values are AI-proposed and not yet reviewed.")
 
 
@@ -94,7 +92,7 @@ def _monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         if drivers:
             top = drivers[0]
             prm = by_id.get(top["target_id"], {})
-            unreviewed = prm.get("verification") != _REVIEWED
+            unreviewed = not prm.get("checked")
             note = f", whose range is {_who(prm.get('origin'))} and not yet reviewed" if unreviewed else ""
             out["sensitivity"].append(
                 f"The spread in {p['labels'][v]} comes mostly from {top['label']} "

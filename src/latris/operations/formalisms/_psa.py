@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_verification
+from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked
 
 _ANALYSIS = {"decision_tree": "dt_psa", "markov": "markov_psa"}
 _TITLE = {"decision_tree": "Decision tree: probabilistic sensitivity analysis",
@@ -236,7 +236,7 @@ def spec_apply_correlations(model_type: str, entries, verified_by: str, root: Pa
         psa.set_correlation(model_type, c.target, c.other, c.rho, quantity=c.quantity,
                             other_quantity=c.other_quantity, strategy=c.strategy, other_strategy=c.other_strategy,
                             reason=c.reason, source_id=c.source, origin=c.origin or default_origin(verified_by),
-                            verification=spec_verification(c.verified, verified_by), root=root)
+                            checked=spec_checked(c.verified, verified_by), root=root)
     return len(entries)
 
 
@@ -274,7 +274,7 @@ def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> 
             out.append(SpecPsaCorrelation(target=a[0], quantity=a[1], strategy=a[2], other=b[0],
                                           other_quantity=b[1], other_strategy=b[2], rho=c.rho, reason=c.reason,
                                           source=c.source_id, origin=c.origin,
-                                          verified=c.verification == "human-verified"))
+                                          verified=c.checked is not None))
     return sorted(out, key=lambda c: (c.target, c.other))
 
 
@@ -285,7 +285,7 @@ def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
         psa.set_range(model_type, r.target, r.distribution, dict(r.params), quantity=r.quantity,
                       strategy=r.strategy, reason=r.reason, source_id=r.source,
                       origin=r.origin or default_origin(verified_by),
-                      verification=spec_verification(r.verified, verified_by), root=root)
+                      checked=spec_checked(r.verified, verified_by), root=root)
     return len(entries)
 
 
@@ -313,5 +313,5 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
         out.append(SpecPsaRange(target=target, quantity=quantity, strategy=labels[sid] if sid else None,
                                 distribution=e.distribution, params=dict(e.params),  # type: ignore[arg-type]
                                 reason=e.reason, source=e.source_id, origin=e.origin,
-                                verified=e.verification == "human-verified"))
+                                verified=e.checked is not None))
     return sorted(out, key=lambda r: (r.target, r.quantity or "", r.strategy or ""))

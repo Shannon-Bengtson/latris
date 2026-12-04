@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.schema.workflow import is_place, require_step
 
 Claims = Callable[[Any, str], list[str]]  # (paths, section) → claims; sections below
@@ -336,9 +336,9 @@ def problem_labels(substrate) -> dict[str, str]:
     return labels
 
 
-def spec_verification(verified: bool, verified_by: str) -> ProvenanceVerification:
-    """A spec value marked verified counts as human-verified only when a person built the spec."""
-    return "human-verified" if verified and verified_by == "human" else "unverified"
+def spec_checked(verified: bool, verified_by: str) -> bool:
+    """A spec value marked verified counts as checked only when a person built the spec: only a person checks."""
+    return verified and verified_by == "human"
 
 
 def default_origin(verified_by: str) -> ProvenanceOrigin:

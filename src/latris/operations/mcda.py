@@ -27,12 +27,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from latris.operations._actor import check, with_check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, ProvenanceVerification
+from latris.schema.common import ProvenanceOrigin
 from latris.schema.mcda import (
     MCDA_ELEMENTS,
     MCDACriterionEntry,
@@ -94,7 +95,7 @@ def set_criterion(
     notes: str | None | object = _UNSET,
     origin: ProvenanceOrigin | object = _UNSET,
     source_id: str | None | object = _UNSET,
-    verification: ProvenanceVerification | object = _UNSET,
+    checked: bool | object = _UNSET,
     root: Path | None = None,
 ) -> tuple[MCDACriterionEntry, str]:
     """Update a criterion's weight, direction, scale or provenance; only the fields given change."""
@@ -103,11 +104,12 @@ def set_criterion(
     store = get_criteria(root=paths.root)
     current = next((e for e in store.entries if e.target_id == tid), None)
     given = {"weight": weight, "direction": direction, "worst": worst, "best": best, "extend": extend, "units": units,
-             "notes": notes, "origin": origin, "source_id": source_id, "verification": verification}
+             "notes": notes, "origin": origin, "source_id": source_id, "checked": checked}
     changed = {k: v for k, v in given.items() if v is not _UNSET}
     if not changed:
         raise ValueError("nothing to set: give a weight, direction, scale (worst and best), units, notes or source")
-    entry = MCDACriterionEntry.model_validate({**(current.model_dump() if current else {"target_id": tid}), **changed})
+    entry = MCDACriterionEntry.model_validate({**(current.model_dump() if current else {"target_id": tid}),
+            **with_check(paths.root, changed)})
     replace_entry(store, entry)
     sha = _store.save(paths, "criterion", store, subject=f"Set MCDA criterion {label}: {', '.join(changed)}",
         body=f"target: {tid}\n" + "\n".join(f"{k}: {v}" for k, v in changed.items()))
@@ -121,7 +123,7 @@ def set_score(
     *,
     origin: ProvenanceOrigin = "human-direct",
     source_id: str | None = None,
-    verification: ProvenanceVerification = "unverified",
+    checked: bool = False,
     notes: str | None = None,
     root: Path | None = None,
 ) -> tuple[MCDAScoreEntry, str]:
@@ -130,7 +132,7 @@ def set_score(
     oid, olabel = _require(paths, option, "option")
     cid, clabel = _require(paths, criterion, "criterion")
     entry = MCDAScoreEntry(target_id=oid, criterion=cid, value=value, origin=origin, source_id=source_id,
-                           verification=verification, notes=notes)
+                           checked=check(paths.root, checked), notes=notes)
     store = get_scores(root=paths.root)
     replace_entry(store, entry, "target_id", "criterion")
     sha = _store.save(paths, "score", store, subject=f"Set MCDA score {olabel} on {clabel} = {value:g}",

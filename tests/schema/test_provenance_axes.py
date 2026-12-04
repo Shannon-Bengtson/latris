@@ -1,5 +1,5 @@
-"""Tests for M11 provenance axes: ProvenanceOrigin, ProvenanceVerification,
-ExpertActor, and the source_id pattern.
+"""Tests for the provenance block: origin, the check a person records, ExpertActor, and the
+source_id pattern. Design: docs/engineering/PROVENANCE.md.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from latris.schema import (
     AIActor,
+    Check,
     ExpertActor,
     HumanActor,
     Informants,
@@ -20,27 +21,28 @@ from latris.schema.attributes import (
 )
 from latris.schema.substrate import Edge, Entity
 
-# -- ProvenanceOrigin / ProvenanceVerification defaults --
+# -- Defaults: a person's own work, not yet checked --
 
 
-def test_entity_defaults_human_direct_unverified():
+def test_entity_defaults_human_direct():
     e = Entity(id="node_01TEST", kind="variable", label="X")
     assert e.origin == "human-direct"
-    assert e.verification == "unverified"
+    assert e.checked is None
     assert e.source_id is None
 
 
-def test_edge_defaults_human_direct_unverified():
+def test_edge_defaults_human_direct():
     e = Edge(id="edge_01TEST", from_id="a", to_id="b")
     assert e.origin == "human-direct"
-    assert e.verification == "unverified"
+    assert e.checked is None
     assert e.source_id is None
 
 
 def test_description_entry_defaults():
     d = DescriptionEntry(target_id="x", value="Some description.")
     assert d.origin == "human-direct"
-    assert d.verification == "unverified"
+    assert d.checked is None
+    assert d.is_weak
     assert d.source_id is None
 
 
@@ -69,11 +71,9 @@ def test_entity_with_data_derived_origin():
         kind="variable",
         label="Learned",
         origin="data-derived",
-        verification="human-verified",
         source_id="analysis-run_01ABC",
     )
     assert e.origin == "data-derived"
-    assert e.verification == "human-verified"
     assert e.source_id == "analysis-run_01ABC"
 
 
@@ -83,11 +83,9 @@ def test_edge_with_ai_proposed_origin():
         from_id="a",
         to_id="b",
         origin="ai-proposed",
-        verification="ai-verified",
         source_id="interaction_01ABC",
     )
     assert e.origin == "ai-proposed"
-    assert e.verification == "ai-verified"
 
 
 def test_description_with_human_elicited_origin():
@@ -95,11 +93,46 @@ def test_description_with_human_elicited_origin():
         target_id="x",
         value="Elicited.",
         origin="human-elicited",
-        verification="human-verified",
+        checked=Check(author=HumanActor(name="Alice")),
         source_id="elicitation_01ABC",
     )
     assert d.origin == "human-elicited"
     assert d.source_id == "elicitation_01ABC"
+    assert d.checked is not None and d.checked.author.name == "Alice" and d.checked.at.tzinfo is not None
+    assert not d.is_weak
+
+
+# -- The check: who and when, and only a person --
+
+
+def test_only_a_person_checks():
+    """`ai-verified` is gone: a check names a person, never a model."""
+    with pytest.raises(ValidationError):
+        Check(author=AIActor(model_id="some-model"))  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        DescriptionEntry(target_id="x", value="v", checked={"author": {"kind": "ai", "model_id": "m"}})  # type: ignore[arg-type]
+
+
+def test_a_check_round_trips_with_its_author_and_time():
+    d = DescriptionEntry(target_id="x", value="v", checked=Check(author=HumanActor(name="Alice", email="a@x.org")))
+    again = DescriptionEntry.model_validate(d.model_dump(mode="json"))
+    assert again.checked == d.checked
+
+
+def test_a_checked_value_that_is_contested_is_still_weak():
+    d = DescriptionEntry(target_id="x", value="v", checked=Check(author=HumanActor(name="Alice")), contested=True)
+    assert d.is_weak
+
+
+@pytest.mark.parametrize("model, base", [
+    (Entity, {"id": "node_01TEST", "kind": "variable", "label": "X"}),
+    (Edge, {"id": "edge_01TEST", "from_id": "a", "to_id": "b"}),
+    (DescriptionEntry, {"target_id": "x", "value": "v"}),
+])
+def test_the_old_verification_field_is_refused(model, base):
+    """Schema 7 is a hard break: `verification` is not read, on anything."""
+    with pytest.raises(ValidationError):
+        model(**base, verification="human-verified")
 
 
 # -- Invalid provenance values rejected --
@@ -108,11 +141,6 @@ def test_description_with_human_elicited_origin():
 def test_invalid_origin_rejected():
     with pytest.raises(ValidationError):
         Entity(id="node_01TEST", kind="variable", label="X", origin="invalid-origin")
-
-
-def test_invalid_verification_rejected():
-    with pytest.raises(ValidationError):
-        Entity(id="node_01TEST", kind="variable", label="X", verification="magic")
 
 
 # -- ExpertActor --
@@ -184,19 +212,6 @@ def test_expert_in_description_entry_informants():
 def test_all_origin_values_accepted(origin):
     e = Entity(id="node_01TEST", kind="concept", label="X", origin=origin)
     assert e.origin == origin
-
-
-@pytest.mark.parametrize(
-    "verification",
-    [
-        "unverified",
-        "ai-verified",
-        "human-verified",
-    ],
-)
-def test_all_verification_values_accepted(verification):
-    e = Entity(id="node_01TEST", kind="concept", label="X", verification=verification)
-    assert e.verification == verification
 
 
 # -- AI interrogation Phase 1: EvidenceLink audit axes --
