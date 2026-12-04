@@ -326,7 +326,7 @@ def _criterion(paths: ProjectPaths, model_type: str, said: dict[str, Any]) -> Cr
     return Criterion(
         expect=said.get("expect") or None, min=said.get("min"), max=said.get("max"), equals=said.get("equals"),
         tolerance=tolerance, tolerance_relative=relative, rank=said.get("rank") or None,
-        choice=(said.get("choice") or "").strip() or None,
+        choice=(said.get("choice") or "").strip() or None, min_rows=said.get("min_rows"),
         than=_observation(paths, model_type, than) if than else None,
     )
 
@@ -554,11 +554,9 @@ def add_test(
         data=_data_setup(paths, model_type, observe, data), independence=claim, refutation=refuted,
         criterion=_criterion(paths, model_type, {
             "expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
-            "rank": rank, "than": than, "choice": choice}),
+            "rank": rank, "than": than, "choice": choice, "min_rows": (data or {}).get("min_rows")}),
         rationale=rationale, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
     )
-    if test.data is not None and data and data.get("min_rows") is not None:
-        test.criterion = test.criterion.model_copy(update={"min_rows": int(data["min_rows"])})
     if test.data is not None:
         test.observe.metric = None  # the whole series is compared, not one number of it
     k.prepare(test, paths)

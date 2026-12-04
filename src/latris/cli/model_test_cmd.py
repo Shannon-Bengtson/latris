@@ -74,7 +74,7 @@ def _other_side(model_type: str | None, observe: dict[str, Any],
 def _against_data(dataset: str | None, said: dict[str, Any]) -> dict[str, Any] | None:
     """What a test against data reads, from the --dataset options."""
     if not dataset:
-        if any(said.values()):
+        if any(v for k, v in said.items() if k != "seed"):  # --seed is a refutation's too
             raise ValueError("--time, --column, --hold-out-after, --split, --fit, --fit-column, --log, --measure and "
                              "--min-rows describe a test against data: name the dataset with --dataset")
         return None
@@ -343,7 +343,8 @@ def add(
                                                             "out (0.2 when left out)."),
     folds: int = typer.Option(None, "--folds", help="held-out-fit, --split k-fold: how many parts (5 when left out)."),
     seed: int = typer.Option(None, "--seed", help="held-out-fit, --split holdout or k-fold: the seed rows are "
-                                                  "sampled with (recorded on the test; 1 when left out)."),
+                                                  "sampled with (1 when left out). refutation: the seed of what "
+                                                  "is random in it (0 when left out). Recorded on the test."),
     group_by: str = typer.Option(None, "--group-by", help="held-out-fit, --split grouped: the column that says "
                                                           "which group a row is in."),
     where: list[str] = typer.Option([], "--where", help="held-out-fit: read only the rows with this value, "
@@ -370,7 +371,6 @@ def add(
                                                             "estimated."),
     refuter: str = typer.Option(None, "--refuter", help="refutation: placebo, random-common-cause, subset or "
                                                         "negative-control."),
-    seed: int = typer.Option(None, "--seed", help="refutation: the seed of what is random in it (default 0)."),
     share: float = typer.Option(None, "--share", help="refutation: the share of rows a subset keeps (default "
                                                       "0.8)."),
     control_column: str = typer.Option(None, "--control-column", help="refutation: negative-control's outcome, a "
