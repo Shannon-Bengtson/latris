@@ -89,6 +89,23 @@ def _against_data(dataset: str | None, said: dict[str, Any]) -> dict[str, Any] |
             "measure": said["measure"]}
 
 
+def _independent(of: str | None, dataset: str | None, given: list[str],
+                 column_for: list[str]) -> dict[str, Any] | None:
+    """What an implied-independence test reads, from --independent-of, --given and --column-for."""
+    if not of:
+        if given or column_for:
+            raise ValueError("--given and --column-for describe an implied independence: name the other factor "
+                             "with --independent-of")
+        return None
+    columns = {}
+    for text in column_for:
+        name, sep, col = text.partition("=")
+        if not sep or not name.strip() or not col.strip():
+            raise ValueError(f"--column-for takes 'factor=column', got {text!r}")
+        columns[name.strip()] = col.strip()
+    return {"dataset": dataset, "of": of, "given": given, "columns": columns}
+
+
 def _sweep(text: str | None, points: int | None) -> dict[str, Any] | None:
     """``"Flow=10..500"`` → the input and the two ends of its range."""
     if not text:
@@ -124,7 +141,8 @@ _EXPECT = typer.Option(None, "--expect", help="direction: increases, decreases o
 _MIN = typer.Option(None, "--min", help="magnitude: the lower bound, in the model's units. response-size: the least "
                                         "factor the output changes by.")
 _MAX = typer.Option(None, "--max", help="magnitude: the upper bound. response-size: the greatest factor (2 is "
-                                        "doubling).")
+                                        "doubling). implied-independence: how large a partial correlation "
+                                        "still counts as none.")
 _EQUALS = typer.Option(None, "--equals", help="extreme-condition, limiting-case: the value the output must take. "
                                               "published-value: the value the source reports.")
 _TOLERANCE = typer.Option(None, "--tolerance", help="How far from --equals still counts: an amount (0.5) or a share "
@@ -189,7 +207,7 @@ def kinds(model_type: str = _TYPE) -> None:
 def add(
     kind: str = typer.Argument(..., help="The kind of test: direction, monotonic, magnitude, response-size, "
                                          "extreme-condition, limiting-case, ordering, published-value, "
-                                         "agreement or held-out-fit (`latris test kinds`)."),
+                                         "agreement, held-out-fit or implied-independence (`latris test kinds`)."),
     statement: str = typer.Argument(None, help="What the test says, in a sentence (written for you when left out)."),
     observe: str = typer.Option(..., "--observe", help="The output the test reads: a factor's label or ID."),
     cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
@@ -224,7 +242,8 @@ def add(
     with_set: list[str] = typer.Option([], "--with-set", help="agreement: set an input of the other type, or "
                                                               "observe a state there."),
     with_do: list[str] = typer.Option([], "--with-do", help="agreement: make a state so in the other type."),
-    dataset: str = typer.Option(None, "--dataset", help="held-out-fit: the dataset the output is compared with."),
+    dataset: str = typer.Option(None, "--dataset", help="held-out-fit: the dataset the output is compared with. "
+                                                        "implied-independence: the dataset it is tested in."),
     time: str = typer.Option(None, "--time", help="held-out-fit: the dataset's time column, on the model's clock."),
     column: str = typer.Option(None, "--column", help="held-out-fit: the column to compare (named like the "
                                                       "output when left out)."),
@@ -238,6 +257,13 @@ def add(
     log_scale: bool = typer.Option(False, "--log", help="held-out-fit: fit on the log scale (relative errors)."),
     measure: str = typer.Option(None, "--measure", help="held-out-fit: rmse (default), mae, bias or r2. --max "
                                                         "holds it below a threshold (--min for r2)."),
+    independent_of: str = typer.Option(None, "--independent-of", help="implied-independence: the factor the one "
+                                                                      "in --observe is independent of."),
+    given: list[str] = typer.Option([], "--given", help="implied-independence: a factor held fixed. Repeat for "
+                                                        "more."),
+    column_for: list[str] = typer.Option([], "--column-for", help="implied-independence: which column holds a "
+                                                                  "factor, 'factor=column', where it isn't "
+                                                                  "named like it."),
     source: str = typer.Option(None, "--source", help="The reference the criterion comes from (its key, from "
                                                       "`latris ref add`): cited on the test. published-value "
                                                       "needs one."),
@@ -258,8 +284,10 @@ def add(
         expect=expect, minimum=minimum, maximum=maximum, equals=equals, tolerance=tolerance, rank=rank, than=than,
         other=_other_side(with_type, {"target": with_observe or observe, "cell": with_cell, "metric": with_metric,
                                       "state": with_state}, _changes(with_change, with_set, with_do)),
-        data=_against_data(dataset, {"time": time, "column": column, "after": hold_out_after, "fit": fit,
-                                     "also": fit_column, "log": log_scale, "measure": measure}),
+        independence=_independent(independent_of, dataset, given, column_for),
+        data=_against_data(None if independent_of else dataset, {
+            "time": time, "column": column, "after": hold_out_after, "fit": fit, "also": fit_column,
+            "log": log_scale, "measure": measure}),
         source=source, rationale=rationale, model_type=model_type,
     )
     d = model_tests.describe(model_tests.standing(test.id))

@@ -125,6 +125,18 @@ class DataSetup(SchemaModel):
     measure: DataMeasure = "rmse"
 
 
+class Independence(SchemaModel):
+    """An independence the model's structure implies, against a dataset: the factor the test reads
+    (``observe``) and ``of`` are independent given ``given``. The test records the version of the dataset
+    it was written for and which column holds each factor."""
+
+    dataset_id: str
+    dataset_sha256: str  # the dataset's content when the test was written
+    of: str  # the other factor
+    given: list[str] = Field(default_factory=list)  # the factors held fixed
+    columns: dict[str, str]  # factor ID → the dataset's column
+
+
 class Criterion(SchemaModel):
     """What must be true of what was read. Which fields a kind of test uses is the kind's to say."""
 
@@ -169,6 +181,7 @@ class ModelTest(Provenanced):
     observe: Observation
     other: Counterpart | None = None  # the other model type's side, when the test holds two types to agree
     data: DataSetup | None = None  # the observations and the split, when the test is against data
+    independence: Independence | None = None  # an independence the structure implies, against a dataset
     criterion: Criterion
     author: HumanActor
     agent: str | None = None  # the AI that wrote it, when one did

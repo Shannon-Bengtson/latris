@@ -335,10 +335,10 @@ def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str,
     for t in model_tests.load(paths).tests:
         c = t.criterion
         if t.retired is not None or t.model_type != model_type or t.origin == "computed" \
-                or t.other is not None or t.data is not None:
+                or t.other is not None or t.data is not None or t.independence is not None:
             # A retired test stays behind, Latris's own checks are made afresh on the copy, a test of two
-            # model types has nothing to run on in a spec, which carries one, and a test against data owns
-            # a split of a dataset the copy may not hold.
+            # model types has nothing to run on in a spec, which carries one, and a test against data reads
+            # a dataset the copy may not hold.
             continue
         if any(x.target_id != MODEL and x.target_id not in labels
                for x in (t.observe, c.than, t.setup.sweep, *t.setup.changes) if x is not None):

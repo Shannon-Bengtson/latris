@@ -2336,9 +2336,10 @@ def build_example(ex: WorkedExample) -> None:
     _age = _rng.uniform(20, 80, 1000)
     _ex = 10 - 0.1 * _age + _rng.normal(0, 1, 1000)
     _heart = 50 + 2.0 * _ex - 0.5 * _age + _rng.normal(0, 2, 1000)
+    _grip = 60 - 0.3 * _age + _rng.normal(0, 4, 1000)  # follows age and nothing else
     _survey = Path(_tempfile.gettempdir()) / "latris_demo_survey.csv"
-    _pd.DataFrame({"Age": _age.round(1), "exercise_hours": _ex.round(2), "Heart health": _heart.round(1)}).to_csv(
-        _survey, index=False)
+    _pd.DataFrame({"Age": _age.round(1), "exercise_hours": _ex.round(2), "Heart health": _heart.round(1),
+                   "Grip strength": _grip.round(1)}).to_csv(_survey, index=False)
     ex.run(["data", "add", str(_survey), "--name", "survey", "--description", "Synthetic health survey."])
     ex.run(["data", "show", "survey"])
     ex.run(["data", "list"])
@@ -2376,6 +2377,23 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The estimate becomes interpretation claims, with its assumptions stated beside it.")
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "assumptions_limitations", "--model-type", "dag"])
+    ex.note("A DAG can be wrong, and data can show it. Where no open path joins two factors once others are held "
+            "fixed, the DAG implies they are independent given those, and that can be tested in the dataset "
+            "before any effect read from the DAG is trusted. The survey also measured grip strength, which the "
+            "DAG says follows age and nothing else: so grip strength and exercise, both lower in older people, "
+            "should show no dependence once age is held fixed. The threshold is the person's, with their reason; "
+            "Latris ships none.")
+    ex.run(["node", "add", "Grip strength", "--kind", "variable"])
+    ex.run(["edge", "add", "Age", "Grip strength"])
+    ex.run(["test", "add", "implied-independence", "--observe", "Grip strength", "--independent-of", "Exercise",
+            "--given", "Age", "--dataset", "survey", "--column-for", "Exercise=exercise_hours", "--max", "0.1",
+            "--rationale", "A partial correlation under 0.1 is too small to change what we adjust for."])
+    ex.note("With nothing held fixed the two are correlated through age, and the DAG implies no independence "
+            "there, so that test is refused rather than recorded.")
+    ex.run(["test", "add", "implied-independence", "--observe", "Grip strength", "--independent-of", "Exercise",
+            "--dataset", "survey", "--column-for", "Exercise=exercise_hours", "--max", "0.1",
+            "--rationale", "Grip strength should not depend on exercise."], expect_fail=True)
+    ex.run(["test", "run"])
     ex.note("If the DAG says income also drives both, and the survey didn't measure it, no unbiased estimate is "
             "possible from this data; Latris says what to measure. (The recorded estimate is now out of date: "
             "the DAG it relied on changed.)")

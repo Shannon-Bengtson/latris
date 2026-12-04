@@ -900,6 +900,8 @@ latris test add agreement --observe <factor> [--change … | --set … | --do �
 latris test add held-out-fit --observe <factor> --dataset <name> --time COL [--column COL]
                           [--hold-out-after T [--fit NAME]… [--fit-column "Variable=column"]… [--log]]
                           [--measure rmse|mae|bias|r2] [--max X | --min X] --rationale "..."
+latris test add implied-independence --observe <factor> --independent-of <factor> [--given <factor>]…
+                          --dataset <name> [--column-for "factor=column"]… --max X --rationale "..."
 latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
                           --tolerance … --above|--below …] [--clear min|max|tolerance]
 latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
@@ -959,6 +961,21 @@ thresholds. The test records the dataset's version and a hash of the
 held-out rows: if they change, it is inconclusive. Values fitted to the same
 dataset outside the test are named as not out of sample, and each further
 run says how many times the rows have been evaluated.
+
+`implied-independence` is a test against data for a causal DAG. Where no
+open path joins two factors once others are held fixed, the DAG implies they
+are independent given those; the test measures that in a dataset before any
+effect is read from the DAG. `--observe` and `--independent-of` name the two
+factors and `--given` the ones held fixed; columns are matched to factors by
+name, and `--column-for` gives one that is named differently. A test the DAG
+doesn't imply is refused (`latris analyse d-sep` checks one). The run
+reports the partial correlation of the two columns given the others, its 95%
+interval and the number of rows. `--max` is how large a partial correlation
+still counts as none (between 0 and 1): it is yours to set, with your
+reason, and there is no default. The measure is linear, so it can miss a
+dependence that isn't a straight line; a column needs numbers or exactly two
+values. If the dataset changes, or the DAG stops implying the independence,
+the test is inconclusive.
 
 Verification tests (`units`, `conservation`, `step-size`) are checks Latris
 makes itself: nobody writes one. `latris test run` with no test named adds

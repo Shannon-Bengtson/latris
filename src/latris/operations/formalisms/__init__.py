@@ -225,6 +225,9 @@ class Formalism:
     # outputs against a dataset's rows, fitted on the training rows where the split says so. A type
     # that has one can have tests against data.
     data_tester: str | None = None
+    # Its links read as a causal DAG: two factors d-separated by a set of others are implied independent
+    # given them, which a test can hold against a dataset (``operations/test_kinds/independence``).
+    implies_independences: bool = False
 
     # ── diagram ──
     mermaid: Callable[[Any, list, list], str] | None = None  # (paths, entities, edges) → full source, or ""

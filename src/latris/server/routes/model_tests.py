@@ -69,6 +69,16 @@ class DataRequest(BaseModel):
     measure: Literal["rmse", "mae", "bias", "r2"] = "rmse"
 
 
+class IndependenceRequest(BaseModel):
+    """What an implied-independence test reads: the factor in ``observe`` and ``of`` are held independent
+    given ``given``, in a dataset."""
+
+    dataset: str
+    of: str
+    given: list[str] = Field(default_factory=list)
+    columns: dict[str, str] = Field(default_factory=dict)  # factor → column, where it isn't named like it
+
+
 class TestRequest(BaseModel):
     kind: str
     statement: str | None = None
@@ -84,6 +94,7 @@ class TestRequest(BaseModel):
     than: ObserveRequest | None = None
     other: OtherRequest | None = None
     data: DataRequest | None = None
+    independence: IndependenceRequest | None = None
     source: str | None = None  # a reference's key: where the criterion comes from, cited on the test
     rationale: str | None = None
     model_type: str | None = None
@@ -134,6 +145,7 @@ def add_test(body: TestRequest, root: Root) -> dict[str, Any]:
         changes=[c.model_dump() for c in body.changes], sweep=body.sweep.model_dump() if body.sweep else None,
         expect=body.expect, minimum=body.min, maximum=body.max, equals=body.equals, tolerance=body.tolerance,
         other=body.other.model_dump() if body.other else None, data=body.data.model_dump() if body.data else None,
+        independence=body.independence.model_dump() if body.independence else None,
         source=body.source, rank=body.rank, than=body.than.model_dump() if body.than else None,
         rationale=body.rationale, model_type=body.model_type, root=root,
     )

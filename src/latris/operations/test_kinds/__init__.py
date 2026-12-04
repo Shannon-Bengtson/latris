@@ -48,6 +48,9 @@ class Kind:
     automatic: bool = False
     # Its criterion is a result from a source: a test of this kind names the reference that reports it.
     cites: bool = False
+    # It reads the model's structure, not an output of a run: its test names factors and says what the
+    # structure implies of them (``add_test(independence=…)``).
+    structural: bool = False
 
     def __post_init__(self) -> None:
         require_step(self.step, "test")
@@ -64,7 +67,13 @@ def register(kind: Kind) -> Kind:
 
 
 def _load() -> None:
-    from latris.operations.test_kinds import behaviour, comparison, data, verification  # noqa: F401 — register their kinds
+    from latris.operations.test_kinds import (  # noqa: F401 — register their kinds
+        behaviour,
+        comparison,
+        data,
+        independence,
+        verification,
+    )
 
 
 def kinds() -> list[Kind]:

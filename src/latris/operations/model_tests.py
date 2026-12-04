@@ -39,6 +39,7 @@ from latris.schema.model_tests import (
     Criterion,
     DataSetup,
     DataSplit,
+    Independence,
     ModelTest,
     ModelTestRegister,
     ModelTestRun,
@@ -96,6 +97,8 @@ def definition(test: ModelTest) -> str:
         asked["other"] = said(test.other)
     if test.data is not None:
         asked["data"] = said(test.data)
+    if test.independence is not None:
+        asked["independence"] = said(test.independence)
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -371,6 +374,36 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
     return setup
 
 
+def _independence(paths: ProjectPaths, observe: dict[str, Any],
+                  said: dict[str, Any]) -> tuple[Observation, Independence]:
+    """What an implied-independence test reads, from what a caller named: the two factors, the ones held
+    fixed, the dataset as it is now and which of its columns holds each factor."""
+    from latris.operations import datasets as data_ops
+    from latris.operations._data_engine import load_dataframe
+    from latris.operations._resolve import resolve_entity
+    from latris.operations.estimation import _file_hash, _map_columns
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    entities = load_model(Substrate, paths.conceptual_yaml).entities
+    if not observe.get("target") or not said.get("of"):
+        raise ValueError("an independence is between two factors: say both")
+    if not said.get("dataset"):
+        raise ValueError("an implied-independence test names the dataset it is tested against")
+    x, y = resolve_entity(str(observe["target"]), entities), resolve_entity(str(said["of"]), entities)
+    given = [resolve_entity(str(name), entities) for name in said.get("given") or []]
+    ds = data_ops.get_dataset(str(said["dataset"]), root=paths.root)
+    overrides = {resolve_entity(name, entities).id: col for name, col in (said.get("columns") or {}).items()}
+    columns = _map_columns(load_dataframe(paths.root / ds.location), [x, y, *given], overrides)
+    missing = [e.label for e in (x, y, *given) if e.id not in columns]
+    if missing:
+        raise ValueError(f"the dataset has no column named like {', '.join(missing)}: say which column holds "
+                         "each (factor=column)")
+    return Observation(target_id=x.id), Independence(
+        dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location), of=y.id,
+        given=[e.id for e in given], columns=columns)
+
+
 def add_test(
     kind: str,
     statement: str | None = None,
@@ -387,6 +420,7 @@ def add_test(
     than: dict[str, Any] | None = None,
     other: dict[str, Any] | None = None,
     data: dict[str, Any] | None = None,
+    independence: dict[str, Any] | None = None,
     source: str | None = None,
     rationale: str | None = None,
     model_type: str | None = None,
@@ -404,6 +438,10 @@ def add_test(
     ``data`` is what a test against data reads: ``{dataset, time, column, after, fit, also, scale,
     measure}``. Rows later than ``after`` are held out and ``fit`` (factors, by label) is fitted on the
     rows before; with no ``after`` every row tests the model as it stands.
+
+    ``independence`` is what an implied-independence test reads: ``{dataset, of, given, columns}``. The
+    factor ``observe`` names and ``of`` are held independent given ``given`` (factors, by label);
+    ``columns`` says which column holds a factor (label → column) where it isn't named like it.
 
     ``source`` is a reference's key: where the criterion comes from, cited as evidence on the test's
     criterion in the same commit. A kind whose criterion is a source's result needs one.
@@ -437,11 +475,16 @@ def add_test(
             raise ValueError("a range has two ends: say where it starts and where it stops")
         across = Sweep(target_id=c.target_id, cell=c.cell, low=sweep["low"], high=sweep["high"],
                        **({"points": sweep["points"]} if sweep.get("points") else {}))
+    if k.structural != bool(independence):
+        raise ValueError(f"a {k.name} test names the dataset, the other factor and the factors held fixed"
+                         if k.structural else
+                         f"a {k.name} test reads an output of the model, not an independence between factors")
+    reads, claim = _independence(paths, observe, independence) if independence else (None, None)
     test = ModelTest(
         id=new_id("test"), model_type=model_type, kind=k.name, statement="-",
         setup=Setup(changes=moved, sweep=across),
-        observe=_observation(paths, model_type, observe), other=_counterpart(paths, other),
-        data=_data_setup(paths, model_type, observe, data),
+        observe=reads or _observation(paths, model_type, observe), other=_counterpart(paths, other),
+        data=_data_setup(paths, model_type, observe, data), independence=claim,
         criterion=_criterion(paths, model_type, {
             "expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
             "rank": rank, "than": than}),

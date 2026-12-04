@@ -66,7 +66,7 @@ Name inputs and outputs by their factor labels. `--change` moves an input by an 
 
 ## Tests against data
 
-A test against data holds the model to observations it was not fitted to. It is available for system dynamics models: one output against one column of a dataset over time.
+A test against data holds the model to observations it was not fitted to. Two kinds are available: for system dynamics models, one output against one column of a dataset over time; for causal DAGs, an independence the structure implies (below).
 
 - **Fit on the past, test on the future:** `latris test add held-out-fit --observe "Members" --dataset members --time month --hold-out-after 7 --fit "Referral rate" --rationale "Growth should carry on as it began."` Rows after month 7 are held out. The values named by `--fit` are fitted on the earlier rows inside the test; nothing is written to the model.
 - **Test the model as it stands:** leave out `--hold-out-after` when the model's values did not come from this dataset. Every row tests it.
@@ -76,6 +76,19 @@ The run reports a measure (RMSE by default; `--measure mae`, `bias` or `r2`) bes
 The threshold is yours to set, with your reason: `--max 5` (or `--min 0.9` for R²). Latris ships no thresholds. With none, the test asks only that the model beat the naive forecast, and says that this default was used.
 
 Held-out rows are enforced. The test records the dataset's version and the rows held out; if they change, the test is inconclusive. If values in the model were fitted to the same dataset outside the test, the outcome says the test is not out of sample. Each further run says how many times the rows have been evaluated: one evaluation is a test; many, with changes in between, is a fit.
+
+### A causal DAG's implied independences
+
+A causal DAG says more than which factor causes which. Where no open path joins two factors once others are held fixed, the DAG implies they are independent given those. That can be checked in a dataset before you trust any effect read from the DAG: a clear dependence where the DAG implies none says the structure is wrong.
+
+`latris test add implied-independence --observe "Grip strength" --independent-of "Exercise" --given "Age" --dataset survey --max 0.1 --rationale "A partial correlation under 0.1 is too small to change what we adjust for."`
+
+- Columns are matched to factors by name; `--column-for "Exercise=exercise_hours"` gives one that is named differently.
+- A test the DAG doesn't imply is refused. `latris analyse d-sep` checks whether two factors are separated.
+- The run reports the partial correlation of the two factors given the others, its 95% interval and the number of rows.
+- `--max` is how large a partial correlation still counts as none. It is yours to set, with your reason; there is no default.
+- The measure is linear: it can miss a dependence that isn't a straight line. A column needs numbers or exactly two values.
+- If the dataset changes, or the DAG stops implying the independence, the test is inconclusive.
 
 ## Changing a test
 

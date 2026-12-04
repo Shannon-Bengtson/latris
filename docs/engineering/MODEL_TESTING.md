@@ -818,6 +818,38 @@ analysis of this dataset fitted), not from a watch on later fitting, and
 the outcome says "not out of sample" in its text; it is not yet a state of
 its own. A test against data is not carried in a build spec.
 
+**Step 3, a causal DAG's implied independences** (#150; on its branch
+until merged):
+
+- `implied-independence` (`test_kinds/independence.py`, step `test.data`):
+  two factors the structure implies are independent given others, held
+  against a dataset. A model type can have it by declaring
+  `Formalism.implies_independences`; the causal DAG does.
+- The test's `independence` (`Independence`) is the claim: the dataset's
+  ID and content hash, the other factor, the factors held fixed, and the
+  column that holds each. The kind is `structural`: it reads the model's
+  structure, so its test names factors, not an output of a run.
+- A test is refused unless the structure implies the independence
+  (d-separation, as `analyse d-sep` computes it). If the structure later
+  stops implying it, or the dataset changes, the run is inconclusive.
+- The measure is the partial correlation of the two columns given the
+  others (each column's straight-line dependence on them taken out),
+  reported with a 95% interval (Fisher's z) and the number of rows; rows
+  with a missing value are left out and counted. A two-valued column is
+  read as 0 and 1.
+- The criterion is the person's: how large a partial correlation still
+  counts as none (`max`, between 0 and 1). There is no default; a test
+  with no threshold is refused.
+
+Where it differs from the design, and what is not built: the design names
+no measure, and this one is linear, so it can miss a dependence that is not
+a straight line (the outcome says so); a column with more than two
+categories is refused. The outcome is decided by the point estimate
+against the threshold; the interval is reported beside it and does not
+decide. Listing every independence a DAG implies, and writing a test for
+each at once, is not built: a person names each one. Refutations (#54) are
+not built. It is not carried in a build spec.
+
 Not built yet, and where each goes:
 
 - `convergence` (a sampled result is stable across seeds and at twice the
