@@ -265,7 +265,7 @@ milestone). These are history and are kept.
 | Sessions | `SessionLog` | `provenance/sessions.yaml` |
 | Questions | `QuestionLog` | `provenance/questions.yaml` |
 | Exclusions | `ExclusionLog` | `provenance/exclusions.yaml` |
-| Predictions | `PredictionLog` | `provenance/predictions.yaml` |
+| Tests against outcomes (claims, and what happened) | `PredictionLog` | `provenance/predictions.yaml` |
 | Tests of the model | `ModelTestRegister` | `tests/tests.yaml` |
 | Test runs | `ModelTestRun` (one per line, append-only) | `tests/runs.jsonl` |
 | Person input at checkpoints (and the pace) | `PersonInputLog` | `provenance/person-input.yaml` |

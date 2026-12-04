@@ -731,6 +731,35 @@ until merged):
   one.
 - A build spec carries the source by its key, and the copy cites it again.
 
+**Step 3, tests against outcomes scored** (#150; on its branch until
+merged):
+
+- A `Prediction` keeps its statement, horizon and resolution, and gains
+  optional fields: `observe` (the model output it concerns, as on a test),
+  `value`, `low` and `high` with `units`, `probability`, `due`,
+  and once resolved `observed`, `resolved_at`, `resolved_by`. The file and
+  its shape for existing entries are unchanged.
+- `operations/outcomes.py` records an outcome and scores the register.
+  Against a claimed interval the observed value decides the resolution; a
+  claimed value alone reports how far off it was and is resolved by hand,
+  because Latris sets no tolerance; a probability claim is confirmed when
+  the statement came true, and the resolved ones give a Brier score. A
+  superseded claim needs its reason and is not scored.
+- `latris prediction add` (the new options), `list` and `resolve`;
+  `GET /api/provenance/predictions` and
+  `POST /api/provenance/predictions/{id}/resolve`.
+- The report's "Tests against outcomes" has the register in a line with
+  the Brier score, each claim with what it says and what happened, and
+  marks a claim past its due date with no outcome recorded.
+
+Where this differs from the design: an AI agent may write a claim down and
+record an outcome (an outcome is a fact reported, not a judgement like a
+waiver), and each is named as the agent's; a recorded outcome can be
+replaced only by saying so (`--again`), and the history keeps the earlier
+one. A claim about an output stores the output, not the model's value for
+it at the time: comparing the claim with what the model said then is not
+built.
+
 Not built yet, and where each goes:
 
 - `convergence` (a sampled result is stable across seeds and at twice the
@@ -744,7 +773,6 @@ Not built yet, and where each goes:
   for fitting; `predict`'s `testing` block; a sign-off recording the test
   state; findings carrying a failed test: with the kinds that need them
   (#149, #150).
-- Scoring the prediction register: step 3 (#150).
 
 ## Left for later
 

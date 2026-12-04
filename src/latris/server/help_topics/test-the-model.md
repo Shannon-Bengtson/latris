@@ -104,6 +104,15 @@ A test that no longer applies is retired with a reason (`latris test retire`). I
 
 A claim about the world, written before the outcome is known: `latris prediction add "..." --horizon "by 2027"`. This is different from `latris predict`, which runs the model on inputs you give.
 
+A statement and a horizon are enough. A claim said in numbers can be scored when the outcome arrives:
+
+- **An interval or a value for a quantity:** `latris prediction add "Admissions next winter" --horizon "by March" --observe "Admissions" --low 400 --high 550 --due 2027-03-31`. `--observe` names the model output the claim concerns.
+- **A probability that the statement comes true:** `latris prediction add "The ward reopens this year" --horizon "this year" --probability 0.7`.
+
+When the outcome is known, record it: `latris prediction resolve <id> --observed 610`. Against an interval the observed value decides (inside: confirmed; outside: refuted). Other claims are resolved by hand with `--confirmed` or `--refuted`, or `--superseded --notes "..."` when the claim no longer applies. `latris prediction list` shows every claim, what happened, and which are past their due date with no outcome recorded.
+
+Resolved probability claims give a Brier score: 0 is certain and right every time, and 0.25 is what saying 50% every time would score. Latris reports the score and does not say whether it is good enough.
+
 ## What the report shows
 
 Every report has a **Model testing** section: the summary line, each test with its criterion, who set it, the outcome and what was found, each failure with what was done about it, and the steps with no test. A model with no tests says "No tests recorded."

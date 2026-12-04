@@ -205,29 +205,98 @@ add_shared_verbs(exclusion_app, "exclusion", console, __name__)
 # ---- prediction ----
 
 prediction_app = typer.Typer(
-    help="Record predictions for future outcome-tracking.",
+    help="Tests against outcomes: claims about the world written down before the outcome is known, and "
+         "what happened.",
     no_args_is_help=True,
 )
+
+
+def _claim_line(d: dict) -> str:
+    said = f"  [dim]{d['claim']}[/dim]" if d["claim"] else ""
+    due = f" · due {d['due']}" if d["due"] else ""
+    state = d["resolution"] + (" · [yellow]past its due date[/yellow]" if d["overdue"] else "")
+    found = f"\n    {d['found']}" if d["found"] else ""
+    return f"[bold]{state}[/bold]  {d['statement']}{said}  [cyan]{d['id']}[/cyan]\n    {d['horizon']}{due}{found}"
 
 
 @prediction_app.command("add")
 @handle_cli_errors
 def prediction_add(
-    statement: str = typer.Argument(..., help="The prediction."),
+    statement: str = typer.Argument(..., help="The claim: what will be true of the world."),
     horizon: str = typer.Option(
         ...,
         "--horizon",
-        help="Time horizon (free-form, e.g. '6 months', 'by 2027-Q1').",
+        help="When the outcome will be known (free-form, e.g. '6 months', 'by 2027-Q1').",
     ),
+    observe: str = typer.Option(None, "--observe", help="The model output the claim concerns: a factor's label or "
+                                                        "ID."),
+    cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
+    metric: str = typer.Option(None, "--metric", help="What number of a time series: final (default), peak, at:T…"),
+    state: str = typer.Option(None, "--state", help="Which state's probability, when the output is a distribution."),
+    value: float = typer.Option(None, "--value", help="The value claimed."),
+    low: float = typer.Option(None, "--low", help="The lower end of the interval claimed."),
+    high: float = typer.Option(None, "--high", help="The upper end of the interval claimed."),
+    units: str = typer.Option(None, "--units", help="Units of the value or interval (with --observe, the output's)."),
+    probability: float = typer.Option(None, "--probability", help="How likely the statement is to come true, 0 to 1."),
+    due: str = typer.Option(None, "--due", help="The date the outcome should be known by, YYYY-MM-DD."),
+    model_type: str = typer.Option(None, "--model-type", "-m", help="The model type --observe names an output of."),
 ) -> None:
-    """Record a prediction for future outcome-tracking."""
-    entry, sha = ops.add_prediction(statement, horizon)
+    """Write a claim down before the outcome is known. Said in numbers (a value, an interval or a
+    probability), it is scored when the outcome is recorded (`latris prediction resolve`)."""
+    from latris.operations import outcomes
+
+    named = {"target": observe, "cell": cell, "metric": metric, "state": state} if observe else None
+    entry, sha = outcomes.add_prediction(statement, horizon, observe=named, value=value, low=low, high=high,
+                                         units=units, probability=probability, due=due, model_type=model_type)
     console.print(f"[green]logged prediction[/green] [cyan]{entry.id}[/cyan] · commit [cyan]{sha[:10]}[/cyan]")
+
+
+@prediction_app.command("list")
+@handle_cli_errors
+def prediction_list(json_out: bool = typer.Option(False, "--json", help="Print JSON.")) -> None:
+    """Every claim: what it says, when it is due, and what happened."""
+    from latris.operations import outcomes
+
+    found = outcomes.scored()
+    if json_out:
+        import json
+
+        typer.echo(json.dumps({"summary": outcomes.summary(found),
+                               "predictions": [outcomes.describe(s) for s in found]}, indent=2))
+        return
+    for s in found:
+        console.print(_claim_line(outcomes.describe(s)))
+    console.print(outcomes.summary(found))
+
+
+@prediction_app.command("resolve")
+@handle_cli_errors
+def prediction_resolve(
+    ref: str = typer.Argument(..., metavar="ID", help="The claim's ID, or the start of it."),
+    observed: float = typer.Option(None, "--observed", help="What the claimed quantity turned out to be. Against "
+                                                            "a claimed interval, this decides the outcome."),
+    confirmed: bool = typer.Option(False, "--confirmed", help="The claim held (a probability claim: it came true)."),
+    refuted: bool = typer.Option(False, "--refuted", help="The claim did not hold."),
+    superseded: bool = typer.Option(False, "--superseded", help="The claim no longer applies (say why in --notes)."),
+    notes: str = typer.Option(None, "--notes", help="Where the outcome comes from, or why the claim was superseded."),
+    again: bool = typer.Option(False, "--again", help="Replace an outcome already recorded."),
+) -> None:
+    """Record what happened to a claim."""
+    from latris.operations import outcomes
+
+    said = [name for name, on in (("confirmed", confirmed), ("refuted", refuted), ("superseded", superseded)) if on]
+    if len(said) > 1:
+        raise ValueError("an outcome is one of --confirmed, --refuted and --superseded")
+    entry, sha = outcomes.resolve_prediction(ref, resolution=said[0] if said else None, observed=observed,
+                                             notes=notes, again=again)
+    console.print(_claim_line(outcomes.describe(next(s for s in outcomes.scored() if s.prediction.id == entry.id))))
+    console.print(f"[green]recorded[/green] · commit [cyan]{sha[:10]}[/cyan]")
 
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "evidence",
-    "prediction_add": "test.outcomes",  # a claim to check against an outcome that has not arrived yet
+    # A claim to check against an outcome that has not arrived yet, and the outcome when it does.
+    **{f"prediction_{verb}": "test.outcomes" for verb in ("add", "list", "resolve")},
     **{f"signoff_{verb}": "review" for verb in ("add", "list", "show", "close", "remove")},
 }

@@ -38,7 +38,7 @@ one are by command group.
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | **Test** | `test add`, `test confirm`, `test edit`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
-| Test: Tests against outcomes | `prediction add` |
+| Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
@@ -344,7 +344,7 @@ latris <kind> remove <id>
 
 ```bash
 latris session record --date YYYY-MM-DD --attendee "..." [--notes "..." | --notes-file ...]
-latris prediction add "..." --horizon ...
+latris prediction add "..." --horizon ...   # a test against outcomes: see "Testing the model"
 ```
 
 Every entry is stored and returned (`--json`) in one
@@ -957,9 +957,31 @@ is accepted. `confirm` and `waive` are a person's call (an AI agent needs
 `--confirmed-by-person`). A test is a target, so evidence, an assumption, a
 challenge or a sign-off can be about it: `--target <test id>`.
 
-`latris prediction add "..." --horizon ...` records a claim about the world
-to check when the outcome arrives: a test against outcomes, the stage's last
-step. It is not `latris predict`, which runs the model on inputs.
+```bash
+latris prediction add "..." --horizon "by 2027-Q1" [--observe <factor> [--cell C] [--metric M] [--state S]]
+                          [--value X | --low X --high X] [--units U] [--probability P] [--due YYYY-MM-DD]
+latris prediction list [--json]                   # each claim, what it says, when it is due, what happened
+latris prediction resolve <id> [--observed X] [--confirmed | --refuted | --superseded]
+                          [--notes "..."] [--again]
+```
+
+`latris prediction add` records a claim about the world to check when the
+outcome arrives: a test against outcomes, the stage's last step. It is not
+`latris predict`, which runs the model on inputs. A statement and a horizon
+are enough. Said in numbers, a claim is scored: a value or an interval for a
+quantity (`--observe` names the model output it concerns, and gives its
+units), or the `--probability` that the statement comes true. `--due` is the
+date the outcome should be known by; `prediction list` and the report mark a
+claim past it with no outcome recorded.
+
+`latris prediction resolve` records what happened. Against a claimed
+interval, `--observed` decides: inside it the claim is confirmed, outside it
+refuted. Any other claim is resolved by hand (a probability claim is
+`--confirmed` when the statement came true); `--superseded` is for a claim
+that no longer applies, and needs `--notes`. The resolved probability claims
+give a Brier score (0 is certain and right every time; 0.25 is what saying
+50% every time scores). Latris computes the score and sets no threshold on
+it. An outcome an AI agent records is named as recorded by it.
 
 ## Results
 

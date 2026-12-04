@@ -940,13 +940,30 @@ def _section_predictions(rep: _Report) -> None:
         if not rep.predictions:
             rep.out.append("_None recorded._")
         else:
-            for p in rep.predictions:
+            from latris.operations import outcomes
+
+            found = outcomes.scored(root=rep.paths.root)
+            rep.out += [outcomes.summary(found), ""]
+            for s in found:
+                p = s.prediction
+                due = f"; due {p.due.isoformat()}" if p.due else ""
+                late = "; **past its due date, no outcome recorded**" if s.overdue else ""
                 rep.out.append(
-                    f"- **{_md_escape(p.statement)}** _(horizon: {p.horizon}; "
-                    f"status: {p.resolution})_  "
-                    f"_by {_actor_name(p.author)}, "
+                    f"- **{_md_escape(p.statement)}**"
+                    + (f" ({_md_escape(s.claim)})" if s.claim else "")
+                    + f" _(horizon: {p.horizon}{due}; status: {p.resolution}{late})_  "
+                    f"_by {_actor_name(p.author)}{' (written by an AI: ' + p.agent + ')' if p.agent else ''}, "
                     f"{id_timestamp(p.id).date().isoformat()}_"
                 )
+                if p.resolution != "pending":
+                    who = _actor_name(p.resolved_by) if p.resolved_by else ""
+                    when = p.resolved_at.date().isoformat() if p.resolved_at else ""
+                    if who and p.resolved_agent:
+                        who = f"an AI ({p.resolved_agent}) for {who}"
+                    by = f" Recorded by {who}, {when}." if who else ""
+                    said = (s.found[:1].upper() + s.found[1:] + ".") if s.found else ""
+                    notes = _md_escape(p.resolution_notes.rstrip(".") + ".") if p.resolution_notes else ""
+                    rep.out.append(f"  - {' '.join(x for x in (said, notes.strip(), by.strip()) if x)}")
         rep.out.append("")
 
 

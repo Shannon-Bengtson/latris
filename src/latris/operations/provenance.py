@@ -546,14 +546,26 @@ def add_prediction(
     statement: str,
     horizon: str,
     *,
+    claim: dict[str, Any] | None = None,
     root: Path | None = None,
 ) -> tuple[Prediction, str]:
+    """Write a claim about the world down. ``claim``: what it says in numbers, as ``Prediction`` holds it
+    (``operations/outcomes.py`` builds one from what a person named, and scores the register)."""
+    from latris.operations import _actor
+
     paths = require_project(root)
+    statement, horizon = (statement or "").strip(), (horizon or "").strip()
+    if not statement:
+        raise ValueError("say what is claimed")
+    if not horizon:
+        raise ValueError("say when the outcome will be known (a horizon: '6 months', 'by 2027-Q1')")
     entry = Prediction(
         id=new_id("prediction"),
         statement=statement,
         horizon=horizon,
         author=_author(paths.root),
+        agent=_actor.agent(),
+        **(claim or {}),
     )
     _append(PredictionLog, paths.predictions_yaml, entry)
     sha = auto_commit(

@@ -24,7 +24,10 @@ router = APIRouter(prefix="/api/provenance", tags=["provenance"])
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "evidence",
-    "add_prediction": "test.outcomes",  # a claim to check against an outcome that has not arrived yet
+    # A claim to check against an outcome that has not arrived yet, and the outcome when it does.
+    "add_prediction": "test.outcomes",
+    "list_predictions": "test.outcomes",
+    "resolve_prediction": "test.outcomes",
     "record_signoff": "review",
 }
 
@@ -65,9 +68,33 @@ class ExclusionRequest(BaseModel):
     rationale: str
 
 
+class PredictionObserve(BaseModel):
+    """The model output a claim is about: a factor by its label or ID."""
+
+    target: str
+    cell: str | None = None
+    metric: str | None = None
+    state: str | None = None
+
+
 class PredictionRequest(BaseModel):
     statement: str
     horizon: str
+    observe: PredictionObserve | None = None
+    value: float | None = None
+    low: float | None = None
+    high: float | None = None
+    units: str | None = None
+    probability: float | None = None
+    due: str | None = None  # YYYY-MM-DD
+    model_type: str | None = None
+
+
+class ResolveRequest(BaseModel):
+    resolution: str | None = None  # confirmed | refuted | superseded
+    observed: float | None = None
+    notes: str | None = None
+    again: bool = False
 
 
 class EntryRequest(BaseModel):
@@ -207,5 +234,30 @@ def add_exclusion(body: ExclusionRequest, root: Root) -> dict[str, Any]:
 
 @router.post("/predictions", status_code=201)
 def add_prediction(body: PredictionRequest, root: Root) -> dict[str, Any]:
-    entry, sha = prov_ops.add_prediction(body.statement, body.horizon, root=root)
+    from latris.operations import outcomes
+
+    entry, sha = outcomes.add_prediction(
+        body.statement, body.horizon, observe=body.observe.model_dump() if body.observe else None, value=body.value,
+        low=body.low, high=body.high, units=body.units, probability=body.probability, due=body.due,
+        model_type=body.model_type, root=root,
+    )
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
+
+
+@router.get("/predictions")
+def list_predictions(root: Root) -> dict[str, Any]:
+    """Every claim with what it says and how it stands, and the register in a line."""
+    from latris.operations import outcomes
+
+    found = outcomes.scored(root=root)
+    return {"result": {"summary": outcomes.summary(found), "predictions": [outcomes.describe(s) for s in found]}}
+
+
+@router.post("/predictions/{prediction_id}/resolve")
+def resolve_prediction(prediction_id: str, body: ResolveRequest, root: Root) -> dict[str, Any]:
+    from latris.operations import outcomes
+
+    entry, sha = outcomes.resolve_prediction(prediction_id, resolution=body.resolution, observed=body.observed,
+                                             notes=body.notes, again=body.again, root=root)
+    found = next(s for s in outcomes.scored(root=root) if s.prediction.id == entry.id)
+    return {"result": outcomes.describe(found), "commit_sha": sha}

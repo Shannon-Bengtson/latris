@@ -72,7 +72,7 @@ have one (read from the type's `Formalism`, never its name), what its criterion 
 and how it reads. A new kind is one registration; the register, CLI (`latris test`), routes
 (`/api/tests`) and report section pick it up. A verification kind is `automatic` (Latris adds it when
 tests run; nobody writes one), and a model type has it by declaring `Formalism.verification[kind]`: the
-gap types of its own structure check that the test reads, or a function that runs the model. Design: `docs/engineering/MODEL_TESTING.md`.
+gap types of its own structure check that the test reads, or a function that runs the model. A kind whose criterion is a source's result `cites`: the test names a reference, recorded as evidence on its `criterion`, never as a field of the test. Tests against outcomes are the prediction register (`provenance/predictions.yaml`); `operations/outcomes.py` records an outcome and scores it. Design: `docs/engineering/MODEL_TESTING.md`.
 
 ## Public Python API
 

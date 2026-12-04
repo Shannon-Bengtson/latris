@@ -2845,6 +2845,22 @@ def build_example(ex: WorkedExample) -> None:
             "is in one place.")
     ex.run(["provenance", gauged])
     ex.run(["eq", "input", "Channel width", "8", "m"])
+    ex.note("The last step of the stage is a test whose outcome has not arrived: a claim about the world, "
+            "written down now. Said in numbers it can be scored later: an interval for a model output, or "
+            "the probability that a statement comes true.")
+    ex.run(["prediction", "add", "Next year's gauged discharge stays in the range the model gives",
+            "--horizon", "12 months", "--observe", "Discharge", "--low", "8", "--high", "12", "--due", "2027-12-01"])
+    ex.run(["prediction", "add", "The culvert upstream is replaced", "--horizon", "this year",
+            "--probability", "0.8"])
+    from latris.operations import outcomes as _outcomes
+
+    in_range, replaced = (p.id for p in _outcomes.load(_ProjectPaths(Path.cwd())))
+    ex.note("When the outcome is known, record it. Against an interval the observed value decides; a "
+            "probability claim is confirmed when the statement came true, and the resolved ones give a "
+            "Brier score.")
+    ex.run(["prediction", "resolve", in_range, "--observed", "13.4", "--notes", "Gauging station annual record"])
+    ex.run(["prediction", "resolve", replaced, "--confirmed"])
+    ex.run(["prediction", "list"])
 
     # ── 11m. Contract and predict ─────────────────────────────────────
     ex.section(

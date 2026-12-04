@@ -24,6 +24,7 @@ from latris.schema.common import (
     SupportVerdict,
     now_utc,
 )
+from latris.schema.model_tests import Observation
 
 
 class _Base(SchemaModel):
@@ -291,14 +292,43 @@ class ChallengeLog(_Base):
 
 
 class Prediction(_Base):
-    """A prediction register entry — supports outcome-tracking over time."""
+    """A test against an outcome: a claim about the world, written down before the outcome is known and
+    checked when it arrives (MODEL_TESTING.md → "Tests against outcomes").
+
+    The statement and horizon are enough. A claim said in numbers can be scored: a ``value``, an interval
+    (``low`` to ``high``), or the ``probability`` that the statement comes true; ``observe`` is the model
+    output it concerns, and ``due`` the date by which the outcome should be known."""
 
     id: str
     statement: str
     horizon: str  # e.g. "6 months", "by 2027-Q1"; free-form to keep the schema loose
     author: HumanActor
+    agent: str | None = None  # the AI agent that wrote it down, when one did
+    observe: Observation | None = None
+    value: float | None = None
+    low: float | None = None
+    high: float | None = None
+    units: str | None = None  # of the value or interval: the output's own, or as stated
+    probability: float | None = None
+    due: date | None = None
     resolution: Literal["pending", "confirmed", "refuted", "superseded"] = "pending"
     resolution_notes: str | None = None
+    observed: float | None = None  # what the claimed quantity turned out to be
+    resolved_at: datetime | None = None
+    resolved_by: HumanActor | None = None
+    resolved_agent: str | None = None  # the AI agent that recorded the outcome, when one did
+
+    @model_validator(mode="after")
+    def _one_claim(self) -> Prediction:
+        if self.probability is not None:
+            if not 0 <= self.probability <= 1:
+                raise ValueError("a probability is between 0 and 1")
+            if (self.value, self.low, self.high) != (None, None, None):
+                raise ValueError("a claim is a probability that the statement comes true, or a value or "
+                                 "interval for a quantity, not both")
+        if self.low is not None and self.high is not None and self.low > self.high:
+            raise ValueError("an interval's lower end is at or below its upper end")
+        return self
 
 
 class PredictionLog(_Base):
