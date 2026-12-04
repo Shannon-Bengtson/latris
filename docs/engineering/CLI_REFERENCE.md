@@ -214,7 +214,8 @@ latris evidence show <evidence-id>
 latris evidence edit <evidence-id> --statement "..."    # the note only: the verdict is changed by a new check
 # <target>: a factor (label or ID) or a link ("From -> To", or its edge ID)
 # <attribute>: description, existence, confidence (links), or a value the target holds:
-#   its model type's attribute (polarity, weight) or written with the type (sd:constant).
+#   its model type's attribute (polarity, weight) or written with the type (sd:constant); a value the
+#   type doesn't hold is refused, with the ones it does.
 #   Anything else is refused.
 ```
 

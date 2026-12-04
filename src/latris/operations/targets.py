@@ -205,6 +205,14 @@ def _value_attributes() -> tuple[set[str], set[str]]:
     return set(MODEL_TYPE_REGISTRY), names
 
 
+def _values_of(model_type: str) -> tuple[str, ...]:
+    """The values a factor or link holds in ``model_type``, as the type declares them."""
+    from latris.schema.model_types import MODEL_TYPE_REGISTRY
+
+    spec = MODEL_TYPE_REGISTRY[model_type]
+    return tuple(dict.fromkeys((*spec.values, *spec.model_attributes)))
+
+
 def check_attribute(kind: TargetKind, attribute: str | None) -> str | None:
     """``attribute`` if a thing of this kind can have it; ValueError naming what it can have otherwise."""
     if attribute is None or not attribute.strip():
@@ -217,8 +225,13 @@ def check_attribute(kind: TargetKind, attribute: str | None) -> str | None:
         if attribute in declared:
             return attribute
         model_type, sep, name = attribute.partition(":")
-        if sep and name and model_type in model_types:
-            return attribute
+        if sep and model_type in model_types:
+            # "sd:constant", or with what narrows it further ("event_tree:probability:pump=fails").
+            held = _values_of(model_type)
+            if name.partition(":")[0] in held:
+                return attribute
+            can = ", ".join(f"{model_type}:{v}" for v in held) or "none"
+            raise ValueError(f"{kind.words} holds no {attribute!r}. In that model type it can hold: {can}.")
     if kind.per_model_type:
         name, sep, model_type = attribute.partition(":")
         if sep and name in kind.per_model_type:

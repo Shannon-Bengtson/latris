@@ -111,7 +111,9 @@ else does the job: `target_attribute`, `parameter_cell_id`, `cell` and
 
 A value's attribute is written with its model type (`sd:constant`,
 `fault_tree:probability`, `bn:cpt`), as ranges already write it, so the
-pair names exactly one value. The attributes every model type shares
+pair names exactly one value. Each model type declares the values it
+holds (`ModelTypeSpec.values`), and a name it doesn't declare is refused
+with the ones it does. The attributes every model type shares
 (`description`, `polarity`, `confidence`) have no prefix.
 
 ### One registry
@@ -672,9 +674,11 @@ renames land together.
    its block sits with the results in the report, `latris scenario
    rename` keeps its entries and its results (a result records the IDs
    of the scenarios it ran and is judged by what they change), and
-   removing one removes the evidence about it. Still to come in this
-   step: a value's attribute checked against what its model type
-   declares.
+   removing one removes the evidence about it. A value's attribute is
+   checked against what its model type declares (`ModelTypeSpec.values`,
+   held to the names the code uses by
+   `tests/schema/test_declared_values.py`): `sd:constant` is a value,
+   `sd:anything` is refused. That completes this step.
 5. **Imports keep what they bring** ([#147](https://github.com/Shannon-Bengtson/latris/issues/147)):
    the build spec carries the whole block, each library model states its
    own provenance, the import record, and the question raised when the

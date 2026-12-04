@@ -342,7 +342,9 @@ Four things stay central on purpose, because each is a single registry or a
 static schema:
 
 1. the `ModelTypeSpec` in `schema/model_types.py` (availability, roles,
-   validator names);
+   validator names, and `values`: the values its factors and links hold,
+   which an entry names as `<type>:<value>`;
+   `tests/schema/test_declared_values.py` names one that is missing);
 2. its build-spec block — a pydantic field on `BuildSpec`
    (`schema/build_spec.py`), and a model per analysis kind (only its own options), added to the
    `SpecAnalysis` union;

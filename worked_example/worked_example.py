@@ -1627,6 +1627,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["assumption", "add", "Both measures can be funded in the same year.",
             "--target", "scenario:Clean transport and trees", "--rationale", "The capital plan allows it."])
     ex.run(["mature", "review", "scenario:Clean transport and trees"])
+    ex.note("An entry can be about one value a factor holds, written with its model type. A value the "
+            "model type doesn't hold is refused.")
+    ex.run(["question", "add", "Is the emission rate measured or estimated?", "--target", "Emission Rate",
+            "--attribute", "sd:constant"])
+    ex.run(["question", "add", "Is this right?", "--target", "Emission Rate", "--attribute", "sd:speed"],
+           expect_fail=True)
     ex.run(["scenario", "rename", "Clean transport and trees", "Transport and trees"])
     ex.run(["provenance", "Transport and trees"])
     ex.run(["scenario", "rename", "Transport and trees", "Clean transport and trees"])

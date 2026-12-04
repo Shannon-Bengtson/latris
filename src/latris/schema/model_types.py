@@ -62,6 +62,12 @@ class ModelTypeSpec:
     # These are the attributes that *can* be set for this model type.
     model_attributes: tuple[str, ...] = ()
 
+    # The values a factor or link holds in this model type, by the name an entry about one uses
+    # ("sd:constant", "bn:cpt"): its value files and what a range can be on. An entry naming a value
+    # the type doesn't declare is refused (``operations/targets.check_attribute``);
+    # ``tests/schema/test_declared_values.py`` holds this list to the names the code uses.
+    values: tuple[str, ...] = ()
+
     # Subset of model_attributes that are *required* for readiness = 100%.
     # Optional attributes (e.g. CLD polarity) are settable but not required.
     required_model_attributes: tuple[str, ...] = ()
@@ -145,6 +151,7 @@ def default_edge_kind(model_types: Iterable[str]) -> str:
 register_model_type(
     ModelTypeSpec(
         id="cld",
+        values=("polarity",),
         display_name="Causal Loop Diagram",
         short_name="CLD",
         description="Directed graph with polarity (+/\u2212) on edges; cycles allowed.",
@@ -204,6 +211,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="bn",
+        values=("state_space", "cpt", "noisy_or"),
         display_name="Bayesian Network",
         short_name="BN",
         description="DAG with state spaces and conditional probability tables.",
@@ -234,6 +242,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="sd",
+        values=("constant", "initial_value", "equations", "table"),
         display_name="System Dynamics",
         short_name="SD",
         description=(
@@ -352,6 +361,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="bow_tie",
+        values=("barrier", "frequency", "pfd"),
         display_name="Bow-Tie Diagram",
         short_name="BT",
         description=(
@@ -384,6 +394,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="fault_tree",
+        values=("gate", "probability"),
         display_name="Fault Tree",
         short_name="FT",
         description=(
@@ -445,6 +456,10 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="markov",
+        values=(
+            "transition", "hazard", "reward", "start", "cost",
+            "utility", "leaving", "rate", "shape", "hazard_ratio",
+        ),
         display_name="Markov Cohort Model",
         short_name="MC",
         description=(
@@ -503,6 +518,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="decision_tree",
+        values=("branch", "chance", "payoff", "probability", "probabilities", "value"),
         display_name="Decision Tree",
         short_name="DT",
         description=(
@@ -535,6 +551,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="event_tree",
+        values=("probability", "frequency"),
         display_name="Event Tree",
         short_name="ET",
         description=(
@@ -589,6 +606,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="theory_of_change",
+        values=("pt_prior", "pt_test"),
         display_name="Theory of Change",
         short_name="ToC",
         description=(
@@ -624,6 +642,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="mcda",
+        values=("criterion", "score", "weight"),
         display_name="Multi-Criteria Decision Analysis",
         short_name="MCDA",
         description=(
@@ -654,6 +673,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="ach",
+        values=("item", "rating"),
         display_name="Analysis of Competing Hypotheses",
         short_name="ACH",
         description=(
@@ -686,6 +706,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="argument_map",
+        values=("claim", "link"),
         display_name="Argument Map",
         short_name="AM",
         description=(
@@ -720,6 +741,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="equation_model",
+        values=("value", "formula"),
         display_name="Equation Model",
         short_name="Equations",
         description=(
@@ -755,6 +777,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="fcm",
+        values=("weight", "clamp", "initial"),
         display_name="Fuzzy Cognitive Map",
         short_name="FCM",
         description="Weighted directed graph with edge strengths in [\u22121, +1]; cycles allowed.",

@@ -90,7 +90,10 @@ be addressed:
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,
-`bn:cpt`), as ranges already write them.
+`bn:cpt`), as ranges already write them. A model type declares the values
+it holds in `ModelTypeSpec.values`; `<type>:<name>` is refused when the
+type doesn't declare the name, and the refusal lists what it does. More
+may follow the name to narrow it (`event_tree:probability:pump=fails`).
 
 Every other ID kind is placed too, with the reason: entries, the records a
 `source_id` points at, and plumbing never are targets (`NOT_TARGETS`). A new

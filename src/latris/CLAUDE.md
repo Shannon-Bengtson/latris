@@ -47,7 +47,9 @@ All access to these concerns goes through exactly one file:
 ## Adding a model type (formalism)
 
 One module in `operations/formalisms/` declaring a `Formalism`, plus
-four central entries: `ModelTypeSpec` (schema/model_types.py), the
+four central entries: `ModelTypeSpec` (schema/model_types.py; its `values`
+are the values its factors and links hold, which entries name as
+`<type>:<value>`), the
 `BuildSpec` field and a model per analysis kind in the `SpecAnalysis` union
 (schema/build_spec.py), the
 foundations entry, and the help topic. `tests/operations/test_formalisms.py`
