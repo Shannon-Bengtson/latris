@@ -75,6 +75,7 @@ class DataRequest(BaseModel):
     seed: int | None = None
     group: str | None = None
     min_rows: int | None = None  # with fewer held-out rows the test decides nothing
+    where: dict[str, str] = Field(default_factory=dict)  # only the rows with these values: column → value
 
 
 class IndependenceRequest(BaseModel):

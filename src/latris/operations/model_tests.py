@@ -387,6 +387,7 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
         dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location), time=time,
         column=column or next(e.label for e in entities if e.id == target.target_id),
         also={resolve_entity(name, entities).id: col for name, col in (data.get("also") or {}).items()},
+        where={str(k): str(v) for k, v in (data.get("where") or {}).items()},
         split=DataSplit(
             design=design, after=after, fit=fit, scale=data.get("scale") or "linear",
             fraction=(data.get("fraction") or data_kind.HOLDOUT_FRACTION) if design == "holdout" else None,
@@ -395,7 +396,8 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
             group=data.get("group") if design == "grouped" else None),
         held_out="-", measure=data.get("measure") or tester.MEASURES[0],
     )
-    setup.held_out = data_kind.held_hash(setup.split, tester.observations(paths, setup, target.target_id))
+    cell = {"cell": target.cell} if getattr(tester, "WANTS_CELL", False) else {}
+    setup.held_out = data_kind.held_hash(setup.split, tester.observations(paths, setup, target.target_id, **cell))
     return setup
 
 

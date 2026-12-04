@@ -95,6 +95,11 @@ def _tester(model_type: str) -> Any:
     return importlib.import_module(plugin.data_tester)
 
 
+def asked(tester: Any, test: ModelTest) -> dict[str, Any]:
+    """What a tester is told besides the dataset and the output's factor: the cell, where it reads one."""
+    return {"cell": test.observe.cell} if getattr(tester, "WANTS_CELL", False) else {}
+
+
 def folds(split: DataSplit, observed: Observed) -> list[list[bool]]:
     """Each set of rows the split holds out together: one for a split that holds out once, several for one
     that holds out in turn. The same rows every time: sampling uses the split's recorded seed."""
@@ -237,7 +242,7 @@ def _prepare(test: ModelTest, paths: ProjectPaths) -> tuple[Any, Observed]:
                          "(--min): there is no naive forecast to beat")
     if test.setup.changes or test.setup.sweep is not None:
         raise ValueError("a test against data runs the model as it stands: it changes no input")
-    observed = tester.observations(paths, data, test.observe.target_id)
+    observed = tester.observations(paths, data, test.observe.target_id, **asked(tester, test))
     sets = folds(data.split, observed)
     held = sum(sum(s) for s in sets)
     if held < 2:
@@ -248,7 +253,7 @@ def _prepare(test: ModelTest, paths: ProjectPaths) -> tuple[Any, Observed]:
     training = min(len(s) - sum(s) for s in sets)
     if data.split.fit and training < len(data.split.fit) + 1:
         raise ValueError(f"{training} training rows are too few to fit {len(data.split.fit)} values")
-    tester.check(paths, data, test.observe.target_id)
+    tester.check(paths, data, test.observe.target_id, **asked(tester, test))
     return tester, observed
 
 
@@ -309,7 +314,7 @@ def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
         found = Evaluation()
         sets = folds(data.split, observed)
         for held in sets:
-            found = tester.evaluate(paths, data, test.observe.target_id, held)
+            found = tester.evaluate(paths, data, test.observe.target_id, held, **asked(tester, test))
             rows += _fold_rows(data, observed, held, found)
     except ValueError as exc:
         return Measured("inconclusive", f"The test could not be run: {exc}")
@@ -417,7 +422,8 @@ def _words(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
     what = _name(test.observe.target_id, test.observe.cell, names)
     if data is None:
         return "", what
-    setup = f"{names.get(data.dataset_id, 'the dataset')} ({data.column})" + _split_words(data, names)
+    only = "".join(f", {column} {value}" for column, value in data.where.items())
+    setup = f"{names.get(data.dataset_id, 'the dataset')} ({data.column}{only})" + _split_words(data, names)
     name = _measure_name(data)
     rows = f", on at least {c.min_rows} rows" if c.min_rows is not None else ""
     if c.max is not None:

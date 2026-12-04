@@ -84,7 +84,14 @@ def _against_data(dataset: str | None, said: dict[str, Any]) -> dict[str, Any] |
         if not sep or not name.strip() or not col.strip():
             raise ValueError(f"--fit-column takes 'Variable=column', got {text!r}")
         also[name.strip()] = col.strip()
+    where = {}
+    for text in said["where"]:
+        name, sep, value = text.partition("=")
+        if not sep or not name.strip():
+            raise ValueError(f"--where takes 'column=value', got {text!r}")
+        where[name.strip()] = value.strip()
     return {"dataset": dataset, "time": said["time"], "column": said["column"], "after": said["after"],
+            "where": where,
             "fit": said["fit"], "also": also, "scale": "log" if said["log"] else "linear",
             "measure": said["measure"], **{k: said[k] for k in ("split", "fraction", "k", "seed", "group", "min_rows")}}
 
@@ -288,6 +295,8 @@ def add(
                                                   "sampled with (recorded on the test; 1 when left out)."),
     group_by: str = typer.Option(None, "--group-by", help="held-out-fit, --split grouped: the column that says "
                                                           "which group a row is in."),
+    where: list[str] = typer.Option([], "--where", help="held-out-fit: read only the rows with this value, "
+                                                        "'column=value' (one arm of a trial). Repeat for more."),
     min_rows: int = typer.Option(None, "--min-rows", help="held-out-fit: with fewer held-out rows than this the "
                                                           "test decides nothing."),
     fit: list[str] = typer.Option([], "--fit", help="held-out-fit: a constant or a stock's starting value to fit "
@@ -332,7 +341,7 @@ def add(
         data=_against_data(None if independent_of else dataset, {
             "time": time, "column": column, "after": hold_out_after, "fit": fit, "also": fit_column,
             "log": log_scale, "measure": measure, "split": split, "fraction": fraction, "k": folds, "seed": seed,
-            "group": group_by, "min_rows": min_rows}),
+            "group": group_by, "min_rows": min_rows, "where": where}),
         source=source, rationale=rationale, model_type=model_type,
     )
     d = model_tests.describe(model_tests.standing(test.id))

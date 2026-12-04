@@ -374,3 +374,41 @@ def test_a_network_is_scored_on_the_states_the_rows_show(asia: Path) -> None:
         _asia_test(asia, target, data={"time": "ward", "after": 1})
     with pytest.raises(ValueError, match="measured against data by log-loss, brier, accuracy"):
         _asia_test(asia, target, data={"measure": "rmse"})
+
+
+# ── a Markov model: time to an event ────────────────────────────────────────────────────────
+
+
+def test_a_markov_models_survival_is_held_to_the_observed_curve(tmp_path: Path, git_identity, monkeypatch) -> None:
+    from latris.operations import markov
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    root = build_example("markov_survival", tmp_path / "trial")
+    monkeypatch.setattr(model_tests, "_add_automatic", lambda paths, register: [])
+    labels = {e.label: e.id for e in load_model(Substrate, ProjectPaths(root).conceptual_yaml).entities}
+    cell = f"markov:trace:{labels['Progression-free']}"
+
+    def add(**data) -> model_tests.ModelTest:
+        return model_tests.add_test(
+            "held-out-fit", observe={"target": "New drug", "cell": cell}, maximum=0.15,
+            data={"dataset": "trial", "time": "years", "column": "progressed", "where": {"arm": "drug"}, **data},
+            rationale="The model's progression-free curve should follow the trial's.", root=root)[0]
+
+    test = add()
+    assert test.data.measure == "mae" and test.data.where == {"arm": "drug"}
+    assert "trial (progressed, arm drug), every row" in test.statement
+    [s], _ = model_tests.run_tests(root=root)
+    assert s.state in ("passed", "failed"), s.run.detail
+    assert s.run.detail.startswith("Mean absolute error ") and 0 <= s.run.measured < 1
+    horizon = markov.get_settings(root=root).num_cycles
+    assert all(t <= horizon for t in data_kind._tester("markov").observations(
+        ProjectPaths(root), test.data, test.observe.target_id, cell=cell).times)
+    with pytest.raises(ValueError, match="fitting a survival curve inside the test is not built"):
+        add(split="holdout")
+    with pytest.raises(ValueError, match="no row has arm 'placebo'"):
+        add(where={"arm": "placebo"})
+    with pytest.raises(ValueError, match="share of a strategy's cohort still in a state"):
+        model_tests.add_test("held-out-fit", observe={"target": "New drug", "cell": "markov:cost"},
+                             data={"dataset": "trial", "time": "years", "column": "progressed"},
+                             rationale="x", root=root)

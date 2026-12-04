@@ -136,7 +136,8 @@ class DataSetup(SchemaModel):
     dataset_id: str
     dataset_sha256: str  # the dataset's content when the test was written
     time: str = ""  # the dataset's time column, on the model's clock (none where rows have no time)
-    column: str  # the column the observed output is compared with
+    column: str  # the column the observed output is compared with (for time to an event: the event column)
+    where: dict[str, str] = Field(default_factory=dict)  # only the rows with these values: column → value
     also: dict[str, str] = Field(default_factory=dict)  # other outputs fitted on the training rows: ID → column
     split: DataSplit = Field(default_factory=DataSplit)
     held_out: str  # a hash of the held-out rows (time and value)
