@@ -14,7 +14,7 @@ Every part of a model carries the same four facts: a factor, a link, a value, a 
 - **Checked:** whether a person has looked at it and confirmed it, with who and when.
 - **Rationale:** why it is this and not something else.
 
-Latris never asks you to fill one in. They are recorded as you work and shown where they are filled.
+Latris never asks you to fill one in. They are recorded as you work and shown where they are filled. `latris provenance <thing>` shows all four for one thing, with every record about it.
 
 ## Origin
 

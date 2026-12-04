@@ -166,7 +166,7 @@ Errors (block handover):
 - Every challenge, question, sign-off, assumption and decision is about
   the model or about something with an ID (`unknown_target`). Text kept
   where an ID belongs (a label, a typo) is an error: older versions stored
-  what `decision log --target` and `question add --target` were given.
+  what `decision add --target` and `question add --target` were given.
   `latris check integrity --fix` points those that name a factor or link
   at it.
 
@@ -404,6 +404,41 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
 - **Removal.** Evidence describes its target and goes with it; the other
   six are what was argued about it and stay (`operations/_cascade.py`;
   `check integrity` lists them as about something since removed).
+- **The same verbs.** `schema/provenance.py::ENTRY_VERBS` names them:
+  `add`, `list`, `show`, `edit`, `close`, `remove`. `operations/provenance.py`
+  has one function for each that takes the kind (`add_entry`,
+  `list_entries`, `get_entry`, `edit_entry`, `close_entry`, `remove_entry`);
+  evidence and sign-offs keep their own `add`, since a citation names a
+  source and a sign-off stores a fingerprint. `VERBS_NOT_FOR` lists the two
+  a kind doesn't have, with the reason: a citation is never closed, a
+  sign-off never edited. An entry is named by its ID or enough of its
+  start to name one (four characters or more).
+  - `edit` changes only what it is given, re-validates the entry, and
+    clears its `checked`. A closed entry is not edited. Of a citation,
+    only the note (`statement`) is editable: its claim and source are
+    what it is.
+  - `close` needs an outcome where the kind has more than one, and a
+    rationale. It is a person's call (`operations/_actor.py::require_person`).
+  - `remove` takes the entry out of its file, for a mistake. An agent may
+    remove an `ai-proposed` entry that stands and that nobody has
+    checked; anything else is a person's call.
+- **One view, one wording.** `operations/provenance_view.py` is the only
+  place that says what an entry or a thing's block reads as. It is
+  read-only and returns two shapes: `EntryView` (an entry with what it is
+  about named, its byline, whether it stands) and `Block` (one thing:
+  its origin in words, its check, its rung, its rationale, the record of
+  what produced it, and its entries by kind, in `ENTRY_KINDS` order). The
+  CLI (`latris provenance`, every `list` and `show`), the API
+  (`GET /api/provenance`) and the report (`exporters/markdown.py`, beside
+  each factor and link) render those, so they can't disagree. A reader
+  pack leaves out closed entries, the record of what produced the thing
+  and who-did-what notes. A source is named by its authors and year,
+  never its key.
+- **One vocabulary.** What an entry is about is `target`, the claim about
+  it `attribute`, the reason `rationale`, the text `statement`: as CLI
+  options (`tests/cli/test_entry_verbs.py`) and as API fields
+  (`tests/server/test_one_vocabulary.py`, whose list of older request
+  models only shrinks).
 
 `tests/operations/test_entries.py` pins the base, what each kind adds and
 how each closes; `tests/operations/test_one_ladder.py` pins that a person's
@@ -477,7 +512,7 @@ build spec's `verified:`) and store the `Check`; result payloads carry
 ladder (proposed, checked, signed off); see "The ladder" above.
 
 What is stored uses the one name. What a person or an agent types doesn't
-yet everywhere: the CLI's `--reason` and `--notes`, a build spec's
+yet everywhere: the CLI's `--rationale` and `--notes`, a build spec's
 `reason:`, the request bodies of the routes, and the `reason` key in some
 result payloads keep their names until the vocabulary step
 ([#145](https://github.com/Shannon-Bengtson/latris/issues/145)), which

@@ -301,8 +301,8 @@ for that invocation:
   creates is AI-proposed;
 - defaults `--by` / `--verified-by` to `ai`;
 - requires `--confirmed-by-person` for acts that record a person's
-  judgement (`mature review|approve`, `signoff record`,
-  `mapping approve`, `challenge resolve`, `--by human`). The flag is the
+  judgement (`mature review|approve`, `signoff add`,
+  `mapping approve`, `challenge close`, `--by human`). The flag is the
   agent stating that the person reviewed the item and asked for it to be
   recorded — the normal path for people who build in a chat;
 - adds `Recorded-by-agent: <name>` (with "on the person's instruction"
@@ -358,7 +358,7 @@ Three proposal kinds for the first cut:
   approve — the log entry IS the deliverable.
 - **`ChallengeProposal`** → `open_challenge(...)` + optional `add_turn(...)`.
   Carries an advisory `recommended_state`; the human picks the actual state
-  via `latris challenge resolve` later.
+  via `latris challenge close` later.
 - **`CitationsProposal`** → `add_reference(...)` for any `new_references`
   (existing bibkeys skipped), then `add_evidence(...)` for each
   `evidence_links` entry. **Hard safety rail:** refuses to apply any

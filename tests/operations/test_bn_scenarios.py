@@ -250,7 +250,7 @@ def test_cli_and_routes(flood, monkeypatch):
     monkeypatch.chdir(flood)
     runner = CliRunner()
     r = runner.invoke(app, ["bn", "set-scenario", "Stronger levee", "-t", "Levee Holds=0.99,0.01",
-                            "--reason", "Upgrade"])
+                            "--rationale", "Upgrade"])
     assert r.exit_code == 0, r.output
     r = runner.invoke(app, ["bn", "set-scenario", "Levee later", "--extends", "Stronger levee",
                             "-t", "Levee Holds=0.95,0.05"])

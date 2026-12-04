@@ -89,7 +89,7 @@ def test_simulate_with_what_ifs(bathtub) -> None:
 
 def test_scenarios_compare_and_remove(bathtub) -> None:
     out = _ok("set-scenario", "Low drain", "--set", "Drain Rate=0.05", "-d", "Slower drain",
-              "--reason", "a clogged pipe")
+              "--rationale", "a clogged pipe")
     assert "Low drain" in out
     _ok("set-scenario", "Lower drain", "--set", "Drain Rate=0.02", "--extends", "Low drain",
         "--origin", "human-elicited")
@@ -118,7 +118,7 @@ def test_scenarios_compare_and_remove(bathtub) -> None:
 
 def test_uncertainty_monte_carlo_and_sensitivity(bathtub) -> None:
     assert "error" in _fails("set-uncertainty", "Drain Rate", "uniform")  # no bounds
-    _ok("set-uncertainty", "Drain Rate", "uniform", "--min", "0.05", "--max", "0.15", "--reason", "inventory")
+    _ok("set-uncertainty", "Drain Rate", "uniform", "--min", "0.05", "--max", "0.15", "--rationale", "inventory")
     _ok("set-uncertainty", "Inflow Rate", "triangular", "--min", "4", "--mode", "5", "--max", "6")
     _ok("set-uncertainty", "Water", "normal", "--mean", "100", "--sd", "5")
     listed = _ok("uncertainty")

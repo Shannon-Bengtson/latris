@@ -102,6 +102,21 @@ writes with its call (`tests/ai/test_applied_provenance.py`,
 `tests/operations/test_origins.py`). A producer of your own wraps its
 writes in `schema/common.py::produced_by`.
 
+## Showing and changing entries
+
+Every kind of entry has the same verbs (`schema/provenance.py::ENTRY_VERBS`):
+the operations are generic in `operations/provenance.py` (`add_entry`,
+`list_entries`, `get_entry`, `edit_entry`, `close_entry`, `remove_entry`)
+and the CLI registers them once per kind (`cli/_entry_verbs.py`). A new
+kind gets them from there; don't write a per-kind `list` or `close`.
+`operations/provenance_view.py` is the one place that words an entry or
+a thing's block: the CLI, `GET /api/provenance` and the report all render
+its `EntryView` and `Block`, so add a row or change a phrase there, never
+in a caller. The shared words are `target`, `attribute`, `rationale` and
+`statement`, as options and as API fields; `--reason`, `--why` and the
+like fail `tests/cli/test_entry_verbs.py` and
+`tests/server/test_one_vocabulary.py`.
+
 ## Root parameter convention
 
 Operations accept `root: Path | None = None`. CLI passes `None`

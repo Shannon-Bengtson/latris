@@ -27,11 +27,32 @@ A record is about the model as a whole, or about one part of it: a factor, a lin
 
 Evidence and challenges can also name what about the part they concern: its description, that it belongs in the model (`existence`), a link's confidence, or a value it holds (`polarity`, `weight`).
 
+## Everything about one thing, in one place
+
+`latris provenance <thing>` shows everything recorded about one factor, link or finding as one block, always in the same order: how it came to be and whether a person has checked it, the reason for it, what produced it, then the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. What is empty is left out. `latris provenance --model` shows the same for the model as a whole, and `latris provenance` with no target lists every record in the project with what each is about (`--kind question --open` narrows it).
+
+The report shows the same block beside each factor and link that has something recorded about it, in the same words.
+
+## The same commands for every kind of record
+
+Evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs are handled the same way. Put the kind first:
+
+- `latris <kind> add "..."` records one. `--target` says what it is about, `--attribute` which claim about it, `--rationale` why.
+- `latris <kind> list` lists them (`--target` for one thing, `--open` for those still standing).
+- `latris <kind> show <id>` shows one in full.
+- `latris <kind> edit <id>` changes its text, its reason or what it is about.
+- `latris <kind> close <id> --rationale "..."` ends it and keeps it on record.
+- `latris <kind> remove <id>` takes it off the record.
+
+The `<id>` is the short code `list` prints. Two commands are missing on purpose: a citation is never closed (one that is wrong is removed), and a sign-off is never edited (withdraw it and sign again). `latris evidence add` names the claim and the source directly: `latris evidence add <thing> <attribute> <source>`.
+
 ## Who wrote it, and how it ends
 
 Every record names the person responsible for it. When an AI agent wrote it for you, the record says that too, and the audit report reads "proposed by *agent*, for *you*". A question Latris raises itself, such as when a link's sign changes under the reason written for it, reads "raised by Latris".
 
-A record that no longer applies is closed, not deleted: it keeps what happened to it, why, who closed it and when. A challenge is resolved, a sign-off is withdrawn, and a question Latris raised is answered when you deal with what raised it. Closed records stay in the audit report and are left out of the client report.
+A record that no longer applies is closed, not removed: it keeps what happened to it, why, who closed it and when. Each kind closes in its own way: an assumption or a sign-off is withdrawn, a decision reversed, an exclusion lifted, a question answered or abandoned, and a challenge is closed with what was done about it (see *Challenges*). A question Latris raised is answered when you deal with what raised it. Closed records stay in the audit report and are left out of the client report.
+
+Closing a record is a person's call, and so is removing one. Remove is for a mistake, such as a record put on the wrong factor. An AI agent can remove what an AI proposed and nobody has checked; for anything else it needs you to have asked. Editing a record clears its check, because what was checked is no longer what is there.
 
 ## Checked values
 

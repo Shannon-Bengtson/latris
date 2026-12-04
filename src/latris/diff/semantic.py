@@ -47,7 +47,7 @@ class SemanticEvent:
     details: dict[str, Any] = field(default_factory=dict)
     target_id: str | None = None  # the factor or link the event is about, when it's about one
     # What happened to the thing the event is about: added, removed, or changed (an attribute set on a
-    # factor, a source attached to a link, a challenge resolved… all change something already there).
+    # factor, a source attached to a link, a challenge closed… all change something already there).
     change: str = ""  # derived from kind (kept a plain field so serialisers include it)
 
     def __post_init__(self) -> None:

@@ -68,7 +68,7 @@ def test_agent_work_is_recorded_as_ai(project: Path, as_agent) -> None:
     [
         ["mature", "approve", "Workload"],
         ["mature", "review", "Workload"],
-        ["signoff", "record", "--role", "Lead", "--scope", "Model"],
+        ["signoff", "add", "Model", "--role", "Lead"],
     ],
 )
 def test_agent_needs_the_persons_say_so_for_judgements(project: Path, as_agent, args: list[str]) -> None:
@@ -117,7 +117,7 @@ def test_agent_resolving_a_challenge_needs_the_persons_say_so(project: Path, as_
     from latris.operations.challenges import open_challenge
 
     challenge, _ = open_challenge("Workload", "Is it hours or the kind of work?", root=project)
-    args = ["challenge", "resolve", challenge.id, "--state", ops_state(), "--rationale", "Hours, per the survey."]
+    args = ["challenge", "close", challenge.id, "--outcome", ops_state(), "--rationale", "Hours, per the survey."]
     assert runner.invoke(app, args).exit_code != 0
     assert runner.invoke(app, [*args, "--confirmed-by-person"]).exit_code == 0
 

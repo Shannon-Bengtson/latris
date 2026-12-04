@@ -640,7 +640,7 @@ def set_scenario(
     extends: str | None = typer.Option(
         None, "--extends", help="Build on another saved scenario: its values apply first, these on top. "
         "Comparisons measure this scenario against it (e.g. a delayed option extends the undelayed one)."),
-    reason: str = typer.Option("", "--reason", help="Why these values (assumption, policy, source)."),
+    reason: str = typer.Option("", "--rationale", help="Why these values (assumption, policy, source)."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing the values."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:
@@ -729,7 +729,7 @@ def set_uncertainty(
     beta: float | None = typer.Option(None, "--beta", help="Beta shape β."),
     shape: float | None = typer.Option(None, "--shape", help="Gamma shape."),
     scale: float | None = typer.Option(None, "--scale", help="Gamma scale."),
-    reason: str = typer.Option("", "--reason", help="Why this range (e.g. 'inventory reports 90–140')."),
+    reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'inventory reports 90–140')."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:

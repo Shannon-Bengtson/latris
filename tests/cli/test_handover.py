@@ -180,7 +180,7 @@ def test_context_and_extracts_from_a_spec_reach_the_report(tmp_path: Path, git_i
 def test_record_listings_speak_json(project: Path) -> None:
     findings = json.loads(CliRunner().invoke(app, ["--json", "finding", "list"]).output)["result"]
     assert findings[0]["statement"] == "Workload drives departures through burnout."
-    CliRunner().invoke(app, ["challenge", "open", "Burnout", "It may follow intent to leave."])
+    CliRunner().invoke(app, ["challenge", "add", "It may follow intent to leave.", "--target", "Burnout"])
     challenges = json.loads(CliRunner().invoke(app, ["--json", "challenge", "list"]).output)["result"]
     assert challenges[0]["statement"] == "It may follow intent to leave."
     shown = json.loads(CliRunner().invoke(app, ["--json", "project", "show"]).output)["result"]
@@ -216,7 +216,7 @@ def test_handover_route(project: Path) -> None:
 def test_choosing_a_model_type_with_a_reason_clears_its_item(project: Path) -> None:
     item = next(i for i in handover_check(root=project).items if i.kind == "missing_rationale")
     assert item.area == "approach" and "latris project choose" in item.command
-    out = CliRunner().invoke(app, ["project", "choose", "cld", "--why", "Feedback between workload and departures."])
+    out = CliRunner().invoke(app, ["project", "choose", "cld", "--rationale", "Feedback between workload and departures."])
     assert out.exit_code == 0, out.output
     assert "missing_rationale" not in _kinds(project)
 

@@ -117,7 +117,7 @@ def test_explain(net: Path) -> None:
 
 def test_uncertainty_and_monte_carlo(net: Path) -> None:
     assert "error" in _fails("monte-carlo", "Wet", "--runs", "10", "--no-record")  # nothing uncertain yet
-    _ok("set-uncertainty", "Rain", "--n", "20", "--reason", "a rough guess")
+    _ok("set-uncertainty", "Rain", "--n", "20", "--rationale", "a rough guess")
     _ok("set-uncertainty", "Wet", "--n", "50", "--row", "Rain=yes,Sprinkler=no")
     assert "Rain" in _ok("uncertainty")
     assert len(_json("uncertainty")) >= 2
@@ -144,7 +144,7 @@ def test_sensitivity(net: Path) -> None:
 
 
 def test_scenarios_and_compare(net: Path) -> None:
-    _ok("set-scenario", "Dry spell", "-e", "Rain=no", "-d", "No rain all week", "--reason", "forecast")
+    _ok("set-scenario", "Dry spell", "-e", "Rain=no", "-d", "No rain all week", "--rationale", "forecast")
     _ok("set-scenario", "Dry, sprinkler off", "--extends", "Dry spell", "--set", "Sprinkler=no",
         "--origin", "human-elicited")
     _ok("set-scenario", "New nozzle", "-t", "Wet[Sprinkler=yes]=0.5,0.5", "--soft", "Rain=no:0.9",

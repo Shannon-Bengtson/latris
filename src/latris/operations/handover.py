@@ -407,7 +407,7 @@ def _no_model_type(project: _Project) -> list[HandoverItem]:
         "read it",
         fix="choose the model type the question needs, and say why",
         command="`latris project select-models <type> ...` (`latris capabilities` lists them), then "
-        "`latris project choose <type> --why \"...\"`",
+        "`latris project choose <type> --rationale \"...\"`",
         area="approach",
     )]
 
@@ -425,7 +425,7 @@ def _missing_rationale(project: _Project) -> list[HandoverItem]:
         f"no reason recorded for choosing {len(unexplained)} model type{'s' if len(unexplained) != 1 else ''} "
         "(the report's Modelling Approach section)",
         fix="say why each model type suits the question",
-        command="`latris project choose <type> --why \"...\"`",
+        command="`latris project choose <type> --rationale \"...\"`",
         area="approach",
         examples=[get_model_type(m).display_name for m in unexplained[:5]],
     )]

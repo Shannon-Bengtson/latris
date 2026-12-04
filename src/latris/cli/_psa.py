@@ -54,7 +54,7 @@ def register(app: typer.Typer, model_type: str) -> None:
         scale: float | None = typer.Option(None, "--scale"),
         n: float | None = typer.Option(None, "--n", help="Dirichlet: how many observations the probabilities "
                                                         "are worth (larger: surer)."),
-        reason: str = typer.Option("", "--reason", help="Why this range (e.g. 'trial, 95% CI 0.04–0.08')."),
+        reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'trial, 95% CI 0.04–0.08')."),
         source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
         origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
         verified: bool = typer.Option(False, "--verified", help="Mark the range as checked by a person."),
@@ -184,7 +184,7 @@ def register_correlate(app: typer.Typer, model_type: str) -> None:
                                             hidden=not takes_strategy),
         other_strategy: str | None = typer.Option(None, "--other-strategy", help="Markov: the second's strategy.",
                                                   hidden=not takes_strategy),
-        reason: str = typer.Option("", "--reason", help="Why they move together (e.g. 'both from the ARC trial')."),
+        reason: str = typer.Option("", "--rationale", help="Why they move together (e.g. 'both from the ARC trial')."),
         source: str | None = typer.Option(None, "--source", help="Source ID backing it."),
         origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
         verified: bool = typer.Option(False, "--verified", help="Mark it as checked by a person."),

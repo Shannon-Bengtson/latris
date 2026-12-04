@@ -303,19 +303,39 @@ class EntryKind:
     model: type[Entry]
     log: type[_Base]
     file: str
+    words: str  # for a reader, with its article: "an assumption"
+    heading: str  # the plural a list of them is headed with: "Assumptions"
 
 
 ENTRY_KINDS: tuple[EntryKind, ...] = (
-    EntryKind("evidence", Evidence, EvidenceLog, "evidence_yaml"),
-    EntryKind("assumption", Assumption, AssumptionLog, "assumptions_yaml"),
-    EntryKind("decision", Decision, DecisionLog, "decisions_yaml"),
-    EntryKind("exclusion", Exclusion, ExclusionLog, "exclusions_yaml"),
-    EntryKind("question", Question, QuestionLog, "questions_yaml"),
-    EntryKind("challenge", Challenge, ChallengeLog, "challenges_yaml"),
-    EntryKind("signoff", Signoff, SignoffLog, "signoffs_yaml"),
+    EntryKind("evidence", Evidence, EvidenceLog, "evidence_yaml", "a citation", "Evidence"),
+    EntryKind("assumption", Assumption, AssumptionLog, "assumptions_yaml", "an assumption", "Assumptions"),
+    EntryKind("decision", Decision, DecisionLog, "decisions_yaml", "a decision", "Decisions"),
+    EntryKind("exclusion", Exclusion, ExclusionLog, "exclusions_yaml", "an exclusion", "Exclusions"),
+    EntryKind("question", Question, QuestionLog, "questions_yaml", "a question", "Questions"),
+    EntryKind("challenge", Challenge, ChallengeLog, "challenges_yaml", "a challenge", "Challenges"),
+    EntryKind("signoff", Signoff, SignoffLog, "signoffs_yaml", "a sign-off", "Sign-offs"),
 )
+
+ENTRY_VERBS: tuple[str, ...] = ("add", "list", "show", "edit", "close", "remove")
+"""What can be done to an entry of any kind, under the same names on every surface."""
+
+VERBS_NOT_FOR: dict[tuple[str, str], str] = {
+    ("evidence", "close"): "a citation that is wrong is removed; one that is right stands",
+    ("signoff", "edit"): "a sign-off is a signature: withdraw it and sign again",
+}
+"""The verbs a kind doesn't have, each with the reason. Everything else in ``ENTRY_VERBS`` × ``ENTRY_KINDS``
+exists (tests/cli/test_entry_verbs.py)."""
 
 
 def entry_kind(model: type[Entry]) -> EntryKind:
     """The registered kind of an entry model."""
     return next(k for k in ENTRY_KINDS if k.model is model)
+
+
+def entry_kind_named(name: str) -> EntryKind:
+    """The kind with this name ("assumption"); ValueError naming the kinds otherwise."""
+    for kind in ENTRY_KINDS:
+        if kind.name == name:
+            return kind
+    raise ValueError(f"no kind of entry is called {name!r}. The kinds: {', '.join(k.name for k in ENTRY_KINDS)}.")

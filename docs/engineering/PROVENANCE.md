@@ -621,6 +621,29 @@ renames land together.
    `add`, `list`, `show`, `edit`, `close` and `remove` for every kind;
    `latris provenance`, the API route, and the block in the report beside
    each thing. Guard: one vocabulary.
+   Built: the six verbs on all seven kinds, generic in
+   `operations/provenance.py` and registered once for the CLI
+   (`cli/_entry_verbs.py`), less the two a kind doesn't have (a citation
+   is never closed, a sign-off never edited); `latris provenance` and
+   `GET /api/provenance`, for one thing's block or the register; the
+   shared entry routes under `/api/provenance/entries`; the block in the
+   report beside each factor and link something has been said about; all
+   of them worded by `operations/provenance_view.py`. A reason is
+   `--rationale` on every command. The commands that had their own names
+   took the shared ones with no alias: `decision log`, `signoff record`
+   and `challenge open` are `add`, and `challenge resolve --state` is
+   `challenge close --outcome`. Guards: every kind has every verb with
+   the shared options, and no command or new route spells the shared
+   words another way (SCHEMA_NOTES.md → "Provenance entries").
+   Three things are as they were, each for a reason. `evidence add` still
+   takes its claim and its source as arguments, since a citation without
+   them is nothing. The build spec and the older request bodies keep
+   their field names (`reason`, `argument`, `question`, `scope`, `notes`)
+   until step 5 rewrites the spec to carry the whole block; the guard
+   lists them and the list only shrinks. And the older route for each
+   kind stays beside the shared ones until the app has moved to those.
+   The guard "every kind of entry on every kind of target" arrives with
+   step 4, where the new kinds of target have to pass it.
 4. **More kinds of target** ([#146](https://github.com/Shannon-Bengtson/latris/issues/146)),
    one at a time, each passing the guard: values and ranges, scenarios
    (with ids), datasets, results, sources, the choice of model type.

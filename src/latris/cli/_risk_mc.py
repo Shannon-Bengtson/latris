@@ -48,7 +48,7 @@ def register(app: typer.Typer, model_type: str) -> None:
         given: list[str] = typer.Option(
             [], "--given", help="Event trees: the condition of the probability, 'Heading=yes|no' (repeatable)."
         ),
-        reason: str = typer.Option("", "--reason", help="Why this range (e.g. 'generic data, OREDA')."),
+        reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'generic data, OREDA')."),
         source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
         origin: str = typer.Option("human-direct", "--origin"),
         verified: bool = typer.Option(False, "--verified", help="Mark the range as checked by a person."),

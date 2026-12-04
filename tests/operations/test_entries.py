@@ -97,7 +97,7 @@ def test_what_a_person_writes_is_theirs_and_what_an_agent_writes_says_so(project
     runner = CliRunner()
     assert runner.invoke(app, ["assumption", "add", "Rosters are complete."]).exit_code == 0
     assert runner.invoke(app, ["question", "add", "Does pay matter?", "--target", "Workload"]).exit_code == 0
-    assert runner.invoke(app, ["challenge", "open", "Workload", "It may be an effect, not a cause."]).exit_code == 0
+    assert runner.invoke(app, ["challenge", "add", "It may be an effect, not a cause.", "--target", "Workload"]).exit_code == 0
     monkeypatch.delenv("CLAUDECODE")
     for name in ("LATRIS_DEFAULT_ORIGIN", "LATRIS_RECORDED_BY_AGENT"):
         monkeypatch.delenv(name, raising=False)

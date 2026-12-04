@@ -67,7 +67,7 @@ def link(
     afford it"); give them the same --reason. An objection to an
     objection is a rebuttal: it attacks the objection. To object to the
     inference itself rather than a premise, open a challenge on the link
-    (`latris challenge open "Premise -> Claim" ...`).
+    (`latris challenge add "..." --target "Premise -> Claim"`).
     """
     from latris.operations import argument_map as am
 

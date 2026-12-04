@@ -248,7 +248,7 @@ def _structure(m: _Model) -> Checkpoint | None:
     return Checkpoint("structure", PHASE["structure"], WHY["structure"], questions[:MAX_QUESTIONS],
                       covers=sorted(m.ai_entities),
                       then="Change the map as they say: add what's missing, remove what isn't so, and log a "
-                           "decision (`latris decision log`) for anything you keep that they doubted.")
+                           "decision (`latris decision add`) for anything you keep that they doubted.")
 
 
 def _weakest_link(m: _Model, edges: list[Any]) -> str | None:

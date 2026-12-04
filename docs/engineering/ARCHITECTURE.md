@@ -404,7 +404,7 @@ Tight single-source-of-truth helps correctness stay tractable:
 | `repo/git.py` | All `subprocess` calls to `git` |
 | `operations/commit.py` | All commit creation + identity enforcement |
 | `schema/ids.py` | All ID generation |
-| `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`) |
+| `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`), and the verbs every kind shares |
 
 If you're touching one of these, pause and think — changes ripple.
 

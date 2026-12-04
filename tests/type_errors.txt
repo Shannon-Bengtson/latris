@@ -14,7 +14,6 @@ src/latris/cli/argument_cmd.py 3
 src/latris/cli/bn_cmd.py 6
 src/latris/cli/bowtie_cmd.py 1
 src/latris/cli/build_cmd.py 2
-src/latris/cli/challenge_cmd.py 1
 src/latris/cli/dt_cmd.py 1
 src/latris/cli/evidence_cmd.py 2
 src/latris/cli/fcm_cmd.py 1

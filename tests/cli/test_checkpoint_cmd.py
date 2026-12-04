@@ -50,7 +50,7 @@ def test_show_lists_states_and_the_open_one(project: Path) -> None:
 def test_record_skip_and_pace(project: Path, agent) -> None:
     out = runner.invoke(app, ["checkpoint", "record", "framing", "--answers", "It's for the board; I expect burnout."])
     assert out.exit_code == 0, out.output
-    out = runner.invoke(app, ["checkpoint", "skip", "structure", "--reason", "The person said carry on.",
+    out = runner.invoke(app, ["checkpoint", "skip", "structure", "--rationale", "The person said carry on.",
                               "--via", "chat"])
     assert out.exit_code == 0, out.output
     out = runner.invoke(app, ["checkpoint", "pace", "just-build"])
@@ -68,7 +68,7 @@ def test_agent_sees_the_checkpoint_after_build(project: Path, agent) -> None:
     out = runner.invoke(app, ["build", "--spec", "spec.yaml"])
     assert out.exit_code == 0, out.output
     assert "Checkpoint: framing" in out.output  # nothing framed yet: ask first
-    runner.invoke(app, ["checkpoint", "skip", "framing", "--reason", "The request said enough."])
+    runner.invoke(app, ["checkpoint", "skip", "framing", "--rationale", "The request said enough."])
     data = json.loads(runner.invoke(app, ["--json", "check", "handover"]).output)["result"]
     assert data["checkpoint"]["id"] == "structure"
     assert any("Workload" in q for q in data["checkpoint"]["questions"])

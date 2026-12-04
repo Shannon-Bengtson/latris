@@ -27,7 +27,9 @@ from latris.operations._actor import author as _author
 from latris.operations._actor import written_by as _written_by
 from latris.operations._logs import append_entry as _append
 from latris.operations.commit import auto_commit
+from latris.operations.errors import NotFoundError
 from latris.operations.targets import name_of, resolve_id
+from latris.operations.targets import resolve as _resolve
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -49,7 +51,14 @@ from latris.schema import (
 )
 
 # Imported directly from the submodule (not re-exported via schema/__init__ yet).
-from latris.schema.provenance import ModelChoice, ModelChoiceLog, entry_kind
+from latris.schema.provenance import (
+    VERBS_NOT_FOR,
+    EntryKind,
+    ModelChoice,
+    ModelChoiceLog,
+    entry_kind,
+    entry_kind_named,
+)
 
 E = TypeVar("E", bound=Entry)
 
@@ -123,27 +132,49 @@ def _required(text: str | None, what: str) -> str:
     return text.strip()
 
 
+_ADD_VERB = {"decision": "Logged decision", "question": "Logged open question", "challenge": "Opened challenge"}
+
+
+def add_entry(
+    kind: str,
+    statement: str,
+    *,
+    rationale: str | None = None,
+    target: str | None = None,
+    attribute: str | None = None,
+    root: Path | None = None,
+) -> tuple[Any, str]:
+    """Add an assumption, a decision, an exclusion, a question or a challenge: what it says, what it is
+    about (the model when ``target`` is None, one claim about the target when ``attribute`` is given)
+    and why. Evidence and a sign-off carry more and have their own (``operations/evidence.add_evidence``,
+    ``record_signoff``)."""
+    k = entry_kind_named(kind)
+    if k.model in (Evidence, Signoff):
+        raise ValueError(f"{k.words} isn't added this way: it needs more than a statement.")
+    statement = _required(statement, k.words.capitalize())
+    paths = require_project(root)
+    address = _resolve(target, paths, attribute=attribute)
+    if k.model.REQUIRES_RATIONALE:
+        rationale = _required(rationale, f"{k.words.capitalize()}'s rationale")
+    entry = new_entry(
+        k.model, paths, statement=statement, rationale=(rationale or "").strip(),
+        target_id=address.target_id, attribute=address.attribute,
+    )
+    file = append(paths, entry)
+    body = f"id: {entry.id}" + (f"\nrationale: {entry.rationale}" if entry.rationale else "")
+    subject = f"{_ADD_VERB.get(k.name, f'Logged {k.name}')}: {_truncate(statement)}"
+    return entry, auto_commit(paths.root, subject=subject, body=body, paths=[file])
+
+
 def add_assumption(
     statement: str,
     rationale: str | None = None,
     *,
     target_id: str | None = None,
+    attribute: str | None = None,
     root: Path | None = None,
 ) -> tuple[Assumption, str]:
-    statement = _required(statement, "An assumption")
-    paths = require_project(root)
-    target_id = resolve_id(target_id, paths)
-    entry = new_entry(
-        Assumption, paths, statement=statement, rationale=(rationale or "").strip(), target_id=target_id
-    )
-    append(paths, entry)
-    sha = auto_commit(
-        paths.root,
-        subject=f"Logged assumption: {_truncate(statement)}",
-        body=f"id: {entry.id}",
-        paths=[paths.assumptions_yaml],
-    )
-    return entry, sha
+    return add_entry("assumption", statement, rationale=rationale, target=target_id, attribute=attribute, root=root)
 
 
 def log_decision(
@@ -151,23 +182,10 @@ def log_decision(
     rationale: str,
     *,
     target_id: str | None = None,
+    attribute: str | None = None,
     root: Path | None = None,
 ) -> tuple[Decision, str]:
-    statement = _required(statement, "A decision")
-    paths = require_project(root)
-    target_id = resolve_id(target_id, paths)
-    entry = new_entry(
-        Decision, paths, statement=statement, rationale=_required(rationale, "A decision's rationale"),
-        target_id=target_id,
-    )
-    append(paths, entry)
-    sha = auto_commit(
-        paths.root,
-        subject=f"Logged decision: {_truncate(statement)}",
-        body=f"id: {entry.id}\nrationale: {rationale}",
-        paths=[paths.decisions_yaml],
-    )
-    return entry, sha
+    return add_entry("decision", statement, rationale=rationale, target=target_id, attribute=attribute, root=root)
 
 
 def log_model_choice(
@@ -302,40 +320,195 @@ def record_session(
 def add_question(
     question: str,
     *,
+    rationale: str | None = None,
     target_id: str | None = None,
+    attribute: str | None = None,
     root: Path | None = None,
 ) -> tuple[Question, str]:
-    question = _required(question, "A question")
-    paths = require_project(root)
-    target_id = resolve_id(target_id, paths)
-    entry = new_entry(Question, paths, statement=question, target_id=target_id)
-    append(paths, entry)
-    sha = auto_commit(
-        paths.root,
-        subject=f"Logged open question: {_truncate(question)}",
-        body=f"id: {entry.id}",
-        paths=[paths.questions_yaml],
-    )
-    return entry, sha
+    return add_entry("question", question, rationale=rationale, target=target_id, attribute=attribute, root=root)
 
 
 def add_exclusion(
     statement: str,
     rationale: str,
     *,
+    target_id: str | None = None,
+    attribute: str | None = None,
     root: Path | None = None,
 ) -> tuple[Exclusion, str]:
+    return add_entry("exclusion", statement, rationale=rationale, target=target_id, attribute=attribute, root=root)
+
+
+# ── The same verbs for every kind ────────────────────────────────────────
+
+_MIN_PREFIX = 4
+
+
+def _kinds(kind: str | None, ref: str | None = None) -> tuple[EntryKind, ...]:
+    """The kinds to look in: the one named, the one an ID says it is, or all of them."""
+    if kind:
+        return (entry_kind_named(kind),)
+    named = [k for k in ENTRY_KINDS if ref and ref.startswith(k.name + "_")]
+    return tuple(named) or ENTRY_KINDS
+
+
+def _find(ref: str, paths: ProjectPaths, kind: str | None = None) -> tuple[EntryKind, Any, Entry]:
+    """The entry ``ref`` names (its ID, or an unambiguous start of it), with its kind and the log it is in."""
+    ref = (ref or "").strip()
+    kinds = _kinds(kind, ref)
+    what = kinds[0].words if len(kinds) == 1 else "an entry"
+    found: list[tuple[EntryKind, Any, Entry]] = []
+    for k in kinds:
+        log = load_entries(paths, k.model)
+        exact = [e for e in log.entries if e.id == ref]
+        if exact:
+            return k, log, exact[0]
+        if "_" in ref or len(ref) >= _MIN_PREFIX:
+            starts = (e for e in log.entries if e.id.startswith(ref) or e.id.partition("_")[2].startswith(ref))
+            found += [(k, log, e) for e in starts]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise ValueError(f"{ref!r} could be any of: {', '.join(e.id for _, _, e in found)}")
+    raise NotFoundError(f"no ID of {what} starts with {ref!r}")
+
+
+def _refuse(kind: EntryKind, verb: str) -> None:
+    why = VERBS_NOT_FOR.get((kind.name, verb))
+    if why:
+        raise ValueError(f"{kind.words.capitalize()} can't be {_PAST[verb]}: {why}.")
+
+
+_PAST = {"edit": "edited", "close": "closed", "remove": "removed"}
+
+
+def list_entries(
+    kind: str | None = None,
+    *,
+    target: str | None = None,
+    attribute: str | None = None,
+    standing_only: bool = False,
+    root: Path | None = None,
+) -> list[Entry]:
+    """Every entry of one kind, or of all; about one thing when ``target`` names it (and one claim about
+    it when ``attribute`` does); the ones not yet closed when ``standing_only``. Oldest first, by kind."""
     paths = require_project(root)
-    entry = new_entry(
-        Exclusion, paths, statement=_required(statement, "An exclusion"),
-        rationale=_required(rationale, "An exclusion's rationale"),
-    )
-    append(paths, entry)
+    out = [e for k in _kinds(kind) for e in load_entries(paths, k.model).entries]
+    if target is not None:
+        address = _resolve(target, paths, attribute=attribute)
+        out = [e for e in out if e.target_id == address.target_id]
+        if address.attribute:
+            out = [e for e in out if e.attribute == address.attribute]
+    return [e for e in out if e.stands] if standing_only else out
+
+
+def get_entry(ref: str, *, kind: str | None = None, root: Path | None = None) -> Entry:
+    """One entry, by its ID or an unambiguous start of it."""
+    return _find(ref, require_project(root), kind)[2]
+
+
+def edit_entry(
+    ref: str,
+    *,
+    statement: str | None = None,
+    rationale: str | None = None,
+    target: str | None = None,
+    attribute: str | None = None,
+    kind: str | None = None,
+    root: Path | None = None,
+) -> tuple[Entry, str]:
+    """Change what an entry says, why, or what it is about. Only what is given changes; ``target=""``
+    moves it to the model as a whole. An edited entry is no longer what a person checked, so its check
+    is cleared. A closed entry isn't edited, and nor is a sign-off. Of a citation only the note changes:
+    its verdict is about that source and that claim."""
+    paths = require_project(root)
+    k, log, entry = _find(ref, paths, kind)
+    _refuse(k, "edit")
+    if not entry.stands:
+        raise ValueError(f"{entry.id} is closed ({entry.closed.outcome}): a closed entry isn't edited.")  # type: ignore[union-attr]
+    changed: dict[str, Any] = {}
+    if statement is not None:
+        changed["statement"] = statement.strip() if k.model is Evidence else _required(statement, k.words.capitalize())
+    if k.model is Evidence and (rationale is not None or target is not None or attribute is not None):
+        raise ValueError(
+            "Only a citation's note can be edited. Its verdict is about that source and that claim: record "
+            "a new check to change the reasoning, or remove it and cite the source where it belongs."
+        )
+    if rationale is not None:
+        changed["rationale"] = rationale.strip()
+    if target is not None or attribute is not None:
+        address = _resolve(
+            entry.target_id if target is None else target, paths,
+            attribute=entry.attribute if attribute is None else attribute,
+        )
+        changed["target_id"], changed["attribute"] = address.target_id, address.attribute
+    changed = {f: v for f, v in changed.items() if getattr(entry, f) != v}
+    if not changed:
+        raise ValueError("Nothing to change: give a new statement, rationale, target or attribute.")
+    if k.model is not Evidence:
+        changed["checked"] = None
+    edited = k.model.model_validate({**entry.model_dump(), **changed})  # the kind's own rules still hold
+    log.entries[log.entries.index(entry)] = edited
+    file = save_entries(paths, k.model, log)
     sha = auto_commit(
-        paths.root,
-        subject=f"Logged exclusion: {_truncate(statement)}",
-        body=f"id: {entry.id}\nrationale: {rationale}",
-        paths=[paths.exclusions_yaml],
+        paths.root, subject=f"Edited {k.name} {edited.id[:20]}…",
+        body="changed: " + ", ".join(f for f in changed if f != "checked"), paths=[file],
+    )
+    return edited, sha
+
+
+def close_entry(
+    ref: str,
+    *,
+    outcome: str | None = None,
+    rationale: str | None = None,
+    kind: str | None = None,
+    rationale_required: bool = True,
+    root: Path | None = None,
+) -> tuple[Entry, str]:
+    """Close an entry: it stays on record with what happened to it, why, who closed it and when. A
+    person closes one (an agent only on their instruction). ``outcome`` is needed when the kind has
+    more than one (a question is answered or abandoned)."""
+    from latris.operations._actor import closure, require_person
+
+    paths = require_project(root)
+    k, log, entry = _find(ref, paths, kind)
+    _refuse(k, "close")
+    if not entry.stands:
+        raise ValueError(f"{entry.id} is already closed ({entry.closed.outcome}).")  # type: ignore[union-attr]
+    outcomes = k.model.OUTCOMES
+    if outcome is None and len(outcomes) > 1:
+        raise ValueError(f"{k.words.capitalize()} is closed as one of: {', '.join(outcomes)}. Say which.")
+    outcome = outcome or outcomes[0]
+    if outcome not in outcomes:
+        raise ValueError(f"{k.words.capitalize()} is closed as {' or '.join(outcomes)}, not {outcome!r}.")
+    if rationale_required:
+        rationale = _required(rationale, "Closing an entry")
+    require_person(f"Closing {k.words}")
+    entry.closed = closure(paths.root, outcome, rationale)
+    file = save_entries(paths, k.model, log)
+    said = f"\nrationale: {entry.closed.rationale}" if entry.closed.rationale else ""
+    body = f"id: {entry.id}\noutcome: {outcome}{said}"
+    sha = auto_commit(paths.root, subject=f"Closed {k.name} {entry.id[:20]}…: {outcome}", body=body, paths=[file])
+    return entry, sha
+
+
+def remove_entry(ref: str, *, kind: str | None = None, root: Path | None = None) -> tuple[Entry, str]:
+    """Take an entry off the record: for a mistake, such as the wrong target. One that no longer applies
+    is closed instead, so it stays in the audit. An agent removes only what an AI proposed and nobody
+    has checked; anything else is the person's to remove."""
+    from latris.operations._actor import require_person
+
+    paths = require_project(root)
+    k, log, entry = _find(ref, paths, kind)
+    _refuse(k, "remove")
+    if entry.origin != "ai-proposed" or entry.checked is not None or not entry.stands:
+        require_person(f"Removing {k.words} a person wrote, checked or closed")
+    log.entries.remove(entry)
+    file = save_entries(paths, k.model, log)
+    sha = auto_commit(
+        paths.root, subject=f"Removed {k.name} {entry.id[:20]}…",
+        body=f"statement: {_truncate(entry.statement, 200)}", paths=[file],
     )
     return entry, sha
 

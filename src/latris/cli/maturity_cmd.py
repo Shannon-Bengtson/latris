@@ -50,8 +50,8 @@ def review_cmd(
 def approve_cmd(
     target: str = typer.Argument(..., help="Entity/edge/finding/mapping/milestone/lineage-node ID or label."),
     role: str = typer.Option("Reviewer", "--role", "-r", help="Your role in signing it off (defaults to 'Reviewer')."),
-    scope: str = typer.Option("Model", "--scope", "-s", help="What the sign-off covers (defaults to 'Model')."),
-    notes: str = typer.Option(None, "--notes", "-n", help="Optional notes."),
+    scope: str = typer.Option("Model", "--statement", "-s", help="What the sign-off covers (defaults to 'Model')."),
+    notes: str = typer.Option(None, "--rationale", help="The signer's notes."),
     confirmed_by_person: bool = CONFIRMED_BY_PERSON,
 ) -> None:
     """Sign the target off: a sign-off with your name and role. It stands until the target changes."""

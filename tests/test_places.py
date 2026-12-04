@@ -65,7 +65,7 @@ def test_every_help_topic_has_a_place() -> None:
         ("export dot", "communicate.diagram"),
         ("predict", "use.prediction"),
         ("evidence check", "evidence"),
-        ("signoff record", "review"),
+        ("signoff add", "review"),
         ("version milestone", "versions"),
         ("checkpoint record", "ai"),
         ("sync push", "project"),

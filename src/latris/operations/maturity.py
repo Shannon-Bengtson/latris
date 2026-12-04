@@ -223,7 +223,7 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone or a version (a sign-off about the whole model is `latris signoff record`)"
+    "a milestone or a version (a sign-off about the whole model is `latris signoff add`)"
 )
 
 
@@ -255,6 +255,14 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
         return [node] if node.id == tid else [], paths.lineage_node_yaml, lambda: dump_model(
             node, paths.lineage_node_yaml)
     raise ValueError(_NO_RUNG)
+
+
+def thing_at(address: Address, paths: ProjectPaths) -> Any | None:
+    """The stored thing ``address`` names, to read; None for the model as a whole."""
+    if address.target_id is None:
+        return None
+    things, _, _ = _open(address, paths)
+    return things[0] if things else None
 
 
 def _resolve_open(target: str, paths: ProjectPaths) -> tuple[str, list[Any], Path, Callable[[], None]]:

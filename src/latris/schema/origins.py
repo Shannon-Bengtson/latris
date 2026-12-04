@@ -83,3 +83,14 @@ def kinds_for(origin: str) -> tuple[OriginKind, ...]:
 
 
 ALL_ORIGINS: tuple[ProvenanceOrigin, ...] = get_args(ProvenanceOrigin)
+
+ORIGIN_WORDS: dict[ProvenanceOrigin, str] = {
+    "human-direct": "written by a person",
+    "human-elicited": "elicited",
+    "ai-proposed": "proposed by an AI",
+    "data-derived": "from data",
+    "imported": "imported",
+    "mixed": "from several origins",
+    "computed": "computed",
+}
+"""Each origin for a reader: the same words in the report, the command line and the app."""

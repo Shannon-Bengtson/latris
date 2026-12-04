@@ -503,7 +503,7 @@ def set_uncertainty(
     node: str = typer.Argument(..., help="The node whose probability table is uncertain."),
     n: float = typer.Option(..., "--n", help="How many observations the table is worth (small = a rough guess)."),
     row: str | None = typer.Option(None, "--row", help="Just one row: 'Parent=state,Other=state'."),
-    reason: str = typer.Option("", "--reason", help="Why this much confidence (e.g. 'elicited from two experts')."),
+    reason: str = typer.Option("", "--rationale", help="Why this much confidence (e.g. 'elicited from two experts')."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing it."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:
@@ -767,7 +767,7 @@ def set_scenario(
     extends: str | None = typer.Option(
         None, "--extends", help="Build on another saved BN scenario: its changes apply first, these on top."),
     description: str = typer.Option("", "--description", "-d", help="What the scenario represents."),
-    reason: str = typer.Option("", "--reason", help="Why these values (assumption, policy, source)."),
+    reason: str = typer.Option("", "--rationale", help="Why these values (assumption, policy, source)."),
     source: str | None = typer.Option(None, "--source", help="Source ID backing the values."),
     origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
 ) -> None:

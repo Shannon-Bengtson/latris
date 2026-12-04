@@ -492,7 +492,7 @@ def test_cli(project):
     out = run("sweep", "--input", "Depth", "--steps", "5")
     assert "increasing" in out and "recorded" in out
     run("uncertainty", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
-        "--reason", "range for natural streams")
+        "--rationale", "range for natural streams")
     out = run("monte-carlo", "--runs", "200")
     assert "What drives Discharge" in out and "Held fixed" in out and "recorded" in out
     run("uncertainty", "Roughness", "--clear")

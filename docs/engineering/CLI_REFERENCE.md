@@ -45,9 +45,9 @@ one are by command group.
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
-| *Evidence* (track) | `assumption add`, `decision log`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence remove`, `exclusion add`, `prediction add`, `question add`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
+| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `prediction add`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
 | *Data* (track) | `data add`, `data list`, `data show` |
-| *Review and challenge* (track) | `challenge list`, `challenge open`, `challenge resolve`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff record` |
+| *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Verification and validation* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
 | *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
@@ -138,7 +138,7 @@ latris project show
 latris project set-question "..."
 latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience
 latris project select-models <model-types>
-latris project choose <model-type> --why "..."   # choose one and record why (the report's Modelling Approach)
+latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris build --spec model.yaml [--verified-by human|ai]   # '-' reads stdin
 ```
 
@@ -203,11 +203,14 @@ latris ref import <bibfile>
 latris ref snapshot <bibkey> --url <url> --extract "..." [--kind abstract|landing_page_text|full_text_excerpt]   # keep a fetched passage against a reference
 latris ref fetch <bibkey> [--url <url>]   # fetch a reference's full text (default: its url, or doi.org/<doi>)
 
-latris evidence add <target> <attribute> <bibkey> [--verified-by human|ai] [--notes "..."] [--contradicts]
+latris evidence add <target> <attribute> <bibkey> [--verified-by human|ai] [--statement "..."] [--contradicts]
 latris evidence check <target> <attribute> <bibkey> supports|against|off-topic|too-little|unchecked     --rationale "..." [--quote "..."] [--by human|ai]
     # --quote is looked up in the source's stored text (snapshot, fetched full text, abstract);
     # an AI's quote that isn't found is refused, and an AI's `supports` needs one.
-latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]
+latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]   # or: evidence remove <evidence-id>
+latris evidence list [--target <target>] [--attribute <attribute>]
+latris evidence show <evidence-id>
+latris evidence edit <evidence-id> --statement "..."    # the note only: the verdict is changed by a new check
 # <target>: a factor (label or ID) or a link ("From -> To", or its edge ID)
 # <attribute>: description, existence, confidence (links), or a value the target holds:
 #   its model type's attribute (polarity, weight) or written with the type (sd:constant).
@@ -216,7 +219,7 @@ latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]
 
 A citation is a provenance entry like an assumption or a question
 (`provenance/evidence.yaml`): it has an ID, the person responsible, and the
-agent that wrote it when one did. `--notes` is stored as its `statement`.
+agent that wrote it when one did. `--statement` is what the source is cited for, in your words.
 Each `evidence check` sets the verdict and adds a line to its `rationale`
 (the old verdict, the new one, who checked, and why). `--by human` is the
 check on the ladder: it records who checked and when (`checked`). A check
@@ -255,28 +258,74 @@ list --maturity` take `proposed`, `checked` or `signed-off`.
 **Run by an AI agent** (the shell sets `CLAUDECODE`, `AI_AGENT` or
 `LATRIS_AGENT`): new work is recorded `ai-proposed`, `--by` /
 `--verified-by` default to `ai`, and commits carry
-`Recorded-by-agent: <name>`. `mature review|approve`, `signoff record`,
-`mapping approve`, `challenge resolve` and a check, build or prose
+`Recorded-by-agent: <name>`. `mature review|approve`, `signoff add`,
+`mapping approve`, `challenge close` and a check, build or prose
 `--by human` then need `--confirmed-by-person`: the person reviewed it and
 asked the agent to record it (the commit says so).
 `LATRIS_AGENT=none` turns detection off.
 
-## Provenance Logs
+## Provenance
 
 ```bash
-latris assumption add "..." [--rationale "..."] [--target <target>]
-latris decision log "..." --rationale "..." [--target <target>]
-latris signoff record --role "..." --scope "..." [--notes "..."]
-latris session record --attendees "..." --notes-file ...
-latris question add "..." [--target <target>]
-latris exclusion add "..." --rationale "..."
-latris prediction add "..." --horizon ...
-# --target: what the record is about: a factor (label, ID or prefix) or a link ("From -> To", or its
-#   edge ID). It is stored as the ID; a target that names nothing is refused. Without it, the record
-#   is about the model as a whole. The report names each record's target.
+latris provenance <target> [--attribute <attribute>]   # everything recorded about one thing
+latris provenance --model                              # ... about the model as a whole
+latris provenance [--kind <kind>] [--open]             # the register: every entry, with what each is about
 ```
 
-Each of these, and a challenge, is stored and returned (`--json`) in one
+`latris provenance <target>` prints the thing's block, in one order: how
+it came to be and whether a person has checked it, the reason for it, the
+record of what produced it, then each kind of entry about it. What is
+empty is left out. `--json` gives the same block as data (as
+`GET /api/provenance` does).
+
+### Entries
+
+Seven kinds of entry, with the same verbs and the same options:
+
+```bash
+latris assumption add "..." [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris decision   add "..." --rationale "..."   [--target <target>] [--attribute <attribute>]
+latris exclusion  add "..." --rationale "..."   [--target <target>] [--attribute <attribute>]
+latris question   add "..." [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris challenge  add "..." [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris signoff    add ["what it covers"] --role "..." [--target <target>] [--rationale "..."]
+latris evidence   add <target> <attribute> <bibkey> ...        # a citation names its claim and its source (Evidence, above)
+
+latris <kind> list [--target <target>] [--attribute <attribute>] [--open]
+latris <kind> show <id>
+latris <kind> edit <id> [--statement "..."] [--rationale "..."] [--target <target>] [--attribute <attribute>]
+latris <kind> close <id> [--outcome <outcome>] --rationale "..."
+latris <kind> remove <id>
+# --target: what the entry is about: a factor (label, ID or prefix), a link ("From -> To", or its edge ID),
+#   or the ID of a finding, mapping, milestone or version. It is stored as the ID; a target that names
+#   nothing is refused. Without it, the entry is about the model as a whole.
+# --attribute: the one claim about the target it concerns (polarity, description, existence, a value).
+# <id>: the entry's ID, or enough of its start to name one entry (as `list` prints it).
+```
+
+- **`close`** keeps the entry on record with its outcome, the reason, who
+  closed it and when. The outcome is the kind's own: an assumption is
+  `withdrawn`, a decision `reversed`, an exclusion `lifted`, a sign-off
+  `withdrawn`, a question `answered` or `abandoned`, a challenge
+  `retained-unchanged`, `retained-with-caveat`, `modified`, `split`,
+  `removed` or `unresolved`. Where there is more than one, say which with
+  `--outcome`. Closing is a person's call: an AI agent passes
+  `--confirmed-by-person` when the person asked it to.
+- **`remove`** takes an entry off the record, for a mistake such as the
+  wrong target. An AI agent can remove what an AI proposed and nobody has
+  checked; anything else needs `--confirmed-by-person`.
+- **`edit`** changes only what you give, and clears the entry's check.
+  A closed entry isn't edited.
+- Two verbs don't exist, on purpose: a citation is never closed (one that
+  is wrong is removed), and a sign-off is never edited (withdraw it and
+  sign again).
+
+```bash
+latris session record --date YYYY-MM-DD --attendee "..." [--notes "..." | --notes-file ...]
+latris prediction add "..." --horizon ...
+```
+
+Every entry is stored and returned (`--json`) in one
 shape: `statement` (the text), `author` (the responsible person), `origin`
 (with `agent`, when an AI agent wrote it), `rationale`, `target_id`,
 `attribute` and `closed` (what happened to it, why, by whom and when; empty
@@ -287,7 +336,7 @@ while it stands). SCHEMA_NOTES.md → "Provenance entries".
 ```bash
 latris checkpoint show                     # each checkpoint's state, and the one to ask now (questions built from the model)
 latris checkpoint record structure --answers "..."   # the person's words; --question what you asked, --via chat
-latris checkpoint skip values --reason "..."         # carry on without them; the report says so
+latris checkpoint skip values --rationale "..."         # carry on without them; the report says so
 latris checkpoint pace just-build          # the person said carry on alone: stop asking (`ask` turns it back on)
 ```
 
@@ -297,18 +346,17 @@ driving the CLI also sees the open one after `build` and `check handover`.
 ## Challenges
 
 ```bash
-latris challenge open <target> "argument..." [--attribute <attribute>]   # target and attribute as for `evidence add`
+latris challenge add "argument..." [--target <target>] [--attribute <attribute>]
 latris challenge turn <challenge-id> "..."
-latris challenge resolve <challenge-id> --state retained|retained-caveat|modified|split|removed|unresolved
-latris challenge list
-latris challenge show <challenge-id>
+latris challenge close <challenge-id> --outcome retained-unchanged|retained-with-caveat|modified|split|removed|unresolved --rationale "..."
+latris challenge list | show <challenge-id> | edit <challenge-id> ... | remove <challenge-id>   # as for every entry (Provenance, above)
 ```
 
 ## Views, Mappings, Lineage
 
 ```bash
 latris mapping add <factor-or-link> <model-type>          # put it in (back in, if left out)
-latris mapping leave-out <factor-or-link> <model-type> [--reason "..."]   # and keep it out
+latris mapping leave-out <factor-or-link> <model-type> [--rationale "..."]   # and keep it out
 latris mapping list [--view <model-type>]                 # mappings, and what's left out
 latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mapping
 
@@ -491,12 +539,12 @@ latris bn query [-q node] [-e node=state] [-s "node=state:0.8"] [--likelihood "n
                                                # --set is an intervention (do-operator), --scenario a saved BN scenario
 latris bn explain [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [--over node ...]
                                                # most likely explanation (MPE / MAP), recorded
-latris bn set-uncertainty <node> --n 20 [--row "Parent=state,..."] [--reason] [--source]
+latris bn set-uncertainty <node> --n 20 [--row "Parent=state,..."] [--rationale] [--source]
 latris bn uncertainty | clear-uncertainty <node>
 latris bn monte-carlo <target> [--state s] [-e ...] [-s ...] [--likelihood ...] [--set node=state] [--runs 500] [--seed 1234] [--max-seconds 60] [--scenario NAME]
 latris bn sensitivity <target>                 # provenance-aware sensitivity analysis
 latris bn set-scenario NAME [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [-t "Node[Parent=state]=0.1,0.9"]
-                            [--extends NAME] [-d DESCRIPTION] [--reason] [--source] [--origin]
+                            [--extends NAME] [-d DESCRIPTION] [--rationale] [--source] [--origin]
                                                # a named what-if: observations, settings and table overrides; the model is unchanged
 latris bn scenarios | remove-scenario NAME     # list them and what each changes; remove one (not one another extends)
 latris bn compare <target> -S NAME [-S NAME ...] [--state s] [--reference baseline|NAME] [-e ...] [-s ...] [--likelihood ...]
@@ -535,9 +583,9 @@ latris sd roles | equations | stocks | constants | tables   # listings
 latris sd check                                # readiness incl. dimensional consistency
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--json] [--no-record]
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
-latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--reason] [--source] [--origin]
+latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--rationale] [--source] [--origin]
 latris sd scenarios | remove-scenario NAME
-latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--reason] [--source]   # beta and gamma also take --mean --sd (method of moments)
+latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--rationale] [--source]   # beta and gamma also take --mean --sd (method of moments)
 latris sd uncertainty | clear-uncertainty <node>
 latris sd monte-carlo [--runs 200] [--seed 1234] [--sampling lhs|random] [--var V ...] [--scenario NAME] [--max-seconds 60]
 latris sd sensitivity <variable> [--metric final|peak|peak-time|min|mean|at:T] [--pct 10] [--scenario NAME]
@@ -594,7 +642,7 @@ latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--verified] 
 latris ft show                                        # the tree from the top event down
 latris ft check                                       # structure; exits 1 until complete
 latris ft analyse [--max-order N] [--no-record]       # cut sets, SPOFs, exact P(top), importance
-latris ft uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--reason] [--source] [--clear]
+latris ft uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear]
 latris ft monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
 ```
 
@@ -613,7 +661,7 @@ latris bowtie frequency <threat> <per_year> [--source] [--origin] [--verified] [
 latris bowtie show                                    # line by line
 latris bowtie check                                   # structure; exits 1 until complete
 latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier
-latris bowtie uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--reason] [--source] [--clear]
+latris bowtie uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear]
 latris bowtie monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
 ```
 
@@ -633,7 +681,7 @@ latris et frequency <initiating_event> <per_year> [--source] [--origin] [--verif
 latris et show                                        # sequences table (· = not asked)
 latris et check                                       # complete tree? exits 1 until it is
 latris et analyse [--no-record]                       # sequence and end-state probabilities / frequencies
-latris et uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--reason] [--source] [--clear] [--given "Heading=no"]
+latris et uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear] [--given "Heading=no"]
 latris et monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
 ```
 
@@ -685,9 +733,9 @@ latris dt show                                         # the tree with expected 
 latris dt check                                        # one root, a tree, payoffs, probabilities sum to 1
 latris dt analyse [--no-record]                        # best strategy, EVPI, probability thresholds
 latris dt range <target> <distribution> [--quantity payoff|value|probability|probabilities] [--mean M --sd S]
-                [--min] [--mode] [--max] [--alpha] [--beta] [--shape] [--scale] [--n N] [--reason] [--source]
+                [--min] [--mode] [--max] [--alpha] [--beta] [--shape] [--scale] [--n N] [--rationale] [--source]
                 [--origin] [--verified] [--clear]   # a terminal, a branch "Parent -> Child", or a chance node (dirichlet)
-latris dt correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--reason] [--source] [--verified]
+latris dt correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--rationale] [--source] [--verified]
                     [--clear]                    # two ranged values sampled together (rank correlation)
 latris dt psa [--runs 2000] [--seed 1234] [--sampling lhs|random] [--no-record]   # spread, how often best, EVPI,
                                                  # partial EVPI per input, drivers
@@ -719,7 +767,7 @@ latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominan
 latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio] [--strategy S]
                     [--mean M --sd S] [--n N] [...as dt range]   # a transition "From -> To", or a state
 latris markov correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--strategy S]
-                        [--other-strategy S] [--reason] [--source] [--verified] [--clear]
+                        [--other-strategy S] [--rationale] [--source] [--verified] [--clear]
 latris markov psa [--runs 1000] [--seed 1234] [--sampling lhs|random] [--no-record]   # CEAC, EVPI, partial
                                                  # EVPI per input, drivers
 ```
@@ -758,10 +806,10 @@ latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [-
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
 latris eq show | check
-latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--reason] [--source] [--remove]
+latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--rationale] [--source] [--remove]
 latris eq scenarios
 latris eq uncertainty <node> [triangular|uniform|normal|lognormal|beta|gamma] [--min --mode --max --mean --sd …]
-                      [--reason] [--source] [--verified] [--clear]
+                      [--rationale] [--source] [--verified] [--clear]
 latris eq evaluate [--scenario NAME …] [--set "Quantity=value"] [--no-record]
 latris eq sweep [--input NODE] [--target OUTPUT] [--low X] [--high X] [--steps 25] [--no-record]
 latris eq monte-carlo [--runs 2000] [--seed 1234] [--sampling lhs|random] [--target OUTPUT] [--no-record]

@@ -294,7 +294,7 @@ checkpoint — the structure once the map is connected, the values that matter
 most, whether the result surprises them, the report's reader — with questions
 built from the model. Ask, end your turn, and record their words with `latris
 checkpoint record`. If they'd rather you just build, do: `latris checkpoint
-skip <checkpoint> --reason "..."` or `latris checkpoint pace just-build`, and
+skip <checkpoint> --rationale "..."` or `latris checkpoint pace just-build`, and
 record each unanswered point with `latris question add` or `latris assumption
 add`, so the gap shows in the report instead of disappearing.
 
@@ -419,6 +419,7 @@ latris ref edit smith2021 --doi 10.1234/abcd     # correct a source (also --titl
 latris ref remove tuohy2015 --with-citations     # drop a source and its citations
 latris evidence remove "Workload -> Burnout" polarity smith2021   # detach one citation
 latris assumption add "Service demand stays steady as numbers fall."  # for unsourced links
+latris provenance "Workload -> Burnout"         # everything recorded about one thing, in one block
 latris view role cld "Volunteer departures" outcome   # the outcome isn't suggested as an intervention point
 
 latris check coherence                           # wording vs. polarity contradictions
@@ -469,7 +470,7 @@ Tips for agents:
   what-ifs (`latris sd set-scenario "Low emissions" --set "Emission Rate=80"`)
   and compare them (`sd simulate --scenario ...`); give uncertain values a
   range (`sd set-uncertainty "Emission Rate" triangular --min 90 --mode 120
-  --max 140 --reason "..."`), then `sd monte-carlo` (how sure: bands),
+  --max 140 --rationale "..."`), then `sd monte-carlo` (how sure: bands),
   `sd compare <variable> -s A -s B` (which option, on the same draws, with
   paired differences; `--metric total` sums over the run),
   `sd sensitivity <variable>` (which values matter, flagging unreviewed ones)
@@ -516,7 +517,7 @@ Tips for agents:
   default when an agent runs it). Links can be named `"From -> To"`
   wherever a command takes one.
 - **Approving is the person's call.** Approvals, reviews, sign-offs,
-  resolved challenges and a check `--by human` ask an agent for
+  closed entries (a resolved challenge, an answered question) and a check `--by human` ask an agent for
   `--confirmed-by-person`. Pass it only when the person reviewed it
   themselves and asked you to record their decision (common when they
   build in a chat); the commit says you recorded it for them. Otherwise

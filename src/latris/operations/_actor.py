@@ -62,6 +62,16 @@ def check(root: Path, checked: bool = True) -> Check | None:
     return Check(author=author(root))
 
 
+def require_person(action: str) -> None:
+    """Refuse an act that is a person's judgement when an AI agent drives the session, unless the agent
+    is recording what the person told it (``--confirmed-by-person``; the commit then says so)."""
+    if default_origin() != "human-direct" and os.environ.get(FOR_PERSON_ENV) != "1":
+        raise ValueError(
+            f"{action} is a person's call, and this session is driven by an AI agent. If the person asked "
+            "you to record it, say so (--confirmed-by-person on the command line); otherwise leave it for them."
+        )
+
+
 def with_check(root: Path, changed: dict) -> dict:
     """The fields an edit writes, with ``checked`` as it should be stored: the check made now when the caller
     says a person has checked it, and none otherwise. Changing a thing clears its check, so an edit that

@@ -495,6 +495,32 @@ def _section_nodes(rep: _Report) -> None:
                 )
             rep.out.extend(_table((["ID"] if rep.show_ids else []) + ["Kind", "Label", "Description"], rows))
         rep.out.append("")
+        _recorded_about(rep, rep.substrate.entities, "factor", "What is recorded about each factor")
+
+
+def _recorded_about(rep: _Report, things: list[Any], kind: str, heading: str) -> None:
+    """Each thing's provenance block, beside the things: how it stands, the reason for it and what has
+    been said about it, in the order and words ``latris provenance`` uses. A thing nothing has been said
+    about is left out, and nothing is said of what is missing. A pack for a reader leaves out the
+    entries that have been closed."""
+    from latris.operations import provenance_view as pv
+
+    shown = []
+    for block in pv.blocks(things, kind, root=rep.paths.root):
+        rows = pv.block_rows(block, for_reader=rep.reader)
+        if any(label != "Produced by" for label, _ in rows):
+            shown.append((block, rows))
+    if not shown:
+        return
+    rep.out += [f"### {heading}", ""]
+    for block, rows in shown:
+        standing = pv.block_standing(block, for_reader=rep.reader)
+        rep.out += [f"**{_md_escape(block.name)}**" + (f" ({standing})" if standing else ""), ""]
+        label = ""
+        for head, text in rows:
+            label = head or label
+            rep.out.append(f"- {label}: {_md_escape(text)}")
+        rep.out.append("")
 
 
 def _section_edges(rep: _Report) -> None:
@@ -566,6 +592,7 @@ def _section_edges(rep: _Report) -> None:
                 rep.out.append("")
                 _emit_edge_table(other_edges)
                 rep.out.append("")
+            _recorded_about(rep, rep.substrate.edges, "link", "What is recorded about each link")
 
 
 def _section_contested(rep: _Report) -> None:

@@ -115,7 +115,7 @@ def test_resolve_refuses_already_resolved(project_with_edge) -> None:
     root, _, _, edge = project_with_edge
     ch, _ = ch_ops.open_challenge(edge.id, "arg", root=root)
     ch_ops.resolve_challenge(ch.id, "removed", root=root)
-    with pytest.raises(ValueError, match="already resolved"):
+    with pytest.raises(ValueError, match="already closed"):
         ch_ops.resolve_challenge(ch.id, "modified", root=root)
 
 

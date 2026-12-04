@@ -102,7 +102,7 @@ def record(
 @handle_cli_errors
 def skip(
     checkpoint: str = typer.Argument(..., help="framing | structure | values | surprise | audience"),
-    reason: str = typer.Option(..., "--reason", "-r", help="Why you're carrying on without the person."),
+    reason: str = typer.Option(..., "--rationale", "-r", help="Why you're carrying on without the person."),
     via: str = typer.Option(None, "--via", help="Who decided to carry on, e.g. 'chat' (default: the agent)."),
 ) -> None:
     """Carry on past a checkpoint without the person; the report says so, and why."""

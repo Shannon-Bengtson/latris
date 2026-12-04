@@ -35,7 +35,7 @@ def mapping_add(
 def mapping_leave_out(
     l2_id: str = typer.Argument(..., help="Model-map factor or link (ID / prefix / label)."),
     view: str = typer.Argument(..., help="Model type to leave it out of (e.g. cld, sd)."),
-    reason: str = typer.Option(None, "--reason", "-r", help="Why it doesn't belong in this model type."),
+    reason: str = typer.Option(None, "--rationale", "-r", help="Why it doesn't belong in this model type."),
 ) -> None:
     """Leave a factor or link out of a model type, and keep it out (`mapping add` puts it back)."""
     entry, sha = mapping_ops.leave_out(l2_id, view, reason=reason)

@@ -128,20 +128,27 @@ def _resolve_link(
 
 def remove_evidence(
     target: str | None,
-    attribute: str,
-    bibkey: str,
+    attribute: str | None = None,
+    bibkey: str | None = None,
     *,
     rationale: str | None = None,
     root: Path | None = None,
 ) -> tuple[Evidence, str]:
-    """Detach an evidence link by (target, attribute, bibkey).
+    """Detach a citation: by (target, attribute, bibkey), or by its ID given alone as ``target``.
 
     The rationale is written into the commit body when present —
     that's the audit record (per the git-native design).
     """
     paths = require_project(root)
     store = _entries.load_entries(paths, Evidence)
-    link = _resolve_link(store, target, attribute, bibkey, paths)
+    if attribute is None and bibkey is None:
+        found = _entries.get_entry(target or "", kind="evidence", root=paths.root)
+        assert isinstance(found, Evidence)
+        link, attribute, bibkey = found, found.attribute, found.bibkey
+    elif attribute is None or bibkey is None:
+        raise ValueError("Name the citation by its ID, or by all three: the target, the attribute and the source.")
+    else:
+        link = _resolve_link(store, target, attribute, bibkey, paths)
     store.entries = [e for e in store.entries if e.id != link.id]
     _entries.save_entries(paths, Evidence, store)
 

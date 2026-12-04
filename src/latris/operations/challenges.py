@@ -14,9 +14,7 @@ from typing import get_args
 
 from latris.operations import provenance as _entries
 from latris.operations._actor import author as _author
-from latris.operations._actor import closure as _closure
 from latris.operations.commit import auto_commit
-from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
 from latris.schema import (
     Challenge,
@@ -60,27 +58,7 @@ def open_challenge(
     attribute: str | None = None,
     root: Path | None = None,
 ) -> tuple[Challenge, str]:
-    if not argument or not argument.strip():
-        raise ValueError("A challenge needs some text.")
-    paths = require_project(root)
-
-    address = _resolve_address(target, paths, attribute=attribute)
-    target_id, attribute = address.target_id, address.attribute
-
-    challenge = _entries.new_entry(
-        Challenge, paths, target_id=target_id, attribute=attribute, statement=argument.strip()
-    )
-    _entries.append(paths, challenge)
-
-    label = f"{target_id[:15]}…" if target_id else "model"
-    suffix = f"/{attribute}" if attribute else ""
-    sha = auto_commit(
-        paths.root,
-        subject=f"Opened challenge on {label}{suffix}",
-        body=f"id: {challenge.id}\nargument: {argument}",
-        paths=[paths.challenges_yaml],
-    )
-    return challenge, sha
+    return _entries.add_entry("challenge", argument, target=target, attribute=attribute, root=root)
 
 
 def resolve_challenge(
@@ -90,30 +68,15 @@ def resolve_challenge(
     rationale: str | None = None,
     root: Path | None = None,
 ) -> tuple[Challenge, str]:
+    """Close a challenge by what happened to the thing challenged. The app's route gives a rationale
+    when the person wrote one; ``latris challenge close`` always does."""
     if state == "open":
         raise ValueError(f"cannot resolve to 'open' — pass one of: {', '.join(TERMINAL_STATES)}")
     if state not in get_args(ChallengeState):
         raise ValueError(f"unknown state {state!r}. Valid terminal states: {', '.join(TERMINAL_STATES)}")
-
-    paths = require_project(root)
-    log = _entries.load_entries(paths, Challenge)
-    challenge = _resolve_challenge(query, log.entries)
-    if challenge.state != "open":
-        raise ValueError(f"challenge {challenge.id} is already resolved (state: {challenge.state!r})")
-
-    challenge.closed = _closure(paths.root, state, rationale)
-    _entries.save_entries(paths, Challenge, log)
-
-    body_lines = [f"id: {challenge.id}", f"state: {state}"]
-    if rationale:
-        body_lines.append(f"rationale: {rationale}")
-    sha = auto_commit(
-        paths.root,
-        subject=f"Resolved challenge {challenge.id[:20]}…: {state}",
-        body="\n".join(body_lines),
-        paths=[paths.challenges_yaml],
+    return _entries.close_entry(  # type: ignore[return-value]
+        query, outcome=state, rationale=rationale, kind="challenge", rationale_required=False, root=root
     )
-    return challenge, sha
 
 
 def add_turn(
