@@ -117,6 +117,32 @@ def _failures(active: list[Any]) -> list[str]:
     return [*out, ""]
 
 
+def _tested_range(active: list[Any], paths: ProjectPaths) -> list[str]:
+    """For each input a test changed, the range the tests that ran took it over."""
+    from latris.operations import test_state
+    from latris.operations._units import with_units
+
+    ranges = test_state.tested_ranges(active, paths)
+    if not ranges:
+        return []
+    rows = [[r.label, with_units(f"{r.low:g}", r.units or ""), with_units(f"{r.high:g}", r.units or ""),
+             str(r.tests)] for r in ranges]
+    return ["### Tested range", "",
+            "_The values the tests that ran gave each input. Outside them, no test says how the model behaves._",
+            "", *_table(["Input", "From", "To", "Tests"], rows)]
+
+
+def _fit_to_fitting_data(paths: ProjectPaths, model_types: list[str]) -> list[str]:
+    from latris.operations import test_state
+
+    lines = test_state.fits_to_fitting_data(paths, model_types)
+    if not lines:
+        return []
+    return ["### Fit to the data used for fitting", "",
+            "_How closely the model matches the rows it was fitted to. This is not a test: a model can match the "
+            "data it was fitted to and still predict badly._", "", *[f"- {_esc(line)}" for line in lines], ""]
+
+
 def _retired(found: list[Any]) -> list[str]:
     retired = [s for s in found if s.retired]
     if not retired:
@@ -161,9 +187,14 @@ def render_testing(
     for s in active:
         by_step.setdefault(test_kinds.kind(s.test.kind).step, []).append(s)
     out += _tables(by_step, result_times, show_ids) + _failures(active)
+    from latris.operations import test_state
+
     missing = _not_tested(by_step, outcomes, model_types)
+    missing += [f"- {_esc(line)}" for line in test_state.untested_outputs(active, paths, model_types)]
+    missing += [f"- {_esc(line)}" for line in test_state.evaluated_again(active)]
     if missing:
         out += ["### What was not tested", "", *missing, ""]
+    out += _tested_range(active, paths) + _fit_to_fitting_data(paths, model_types)
     if not reader:
         out += _retired(found)
     if reviews:

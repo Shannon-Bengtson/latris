@@ -154,6 +154,11 @@ def show_cmd(
         console.print(f"\n[bold]Targets:[/bold]  {', '.join(f.target_ids[:10])}")
     if f.payload:
         console.print(f"\n[bold]Payload keys:[/bold] {', '.join(f.payload.keys())}")
+    from latris.operations import test_state
+    from latris.repo.project import require_project
+
+    for line in test_state.finding_notes([f], require_project(None)).get(f.id, []):
+        console.print(f"\n[red]{line}[/red]")
 
 
 @app.command("check-stale")

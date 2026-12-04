@@ -194,6 +194,9 @@ class Signoff(Entry):
     role: str = "Reviewer"
     signed_at: datetime = Field(default_factory=now_utc)
     fingerprint: str = ""  # the state of the thing it covered; empty when none was recorded
+    # The state of the model's tests when it was given ("3 tests: 2 passed, 1 waived. Failures accepted
+    # by …"); None on a sign-off recorded before tests were.
+    tests: str | None = None
 
 
 class SignoffLog(_Base):
@@ -317,6 +320,10 @@ class Prediction(_Base):
     resolved_at: datetime | None = None
     resolved_by: HumanActor | None = None
     resolved_agent: str | None = None  # the AI agent that recorded the outcome, when one did
+    # What the model gave for ``observe`` when the claim was written, in the model's own units; None when
+    # the claim names no output or the model could not be read then.
+    model_said: float | None = None
+    model_said_units: str | None = None
 
     @model_validator(mode="after")
     def _one_claim(self) -> Prediction:

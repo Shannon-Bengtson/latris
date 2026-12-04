@@ -78,9 +78,13 @@ def list_findings_route(
         limit=limit,
         root=root,
     )
-    ladder = Ladder(require_project(root))
+    from latris.operations import test_state
+
+    paths = require_project(root)
+    ladder = Ladder(paths)
+    failing = test_state.finding_notes(results, paths)
     return {
-        "findings": [describe(f, ladder=ladder) for f in results],
+        "findings": [{**describe(f, ladder=ladder), "failed_tests": failing.get(f.id, [])} for f in results],
         "count": len(results),
     }
 
@@ -91,8 +95,11 @@ def get_finding_route(finding_id: str, root: Root) -> dict[str, Any]:
     """Retrieve a single finding by ID or prefix."""
     f = get_finding(finding_id, root=root)
     stale = check_staleness(f, root=root)
+    from latris.operations import test_state
+
+    failing = test_state.finding_notes([f], require_project(root))
     return {
-        "finding": describe(f, root=root),
+        "finding": {**describe(f, root=root), "failed_tests": failing.get(f.id, [])},
         "stale": stale,
     }
 

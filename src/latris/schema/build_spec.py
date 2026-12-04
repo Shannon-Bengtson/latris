@@ -171,6 +171,7 @@ class SpecSignoff(_Spec):
     by: str | None = None
     at: datetime | None = None
     stands: bool = False
+    tests: str | None = None  # the state of the model's tests when it was given
     closed: SpecClosed | None = None
 
 

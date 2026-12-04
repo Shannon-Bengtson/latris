@@ -822,10 +822,11 @@ def _section_signoffs(rep: _Report) -> None:
         else:
             for s in rep.signoffs:
                 notes = f" — _{s.rationale}_" if s.rationale else ""
+                tests = f" Tests when it was given: {_md_escape(s.tests)}" if s.tests else ""
                 rep.out.append(
                     f"- **{s.role}** on _{_md_escape(s.statement)}_ — "
                     f"{_actor_name(s.author)}, {s.signed_at.date().isoformat()}"
-                    f"{notes}{_signoff_standing(rep, s)}"
+                    f"{notes}{_signoff_standing(rep, s)}{tests}"
                 )
         rep.out.append("")
 
@@ -1153,6 +1154,9 @@ def _section_findings(rep: _Report) -> None:
         elif not visible:
             rep.out.append("_No findings recorded._")
         else:
+            from latris.operations import test_state
+
+            failing = test_state.finding_notes(visible, rep.paths)
             for cat in FINDING_CATEGORIES:
                 cat_findings = [f for f in visible if f.category == cat]
                 if not cat_findings:
@@ -1169,6 +1173,8 @@ def _section_findings(rep: _Report) -> None:
                     if f.detail:
                         for line in f.detail.splitlines():
                             rep.out.append(f"  {_md_escape(line)}")
+                    for line in failing.get(f.id, []):
+                        rep.out.append(f"  - **{_md_escape(line)}**")
                 rep.out.append("")
         rep.out.append("")
         _recorded_about(rep, visible, "finding", "What is recorded about each finding")
