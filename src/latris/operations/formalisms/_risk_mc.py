@@ -140,6 +140,6 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
             continue
         out.append(SpecRiskUncertainty(node=labels[e.target_id], distribution=e.distribution,  # type: ignore[arg-type]
                                        params=dict(e.params), given={labels[h]: a for h, a in given.items()},
-                                       reason=e.reason, source=e.source_id, origin=e.origin,
+                                       reason=e.rationale, source=e.source_id, origin=e.origin,
                                        verified=e.checked is not None))
     return sorted(out, key=lambda u: (u.node, sorted(u.given.items())))

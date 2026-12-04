@@ -24,6 +24,7 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema.attributes import EntryBase, _Base
+from latris.schema.common import Provenanced
 
 DTElement = Literal["decision", "chance", "terminal"]
 DT_ELEMENTS: tuple[str, ...] = ("decision", "chance", "terminal")
@@ -67,6 +68,6 @@ class DTChanceSet(_Base):
     entries: list[DTChanceEntry] = Field(default_factory=list)
 
 
-class DTSettings(_Base):
+class DTSettings(Provenanced):
     objective: Literal["maximise", "minimise"] = "maximise"
     units: str | None = None

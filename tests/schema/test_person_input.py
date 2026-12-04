@@ -13,18 +13,18 @@ ME = HumanActor(name="Pat", email="pat@example.com")
 def test_answered_needs_answers() -> None:
     with pytest.raises(ValidationError, match="needs the person's answers"):
         PersonInput(id=new_id("person-input"), checkpoint="framing", outcome="answered", answers="  ",
-                    authored_by=ME)
+                    author=ME)
 
 
 def test_skipped_needs_reason() -> None:
     with pytest.raises(ValidationError, match="needs a reason"):
-        PersonInput(id=new_id("person-input"), checkpoint="framing", outcome="skipped", authored_by=ME)
+        PersonInput(id=new_id("person-input"), checkpoint="framing", outcome="skipped", author=ME)
 
 
 def test_unknown_checkpoint_refused() -> None:
     with pytest.raises(ValidationError):
         PersonInput(id=new_id("person-input"), checkpoint="vibes", outcome="answered", answers="x",  # type: ignore[arg-type]
-                    authored_by=ME)
+                    author=ME)
 
 
 def test_defaults() -> None:

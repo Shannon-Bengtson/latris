@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from latris.schema._base import SchemaModel
 
@@ -121,14 +121,13 @@ class Provenanced(_Base):
     checked: Check | None = None
     rationale: str = ""
 
+    @field_validator("rationale", mode="before")
+    @classmethod
+    def _no_rationale_is_empty(cls, value: object) -> object:
+        return "" if value is None else value
 
-class Informants(_Base):
-    """Who did what to an attribute. Every role is a list of actors."""
 
-    proposed_by: list[HumanActor | AIActor | ExpertActor] = Field(default_factory=list)
-    extended_by: list[HumanActor | AIActor | ExpertActor] = Field(default_factory=list)
-    contested_by: list[HumanActor | AIActor | ExpertActor] = Field(default_factory=list)
-    approved_by: list[HumanActor | AIActor | ExpertActor] = Field(default_factory=list)
+PROVENANCE_FIELDS = frozenset(Provenanced.model_fields)  # for a dump of what a thing is, without its provenance
 
 
 class QuoteLocation(_Base):

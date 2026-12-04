@@ -28,7 +28,7 @@ def test_record_and_list_roundtrip(tmp_path, git_identity):
     )
     assert sha
     assert rec.id.startswith("analysis-run_")
-    assert rec.run_by.name  # filled from git identity
+    assert rec.author.name  # filled from git identity
     assert rec.input_model_commit  # HEAD captured
 
     got = runs_ops.list_runs(root=root)

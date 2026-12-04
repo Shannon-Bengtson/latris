@@ -57,7 +57,7 @@ def test_round_trip(tmp_path: Path):
         target_id="v", expression="hydraulic_radius ** (2/3) * SQRT(slope) / roughness", units="m/s",
         source_id="manning-1891", notes="uniform flow")])
     scenarios = EquationScenarioSet(scenarios=[EquationScenario(
-        name="Flood", description="bankfull", reason="design case",
+        name="Flood", description="bankfull", rationale="design case",
         overrides=[EquationOverride(target_id="d", value=2.5, units="m")])])
     for model, cls, name in ((values, EquationValueSet, "v.yaml"), (formulas, EquationFormulaSet, "f.yaml"),
                              (scenarios, EquationScenarioSet, "s.yaml")):

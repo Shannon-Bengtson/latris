@@ -82,7 +82,7 @@ def leave_out(
         raise ValueError(f"{l2_id} is already left out of {view_kind}")
 
     registry.entries = [m for m in registry.entries if not (m.l2_id == l2_id and m.l3_view == view_kind)]
-    entry = LeftOut(l2_id=l2_id, l3_view=view_kind, reason=reason)
+    entry = LeftOut(l2_id=l2_id, l3_view=view_kind, rationale=reason)
     registry.left_out.append(entry)
     dump_model(registry, paths.mappings_yaml)
     sha = auto_commit(

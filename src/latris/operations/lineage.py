@@ -68,7 +68,7 @@ def ensure_root_lineage(root: Path | None = None) -> LineageNode:
         id=new_id("version"),
         name=foundation.name or foundation.statement[:60],
         relationship="original",
-        created_by=_author(root),
+        author=_author(root),
     )
     dump_model(node, paths.lineage_node_yaml)
 
@@ -115,7 +115,7 @@ def create_milestone(
         name=name,
         commit_sha=sha,
         checked=_check(root, maturity != "proposed"),  # signing it off records the check too
-        created_by=_author(root),
+        author=_author(root),
         notes=notes,
         latris_version=latris.__version__,
     )
@@ -219,7 +219,7 @@ def _create_version(
         id=version_id,
         name=name,
         relationship="alternative",
-        created_by=_author(root),
+        author=_author(root),
         notes=notes,
     )
     dump_model(node, paths.lineage_node_yaml)
@@ -633,12 +633,12 @@ def reconcile(
     # Label this branch's state as a retained, archived version. Built from the
     # contested version's metadata (the loser line may be a synthesised root
     # with no committed lineage-node.yaml of its own).
-    created_by = node["created_by"] if isinstance(node, dict) else node.created_by.model_dump()
+    author = node["author"] if isinstance(node, dict) else node.author.model_dump()
     arch_node = LineageNode(
         id=archived_id,
         name=f"{name} (archived)",
         relationship="alternative",
-        created_by=HumanActor(**created_by) if isinstance(created_by, dict) else created_by,
+        author=HumanActor(**author) if isinstance(author, dict) else author,
         archived=True,
         superseded_by=version_id,
     )
@@ -695,7 +695,7 @@ def _synthesise_root(root: Path) -> LineageNode | None:
         id="version_ROOT",
         name=foundation.name or foundation.statement[:60],
         relationship="original",
-        created_by=HumanActor(name="(project creator)"),
+        author=HumanActor(name="(project creator)"),
     )
 
 

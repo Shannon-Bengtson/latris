@@ -639,12 +639,12 @@ def snapshot(*, root: Path | None = None) -> dict[str, Any]:
                 "valid_min": getattr(e, "valid_min", None), "valid_max": getattr(e, "valid_max", None),
                 "notes": e.notes if e else None, "source": e.source_id if e else None,
                 "origin": e.origin if e else None, "checked": e.checked is not None if e else None,
-                "uncertainty": ({"distribution": r.distribution, "params": r.params, "reason": r.reason}
+                "uncertainty": ({"distribution": r.distribution, "params": r.params, "reason": r.rationale}
                                 if r else None),
             })
     return {
         "quantities": rows,
-        "scenarios": [{"name": s.name, "description": s.description, "reason": s.reason, "source": s.source_id,
+        "scenarios": [{"name": s.name, "description": s.description, "reason": s.rationale, "source": s.source_id,
                        "changes": [{"quantity": m.labels.get(o.target_id, o.target_id), "value": o.value,
                                     "units": o.units, "units_display": display_units(o.units)}
                                    for o in s.overrides]}
@@ -773,7 +773,7 @@ def set_scenario(
     overrides = [parse_assignment(a, paths) for a in assignments]
     if len({o.target_id for o in overrides}) != len(overrides):
         raise ValueError("a scenario gives each quantity one value")
-    scenario = EquationScenario(name=name, description=description, overrides=overrides, reason=reason,
+    scenario = EquationScenario(name=name, description=description, overrides=overrides, rationale=reason,
                                 origin=origin, source_id=source_id, checked=check(paths.root, checked))
     store = get_scenarios(root=paths.root)
     store.scenarios = [s for s in store.scenarios if s.name.casefold() != scenario.name.casefold()] + [scenario]
@@ -822,7 +822,7 @@ def set_uncertainty(
     if current is None:
         raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
     entry = ParameterUncertainty(target_id=tid, distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=CELL, reason=reason, source_id=source_id, origin=origin,
+                                 parameter_cell_id=CELL, rationale=reason, source_id=source_id, origin=origin,
                                  checked=check(paths.root, checked))
     sampler = smp.Sampler(entry)
     lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
@@ -1132,7 +1132,7 @@ def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", ta
         e, v = ranges[k], m.values[k]
         sampler = smp.Sampler(e)
         drivers.append({"input": m.labels[k], "role": m.roles[k], "units": v.units, "point": v.value,
-                        "distribution": e.distribution, "params": e.params, "reason": e.reason, "origin": e.origin,
+                        "distribution": e.distribution, "params": e.params, "reason": e.rationale, "origin": e.origin,
                         "source": e.source_id, "weak": e.checked is None or e.contested,
                         "p5": sampler.quantile(0.05), "p95": sampler.quantile(0.95),
                         "outside_valid": sum(1 for d in kept if v.outside(d[k])) / len(kept),

@@ -223,7 +223,7 @@ def set_scenario(
     parent = _find(extends, store.scenarios).name if extends and extends.strip() else None
     scenario = BNScenario(
         name=name.strip(), description=description, extends=parent, evidence=evidence, soft=soft_d,
-        likelihood=like_d, interventions=interventions, tables=overrides, reason=reason, origin=origin,
+        likelihood=like_d, interventions=interventions, tables=overrides, rationale=reason, origin=origin,
         source_id=source_id,
     )
     if parent is not None and parent.lower() == scenario.name.lower():

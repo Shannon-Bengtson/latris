@@ -370,10 +370,10 @@ def _export(paths, labels: dict[str, str]):
                                     origin=e.origin, verified=verified(e))
                 for e in eq.get_formulas(root=paths.root).entries if roles.get(e.target_id) in eq.FORMULA_ROLES]
     ranges = [SpecEquationUncertainty(node=labels[e.target_id], distribution=e.distribution,  # type: ignore[arg-type]
-                                      params=dict(e.params), reason=e.reason, source=e.source_id, origin=e.origin,
+                                      params=dict(e.params), reason=e.rationale, source=e.source_id, origin=e.origin,
                                       verified=verified(e))
               for e in eq.specs(paths).values() if e.target_id in roles]
-    scenarios = [SpecEquationScenario(name=s.name, description=s.description, reason=s.reason, source=s.source_id,
+    scenarios = [SpecEquationScenario(name=s.name, description=s.description, reason=s.rationale, source=s.source_id,
                                       origin=s.origin, verified=verified(s),
                                       set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides])
                  for s in eq.get_scenarios(root=paths.root).scenarios

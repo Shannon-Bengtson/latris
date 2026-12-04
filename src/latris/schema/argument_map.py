@@ -53,7 +53,6 @@ class ArgumentClaimEntry(EntryBase):
 
     attribute: str = "claim"
     assessment: Assessment | None = None
-    rationale: str | None = None
 
 
 class ArgumentClaimSet(_Base):

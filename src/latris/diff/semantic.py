@@ -327,8 +327,6 @@ def _diff_attribute_set(
             parts.append(f"value: {_fmt_value(o.value)} → {_fmt_value(n.value)}")
         if o.contested != n.contested:
             parts.append(f"contested: {o.contested} → {n.contested}")
-        if o.informants != n.informants:
-            parts.append("informants updated")
         # Shared with entries that don't carry these fields: read them softly.
         if getattr(o, "quote_location", None) != getattr(n, "quote_location", None):
             parts.append("quote location updated" if n.quote_location else "quote location removed")
@@ -397,8 +395,6 @@ def _diff_evidence(
             parts.append("quote updated" if n.quote else "quote removed")
         if o.quote_verified != n.quote_verified:
             parts.append(f"quote_verified: {o.quote_verified} → {n.quote_verified}")
-        if o.informants != n.informants:
-            parts.append("informants updated")
         # Shared with entries that don't carry these fields: read them softly.
         if getattr(o, "quote_location", None) != getattr(n, "quote_location", None):
             parts.append("quote location updated" if n.quote_location else "quote location removed")
@@ -451,7 +447,7 @@ def _diff_mappings(
         old.left_out if old else [], new.left_out if new else [], key=lambda x: (x.l2_id, x.l3_view),
     )
     for x in gone:
-        why = f": {_truncate(x.reason, 50)}" if x.reason else ""
+        why = f": {_truncate(x.rationale, 50)}" if x.rationale else ""
         events.append(SemanticEvent(
             "left_out_of_view", f"Left {_name(x.l2_id)} out of the {x.l3_view} view{why}", path, target_id=x.l2_id,
         ))

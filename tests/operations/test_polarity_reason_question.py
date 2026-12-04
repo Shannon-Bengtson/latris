@@ -54,12 +54,12 @@ def test_flipping_again_does_not_ask_twice(empty_project_root: Path, link: str) 
     ("reason", "kept", "resolution"),
     [
         ("Fewer cars as transit improves.", "Fewer cars as transit improves.", "rewritten"),
-        ("   ", None, "removed"),
+        ("   ", "", "removed"),
         ("More cars, more exhaust.", "More cars, more exhaust.", "kept"),
     ],
 )
 def test_editing_or_removing_the_reason_answers_it(
-    empty_project_root: Path, link: str, reason: str, kept: str | None, resolution: str
+    empty_project_root: Path, link: str, reason: str, kept: str, resolution: str
 ) -> None:
     set_view_attribute(link, "cld", "polarity", "+", rationale="More cars, more exhaust.", root=empty_project_root)
     set_view_attribute(link, "cld", "polarity", "-", root=empty_project_root)

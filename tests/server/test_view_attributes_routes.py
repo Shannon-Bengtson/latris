@@ -111,6 +111,6 @@ def test_a_reason_sent_with_a_polarity_is_stored_and_a_blank_one_removes_it(
     assert [q["concerns"] for q in questions] == ["polarity_reason"]
 
     assert client.put(url, json={"value": "+", "rationale": ""}).status_code == 200
-    assert client.get("/api/views/cld/attributes/polarity").json()["entries"][0]["rationale"] is None
+    assert client.get("/api/views/cld/attributes/polarity").json()["entries"][0]["rationale"] == ""
     questions = client.get("/api/state").json()["provenance"]["questions"]["entries"]
     assert questions[0]["closed"]["outcome"] == "answered"

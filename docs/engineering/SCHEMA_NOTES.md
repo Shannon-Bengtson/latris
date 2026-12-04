@@ -24,7 +24,6 @@ small and the git history load-bearing.
 | Branch / version parentage | **Git** (commit graph + refs) | `repo/lineage_index.py` |
 | Where a thing stands on the ladder (`Maturity`) | **Computed** from its `checked` and the sign-offs about it | `operations/maturity.py::Ladder` |
 | Evidence audit axes (`source_access`, `support_verdict`, `quote`) | **Schema** | `EvidenceLink` fields |
-| Multi-actor lifecycle (`Informants`) | **Schema** | `entry.informants` |
 | Semantic attribution diverging from commit author (`author`) | **Schema** | dedicated fields — survive rebases/squashes/amends that would corrupt git author |
 | Event timestamps semantically distinct from creation (`held_at`, `signed_at`, `at`, `updated_at`) | **Schema** | dedicated fields |
 
@@ -44,7 +43,7 @@ small and the git history load-bearing.
 
 ### What the schema deliberately DOES carry (despite a git equivalent)
 
-- `author` on entries (and `created_by` on milestones) — semantic attribution can legitimately diverge
+- `author` on entries, versions, milestones, datasets and runs — semantic attribution can legitimately diverge
   from the commit author (e.g. Alice's notes are committed by Bob).
   Rebases, squashes, and amends would corrupt these if they were
   derived from `git log`.
@@ -120,7 +119,9 @@ the check" below); and the stored `maturity` is gone from factors, links, findin
 and milestones, with the rung worked out instead (see "The ladder" below). A finding's `reviewed_at` /
 `reviewed_by` went with it (its `checked` says both), and a `Signoff` gained `fingerprint` and
 `withdrawn`; and the six kinds of entry in `provenance/` and `ai/challenges.yaml` share one base with
-one name each for who, what and why (see "Provenance entries" below). The v6 → v7 transition is a **hard break** like the one before it: there are no
+one name each for who, what and why (see "Provenance entries" below); every other record's who is `author`
+and every value's why is `rationale`; `informants` is gone; and a model type's settings, scenarios, mappings,
+versions and milestones carry the whole provenance block. The v6 → v7 transition is a **hard break** like the one before it: there are no
 aliases and no migration, a file that still says `verification:` or `maturity:` is refused on load, and the library's
 models are rebuilt from their build specs.
 
@@ -389,14 +390,6 @@ how each closes.
 This is a load-bearing concept-doc commitment. `EvidenceLink` keys by
 `(target_id, attribute_name) → list[Citation]`, not by `target_id` alone.
 
-## Informants list
-
-Every attribute carries a list of informants with roles:
-`proposed_by`, `extended_by`, `contested_by`, `approved_by`. Each entry is
-an `Actor` — `HumanActor` (name + optional email), `AIActor` (model id),
-or `ExpertActor` (see "Expert as actor" below). Used by the semantic
-diff to show who touched what.
-
 ## Expert as actor
 
 `ExpertActor` is a sibling of `HumanActor` and `AIActor`, distinguished
@@ -409,18 +402,33 @@ design spec (held in the private design docs).
 
 ## Origin and the check
 
-Factors, links, attribute values, findings, data links and quantitative
-parameter cells carry two separate provenance fields (`EvidenceLink`
-carries `origin` plus its own audit axes — `verified_by`,
-`source_access`, `support_verdict`, quote — instead of `checked`: a
-piece of evidence is checked by the citation check; see
-`schema/common.py`):
+Every thing with provenance carries the same four fields, declared once
+(`schema/common.py::Provenanced`): factors, links, every attribute value
+and range, scenarios, table rows, a model type's settings, mappings, data
+links, findings, versions, milestones and every entry.
 
 ```
-origin:  ProvenanceOrigin = human-direct | human-elicited | ai-proposed
-                          | data-derived | imported | mixed | computed
-checked: Check | None     = {author: HumanActor, at: datetime}
+origin:    ProvenanceOrigin = human-direct | human-elicited | ai-proposed
+                            | data-derived | imported | mixed | computed
+source_id: str | None       = the record of what produced it
+checked:   Check | None     = {author: HumanActor, at: datetime}
+rationale: str              = why it is this and not something else ("" when none was given)
 ```
+
+`tests/schema/test_one_block.py` is the guard: a stored model that
+declares any of the four without inheriting `Provenanced` fails it, unless
+it is on the short list of things that aren't a thing with provenance (the
+reason an entry was closed, say), and that list only shrinks. The same
+test keeps the names the block replaced from coming back: one name for who
+(`author`, not `authored_by`, `raised_by`, `opened_by`, `created_by`,
+`set_by`, `registered_by` or `run_by`), one for why (`rationale`, not
+`reason`), and no `informants` (four lists of actors on every value that
+no operation ever wrote).
+
+`EvidenceLink` still carries `origin` and `source_id` beside its own audit
+axes (`verified_by`, `source_access`, `support_verdict`, quote) instead of
+`checked`: a piece of evidence is checked by the citation check. It joins
+the block when evidence becomes an entry.
 
 `origin` says where a thing came from and never changes when someone
 looks at it. `checked` says a person has confirmed it is right as
@@ -443,6 +451,13 @@ Operations and routes take `checked: bool` (the CLI's `--verified`, a
 build spec's `verified:`) and store the `Check`; result payloads carry
 `"checked": true | false`. `checked` is the second rung of the one
 ladder (proposed, checked, signed off); see "The ladder" above.
+
+What is stored uses the one name. What a person or an agent types doesn't
+yet everywhere: the CLI's `--reason` and `--notes`, a build spec's
+`reason:`, the request bodies of the routes, and the `reason` key in some
+result payloads keep their names until the vocabulary step
+([#145](https://github.com/Shannon-Bengtson/latris/issues/145)), which
+brings its own guard.
 
 ## Source-id reference pattern
 
@@ -498,7 +513,7 @@ Per-formalism parameter files live under `views/parameters/`:
 `dag-coefficients.yaml`, `fault_tree-probability.yaml`, plus shared
 `node-state-spaces.yaml`. Each parameter cell is keyed
 `(target_id, parameter_name, ...)` and carries the same `origin /
-checked / source_id / informants` machinery as attributes —
+checked / source_id / rationale` block as attributes —
 so a CPT row produced by SHELF elicitation, fitted from data, or
 typed in by hand all coexist with full per-row audit. Validation
 (does every required cell exist? does it conform to the view's

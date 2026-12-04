@@ -124,7 +124,7 @@ def log_model_choice(
         action=action,  # type: ignore[arg-type]
         rationale=rationale,
         origin=origin,  # type: ignore[arg-type]
-        authored_by=_author(paths.root),
+        author=_author(paths.root),
     )
     _append(ModelChoiceLog, paths.model_choices_yaml, entry)
     sha = auto_commit(
@@ -267,7 +267,7 @@ def add_prediction(
         id=new_id("prediction"),
         statement=statement,
         horizon=horizon,
-        authored_by=_author(paths.root),
+        author=_author(paths.root),
     )
     _append(PredictionLog, paths.predictions_yaml, entry)
     sha = auto_commit(

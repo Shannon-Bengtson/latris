@@ -574,12 +574,12 @@ def _ghost_for_branch(root: Path, remote: str, branch: str) -> dict[str, Any]:
                 "version_id": node.id,
                 "name": node.name,
                 "maturity": Ladder(require_project(root), ref=f"{remote}/{branch}").rung(node),
-                "created_by": node.created_by.model_dump(mode="json"),
+                "author": node.author.model_dump(mode="json"),
             }
         )
     except (git.GitError, ValueError):  # no lineage node at that ref, or not a readable one
         info.update(
-            {"version_id": None, "name": branch, "maturity": "proposed", "created_by": None}
+            {"version_id": None, "name": branch, "maturity": "proposed", "author": None}
         )
     return info
 

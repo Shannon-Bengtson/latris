@@ -58,7 +58,7 @@ def test_leave_out_keeps_it_out_and_mapping_puts_it_back(project):
     auto_project("cld", root=root)  # what the app does when the type is opened
     assert a.id not in {m.l2_id for m in mapping_ops.list_mappings("cld", root=root)}
     [left] = mapping_ops.list_left_out("cld", root=root)
-    assert left.l2_id == a.id and left.reason == "Not part of the loop story"
+    assert left.l2_id == a.id and left.rationale == "Not part of the loop story"
 
     mapping_ops.map_to_view(a.id, "cld", root=root)
     assert mapping_ops.list_left_out("cld", root=root) == []

@@ -39,17 +39,17 @@ class PersonInput(_Base):
     outcome: Literal["answered", "skipped"]
     questions: list[str] = Field(default_factory=list)  # what was asked
     answers: str | None = None  # the person's words, as relayed
-    reason: str | None = None  # why it was skipped
+    rationale: str | None = None  # why it was skipped
     covers: list[str] = Field(default_factory=list)  # element ids the checkpoint covered (structure: staleness)
     relayed_by: str | None = None  # the agent that relayed it ("claude-code", "latris-mcp"); None: typed by the person
-    authored_by: HumanActor  # the responsible person (no AI-authored records)
+    author: HumanActor  # the responsible person (no AI-authored records)
     recorded_at: datetime = Field(default_factory=now_utc)
 
     @model_validator(mode="after")
     def _outcome_has_its_text(self) -> PersonInput:
         if self.outcome == "answered" and not (self.answers and self.answers.strip()):
             raise ValueError("an answered checkpoint needs the person's answers")
-        if self.outcome == "skipped" and not (self.reason and self.reason.strip()):
+        if self.outcome == "skipped" and not (self.rationale and self.rationale.strip()):
             raise ValueError("a skipped checkpoint needs a reason")
         return self
 

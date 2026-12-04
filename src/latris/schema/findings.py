@@ -23,9 +23,7 @@ from pydantic import Field
 
 from latris.schema._base import SchemaModel
 from latris.schema.common import (
-    Check,
-    Informants,
-    ProvenanceOrigin,
+    Provenanced,
 )
 
 FindingCategory = Literal[
@@ -57,7 +55,7 @@ class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
 
 
-class Finding(_Base):
+class Finding(Provenanced):
     """A single interpretive result from analysis, AI, or human judgement."""
 
     id: str
@@ -72,11 +70,7 @@ class Finding(_Base):
     payload: dict = Field(default_factory=dict)
 
     # Provenance
-    origin: ProvenanceOrigin = "human-direct"
-    source_id: str | None = None
-    checked: Check | None = None
     source_type: FindingSourceType = "human-direct"
-    informants: Informants = Field(default_factory=Informants)
 
     # Supersession (typed pointer to findings this one replaces)
     supersedes: list[str] = Field(default_factory=list)

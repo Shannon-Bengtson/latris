@@ -83,7 +83,7 @@ class _ParameterEntries(BaseModel):
 # Where a thing came from and who has accepted it. Not part of what it says, so checking a thing, or
 # recording where it came from, doesn't make a sign-off about it lapse.
 # ``supersedes`` is a pointer other findings add to a finding, not what it says.
-_PROVENANCE_FIELDS = frozenset({"origin", "source_id", "source_type", "checked", "informants", "supersedes"})
+_PROVENANCE_FIELDS = frozenset({"origin", "source_id", "source_type", "checked", "supersedes"})
 
 
 def _digest(content: Any) -> str:

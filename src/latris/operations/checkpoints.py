@@ -504,7 +504,7 @@ def _record(entry_kwargs: dict[str, Any], subject: str, m: _Model, via: str | No
     entry = PersonInput(
         id=new_id("person-input"),
         relayed_by=(via or "").strip() or os.environ.get(RECORDED_BY_AGENT_ENV) or None,
-        authored_by=_author(m.paths.root),
+        author=_author(m.paths.root),
         **entry_kwargs,
     )
     m.log.entries.append(entry)
@@ -554,7 +554,7 @@ def skip_checkpoint(
     m = _load(root)
     asked, covers = _current_questions(checkpoint, m)
     return _record(
-        {"checkpoint": checkpoint, "outcome": "skipped", "questions": asked, "reason": reason.strip(),
+        {"checkpoint": checkpoint, "outcome": "skipped", "questions": asked, "rationale": reason.strip(),
          "covers": covers},
         f"Skipped checkpoint {checkpoint}: {_quoted(reason, 60)}",
         m,

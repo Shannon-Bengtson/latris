@@ -15,6 +15,7 @@ from latris.operations.formalisms import (
     register,
     spec_checked,
 )
+from latris.schema.common import PROVENANCE_FIELDS
 
 
 def _units(p: dict[str, Any]) -> tuple[str | None, str]:
@@ -235,7 +236,7 @@ def _export(paths, labels: dict[str, str]):
     start = [SpecMarkovStart(state=labels[s.target_id], proportion=s.proportion)
              for s in markov.get_start(root=paths.root).entries if s.target_id in labels]
     st = markov.get_settings(root=paths.root)
-    settings = SpecMarkovSettings(**st.model_dump(exclude={"model_type", "set_by", "rationale"}))
+    settings = SpecMarkovSettings(**st.model_dump(exclude={"model_type", *PROVENANCE_FIELDS}))
     return SpecMarkov(elements=elements, settings=settings, transitions=trans, hazards=hazards, rewards=rewards,
                       start=start,
                       ranges=_psa.spec_export("markov", paths, labels),

@@ -40,7 +40,7 @@ from latris.operations._view_store import ViewStore, replace_entry, resolve_fact
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin
+from latris.schema.common import ProvenanceOrigin, default_origin
 from latris.schema.decision_tree import (
     DT_ELEMENTS,
     DTBranchEntry,
@@ -193,7 +193,7 @@ def set_settings(*, objective: str | None = None, units: str | None = None,
         data["objective"] = objective
     if units is not None:
         data["units"] = units or None
-    s = DTSettings.model_validate(data)
+    s = DTSettings.model_validate({**data, "origin": default_origin(), "checked": None})  # changed: unchecked
     sha = _store.save(paths, "settings", s, subject=f"Decision-tree settings: {s.objective}"
             + (f", {s.units}" if s.units else ""), body="")
     return s, sha

@@ -654,7 +654,7 @@ def _export(paths, labels: dict[str, str]):
             if cell != uncertainty.BN_TABLE:
                 pairs = [part.split("=", 1) for part in cell.split(":", 2)[-1].split(",")]
                 row_key = ",".join(f"{labels.get(pid, pid)}={state}" for pid, state in pairs)
-            ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, reason=e.reason,
+            ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, reason=e.rationale,
                                             origin=e.origin, source=e.source_id))
     from latris.operations import bn_scenarios
     from latris.schema.build_spec import SpecBNScenario
@@ -668,7 +668,7 @@ def _export(paths, labels: dict[str, str]):
 
     scenarios = [
         SpecBNScenario(
-            name=s.name, extends=s.extends, description=s.description, reason=s.reason, origin=s.origin,
+            name=s.name, extends=s.extends, description=s.description, reason=s.rationale, origin=s.origin,
             source=s.source_id, observe={labels[k]: v for k, v in s.evidence.items()},
             soft={labels[k]: v for k, v in s.soft.items()}, likelihood={labels[k]: v for k, v in s.likelihood.items()},
             set={labels[k]: v for k, v in s.interventions.items()}, tables=[table_text(o) for o in s.tables],

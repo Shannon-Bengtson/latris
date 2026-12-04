@@ -201,7 +201,7 @@ def set_uncertainty(
     params, reason = smp.from_mean_sd(distribution, params, reason)
     params = _bounded(distribution, params, t["quantity"])
     entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], reason=reason, source_id=source_id, origin=origin,
+                                 parameter_cell_id=t["cell"], rationale=reason, source_id=source_id, origin=origin,
                                  checked=check(paths.root, checked))
     sampler = smp.Sampler(entry)
     lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
@@ -366,7 +366,7 @@ def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling
         rho = correlations[primary][model.labels[k]]
         e = ranges[k]
         drivers.append({"input": model.labels[k], "point": model.inputs[k], "distribution": e.distribution,
-                        "params": e.params, "reason": e.reason, "origin": e.origin, "source": e.source_id,
+                        "params": e.params, "reason": e.rationale, "origin": e.origin, "source": e.source_id,
                         "weak": e.checked is None or e.contested,
                         "p5": smp.Sampler(e).quantile(0.05), "p95": smp.Sampler(e).quantile(0.95),
                         "spearman": rho})

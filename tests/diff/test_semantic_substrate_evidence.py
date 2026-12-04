@@ -17,7 +17,7 @@ from latris.operations import evidence as evidence_ops
 from latris.operations import nodes as node_ops
 from latris.operations import references as ref_ops
 from latris.repo import git
-from latris.schema import Check, EvidenceLink, EvidenceLinkSet, HumanActor, Informants, Substrate
+from latris.schema import Check, EvidenceLink, EvidenceLinkSet, HumanActor, Substrate
 from latris.schema.common import QuoteLocation
 from latris.schema.substrate import Edge, Entity
 
@@ -208,7 +208,6 @@ def test_evidence_on_the_model_as_a_whole() -> None:
         ({"stance": "against"}, "stance: for → against"),
         ({"quote": "A passage copied from the source."}, "quote updated"),
         ({"quote_verified": False}, "quote_verified: None → False"),
-        ({"informants": Informants(approved_by=[HumanActor(name="R")])}, "informants updated"),
     ],
 )
 def test_evidence_field_changes(changes, part) -> None:
@@ -350,11 +349,10 @@ def test_attribute_changes_and_removal() -> None:
     old = DescriptionEntry(target_id="node_a", value="Rain")
     new = old.model_copy(update={
         "contested": True, "origin": "ai-proposed", "checked": Check(author=HumanActor(name="R")),
-        "informants": Informants(proposed_by=[HumanActor(name="R")]),
     })
     (event,) = _diff_attribute_set(DescriptionSet(entries=[old]), DescriptionSet(entries=[new]), "p")
     assert event.summary == (
-        "description on node_a: contested: False → True; informants updated; origin: human-direct → ai-proposed; "
+        "description on node_a: contested: False → True; origin: human-direct → ai-proposed; "
         "checked by R"
     )
     (removed,) = _diff_attribute_set(DescriptionSet(entries=[old]), None, "p")

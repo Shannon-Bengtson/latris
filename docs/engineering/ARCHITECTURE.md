@@ -18,7 +18,7 @@ claim supported by citations and review, regardless of whether it appears as
 a CLD edge, a BN arc, or a bow-tie threat pathway.
 
 Contents: project foundation, entity identity, citations/evidence, relational
-provenance (informants), challenge logs, contested/minority views,
+provenance (origin, check, rationale), challenge logs, contested/minority views,
 assumptions, decisions, sign-offs, sessions, questions, exclusions,
 predictions register, who checked what and when, version history
 (Git-backed), AI interaction history, generated pack content.
@@ -125,7 +125,7 @@ Because the substrate is git-backed, the schema deliberately delegates
 to git anything git already carries: write timestamps (via ULIDs),
 commit authors, branch parentage, and version history. The schema
 records what only the schema can know: who checked a thing and when,
-evidence audit axes, multi-actor lifecycle (Informants), and event
+evidence audit axes, the responsible person (`author`), and event
 timestamps semantically distinct from creation. The full rubric lives
 in [`SCHEMA_NOTES.md`](./SCHEMA_NOTES.md) → "Layer ownership: git vs.
 schema".

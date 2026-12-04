@@ -53,7 +53,7 @@ class Dataset(_Base):
     columns: list[ColumnSpec] = Field(default_factory=list)
     license: str | None = None
     storage_policy: Literal["committed", "external", "lfs"] = "external"
-    registered_by: HumanActor | AIActor | None = None
+    author: HumanActor | AIActor | None = None
 
 
 class DatasetLibrary(_Base):

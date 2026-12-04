@@ -12,7 +12,6 @@ from latris.schema import (
     Check,
     ExpertActor,
     HumanActor,
-    Informants,
     QuoteLocation,
 )
 from latris.schema.attributes import (
@@ -167,33 +166,13 @@ def test_expert_actor_minimal():
     assert expert.calibration_score is None
 
 
-# -- ExpertActor in Informants --
+# -- informants are gone: nothing wrote them, nothing read them --
 
 
-def test_expert_in_informants_proposed_by():
-    expert = ExpertActor(name="Dr. Jones")
-    human = HumanActor(name="Alice")
-    ai = AIActor(model_id="claude-opus-4-6")
-    info = Informants(
-        proposed_by=[expert, human],
-        approved_by=[ai],
-    )
-    assert len(info.proposed_by) == 2
-    assert info.proposed_by[0].kind == "expert"
-    assert info.proposed_by[1].kind == "human"
-
-
-def test_expert_in_description_entry_informants():
-    expert = ExpertActor(name="Dr. Jones", credentials="MD")
-    entry = DescriptionEntry(
-        target_id="node_01",
-        value="Expert view.",
-        informants=Informants(proposed_by=[expert]),
-        origin="human-elicited",
-    )
-    assert entry.informants.proposed_by[0].kind == "expert"
-    assert entry.origin == "human-elicited"
-
+def test_no_value_carries_informants():
+    assert "informants" not in DescriptionEntry.model_fields
+    with pytest.raises(ValueError, match="informants"):
+        DescriptionEntry.model_validate({"target_id": "node_01", "value": "x", "informants": {}})
 
 # -- All origin values accepted --
 

@@ -75,7 +75,7 @@ def set_uncertainty(
         distribution=distribution,
         params=params,  # type: ignore[arg-type]
         parameter_cell_id=cell,
-        reason=reason,
+        rationale=reason,
         source_id=source_id,
         origin=origin,
     )
@@ -193,7 +193,7 @@ def set_table_uncertainty(
 
     entry = ParameterUncertainty(
         target_id=node_id, distribution="dirichlet", params={"n": float(n)}, parameter_cell_id=cell,
-        reason=reason, source_id=source_id, origin=origin,
+        rationale=reason, source_id=source_id, origin=origin,
     )
     s = load(paths)
     s.entries = [e for e in s.entries if not (e.target_id == node_id and e.parameter_cell_id == cell)] + [entry]

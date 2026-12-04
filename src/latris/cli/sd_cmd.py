@@ -12,6 +12,7 @@ from rich.table import Table
 from latris.cli._errors import handle_cli_errors
 from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
+from latris.schema.common import PROVENANCE_FIELDS
 
 app = typer.Typer(help="System Dynamics (stock-and-flow) operations.", no_args_is_help=True)
 
@@ -409,7 +410,8 @@ def set_settings(
 
     stored, sha = sd_ops.set_settings(time_units=time_units, initial_time=initial_time, final_time=final_time,
                                       dt=dt, saveper=saveper, method=method)
-    shown = {k: v for k, v in stored.model_dump(exclude_none=True).items() if k != "outcome"}
+    shown = {k: v for k, v in stored.model_dump(exclude_none=True, exclude=set(PROVENANCE_FIELDS)).items()
+             if k != "outcome"}
     if json_mode():
         emit(shown, human=lambda: None, commit_sha=sha)
         return
@@ -673,7 +675,7 @@ def scenarios() -> None:
     items = sd_scenarios.list_scenarios()
     labels = _labels()
     if json_mode():
-        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.reason,
+        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.rationale,
                "origin": s.origin,
                "checked": s.checked is not None, "source_id": s.source_id,
                "changes": _changes(s.overrides, labels)} for s in items], human=lambda: None)
@@ -763,7 +765,7 @@ def list_uncertainty() -> None:
     labels = _labels()
     if json_mode():
         emit([{"variable": labels.get(e.target_id, e.target_id), "distribution": e.distribution, "params": e.params,
-               "cell": e.parameter_cell_id, "reason": e.reason, "origin": e.origin, "checked": e.checked is not None,
+               "cell": e.parameter_cell_id, "reason": e.rationale, "origin": e.origin, "checked": e.checked is not None,
                "source_id": e.source_id} for e in entries], human=lambda: None)
         return
     if not entries:
@@ -775,7 +777,7 @@ def list_uncertainty() -> None:
     for e in entries:
         pretty = ", ".join(f"{k}={v:g}" for k, v in e.params.items())
         table.add_row(escape(labels.get(e.target_id, e.target_id)), f"{e.distribution}({pretty})", e.origin,
-                      escape(e.reason))
+                      escape(e.rationale))
     console.print(table)
 
 

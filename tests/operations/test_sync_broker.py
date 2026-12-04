@@ -558,7 +558,7 @@ def test_ghost_and_add_without_lineage_metadata(
 
     monkeypatch.setattr(sync.git, "show_file", no_file)
     ghost = next(g for g in sync.version_sync_states(root=bob)["ghosts"] if g["branch"] == branch)
-    assert ghost == {"branch": branch, "version_id": None, "name": branch, "maturity": "proposed", "created_by": None}
+    assert ghost == {"branch": branch, "version_id": None, "name": branch, "maturity": "proposed", "author": None}
     assert sync.add_to_workspace(branch, root=bob) == {"branch": branch, "version_id": None}
 
 

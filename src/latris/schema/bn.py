@@ -27,8 +27,7 @@ from pydantic import Field, model_validator
 
 from latris.schema.attributes import EntryBase, _Base
 from latris.schema.common import (
-    Check,
-    Informants,
+    Provenanced,
     ProvenanceOrigin,
 )
 
@@ -59,7 +58,7 @@ class StateSpaceSet(_Base):
     entries: list[StateSpaceEntry] = Field(default_factory=list)
 
 
-class CPTRow(_Base):
+class CPTRow(Provenanced):
     """One conditional distribution: ``P(node | parents = parent_states)``.
 
     ``parent_states`` maps each parent node id to one of its states (empty for
@@ -70,11 +69,7 @@ class CPTRow(_Base):
 
     parent_states: dict[str, str] = Field(default_factory=dict)
     p: list[float]
-    origin: ProvenanceOrigin = "human-direct"
-    checked: Check | None = None
-    source_id: str | None = None
     contested: bool = False
-    informants: Informants = Field(default_factory=Informants)
 
     @model_validator(mode="after")
     def _check_probs(self) -> CPTRow:
@@ -136,7 +131,7 @@ class CPTSet(_Base):
 # spec; the expansion is derived at compute time. See ``operations/_bn_canonical``.
 
 
-class NoisyOrLink(_Base):
+class NoisyOrLink(Provenanced):
     """One cause in a Noisy-OR: ``P(child active | only this cause active)``.
 
     ``active_state`` is the parent state that counts as the cause being
@@ -148,8 +143,6 @@ class NoisyOrLink(_Base):
     active_state: str
     prob: float
     origin: ProvenanceOrigin = "human-elicited"
-    checked: Check | None = None
-    source_id: str | None = None
 
     @model_validator(mode="after")
     def _check_prob(self) -> NoisyOrLink:
@@ -273,7 +266,7 @@ class BNTableOverride(_Base):
         return self
 
 
-class BNScenario(_Base):
+class BNScenario(Provenanced):
     """A named what-if over the network: observations, interventions and table overrides.
 
     ``extends`` names another scenario this one builds on (its changes apply
@@ -289,9 +282,6 @@ class BNScenario(_Base):
     likelihood: dict[str, dict[str, float]] = Field(default_factory=dict)
     interventions: dict[str, str] = Field(default_factory=dict)
     tables: list[BNTableOverride] = Field(default_factory=list)
-    reason: str = ""
-    origin: ProvenanceOrigin = "human-direct"
-    checked: Check | None = None
     source_id: str | None = None
 
     @model_validator(mode="after")

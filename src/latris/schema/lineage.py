@@ -11,14 +11,14 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import Check, HumanActor
+from latris.schema.common import HumanActor, Provenanced
 
 
 class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
 
 
-class LineageNode(_Base):
+class LineageNode(Provenanced):
     """Metadata for a single version in the lineage tree.
 
     Stored at ``.graph-tooling/lineage-node.yaml`` on each branch.
@@ -28,9 +28,8 @@ class LineageNode(_Base):
 
     id: str
     name: str
-    checked: Check | None = None
     relationship: Literal["original", "alternative"]
-    created_by: HumanActor
+    author: HumanActor
     notes: str | None = None
     # Lifecycle (apart from the ladder): a version retired by a Reconcile
     # decision is archived rather than deleted, recording the surviving
@@ -40,7 +39,7 @@ class LineageNode(_Base):
     superseded_by: str | None = None
 
 
-class Milestone(_Base):
+class Milestone(Provenanced):
     """A named checkpoint within a version's save history.
 
     Creation timestamp is derived from ``commit_sha`` via
@@ -50,8 +49,7 @@ class Milestone(_Base):
     id: str
     name: str
     commit_sha: str
-    checked: Check | None = None
-    created_by: HumanActor
+    author: HumanActor
     notes: str | None = None
     # The latris the milestone was marked with: what a pipeline pinned to it should install
     # (``operations/predict``). None on a milestone marked before 0.23.

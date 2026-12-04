@@ -113,7 +113,7 @@ def test_a_beta_or_gamma_takes_a_mean_and_sd(sd_bathtub_root):
     entry, _ = uncertainty.set_uncertainty("Drain Rate", "gamma", {"mean": 0.1, "sd": 0.02}, reason="guess",
                                            root=sd_bathtub_root)
     assert entry.params == pytest.approx({"shape": 25.0, "scale": 0.004})
-    assert entry.reason == "mean 0.1, sd 0.02; guess"
+    assert entry.rationale == "mean 0.1, sd 0.02; guess"
     dist = _sampling._scipy_dist(entry)
     assert dist.mean() == pytest.approx(0.1) and dist.std() == pytest.approx(0.02)
 

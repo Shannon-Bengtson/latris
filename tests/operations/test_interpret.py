@@ -79,7 +79,7 @@ def project_with_findings(project: Path):
     paths = ProjectPaths(project)
     run = AnalysisRun(
         id=new_id("analysis-run"),
-        run_by=HumanActor(name="Test", email="t@t.com"),
+        author=HumanActor(name="Test", email="t@t.com"),
         purpose="validation",
         algorithm="loop-detection",
         library_version="1.0",

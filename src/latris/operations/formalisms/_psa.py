@@ -272,7 +272,7 @@ def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> 
         a, b = name(c.a), name(c.b)
         if a and b:
             out.append(SpecPsaCorrelation(target=a[0], quantity=a[1], strategy=a[2], other=b[0],
-                                          other_quantity=b[1], other_strategy=b[2], rho=c.rho, reason=c.reason,
+                                          other_quantity=b[1], other_strategy=b[2], rho=c.rho, reason=c.rationale,
                                           source=c.source_id, origin=c.origin,
                                           verified=c.checked is not None))
     return sorted(out, key=lambda c: (c.target, c.other))
@@ -312,6 +312,6 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
             continue
         out.append(SpecPsaRange(target=target, quantity=quantity, strategy=labels[sid] if sid else None,
                                 distribution=e.distribution, params=dict(e.params),  # type: ignore[arg-type]
-                                reason=e.reason, source=e.source_id, origin=e.origin,
+                                reason=e.rationale, source=e.source_id, origin=e.origin,
                                 verified=e.checked is not None))
     return sorted(out, key=lambda r: (r.target, r.quantity or "", r.strategy or ""))

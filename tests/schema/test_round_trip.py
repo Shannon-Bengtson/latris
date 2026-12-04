@@ -54,7 +54,6 @@ from latris.schema import (
     FloatEntry,
     FloatSet,
     HumanActor,
-    Informants,
     LineageNode,
     Mapping,
     MappingRegistry,
@@ -183,7 +182,6 @@ def _fixtures() -> dict[str, BaseModel]:
                 DescriptionEntry(
                     target_id=node_a.id,
                     value="The posted retail price.",
-                    informants=Informants(proposed_by=[ALICE]),
                 ),
             ]
         ),
@@ -223,7 +221,7 @@ def _fixtures() -> dict[str, BaseModel]:
             ],
             correlations=[
                 ParameterCorrelation(target_id=edge.id, a=f"{edge.id}|markov:transition",
-                                     b=f"{node_a.id}|markov:cost", rho=0.6, reason="same trial"),
+                                     b=f"{node_a.id}|markov:cost", rho=0.6, rationale="same trial"),
             ],
         ),
         "settings_sd": SDSettings(dt=0.5, final_time=50.0),
@@ -285,7 +283,6 @@ def _fixtures() -> dict[str, BaseModel]:
                         page=12,
                         offset=440,
                     ),
-                    informants=Informants(approved_by=[ALICE]),
                 ),
             ]
         ),
@@ -315,15 +312,15 @@ def _fixtures() -> dict[str, BaseModel]:
                     answers="Add transport costs. We control shift length.",
                     covers=[node_a.id, node_b.id],
                     relayed_by="latris-mcp",
-                    authored_by=ALICE,
+                    author=ALICE,
                     recorded_at=datetime(2026, 11, 22, 9, 30, tzinfo=UTC),
                 ),
                 PersonInput(
                     id=new_id("person-input"),
                     checkpoint="values",
                     outcome="skipped",
-                    reason="The person asked to just build.",
-                    authored_by=ALICE,
+                    rationale="The person asked to just build.",
+                    author=ALICE,
                     recorded_at=datetime(2026, 11, 22, 9, 40, tzinfo=UTC),
                 ),
             ],
@@ -378,7 +375,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("prediction"),
                     statement="Demand drops 8% within 6 months.",
                     horizon="6 months",
-                    authored_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -436,7 +433,6 @@ def _fixtures() -> dict[str, BaseModel]:
                     value="Sourced from expert elicitation.",
                     origin="human-elicited",
                     source_id="elicitation_01EXAMPLE",
-                    informants=Informants(proposed_by=[EXPERT_DR_SMITH]),
                 ),
             ]
         ),
@@ -455,18 +451,6 @@ def _fixtures() -> dict[str, BaseModel]:
             ]
         ),
         # -- M11: new schema stubs --
-        "expert_actor_in_informants": DescriptionSet(
-            entries=[
-                DescriptionEntry(
-                    target_id="node_Z",
-                    value="Expert-contributed.",
-                    informants=Informants(
-                        proposed_by=[EXPERT_DR_SMITH],
-                        approved_by=[ALICE],
-                    ),
-                ),
-            ]
-        ),
         "elicitation_log_empty": ElicitationLog(),
         "elicitation_log_populated": ElicitationLog(
             entries=[
@@ -514,7 +498,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     rows=1200,
                     license="CC-BY-4.0",
                     storage_policy="committed",
-                    registered_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -523,20 +507,20 @@ def _fixtures() -> dict[str, BaseModel]:
             name="CLD after workshop",
             checked=Check(author=ALICE),
             relationship="original",
-            created_by=ALICE,
+            author=ALICE,
             notes="Initial version.",
         ),
         "lineage_node_alternative": LineageNode(
             id=new_id("version"),
             name="What-if: remove feedback loop",
             relationship="alternative",
-            created_by=BOB,
+            author=BOB,
         ),
         "lineage_node_archived": LineageNode(
             id=new_id("version"),
             name="Superseded line",
             relationship="alternative",
-            created_by=BOB,
+            author=BOB,
             archived=True,
             superseded_by=new_id("version"),
         ),
@@ -544,7 +528,7 @@ def _fixtures() -> dict[str, BaseModel]:
             id=new_id("milestone"),
             name="Pre-workshop baseline",
             commit_sha="a" * 40,
-            created_by=ALICE,
+            author=ALICE,
             notes="Stable state before Tuesday's session.",
             latris_version="0.23.0",
         ),
@@ -555,13 +539,13 @@ def _fixtures() -> dict[str, BaseModel]:
                     id=new_id("milestone"),
                     name="Draft 1",
                     commit_sha="b" * 40,
-                    created_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
         "analysis_run": AnalysisRun(
             id=new_id("analysis-run"),
-            run_by=ALICE,
+            author=ALICE,
             purpose="structure-learning",
             algorithm="pgmpy.HillClimbSearch",
             library_version="pgmpy==0.1.25",
@@ -592,7 +576,7 @@ def _fixtures() -> dict[str, BaseModel]:
                         ColumnSpec(name="region", dtype="string", role="feature"),
                     ],
                     storage_policy="committed",
-                    registered_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -687,7 +671,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     row_count=1200,
                     column_count=5,
                     column_names=["date", "price", "volume", "region", "source"],
-                    created_by=ALICE,
+                    author=ALICE,
                 ),
                 DatasetVersion(
                     id=new_id("data-version"),
@@ -698,7 +682,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     row_count=1153,
                     column_count=4,
                     column_names=["date", "price", "volume", "region"],
-                    created_by=ALICE,
+                    author=ALICE,
                 ),
             ]
         ),
@@ -742,7 +726,7 @@ def test_lineage_node_backward_compat_without_archived(tmp_path: Path) -> None:
         "id: version_01OLD\n"
         "name: Pre-archived version\n"
         "relationship: original\n"
-        "created_by:\n"
+        "author:\n"
         "  name: Alice\n"
         "  email: alice@example.com\n",
         encoding="utf-8",

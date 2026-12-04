@@ -18,7 +18,6 @@ from latris.schema import (
     DatasetLibrary,
     EvidenceLink,
     EvidenceLinkSet,
-    Informants,
     ReferenceLibrary,
     SupportVerdict,
 )
@@ -37,7 +36,6 @@ def add_evidence(
     bibkey: str,
     *,
     verified_by: Literal["human", "ai"] = "human",
-    informants: Informants | None = None,
     notes: str | None = None,
     contradicts: bool = False,
     root: Path | None = None,
@@ -84,7 +82,6 @@ def add_evidence(
         target_id=target_id,
         attribute=attribute,
         bibkey=bibkey,
-        informants=informants or Informants(),
         notes=notes,
         verified_by=verified_by,
         source_access=source_access,

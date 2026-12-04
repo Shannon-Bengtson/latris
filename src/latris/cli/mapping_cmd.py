@@ -51,7 +51,7 @@ def mapping_list(
     mappings = mapping_ops.list_mappings(view_kind=view)
     left_out = mapping_ops.list_left_out(view_kind=view)
     for x in left_out:
-        why = f" — {x.reason}" if x.reason else ""
+        why = f" — {x.rationale}" if x.rationale else ""
         console.print(f"left out of {x.l3_view}: [cyan]{x.l2_id}[/cyan]{why}", highlight=False)
     if not mappings:
         console.print("[dim](no mappings)[/dim]")

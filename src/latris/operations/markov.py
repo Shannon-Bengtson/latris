@@ -44,7 +44,7 @@ from latris.operations._view_store import ViewStore, replace_entry, resolve_fact
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, default_origin
+from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin, default_origin
 from latris.schema.markov import (
     MARKOV_ELEMENTS,
     MarkovHazardEntry,
@@ -319,7 +319,8 @@ def set_start(state: str, proportion: float, *, root: Path | None = None) -> tup
 def set_settings(*, root: Path | None = None, **fields: Any) -> tuple[MarkovSettings, str]:
     """Update the cycle length and count, time units, discount rates, half-cycle correction, WTP and units."""
     paths = require_project(root)
-    s = MarkovSettings.model_validate({**get_settings(root=paths.root).model_dump(), **fields})
+    s = MarkovSettings.model_validate({**get_settings(root=paths.root).model_dump(), "origin": default_origin(),
+                                       "checked": None, **fields})  # changed, so no longer checked
     sha = _store.save(paths, "settings", s,
         subject="Markov settings: " + ", ".join(f"{k}={v}" for k, v in fields.items()),
         body="")
@@ -859,7 +860,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     s = m.settings
     payload: dict[str, Any] = {
         "states": [lab[x] for x in m.states], "strategies": [lab[x] for x in m.strategies] or [BASE_CASE],
-        "settings": s.model_dump(exclude={"model_type", "set_by", "rationale"}),
+        "settings": s.model_dump(exclude={"model_type", *PROVENANCE_FIELDS}),
         "problems": [{"label": lab.get(p.target_id or "", "(model)"), "gap_type": p.gap_type, "message": p.message}
                      for p in m.problems],
     }

@@ -534,7 +534,7 @@ def list_uncertainty() -> None:
 
     specs = uncertainty.bn_specs(require_project(None))
     labels = _labels()
-    rows = [{"node": labels.get(node, node), "cell": cell, "n": e.params["n"], "reason": e.reason,
+    rows = [{"node": labels.get(node, node), "cell": cell, "n": e.params["n"], "reason": e.rationale,
              "origin": e.origin, "checked": e.checked is not None}
             for node, cells in specs.items() for cell, e in cells.items()]
     if json_mode():
@@ -801,7 +801,7 @@ def scenarios() -> None:
     items = bn_scenarios.list_scenarios()
     labels = _labels()
     if json_mode():
-        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.reason,
+        emit([{"name": s.name, "extends": s.extends, "description": s.description, "reason": s.rationale,
                "origin": s.origin, "checked": s.checked is not None, "source_id": s.source_id,
                "changes": bn_scenarios.describe_changes(s, labels)} for s in items], human=lambda: None)
         return

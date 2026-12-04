@@ -72,7 +72,7 @@ def test_leave_out_and_put_back(client: TestClient) -> None:
     client.post("/api/views/cld/auto-project")
     node_id = client.get("/api/nodes").json()[0]["id"]
     r = client.post("/api/views/mappings/leave-out", json={"l2_query": node_id, "view_kind": "cld", "reason": "x"})
-    assert r.status_code == 200 and r.json()["result"]["reason"] == "x"
+    assert r.status_code == 200 and r.json()["result"]["rationale"] == "x"
     client.post("/api/views/cld/auto-project")
     state = client.get("/api/state").json()["mappings"]
     assert node_id not in {m["l2_id"] for m in state["entries"] if m["l3_view"] == "cld"}

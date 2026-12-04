@@ -101,7 +101,7 @@ class ModelChoice(_Base):
     action: Literal["added", "revised", "removed"]
     rationale: str = ""
     origin: Literal["human-direct", "ai-proposed"] = "human-direct"
-    authored_by: HumanActor
+    author: HumanActor
 
 
 class ModelChoiceLog(_Base):
@@ -223,7 +223,7 @@ class Prediction(_Base):
     id: str
     statement: str
     horizon: str  # e.g. "6 months", "by 2027-Q1"; free-form to keep the schema loose
-    authored_by: HumanActor
+    author: HumanActor
     resolution: Literal["pending", "confirmed", "refuted", "superseded"] = "pending"
     resolution_notes: str | None = None
 

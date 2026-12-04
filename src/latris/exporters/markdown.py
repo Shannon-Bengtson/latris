@@ -805,9 +805,9 @@ def _section_person_input(rep: _Report) -> None:
         if s.state == "answered" and e is not None:
             via = f" via {e.relayed_by}" if e.relayed_by else ""
             rep.out.append(f"- **{name}:** “{_md_escape(e.answers or '')}”  "
-                           f"_{_actor_name(e.authored_by)}{via}, {e.recorded_at.date().isoformat()}_")
+                           f"_{_actor_name(e.author)}{via}, {e.recorded_at.date().isoformat()}_")
         elif s.state == "skipped" and e is not None:
-            rep.out.append(f"- **{name}:** not asked — {_md_escape(e.reason or '')}")
+            rep.out.append(f"- **{name}:** not asked — {_md_escape(e.rationale or '')}")
         elif s.state == "not_asked":
             rep.out.append(f"- **{name}:** not asked — the person asked the AI to just build.")
         elif s.state == "open":
@@ -870,7 +870,7 @@ def _section_predictions(rep: _Report) -> None:
                 rep.out.append(
                     f"- **{_md_escape(p.statement)}** _(horizon: {p.horizon}; "
                     f"status: {p.resolution})_  "
-                    f"_by {_actor_name(p.authored_by)}, "
+                    f"_by {_actor_name(p.author)}, "
                     f"{id_timestamp(p.id).date().isoformat()}_"
                 )
         rep.out.append("")
@@ -1028,7 +1028,7 @@ def _section_analyses(rep: _Report) -> None:
             for r in rep.analysis_runs:
                 rep.out.append(
                     f"| {r.purpose} | {_md_escape(r.algorithm)} | "
-                    f"{_actor_name(r.run_by)} | "
+                    f"{_actor_name(r.author)} | "
                     f"{id_timestamp(r.id).date().isoformat()} | "
                     f"{_md_escape(r.output_summary)} |"
                 )
@@ -1114,7 +1114,7 @@ def _section_milestones(rep: _Report) -> None:
                 date_str = date.date().isoformat() if date else "—"
                 rep.out.append(
                     f"- **{_md_escape(m.name)}** ({RUNG_WORDS[rep.ladder.rung(m)]}) — "
-                    f"by {_actor_name(m.created_by)}, "
+                    f"by {_actor_name(m.author)}, "
                     f"{date_str}{notes}"
                 )
         rep.out.append("")

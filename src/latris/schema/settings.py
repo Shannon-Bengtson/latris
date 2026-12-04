@@ -16,17 +16,16 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from latris.schema._base import SchemaModel
+from latris.schema.common import Provenanced
 
 
 class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
 
 
-class _SettingsBase(_Base):
-    """Shared provenance fields for model-level settings."""
-
-    set_by: str | None = None
-    rationale: str | None = None
+class _SettingsBase(Provenanced):
+    """A model type's settings. They carry the provenance fields like everything else: where they came
+    from, whether a person has checked them, and why they are what they are."""
 
 
 class SDSettings(_SettingsBase):

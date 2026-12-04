@@ -199,7 +199,7 @@ def set_scenario(
     if extends and extends.strip():
         parent = _find(extends, store.scenarios).name  # canonical spelling; refuses an unknown name
     scenario = SDScenario(
-        name=name, description=description, extends=parent, overrides=list(overrides.values()), reason=reason,
+        name=name, description=description, extends=parent, overrides=list(overrides.values()), rationale=reason,
         origin=origin, source_id=source_id,
     )
     if parent is not None and parent.lower() == scenario.name.lower():
@@ -328,7 +328,7 @@ def comparison(runs: list[ScenarioRun], model: SDModel | None = None) -> dict[st
         if r.scenario is not None:
             s = r.scenario
             entry.update({
-                "description": s.description, "reason": s.reason, "origin": s.origin,
+                "description": s.description, "reason": s.rationale, "origin": s.origin,
                 "checked": s.checked is not None, "source_id": s.source_id,
                 "overrides": [override_view(o) for o in s.overrides],
             })

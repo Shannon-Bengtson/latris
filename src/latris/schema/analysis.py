@@ -23,7 +23,7 @@ class AnalysisRun(_Base):
     """Record of a single algorithm execution against the project."""
 
     id: str
-    run_by: HumanActor
+    author: HumanActor
     purpose: Literal[
         "structure-learning",
         "parameter-estimation",

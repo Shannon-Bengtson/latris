@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations.formalisms import ChatOp, ChatTool, Formalism, ResultKind, default_origin, register
-from latris.schema.common import ProvenanceOrigin
+from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin
 
 _MAX_ROWS = 8  # rows a result table shows before folding the rest (as exporters.results)
 
@@ -465,18 +465,19 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
                           y_units=e.y_units, extrapolate=e.extrapolate, origin=e.origin, source=e.source_id)
               for e in sd_ops.get_tables(root=paths.root).entries if named(e.target_id)]
     ranges = [SpecUncertainty(node=labels[e.target_id], distribution=e.distribution, params=e.params,
-                              reason=e.reason, origin=e.origin, source=e.source_id)
+                              reason=e.rationale, origin=e.origin, source=e.source_id)
               for e in uncertainty.sd_specs(paths).values() if named(e.target_id)]
     scenarios = [
         SpecScenario(
-            name=s.name, extends=s.extends, description=s.description, reason=s.reason, origin=s.origin,
+            name=s.name, extends=s.extends, description=s.description, reason=s.rationale, origin=s.origin,
             source=s.source_id,
             set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides if named(o.target_id)],
         )
         for s in sd_scenarios.load(paths).scenarios
         if any(named(o.target_id) for o in s.overrides)
     ]
-    stored = sd_ops.get_settings(root=paths.root).model_dump(exclude_none=True, exclude={"outcome"})
+    stored = sd_ops.get_settings(root=paths.root).model_dump(exclude_none=True,
+                                                             exclude={"outcome", *PROVENANCE_FIELDS})
     return SpecSD(settings=stored, roles=roles, stocks=stocks, constants=constants, equations=equations, tables=tables,
                   uncertainty=ranges, scenarios=scenarios)
 

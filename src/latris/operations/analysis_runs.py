@@ -69,13 +69,13 @@ def record_run(
 ) -> tuple[AnalysisRun, str | None]:
     """Append a new :class:`AnalysisRun` to ``analysis/runs.jsonl``.
 
-    ``run_by`` and ``input_model_commit`` are filled from git automatically.
+    ``author`` and ``input_model_commit`` are filled from git automatically.
     Returns the record and the commit SHA (``None`` if ``commit=False``).
     """
     paths = require_project(root)
     record = AnalysisRun(
         id=run_id or new_id("analysis-run"),
-        run_by=_actor_from_git(paths.root),
+        author=_actor_from_git(paths.root),
         purpose=purpose,
         algorithm=algorithm,
         library_version=library_version,
