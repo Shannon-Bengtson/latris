@@ -90,7 +90,10 @@ class Counterpart(SchemaModel):
     observe: Observation
 
 
-DataMeasure = Literal["rmse", "mae", "bias", "r2"]
+# For a quantity: rmse, mae, bias, r2. For a probability over states: log-loss, brier, accuracy. For an
+# interval: coverage (the share of held-out observations inside the model's 90% interval).
+DataMeasure = Literal["rmse", "mae", "bias", "r2", "log-loss", "brier", "accuracy", "coverage"]
+SplitDesign = Literal["none", "temporal", "holdout", "k-fold", "leave-one-out", "grouped"]
 
 
 class DataSplit(SchemaModel):
@@ -98,8 +101,16 @@ class DataSplit(SchemaModel):
 
     # ``none``: the model's values did not come from this dataset, and every row tests it.
     # ``temporal``: rows after a stated time are held out; the model is fitted on the rows before.
-    design: Literal["none", "temporal"] = "none"
+    # ``holdout``: a ``fraction`` of the rows, sampled with ``seed``.
+    # ``k-fold``: the rows dealt into ``k`` parts with ``seed``, each held out in turn.
+    # ``leave-one-out``: each row held out in turn.
+    # ``grouped``: every row of one value of the ``group`` column held out together, each value in turn.
+    design: SplitDesign = "none"
     after: float | None = None  # temporal: rows later than this time are held out
+    fraction: float | None = Field(default=None, gt=0, lt=1)  # holdout: the share of rows held out
+    k: int | None = Field(default=None, ge=2)  # k-fold: how many parts
+    seed: int | None = None  # holdout, k-fold: what the rows were sampled with
+    group: str | None = None  # grouped: the dataset's column that says which group a row is in
     fit: list[str] = Field(default_factory=list)  # what is fitted on the training rows (factor IDs)
     scale: Literal["linear", "log"] = "linear"  # the scale the fit is made on
 
@@ -110,6 +121,10 @@ class DataSplit(SchemaModel):
         if self.design == "none" and (self.after is not None or self.fit):
             raise ValueError("with no split, nothing is held out and nothing is fitted: the model is tested "
                              "as it stands")
+        needs = {"holdout": ("fraction", "seed"), "k-fold": ("k", "seed"), "grouped": ("group",)}
+        missing = [name for name in needs.get(self.design, ()) if getattr(self, name) is None]
+        if missing:
+            raise ValueError(f"a {self.design} split states its {' and '.join(missing)}")
         return self
 
 
@@ -120,7 +135,7 @@ class DataSetup(SchemaModel):
 
     dataset_id: str
     dataset_sha256: str  # the dataset's content when the test was written
-    time: str  # the dataset's time column, on the model's clock
+    time: str = ""  # the dataset's time column, on the model's clock (none where rows have no time)
     column: str  # the column the observed output is compared with
     also: dict[str, str] = Field(default_factory=dict)  # other outputs fitted on the training rows: ID → column
     split: DataSplit = Field(default_factory=DataSplit)
@@ -165,6 +180,7 @@ class Criterion(SchemaModel):
     rank: Literal["above", "below"] | None = None  # the output read against another one
     than: Observation | None = None
     choice: str | None = None  # the option the model must choose, by its label (a ``choice`` test)
+    min_rows: int | None = Field(default=None, ge=1)  # a test against data: fewer held-out rows decide nothing
 
     @model_validator(mode="after")
     def _coherent(self) -> Criterion:
@@ -219,6 +235,9 @@ class ModelTestRun(SchemaModel):
     baseline: float | None = None  # the same output before the changes, when the test compares the two
     units: str | None = None
     detail: str = ""  # the outcome in a sentence: what was read against what was required
+    # A test against data whose held-out rows the model had already been fitted to outside the test: the
+    # outcome stands, and is not out of sample.
+    contaminated: bool = False
     # What the test asked when it ran (a hash of its kind, setup, observation and criterion), and the model
     # it ran on (``analysis_results.fingerprint``): the run stands while both are as they were.
     definition: str

@@ -372,25 +372,30 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
 
     tester = data_kind._tester(model_type)
     time, column = str(data.get("time") or "").strip(), str(data.get("column") or "").strip()
-    if not data.get("dataset") or not time:
+    if not data.get("dataset") or not (time or getattr(tester, "TIMELESS", False)):
         raise ValueError("a test against data names the dataset and its time column")
     ds = data_ops.get_dataset(str(data["dataset"]), root=paths.root)
     entities = load_model(Substrate, paths.conceptual_yaml).entities
     target = _observation(paths, model_type, observe)
     after, fit = data.get("after"), [resolve_entity(name, entities).id for name in data.get("fit") or []]
-    if fit and after is None:
-        raise ValueError("fitting for a test needs rows held out: say the time after which they are (the "
-                         "model is fitted on the rows before)")
+    design = data.get("split") or ("none" if after is None else "temporal")
+    if fit and design == "none":
+        raise ValueError("fitting for a test needs rows held out: say the split (the time after which rows are "
+                         "held out, or --split), and the model is fitted on the other rows")
+    sampled = design in ("holdout", "k-fold")
     setup = DataSetup(
         dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location), time=time,
         column=column or next(e.label for e in entities if e.id == target.target_id),
         also={resolve_entity(name, entities).id: col for name, col in (data.get("also") or {}).items()},
-        split=DataSplit(design="none" if after is None else "temporal", after=after, fit=fit,
-                        scale=data.get("scale") or "linear"),
-        held_out="-", measure=data.get("measure") or "rmse",
+        split=DataSplit(
+            design=design, after=after, fit=fit, scale=data.get("scale") or "linear",
+            fraction=(data.get("fraction") or data_kind.HOLDOUT_FRACTION) if design == "holdout" else None,
+            k=(data.get("k") or data_kind.FOLDS) if design == "k-fold" else None,
+            seed=(data_kind.SEED if data.get("seed") is None else data["seed"]) if sampled else None,
+            group=data.get("group") if design == "grouped" else None),
+        held_out="-", measure=data.get("measure") or tester.MEASURES[0],
     )
-    _, held = data_kind.split_rows(tester.observations(paths, setup, target.target_id))
-    setup.held_out = data_kind.rows_hash([t for t, _ in held], [v for _, v in held])
+    setup.held_out = data_kind.held_hash(setup.split, tester.observations(paths, setup, target.target_id))
     return setup
 
 
@@ -527,6 +532,8 @@ def add_test(
             "rank": rank, "than": than, "choice": choice}),
         rationale=rationale, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
     )
+    if test.data is not None and data and data.get("min_rows") is not None:
+        test.criterion = test.criterion.model_copy(update={"min_rows": int(data["min_rows"])})
     if test.data is not None:
         test.observe.metric = None  # the whole series is compared, not one number of it
     k.prepare(test, paths)
@@ -776,7 +783,8 @@ def run_tests(
         found = test_kinds.kind(test.kind).run(test, paths)
         run = ModelTestRun(
             id=new_id("test-run"), test_id=test.id, outcome=found.outcome, measured=found.measured,
-            baseline=found.baseline, units=found.units, detail=found.detail, definition=definition(test),
+            baseline=found.baseline, units=found.units, detail=found.detail, contaminated=found.contaminated,
+            definition=definition(test),
             model_fingerprint=_model_fingerprint(test, paths), commit=commit, uncommitted_changes=dirty,
             latris_version=latris.__version__, author=author, agent=agent,
         )

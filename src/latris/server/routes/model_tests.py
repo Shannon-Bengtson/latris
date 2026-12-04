@@ -66,7 +66,15 @@ class DataRequest(BaseModel):
     fit: list[str] = Field(default_factory=list)
     also: dict[str, str] = Field(default_factory=dict)
     scale: Literal["linear", "log"] = "linear"
-    measure: Literal["rmse", "mae", "bias", "r2"] = "rmse"
+    measure: Literal["rmse", "mae", "bias", "r2", "log-loss", "brier", "accuracy", "coverage"] | None = None
+    # How rows are held out when not by time; with it, the share (holdout), the parts (k-fold), the seed
+    # rows are sampled with, and the column of groups (grouped).
+    split: Literal["holdout", "k-fold", "leave-one-out", "grouped"] | None = None
+    fraction: float | None = None
+    k: int | None = None
+    seed: int | None = None
+    group: str | None = None
+    min_rows: int | None = None  # with fewer held-out rows the test decides nothing
 
 
 class IndependenceRequest(BaseModel):

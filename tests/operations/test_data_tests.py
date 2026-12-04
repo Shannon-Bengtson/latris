@@ -62,7 +62,7 @@ def test_the_measures() -> None:
 
 def test_a_model_fitted_on_the_past_is_tested_on_rows_it_never_saw(members: Path) -> None:
     kind = test_kinds.kind("held-out-fit")
-    assert kind.step == "test.data" and kind.unable("sd") is None and "sd" in kind.unable("bn")
+    assert kind.step == "test.data" and kind.unable("sd") is None and "sd" in kind.unable("cld")
     test = _add(members, data=FITTED)
     assert test.data.split.design == "temporal" and len(test.data.split.fit) == 2 and test.observe.metric is None
     assert test.statement == ("With members (Members), rows after month 7 held out; Referral rate, Members fitted "
@@ -150,8 +150,8 @@ def test_a_dataset_that_changed_under_the_test_makes_it_inconclusive(members: Pa
     ({"after": -1}, {}, "no rows to learn from"),
     ({"after": 1, "fit": ["Referral rate", "Members"]}, {}, "too few to fit"),
     ({"after": 7, "fit": ["Referrals"]}, {}, "neither a constant nor a stock"),
-    ({"measure": "r2"}, {"maximum": 0.5}, "R² is held above a threshold"),
-    ({}, {"minimum": 1}, "R² is held above a threshold"),
+    ({"measure": "r2"}, {"maximum": 0.5}, "are held above a threshold"),
+    ({}, {"minimum": 1}, "are held above a threshold"),
     ({}, {"expect": "increases"}, "holds a measure to a threshold"),
     ({}, {"changes": [{"target": "Referral rate", "by": "+10%"}]}, "changes no input"),
     ({"measure": "auc"}, {}, "measure"),
@@ -189,7 +189,7 @@ def test_from_the_command_line_and_over_http(members: Path) -> None:
     assert made.exit_code == 0, made.output
     stray = CliRunner().invoke(app, ["test", "add", "magnitude", "--observe", "Members", "--max", "500",
                                      "--time", "month", "--rationale", WHY])
-    assert stray.exit_code != 0 and "name the dataset with --dataset" in stray.output.replace("\n", " ")
+    assert stray.exit_code != 0 and "name the dataset with --dataset" in " ".join(stray.output.split())
     bad = CliRunner().invoke(app, ["test", "add", "held-out-fit", "--observe", "Members", "--dataset", "members",
                                    "--time", "month", "--fit-column", "Members", "--rationale", WHY])
     assert bad.exit_code != 0 and "Variable=column" in bad.output
@@ -204,3 +204,173 @@ def test_from_the_command_line_and_over_http(members: Path) -> None:
     ran = client.post("/api/tests/run", json={}).json()["result"]
     assert [t["state"] for t in ran["ran"]] == ["passed", "passed"]
     assert math.isclose(ran["ran"][1]["last_run"]["measured"], 5.964, abs_tol=0.01)
+
+
+# ── splits that hold rows out by sampling, or in turn ──────────────────────────────────────
+
+
+def _observed(n: int = 10, groups: list[str] | None = None) -> data_kind.Observed:
+    return data_kind.Observed(times=[float(i) for i in range(n)], values=[float(i) for i in range(n)], groups=groups)
+
+
+def test_each_split_holds_out_the_rows_it_says() -> None:
+    from latris.schema.model_tests import DataSplit
+
+    observed = _observed()
+    holdout = data_kind.folds(DataSplit(design="holdout", fraction=0.2, seed=1), observed)
+    assert len(holdout) == 1 and sum(holdout[0]) == 2
+    assert holdout == data_kind.folds(DataSplit(design="holdout", fraction=0.2, seed=1), observed)  # the seed's rows
+    assert holdout != data_kind.folds(DataSplit(design="holdout", fraction=0.2, seed=2), observed)
+    parts = data_kind.folds(DataSplit(design="k-fold", k=5, seed=1), observed)
+    assert len(parts) == 5 and [sum(row[i] for row in parts) for i in range(10)] == [1] * 10  # each row once
+    each = data_kind.folds(DataSplit(design="leave-one-out"), observed)
+    assert len(each) == 10 and all(sum(row) == 1 for row in each)
+    sites = data_kind.folds(DataSplit(design="grouped", group="site"), _observed(4, ["a", "b", "a", "b"]))
+    assert sites == [[True, False, True, False], [False, True, False, True]]
+    for design, missing in (("holdout", "fraction"), ("k-fold", "k"), ("grouped", "group")):
+        with pytest.raises(ValueError, match=missing):
+            DataSplit(design=design)
+
+
+def test_probability_measures() -> None:
+    found = data_kind.probability_measures([0, 1], [[0.8, 0.2], [0.4, 0.6]])
+    assert found["log-loss"] == pytest.approx(-(math.log(0.8) + math.log(0.6)) / 2)
+    assert found["brier"] == pytest.approx((0.04 + 0.04 + 0.16 + 0.16) / 2) and found["accuracy"] == 1.0
+    assert data_kind.probability_measures([1], [[1.0, 0.0]])["log-loss"] > 20  # ruled out, and seen
+
+
+@pytest.mark.parametrize("data, turns, words", [
+    ({"split": "holdout", "fraction": 0.3, "seed": 3}, None, "30% of rows held out (seed 3)"),
+    ({"split": "k-fold", "k": 4}, 4, "each of 4 parts held out in turn (seed 1)"),
+    ({"split": "leave-one-out"}, 13, "each row held out in turn"),
+])
+def test_a_fit_is_tested_on_rows_sampled_or_held_out_in_turn(members: Path, data, turns, words) -> None:
+    test = _add(members, data={**data, "fit": ["Referral rate"], "scale": "log"})
+    assert words in test.statement and "fitted on the training rows" in test.statement
+    [s], _ = model_tests.run_tests(root=members)
+    detail = s.run.detail
+    assert s.state in ("passed", "failed"), detail
+    assert "for the mean of the training rows" in detail
+    assert ("95% interval" in detail) == (data["split"] != "holdout")  # four rows are too few to resample
+    assert (f"held out in {turns} turns" in detail) == (turns is not None)
+    if data["split"] == "leave-one-out":
+        assert "on 13 held-out rows" in detail and "misses by most when it is left out is at month" in detail
+    # The rows are the test's own: another seed is another test, and the same seed the same rows.
+    again = _add(members, data={**data, "fit": ["Referral rate"], "scale": "log"})
+    assert again.data.held_out == test.data.held_out
+
+
+def test_a_grouped_split_holds_out_each_group_in_turn(members: Path) -> None:
+    import pandas as pd
+
+    from latris.operations import datasets
+
+    file = next((members / "data" / "files").glob("*.csv"))
+    df = pd.read_csv(file)
+    df["season"] = ["early" if m < 6 else "late" for m in df["month"]]
+    out = members / "by_season.csv"
+    df.to_csv(out, index=False)
+    datasets.upload_dataset(out, name="by season", root=members)
+    test = _add(members, data={"dataset": "by season", "split": "grouped", "group": "season",
+                               "fit": ["Referral rate"], "scale": "log"})
+    assert "each season held out in turn" in test.statement
+    [s], _ = model_tests.run_tests(root=members)
+    assert "held out in 2 turns" in s.run.detail and "on 13 held-out rows" in s.run.detail
+    with pytest.raises(ValueError, match="no column 'site'"):
+        _add(members, data={"dataset": "by season", "split": "grouped", "group": "site"})
+
+
+def test_too_few_held_out_rows_decide_nothing(members: Path) -> None:
+    test = _add(members, data={**FITTED, "min_rows": 20})
+    assert test.criterion.min_rows == 20 and "on at least 20 rows" in test.statement
+    [s], _ = model_tests.run_tests(root=members)
+    assert s.state == "inconclusive" and "asks for at least 20 held-out rows, and the split holds out 5" in s.run.detail
+
+
+def test_coverage_of_the_models_interval(members: Path) -> None:
+    from latris.operations import uncertainty
+
+    with pytest.raises(ValueError, match="no naive forecast to beat"):
+        _add(members, data={"measure": "coverage"})
+    test = _add(members, data={"measure": "coverage"}, minimum=0.8)
+    [s], _ = model_tests.run_tests([test.id], root=members)
+    assert s.state == "inconclusive" and "no uncertain values to sample" in s.run.detail
+    uncertainty.set_uncertainty("Referral rate", "uniform", {"min": 0.01, "max": 0.6}, root=members)
+    [s], _ = model_tests.run_tests([test.id], root=members)
+    detail = s.run.detail
+    assert s.state in ("passed", "failed"), detail
+    assert detail.startswith("Coverage of the 90% interval") and "The 50% interval holds" in detail
+    assert 0 <= s.run.measured <= 1 and "at least 0.8" in detail
+
+
+def test_rows_the_model_was_fitted_to_outside_the_test_mark_the_run(members: Path) -> None:
+    clean = _add(members, data=FITTED)
+    [s], _ = model_tests.run_tests(root=members)
+    assert not s.run.contaminated
+    sd_calibration.run("members", time="month", fit=["Referral rate"], scale="log", apply=True, root=members)
+    _add(members)
+    found, _ = model_tests.run_tests(root=members)
+    by_id = {s.test.id: s for s in found}
+    assert [s.run.contaminated for s in found if s.test.id != clean.id] == [True]
+    assert model_tests.describe(by_id[clean.id])["last_run"]["contaminated"] is False
+
+
+# ── a Bayesian network: a probability over states ──────────────────────────────────────────
+
+
+@pytest.fixture
+def asia(tmp_path: Path, git_identity, monkeypatch) -> Path:
+    """The Asia network from the library, with 300 cases sampled from it registered as `cases`."""
+    from latris.operations import _bn_engine, bn, datasets, library
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    root = tmp_path / "asia"
+    library.new_project("asia", root)
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(model_tests, "_add_automatic", lambda paths, register: [])
+    paths = ProjectPaths(root)
+    labels = {e.id: e.label for e in load_model(Substrate, paths.conceptual_yaml).entities}
+    states = {e.target_id: list(e.states) for e in bn.get_state_spaces(root=root).entries}
+    network = _bn_engine.build_network(states, bn.effective_cpts(root=root))
+    cases = network.simulate(n_samples=300, seed=7, show_progress=False).rename(columns=labels)
+    cases["ward"] = ["north", "south", "east"] * 100
+    file = tmp_path / "cases.csv"
+    cases.to_csv(file, index=False)
+    datasets.upload_dataset(file, name="cases", root=root)
+    return root
+
+
+def _asia_test(root: Path, target: str, *, data: dict | None = None, **kwargs) -> model_tests.ModelTest:
+    test, _ = model_tests.add_test("held-out-fit", observe={"target": target}, model_type="bn",
+                                   data={"dataset": "cases", **(data or {})},
+                                   rationale="The network should tell who has the disease.", root=root, **kwargs)
+    return test
+
+
+def test_a_network_is_scored_on_the_states_the_rows_show(asia: Path) -> None:
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    target = next(e.label for e in load_model(Substrate, ProjectPaths(asia).conceptual_yaml).entities
+                  if "bronch" in e.label.lower())
+    as_it_stands = _asia_test(asia, target)
+    assert as_it_stands.data.measure == "log-loss" and as_it_stands.data.time == ""
+    learned = _asia_test(asia, target, data={"split": "k-fold", "k": 3, "fit": [target], "measure": "accuracy"},
+                         minimum=0.6)
+    by_ward = _asia_test(asia, target, data={"split": "grouped", "group": "ward", "measure": "brier"})
+    found, _ = model_tests.run_tests(root=asia)
+    by_id = {s.test.id: s for s in found}
+    first = by_id[as_it_stands.id].run.detail
+    assert by_id[as_it_stands.id].state == "passed", first  # the cases were drawn from this network
+    assert first.startswith("Log loss ") and "on 300 rows, against" in first
+    assert "for how often each state is seen in these rows" in first and "Also: Brier score" in first
+    second = by_id[learned.id].run.detail
+    assert by_id[learned.id].state == "passed", second
+    assert "Accuracy " in second and "held out in 3 turns" in second and f"{target}'s table" in second
+    assert "how often each state was seen in the training rows" in second
+    assert "held out in 3 turns" in by_id[by_ward.id].run.detail
+    with pytest.raises(ValueError, match="rows are cases, not times"):
+        _asia_test(asia, target, data={"time": "ward", "after": 1})
+    with pytest.raises(ValueError, match="measured against data by log-loss, brier, accuracy"):
+        _asia_test(asia, target, data={"measure": "rmse"})

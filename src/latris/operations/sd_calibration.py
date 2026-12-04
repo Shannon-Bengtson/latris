@@ -209,11 +209,13 @@ def calibrate(
     columns: dict[str, str] | None = None,
     scale: Scale = "linear",
     until: float | None = None,
+    only_times: set[float] | None = None,
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Fit ``fit`` (constants or stocks' starting values, by label) to ``dataset`` (no writes).
 
     ``until``: fit on the rows up to this time only (a test against data holds the later rows out).
+    ``only_times``: fit on the rows at these times only (the training rows of any other split).
 
     ``time`` is the dataset's time column, on the model's clock. ``columns`` maps model variables to dataset
     columns; by default every stock or variable with a column named like it is observed. ``scale``: ``linear``
@@ -241,6 +243,10 @@ def calibrate(
         if time not in df.columns:
             raise CalibrationError(f"the dataset has no column {time!r} (time)")
         df = df[df[time] <= until]
+    if only_times is not None:
+        if time not in df.columns:
+            raise CalibrationError(f"the dataset has no column {time!r} (time)")
+        df = df[df[time].astype(float).isin(only_times)]
     series = _observed(df, model, substrate, time, columns or {})
     warnings: list[str] = []
     _check_data(model, series, scale, len(params), warnings)

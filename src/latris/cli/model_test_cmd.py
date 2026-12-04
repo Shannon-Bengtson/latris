@@ -75,8 +75,8 @@ def _against_data(dataset: str | None, said: dict[str, Any]) -> dict[str, Any] |
     """What a test against data reads, from the --dataset options."""
     if not dataset:
         if any(said.values()):
-            raise ValueError("--time, --column, --hold-out-after, --fit, --fit-column, --log and --measure describe "
-                             "a test against data: name the dataset with --dataset")
+            raise ValueError("--time, --column, --hold-out-after, --split, --fit, --fit-column, --log, --measure and "
+                             "--min-rows describe a test against data: name the dataset with --dataset")
         return None
     also = {}
     for text in said["also"]:
@@ -86,7 +86,7 @@ def _against_data(dataset: str | None, said: dict[str, Any]) -> dict[str, Any] |
         also[name.strip()] = col.strip()
     return {"dataset": dataset, "time": said["time"], "column": said["column"], "after": said["after"],
             "fit": said["fit"], "also": also, "scale": "log" if said["log"] else "linear",
-            "measure": said["measure"]}
+            "measure": said["measure"], **{k: said[k] for k in ("split", "fraction", "k", "seed", "group", "min_rows")}}
 
 
 def _independent(of: str | None, dataset: str | None, given: list[str],
@@ -278,13 +278,27 @@ def add(
     hold_out_after: float = typer.Option(None, "--hold-out-after", help="held-out-fit: rows later than this time "
                                                                         "are held out. Left out: every row tests "
                                                                         "the model as it stands."),
+    split: str = typer.Option(None, "--split", help="held-out-fit: how rows are held out when not by time: holdout "
+                                                    "(a share, sampled), k-fold or leave-one-out (each part or row "
+                                                    "in turn), grouped (each group in turn)."),
+    fraction: float = typer.Option(None, "--fraction", help="held-out-fit, --split holdout: the share of rows held "
+                                                            "out (0.2 when left out)."),
+    folds: int = typer.Option(None, "--folds", help="held-out-fit, --split k-fold: how many parts (5 when left out)."),
+    seed: int = typer.Option(None, "--seed", help="held-out-fit, --split holdout or k-fold: the seed rows are "
+                                                  "sampled with (recorded on the test; 1 when left out)."),
+    group_by: str = typer.Option(None, "--group-by", help="held-out-fit, --split grouped: the column that says "
+                                                          "which group a row is in."),
+    min_rows: int = typer.Option(None, "--min-rows", help="held-out-fit: with fewer held-out rows than this the "
+                                                          "test decides nothing."),
     fit: list[str] = typer.Option([], "--fit", help="held-out-fit: a constant or a stock's starting value to fit "
-                                                    "on the rows before the split. Repeat for more."),
+                                                    "on the training rows. Repeat for more."),
     fit_column: list[str] = typer.Option([], "--fit-column", help="held-out-fit: another output to fit against, "
                                                                   "'Variable=column'. Repeat for more."),
     log_scale: bool = typer.Option(False, "--log", help="held-out-fit: fit on the log scale (relative errors)."),
-    measure: str = typer.Option(None, "--measure", help="held-out-fit: rmse (default), mae, bias or r2. --max "
-                                                        "holds it below a threshold (--min for r2)."),
+    measure: str = typer.Option(None, "--measure", help="held-out-fit: rmse, mae, bias, r2 or coverage for a "
+                                                        "quantity; log-loss, brier or accuracy for a probability. "
+                                                        "--max holds it below a threshold (--min for r2, accuracy "
+                                                        "and coverage)."),
     independent_of: str = typer.Option(None, "--independent-of", help="implied-independence: the factor the one "
                                                                       "in --observe is independent of."),
     given: list[str] = typer.Option([], "--given", help="implied-independence: a factor held fixed. Repeat for "
@@ -317,7 +331,8 @@ def add(
         independence=_independent(independent_of, dataset, given, column_for),
         data=_against_data(None if independent_of else dataset, {
             "time": time, "column": column, "after": hold_out_after, "fit": fit, "also": fit_column,
-            "log": log_scale, "measure": measure}),
+            "log": log_scale, "measure": measure, "split": split, "fraction": fraction, "k": folds, "seed": seed,
+            "group": group_by, "min_rows": min_rows}),
         source=source, rationale=rationale, model_type=model_type,
     )
     d = model_tests.describe(model_tests.standing(test.id))

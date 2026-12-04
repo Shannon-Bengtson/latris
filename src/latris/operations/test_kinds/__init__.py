@@ -25,6 +25,7 @@ class Measured:
     measured: float | None = None
     baseline: float | None = None
     units: str | None = None
+    contaminated: bool = False  # held-out rows the model was fitted to outside the test
 
 
 @dataclass(frozen=True)
