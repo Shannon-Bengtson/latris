@@ -325,6 +325,20 @@ class ProjectPaths:
 
     # Analysis
     @property
+    def tests_dir(self) -> Path:
+        """The tests of the model and the record of their runs (``operations/model_tests``)."""
+        return self.root / "tests"
+
+    @property
+    def tests_yaml(self) -> Path:
+        return self.tests_dir / "tests.yaml"
+
+    @property
+    def test_runs_jsonl(self) -> Path:
+        """Every run of every test, appended and never rewritten."""
+        return self.tests_dir / "runs.jsonl"
+
+    @property
     def analysis_dir(self) -> Path:
         return self.root / "analysis"
 

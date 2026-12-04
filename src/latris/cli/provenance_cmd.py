@@ -228,5 +228,6 @@ def prediction_add(
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "evidence",
+    "prediction_add": "test.outcomes",  # a claim to check against an outcome that has not arrived yet
     **{f"signoff_{verb}": "review" for verb in ("add", "list", "show", "close", "remove")},
 }

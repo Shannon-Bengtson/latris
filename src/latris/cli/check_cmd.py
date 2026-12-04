@@ -19,7 +19,7 @@ app = typer.Typer(
 )
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = "validation"
+PLACE = "checks"
 console = Console()
 
 

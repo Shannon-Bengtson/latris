@@ -29,7 +29,7 @@ PLACE = {
     "set_noisy_or": "formalise.values",
     "learn": "formalise.values",
     "set_weighted": "formalise.values",
-    "check": "validation",
+    "check": "checks",
     "sensitivity": "analyse.sensitivity",
     "query": "analyse.base_case",
     "explain": "analyse.base_case",

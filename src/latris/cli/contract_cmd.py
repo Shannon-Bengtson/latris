@@ -21,7 +21,7 @@ app = typer.Typer(help="A model's contract: the inputs a caller may give it and 
 PLACE = {
     "*": "use.contract",
     "predict": "use.prediction",
-    "check": "validation",
+    "check": "checks",
     "diff": "versions",
 }
 console = Console()

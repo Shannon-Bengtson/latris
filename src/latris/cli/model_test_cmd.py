@@ -1,0 +1,308 @@
+"""Test CLI — record what the model must do, run it, and keep the record of what happened."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import typer
+from rich.console import Console
+from rich.markup import escape
+from rich.table import Table
+
+from latris.cli._agent import CONFIRMED_BY_PERSON, require_person
+from latris.cli._errors import handle_cli_errors
+from latris.cli._output import emit
+
+app = typer.Typer(
+    help="Tests of the model: an expectation with a criterion that holds or doesn't, and the record of each run.",
+    no_args_is_help=True,
+)
+
+# Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
+# The commands work on tests of every kind, so they sit at the stage; a test's own step is its kind's.
+PLACE = "test"
+console = Console()
+
+_TYPE = typer.Option(None, "--model-type", "-m", help="Which model type the test is of (default: the project's first).")
+_STATE_STYLE = {"passed": "green", "failed": "red", "waived": "yellow", "inconclusive": "yellow", "not-run": "dim"}
+
+
+def _sha(sha: str) -> str:
+    return f"commit [cyan]{sha[:10]}[/cyan]"
+
+
+def _named(text: str, option: str) -> tuple[str, str | None, str]:
+    """``"Contact rate=+20%"`` or ``"Contact rate|cell=0.5"`` → (factor, cell, value as written)."""
+    name, sep, value = (text or "").partition("=")
+    if not sep or not name.strip() or not value.strip():
+        raise ValueError(f"{option} takes 'factor=value', got {text!r}")
+    factor, _, cell = name.partition("|")
+    return factor.strip(), cell.strip() or None, value.strip()
+
+
+def _value(text: str) -> float | str:
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+def _changes(moved: list[str], set_to: list[str], made: list[str]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for text in moved:
+        factor, cell, value = _named(text, "--change")
+        out.append({"target": factor, "cell": cell, "by": value})
+    for text in set_to:
+        factor, cell, value = _named(text, "--set")
+        out.append({"target": factor, "cell": cell, "to": _value(value)})
+    for text in made:
+        factor, cell, value = _named(text, "--do")
+        out.append({"target": factor, "cell": cell, "to": value, "mode": "set"})
+    return out
+
+
+def _state(d: dict[str, Any]) -> str:
+    return f"[{_STATE_STYLE[d['state']]}]{escape(d['state_words'])}[/]"
+
+
+def _print_one(d: dict[str, Any]) -> None:
+    console.print(f"[bold]{escape(d['statement'])}[/bold]  [dim]{d['id']}[/dim]")
+    console.print(f"  {d['kind']} test of {d['model_type']} · {_state(d)}"
+                  + (" · retired" if d["retired"] else ""))
+    if d["setup_words"]:
+        console.print(f"  Setup      {escape(d['setup_words'])}")
+    console.print(f"  Criterion  {escape(d['criterion_words'])}")
+    console.print(f"  Why        {escape(d['rationale'])}")
+    run = d["last_run"]
+    if run:
+        console.print(f"  Last run   {run['outcome']}, {run['at'][:10]}: {escape(run['detail'])}")
+
+
+@app.command("kinds")
+@handle_cli_errors
+def kinds(model_type: str = _TYPE) -> None:
+    """List the kinds of test, by step of the Test stage, and whether this model type can have each."""
+    from latris.operations import test_kinds
+    from latris.operations.project import active_model_type
+    from latris.schema.workflow import step
+
+    try:
+        mt: str | None = active_model_type(model_type)
+    except ValueError:
+        mt = None
+    rows = [{"kind": k.name, "step": k.step, "step_name": step(k.step).name, "holds": k.holds,
+             "unable": k.unable(mt) if mt else None} for k in test_kinds.kinds()]
+
+    def human() -> None:
+        t = Table(show_header=True, header_style="bold")
+        for c in ("Kind", "Step", "What it holds the model to"):
+            t.add_column(c)
+        for r in rows:
+            t.add_row(r["kind"], r["step_name"], escape(str(r["holds"])))
+        console.print(t)
+        said = {str(r["unable"]) for r in rows if r["unable"]}
+        for why in sorted(said):
+            console.print(f"[yellow]![/yellow] {escape(why)}")
+
+    emit(rows, human=human)
+
+
+@app.command("add")
+@handle_cli_errors
+def add(
+    kind: str = typer.Argument(..., help="The kind of test: direction or magnitude (`latris test kinds`)."),
+    statement: str = typer.Argument(None, help="What the test says, in a sentence (written for you when left out)."),
+    observe: str = typer.Option(..., "--observe", help="The output the test reads: a factor's label or ID."),
+    cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
+    metric: str = typer.Option(None, "--metric", help="What number of a time series: final (default), peak, "
+                                                      "peak-time, min, mean, total or at:T."),
+    state: str = typer.Option(None, "--state", help="Which state's probability, when the output is a distribution."),
+    change: list[str] = typer.Option([], "--change", help="Move an input by an amount: 'factor=+20%' or 'factor=-5'. "
+                                                          "Repeat for more."),
+    set_to: list[str] = typer.Option([], "--set", help="Set an input to a value, or observe a state: "
+                                                       "'factor=0.5', 'factor=yes'. Repeat for more."),
+    do: list[str] = typer.Option([], "--do", help="Make a state so (an intervention, not an observation): "
+                                                  "'factor=yes'."),
+    expect: str = typer.Option(None, "--expect", help="direction: increases, decreases or unchanged."),
+    minimum: float = typer.Option(None, "--min", help="magnitude: the lower bound, in the model's units."),
+    maximum: float = typer.Option(None, "--max", help="magnitude: the upper bound, in the model's units."),
+    rationale: str = typer.Option(None, "--rationale", help="Why the model must behave this way."),
+    model_type: str = _TYPE,
+) -> None:
+    """Record a test: what to change, what to read, and what must be true of it.
+
+    Write a test before you have seen the result where you can: an expectation set afterwards proves
+    little, and the report says which came first. Nothing is run until `latris test run`.
+    """
+    from latris.operations import model_tests
+
+    test, sha = model_tests.add_test(
+        kind, statement, observe={"target": observe, "cell": cell, "metric": metric, "state": state},
+        changes=_changes(change, set_to, do), expect=expect, minimum=minimum, maximum=maximum,
+        rationale=rationale, model_type=model_type,
+    )
+    d = model_tests.describe(model_tests.standing(test.id))
+
+    def human() -> None:
+        _print_one(d)
+        console.print(f"added · {_sha(sha)} · run it with `latris test run {test.id}`")
+
+    emit(d, human=human, commit_sha=sha)
+
+
+@app.command("list")
+@handle_cli_errors
+def list_cmd(
+    retired: bool = typer.Option(False, "--retired", help="Include the tests that have been retired."),
+) -> None:
+    """List the tests and where each stands: passed, failed, waived, inconclusive or not run."""
+    from latris.operations import model_tests
+
+    found = model_tests.standings(include_retired=retired)
+    rows = [model_tests.describe(s) for s in found]
+
+    def human() -> None:
+        console.print(model_tests.summary(found))
+        if not rows:
+            console.print("[dim]Record one with `latris test add` (`latris test kinds` lists the kinds).[/dim]")
+            return
+        t = Table(show_header=True, header_style="bold")
+        for c in ("ID", "Kind", "Test", "Criterion", "State"):
+            t.add_column(c)
+        for d in rows:
+            marks = (" [dim](retired)[/dim]" if d["retired"] else "") + (
+                " [dim](AI-proposed, not confirmed)[/dim]" if d["confirmed"] == "never" else "")
+            t.add_row(d["id"], d["kind"], escape(d["statement"]) + marks, escape(d["criterion_words"]),
+                      _state(d))
+        console.print(t)
+
+    emit(rows, human=human)
+
+
+@app.command("show")
+@handle_cli_errors
+def show(
+    test: str = typer.Argument(..., help="The test's ID, or the start of it (`latris test list` prints them)."),
+) -> None:
+    """Show one test in full: what it asks, every run, and everything recorded about it."""
+    from latris.operations import model_tests
+    from latris.operations import provenance_view as pv
+    from latris.repo.project import require_project
+
+    s = model_tests.standing(test)
+    d = model_tests.describe(s)
+    history = [r.model_dump(mode="json") for r in model_tests.runs(require_project(None)) if r.test_id == s.test.id]
+    block = pv.block(s.test.id)
+
+    def human() -> None:
+        _print_one(d)
+        if d["retired"]:
+            console.print(f"  Retired    {d['retired']['at'][:10]} by {escape(d['retired']['author']['name'])}: "
+                          f"{escape(d['retired']['rationale'])}")
+        if history:
+            console.print("  Runs")
+            for r in history:
+                at = f"commit {r['commit'][:10]}" if r["commit"] else "no commit"
+                console.print(f"    {r['at'][:10]}  {r['outcome']:<12} {escape(r['detail'])} [dim]({at})[/dim]")
+        console.print()
+        for line in pv.block_lines(block):
+            console.print(escape(line))
+
+    emit({**d, "runs_history": history, "provenance": block.model_dump(mode="json")}, human=human)
+
+
+@app.command("run")
+@handle_cli_errors
+def run(
+    tests: list[str] = typer.Argument(None, help="The tests to run (default: every active test)."),
+    stale: bool = typer.Option(False, "--stale", help="Only the tests not run since the model or the test changed."),
+) -> None:
+    """Run tests and record what happened. A failure stays on the record: change the model and run again,
+    or accept it with a reason (`latris test waive`). Exits 0 whatever the outcomes: nothing is refused
+    for a failing test."""
+    from latris.operations import model_tests
+
+    found, sha = model_tests.run_tests(list(tests or []), stale_only=stale)
+    rows = [model_tests.describe(s) for s in found]
+
+    def human() -> None:
+        if not rows:
+            console.print("Nothing to run." + (" Every test has run on the model as it is." if stale else
+                                               " No tests recorded: `latris test add` records one."))
+            return
+        for d in rows:
+            console.print(f"{_state(d)}  {escape(d['statement'])}  [dim]{d['id']}[/dim]")
+            console.print(f"    {escape(d['last_run']['detail'])}")
+        console.print(model_tests.summary(model_tests.standings()) + (f" · {_sha(sha)}" if sha else ""))
+
+    emit(rows, human=human, commit_sha=sha)
+
+
+@app.command("confirm")
+@handle_cli_errors
+def confirm(
+    test: str = typer.Argument(..., help="The test's ID."),
+    confirmed_by_person: bool = CONFIRMED_BY_PERSON,
+) -> None:
+    """Confirm a test: a person has read it and agrees the model must behave this way. The same as
+    checking anything else (`latris mature review`). An AI proposes tests; only a person confirms one."""
+    from latris.operations import model_tests
+
+    require_person(confirmed_by_person, "Confirming a test")
+    confirmed, sha = model_tests.confirm_test(test)
+
+    def human() -> None:
+        console.print(f"confirmed: {escape(confirmed.statement)} · {_sha(sha)}")
+
+    emit(confirmed, human=human, commit_sha=sha)
+
+
+@app.command("waive")
+@handle_cli_errors
+def waive(
+    test: str = typer.Argument(..., help="The test's ID."),
+    rationale: str = typer.Option(None, "--rationale", help="Why the failure is accepted."),
+    confirmed_by_person: bool = CONFIRMED_BY_PERSON,
+) -> None:
+    """Accept a failed test, with the reason. The failure stays on the record and the report shows the
+    reason beside it. A person's call: it is recorded as a decision about the test."""
+    from latris.operations import model_tests
+
+    require_person(confirmed_by_person, "Accepting a failed test")
+    decision, sha = model_tests.waive_test(test, rationale)
+
+    def human() -> None:
+        console.print(f"accepted, as decision [cyan]{decision.id}[/cyan] · {_sha(sha)}")
+
+    emit(decision, human=human, commit_sha=sha)
+
+
+@app.command("retire")
+@handle_cli_errors
+def retire(
+    test: str = typer.Argument(..., help="The test's ID."),
+    rationale: str = typer.Option(None, "--rationale", help="Why the test no longer applies."),
+) -> None:
+    """Take a test off the active list. It stays on the record with its runs."""
+    from latris.operations import model_tests
+
+    retired, sha = model_tests.retire_test(test, rationale)
+
+    def human() -> None:
+        console.print(f"retired: {escape(retired.statement)} · {_sha(sha)}")
+
+    emit(retired, human=human, commit_sha=sha)
+
+
+@app.command("remove")
+@handle_cli_errors
+def remove(test: str = typer.Argument(..., help="The test's ID.")) -> None:
+    """Remove a test that has never run (a mistake). One that has run is retired instead."""
+    from latris.operations import model_tests
+
+    removed, sha = model_tests.remove_test(test)
+
+    def human() -> None:
+        console.print(f"removed: {escape(removed.statement)} · {_sha(sha)}")
+
+    emit(removed, human=human, commit_sha=sha)

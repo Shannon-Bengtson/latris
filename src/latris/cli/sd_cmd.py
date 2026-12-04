@@ -29,7 +29,7 @@ PLACE = {
     "constants": "formalise.values",
     "set_table": "formalise.values",
     "tables": "formalise.values",
-    "check": "validation",
+    "check": "checks",
     "set_settings": "formalise.definitions",
     "settings": "formalise.definitions",
     "simulate": "analyse.base_case",

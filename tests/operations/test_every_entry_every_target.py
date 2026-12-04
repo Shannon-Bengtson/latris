@@ -22,7 +22,7 @@ import pytest
 
 from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
-from latris.operations import evidence, integrity, provenance, sd_scenarios, targets
+from latris.operations import evidence, integrity, model_tests, provenance, sd_scenarios, targets
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
 from latris.operations.datasets import remove_dataset, upload_dataset
@@ -37,7 +37,9 @@ from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import LineageNode
+from latris.schema.common import HumanActor
 from latris.schema.ids import new_id
+from latris.schema.model_tests import Criterion, ModelTest, ModelTestRegister, Observation
 from latris.schema.provenance import ENTRY_KINDS
 from latris.schema.sd import SDOverride, SDScenario, SDScenarioSet
 from latris.schema.targets import TARGET_KINDS
@@ -61,6 +63,7 @@ REMOVERS = {
     "source": lambda name, root: remove_reference(name, root=root),
     "dataset": lambda name, root: remove_dataset(name, root=root),
     "scenario": lambda name, root: sd_scenarios.remove_scenario(name, root=root),
+    "test": lambda name, root: model_tests.remove_test(name, root=root),
 }
 
 
@@ -85,8 +88,14 @@ def project(tmp_path: Path, git_identity) -> tuple[Path, dict[str, tuple[str | N
     scenario = SDScenario(id=new_id("scenario"), name="Night shifts", overrides=[
         SDOverride(target_id=workload.id, attribute="constant", value=60, units="hours")])
     dump_model(SDScenarioSet(scenarios=[scenario]), sd_scenarios.path(ProjectPaths(root)))
-    git.add(root, [sd_scenarios.path(ProjectPaths(root))])
-    git.commit(root, "A scenario")
+    test = ModelTest(
+        id=new_id("test"), model_type="sd", kind="magnitude", statement="Burnout stays below ten",
+        observe=Observation(target_id=workload.id), criterion=Criterion(max=10), rationale="The scale ends at ten.",
+        author=HumanActor(name="Test Runner"))
+    ProjectPaths(root).tests_dir.mkdir()
+    dump_model(ModelTestRegister(tests=[test]), ProjectPaths(root).tests_yaml)
+    git.add(root, [sd_scenarios.path(ProjectPaths(root)), ProjectPaths(root).tests_yaml])
+    git.commit(root, "A scenario and a test")
     things = {
         "project": (None, None),
         "factor": ("Workload", workload.id),
@@ -99,6 +108,7 @@ def project(tmp_path: Path, git_identity) -> tuple[Path, dict[str, tuple[str | N
         "dataset": ("survey", dataset.id),
         "result": (run.id[:-4], run.id),
         "scenario": ("night shifts", scenario.id),
+        "test": (test.id, test.id),
     }
     assert set(things) == set(KINDS), "the fixture needs one thing of every kind in schema/targets.py"
     return root, things

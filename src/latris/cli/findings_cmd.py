@@ -15,7 +15,7 @@ app = typer.Typer(help="Model findings — analysis results and interpretations.
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "interpret.findings",
-    "check_stale_cmd": "validation",
+    "check_stale_cmd": "checks",
 }
 console = Console()
 

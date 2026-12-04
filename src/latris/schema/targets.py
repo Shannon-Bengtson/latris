@@ -67,8 +67,12 @@ RESULT = TargetKind(name="result", id_kind="analysis-run", words="a result")
 # A saved scenario of any model type, named by its name. ``values`` is what it changes.
 SCENARIO = TargetKind(name="scenario", id_kind="scenario", words="a scenario", attributes=("description", "values"))
 
+# A test of the model (MODEL_TESTING.md). ``criterion`` is what it holds the model to; ``failure`` is that it
+# failed, which a decision about it accepts (a waiver).
+TEST = TargetKind(name="test", id_kind="test", words="a test", attributes=("statement", "criterion", "failure"))
+
 TARGET_KINDS: tuple[TargetKind, ...] = (
-    PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO,
+    PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,
 )
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Order of work"):
@@ -94,6 +98,7 @@ NOT_TARGETS: dict[IDKind, str] = {
     "person-input": _ORIGIN,
     "review-session": _ORIGIN,
     "import": _ORIGIN,
+    "test-run": "one run of a test: the test is the target, and its runs are its history",
     "view": _PLUMBING,
     "data-action": _PLUMBING,
     "data-version": _PLUMBING,

@@ -39,6 +39,7 @@ from latris.cli import (  # noqa: E402
     link_cmd,
     mapping_cmd,
     maturity_cmd,
+    model_test_cmd,
     node_cmd,
     project_cmd,
     provenance_cmd,
@@ -118,6 +119,7 @@ app.add_typer(scenario_cmd.app, name="scenario")
 app.add_typer(data_cmd.app, name="data")
 app.add_typer(lineage_cmd.app, name="version")
 app.add_typer(contract_cmd.app, name="contract")
+app.add_typer(model_test_cmd.app, name="test")
 app.command("predict")(contract_cmd.predict)
 
 console = Console()

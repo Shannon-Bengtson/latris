@@ -19,7 +19,7 @@ PLACE = {
     "gate": "formalise.definitions",
     "probability": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()

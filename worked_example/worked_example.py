@@ -2773,6 +2773,61 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "evidence_gaps", "--model-type", "equation_model"])
 
+    # ── 11l-2. Testing the model ──────────────────────────────────────
+    ex.section(
+        "Testing the Model",
+        "A test is an expectation about the model with a criterion that either holds or doesn't, and the "
+        "record of every run. Latris never calls a model valid: it reports what was tested, by whom, "
+        "against what, and what happened. Nothing is blocked by a failing test, and a model with no tests "
+        "says so in its report. Shown on the channel model above.",
+    )
+    ex.note("The kinds of test the model type can have. A behaviour test changes inputs, reads one output "
+            "and holds it to what a person expects.")
+    ex.run(["test", "kinds"])
+    ex.note("Write the expectation down with the reason for it: a deeper channel carries more water.")
+    ex.run(["test", "add", "direction", "--observe", "Discharge", "--change", "Flow depth=+20%",
+            "--expect", "increases", "--rationale", "A deeper channel carries more water."])
+    ex.note("A magnitude test holds an output within bounds, and says where the bounds come from.")
+    ex.run(["test", "add", "magnitude", "Discharge is in the range gauged for this reach", "--observe", "Discharge",
+            "--min", "10", "--max", "30", "--rationale", "The gauging station downstream records 10 to 30 m³/s."])
+    ex.run(["test", "add", "magnitude", "--observe", "Velocity", "--max", "3",
+            "--rationale", "Above 3 m/s the bed would scour, and it hasn't."])
+    ex.note("A test written by mistake, and never run, can be removed. Here the output was meant to be the "
+            "flow area.")
+    ex.run(["test", "add", "direction", "--observe", "Discharge", "--set", "Roughness=0.05",
+            "--expect", "unchanged", "--rationale", "Roughness doesn't enter the geometry."])
+    from latris.operations import model_tests as _model_tests
+
+    deeper, gauged, scour, mistake = (t.id for t in _model_tests.load(_ProjectPaths(Path.cwd())).tests)
+    ex.run(["test", "remove", mistake])
+    ex.note("Run them. One fails: the model gives less than the station records. The command still exits "
+            "0, and the failure opens a question about the test.")
+    ex.run(["test", "run"])
+    ex.run(["test", "list"])
+    ex.run(["test", "show", gauged])
+    ex.note("A failure is never deleted. It is fixed (the model changes and the test passes) or a person "
+            "accepts it with a reason, which is recorded as a decision about the test and answers the "
+            "question it raised.")
+    ex.run(["test", "waive", gauged, "--rationale",
+            "The station is below a tributary, so it gauges more water than this reach carries."])
+    ex.note("Confirming a test is checking it, as for anything else: a person has read it and agrees the "
+            "model must behave this way. An AI can propose and run tests, never confirm one or accept a "
+            "failure.")
+    ex.run(["test", "confirm", deeper])
+    ex.note("A test that no longer applies is retired with a reason. It leaves the active list and stays on "
+            "the record with its run.")
+    ex.run(["test", "retire", scour, "--rationale", "The bed has since been armoured."])
+    ex.note("A run counts while the model is as it was. Change an input and the tests read as not run "
+            "until they run again; `--stale` runs only those.")
+    ex.run(["eq", "input", "Channel width", "9", "m"])
+    ex.run(["test", "list"])
+    ex.run(["test", "run", "--stale"])
+    ex.note("The model changed, so the accepted failure is a new failure: an acceptance covers the model it "
+            "was made for. A test is a part of the model like any other, so everything recorded about it "
+            "is in one place.")
+    ex.run(["provenance", gauged])
+    ex.run(["eq", "input", "Channel width", "8", "m"])
+
     # ── 11m. Contract and predict ─────────────────────────────────────
     ex.section(
         "Contract and Predict",

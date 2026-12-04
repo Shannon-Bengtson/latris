@@ -18,8 +18,8 @@ router = APIRouter(prefix="/api/model-types", tags=["model-types"])
 PLACE = {
     "*": "frame.model_type",
     "model_type_elements": "formalise.definitions",
-    "all_readiness": "validation",
-    "model_type_readiness": "validation",
+    "all_readiness": "checks",
+    "model_type_readiness": "checks",
 }
 
 

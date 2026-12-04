@@ -49,6 +49,8 @@ IDKind = Literal[
     "telemetry-event",
     "chain",
     "import",
+    "test",
+    "test-run",
 ]
 
 # Derived from the Literal so a new IDKind can never be added to the type

@@ -16,6 +16,7 @@ analyse-canvas
 bayesian-networks
 analyse-configure
 analyse-table
+test-the-model
 interpret-findings
 communicate-story
 communicate-explorer

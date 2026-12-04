@@ -19,7 +19,7 @@ PLACE = {
     "item": "formalise.definitions",
     "rate": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()

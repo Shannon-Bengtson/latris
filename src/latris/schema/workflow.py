@@ -114,6 +114,24 @@ _STAGES: list[Stage] = [
         ("estimation", "Estimation from data", "What a dataset says about an effect."),
     ),
     _stage(
+        "test",
+        "Test",
+        "The model held against a criterion, and the record of whether the criterion held.",
+        (
+            "verification",
+            "Verification",
+            "Against its own specification: units, numerical settings, conservation.",
+        ),
+        ("behaviour", "Behaviour tests", "Against what a person says it must do, with no data."),
+        ("data", "Tests against data", "Against observations it was not fitted to."),
+        (
+            "comparison",
+            "Comparison tests",
+            "Against a result from somewhere else: a publication, another model, another version.",
+        ),
+        ("outcomes", "Tests against outcomes", "Against an outcome that has not happened yet."),
+    ),
+    _stage(
         "interpret",
         "Interpret",
         "What the results mean.",
@@ -159,10 +177,9 @@ TRACKS: tuple[Track, ...] = (
         description="A person's judgment of the work: challenges, maturity, review packs and sign-offs.",
     ),
     Track(
-        id="validation",
-        name="Verification and validation",
-        description="Tests of the model against a "
-        "criterion: well-formedness, readiness, units, fit to data, refutation.",
+        id="checks",
+        name="Checks",
+        description="Whether the model is well-formed and ready to run.",
     ),
     Track(
         id="versions", name="Versions and history", description="Milestones, alternatives, undo and comparing versions."

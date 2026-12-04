@@ -37,6 +37,8 @@ one are by command group.
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
+| **Test** | `test add`, `test confirm`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
+| Test: Tests against outcomes | `prediction add` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
@@ -45,10 +47,10 @@ one are by command group.
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
-| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `prediction add`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
+| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
 | *Data* (track) | `data add`, `data list`, `data show` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
-| *Verification and validation* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
+| *Checks* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
 | *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
 | Composite | `build` |
@@ -867,6 +869,51 @@ ends with what a pipeline writes down to run exactly that: the version, the
 milestone, the commit, and the latris it was written with (the one to
 install). `latris --json predict …` prints the whole result as one JSON
 object.
+
+## Test
+
+Tests of the model: an expectation with a criterion that holds or doesn't,
+and the record of every run (`tests/tests.yaml`, `tests/runs.jsonl`). The
+stage never blocks, and `test run` exits 0 whatever the outcomes. Design:
+[MODEL_TESTING.md](MODEL_TESTING.md).
+
+```bash
+latris test kinds [-m TYPE]                       # the kinds of test, and whether this model type can have each
+latris test add direction --observe <factor> [--metric M] [--state S] [--cell C]
+                          --change "factor=+20%" … [--set "factor=value" …] [--do "factor=state" …]
+                          --expect increases|decreases|unchanged --rationale "..." ["statement"] [-m TYPE]
+latris test add magnitude --observe <factor> [--metric M] [--state S] [--min X] [--max X]
+                          [--change … | --set … | --do …] --rationale "..." ["statement"] [-m TYPE]
+latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
+latris test show <id>                             # the test, every run, and everything recorded about it
+latris test run [<id> …] [--stale]                # run them and record what happened
+latris test confirm <id>                          # a person confirms a test (the same as checking anything)
+latris test waive <id> --rationale "..."          # a person accepts a failure: a decision about the test
+latris test retire <id> --rationale "..."         # off the active list, kept on the record with its runs
+latris test remove <id>                           # only a test that has never run
+```
+
+`--observe` names an output of the model by its factor's label; `--change`
+moves an input by an amount relative to the model's own value (`+20%`,
+`-5`), `--set` sets it to a value or observes a state, and `--do` makes a
+state so (an intervention). `factor|cell=value` names one of a factor's
+several parameters. `--metric` says which number of a time series to read
+(`final` by default; `peak`, `peak-time`, `min`, `mean`, `total`, `at:T`),
+and `--state` which state's probability when the output is a distribution.
+Bounds are in the model's own units. The statement is written for you when
+left out.
+
+A test is found by its ID or the start of it. A run records the model it ran
+on: once the model or the test changes, the test reads as not run until it
+runs again (`--stale` runs only those). A failed or inconclusive test opens a
+question about it, which Latris answers when the test passes or the failure
+is accepted. `confirm` and `waive` are a person's call (an AI agent needs
+`--confirmed-by-person`). A test is a target, so evidence, an assumption, a
+challenge or a sign-off can be about it: `--target <test id>`.
+
+`latris prediction add "..." --horizon ...` records a claim about the world
+to check when the outcome arrives: a test against outcomes, the stage's last
+step. It is not `latris predict`, which runs the model on inputs.
 
 ## Results
 

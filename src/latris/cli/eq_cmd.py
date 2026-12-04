@@ -22,7 +22,7 @@ PLACE = {
     "role": "formalise.definitions",
     "remove": "formalise.definitions",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "scenario": "formalise.scenarios",
     "scenarios": "formalise.scenarios",
     "uncertainty": "formalise.ranges",

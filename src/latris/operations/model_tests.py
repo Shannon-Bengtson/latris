@@ -1,0 +1,464 @@
+"""The test register: the tests of a model, their runs, and the rules that keep the record defensible.
+
+- A test is added, run, confirmed, and (once it has runs) retired, never removed.
+- A run is appended and never changed. A failure stays on the record: it is fixed (the model changes and
+  the test passes) or a person accepts it, which is a decision about the test (a waiver).
+- A test that failed or could not decide opens a question about it; latris answers the question when the
+  test passes or its failure is accepted.
+- Where a test stands is worked out from its runs, never stored: a run counts while the test and the model
+  are as they were when it ran.
+- Nothing is refused for want of a test.
+
+What each kind of test is and how it runs: ``operations/test_kinds``. Design:
+``docs/engineering/MODEL_TESTING.md``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from latris.operations import _actor, test_kinds
+from latris.operations import provenance as _entries
+from latris.operations.commit import auto_commit
+from latris.operations.errors import NotFoundError
+from latris.repo import git
+from latris.repo.layout import ProjectPaths
+from latris.repo.project import require_project
+from latris.repo.yaml_io import dump_jsonl_append, dump_model, iter_jsonl, load_model_or_default
+from latris.schema.ids import id_timestamp, new_id
+from latris.schema.model_tests import (
+    TEST_STATES,
+    Change,
+    Criterion,
+    ModelTest,
+    ModelTestRegister,
+    ModelTestRun,
+    Observation,
+    Retirement,
+    Setup,
+    TestState,
+)
+from latris.schema.provenance import Decision, Question
+
+_MIN_PREFIX = 4
+WAIVER = "failure"  # the attribute of a test that a decision accepting its failure is about
+
+
+# ── reading ──────────────────────────────────────────────────────────
+
+
+def load(paths: ProjectPaths) -> ModelTestRegister:
+    """The register; empty for a project with no tests (older projects need no migration)."""
+    return load_model_or_default(ModelTestRegister, paths.tests_yaml)
+
+
+def runs(paths: ProjectPaths) -> list[ModelTestRun]:
+    """Every run of every test, oldest first."""
+    return list(iter_jsonl(ModelTestRun, paths.test_runs_jsonl)) if paths.test_runs_jsonl.exists() else []
+
+
+def _find(ref: str, register: ModelTestRegister) -> ModelTest:
+    """The test ``ref`` names: its ID or an unambiguous start of it."""
+    ref = (ref or "").strip()
+    exact = [t for t in register.tests if t.id == ref]
+    if exact:
+        return exact[0]
+    found = [t for t in register.tests
+             if ("_" in ref or len(ref) >= _MIN_PREFIX)
+             and (t.id.startswith(ref) or t.id.partition("_")[2].startswith(ref))]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise ValueError(f"{ref!r} could be any of: {', '.join(t.id for t in found)}")
+    raise NotFoundError(f"no test's ID starts with {ref!r} (`latris test list` shows them)")
+
+
+def definition(test: ModelTest) -> str:
+    """A hash of what the test asks: its kind, setup, observation and criterion. A run records it, so a
+    run made before the criterion changed doesn't count for the test as it is now."""
+    asked = {"model_type": test.model_type, "kind": test.kind, "setup": test.setup.model_dump(mode="json"),
+             "observe": test.observe.model_dump(mode="json"), "criterion": test.criterion.model_dump(mode="json")}
+    return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _model_fingerprint(test: ModelTest, paths: ProjectPaths) -> str:
+    from latris.operations.analysis_results import fingerprint
+
+    return fingerprint(paths, test.model_type)
+
+
+@dataclass(frozen=True)
+class Standing:
+    """Where one test stands now, worked out from its runs."""
+
+    test: ModelTest
+    state: TestState
+    run: ModelTestRun | None  # its latest run, whether or not it still counts
+    stale: bool  # the latest run was of an earlier model, or of the test before it changed
+    runs: int
+    waiver: Decision | None  # the decision accepting its failure, when it is waived
+    setup: str  # the setup and the criterion as a reader is shown them
+    criterion: str
+    # Set by a person, or confirmed by one, before its first run ("before"); confirmed only after ("after");
+    # proposed by an AI and never confirmed ("never").
+    confirmed: str
+
+    @property
+    def retired(self) -> bool:
+        return self.test.retired is not None
+
+
+def _confirmed(test: ModelTest, first: ModelTestRun | None) -> str:
+    if test.origin != "ai-proposed":
+        return "before"
+    if test.checked is None:
+        return "never"
+    return "before" if first is None or test.checked.at <= first.at else "after"
+
+
+def _waiver(test: ModelTest, mine: list[ModelTestRun], decisions: list[Decision]) -> Decision | None:
+    """The standing decision that accepts this failure: one made since the test began failing as it is
+    failing now (the same test, on the same model). A failure on a changed model needs a fresh look."""
+    latest = mine[-1]
+    began = latest.at
+    for run in reversed(mine):
+        same = (run.definition, run.model_fingerprint) == (latest.definition, latest.model_fingerprint)
+        if run.outcome != "failed" or not same:
+            break
+        began = run.at
+    for d in reversed(decisions):
+        if d.target_id == test.id and d.attribute == WAIVER and d.stands and id_timestamp(d.id) >= began:
+            return d
+    return None
+
+
+def standings(*, include_retired: bool = False, root: Path | None = None) -> list[Standing]:
+    """Every test with where it stands, in the order they were written."""
+    from latris.operations.targets import names as target_names
+
+    paths = require_project(root)
+    register = load(paths)
+    if not register.tests:
+        return []
+    by_test: dict[str, list[ModelTestRun]] = {}
+    for run in runs(paths):
+        by_test.setdefault(run.test_id, []).append(run)
+    decisions = _entries.load_entries(paths, Decision).entries
+    names = target_names(paths)
+    fingerprints: dict[str, str] = {}
+    out: list[Standing] = []
+    for test in register.tests:
+        if test.retired is not None and not include_retired:
+            continue
+        mine = by_test.get(test.id, [])
+        latest = mine[-1] if mine else None
+        stale, waiver = False, None
+        state: TestState = "not-run"
+        if latest is not None:
+            if test.model_type not in fingerprints:
+                fingerprints[test.model_type] = _model_fingerprint(test, paths)
+            stale = (latest.definition, latest.model_fingerprint) != (definition(test), fingerprints[test.model_type])
+            if not stale:
+                state = latest.outcome
+                if state == "failed":
+                    waiver = _waiver(test, mine, decisions)
+                    state = "waived" if waiver else "failed"
+        setup, criterion = test_kinds.kind(test.kind).words(test, names)
+        out.append(Standing(test, state, latest, stale, len(mine), waiver, setup, criterion,
+                            _confirmed(test, mine[0] if mine else None)))
+    return out
+
+
+def standing(ref: str, *, root: Path | None = None) -> Standing:
+    paths = require_project(root)
+    test = _find(ref, load(paths))
+    return next(s for s in standings(include_retired=True, root=paths.root) if s.test.id == test.id)
+
+
+_STATE_WORDS = {"passed": "passed", "failed": "failed", "waived": "failed and accepted (waived)",
+                "inconclusive": "inconclusive", "not-run": "not run"}
+
+
+def state_words(s: Standing) -> str:
+    """A test's state for a reader: "not run since the model changed" says why."""
+    if s.state == "not-run" and s.stale:
+        return "not run since the model or the test changed"
+    return _STATE_WORDS[s.state]
+
+
+def summary(found: list[Standing]) -> str:
+    """The line every surface leads with: "3 tests: 2 passed, 1 failed", or that there are none. Latris
+    never calls a model valid: it says what was tested and what happened."""
+    active = [s for s in found if not s.retired]
+    if not active:
+        return "No tests recorded."
+    counts = {state: sum(1 for s in active if s.state == state) for state in TEST_STATES}
+    short = {"waived": "waived", "not-run": "not run"}
+    parts = [f"{n} {short.get(state, state)}" for state, n in counts.items() if n]
+    n = len(active)
+    return f"{n} test{'s' if n != 1 else ''}: {', '.join(parts)}."
+
+
+def describe(s: Standing) -> dict[str, Any]:
+    """A test with where it stands, as surfaces receive it (the CLI's ``--json``, ``/api/tests``)."""
+    return {
+        **s.test.model_dump(mode="json"),
+        "step": test_kinds.kind(s.test.kind).step,
+        "state": s.state, "state_words": state_words(s), "stale": s.stale, "runs": s.runs,
+        "setup_words": s.setup, "criterion_words": s.criterion, "confirmed": s.confirmed,
+        "last_run": s.run.model_dump(mode="json") if s.run else None,
+        "waiver": s.waiver.id if s.waiver else None,
+    }
+
+
+# ── writing ──────────────────────────────────────────────────────────
+
+
+def _save(paths: ProjectPaths, register: ModelTestRegister) -> Path:
+    paths.tests_dir.mkdir(parents=True, exist_ok=True)
+    dump_model(register, paths.tests_yaml)
+    return paths.tests_yaml
+
+
+def _candidate(paths: ProjectPaths, model_type: str, named: dict[str, Any], *, output: bool) -> Any:
+    """The input or output of the model a person named (a factor's label or ID; ``cell`` when it holds
+    several)."""
+    from latris.operations import contract as contract_ops
+
+    target = str(named.get("target") or "").strip()
+    if not target:
+        raise ValueError("say what the test reads (a factor of the model)" if output
+                         else "a change names the input it changes")
+    predictor = contract_ops.predictor_for(model_type, paths)
+    pool = predictor.outputs() if output else predictor.inputs()
+    return contract_ops._candidate(paths, target, pool, "read by a test" if output else "changed by a test",
+                                   named.get("cell") or None)
+
+
+def _statement(kind: test_kinds.Kind, test: ModelTest, paths: ProjectPaths) -> str:
+    from latris.operations.targets import names
+
+    setup, criterion = kind.words(test, names(paths))
+    return f"With {setup}: {criterion}" if setup else criterion[:1].upper() + criterion[1:]
+
+
+def add_test(
+    kind: str,
+    statement: str | None = None,
+    *,
+    observe: dict[str, Any],
+    changes: list[dict[str, Any]] | None = None,
+    expect: str | None = None,
+    minimum: float | None = None,
+    maximum: float | None = None,
+    rationale: str | None = None,
+    model_type: str | None = None,
+    root: Path | None = None,
+) -> tuple[ModelTest, str]:
+    """Record a test. ``observe`` is ``{target, cell, metric, state}`` and each of ``changes``
+    ``{target, cell, to | by, mode}``, naming the model's factors as a person does. The rationale is why
+    the model must behave this way; a test with none says nothing a reader can weigh.
+
+    A test written by an AI agent is recorded as AI-proposed and unconfirmed (``confirm_test``).
+    """
+    from latris.operations.project import active_model_type
+
+    paths = require_project(root)
+    k = test_kinds.kind(kind)
+    model_type = active_model_type(model_type, root=paths.root)
+    why_not = k.unable(model_type)
+    if why_not:
+        raise ValueError(why_not)
+    rationale = (rationale or "").strip()
+    if not rationale:
+        raise ValueError("a test needs a rationale: why must the model behave this way?")
+    out = _candidate(paths, model_type, observe, output=True)
+    moved = []
+    for named in changes or []:
+        c = _candidate(paths, model_type, named, output=False)
+        moved.append(Change(target_id=c.target_id, cell=c.cell, to=named.get("to"), by=named.get("by"),
+                            mode=named.get("mode") or None))
+    test = ModelTest(
+        id=new_id("test"), model_type=model_type, kind=k.name, statement="-",
+        setup=Setup(changes=moved),
+        # A time series is read as one number: its last value, unless the test says which.
+        observe=Observation(target_id=out.target_id, cell=out.cell,
+                            metric=observe.get("metric") or ("final" if out.needs_metric else None),
+                            state=observe.get("state") or None),
+        criterion=Criterion(expect=expect, min=minimum, max=maximum),  # type: ignore[arg-type]
+        rationale=rationale, **_actor.written_by(paths.root),
+    )
+    k.prepare(test, paths)
+    test.statement = (statement or "").strip() or _statement(k, test, paths)
+    register = load(paths)
+    register.tests.append(test)
+    sha = auto_commit(paths.root, subject=f"Test added ({k.name}): {test.statement[:60]}",
+                      body=f"id: {test.id}\nrationale: {rationale}", paths=[_save(paths, register)])
+    return test, sha
+
+
+def _questions_after(paths: ProjectPaths, results: list[tuple[ModelTest, ModelTestRun]]) -> Path | None:
+    """Keep the questions latris raises about tests in step with their runs: one is opened when a test
+    fails or can't decide, and answered when it passes."""
+    log = _entries.load_entries(paths, Question)
+    changed = False
+    for test, run in results:
+        open_ones = [q for q in log.entries
+                     if q.target_id == test.id and q.concerns == "test_outcome" and q.stands]
+        if run.outcome == "passed":
+            for q in open_ones:
+                q.closed = _actor.closure(paths.root, "answered", "The test passed when it was run again.")
+                changed = True
+        elif not open_ones:
+            verb = "failed" if run.outcome == "failed" else "could not decide"
+            log.entries.append(_entries.new_entry(
+                Question, paths,
+                statement=f"The test “{test.statement}” {verb}. {run.detail} Change the model, or accept the "
+                          f"failure with a reason (`latris test waive`).",
+                target_id=test.id, origin="computed", source_id=None, agent=None,  # latris raised it
+                concerns="test_outcome",
+            ))
+            changed = True
+    return _entries.save_entries(paths, Question, log) if changed else None
+
+
+def run_tests(
+    refs: list[str] | None = None, *, stale_only: bool = False, root: Path | None = None
+) -> tuple[list[Standing], str | None]:
+    """Run the tests named (every active test when none is), or only those not run since something they
+    read changed. Each run is recorded with the model it ran on. Returns where each test now stands and
+    the commit (None when there was nothing to run). Anyone may run a test, an AI agent included."""
+    import latris
+
+    paths = require_project(root)
+    register = load(paths)
+    chosen = [_find(r, register) for r in refs] if refs else [t for t in register.tests if t.retired is None]
+    retired = [t for t in chosen if t.retired is not None]
+    if retired:
+        raise ValueError(f"{retired[0].id} is retired: a retired test isn't run")
+    if stale_only:
+        waiting = {s.test.id for s in standings(root=paths.root) if s.state == "not-run"}
+        chosen = [t for t in chosen if t.id in waiting]
+    if not chosen:
+        return [], None
+    try:
+        commit, dirty = git.head_sha(paths.root), git.is_dirty(paths.root)
+    except git.GitError:
+        commit, dirty = None, False
+    author, agent = _actor.author(paths.root), _actor.agent()
+    paths.tests_dir.mkdir(parents=True, exist_ok=True)
+    results: list[tuple[ModelTest, ModelTestRun]] = []
+    for test in chosen:
+        found = test_kinds.kind(test.kind).run(test, paths)
+        run = ModelTestRun(
+            id=new_id("test-run"), test_id=test.id, outcome=found.outcome, measured=found.measured,
+            baseline=found.baseline, units=found.units, detail=found.detail, definition=definition(test),
+            model_fingerprint=_model_fingerprint(test, paths), commit=commit, uncommitted_changes=dirty,
+            latris_version=latris.__version__, author=author, agent=agent,
+        )
+        dump_jsonl_append(run, paths.test_runs_jsonl)
+        results.append((test, run))
+    touched = [paths.test_runs_jsonl]
+    questions = _questions_after(paths, results)
+    if questions is not None:
+        touched.append(questions)
+    counts = {o: sum(1 for _, r in results if r.outcome == o) for o in ("passed", "failed", "inconclusive")}
+    said = ", ".join(f"{n} {o}" for o, n in counts.items() if n)
+    sha = auto_commit(paths.root, subject=f"Tests run: {said}",
+                      body="\n".join(f"{r.id}: {t.id} {r.outcome}" for t, r in results), paths=touched)
+    ran = {t.id for t, _ in results}
+    return [s for s in standings(root=paths.root) if s.test.id in ran], sha
+
+
+def confirm_test(ref: str, *, root: Path | None = None) -> tuple[ModelTest, str]:
+    """A person confirms a test: the second rung of the one ladder, as for anything else. An AI can
+    propose a test, never confirm one."""
+    from latris.operations.maturity import mark_checked
+
+    paths = require_project(root)
+    test = _find(ref, load(paths))
+    _, sha = mark_checked(test.id, root=paths.root)
+    return _find(test.id, load(paths)), sha
+
+
+def waive_test(ref: str, rationale: str, *, root: Path | None = None) -> tuple[Decision, str]:
+    """A person accepts a failure, with the reason: a decision about the test, shown beside the failure.
+    The failure stays on the record. An AI can't waive."""
+    _actor.require_person("Accepting a failed test")
+    paths = require_project(root)
+    s = standing(ref, root=paths.root)
+    if s.state == "waived":
+        raise ValueError(f"this failure is already accepted ({s.waiver.id})")  # type: ignore[union-attr]
+    if s.state != "failed":
+        raise ValueError(f"there is no failure to accept: the test is {state_words(s)}")
+    decision, sha = _entries.add_entry(
+        "decision", f"Accepted the failure of the test “{s.test.statement}”", rationale=rationale,
+        target=s.test.id, attribute=WAIVER, root=paths.root,
+    )
+    log = _entries.load_entries(paths, Question)
+    open_ones = [q for q in log.entries if q.target_id == s.test.id and q.concerns == "test_outcome" and q.stands]
+    if open_ones:
+        for q in open_ones:
+            q.closed = _actor.closure(paths.root, "answered", f"The failure was accepted: {decision.rationale}")
+        sha = auto_commit(paths.root, subject="Answered the question a failed test raised",
+                          body=f"waiver: {decision.id}", paths=[_entries.save_entries(paths, Question, log)])
+    return decision, sha
+
+
+def retire_test(ref: str, rationale: str, *, root: Path | None = None) -> tuple[ModelTest, str]:
+    """Take a test off the active list. It stays on the record with its runs."""
+    paths = require_project(root)
+    register = load(paths)
+    test = _find(ref, register)
+    if test.retired is not None:
+        raise ValueError(f"{test.id} is already retired")
+    rationale = (rationale or "").strip()
+    if not rationale:
+        raise ValueError("retiring a test needs a rationale: why does it no longer apply?")
+    test.retired = Retirement(rationale=rationale, author=_actor.author(paths.root))
+    sha = auto_commit(paths.root, subject=f"Test retired: {test.statement[:60]}",
+                      body=f"id: {test.id}\nrationale: {rationale}", paths=[_save(paths, register)])
+    return test, sha
+
+
+def remove_test(ref: str, *, root: Path | None = None) -> tuple[ModelTest, str]:
+    """Take a test that has never run off the record: a mistake, such as a test of the wrong factor. One
+    that has run is retired instead, so its runs keep what they were runs of."""
+    paths = require_project(root)
+    register = load(paths)
+    test = _find(ref, register)
+    if any(r.test_id == test.id for r in runs(paths)):
+        raise ValueError(f"{test.id} has been run, so it stays on the record: retire it "
+                         f"(`latris test retire {test.id} --rationale \"...\"`)")
+    register.tests = [t for t in register.tests if t.id != test.id]
+    touched = [_save(paths, register)]
+    # Evidence about the test describes it and goes with it; what was argued about it stays.
+    evidence_file, _ = _entries.drop_evidence_about(paths, {test.id})
+    if evidence_file is not None:
+        touched.append(evidence_file)
+    sha = auto_commit(paths.root, subject=f"Test removed: {test.statement[:60]}", body=f"id: {test.id}",
+                      paths=touched)
+    return test, sha
+
+
+__all__ = [
+    "Standing",
+    "add_test",
+    "confirm_test",
+    "definition",
+    "describe",
+    "load",
+    "remove_test",
+    "retire_test",
+    "run_tests",
+    "runs",
+    "standing",
+    "standings",
+    "state_words",
+    "summary",
+    "waive_test",
+]

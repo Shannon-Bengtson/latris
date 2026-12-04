@@ -19,7 +19,7 @@ PLACE = {
     "criterion": "formalise.values",
     "score": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.options",
 }
 console = Console()

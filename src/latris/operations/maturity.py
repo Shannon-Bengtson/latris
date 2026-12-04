@@ -234,7 +234,7 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone, a version, a source, a dataset, a result or a scenario (a sign-off about the whole model is "
+    "a milestone, a version, a source, a dataset, a result, a scenario or a test (a sign-off about the whole model is "
     "`latris signoff add`)"
 )
 
@@ -286,6 +286,12 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
             runs, paths.analysis_runs_jsonl)
     if kind == "scenario":
         return _open_scenario(tid, paths)
+    if kind == "test":
+        from latris.schema.model_tests import ModelTestRegister
+
+        register = load_model(ModelTestRegister, paths.tests_yaml)
+        return [t for t in register.tests if t.id == tid], paths.tests_yaml, lambda: dump_model(
+            register, paths.tests_yaml)
     raise ValueError(_NO_RUNG)
 
 

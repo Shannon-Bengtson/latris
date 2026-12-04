@@ -22,7 +22,7 @@ PLACE = {
     "probability": "formalise.values",
     "frequency": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()

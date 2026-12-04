@@ -63,6 +63,15 @@ stages, steps and tracks every surface groups by). Place it by the rules in
 `docs/engineering/WORKFLOW_STRUCTURE.md`, never by its name; `tests/operations/test_workflow_declarations.py`
 pins the classification. Nothing else spells a stage or step name: read them from the registry.
 
+## Tests of the model
+
+The Test stage's register is `operations/model_tests.py` (`tests/tests.yaml`, runs appended to
+`tests/runs.jsonl`); a test's state is worked out from its latest run, never stored. A kind of test is
+a `Kind` registered in `operations/test_kinds/`: its step of the Test stage, which model types can
+have one (read from the type's `Formalism`, never its name), what its criterion must say, how it runs
+and how it reads. A new kind is one registration; the register, CLI (`latris test`), routes
+(`/api/tests`) and report section pick it up. Design: `docs/engineering/MODEL_TESTING.md`.
+
 ## Public Python API
 
 `src/latris/api.py` (`latris.load`, `latris.Model`) is the only supported
@@ -85,7 +94,7 @@ resolve by ID, prefix, or the two labels as `From -> To`.
 
 Evidence, assumptions, decisions, questions, challenges and sign-offs
 are about a target: the model, a factor, a link, a finding, a mapping,
-a milestone, a version, a source, a dataset, a result or a saved scenario
+a milestone, a version, a source, a dataset, a result, a saved scenario or a test
 (`schema/targets.py`, the registry; every `IDKind` is placed there). A
 new kind of target is a registry entry, a way to find it in
 `operations/targets.py` and a way to open it in `operations/maturity.py`;

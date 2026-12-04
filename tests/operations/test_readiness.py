@@ -382,11 +382,11 @@ class TestFormaliseToAnalyse:
 
 
 # ---------------------------------------------------------------------------
-# Analyse → Interpret transition tests (transitions[3]) — soft pass-through
+# Analyse → Test transition tests (transitions[3]) — soft pass-through
 # ---------------------------------------------------------------------------
 
 
-class TestAnalyseToInterpret:
+class TestAnalyseToTest:
     def test_yellow_when_nothing_recorded(self, project):
         """Soft gate: never blocks, but nudges when no finding or analysis
         result has been recorded."""
@@ -395,11 +395,11 @@ class TestAnalyseToInterpret:
         t = assess_transition_readiness(root=root)
         gate = t.transitions[3]
         assert gate.from_phase == "analyse"
-        assert gate.to_phase == "interpret"
+        assert gate.to_phase == "test"
         assert gate.light == "yellow"
         assert any("finding add" in d for d in gate.details)
         # Yellow does not block the next gate.
-        assert t.transitions[4].summary != "Blocked by an earlier phase."
+        assert t.transitions[5].summary != "Blocked by an earlier phase."
 
     def test_green_once_a_finding_is_recorded(self, project):
         root, a, b, _ = project
@@ -416,7 +416,26 @@ class TestAnalyseToInterpret:
 
 
 # ---------------------------------------------------------------------------
-# Interpret → Communicate transition tests (transitions[4])
+# Test → Interpret transition tests (transitions[4]) — never blocks
+# ---------------------------------------------------------------------------
+
+
+class TestTestToInterpret:
+    def test_yellow_and_says_so_when_no_tests_are_recorded(self, project):
+        root, _, _, _ = project
+        update_selected_models(["dag"], root=root)
+        t = assess_transition_readiness(root=root)
+        gate = t.transitions[4]
+        assert (gate.from_phase, gate.to_phase) == ("test", "interpret")
+        assert gate.light == "yellow"
+        assert gate.summary == "No tests recorded."
+        assert any("latris test add" in d for d in gate.details)
+        # Nothing is refused for want of a test.
+        assert t.transitions[5].summary != "Blocked by an earlier phase."
+
+
+# ---------------------------------------------------------------------------
+# Interpret → Communicate transition tests (transitions[5])
 # ---------------------------------------------------------------------------
 
 
@@ -431,7 +450,7 @@ class TestInterpretToCommunicate:
         root, _, _, _ = project
         self._pass_earlier_gates(root)
         t = assess_transition_readiness(root=root)
-        gate = t.transitions[4]
+        gate = t.transitions[5]
         assert gate.from_phase == "interpret"
         assert gate.light == "red"
 
@@ -445,7 +464,7 @@ class TestInterpretToCommunicate:
         )
         save_interpretation(store, root=root)
         t = assess_transition_readiness(root=root)
-        gate = t.transitions[4]
+        gate = t.transitions[5]
         assert gate.light == "yellow"
 
     def test_green_only_when_nothing_is_left_to_hand_over(self, project, monkeypatch):
@@ -462,11 +481,11 @@ class TestInterpretToCommunicate:
         )
         save_interpretation(store, root=root)
         left = handover.handover_check(root=root)
-        gate = assess_transition_readiness(root=root).transitions[4]
+        gate = assess_transition_readiness(root=root).transitions[5]
         assert not left.ready and gate.light == "yellow"
         assert gate.details == [i.message for i in left.items]
         monkeypatch.setattr(handover, "handover_check", lambda **_: handover.HandoverReport("dag", True, []))
-        assert assess_transition_readiness(root=root).transitions[4].light == "green"
+        assert assess_transition_readiness(root=root).transitions[5].light == "green"
 
     def test_yellow_when_model_rationale_missing(self, project):
         """A formalism selected without a recorded rationale is on the handover list, so it yellows the
@@ -481,7 +500,7 @@ class TestInterpretToCommunicate:
         )
         save_interpretation(store, root=root)
         t = assess_transition_readiness(root=root)
-        gate = t.transitions[4]
+        gate = t.transitions[5]
         assert gate.light == "yellow"
         assert any("no reason recorded for choosing" in d for d in gate.details)
 
@@ -492,16 +511,17 @@ class TestInterpretToCommunicate:
 
 
 def test_transition_readiness_returns_five(project):
-    """assess_transition_readiness returns exactly 5 TransitionStatus entries."""
+    """assess_transition_readiness returns exactly 6 TransitionStatus entries."""
     root, _, _, _ = project
     t = assess_transition_readiness(root=root)
-    assert len(t.transitions) == 5
+    assert len(t.transitions) == 6
     phases = [(s.from_phase, s.to_phase) for s in t.transitions]
     assert phases == [
         ("frame", "build"),
         ("build", "formalise"),
         ("formalise", "analyse"),
-        ("analyse", "interpret"),
+        ("analyse", "test"),
+        ("test", "interpret"),
         ("interpret", "communicate"),
     ]
 

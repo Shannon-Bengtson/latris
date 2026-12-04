@@ -186,6 +186,9 @@ project-name/
 ├── ai/
 │   ├── interactions.jsonl         # append-only AI log
 │   └── project-context.md
+├── tests/
+│   ├── tests.yaml                 # the tests of the model (operations/model_tests.py)
+│   └── runs.jsonl                 # every run of one, append-only
 ├── communicate/                   # report, story and explorer configuration
 ├── reports/
 │   ├── draft.md
@@ -259,6 +262,7 @@ src/latris/
 │   ├── activation.py  # registry-driven model type dispatch
 │   ├── _activations.py # model type registrations (CLD, DAG)
 │   ├── formalisms/    # one plugin module per model type (every stable type) — see "Adding a formalism"
+│   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
 │   ├── _resolve.py, batch.py

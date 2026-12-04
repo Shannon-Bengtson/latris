@@ -33,6 +33,8 @@ def test_classify_analysis_findings() -> None:
 
 
 def test_classify_lineage_node() -> None:
+    assert _classify_scope("/project/tests/tests.yaml") == "tests"
+    assert _classify_scope("/project/tests/runs.jsonl") == "tests"
     assert _classify_scope("/project/lineage-node.yaml") == "lineage"
 
 

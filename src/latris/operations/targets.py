@@ -139,6 +139,14 @@ def _scenario_ids(paths: ProjectPaths) -> dict[str, str]:
     return {s.id: s.name for s in _scenarios(paths)}
 
 
+def _test_ids(paths: ProjectPaths) -> dict[str, str]:
+    from latris.schema.model_tests import ModelTestRegister
+
+    if not paths.tests_yaml.exists():
+        return {}
+    return {t.id: t.statement for t in load_model(ModelTestRegister, paths.tests_yaml).tests}
+
+
 # Kind name → {id: name for a reader}, for the kinds found by ID. Tried in this order.
 _STORES = {
     "mapping": _mapping_ids,
@@ -149,6 +157,7 @@ _STORES = {
     "dataset": _dataset_ids,
     "result": _result_ids,
     "scenario": _scenario_ids,
+    "test": _test_ids,
 }
 
 

@@ -23,7 +23,7 @@ PLACE = {
     "start": "formalise.values",
     "settings": "formalise.definitions",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.options",
     "fit_survival": "analyse.estimation",
 }

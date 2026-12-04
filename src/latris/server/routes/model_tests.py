@@ -1,0 +1,130 @@
+"""Test routes — the tests of the model, their runs and where each stands. Mirrors the `test` CLI."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from latris.operations import model_tests, test_kinds
+from latris.operations import provenance_view as pv
+from latris.repo.project import require_project
+from latris.schema.workflow import step
+from latris.server.deps import Root
+
+router = APIRouter(prefix="/api/tests", tags=["tests"])
+
+# Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
+PLACE = "test"
+
+
+class ObserveRequest(BaseModel):
+    """The output a test reads: a factor by its label or ID."""
+
+    target: str
+    cell: str | None = None
+    metric: str | None = None
+    state: str | None = None
+
+
+class ChangeRequest(BaseModel):
+    """One input moved for the test: set ``to`` a value or a state, or moved ``by`` an amount ("+20%")."""
+
+    target: str
+    cell: str | None = None
+    to: float | str | None = None
+    by: str | None = None
+    mode: Literal["observe", "set"] | None = None
+
+
+class TestRequest(BaseModel):
+    kind: str
+    statement: str | None = None
+    observe: ObserveRequest
+    changes: list[ChangeRequest] = Field(default_factory=list)
+    expect: str | None = None
+    min: float | None = None
+    max: float | None = None
+    rationale: str | None = None
+    model_type: str | None = None
+
+
+class RunRequest(BaseModel):
+    tests: list[str] = Field(default_factory=list)  # none: every active test
+    stale_only: bool = False
+
+
+class RationaleRequest(BaseModel):
+    rationale: str | None = None
+
+
+def _all(root: Root, retired: bool) -> dict[str, Any]:
+    found = model_tests.standings(include_retired=retired, root=root)
+    return {"summary": model_tests.summary(found), "tests": [model_tests.describe(s) for s in found]}
+
+
+@router.get("/kinds")
+def list_kinds(root: Root, model_type: str | None = None) -> dict[str, Any]:
+    """The kinds of test, by step of the Test stage; ``unable`` says why ``model_type`` can't have one."""
+    return {"result": [
+        {"kind": k.name, "title": k.title, "step": k.step, "step_name": step(k.step).name, "holds": k.holds,
+         "unable": k.unable(model_type) if model_type else None}
+        for k in test_kinds.kinds()
+    ]}
+
+
+@router.get("")
+def list_tests(root: Root, retired: bool = False) -> dict[str, Any]:
+    """Every test with where it stands, and the summary line ("No tests recorded." when there are none)."""
+    return {"result": _all(root, retired)}
+
+
+@router.post("", status_code=201)
+def add_test(body: TestRequest, root: Root) -> dict[str, Any]:
+    test, sha = model_tests.add_test(
+        body.kind, body.statement, observe=body.observe.model_dump(),
+        changes=[c.model_dump() for c in body.changes], expect=body.expect, minimum=body.min, maximum=body.max,
+        rationale=body.rationale, model_type=body.model_type, root=root,
+    )
+    return {"result": model_tests.describe(model_tests.standing(test.id, root=root)), "commit_sha": sha}
+
+
+@router.post("/run")
+def run_tests(body: RunRequest, root: Root) -> dict[str, Any]:
+    found, sha = model_tests.run_tests(body.tests, stale_only=body.stale_only, root=root)
+    return {"result": {"ran": [model_tests.describe(s) for s in found], **_all(root, False)}, "commit_sha": sha}
+
+
+@router.get("/{test_id}")
+def get_test(test_id: str, root: Root) -> dict[str, Any]:
+    """One test in full: what it asks, every run, and everything recorded about it."""
+    s = model_tests.standing(test_id, root=root)
+    history = [r.model_dump(mode="json") for r in model_tests.runs(require_project(root)) if r.test_id == s.test.id]
+    block = pv.block(s.test.id, root=root)
+    return {"result": {**model_tests.describe(s), "runs_history": history,
+                       "provenance": block.model_dump(mode="json")}}
+
+
+@router.post("/{test_id}/confirm")
+def confirm_test(test_id: str, root: Root) -> dict[str, Any]:
+    test, sha = model_tests.confirm_test(test_id, root=root)
+    return {"result": model_tests.describe(model_tests.standing(test.id, root=root)), "commit_sha": sha}
+
+
+@router.post("/{test_id}/waive")
+def waive_test(test_id: str, body: RationaleRequest, root: Root) -> dict[str, Any]:
+    decision, sha = model_tests.waive_test(test_id, body.rationale or "", root=root)
+    return {"result": decision.model_dump(mode="json"), "commit_sha": sha}
+
+
+@router.post("/{test_id}/retire")
+def retire_test(test_id: str, body: RationaleRequest, root: Root) -> dict[str, Any]:
+    test, sha = model_tests.retire_test(test_id, body.rationale or "", root=root)
+    return {"result": model_tests.describe(model_tests.standing(test.id, root=root)), "commit_sha": sha}
+
+
+@router.delete("/{test_id}")
+def remove_test(test_id: str, root: Root) -> dict[str, Any]:
+    test, sha = model_tests.remove_test(test_id, root=root)
+    return {"result": test.model_dump(mode="json"), "commit_sha": sha}

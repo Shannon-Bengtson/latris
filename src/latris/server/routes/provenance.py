@@ -24,6 +24,7 @@ router = APIRouter(prefix="/api/provenance", tags=["provenance"])
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "evidence",
+    "add_prediction": "test.outcomes",  # a claim to check against an outcome that has not arrived yet
     "record_signoff": "review",
 }
 

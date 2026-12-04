@@ -233,7 +233,9 @@ class Question(Entry):
     # What raised the question, when latris raised it rather than a person: "polarity_reason" is a link whose
     # sign changed under a written reason. latris answers such a question itself once the reason is edited or
     # removed (operations/view_attributes.py).
-    concerns: Literal["polarity_reason"] | None = None
+    # "test_outcome" is a test that failed or could not decide; latris answers it once the test passes or a
+    # person accepts the failure (operations/model_tests.py).
+    concerns: Literal["polarity_reason", "test_outcome"] | None = None
 
 
 class QuestionLog(_Base):

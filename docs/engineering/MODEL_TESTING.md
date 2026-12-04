@@ -1,10 +1,10 @@
 # Model testing: the Test stage
 
-*Proposed 2026-12-03, agreed 2026-12-04. Nothing here is built; the order
-and the issues are under "Order of work". It changes
-[`WORKFLOW_STRUCTURE.md`](WORKFLOW_STRUCTURE.md) (a new stage, a renamed
-track, one register moved), so that doc is updated when the registry
-changes, not before.*
+*Proposed 2026-12-03, agreed 2026-12-04. Step 1 is built
+([#148](https://github.com/Shannon-Bengtson/latris/issues/148)): see
+[Built so far](#built-so-far), which also says where the build differs from
+the text below. The rest is not built; the order and the issues are under
+"Order of work".*
 
 A model in Latris can be shown to be well-formed, and its result can be shown
 with its uncertainty. Neither says whether the model has been held against
@@ -91,14 +91,16 @@ either holds or doesn't, and the record of each time it was run.
 
 ```yaml
 # tests/tests.yaml (path owned by repo/layout.py)
+tests:
 - id: test_01J…
   model_type: sd                  # a test between two types names both
   kind: direction                 # one of the kinds below
   statement: Raising the contact rate raises peak infections
   setup:                          # what to do to the model
-    change: {target: node_…contact_rate, by: "+20%"}
-    scenario: null                # or a named scenario to start from
-  observe: {target: node_…infected, measure: peak}
+    changes:
+    - {target_id: node_…contact_rate, by: "+20%"}   # or `to:` a value or a state
+    scenario: null                # or a named scenario to start from (not built yet)
+  observe: {target_id: node_…infected, metric: peak}
   criterion: {expect: increases}
   rationale: More contacts per day means faster spread.
   origin: human-direct            # the provenance fields everything authored carries
@@ -577,13 +579,13 @@ stage, as each other stage has.
 After PROVENANCE.md's step 2 (one block and one ladder), since a test
 carries both.
 
-1. **The stage and the register** ([#148](https://github.com/Shannon-Bengtson/latris/issues/148)).
+1. **The stage and the register** ([#148](https://github.com/Shannon-Bengtson/latris/issues/148); built).
    The registry change, the `ModelTest` schema and register, the report
    section (which starts by saying "No tests recorded" for every existing
-   model), and the track rename.
+   model), and the track rename. Two behaviour kinds came with it.
 2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149)).
-   Behaviour tests for the ten types with a predictor, the build-spec
-   block, and the checkpoint questions; then verification tests: units
+   The remaining behaviour kinds, editing a test, the build-spec block, and
+   the checkpoint questions; then verification tests: units
    surfaced, step size, convergence, conservation, reproduces.
 3. **The rest** ([#150](https://github.com/Shannon-Bengtson/latris/issues/150),
    split when it is next up). Comparison tests: against a published
@@ -594,6 +596,73 @@ carries both.
    then survival. Coverage of intervals, tying Monte Carlo ranges to
    held-out data. Tests against outcomes: the register moved and scored.
    A DAG's implied independences, and refutations (#54).
+
+## Built so far
+
+**Step 1, the stage and the register** (#148; on its branch until merged):
+
+- The registry has the `test` stage and its five steps, and the track is
+  `checks`. `prediction add` and its route sit at `test.outcomes`. The
+  readiness transitions are `analyse → test` and `test → interpret`; the
+  second never blocks, and is yellow with no tests, with an unaccepted
+  failure, or with tests not run on the model as it is.
+- `ModelTest`, its `Setup`, `Observation`, `Criterion` and `Retirement`,
+  and `ModelTestRun` (`schema/model_tests.py`). The register is
+  `tests/tests.yaml`; runs are appended to `tests/runs.jsonl`.
+- `operations/model_tests.py` keeps the register and its rules;
+  `operations/test_kinds/` holds the kinds as plugins. Two behaviour kinds
+  are built, because a register with nothing to run can't be tried:
+  `direction` and `magnitude`, on the predictors, for the ten model types
+  that have one. They need no contract: a test names the model's own inputs
+  and outputs.
+- `latris test kinds | add | list | show | run | confirm | waive | retire |
+  remove`, and `/api/tests` mirroring them.
+- A test is a target (`schema/targets.py`), with the attributes
+  `statement`, `criterion` and `failure`: every kind of entry goes on one,
+  its block shows them, and the report puts the block beside the tests.
+- A failed or inconclusive run opens a `computed` question about the test
+  (`concerns: test_outcome`), answered by Latris when the test passes or
+  the failure is waived. A waiver is a decision about the test's `failure`.
+- The report's **Model testing** section, in every pack that has results:
+  the summary line, a table per step, failures and what was done about
+  them, the steps with no test, retired tests (audit packs), and the
+  pointer to the review record. The prediction register follows it as
+  "Tests against outcomes".
+
+Where the build differs from the design above, and why:
+
+- **A run is its own record, not an analysis result.** The design said a
+  test run would be recorded through the result machinery, as a
+  `ResultKind` per test kind. A result kind is bound to Analyse: it needs a
+  build-spec analysis, a chat tool and a place in the report's Results, and
+  a test has none of these. A run reuses what mattered: the model
+  fingerprint (`analysis_results.fingerprint`), so a run is out of date by
+  the same rule a result is. It also records a hash of what the test asked,
+  so a run made before a criterion changed doesn't count for the test as it
+  is now.
+- **A waiver covers the failure it was made about.** It holds while the
+  test and the model are as they were when the failure was accepted. If the
+  model changes and the test fails again, that is a new failure and nobody
+  has accepted it.
+- **Commands.** `--change "factor=+20%"`, `--set "factor=value"` and `--do
+  "factor=state"` in place of `--change "factor" +20%`; `--observe factor
+  --metric peak` in place of `--observe "factor:peak"` (a label can contain
+  a colon). `test remove` exists for a test that has never run.
+- **Confirming and waiving by an agent** follow the rule everything else
+  follows: refused, unless the person looked themselves and asked the agent
+  to record it (`--confirmed-by-person`).
+
+Not in step 1, and where each goes:
+
+- Editing a test (and so "the criterion was edited after a run"), the
+  other five behaviour kinds, starting a test from a saved scenario, the
+  build-spec `tests` block, share links carrying tests, and the checkpoint
+  questions: step 2 (#149).
+- The report's untested outputs, tested range, and fit to the data used
+  for fitting; `predict`'s `testing` block; a sign-off recording the test
+  state; findings carrying a failed test: with the kinds that need them
+  (#149, #150).
+- Scoring the prediction register: step 3 (#150).
 
 ## Left for later
 

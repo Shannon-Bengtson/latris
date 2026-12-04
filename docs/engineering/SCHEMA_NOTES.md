@@ -87,6 +87,7 @@ be addressed:
 | a dataset | `dataset_…` | `description` |
 | a result | `analysis-run_…` | none |
 | a scenario | `scenario_…` | `description`, `values` |
+| a test | `test_…` | `statement`, `criterion`, `failure` (what a waiver is a decision about) |
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,
@@ -119,6 +120,17 @@ data operation). A dataset's sign-off covers its file as well as its
 description. A result is `computed`, or `imported` when it was computed
 elsewhere and recorded here (an external estimate, whose review is the
 run's `checked`); a run that replaces an older one starts unchecked.
+
+A test (`ModelTest`, `schema/model_tests.py`) says what to do to the model
+(`setup.changes`), what to read (`observe`) and what must be true of it
+(`criterion`); its `rationale` is why the model must behave so. Its state
+(passed, failed, waived, inconclusive, not run) is never stored: it is
+worked out from its latest run, and a run counts only while the test asks
+what it asked then (`definition`, a hash) and the model is what it was
+(`model_fingerprint`, the fingerprint results use). A run is never edited
+or removed. A failure a person accepts is a decision about the test's
+`failure`; it covers that failure and no later one. Design and what is
+built: [MODEL_TESTING.md](MODEL_TESTING.md).
 
 A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
 `id`. Saving a scenario again under its name keeps the ID; `latris
@@ -250,6 +262,8 @@ milestone). These are history and are kept.
 | Questions | `QuestionLog` | `provenance/questions.yaml` |
 | Exclusions | `ExclusionLog` | `provenance/exclusions.yaml` |
 | Predictions | `PredictionLog` | `provenance/predictions.yaml` |
+| Tests of the model | `ModelTestRegister` | `tests/tests.yaml` |
+| Test runs | `ModelTestRun` (one per line, append-only) | `tests/runs.jsonl` |
 | Person input at checkpoints (and the pace) | `PersonInputLog` | `provenance/person-input.yaml` |
 | Challenges | `ChallengeLog` | `provenance/challenges.yaml` |
 | AI interactions | `AIInteraction` (one per line) | `ai/interactions.jsonl` |

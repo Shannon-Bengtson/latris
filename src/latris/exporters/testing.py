@@ -1,0 +1,163 @@
+"""The "Model testing" report section: what was tested, by whom, against what, and what happened.
+
+Always present, and never quiet: a model with no tests says "No tests recorded." Latris never calls a
+model valid or validated; the section reports the tests and their outcomes, the failures and who accepted
+them, and what was not tested. Design: ``docs/engineering/MODEL_TESTING.md`` → "What every surface shows".
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from latris.exporters import md
+from latris.repo.layout import ProjectPaths
+
+_esc, _table = md.esc, md.table
+
+
+def _set_by(s: Any) -> str:
+    """Who set the test, and whether a person stood behind it before it first ran."""
+    test = s.test
+    if test.origin != "ai-proposed":
+        return test.author.name
+    who = f"AI ({test.agent})" if test.agent else "AI"
+    if test.checked is None:
+        return f"{who}, not confirmed by a person"
+    when = "before its first run" if s.confirmed == "before" else "after it had run"
+    return f"{who}, confirmed by {test.checked.author.name} {when}"
+
+
+def _written(test: Any, result_times: dict[str, list[Any]]) -> str:
+    """Whether a result of the test's model type had been recorded when the test was written: the order
+    things were written down, which is all the record can show."""
+    earlier = any(at < test.at for at in result_times.get(test.model_type, []))
+    return "after results were recorded" if earlier else "before any result"
+
+
+def _ran(s: Any, show_ids: bool) -> str:
+    if s.run is None:
+        return ""
+    at = s.run.at.date().isoformat()
+    return f"{at} (`{s.run.commit[:10]}`)" if show_ids and s.run.commit else at
+
+
+def _not_tested(by_step: dict[str, list[Any]], outcomes: int, model_types: list[str]) -> list[str]:
+    from latris.operations import test_kinds
+    from latris.schema.workflow import stage
+
+    kinds = test_kinds.kinds()
+    lines: list[str] = []
+    for step in stage("test").steps:
+        if by_step.get(step.id) or (step.id == "test.outcomes" and outcomes):
+            continue
+        mine = [k for k in kinds if k.step == step.id]
+        why = ""
+        if step.id == "test.outcomes":
+            pass  # a claim about the world, recorded with `latris prediction add`: any model can have one
+        elif not mine:
+            why = " Latris has no tests of this kind yet."
+        else:
+            unable = {k.unable(mt) for k in mine for mt in model_types}
+            if model_types and None not in unable:
+                why = " " + " ".join(f"{u}." for u in sorted(u for u in unable if u))
+        lines.append(f"- **{step.name}** ({step.description[0].lower()}{step.description[1:].rstrip('.')}): none."
+                     + why)
+    return lines
+
+
+def _tables(by_step: dict[str, list[Any]], result_times: dict[str, list[Any]], show_ids: bool) -> list[str]:
+    """One table per step of the stage that has tests."""
+    from latris.operations import model_tests
+    from latris.schema.workflow import stage
+
+    out: list[str] = []
+    for step in stage("test").steps:
+        mine = by_step.get(step.id)
+        if not mine:
+            continue
+        rows = [
+            ([f"`{s.test.id}`"] if show_ids else [])
+            + [s.test.statement, s.criterion + (f" (with {s.setup})" if s.setup else ""),
+               _set_by(s), _written(s.test, result_times), f"**{model_tests.state_words(s)}**",
+               s.run.detail if s.run and not s.stale else "", _ran(s, show_ids)]
+            for s in mine
+        ]
+        out += [f"### {step.name}", ""]
+        out += _table((["ID"] if show_ids else [])
+                      + ["Test", "Criterion", "Set by", "Written", "Outcome", "What was found", "Last run"], rows)
+    return out
+
+
+def _failures(active: list[Any]) -> list[str]:
+    """Each failure in full, with who accepted it and why, or that nobody has."""
+    from latris.operations import model_tests
+    from latris.schema.ids import id_timestamp
+
+    unresolved = [s for s in active if s.state in ("failed", "waived", "inconclusive")]
+    if not unresolved:
+        return []
+    out = ["### Failures and what was done about them", ""]
+    for s in unresolved:
+        found_out = s.run.detail if s.run is not None else ""
+        line = f"- **{_esc(s.test.statement)}**: {model_tests.state_words(s)}. {_esc(found_out)}"
+        if s.waiver is not None:
+            line += (f" Accepted by {_esc(s.waiver.author.name)} on "
+                     f"{id_timestamp(s.waiver.id).date().isoformat()}: {_esc(s.waiver.rationale)}")
+        elif s.state == "failed":
+            line += " Nobody has accepted this failure."
+        out.append(line)
+    return [*out, ""]
+
+
+def _retired(found: list[Any]) -> list[str]:
+    retired = [s for s in found if s.retired]
+    if not retired:
+        return []
+    out = ["### Retired tests", ""]
+    for s in retired:
+        gone = s.test.retired
+        out.append(f"- {_esc(s.test.statement)} (retired {gone.at.date().isoformat()} by "
+                   f"{_esc(gone.author.name)}: {_esc(gone.rationale)}; {s.runs} run"
+                   f"{'s' if s.runs != 1 else ''} kept)")
+    return [*out, ""]
+
+
+def render_testing(
+    paths: ProjectPaths,
+    *,
+    model_type: str | None,
+    model_types: list[str],
+    analysis_runs: list[Any],
+    outcomes: int,
+    reviews: str,
+    reader: bool,
+    show_ids: bool,
+) -> tuple[list[str], list[Any]]:
+    """The section's lines, and the tests it showed (so the caller can put what is recorded about each
+    beside them). ``outcomes`` is how many tests against outcomes the prediction register holds."""
+    from latris.operations import model_tests, test_kinds
+    from latris.schema.ids import id_timestamp
+
+    found = [s for s in model_tests.standings(include_retired=True, root=paths.root)
+             if model_type in (None, s.test.model_type)]
+    active = [s for s in found if not s.retired]
+    out = ["## Model testing", "", model_tests.summary(active), ""]
+    if not reader:
+        out += ["_What was tested, by whom, against what, and what happened. A test passed is one expectation "
+                "that held, not a statement that the model is right._", ""]
+    result_times: dict[str, list[Any]] = {}
+    for run in analysis_runs:
+        if getattr(run, "target_view", None):
+            result_times.setdefault(run.target_view, []).append(id_timestamp(run.id))
+    by_step: dict[str, list[Any]] = {}
+    for s in active:
+        by_step.setdefault(test_kinds.kind(s.test.kind).step, []).append(s)
+    out += _tables(by_step, result_times, show_ids) + _failures(active)
+    missing = _not_tested(by_step, outcomes, model_types)
+    if missing:
+        out += ["### What was not tested", "", *missing, ""]
+    if not reader:
+        out += _retired(found)
+    if reviews:
+        out += [reviews, ""]
+    return out, [s.test for s in active]

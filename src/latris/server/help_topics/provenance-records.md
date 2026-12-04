@@ -16,14 +16,14 @@ Provenance records explain the reasoning around the model, not just the model st
 - **Decisions:** unforced choices such as scope or modelling judgement calls. Why you chose each model type is one of them (`latris project choose <type> --rationale "..."`), shown in the report's Modelling Approach.
 - **Questions:** unresolved issues for later review.
 - **Exclusions:** deliberate out-of-scope items.
-- **Predictions:** expected observations if the model is right.
+- **Predictions:** a claim about the world to check when the outcome arrives. These are tests against outcomes (see *Testing a Model*).
 - **Sessions:** workshops, interviews, or elicitation activities.
 - **Sign-offs:** a named person signing off the model, or one part of it.
 - **Challenges:** arguments against a model element or claim.
 
 ## What a record is about
 
-A record is about the model as a whole, or about one part of it: a factor, a link, a finding, a source, a dataset, a result, a saved scenario. Name a factor by its label, a link as `From -> To`, a source by its citation key, a dataset or a scenario by its name, and a result by the ID `latris results list` shows. If two things share a name, say which: `dataset:Survey`, `scenario:Programme`. Latris stores which one you meant, so the record follows it through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing.
+A record is about the model as a whole, or about one part of it: a factor, a link, a finding, a source, a dataset, a result, a saved scenario, a test. Name a factor by its label, a link as `From -> To`, a source by its citation key, a dataset or a scenario by its name, a result by the ID `latris results list` shows, and a test by the ID `latris test list` shows. If two things share a name, say which: `dataset:Survey`, `scenario:Programme`. Latris stores which one you meant, so the record follows it through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing.
 
 Evidence and challenges can also name what about the part they concern: its description, that it belongs in the model (`existence`), a link's confidence, or a value it holds (`polarity`, `weight`, or written with the model type: `sd:constant`, `bn:cpt`, `fault_tree:probability`). A value the model type doesn't hold is refused, and the message lists the ones it does.
 
@@ -60,7 +60,7 @@ Every value a model holds (a probability, a score, a range, a formula) records w
 
 ## Proposed, checked, signed off
 
-Factors, links, findings, sources, datasets, results, scenarios, mappings, versions and milestones each stand on one ladder:
+Factors, links, findings, sources, datasets, results, scenarios, tests, mappings, versions and milestones each stand on one ladder:
 
 - **Proposed:** it has been added, by a person or an AI, and nobody has confirmed it.
 - **Checked:** a person has looked at it and confirmed it. Latris records who and when (`latris mature review <thing>`).

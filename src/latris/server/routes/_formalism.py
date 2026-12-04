@@ -14,7 +14,7 @@ from latris.server.deps import Root
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
-    "check": "validation",
+    "check": "checks",
 }
 
 

@@ -483,6 +483,27 @@ def _section_results(rep: _Report) -> None:
             rep.out[at:at] = ["## Scenarios", ""]
 
 
+def _section_testing(rep: _Report) -> None:
+    """Model testing: always there when the pack has it, and it says so when nothing was tested."""
+    if not rep.include("testing"):
+        return
+    from latris.exporters.testing import render_testing
+
+    open_challenges = sum(1 for c in rep.challenges if c.stands)
+    standing = sum(1 for s in rep.signoffs if s.stands)
+    reviews = ("People's judgement of the model is recorded apart from its tests: "
+               f"{open_challenges} open challenge{'s' if open_challenges != 1 else ''} and "
+               f"{standing} sign-off{'s' if standing != 1 else ''}.")
+    lines, tests = render_testing(
+        rep.paths, model_type=rep.model_type,
+        model_types=[rep.model_type] if rep.model_type else list(rep.foundation.selected_model_types),
+        analysis_runs=rep.analysis_runs, outcomes=len(rep.predictions), reviews=reviews, reader=rep.reader,
+        show_ids=rep.show_ids,
+    )
+    rep.out.extend(lines)
+    _recorded_about(rep, tests, "test", "What is recorded about each test")
+
+
 def _section_modelling_approach(rep: _Report) -> None:
     if rep.include("modelling_approach"):
         rep.out.extend(_render_modelling_approach(rep.paths))
@@ -912,10 +933,11 @@ def _section_exclusions(rep: _Report) -> None:
 
 def _section_predictions(rep: _Report) -> None:
     if rep.include("predictions"):
-        rep.out.append("## Predictions")
+        # Claims about the world written down before the outcome is known: the Test stage's last step.
+        rep.out.append("## Tests against outcomes")
         rep.out.append("")
         if not rep.predictions:
-            rep.out.append("_None._")
+            rep.out.append("_None recorded._")
         else:
             for p in rep.predictions:
                 rep.out.append(
@@ -1186,6 +1208,8 @@ _SECTIONS: tuple[tuple[str, Callable[[_Report], None]], ...] = (
     ("history", _section_history),
     ("diagram", _section_diagram),
     ("results", _section_results),
+    ("testing", _section_testing),
+    ("predictions", _section_predictions),
     ("modelling_approach", _section_modelling_approach),
     ("methods", _section_methods),
     ("nodes", _section_nodes),
@@ -1199,7 +1223,6 @@ _SECTIONS: tuple[tuple[str, Callable[[_Report], None]], ...] = (
     ("person_input", _section_person_input),
     ("questions", _section_questions),
     ("exclusions", _section_exclusions),
-    ("predictions", _section_predictions),
     ("challenges", _section_challenges),
     ("references", _section_references),
     ("elicitations", _section_elicitations),

@@ -32,7 +32,7 @@ PLACE = {
     "set_constant": "formalise.values",
     "list_tables": "formalise.values",
     "set_table": "formalise.values",
-    "check": "validation",
+    "check": "checks",
     "simulate": "analyse.base_case",
     "list_scenarios": "formalise.scenarios",
     "set_scenario": "formalise.scenarios",

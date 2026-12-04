@@ -19,7 +19,7 @@ PLACE = {
     "link": "formalise.definitions",
     "claim": "formalise.values",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()

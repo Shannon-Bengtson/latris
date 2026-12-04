@@ -8,7 +8,9 @@ reports and model-type help grouped by step
 every command, route and help topic
 ([#63](https://github.com/Shannon-Bengtson/latris/issues/63)). The code
 (`schema/workflow.py`) is the truth now; the "Why" below describes the state
-before it.*
+before it. The Test stage and the Checks track were added on 2026-12-04
+([#148](https://github.com/Shannon-Bengtson/latris/issues/148); design in
+[MODEL_TESTING.md](MODEL_TESTING.md)).*
 
 One structure that every surface reads: the CLI, the server, reports, help,
 editors built on the server, and chat tools. Today the modelling stages are
@@ -63,6 +65,11 @@ everywhere a person reads them. Ids are short.
 | | Uncertainty analysis | `analyse.uncertainty` | How uncertain the result is |
 | | Sensitivity analysis | `analyse.sensitivity` | Which inputs drive the result |
 | | Estimation from data | `analyse.estimation` | What a dataset says about an effect |
+| **Test** | Verification | `test.verification` | The model against its own specification: units, numerical settings, conservation |
+| | Behaviour tests | `test.behaviour` | The model against what a person says it must do, with no data |
+| | Tests against data | `test.data` | The model against observations it was not fitted to |
+| | Comparison tests | `test.comparison` | The model against a result from somewhere else: a publication, another model, another version |
+| | Tests against outcomes | `test.outcomes` | The model against an outcome that has not happened yet |
 | **Interpret** | Findings | `interpret.findings` | Claims the results support |
 | | Interpretation | `interpret.interpretation` | The written sections: answer, confidence, limits, open questions |
 | **Communicate** | Report | `communicate.report` | The report and its exports |
@@ -83,9 +90,17 @@ add stages or tracks.
 | Evidence | `evidence` | Sources, citations, source checks, extracts, provenance records |
 | Data | `data` | Datasets themselves: upload, cleaning, versions |
 | Review and challenge | `review` | A person's judgment of the work: challenges, maturity, review packs, sign-offs |
-| Verification and validation | `validation` | Tests of the model against a criterion: well-formedness, readiness, units, fit to data, refutation |
+| Checks | `checks` | Whether the model is well-formed and ready to run |
 | Versions and history | `versions` | Milestones, alternatives, undo, comparing versions |
 | Project | `project` | Everything that is not modelling: creating and opening projects, access and sync, display and layout, reference and help |
+
+The Checks track was called "Verification and validation" (`validation`)
+until the Test stage existed. It never held validation: it holds what is
+needed while building, at every stage (a type's `check`, coherence,
+integrity, readiness). Holding the model against a criterion and recording
+whether it held is the Test stage. Place ids are declared in code and not
+stored in projects, so the rename needs no migration; an app reading an
+older latris treats `validation` as `checks`.
 
 A **checkpoint** is where an AI building a model stops and asks the person
 (`latris checkpoint show | record | skip | pace`), one per stage boundary.
@@ -112,8 +127,7 @@ rules below.
 2. A source, citation, source check or provenance record → Evidence.
 3. A dataset itself (not an analysis that reads one) → Data.
 4. A person's judgment of the work → Review and challenge.
-5. A test of the model against a criterion, reporting whether it holds →
-   Verification and validation.
+5. A check that the model is well-formed or ready to run → Checks.
 6. A version, or the history → Versions and history.
 7. Nothing in the model's content (the project, access, sync, display,
    reference) → Project.
@@ -125,17 +139,33 @@ is placed with the thing read.
 1. It serves the model to code (inputs in, outputs out) → Use.
 2. It renders the model for a reader, or hands it over → Communicate.
 3. It writes claims or text about results → Interpret.
-4. It computes a result from the model, changing nothing in it (whether the
+4. It holds the model against a criterion and records whether the criterion
+   held → Test.
+5. It computes a result from the model, changing nothing in it (whether the
    result is recorded or not) → Analyse.
-5. It writes a model type's own content → Formalise.
-6. It writes the shared map → Build.
-7. Otherwise: the project's question, scope, audience or choice of model
+6. It writes a model type's own content → Formalise.
+7. It writes the shared map → Build.
+8. Otherwise: the project's question, scope, audience or choice of model
    types → Frame.
 
-Test 4 is why fitting values from data (learning a Bayesian network's
+Test 5 is why fitting values from data (learning a Bayesian network's
 tables, calibrating a simulation) is Formalise, not Analyse: it writes
 values. An analysis that reads a dataset and records an estimate is
 Analyse.
+
+**Which Test step**, first that holds:
+
+1. The criterion is an outcome not yet observed → Tests against outcomes.
+2. It reads a dataset → Tests against data.
+3. The criterion is a result from another source or model → Comparison
+   tests.
+4. The criterion is a person's stated expectation → Behaviour tests.
+5. Otherwise (the criterion follows from the model's own specification) →
+   Verification.
+
+A command that works on tests of every kind (`latris test list`, `run`,
+`confirm`) sits at the stage as a whole; a test's own step is its kind's
+(`operations/test_kinds`).
 
 **Which Analyse step:**
 
@@ -182,13 +212,16 @@ weight has its own route (`POST /api/fcm/weight`) so the route and `latris fcm s
   for the result from the values as set. "Evaluation" is avoided: in
   modelling practice "model evaluation" means testing whether a model is fit
   for purpose.
-- **Verification and validation** is the simulation-practice term for that
-  testing, and every good-practice framework has a place for it (TRACE:
-  implementation verification, model output verification, model output
-  corroboration).
+- **Test** and its steps follow the kinds of test the good-practice
+  frameworks separate (ISPOR-SMDM: verification, external, cross and
+  predictive validity; TRACE: implementation verification, model output
+  verification, model output corroboration; Forrester and Senge's tests for
+  system dynamics). Latris says "tested", never "valid" or "validated": no
+  set of tests establishes that ([MODEL_TESTING.md](MODEL_TESTING.md)).
 - **The stages** follow the sequence those frameworks share: problem
   formulation (Frame), conceptual model (Build), parameterisation
-  (Formalise), model analysis (Analyse), and application (Use).
+  (Formalise), model analysis (Analyse), model evaluation (Test), and
+  application (Use).
 - **Values and Ranges** follow the ISPOR-SMDM modelling guidance, which
   treats point values and parameter uncertainty as one process and keeps
   structural uncertainty separate (here, alternatives in the Versions
@@ -246,16 +279,17 @@ Each placement follows from the rules.
 |---|---|
 | Composite | `build` (from a spec) |
 | AI assistance | `ai`, `checkpoint` |
-| Evidence | `evidence`, `ref`, and the provenance records: `assumption`, `decision`, `question`, `exclusion`, `prediction`, `session` |
+| Evidence | `evidence`, `ref`, and the provenance records: `assumption`, `decision`, `question`, `exclusion`, `session` |
 | Data | `data` |
 | Review and challenge | `challenge`, `mature`, `signoff` |
-| Verification and validation | `check`, `completeness` |
+| Checks | `check`, `completeness` |
 | Versions and history | `version`, `log`, `diff` |
 | Project | `init`, `status`, `sync`, `docs`, `capabilities`, `foundations` |
 | Frame | `project` (the foundation: question, scope, audience) |
 | Build | `node`, `edge`, `attr`, `mapping`, `view` |
 | Formalise, Analyse | each model type's group (`bn`, `sd`, `ft`…), by subcommand |
 | Analyse | `analyse` (structural, and estimation), `results` (the stage as a whole) |
+| Test | `test` (the stage as a whole), `prediction` (tests against outcomes) |
 | Interpret | `finding`, `interpret` |
 | Communicate | `export`, `link` |
 | Use | `contract`, `predict` |
@@ -274,10 +308,10 @@ new stage, step or track.
 | New model types: influence diagrams (#42), structural equation models (#47), scenarios (#48), actor models (#49), realist CMO (#50) | Their operations and analyses fall into the existing Formalise and Analyse steps |
 | BN ranked nodes (#44), continuous nodes (#53); SD arrays (#52), time-series forcing (#40); utility functions (#37); GSN vocabulary (#46) | Formalise: definitions or values |
 | Correlated uncertainty (#36) | Formalise: ranges |
-| Fitting a path model (#47) | Formalise: values (it writes values from data); its fit statistics are Verification and validation |
+| Fitting a path model (#47) | Formalise: values (it writes values from data); its fit statistics are Test: tests against data |
 | Expected value of information (#43) | Sensitivity analysis when per input, uncertainty analysis when overall |
 | MDP value iteration (#54) | Option comparison |
-| Refutation tests (#54) | Verification and validation |
+| Refutation tests (#54) | Test: tests against data |
 | Loop dominance for large models (#45) | Base-case analysis (unchanged) |
 | Uncertainty bands on a prediction (#41) | Use: prediction |
 | Import XMILE / Vensim (#39) | Composite |
@@ -337,7 +371,7 @@ stage; an app reading an older latris treats `home` as `frame`).
   in order, with the method in parentheses ("Uncertainty analysis
   (probabilistic sensitivity analysis)"); a test keeps them aligned.
   Building a model stays under each topic's own headings. The workflow
-  overview describes the seven stages and the tracks.
+  overview describes the eight stages and the tracks.
 - **Editors.** Stage navigation, analysis forms and result lists come from
   the registry.
 - **Chat tools.** Generated per step, not per model type and method, so the

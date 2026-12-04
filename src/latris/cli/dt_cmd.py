@@ -22,7 +22,7 @@ PLACE = {
     "uncertainty": "formalise.definitions",
     "settings": "formalise.definitions",
     "show": "formalise",
-    "check": "validation",
+    "check": "checks",
     "analyse": "analyse.options",
 }
 console = Console()

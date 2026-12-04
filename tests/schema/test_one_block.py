@@ -29,6 +29,7 @@ RETIRED = {
 # this list only shrinks.
 NOT_THE_BLOCK = {
     "provenance.Closure": {"rationale"},  # why an entry was closed: part of the closure, not a thing
+    "model_tests.Retirement": {"rationale"},  # why a test was retired: part of the retirement, not a thing
     "completeness.MissingVariable": {"rationale"},  # why a suggested factor was set aside
     "elicitation.ExpertResponse": {"rationale"},  # the expert's own words for their estimate
     "person_input.PersonInput": {"rationale"},  # why a checkpoint was skipped

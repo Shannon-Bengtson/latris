@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api", tags=["contract"])
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "use.contract",
-    "check": "validation",
+    "check": "checks",
     "compare": "versions",
     "run": "use.prediction",
 }

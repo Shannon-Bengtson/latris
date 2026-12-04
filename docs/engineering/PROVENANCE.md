@@ -130,7 +130,7 @@ happens to entries about it when it is removed.
 | Value or range | its factor's or link's id, with the attribute | | "the contact rate's value", "the range on …" |
 | Scenario | `scenario_…` (new: scenarios get ids, and results refer to them by id, so a rename keeps its results) | `values` | its name |
 | Dataset | `dataset_…` | `description` | its name |
-| Test | `test_…` (new, MODEL_TESTING.md) | `criterion`, `split` | its statement |
+| Test | `test_…` (MODEL_TESTING.md) | `statement`, `criterion`, `failure` | its statement |
 | Result | `analysis-run_…` | | the analysis's name |
 | Finding | `finding_…` | `statement` | its statement |
 | Source | `reference_…` | | its citation key |

@@ -92,6 +92,8 @@ def _classify_scope(path_str: str) -> str | None:
         if "interpretation" in p:
             return "interpretation"
         return "findings"
+    if p.endswith(("/tests/tests.yaml", "/tests/runs.jsonl")):
+        return "tests"  # the test register and its runs (``GET /api/tests``)
     if "/data/" in p:
         return "datasets"
     if "/research-base/" in p:

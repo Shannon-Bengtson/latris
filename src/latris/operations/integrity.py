@@ -373,6 +373,10 @@ def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
             held = load_raw(file)
             saved = held.get("scenarios") if isinstance(held, dict) else None
             present.update(str(s["id"]) for s in saved or [] if isinstance(s, dict) and s.get("id"))
+    if paths.tests_yaml.exists():
+        held = load_raw(paths.tests_yaml)
+        tests = held.get("tests") if isinstance(held, dict) else None
+        present.update(str(t["id"]) for t in tests or [] if isinstance(t, dict) and t.get("id"))
     return present
 
 

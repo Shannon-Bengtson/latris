@@ -701,7 +701,7 @@ class TransitionStatus:
 
 @dataclass
 class TransitionReadiness:
-    """All phase-transition states (frame→build … interpret→communicate)."""
+    """All phase-transition states (frame→build … test→interpret, interpret→communicate)."""
 
     transitions: list[TransitionStatus]
 
@@ -1032,12 +1032,12 @@ def _assess_formalise_to_analyse(paths) -> TransitionStatus:
     )
 
 
-def _assess_analyse_to_interpret(paths) -> TransitionStatus:
-    """Analyse → Interpret: soft gate.
+def _assess_analyse_to_test(paths) -> TransitionStatus:
+    """Analyse → Test: soft gate.
 
     Full structural + model-attribute validation happens at the
     Formalise → Analyse gate, so reaching Analyse already implies a
-    complete, parameterised model that Interpret can consume. This gate
+    complete, parameterised model that the later stages can consume. This gate
     never blocks; it nudges to yellow when nothing from the Analyse phase
     has been kept — no recorded finding and no recorded analysis result
     (BN and SD runs record results; CLD/DAG/FCM analyses are kept by
@@ -1051,7 +1051,7 @@ def _assess_analyse_to_interpret(paths) -> TransitionStatus:
     if not (has_finding or has_result):
         return TransitionStatus(
             from_phase="analyse",
-            to_phase="interpret",
+            to_phase="test",
             light="yellow",
             summary="Nothing from the analysis has been recorded yet.",
             details=[
@@ -1062,9 +1062,37 @@ def _assess_analyse_to_interpret(paths) -> TransitionStatus:
         )
     return TransitionStatus(
         from_phase="analyse",
-        to_phase="interpret",
+        to_phase="test",
         light="green",
-        summary="Ready to interpret.",
+        summary="Ready to test.",
+    )
+
+
+def _assess_test_to_interpret(paths) -> TransitionStatus:
+    """Test → Interpret: never blocks. Nothing is refused for want of a test, and nothing is quiet about
+    it: yellow says what the report will say (no tests, a failure nobody has accepted, tests not run on
+    the model as it is)."""
+    from latris.operations import model_tests
+
+    found = model_tests.standings(root=paths.root)
+    count = {state: sum(1 for s in found if s.state == state) for state in ("failed", "inconclusive", "not-run")}
+    details: list[str] = []
+    if not found:
+        details.append("No tests are recorded, and the report will say so. `latris test add` records what the "
+                       "model must do (`latris test kinds` lists the kinds).")
+    if count["failed"]:
+        details.append(f"{count['failed']} test(s) failed and nobody has accepted the failure: change the model, "
+                       "or accept it with a reason (`latris test waive`).")
+    if count["inconclusive"]:
+        details.append(f"{count['inconclusive']} test(s) could not decide (`latris test list`).")
+    if count["not-run"]:
+        details.append(f"{count['not-run']} test(s) have not run on the model as it is (`latris test run --stale`).")
+    return TransitionStatus(
+        from_phase="test",
+        to_phase="interpret",
+        light="yellow" if details else "green",
+        summary=model_tests.summary(found) if found else "No tests recorded.",
+        details=details,
     )
 
 
@@ -1125,7 +1153,8 @@ def assess_transition_readiness(
         _assess_frame_to_build,
         _assess_build_to_formalise,
         _assess_formalise_to_analyse,
-        _assess_analyse_to_interpret,
+        _assess_analyse_to_test,
+        _assess_test_to_interpret,
         _assess_interpret_to_communicate,
     ]
 
@@ -1133,7 +1162,8 @@ def assess_transition_readiness(
         ("frame", "build"),
         ("build", "formalise"),
         ("formalise", "analyse"),
-        ("analyse", "interpret"),
+        ("analyse", "test"),
+        ("test", "interpret"),
         ("interpret", "communicate"),
     ]
 
