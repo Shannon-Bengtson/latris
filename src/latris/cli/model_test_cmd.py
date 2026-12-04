@@ -96,21 +96,34 @@ def _against_data(dataset: str | None, said: dict[str, Any]) -> dict[str, Any] |
             "measure": said["measure"], **{k: said[k] for k in ("split", "fraction", "k", "seed", "group", "min_rows")}}
 
 
-def _independent(of: str | None, dataset: str | None, given: list[str],
-                 column_for: list[str]) -> dict[str, Any] | None:
-    """What an implied-independence test reads, from --independent-of, --given and --column-for."""
-    if not of:
-        if given or column_for:
-            raise ValueError("--given and --column-for describe an implied independence: name the other factor "
-                             "with --independent-of")
-        return None
+def _columns_for(column_for: list[str]) -> dict[str, str]:
     columns = {}
     for text in column_for:
         name, sep, col = text.partition("=")
         if not sep or not name.strip() or not col.strip():
             raise ValueError(f"--column-for takes 'factor=column', got {text!r}")
         columns[name.strip()] = col.strip()
-    return {"dataset": dataset, "of": of, "given": given, "columns": columns}
+    return columns
+
+
+def _independent(of: str | None, dataset: str | None, given: list[str], column_for: list[str],
+                 dependence: str | None = None) -> dict[str, Any] | None:
+    """What an implied-independence test reads, from --independent-of, --given and --column-for."""
+    if not of:
+        if given or column_for or dependence:
+            raise ValueError("--given, --column-for and --dependence describe an implied independence: name the "
+                             "other factor with --independent-of")
+        return None
+    return {"dataset": dataset, "of": of, "given": given, "columns": _columns_for(column_for),
+            "measure": dependence}
+
+
+def _refuted(said: dict[str, Any], dataset: str | None, given: list[str],
+             column_for: list[str]) -> dict[str, Any] | None:
+    """What a refutation test reads, from --treatment, --refuter and what goes with them."""
+    if not said["treatment"] and not said["refuter"]:
+        return None
+    return {**said, "dataset": dataset, "adjust": given or None, "columns": _columns_for(column_for)}
 
 
 def _sweep(text: str | None, points: int | None) -> dict[str, Any] | None:
@@ -210,12 +223,47 @@ def kinds(model_type: str = _TYPE) -> None:
     emit(rows, human=human)
 
 
-@app.command("implied")
-@handle_cli_errors
-def implied(model_type: str = _TYPE) -> None:
-    """List the independences a causal DAG implies: what there is to test against data."""
+def _add_implied(dataset: str | None, said: dict[str, Any], model_type: str | None) -> None:
     from latris.operations import model_tests
 
+    if not dataset:
+        raise ValueError("--add writes a test for each implied independence against a dataset: name it "
+                         "(--dataset)")
+    added, skipped, sha = model_tests.add_implied_tests(dataset, model_type=model_type, **said)
+    result = {"added": [model_tests.describe(model_tests.standing(t.id)) for t in added], "skipped": skipped}
+
+    def human() -> None:
+        for d in result["added"]:
+            _print_one(d)
+        for s in skipped:
+            console.print(f"[yellow]![/yellow] not written: {escape(s['statement'])}: {escape(s['why'])}")
+        console.print(f"{len(added)} added, {len(skipped)} skipped"
+                      + (f" · {_sha(sha)} · run them with `latris test run`" if sha else ""))
+
+    emit(result, human=human, commit_sha=sha)
+
+
+@app.command("implied")
+@handle_cli_errors
+def implied(
+    add_all: bool = typer.Option(False, "--add", help="Write a test for each independence that has none yet."),
+    dataset: str = typer.Option(None, "--dataset", help="With --add: the dataset they are tested in."),
+    maximum: float = typer.Option(None, "--max", help="With --add: how large a partial correlation still counts "
+                                                      "as none."),
+    dependence: str = typer.Option(None, "--dependence", help="With --add: linear (default) or rank."),
+    column_for: list[str] = typer.Option([], "--column-for", help="With --add: which column holds a factor, "
+                                                                  "'factor=column'."),
+    rationale: str = typer.Option(None, "--rationale", help="With --add: why that threshold."),
+    model_type: str = _TYPE,
+) -> None:
+    """List the independences a causal DAG implies: what there is to test against data. With --add, write
+    a test for each one that has none."""
+    from latris.operations import model_tests
+
+    if add_all:
+        _add_implied(dataset, {"maximum": maximum, "measure": dependence, "columns": _columns_for(column_for),
+                               "rationale": rationale}, model_type)
+        return
     rows = model_tests.implied_independences(model_type)
 
     def human() -> None:
@@ -227,7 +275,9 @@ def implied(model_type: str = _TYPE) -> None:
             mark = f"[dim]tested by {r['test_id']}[/dim]" if r["test_id"] else "[yellow]not tested[/yellow]"
             console.print(f"{escape(r['statement'])}  {mark}")
         console.print("[dim]Test one against a dataset: latris test add implied-independence --observe A "
-                      "--independent-of B --given C --dataset D --max X --rationale \"...\"[/dim]")
+                      "--independent-of B --given C --dataset D --max X --rationale \"...\"\n"
+                      "Or every untested one: latris test implied --add --dataset D --max X --rationale "
+                      "\"...\"[/dim]")
 
     emit(rows, human=human)
 
@@ -237,7 +287,8 @@ def implied(model_type: str = _TYPE) -> None:
 def add(
     kind: str = typer.Argument(..., help="The kind of test: direction, monotonic, magnitude, response-size, "
                                          "extreme-condition, limiting-case, ordering, published-value, "
-                                         "agreement, held-out-fit or implied-independence (`latris test kinds`)."),
+                                         "agreement, held-out-fit, implied-independence or refutation "
+                                         "(`latris test kinds`)."),
     statement: str = typer.Argument(None, help="What the test says, in a sentence (written for you when left out)."),
     observe: str = typer.Option(..., "--observe", help="The output the test reads: a factor's label or ID."),
     cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
@@ -310,8 +361,20 @@ def add(
                                                         "and coverage)."),
     independent_of: str = typer.Option(None, "--independent-of", help="implied-independence: the factor the one "
                                                                       "in --observe is independent of."),
-    given: list[str] = typer.Option([], "--given", help="implied-independence: a factor held fixed. Repeat for "
-                                                        "more."),
+    given: list[str] = typer.Option([], "--given", help="implied-independence: a factor held fixed. refutation: "
+                                                        "a factor adjusted for (the DAG chooses when left "
+                                                        "out). Repeat for more."),
+    dependence: str = typer.Option(None, "--dependence", help="implied-independence: linear (default) or rank "
+                                                              "(any dependence that only rises or only falls)."),
+    treatment: str = typer.Option(None, "--treatment", help="refutation: the factor whose effect on --observe is "
+                                                            "estimated."),
+    refuter: str = typer.Option(None, "--refuter", help="refutation: placebo, random-common-cause, subset or "
+                                                        "negative-control."),
+    seed: int = typer.Option(None, "--seed", help="refutation: the seed of what is random in it (default 0)."),
+    share: float = typer.Option(None, "--share", help="refutation: the share of rows a subset keeps (default "
+                                                      "0.8)."),
+    control_column: str = typer.Option(None, "--control-column", help="refutation: negative-control's outcome, a "
+                                                                      "column the treatment can't affect."),
     column_for: list[str] = typer.Option([], "--column-for", help="implied-independence: which column holds a "
                                                                   "factor, 'factor=column', where it isn't "
                                                                   "named like it."),
@@ -337,8 +400,11 @@ def add(
         choice=chooses,
         other=_other_side(with_type, {"target": with_observe or observe, "cell": with_cell, "metric": with_metric,
                                       "state": with_state}, _changes(with_change, with_set, with_do)),
-        independence=_independent(independent_of, dataset, given, column_for),
-        data=_against_data(None if independent_of else dataset, {
+        independence=None if treatment or refuter else _independent(independent_of, dataset, given, column_for,
+                                                                    dependence),
+        refutation=_refuted({"treatment": treatment, "refuter": refuter, "seed": seed, "share": share,
+                             "control_column": control_column}, dataset, given, column_for),
+        data=_against_data(None if independent_of or treatment or refuter else dataset, {
             "time": time, "column": column, "after": hold_out_after, "fit": fit, "also": fit_column,
             "log": log_scale, "measure": measure, "split": split, "fraction": fraction, "k": folds, "seed": seed,
             "group": group_by, "min_rows": min_rows, "where": where}),

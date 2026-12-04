@@ -100,6 +100,8 @@ def definition(test: ModelTest) -> str:
         asked["data"] = said(test.data)
     if test.independence is not None:
         asked["independence"] = said(test.independence)
+    if test.refutation is not None:
+        asked["refutation"] = said(test.refutation)
     if test.library is not None:
         asked["library"] = said(test.library)
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
@@ -428,7 +430,26 @@ def _independence(paths: ProjectPaths, observe: dict[str, Any],
                          "each (factor=column)")
     return Observation(target_id=x.id), Independence(
         dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location), of=y.id,
-        given=[e.id for e in given], columns=columns)
+        given=[e.id for e in given], columns=columns, measure=said.get("measure") or "linear")
+
+
+def _structure(k: test_kinds.Kind, paths: ProjectPaths, observe: dict[str, Any],
+               independence: dict[str, Any] | None, refutation: dict[str, Any] | None,
+               ) -> tuple[Observation | None, Independence | None, Any]:
+    """What a test of the structure reads (the factor, and the independence or the refutation it names);
+    nothing for a test of an output."""
+    if k.structural != bool(independence or refutation):
+        raise ValueError(f"a {k.name} test names the dataset, the other factor and the factors held fixed"
+                         if k.structural else
+                         f"a {k.name} test reads an output of the model, not the structure between factors")
+    if independence:
+        return (*_independence(paths, observe, independence), None)
+    if refutation:
+        from latris.operations.test_kinds.refutation import setup_from
+
+        reads, refuted = setup_from(paths, observe, refutation)
+        return reads, None, refuted
+    return None, None, None
 
 
 def add_test(
@@ -450,6 +471,7 @@ def add_test(
     other: dict[str, Any] | None = None,
     data: dict[str, Any] | None = None,
     independence: dict[str, Any] | None = None,
+    refutation: dict[str, Any] | None = None,
     source: str | None = None,
     rationale: str | None = None,
     model_type: str | None = None,
@@ -471,9 +493,14 @@ def add_test(
     measure}``. Rows later than ``after`` are held out and ``fit`` (factors, by label) is fitted on the
     rows before; with no ``after`` every row tests the model as it stands.
 
-    ``independence`` is what an implied-independence test reads: ``{dataset, of, given, columns}``. The
-    factor ``observe`` names and ``of`` are held independent given ``given`` (factors, by label);
-    ``columns`` says which column holds a factor (label → column) where it isn't named like it.
+    ``independence`` is what an implied-independence test reads: ``{dataset, of, given, columns,
+    measure}``. The factor ``observe`` names and ``of`` are held independent given ``given`` (factors, by
+    label); ``columns`` says which column holds a factor (label → column) where it isn't named like it;
+    ``measure`` is ``linear`` (default) or ``rank``.
+
+    ``refutation`` is what a refutation test reads: ``{dataset, treatment, refuter, seed, share,
+    control_column, adjust, columns}``. The effect of ``treatment`` on the factor ``observe`` names is
+    estimated again under the refuter (``operations/test_kinds/refutation``).
 
     ``source`` is a reference's key: where the criterion comes from, cited as evidence on the test's
     criterion in the same commit. A kind whose criterion is a source's result needs one.
@@ -510,25 +537,21 @@ def add_test(
             raise ValueError("a range has two ends: say where it starts and where it stops")
         across = Sweep(target_id=c.target_id, cell=c.cell, low=sweep["low"], high=sweep["high"],
                        **({"points": sweep["points"]} if sweep.get("points") else {}))
-    if k.structural != bool(independence):
-        raise ValueError(f"a {k.name} test names the dataset, the other factor and the factors held fixed"
-                         if k.structural else
-                         f"a {k.name} test reads an output of the model, not an independence between factors")
-    reads, claim = _independence(paths, observe, independence) if independence else (None, None)
+    reads, claim, refuted = _structure(k, paths, observe, independence, refutation)
     if choice:
         observe = behaviour.choice_named(paths, model_type, observe)
     starts = None
     if scenario and scenario.strip():
         from latris.operations import scenarios
 
-        if independence or data or behaviour.by_sign(model_type):
+        if independence or refutation or data or behaviour.by_sign(model_type):
             raise ValueError("this test doesn't run the model from set inputs, so it has no scenario to start from")
         starts = scenarios.find(model_type, scenario, paths).id
     test = ModelTest(
         id=new_id("test"), model_type=model_type, kind=k.name, statement="-",
         setup=Setup(scenario=starts, changes=moved, sweep=across),
         observe=reads or _observation(paths, model_type, observe), other=_counterpart(paths, other),
-        data=_data_setup(paths, model_type, observe, data), independence=claim,
+        data=_data_setup(paths, model_type, observe, data), independence=claim, refutation=refuted,
         criterion=_criterion(paths, model_type, {
             "expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
             "rank": rank, "than": than, "choice": choice}),
@@ -589,6 +612,46 @@ def implied_independences(model_type: str | None = None, *, root: Path | None = 
                     "labels": {i: names.get(i, i) for i in (x, y, *given)},
                     "test_id": tested.get((frozenset((x, y)), frozenset(given)))})
     return out
+
+
+def add_implied_tests(
+    dataset: str,
+    *,
+    maximum: float | None = None,
+    measure: str | None = None,
+    columns: dict[str, str] | None = None,
+    rationale: str | None = None,
+    model_type: str | None = None,
+    root: Path | None = None,
+) -> tuple[list[ModelTest], list[dict[str, str]], str | None]:
+    """Write a test for each independence the structure implies that has none yet, all against one
+    dataset and held to one threshold, in one commit. Returns the tests, what was skipped with why (a
+    factor the dataset has no column for, a column that can't be measured), and the commit."""
+    from latris.operations.batch import batch
+
+    paths = require_project(root)
+    todo = [r for r in implied_independences(model_type, root=paths.root) if not r["test_id"]]
+    if maximum is None or not (rationale or "").strip():
+        raise ValueError("say how large a partial correlation still counts as none (--max) and why "
+                         "(--rationale): Latris sets no threshold")
+    added: list[ModelTest] = []
+    skipped: list[dict[str, str]] = []
+    if not todo:
+        return added, skipped, None
+    before = git.head_sha(paths.root)
+    with batch(paths.root, subject=f"Tests added: the independences the structure implies, against {dataset[:40]}"):
+        for r in todo:
+            try:
+                test, _ = add_test(
+                    "implied-independence", observe={"target": r["factor"]}, maximum=maximum, rationale=rationale,
+                    independence={"dataset": dataset, "of": r["of"], "given": r["given"], "columns": columns or {},
+                                  "measure": measure}, model_type=model_type, root=paths.root)
+            except ValueError as exc:
+                skipped.append({"statement": r["statement"], "why": str(exc)})
+                continue
+            added.append(test)
+    after = git.head_sha(paths.root)
+    return added, skipped, after if after != before else None
 
 
 def add_library_checks(model_type: str, checks: list[tuple[LibraryCheck, str, str]],

@@ -86,6 +86,32 @@ class IndependenceRequest(BaseModel):
     of: str
     given: list[str] = Field(default_factory=list)
     columns: dict[str, str] = Field(default_factory=dict)  # factor → column, where it isn't named like it
+    measure: Literal["linear", "rank"] = "linear"
+
+
+class RefutationRequest(BaseModel):
+    """What a refutation test reads: the effect of ``treatment`` on the factor in ``observe``, estimated
+    again from the dataset under a refuter."""
+
+    dataset: str
+    treatment: str
+    refuter: Literal["placebo", "random-common-cause", "subset", "negative-control"]
+    seed: int | None = None
+    share: float | None = None  # subset: the share of rows kept
+    control_column: str | None = None  # negative-control: an outcome the treatment can't affect
+    adjust: list[str] | None = None
+    columns: dict[str, str] = Field(default_factory=dict)
+
+
+class ImpliedRequest(BaseModel):
+    """A test for each implied independence that has none: one dataset, one threshold, one rationale."""
+
+    dataset: str
+    max: float | None = None
+    measure: Literal["linear", "rank"] = "linear"
+    columns: dict[str, str] = Field(default_factory=dict)
+    rationale: str | None = None
+    model_type: str | None = None
 
 
 class TestRequest(BaseModel):
@@ -106,6 +132,7 @@ class TestRequest(BaseModel):
     other: OtherRequest | None = None
     data: DataRequest | None = None
     independence: IndependenceRequest | None = None
+    refutation: RefutationRequest | None = None
     source: str | None = None  # a reference's key: where the criterion comes from, cited on the test
     rationale: str | None = None
     model_type: str | None = None
@@ -140,6 +167,17 @@ def list_implied(root: Root, model_type: str | None = None) -> dict[str, Any]:
     return {"result": model_tests.implied_independences(model_type, root=root)}
 
 
+@router.post("/implied", status_code=201)
+def add_implied(body: ImpliedRequest, root: Root) -> dict[str, Any]:
+    """Write a test for each implied independence that has none yet; what couldn't be written is listed
+    with why."""
+    added, skipped, sha = model_tests.add_implied_tests(
+        body.dataset, maximum=body.max, measure=body.measure, columns=body.columns, rationale=body.rationale,
+        model_type=body.model_type, root=root)
+    return {"result": {"added": [model_tests.describe(model_tests.standing(t.id, root=root)) for t in added],
+                       "skipped": skipped}, "commit_sha": sha}
+
+
 @router.get("/kinds")
 def list_kinds(root: Root, model_type: str | None = None) -> dict[str, Any]:
     """The kinds of test, by step of the Test stage; ``unable`` says why ``model_type`` can't have one."""
@@ -165,6 +203,7 @@ def add_test(body: TestRequest, root: Root) -> dict[str, Any]:
         expect=body.expect, minimum=body.min, maximum=body.max, equals=body.equals, tolerance=body.tolerance,
         other=body.other.model_dump() if body.other else None, data=body.data.model_dump() if body.data else None,
         independence=body.independence.model_dump() if body.independence else None,
+        refutation=body.refutation.model_dump() if body.refutation else None,
         choice=body.choice, source=body.source, rank=body.rank, than=body.than.model_dump() if body.than else None,
         rationale=body.rationale, model_type=body.model_type, root=root,
     )

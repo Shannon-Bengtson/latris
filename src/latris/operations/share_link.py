@@ -342,7 +342,7 @@ def _stays_behind(t, labels: dict[str, str], scenario_names: dict[str, str]) -> 
     from latris.operations.predictors import MODEL
 
     if t.retired is not None or t.origin == "computed" or t.other is not None or t.data is not None \
-            or t.independence is not None or t.library is not None:
+            or t.independence is not None or t.refutation is not None or t.library is not None:
         # A retired test stays behind, Latris's own checks are made afresh on the copy, a test of two
         # model types has nothing to run on in a spec, which carries one, and a test against data reads
         # a dataset the copy may not hold. A library model's check reads results the copy hasn't run.
