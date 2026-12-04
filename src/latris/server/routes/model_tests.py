@@ -38,16 +38,39 @@ class ChangeRequest(BaseModel):
     mode: Literal["observe", "set"] | None = None
 
 
+class SweepRequest(BaseModel):
+    """One input taken across a range (a monotonic test)."""
+
+    target: str
+    cell: str | None = None
+    low: float
+    high: float
+    points: int | None = None
+
+
 class TestRequest(BaseModel):
     kind: str
     statement: str | None = None
     observe: ObserveRequest
     changes: list[ChangeRequest] = Field(default_factory=list)
+    sweep: SweepRequest | None = None
     expect: str | None = None
     min: float | None = None
     max: float | None = None
+    equals: float | None = None
+    tolerance: float | str | None = None  # an amount, or a share of the value as "1%"
+    rank: Literal["above", "below"] | None = None
+    than: ObserveRequest | None = None
     rationale: str | None = None
     model_type: str | None = None
+
+
+class EditRequest(BaseModel):
+    """What to change. In ``criterion``, a key set to null is cleared and one left out is kept."""
+
+    statement: str | None = None
+    rationale: str | None = None
+    criterion: dict[str, Any] | None = None
 
 
 class RunRequest(BaseModel):
@@ -84,7 +107,9 @@ def list_tests(root: Root, retired: bool = False) -> dict[str, Any]:
 def add_test(body: TestRequest, root: Root) -> dict[str, Any]:
     test, sha = model_tests.add_test(
         body.kind, body.statement, observe=body.observe.model_dump(),
-        changes=[c.model_dump() for c in body.changes], expect=body.expect, minimum=body.min, maximum=body.max,
+        changes=[c.model_dump() for c in body.changes], sweep=body.sweep.model_dump() if body.sweep else None,
+        expect=body.expect, minimum=body.min, maximum=body.max, equals=body.equals, tolerance=body.tolerance,
+        rank=body.rank, than=body.than.model_dump() if body.than else None,
         rationale=body.rationale, model_type=body.model_type, root=root,
     )
     return {"result": model_tests.describe(model_tests.standing(test.id, root=root)), "commit_sha": sha}
@@ -104,6 +129,13 @@ def get_test(test_id: str, root: Root) -> dict[str, Any]:
     block = pv.block(s.test.id, root=root)
     return {"result": {**model_tests.describe(s), "runs_history": history,
                        "provenance": block.model_dump(mode="json")}}
+
+
+@router.patch("/{test_id}")
+def edit_test(test_id: str, body: EditRequest, root: Root) -> dict[str, Any]:
+    test, sha = model_tests.edit_test(test_id, statement=body.statement, rationale=body.rationale,
+                                      criterion=body.criterion, root=root)
+    return {"result": model_tests.describe(model_tests.standing(test.id, root=root)), "commit_sha": sha}
 
 
 @router.post("/{test_id}/confirm")

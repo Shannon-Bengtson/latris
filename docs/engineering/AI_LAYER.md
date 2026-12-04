@@ -323,14 +323,17 @@ in the schema review backlog, not something a local CLI can provide.
 ## Checkpoints: asking the person
 
 An agent that knows the sources but not the person's situation builds
-confidently and asks nothing. `operations/checkpoints.py` gives it five
+confidently and asks nothing. `operations/checkpoints.py` gives it six
 places to stop, one per phase — **framing** (decision, reader, expected
 answer), **structure** (once the map is connected: what's missing, which
 factors the person can change, the least-supported link), **values**
 (once values are set: the estimates a recorded sensitivity result ranks
-highest that nobody has checked), **surprise** (a result next to the
-person's expectation) and **audience** (the reader, before the report is
-written). Questions are built from the model — named factors, links and
+highest that nobody has checked, and, while the model has no test, what
+it must do if it is right), **surprise** (a result next to the
+person's expectation), **testing** (once the model has tests: each failure
+nobody has accepted, and the tests an AI wrote that nobody has confirmed;
+it opens again for a failure or a proposed test the person hasn't seen) and
+**audience** (the reader, before the report is written). Questions are built from the model — named factors, links and
 values — because an agent skips generic questions it thinks it can guess.
 
 - **Never a refusal.** An open checkpoint is advice. The agent closes it

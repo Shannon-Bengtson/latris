@@ -61,6 +61,51 @@ def _changes(moved: list[str], set_to: list[str], made: list[str]) -> list[dict[
     return out
 
 
+def _sweep(text: str | None, points: int | None) -> dict[str, Any] | None:
+    """``"Flow=10..500"`` → the input and the two ends of its range."""
+    if not text:
+        if points:
+            raise ValueError("--points says how many points of a range to read: give the range with --across")
+        return None
+    factor, cell, span = _named(text, "--across")
+    low, sep, high = span.partition("..")
+    try:
+        if not sep:
+            raise ValueError
+        return {"target": factor, "cell": cell, "low": float(low), "high": float(high), "points": points}
+    except ValueError:
+        raise ValueError(f"--across takes 'factor=low..high', as in 'Flow=10..500', got {text!r}") from None
+
+
+def _ranking(above: str | None, below: str | None, observed: dict[str, Any], cell: str | None,
+             state: str | None) -> tuple[str | None, dict[str, Any] | None]:
+    """The output this one is ranked against: read the same way (metric, state) unless said otherwise."""
+    if above and below:
+        raise ValueError("an output ranks above another or below it: give --above or --below, not both")
+    other = above or below
+    if not other:
+        if cell or state:
+            raise ValueError("--than-cell and --than-state describe the output named by --above or --below")
+        return None, None
+    return ("above" if above else "below"), {"target": other, "cell": cell, "metric": observed.get("metric"),
+                                             "state": state or observed.get("state")}
+
+
+_EXPECT = typer.Option(None, "--expect", help="direction: increases, decreases or unchanged. monotonic: increases "
+                                                "or decreases.")
+_MIN = typer.Option(None, "--min", help="magnitude: the lower bound, in the model's units. response-size: the least "
+                                        "factor the output changes by.")
+_MAX = typer.Option(None, "--max", help="magnitude: the upper bound. response-size: the greatest factor (2 is "
+                                        "doubling).")
+_EQUALS = typer.Option(None, "--equals", help="extreme-condition, limiting-case: the value the output must take.")
+_TOLERANCE = typer.Option(None, "--tolerance", help="How far from --equals still counts: an amount (0.5) or a share "
+                                                    "(1%). Left out: equal, allowing for arithmetic.")
+_ABOVE = typer.Option(None, "--above", help="ordering: the output this one must rank above (a factor's label or ID).")
+_BELOW = typer.Option(None, "--below", help="ordering: the output this one must rank below.")
+_THAN_CELL = typer.Option(None, "--than-cell", help="Which of that factor's results, when it has several.")
+_THAN_STATE = typer.Option(None, "--than-state", help="Which of its states, when it differs from --state.")
+
+
 def _state(d: dict[str, Any]) -> str:
     return f"[{_STATE_STYLE[d['state']]}]{escape(d['state_words'])}[/]"
 
@@ -73,6 +118,8 @@ def _print_one(d: dict[str, Any]) -> None:
         console.print(f"  Setup      {escape(d['setup_words'])}")
     console.print(f"  Criterion  {escape(d['criterion_words'])}")
     console.print(f"  Why        {escape(d['rationale'])}")
+    if d["edited_after_run"]:
+        console.print("  [yellow]Edited after it had run[/yellow]: its earlier runs were of the test as it was.")
     run = d["last_run"]
     if run:
         console.print(f"  Last run   {run['outcome']}, {run['at'][:10]}: {escape(run['detail'])}")
@@ -110,7 +157,8 @@ def kinds(model_type: str = _TYPE) -> None:
 @app.command("add")
 @handle_cli_errors
 def add(
-    kind: str = typer.Argument(..., help="The kind of test: direction or magnitude (`latris test kinds`)."),
+    kind: str = typer.Argument(..., help="The kind of test: direction, monotonic, magnitude, response-size, "
+                                         "extreme-condition, limiting-case or ordering (`latris test kinds`)."),
     statement: str = typer.Argument(None, help="What the test says, in a sentence (written for you when left out)."),
     observe: str = typer.Option(..., "--observe", help="The output the test reads: a factor's label or ID."),
     cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
@@ -123,9 +171,18 @@ def add(
                                                        "'factor=0.5', 'factor=yes'. Repeat for more."),
     do: list[str] = typer.Option([], "--do", help="Make a state so (an intervention, not an observation): "
                                                   "'factor=yes'."),
-    expect: str = typer.Option(None, "--expect", help="direction: increases, decreases or unchanged."),
-    minimum: float = typer.Option(None, "--min", help="magnitude: the lower bound, in the model's units."),
-    maximum: float = typer.Option(None, "--max", help="magnitude: the upper bound, in the model's units."),
+    across: str = typer.Option(None, "--across", help="monotonic: take one input across a range, "
+                                                       "'factor=low..high'."),
+    points: int = typer.Option(None, "--points", help="How many points of the range to read (default 11)."),
+    expect: str = _EXPECT,
+    minimum: float = _MIN,
+    maximum: float = _MAX,
+    equals: float = _EQUALS,
+    tolerance: str = _TOLERANCE,
+    above: str = _ABOVE,
+    below: str = _BELOW,
+    than_cell: str = _THAN_CELL,
+    than_state: str = _THAN_STATE,
     rationale: str = typer.Option(None, "--rationale", help="Why the model must behave this way."),
     model_type: str = _TYPE,
 ) -> None:
@@ -136,9 +193,11 @@ def add(
     """
     from latris.operations import model_tests
 
+    observed = {"target": observe, "cell": cell, "metric": metric, "state": state}
+    rank, than = _ranking(above, below, observed, than_cell, than_state)
     test, sha = model_tests.add_test(
-        kind, statement, observe={"target": observe, "cell": cell, "metric": metric, "state": state},
-        changes=_changes(change, set_to, do), expect=expect, minimum=minimum, maximum=maximum,
+        kind, statement, observe=observed, changes=_changes(change, set_to, do), sweep=_sweep(across, points),
+        expect=expect, minimum=minimum, maximum=maximum, equals=equals, tolerance=tolerance, rank=rank, than=than,
         rationale=rationale, model_type=model_type,
     )
     d = model_tests.describe(model_tests.standing(test.id))
@@ -146,6 +205,50 @@ def add(
     def human() -> None:
         _print_one(d)
         console.print(f"added · {_sha(sha)} · run it with `latris test run {test.id}`")
+
+    emit(d, human=human, commit_sha=sha)
+
+
+@app.command("edit")
+@handle_cli_errors
+def edit(
+    test_id: str = typer.Argument(..., help="The test's ID, or the start of it."),
+    statement: str = typer.Option(None, "--statement", help="What the test says, in a sentence."),
+    rationale: str = typer.Option(None, "--rationale", help="Why the model must behave this way."),
+    expect: str = _EXPECT,
+    minimum: float = _MIN,
+    maximum: float = _MAX,
+    equals: float = _EQUALS,
+    tolerance: str = _TOLERANCE,
+    above: str = _ABOVE,
+    below: str = _BELOW,
+    than_cell: str = _THAN_CELL,
+    than_state: str = _THAN_STATE,
+    clear: list[str] = typer.Option([], "--clear", help="Drop one part of the criterion: min, max or tolerance."),
+) -> None:
+    """Change a test's statement, its rationale, or what its criterion says.
+
+    A changed criterion is a different test: it reads as not run until it is run again, the record says
+    it was edited after a run, and a person's confirmation of it lapses. What a test changes and reads
+    isn't edited: write another test.
+    """
+    from latris.operations import model_tests
+
+    was = model_tests.standing(test_id).test
+    rank, than = _ranking(above, below, was.observe.model_dump(), than_cell, than_state)
+    given = {"expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
+             "rank": rank, "than": than}
+    criterion: dict[str, Any] = {k: v for k, v in given.items() if v is not None}
+    for part in clear:
+        if part not in ("min", "max", "tolerance"):
+            raise ValueError(f"--clear takes min, max or tolerance, got {part!r}")
+        criterion[part] = None
+    test, sha = model_tests.edit_test(test_id, statement=statement, rationale=rationale, criterion=criterion or None)
+    d = model_tests.describe(model_tests.standing(test.id))
+
+    def human() -> None:
+        _print_one(d)
+        console.print(f"edited · {_sha(sha)}")
 
     emit(d, human=human, commit_sha=sha)
 

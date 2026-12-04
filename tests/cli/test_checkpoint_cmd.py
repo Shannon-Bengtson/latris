@@ -44,7 +44,7 @@ def test_show_lists_states_and_the_open_one(project: Path) -> None:
     assert "framing" in out.output and "open — ask now" in out.output
     data = json.loads(runner.invoke(app, ["--json", "checkpoint", "show"]).output)["result"]
     assert data["pace"] == "ask" and data["open"]["id"] == "framing"
-    assert [c["id"] for c in data["checkpoints"]] == ["framing", "structure", "values", "surprise", "audience"]
+    assert [c["id"] for c in data["checkpoints"]] == ["framing", "structure", "values", "surprise", "testing", "audience"]
 
 
 def test_record_skip_and_pace(project: Path, agent) -> None:

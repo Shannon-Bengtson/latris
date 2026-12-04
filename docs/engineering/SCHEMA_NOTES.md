@@ -122,8 +122,10 @@ elsewhere and recorded here (an external estimate, whose review is the
 run's `checked`); a run that replaces an older one starts unchecked.
 
 A test (`ModelTest`, `schema/model_tests.py`) says what to do to the model
-(`setup.changes`), what to read (`observe`) and what must be true of it
-(`criterion`); its `rationale` is why the model must behave so. Its state
+(`setup.changes`, or `setup.sweep` for one input across a range), what to
+read (`observe`) and what must be true of it (`criterion`: `expect`, `min`
+and `max`, `equals` with a `tolerance`, or `rank` against another output;
+its kind says which it uses); its `rationale` is why the model must behave so. Its state
 (passed, failed, waived, inconclusive, not run) is never stored: it is
 worked out from its latest run, and a run counts only while the test asks
 what it asked then (`definition`, a hash) and the model is what it was

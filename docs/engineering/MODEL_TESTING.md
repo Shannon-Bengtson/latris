@@ -1,7 +1,9 @@
 # Model testing: the Test stage
 
-*Proposed 2026-12-03, agreed 2026-12-04. Step 1 is built
-([#148](https://github.com/Shannon-Bengtson/latris/issues/148)): see
+*Proposed 2026-12-03, agreed 2026-12-04. Step 1
+([#148](https://github.com/Shannon-Bengtson/latris/issues/148)) and the
+behaviour half of step 2
+([#149](https://github.com/Shannon-Bengtson/latris/issues/149)) are built: see
 [Built so far](#built-so-far), which also says where the build differs from
 the text below. The rest is not built; the order and the issues are under
 "Order of work".*
@@ -583,7 +585,7 @@ carries both.
    The registry change, the `ModelTest` schema and register, the report
    section (which starts by saying "No tests recorded" for every existing
    model), and the track rename. Two behaviour kinds came with it.
-2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149)).
+2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149); behaviour built).
    The remaining behaviour kinds, editing a test, the build-spec block, and
    the checkpoint questions; then verification tests: units
    surfaced, step size, convergence, conservation, reproduces.
@@ -652,12 +654,48 @@ Where the build differs from the design above, and why:
   follows: refused, unless the person looked themselves and asked the agent
   to record it (`--confirmed-by-person`).
 
-Not in step 1, and where each goes:
+**Step 2, behaviour tests** (#149; on its branch until merged):
 
-- Editing a test (and so "the criterion was edited after a run"), the
-  other five behaviour kinds, starting a test from a saved scenario, the
-  build-spec `tests` block, share links carrying tests, and the checkpoint
-  questions: step 2 (#149).
+- The other five behaviour kinds: `monotonic` (`setup.sweep`: one input
+  across a range, read at 11 points by default), `response-size`
+  (`criterion.min`/`max` bound the factor the output changes by),
+  `extreme-condition` and `limiting-case` (`criterion.equals`, with
+  `tolerance` as an amount or a share), and `ordering` (`criterion.rank`
+  and `than`: another output, in the same units).
+- `latris test edit` and `PATCH /api/tests/{id}`: the statement, the
+  rationale, the criterion. A changed criterion is a different test: its
+  earlier runs stop counting, the record and the report say it was edited
+  after a run, a person's confirmation lapses, and a change made by an AI
+  agent makes the test AI-proposed. What a test changes and reads is not
+  edited.
+- A build spec's `tests` block, written by `export spec` and a share link,
+  with each test's origin and check. A build records the tests and runs
+  them on the model it built; runs are never carried. A test the copy
+  can't hold is noted and the rest is built.
+- Checkpoints: a sixth, `testing`, closes the stage (each failure nobody
+  has accepted, and the tests an AI wrote that nobody has confirmed; it
+  opens again for one the person hasn't seen). `values` asks what the
+  model must do if it is right, while the model has no test. `framing`
+  tells the agent that what the person expects can be a test once the
+  model runs.
+
+Where step 2 differs from the design above:
+
+- `extreme-condition` and `limiting-case` run the same way (inputs set, an
+  output held to a value). They differ in what the person is claiming, and
+  the report keeps the kind.
+- `ordering` ranks two numeric outputs. "The preferred option is X" (a
+  decision tree's or an MCDA's choice) is not a test yet.
+- The `values` question is built from the model's outcome, not from a
+  chosen input and output: picking the pair means loading and running the
+  model at every checkpoint read.
+- An entry about a test is not carried in a build spec (entries about
+  anything but a factor or a link aren't yet).
+
+Not built yet, and where each goes:
+
+- Verification tests; a causal loop diagram's `direction` test from
+  `analyse propagate`; starting a test from a saved scenario: #149.
 - The report's untested outputs, tested range, and fit to the data used
   for fitting; `predict`'s `testing` block; a sign-off recording the test
   state; findings carrying a failed test: with the kinds that need them

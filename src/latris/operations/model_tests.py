@@ -40,6 +40,7 @@ from latris.schema.model_tests import (
     Observation,
     Retirement,
     Setup,
+    Sweep,
     TestState,
 )
 from latris.schema.provenance import Decision, Question
@@ -80,8 +81,12 @@ def _find(ref: str, register: ModelTestRegister) -> ModelTest:
 def definition(test: ModelTest) -> str:
     """A hash of what the test asks: its kind, setup, observation and criterion. A run records it, so a
     run made before the criterion changed doesn't count for the test as it is now."""
-    asked = {"model_type": test.model_type, "kind": test.kind, "setup": test.setup.model_dump(mode="json"),
-             "observe": test.observe.model_dump(mode="json"), "criterion": test.criterion.model_dump(mode="json")}
+    # Unset fields are left out, so a field added to the schema later leaves every earlier run standing.
+    def said(part: Any) -> Any:
+        return part.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
+
+    asked = {"model_type": test.model_type, "kind": test.kind, "setup": said(test.setup),
+             "observe": said(test.observe), "criterion": said(test.criterion)}
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -106,6 +111,7 @@ class Standing:
     # Set by a person, or confirmed by one, before its first run ("before"); confirmed only after ("after");
     # proposed by an AI and never confirmed ("never").
     confirmed: str
+    edited_after_run: bool = False  # what it asks was changed after it had run: its earlier runs were of another test
 
     @property
     def retired(self) -> bool:
@@ -169,7 +175,8 @@ def standings(*, include_retired: bool = False, root: Path | None = None) -> lis
                     state = "waived" if waiver else "failed"
         setup, criterion = test_kinds.kind(test.kind).words(test, names)
         out.append(Standing(test, state, latest, stale, len(mine), waiver, setup, criterion,
-                            _confirmed(test, mine[0] if mine else None)))
+                            _confirmed(test, mine[0] if mine else None),
+                            edited_after_run=any(r.definition != definition(test) for r in mine)))
     return out
 
 
@@ -210,6 +217,7 @@ def describe(s: Standing) -> dict[str, Any]:
         "step": test_kinds.kind(s.test.kind).step,
         "state": s.state, "state_words": state_words(s), "stale": s.stale, "runs": s.runs,
         "setup_words": s.setup, "criterion_words": s.criterion, "confirmed": s.confirmed,
+        "edited_after_run": s.edited_after_run,
         "last_run": s.run.model_dump(mode="json") if s.run else None,
         "waiver": s.waiver.id if s.waiver else None,
     }
@@ -239,11 +247,49 @@ def _candidate(paths: ProjectPaths, model_type: str, named: dict[str, Any], *, o
                                    named.get("cell") or None)
 
 
+def written_for_them(test: ModelTest, paths: ProjectPaths) -> bool:
+    """Whether the test's statement is the one latris writes when a person gives none."""
+    return test.statement == _statement(test_kinds.kind(test.kind), test, paths)
+
+
 def _statement(kind: test_kinds.Kind, test: ModelTest, paths: ProjectPaths) -> str:
     from latris.operations.targets import names
 
     setup, criterion = kind.words(test, names(paths))
     return f"With {setup}: {criterion}" if setup else criterion[:1].upper() + criterion[1:]
+
+
+def _tolerance(given: float | str | None) -> tuple[float | None, bool]:
+    """``0.5`` → (0.5, an amount); ``"1%"`` → (0.01, a share of the value)."""
+    if given is None or given == "":
+        return None, False
+    text = str(given).strip()
+    relative = text.endswith("%")
+    try:
+        amount = float(text[:-1] if relative else text)
+    except ValueError as exc:
+        raise ValueError(f"a tolerance is an amount (0.5) or a share of the value (1%), got {given!r}") from exc
+    return (amount / 100 if relative else amount), relative
+
+
+def _observation(paths: ProjectPaths, model_type: str, named: dict[str, Any]) -> Observation:
+    out = _candidate(paths, model_type, named, output=True)
+    # A time series is read as one number: its last value, unless the test says which.
+    return Observation(target_id=out.target_id, cell=out.cell,
+                       metric=named.get("metric") or ("final" if out.needs_metric else None),
+                       state=named.get("state") or None)
+
+
+def _criterion(paths: ProjectPaths, model_type: str, said: dict[str, Any]) -> Criterion:
+    """A criterion from what a caller gave: ``expect``, ``min``, ``max``, ``equals``, ``tolerance``
+    (an amount, or "1%"), ``rank`` with ``than`` (an output, named as ``observe`` is)."""
+    tolerance, relative = _tolerance(said.get("tolerance"))
+    than = said.get("than")
+    return Criterion(
+        expect=said.get("expect") or None, min=said.get("min"), max=said.get("max"), equals=said.get("equals"),
+        tolerance=tolerance, tolerance_relative=relative, rank=said.get("rank") or None,
+        than=_observation(paths, model_type, than) if than else None,
+    )
 
 
 def add_test(
@@ -252,18 +298,26 @@ def add_test(
     *,
     observe: dict[str, Any],
     changes: list[dict[str, Any]] | None = None,
+    sweep: dict[str, Any] | None = None,
     expect: str | None = None,
     minimum: float | None = None,
     maximum: float | None = None,
+    equals: float | None = None,
+    tolerance: float | str | None = None,
+    rank: str | None = None,
+    than: dict[str, Any] | None = None,
     rationale: str | None = None,
     model_type: str | None = None,
+    checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ModelTest, str]:
     """Record a test. ``observe`` is ``{target, cell, metric, state}`` and each of ``changes``
-    ``{target, cell, to | by, mode}``, naming the model's factors as a person does. The rationale is why
-    the model must behave this way; a test with none says nothing a reader can weigh.
+    ``{target, cell, to | by, mode}``, naming the model's factors as a person does; ``sweep`` is
+    ``{target, cell, low, high, points}`` and ``than`` an output named as ``observe`` is. The rationale is
+    why the model must behave this way; a test with none says nothing a reader can weigh.
 
     A test written by an AI agent is recorded as AI-proposed and unconfirmed (``confirm_test``).
+    ``checked``: the test arrives already confirmed (a build spec carrying a person's check).
     """
     from latris.operations.project import active_model_type
 
@@ -276,21 +330,26 @@ def add_test(
     rationale = (rationale or "").strip()
     if not rationale:
         raise ValueError("a test needs a rationale: why must the model behave this way?")
-    out = _candidate(paths, model_type, observe, output=True)
     moved = []
     for named in changes or []:
         c = _candidate(paths, model_type, named, output=False)
         moved.append(Change(target_id=c.target_id, cell=c.cell, to=named.get("to"), by=named.get("by"),
                             mode=named.get("mode") or None))
+    across = None
+    if sweep:
+        c = _candidate(paths, model_type, sweep, output=False)
+        if sweep.get("low") is None or sweep.get("high") is None:
+            raise ValueError("a range has two ends: say where it starts and where it stops")
+        across = Sweep(target_id=c.target_id, cell=c.cell, low=sweep["low"], high=sweep["high"],
+                       **({"points": sweep["points"]} if sweep.get("points") else {}))
     test = ModelTest(
         id=new_id("test"), model_type=model_type, kind=k.name, statement="-",
-        setup=Setup(changes=moved),
-        # A time series is read as one number: its last value, unless the test says which.
-        observe=Observation(target_id=out.target_id, cell=out.cell,
-                            metric=observe.get("metric") or ("final" if out.needs_metric else None),
-                            state=observe.get("state") or None),
-        criterion=Criterion(expect=expect, min=minimum, max=maximum),  # type: ignore[arg-type]
-        rationale=rationale, **_actor.written_by(paths.root),
+        setup=Setup(changes=moved, sweep=across),
+        observe=_observation(paths, model_type, observe),
+        criterion=_criterion(paths, model_type, {
+            "expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
+            "rank": rank, "than": than}),
+        rationale=rationale, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
     )
     k.prepare(test, paths)
     test.statement = (statement or "").strip() or _statement(k, test, paths)
@@ -298,6 +357,78 @@ def add_test(
     register.tests.append(test)
     sha = auto_commit(paths.root, subject=f"Test added ({k.name}): {test.statement[:60]}",
                       body=f"id: {test.id}\nrationale: {rationale}", paths=[_save(paths, register)])
+    return test, sha
+
+
+_CRITERION_WORDS = ("expect", "min", "max", "equals", "tolerance", "rank", "than")
+
+
+def edit_test(
+    ref: str,
+    *,
+    statement: str | None = None,
+    rationale: str | None = None,
+    criterion: dict[str, Any] | None = None,
+    root: Path | None = None,
+) -> tuple[ModelTest, str]:
+    """Change a test's statement, its rationale, or what its criterion says (``criterion``: any of
+    ``expect``, ``min``, ``max``, ``equals``, ``tolerance``, ``rank``, ``than``; a key given as None is
+    cleared, one left out is kept).
+
+    A changed criterion is a different test: its earlier runs stop counting (it reads as not run, and the
+    record says it was edited after a run), and a person's confirmation of it lapses, since what they
+    confirmed is no longer what it says. When an AI agent changes it, the test is the agent's proposal
+    from then on. What the test changes and reads isn't edited: write another test.
+    """
+    paths = require_project(root)
+    register = load(paths)
+    test = _find(ref, register)
+    if test.retired is not None:
+        raise ValueError(f"{test.id} is retired: a retired test isn't edited")
+    if statement is None and rationale is None and not criterion:
+        raise ValueError("say what to change: the statement, the rationale, or the criterion")
+    unknown = sorted(set(criterion or {}) - set(_CRITERION_WORDS))
+    if unknown:
+        raise ValueError(f"a criterion has no {unknown[0]!r}; it can say: {', '.join(_CRITERION_WORDS)}")
+    was, changed = definition(test), []
+    generated = written_for_them(test, paths)
+    if criterion:
+        now: dict[str, Any] = {"expect": test.criterion.expect, "min": test.criterion.min,
+                               "max": test.criterion.max, "equals": test.criterion.equals,
+                               "rank": test.criterion.rank}
+        kept_than, kept_tolerance = "than" not in criterion, "tolerance" not in criterion
+        now.update({k: v for k, v in criterion.items() if k not in ("than", "tolerance")})
+        fresh = _criterion(paths, test.model_type, {**now, "tolerance": criterion.get("tolerance"),
+                                                    "than": criterion.get("than")})
+        if kept_than:
+            fresh = fresh.model_copy(update={"than": test.criterion.than})
+        if kept_tolerance:
+            fresh = fresh.model_copy(update={"tolerance": test.criterion.tolerance,
+                                             "tolerance_relative": test.criterion.tolerance_relative})
+        test.criterion = Criterion.model_validate(fresh.model_dump())
+        test_kinds.kind(test.kind).prepare(test, paths)
+    if definition(test) != was:
+        changed.append("criterion")
+        test.checked = None  # what a person confirmed is no longer what the test says
+        if _actor.agent() is not None:  # an agent's criterion is an agent's proposal, whoever wrote the test
+            stamp = _actor.written_by(paths.root)
+            test.origin, test.source_id, test.agent = stamp["origin"], stamp.get("source_id"), stamp["agent"]
+        if generated and statement is None:
+            test.statement = _statement(test_kinds.kind(test.kind), test, paths)
+    if statement is not None:
+        if not statement.strip():
+            raise ValueError("a test's statement can't be empty")
+        test.statement = statement.strip()
+        changed.append("statement")
+    if rationale is not None:
+        if not rationale.strip():
+            raise ValueError("a test needs a rationale: why must the model behave this way?")
+        test.rationale = rationale.strip()
+        changed.append("rationale")
+    if not changed:
+        raise ValueError("nothing to change: the test already says that")
+    sha = auto_commit(paths.root, subject=f"Test edited ({', '.join(changed)}): {test.statement[:50]}",
+                      body=f"id: {test.id}", paths=[_save(paths, register)])
     return test, sha
 
 
@@ -451,6 +582,7 @@ __all__ = [
     "confirm_test",
     "definition",
     "describe",
+    "edit_test",
     "load",
     "remove_test",
     "retire_test",

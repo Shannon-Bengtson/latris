@@ -2800,11 +2800,22 @@ def build_example(ex: WorkedExample) -> None:
 
     deeper, gauged, scour, mistake = (t.id for t in _model_tests.load(_ProjectPaths(Path.cwd())).tests)
     ex.run(["test", "remove", mistake])
+    ex.note("Other kinds hold the model to more than one reading. A monotonic test takes an input across a "
+            "range and requires the output to only rise (or only fall); an extreme-condition test puts an "
+            "input at a limit where the answer is known.")
+    ex.run(["test", "add", "monotonic", "--observe", "Discharge", "--across", "Flow depth=0.5..3",
+            "--expect", "increases", "--rationale", "At no depth does more water carry less."])
+    ex.run(["test", "add", "extreme-condition", "--observe", "Discharge", "--set", "Bed slope=0",
+            "--equals", "0", "--rationale", "A level channel doesn't flow."])
     ex.note("Run them. One fails: the model gives less than the station records. The command still exits "
             "0, and the failure opens a question about the test.")
     ex.run(["test", "run"])
     ex.run(["test", "list"])
     ex.run(["test", "show", gauged])
+    ex.note("A test's criterion can be changed, and then it is a different test: it reads as not run, the "
+            "record says it was edited after a run, and a confirmation of it lapses.")
+    ex.run(["test", "edit", scour, "--max", "2.5", "--rationale",
+            "Above 2.5 m/s the bed would scour, and it hasn't."])
     ex.note("A failure is never deleted. It is fixed (the model changes and the test passes) or a person "
             "accepts it with a reason, which is recorded as a decision about the test and answers the "
             "question it raised.")
@@ -3091,7 +3102,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.section(
         "Checkpoints: When the AI Asks the Person",
         "An AI building a model knows the sources, not the person's situation. At each phase it stops at a "
-        "checkpoint — framing, structure, values, surprise, audience — and asks a few questions built from "
+        "checkpoint — framing, structure, values, surprise, testing, audience — and asks a few questions built from "
         "the model so far. Nothing is refused: it can carry on without the person, but only by recording a "
         "skip, which the report shows. Checkpoints apply to AI-built models only, and are printed for an "
         "agent driving the CLI (not for a person at a terminal). Shown on a small model an agent builds.",

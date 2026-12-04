@@ -307,3 +307,321 @@ def test_the_report_shows_each_test_its_outcome_failures_and_what_was_not_tested
     client = markdown.render(ProjectPaths(project), pack="client", ai=False)
     assert "2 tests: 1 passed, 1 waived." in client and "This reach is unusually shallow." in client
     assert failing.id not in client
+
+
+# ── the other behaviour kinds ────────────────────────────────────────
+
+
+def _add(root: Path, kind: str, **kwargs):
+    kwargs.setdefault("observe", {"target": "Discharge"})
+    return model_tests.add_test(kind, rationale="Because the channel says so.", root=root, **kwargs)[0]
+
+
+def _ran(test, root: Path):
+    found, _ = model_tests.run_tests([test.id], root=root)
+    return found[0]
+
+
+def test_a_monotonic_test_reads_the_output_across_a_range(project: Path) -> None:
+    rises = _add(project, "monotonic", sweep={"target": "Depth", "low": 0.5, "high": 3}, expect="increases")
+    assert rises.statement == "With Depth from 0.5 to 3: Discharge only rises"
+    s = _ran(rises, project)
+    assert s.state == "passed" and (s.run.baseline, s.run.measured) == (pytest.approx(3.6), pytest.approx(21.6))
+    assert "read at 11 points" in s.run.detail
+
+    falls = _ran(_add(project, "monotonic", sweep={"target": "Depth", "low": 0.5, "high": 3, "points": 5},
+                      expect="decreases"), project)
+    assert falls.state == "failed" and "It rose from 3.6 m³/s to 8.1 m³/s between Depth = 0.5 and 1.125" in falls.run.detail
+
+    flat = _ran(_add(project, "monotonic", observe={"target": "Flow area"},
+                     sweep={"target": "Velocity", "low": 0.5, "high": 2}, expect="increases"), project)
+    assert flat.state == "failed" and "did not change" in flat.run.detail
+
+
+def test_a_response_size_test_bounds_the_factor_an_output_changes_by(project: Path) -> None:
+    doubling = [{"target": "Depth", "by": "+100%"}]
+    held = _ran(_add(project, "response-size", changes=doubling, maximum=2), project)
+    assert held.state == "passed" and held.run.measured == pytest.approx(2) and held.run.units is None
+    assert held.criterion == "Discharge changes by a factor of at most 2"
+    broke = _ran(_add(project, "response-size", changes=doubling, maximum=1.5), project)
+    assert broke.state == "failed" and "a factor of 2; the test requires a factor of at most 1.5" in broke.run.detail
+
+    eq.set_value("Velocity", 0, "m/s", role="parameter", root=project)
+    nothing = _ran(held.test, project)
+    assert nothing.state == "inconclusive" and "not a change by a factor" in nothing.run.detail
+
+
+def test_extreme_conditions_and_limiting_cases_hold_an_output_to_a_known_value(project: Path) -> None:
+    dry = _ran(_add(project, "extreme-condition", changes=[{"target": "Width", "to": 0}], equals=0), project)
+    assert dry.state == "passed" and dry.criterion == "Discharge is 0"
+    wrong = _ran(_add(project, "extreme-condition", changes=[{"target": "Width", "to": 0}], equals=1), project)
+    assert wrong.state == "failed" and "It is 0 m³/s; the test requires 1 m³/s." in wrong.run.detail
+
+    wider = [{"target": "Width", "to": 10}]  # 0.9 × 10 × 1.5 = 13.5
+    near = _ran(_add(project, "limiting-case", changes=wider, equals=13, tolerance="5%"), project)
+    assert near.state == "passed" and near.criterion == "Discharge is 13 (within 5%)"
+    far = _ran(_add(project, "limiting-case", changes=wider, equals=13, tolerance=0.1), project)
+    assert far.state == "failed" and "requires 13 m³/s (within 0.1 m³/s)" in far.run.detail
+
+
+def test_an_ordering_test_ranks_one_output_against_another(project: Path) -> None:
+    node_ops.add_node("Half discharge", root=project)
+    eq.set_formula("Half discharge", "discharge / 2", "m**3/s", role="output", root=project)
+    above = _ran(_add(project, "ordering", rank="above", than={"target": "Half discharge"}), project)
+    assert above.state == "passed" and above.criterion == "Discharge is above Half discharge"
+    assert (above.run.measured, above.run.baseline) == (pytest.approx(10.8), pytest.approx(5.4))
+    below = _ran(_add(project, "ordering", rank="below", than={"target": "Half discharge"}), project)
+    assert below.state == "failed" and "above the other (5.4 m³/s); the test expects it below" in below.run.detail
+
+    with pytest.raises(ValueError, match="different units"):
+        _add(project, "ordering", rank="above", than={"target": "Flow area"})
+    with pytest.raises(ValueError, match="above or below itself"):
+        _add(project, "ordering", rank="above", than={"target": "Discharge"})
+
+
+@pytest.mark.parametrize(("kind", "kwargs", "message"), [
+    ("magnitude", {"minimum": 1, "equals": 3}, "a magnitude test has no use for a value to equal"),
+    ("direction", {"changes": [{"target": "Depth", "by": "+1"}], "expect": "increases", "maximum": 3},
+     "a direction test has no use for an upper bound"),
+    ("monotonic", {"expect": "increases"}, "takes one input across a range"),
+    ("monotonic", {"sweep": {"target": "Depth", "low": 1, "high": 2}, "expect": "unchanged"}, "increases or decreases"),
+    ("monotonic", {"sweep": {"target": "Depth", "low": 2, "high": 1}, "expect": "increases"}, "is not below"),
+    ("magnitude", {"sweep": {"target": "Depth", "low": 1, "high": 2}, "minimum": 1}, "a monotonic test does"),
+    ("response-size", {"changes": [{"target": "Depth", "by": "+1"}]}, "bounds the factor"),
+    ("response-size", {"maximum": 2}, "changes at least one input"),
+    ("extreme-condition", {"changes": [{"target": "Width", "to": 0}]}, "says the value the output must take"),
+    ("limiting-case", {"changes": [{"target": "Width", "to": 0}], "equals": 0, "tolerance": "5%"}, "share of zero"),
+    ("limiting-case", {"changes": [{"target": "Width", "to": 1}], "equals": 1, "tolerance": "lots"}, "a tolerance is"),
+    ("ordering", {}, "names the output this one ranks"),
+])
+def test_each_kind_refuses_a_criterion_it_cannot_hold(project: Path, kind, kwargs, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        _add(project, kind, **kwargs)
+    assert model_tests.standings(root=project) == []
+
+
+# ── editing ──────────────────────────────────────────────────────────
+
+
+def test_a_changed_criterion_is_a_different_test(project: Path) -> None:
+    test = _bounded(project)
+    model_tests.run_tests(root=project)
+    was = model_tests.standing(test.id, root=project)
+    assert (was.state, was.edited_after_run) == ("passed", False)
+
+    edited, sha = model_tests.edit_test(test.id, criterion={"max": 10, "min": None}, root=project)
+    assert sha and (edited.criterion.min, edited.criterion.max) == (None, 10)
+    now = model_tests.standing(test.id, root=project)
+    assert (now.state, now.stale, now.edited_after_run) == ("not-run", True, True)
+    assert now.test.statement == "Discharge is plausible for a channel this size"  # a person's words are kept
+    assert _ran(now.test, project).state == "failed"
+    assert model_tests.describe(model_tests.standing(test.id, root=project))["edited_after_run"] is True
+
+
+def test_editing_the_words_leaves_the_runs_standing(project: Path) -> None:
+    test = _deeper(project)
+    model_tests.run_tests(root=project)
+    model_tests.edit_test(test.id, statement="Deeper water, more flow", rationale="Continuity.", root=project)
+    now = model_tests.standing(test.id, root=project)
+    assert (now.state, now.edited_after_run) == ("passed", False)
+    assert (now.test.statement, now.test.rationale) == ("Deeper water, more flow", "Continuity.")
+    with pytest.raises(ValueError, match="nothing to change"):
+        model_tests.edit_test(test.id, criterion={"expect": "increases"}, root=project)
+    with pytest.raises(ValueError, match="say what to change"):
+        model_tests.edit_test(test.id, root=project)
+    with pytest.raises(ValueError, match="no 'observe'"):
+        model_tests.edit_test(test.id, criterion={"observe": "Width"}, root=project)
+
+
+def test_a_statement_written_for_the_person_follows_the_criterion(project: Path) -> None:
+    test = _deeper(project)
+    edited, _ = model_tests.edit_test(test.id, criterion={"expect": "decreases"}, root=project)
+    assert edited.statement == "With Depth +20%: Discharge decreases"
+
+
+def test_a_confirmation_lapses_when_the_criterion_changes(project: Path, monkeypatch) -> None:
+    def agent(on: bool) -> None:
+        for name, value in (("LATRIS_DEFAULT_ORIGIN", "ai-proposed"), ("LATRIS_RECORDED_BY_AGENT", "test-agent")):
+            monkeypatch.setenv(name, value) if on else monkeypatch.delenv(name)
+
+    agent(True)
+    test = _bounded(project)
+    agent(False)
+    model_tests.confirm_test(test.id, root=project)
+    assert model_tests.standing(test.id, root=project).test.checked is not None
+    edited, _ = model_tests.edit_test(test.id, criterion={"max": 25}, root=project)
+    assert edited.checked is None and edited.origin == "ai-proposed"
+
+    mine = _deeper(project)
+    assert mine.origin == "human-direct"
+    agent(True)
+    theirs, _ = model_tests.edit_test(mine.id, criterion={"expect": "unchanged"}, root=project)
+    assert (theirs.origin, theirs.agent) == ("ai-proposed", "test-agent")  # an agent's criterion is its proposal
+
+
+def test_a_retired_test_is_not_edited(project: Path) -> None:
+    test = _deeper(project)
+    model_tests.retire_test(test.id, "Superseded.", root=project)
+    with pytest.raises(ValueError, match="retired"):
+        model_tests.edit_test(test.id, statement="x", root=project)
+
+
+def test_what_a_test_asks_is_hashed_without_its_unset_fields(project: Path) -> None:
+    test = _deeper(project)
+    asked = model_tests.definition(test)
+    assert asked == model_tests.definition(test.model_copy(deep=True))
+    assert asked != model_tests.definition(test.model_copy(update={"kind": "magnitude"}))
+
+
+# ── in a build spec ──────────────────────────────────────────────────
+
+
+def _copy(spec, tmp_path: Path, name: str = "copy", **kwargs) -> tuple[Path, object]:
+    from latris.operations.build import build_from_spec
+
+    root = tmp_path / name
+    init_project(root, statement="How much water can this channel carry?")
+    return root, build_from_spec(spec, root=root, **kwargs)
+
+
+def test_a_spec_carries_the_tests_and_the_copy_runs_them_itself(project: Path, tmp_path: Path) -> None:
+    from latris.operations.share_link import export_spec
+
+    _deeper(project)
+    named = _bounded(project)
+    _add(project, "limiting-case", changes=[{"target": "Width", "to": 10}], equals=13, tolerance="5%")
+    retired = _add(project, "magnitude", minimum=0)
+    model_tests.run_tests(root=project)
+    model_tests.retire_test(retired.id, "Says nothing.", root=project)
+
+    _, spec = export_spec(root=project)
+    assert [t.kind for t in spec.tests] == ["direction", "magnitude", "limiting-case"]  # the retired one stays behind
+    assert spec.tests[0].statement is None and spec.tests[1].statement == named.statement
+    assert spec.tests[0].changes[0].model_dump(exclude_none=True) == {"target": "Depth", "by": "+20%"}
+    assert spec.tests[2].tolerance == "5%"
+
+    copy, result = _copy(spec, tmp_path)
+    assert len(result.tests) == 3 and result.tests_summary == "3 tests: 3 passed."
+    there = model_tests.standings(root=copy)
+    assert [s.test.statement for s in there][:2] == ["With Depth +20%: Discharge increases", named.statement]
+    assert all(s.runs == 1 and s.state == "passed" for s in there)  # run on the copy, not carried
+    assert there[2].test.criterion.tolerance == pytest.approx(0.05) and there[2].test.criterion.tolerance_relative
+
+
+def test_a_confirmed_test_keeps_its_check_in_a_persons_copy(project: Path, tmp_path: Path, monkeypatch) -> None:
+    from latris.operations.share_link import export_spec
+
+    monkeypatch.setenv("LATRIS_DEFAULT_ORIGIN", "ai-proposed")
+    monkeypatch.setenv("LATRIS_RECORDED_BY_AGENT", "test-agent")
+    test = _deeper(project)
+    monkeypatch.delenv("LATRIS_DEFAULT_ORIGIN")
+    monkeypatch.delenv("LATRIS_RECORDED_BY_AGENT")
+    model_tests.confirm_test(test.id, root=project)
+    _, spec = export_spec(root=project)
+    assert spec.tests[0].origin == "ai-proposed" and spec.tests[0].checked.by == "Test Runner"
+
+    copy, _ = _copy(spec, tmp_path, checks_from="Channel")
+    kept = model_tests.standings(root=copy)[0].test
+    assert kept.origin == "ai-proposed" and kept.checked.author.name == "Test Runner"
+    assert kept.checked.given_in == "Channel"
+
+    theirs, result = _copy(spec, tmp_path, "agents", verified_by="ai")
+    assert model_tests.standings(root=theirs)[0].test.checked is None  # only a person's build brings a check
+
+
+def test_a_test_the_copy_cannot_hold_is_noted_and_the_rest_is_built(project: Path, tmp_path: Path) -> None:
+    from latris.operations.share_link import export_spec
+    from latris.schema.build_spec import SpecTest
+
+    _deeper(project)
+    _, spec = export_spec(root=project)
+    spec.tests.append(SpecTest(kind="magnitude", observe={"target": "Depth"}, min=1, rationale="x"))
+    copy, result = _copy(spec, tmp_path)
+    assert len(result.tests) == 1 and any(n.startswith("tests[2] (magnitude) not recorded") for n in result.notes)
+
+    bare = spec.model_copy(update={"model_type": None, "equation_model": None})
+    from latris.operations.build import build_from_spec
+
+    root = tmp_path / "bare"
+    init_project(root, statement="?")
+    with pytest.raises(ValueError, match="tests: no model type"):
+        build_from_spec(bare, root=root)
+
+
+# ── the checkpoints ──────────────────────────────────────────────────
+
+
+@pytest.fixture
+def ai_built(tmp_path: Path, git_identity, monkeypatch) -> Path:
+    """The channel again, built by an AI agent: checkpoints open only for a model an AI built."""
+    monkeypatch.setenv("LATRIS_DEFAULT_ORIGIN", "ai-proposed")
+    monkeypatch.setenv("LATRIS_RECORDED_BY_AGENT", "test-agent")
+    root = tmp_path / "ai-channel"
+    init_project(root, statement="How much water can this channel carry?")
+    update_selected_models([MT], root=root)
+    for label in ("Depth", "Width", "Velocity", "Discharge"):
+        node_ops.add_node(label, root=root)
+    eq.set_value("Depth", 1.5, "m", role="input", root=root)
+    eq.set_value("Width", 8, "m", role="input", root=root)
+    eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
+    eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
+    monkeypatch.chdir(root)
+    return root
+
+
+def _checkpoint(root: Path, cid: str):
+    from latris.operations import checkpoints as cp
+
+    report = cp.checkpoint_report(root=root)
+    status = next(s for s in report.checkpoints if s.id == cid)
+    return status, cp._BUILDERS[cid](cp._load(root))
+
+
+def test_the_values_checkpoint_asks_what_the_model_must_do_until_it_has_a_test(ai_built: Path) -> None:
+    _, values = _checkpoint(ai_built, "values")
+    assert values.questions[-1].startswith("If the model is right, what must 'Discharge' do?")
+    assert "`latris test add`" in values.then
+    _bounded(ai_built)
+    _, values = _checkpoint(ai_built, "values")
+    assert not any("If the model is right" in q for q in values.questions) and "test add" not in values.then
+
+
+def test_the_testing_checkpoint_asks_about_failures_and_unconfirmed_tests(ai_built: Path, monkeypatch) -> None:
+    from latris.operations import checkpoints as cp
+
+    status, _ = _checkpoint(ai_built, "testing")
+    assert (status.state, status.phase) == ("not_reached", "Test → Interpret")  # no tests: nothing to ask
+
+    low = _bounded(ai_built, lo=50, hi=None)
+    deeper = _deeper(ai_built)
+    model_tests.run_tests(root=ai_built)
+    _, asked = _checkpoint(ai_built, "testing")
+    assert len(asked.questions) == 2
+    assert asked.questions[0].startswith(f"The test “{low.statement}” failed. It is 10.8 m³/s")
+    assert "Is the model wrong, or do you accept this as it is?" in asked.questions[0]
+    assert "I wrote these tests of the model, and nobody has confirmed them" in asked.questions[1]
+    assert set(asked.covers) == {low.id, deeper.id} and "--confirmed-by-person" in asked.then
+
+    cp.record_input("testing", "Accept the first: the bound was a guess. The second is right.", root=ai_built)
+    status, _ = _checkpoint(ai_built, "testing")
+    assert status.state == "answered"
+
+    another = _add(ai_built, "magnitude", maximum=1)  # a test the person hasn't seen reopens it
+    status, asked = _checkpoint(ai_built, "testing")
+    assert status.state == "open" and another.statement in asked.questions[-1]
+
+    monkeypatch.delenv("LATRIS_DEFAULT_ORIGIN")
+    monkeypatch.delenv("LATRIS_RECORDED_BY_AGENT")
+    for t in (low, deeper, another):
+        model_tests.confirm_test(t.id, root=ai_built)
+    model_tests.waive_test(low.id, "The bound was a guess.", root=ai_built)
+    assert _checkpoint(ai_built, "testing")[1] is None  # every test confirmed, the failure accepted
+
+
+def test_the_report_says_a_test_was_edited_after_it_had_run(project: Path) -> None:
+    test = _bounded(project)
+    model_tests.run_tests(root=project)
+    assert "edited after it had run" not in markdown.render(ProjectPaths(project), pack="audit", ai=False)
+    model_tests.edit_test(test.id, criterion={"max": 30}, root=project)
+    model_tests.run_tests(root=project)
+    assert "; edited after it had run |" in markdown.render(ProjectPaths(project), pack="audit", ai=False)

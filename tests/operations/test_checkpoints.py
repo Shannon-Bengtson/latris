@@ -276,8 +276,8 @@ def test_checkpoint_phases_come_from_the_workflow_stages() -> None:
     from latris.schema import workflow as wf
 
     assert list(cp.CLOSES) == list(CHECKPOINT_ORDER)
-    # One closes each stage from Frame to Interpret, except Test, which has no checkpoint yet (#149).
-    assert list(cp.CLOSES.values()) == [s for s in wf.STAGE_IDS if s not in ("test", "communicate", "use")]
-    assert cp.PHASE["surprise"] == "Analyse → Test"
+    # One closes each stage from Frame to Interpret.
+    assert list(cp.CLOSES.values()) == [s for s in wf.STAGE_IDS if s not in ("communicate", "use")]
+    assert (cp.PHASE["surprise"], cp.PHASE["testing"]) == ("Analyse → Test", "Test → Interpret")
     assert cp.PHASE["framing"] == "Frame → Build"
     assert cp.PHASE["audience"] == "Interpret → Communicate"

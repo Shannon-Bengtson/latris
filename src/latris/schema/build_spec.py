@@ -174,6 +174,59 @@ class SpecFinding(_Spec):
     targets: list[str] = Field(default_factory=list)  # factor labels or "From -> To"
 
 
+class SpecTestOutput(_Spec):
+    """An output a test reads: a factor by its label."""
+
+    target: str
+    cell: str | None = None
+    metric: str | None = None
+    state: str | None = None
+
+
+class SpecTestChange(_Spec):
+    """One input a test moves: set ``to`` a value or a state, or moved ``by`` an amount ("+20%")."""
+
+    target: str
+    cell: str | None = None
+    to: float | str | None = None
+    by: str | None = None
+    mode: Literal["observe", "set"] | None = None
+
+
+class SpecTestSweep(_Spec):
+    """One input a monotonic test takes across a range."""
+
+    target: str
+    cell: str | None = None
+    low: float
+    high: float
+    points: int | None = None
+
+
+class SpecTest(_Spec):
+    """A test of the model (``latris test add``): what to change, what to read, what must be true of it and
+    why. Built after the model; run with the spec's analyses. Runs are never carried: a run is of the model
+    it ran on."""
+
+    kind: str
+    statement: str | None = None
+    observe: SpecTestOutput
+    changes: list[SpecTestChange] = Field(default_factory=list)
+    sweep: SpecTestSweep | None = None
+    expect: str | None = None
+    min: float | None = None
+    max: float | None = None
+    equals: float | None = None
+    tolerance: float | str | None = None  # an amount, or a share of the value as "1%"
+    rank: Literal["above", "below"] | None = None
+    than: SpecTestOutput | None = None
+    rationale: str
+    origin: ProvenanceOrigin | None = None
+    by: str | None = None  # the person responsible for it, in the model the spec was written from
+    verified: bool = False  # a person has confirmed it
+    checked: SpecChecked | None = None
+
+
 class SpecDecision(_Spec):
     """A modelling choice and why it was made (e.g. leaving a factor out)."""
 
@@ -1474,6 +1527,7 @@ class BuildSpec(_Spec):
     decision_tree: SpecDT | None = None  # Decision tree nodes, branches, payoffs, uncertainties
     markov: SpecMarkov | None = None  # Markov states, strategies, transitions, rewards, start, settings
     equation_model: SpecEquationModel | None = None  # equation model: values, formulas, uncertainty, scenarios
+    tests: list[SpecTest] = Field(default_factory=list)  # tests of the model: recorded, then run
     analyses: list[SpecAnalysis] = Field(default_factory=list)  # run and recorded after building
     # results that read a dataset: carried as the sender's, recorded after the analyses
     carried_results: list[SpecCarriedResult] = Field(default_factory=list)

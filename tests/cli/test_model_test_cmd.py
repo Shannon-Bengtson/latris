@@ -93,3 +93,34 @@ def test_a_network_test_observes_a_state_and_reads_a_probability(tmp_path: Path,
     no_state = runner.invoke(app, ["test", "add", "magnitude", "-m", "bn", "--observe", "Respiratory Health",
                                    "--max", "1", "--rationale", "x"])
     assert no_state.exit_code != 0 and "say which state's probability" in no_state.output
+
+
+def test_the_other_kinds_and_edit_from_the_command_line(channel: Path) -> None:
+    def run(*args: str) -> dict:
+        return _json("test", *args)["result"]
+
+    rises = run("add", "monotonic", "--observe", "Discharge", "--across", "Flow depth=0.5..3", "--points", "5",
+                "--expect", "increases", "--rationale", "More depth, more flow.")
+    assert rises["setup"]["sweep"]["points"] == 5 and rises["criterion_words"] == "Discharge only rises"
+    run("add", "response-size", "--observe", "Discharge", "--change", "Flow depth=+100%", "--min", "2",
+        "--rationale", "Faster than depth.")
+    known = run("add", "limiting-case", "--observe", "Velocity", "--set", "Roughness=0.03", "--equals", "2",
+                "--tolerance", "5%", "--rationale", "A hand calculation.")
+    assert known["criterion_words"] == "Velocity is 2 (within 5%)"
+    assert [t["state"] for t in run("run")] == ["passed", "passed", "failed"]
+
+    edited = run("edit", known["id"], "--equals", "1", "--clear", "tolerance", "--rationale", "Checked again.")
+    assert (edited["criterion"]["equals"], edited["criterion"]["tolerance"]) == (1, None)
+    assert edited["state"] == "not-run" and edited["edited_after_run"] and edited["rationale"] == "Checked again."
+
+    for args, message in (
+        (["add", "monotonic", "--observe", "Discharge", "--across", "Flow depth=3", "--expect", "increases",
+          "--rationale", "x"], "factor=low..high"),
+        (["add", "ordering", "--observe", "Discharge", "--above", "Velocity", "--below", "Velocity",
+          "--rationale", "x"], "not both"),
+        (["add", "ordering", "--observe", "Discharge", "--above", "Velocity", "--rationale", "x"],
+         "different units"),
+        (["edit", known["id"], "--clear", "equals"], "--clear takes"),
+    ):
+        result = runner.invoke(app, ["test", *args])
+        assert result.exit_code != 0 and message in " ".join(result.output.split()), result.output

@@ -849,6 +849,7 @@ _CHECKPOINT_NAMES = {
     "structure": "Structure — what's in the map, and what can be changed",
     "values": "Values — the estimates the answer depends on most",
     "surprise": "Surprise — the result against what was expected",
+    "testing": "Testing — what failed, and the tests nobody had confirmed",
     "audience": "Audience — who the report is written for",
 }
 

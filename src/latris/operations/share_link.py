@@ -305,10 +305,46 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
         context=_spec_context(foundation),
         outcome=_spec_outcome(paths, model_type, labels), factors=factors, links=links, sources=sources,
         **_spec_records(paths, model_type, _namer(substrate, labels)),
+        tests=_export_tests(paths, model_type, labels),
         analyses=_export_analyses(paths), carried_results=_export_carried(paths),
         **blocks,
     )
     return foundation, spec
+
+
+def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str, str]) -> list[Any]:
+    """The active tests of this model type, naming factors by label. Their runs stay behind: the copy runs
+    them on the model it builds."""
+    from latris.operations import model_tests
+    from latris.operations.predictors import MODEL
+    from latris.schema.build_spec import SpecTest
+
+    def named(part: Any) -> dict[str, Any] | None:
+        if part is None:
+            return None
+        said = part.model_dump(exclude_none=True)
+        target = said.pop("target_id")
+        return {"target": target if target == MODEL else labels[target], **said}
+
+    out = []
+    for t in model_tests.load(paths).tests:
+        c = t.criterion
+        if t.retired is not None or t.model_type != model_type:
+            continue
+        if any(x.target_id != MODEL and x.target_id not in labels
+               for x in (t.observe, c.than, t.setup.sweep, *t.setup.changes) if x is not None):
+            continue  # it names a factor the model no longer has
+        tolerance = (f"{c.tolerance * 100:g}%" if c.tolerance_relative else c.tolerance) \
+            if c.tolerance is not None else None
+        out.append(SpecTest.model_validate({k: v for k, v in {
+            "kind": t.kind, "statement": None if model_tests.written_for_them(t, paths) else t.statement,
+            "observe": named(t.observe),
+            "changes": [named(x) for x in t.setup.changes], "sweep": named(t.setup.sweep),
+            "expect": c.expect, "min": c.min, "max": c.max, "equals": c.equals, "tolerance": tolerance,
+            "rank": c.rank, "than": named(c.than), "rationale": t.rationale or "", "origin": t.origin,
+            "by": t.author.name, **formalisms.spec_checks(t),
+        }.items() if v is not None}))
+    return out
 
 
 def _export_analyses(paths):  # noqa: ANN001, ANN202

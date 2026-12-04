@@ -46,10 +46,27 @@ class Change(SchemaModel):
         return self
 
 
+class Sweep(SchemaModel):
+    """One input taken across a range, the output read at each point (a monotonic test)."""
+
+    target_id: str
+    cell: str | None = None
+    low: float
+    high: float
+    points: int = Field(default=11, ge=3, le=201)
+
+    @model_validator(mode="after")
+    def _a_range(self) -> Sweep:
+        if self.low >= self.high:
+            raise ValueError(f"a range runs from its lower end to its upper: {self.low:g} is not below {self.high:g}")
+        return self
+
+
 class Setup(SchemaModel):
     """What to do to the model before reading it. Nothing: the model as it stands."""
 
     changes: list[Change] = Field(default_factory=list)
+    sweep: Sweep | None = None
 
 
 class Observation(SchemaModel):
@@ -65,13 +82,24 @@ class Criterion(SchemaModel):
     """What must be true of what was read. Which fields a kind of test uses is the kind's to say."""
 
     expect: Expectation | None = None  # how the output moves when the inputs change
-    min: float | None = None  # bounds on the output, in the model's own units
+    # Bounds: on the output, in the model's own units (magnitude), or on the factor it changes by
+    # (response-size).
+    min: float | None = None
     max: float | None = None
+    equals: float | None = None  # the value the output must take, in the model's own units
+    tolerance: float | None = None  # how far from ``equals`` still counts: an amount, or
+    tolerance_relative: bool = False  # … a fraction of ``equals``
+    rank: Literal["above", "below"] | None = None  # the output read against another one
+    than: Observation | None = None
 
     @model_validator(mode="after")
-    def _ordered(self) -> Criterion:
+    def _coherent(self) -> Criterion:
         if self.min is not None and self.max is not None and self.min > self.max:
             raise ValueError(f"the lower bound ({self.min:g}) is above the upper bound ({self.max:g})")
+        if self.tolerance is not None and self.tolerance < 0:
+            raise ValueError("a tolerance is not negative")
+        if (self.rank is None) != (self.than is None):
+            raise ValueError("a ranking names both which way (above or below) and the output it is read against")
         return self
 
 
@@ -136,6 +164,7 @@ __all__ = [
     "Observation",
     "Retirement",
     "Setup",
+    "Sweep",
     "TestOutcome",
     "TestState",
 ]

@@ -1,6 +1,6 @@
 """What the person said at each checkpoint — the record that an AI building a model asked them.
 
-An AI building a model in chat (or driving the CLI) stops at five checkpoints, one per modelling
+An AI building a model in chat (or driving the CLI) stops at six checkpoints, one per modelling
 phase, and asks the person a few specific questions: the framing, the structure, the values that
 matter, whether the result surprises them, and who the report is for. Each answer — or each
 explicit skip — is one ``PersonInput``. The report shows them, so a reader can tell a model the
@@ -20,9 +20,9 @@ from pydantic import Field, model_validator
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, now_utc
 
-CheckpointId = Literal["framing", "structure", "values", "surprise", "audience"]
+CheckpointId = Literal["framing", "structure", "values", "surprise", "testing", "audience"]
 # Phase order: the first open checkpoint in this order is the one to ask.
-CHECKPOINT_ORDER: tuple[CheckpointId, ...] = ("framing", "structure", "values", "surprise", "audience")
+CHECKPOINT_ORDER: tuple[CheckpointId, ...] = ("framing", "structure", "values", "surprise", "testing", "audience")
 
 Pace = Literal["ask", "just_build"]
 

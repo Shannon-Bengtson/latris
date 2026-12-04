@@ -56,6 +56,8 @@ class BuildResult:
     findings: int = 0
     challenges: int = 0
     decisions: int = 0
+    tests: list[str] = field(default_factory=list)  # ids of the tests recorded
+    tests_summary: str = ""  # where they stand once run: "3 tests: 2 passed, 1 failed."
     interpretation: int = 0
     parameters: int = 0  # SD/BN roles, values, equations, tables, uncertainty ranges, scenarios
     analyses: list[str] = field(default_factory=list)  # run ids of the analyses replayed after building
@@ -217,7 +219,8 @@ class _SpecCheck:
         spec, problems = self.spec, self.problems
         if model_type is None:
             needs = [name for name, given in (("outcome", spec.outcome), ("findings", spec.findings),
-                                              ("interpretation", spec.interpretation)) if given]
+                                              ("interpretation", spec.interpretation), ("tests", spec.tests))
+                     if given]
             if needs:
                 problems.append(f"{', '.join(needs)}: no model type to read {'it' if len(needs) == 1 else 'them'} "
                                 "by. Add `model_type:` to the spec, or choose one first "
@@ -342,6 +345,7 @@ def build_from_spec(
         build.links()
         build.outcome_and_model_blocks()
         build.records()
+        build.tests()
         if spec.interpretation and model_type:
             _apply_interpretation(spec, model_type, paths.root, result)
         if checks_from:
@@ -596,6 +600,10 @@ class _Build:
             set_role(spec.outcome, self.model_type, "outcome", root=self.root)
             result.outcome = spec.outcome
 
+    def tests(self) -> None:
+        """The tests of the model the spec carries; one that can't be written as it stands is noted."""
+        _add_spec_tests(self)
+
     def records(self) -> None:
         """Assumptions, questions, findings, challenges and decisions."""
         from latris.operations._actor import written_by_person
@@ -629,6 +637,38 @@ class _Build:
             result.decisions += 1
 
 
+def _add_spec_tests(build: _Build) -> None:
+    from latris.operations import model_tests
+    from latris.operations._actor import written_by_person
+
+    for i, t in enumerate(build.spec.tests if build.model_type else (), 1):
+        given = t.model_dump(exclude_none=True)
+        try:
+            with stamped_as(t.origin), written_by_person(build._person(t.by)):
+                test, _ = model_tests.add_test(
+                    t.kind, t.statement, observe=given["observe"], changes=given.get("changes", []),
+                    sweep=given.get("sweep"), expect=t.expect, minimum=t.min, maximum=t.max, equals=t.equals,
+                    tolerance=t.tolerance, rank=t.rank, than=given.get("than"), rationale=t.rationale,
+                    model_type=build.model_type, checked=formalisms.spec_checked(t, build.verified_by),
+                    root=build.root,
+                )
+        except ValueError as exc:
+            build.result.notes.append(f"tests[{i}] ({t.kind}) not recorded: {exc}")
+            continue
+        build.result.tests.append(test.id)
+
+
+def _run_tests(result: BuildResult, root: Path) -> None:
+    """Run the tests the spec brought, on the model as built: a run is never carried from elsewhere."""
+    from latris.operations import model_tests
+
+    if not result.tests:
+        return
+    found, _ = model_tests.run_tests(result.tests, root=root)
+    result.tests_summary = model_tests.summary(found)
+    result.commit_sha = git.head_sha(root)
+
+
 def _run_analyses(spec: BuildSpec, result: BuildResult, root: Path, run_analyses: bool) -> None:
     """Run the spec's analyses once the model is built; each is recorded (its own commit) for the report."""
     from latris.operations.analysis_replay import run_analysis
@@ -649,6 +689,8 @@ def _run_analyses(spec: BuildSpec, result: BuildResult, root: Path, run_analyses
         result.carried = import_carried(spec.carried_results, root=root)
     if result.analyses or result.carried:
         result.commit_sha = git.head_sha(root)
+    if run_analyses:
+        _run_tests(result, root)
 
 
 def _subject(spec: BuildSpec, substrate: Substrate, reuse: bool) -> str:

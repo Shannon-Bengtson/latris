@@ -78,7 +78,9 @@ def _tables(by_step: dict[str, list[Any]], result_times: dict[str, list[Any]], s
         rows = [
             ([f"`{s.test.id}`"] if show_ids else [])
             + [s.test.statement, s.criterion + (f" (with {s.setup})" if s.setup else ""),
-               _set_by(s), _written(s.test, result_times), f"**{model_tests.state_words(s)}**",
+               _set_by(s), _written(s.test, result_times) + ("; edited after it had run" if s.edited_after_run
+                                                             else ""),
+               f"**{model_tests.state_words(s)}**",
                s.run.detail if s.run and not s.stale else "", _ran(s, show_ids)]
             for s in mine
         ]

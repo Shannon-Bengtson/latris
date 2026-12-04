@@ -1,7 +1,7 @@
 ---
 title: When the AI asks you
 category: ai
-summary: Five checkpoints where an AI building a model stops and asks the person, and how skips show in the report.
+summary: Six checkpoints where an AI building a model stops and asks the person, and how skips show in the report.
 place: ai
 ---
 
@@ -11,9 +11,10 @@ An AI building a model for you — in a chat with the Latris connector, or runni
 
 1. **Framing** (Frame → Build) — what's happening and the decision the model informs, who will read it, and what you expect the answer to be.
 2. **Structure** (Build → Formalise) — the factors it has mapped: is anything missing, which of them can you change, and is its least-supported link right?
-3. **Values** (Formalise → Analyse) — the few estimates the answer depends on most (found by sensitivity analysis): are they right?
-4. **Surprise** (Analyse → Interpret) — the result next to what you expected: does it match what you see?
-5. **Audience** (Interpret → Communicate) — the reader the report is for, and what they'll push back on.
+3. **Values** (Formalise → Analyse) — the few estimates the answer depends on most (found by sensitivity analysis): are they right? While the model has no test, it also asks what the model must do if it is right, so your answer can be recorded as a test before you see a result.
+4. **Surprise** (Analyse → Test) — the result next to what you expected: does it match what you see?
+5. **Testing** (Test → Interpret) — each test that failed: is the model wrong, or do you accept it, and why? And the tests the AI wrote itself: is each something the model must do?
+6. **Audience** (Interpret → Communicate) — the reader the report is for, and what they'll push back on.
 
 At most three questions at a time. Nothing is blocked: the AI can carry on without you, but only by saying so.
 
@@ -25,4 +26,4 @@ The report's **What the person reviewed** section lists each checkpoint: what yo
 
 ## When it applies
 
-Only to models an AI built: when most factors were added by a person, no checkpoint opens. A person at a terminal isn't prompted; `latris checkpoint show` lists the checkpoints and the one open now. A reviewed structure opens again if the AI later grows the map a lot.
+Only to models an AI built: when most factors were added by a person, no checkpoint opens. A person at a terminal isn't prompted; `latris checkpoint show` lists the checkpoints and the one open now. A reviewed structure opens again if the AI later grows the map a lot, and the testing checkpoint opens again for a failure or an AI-written test you haven't seen.

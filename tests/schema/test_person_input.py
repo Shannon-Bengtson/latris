@@ -30,4 +30,4 @@ def test_unknown_checkpoint_refused() -> None:
 def test_defaults() -> None:
     log = PersonInputLog()
     assert log.pace == "ask" and log.entries == []
-    assert CHECKPOINT_ORDER == ("framing", "structure", "values", "surprise", "audience")
+    assert CHECKPOINT_ORDER == ("framing", "structure", "values", "surprise", "testing", "audience")

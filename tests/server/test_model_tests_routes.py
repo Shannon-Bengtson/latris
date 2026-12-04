@@ -77,3 +77,15 @@ def test_the_workflow_has_the_test_stage_and_the_checks_track(client: TestClient
     stages = [s["id"] for s in wf["stages"]]
     assert stages[stages.index("analyse") + 1:stages.index("interpret")] == ["test"]
     assert "checks" in [t["id"] for t in wf["tracks"]] and "validation" not in [t["id"] for t in wf["tracks"]]
+
+
+def test_edit_and_the_other_kinds(client: TestClient) -> None:
+    rises = _add(client, kind="monotonic", sweep={"target": "Flow depth", "low": 0.5, "high": 3}, expect="increases")
+    assert rises["setup"]["sweep"]["points"] == 11
+    known_id = _add(client, kind="extreme-condition", changes=[{"target": "Bed slope", "to": 0}], equals=0)["id"]
+    assert client.post("/api/tests/run", json={}).json()["result"]["summary"] == "2 tests: 2 passed."
+    edited = client.patch(f"/api/tests/{known_id}", json={"criterion": {"equals": 1}, "rationale": "Changed."})
+    assert edited.status_code == 200 and edited.json()["commit_sha"]
+    assert (edited.json()["result"]["state"], edited.json()["result"]["edited_after_run"]) == ("not-run", True)
+    assert client.patch(f"/api/tests/{known_id}", json={}).status_code == 422
+    assert client.patch(f"/api/tests/{known_id}", json={"criterion": {"observe": "x"}}).status_code == 422

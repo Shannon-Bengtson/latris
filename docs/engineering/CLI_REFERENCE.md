@@ -37,7 +37,7 @@ one are by command group.
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
 | Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
-| **Test** | `test add`, `test confirm`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
+| **Test** | `test add`, `test confirm`, `test edit`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
@@ -362,7 +362,7 @@ latris checkpoint skip values --rationale "..."         # carry on without them;
 latris checkpoint pace just-build          # the person said carry on alone: stop asking (`ask` turns it back on)
 ```
 
-Checkpoints: framing, structure, values, surprise, audience. An agent
+Checkpoints: framing, structure, values, surprise, testing, audience. An agent
 driving the CLI also sees the open one after `build` and `check handover`.
 
 ## Challenges
@@ -884,6 +884,15 @@ latris test add direction --observe <factor> [--metric M] [--state S] [--cell C]
                           --expect increases|decreases|unchanged --rationale "..." ["statement"] [-m TYPE]
 latris test add magnitude --observe <factor> [--metric M] [--state S] [--min X] [--max X]
                           [--change … | --set … | --do …] --rationale "..." ["statement"] [-m TYPE]
+latris test add monotonic --observe <factor> --across "factor=low..high" [--points N]
+                          --expect increases|decreases --rationale "..."
+latris test add response-size --observe <factor> --change "factor=+100%" [--min F] [--max F] --rationale "..."
+latris test add extreme-condition|limiting-case --observe <factor> --set "factor=value" …
+                          --equals X [--tolerance 0.5|1%] --rationale "..."
+latris test add ordering --observe <factor> --above|--below <factor> [--than-cell C] [--than-state S]
+                          [--change … | --set … | --do …] --rationale "..."
+latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
+                          --tolerance … --above|--below …] [--clear min|max|tolerance]
 latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
 latris test show <id>                             # the test, every run, and everything recorded about it
 latris test run [<id> …] [--stale]                # run them and record what happened
@@ -902,6 +911,28 @@ several parameters. `--metric` says which number of a time series to read
 and `--state` which state's probability when the output is a distribution.
 Bounds are in the model's own units. The statement is written for you when
 left out.
+
+The kinds: `direction` (an output moves up, down or not at all when inputs
+change), `monotonic` (across a range of one input, read at 11 points unless
+`--points` says otherwise, the output only rises or only falls), `magnitude`
+(an output lies within bounds), `response-size` (the output changes by a
+factor within `--min`/`--max`: 2 is doubling), `extreme-condition` and
+`limiting-case` (with inputs set, the output takes a known value; without
+`--tolerance`, equal allowing for arithmetic) and `ordering` (one output is
+above or below another in the same units, read the same way unless
+`--than-cell` or `--than-state` says otherwise).
+
+`test edit` changes the words or the criterion, not what the test changes
+and reads (write another test for that). A changed criterion is a different
+test: it reads as not run, the record says it was edited after a run, a
+person's confirmation lapses, and when an AI agent made the change the test
+is AI-proposed from then on.
+
+A build spec carries tests in a `tests:` block (the same fields: `kind`,
+`observe`, `changes`, `sweep`, `expect`, `min`, `max`, `equals`,
+`tolerance`, `rank` with `than`, `rationale`); `latris export spec` and
+`latris link` write it. A build records them and runs them on the model it
+built. Runs are never carried.
 
 A test is found by its ID or the start of it. A run records the model it ran
 on: once the model or the test changes, the test reads as not run until it

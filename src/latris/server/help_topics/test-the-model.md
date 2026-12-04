@@ -31,10 +31,23 @@ A behaviour test changes inputs, reads one output, and holds it to what you expe
 
 - **Direction:** changing an input moves an output up, down, or not at all.
   `latris test add direction --change "Contact rate=+20%" --observe Infected --metric peak --expect increases --rationale "More contacts spread it faster."`
+- **Monotonic:** across a range of one input, an output only rises (or only falls).
+  `latris test add monotonic --across "Flow=10..500" --observe "Flood depth" --expect increases --rationale "More water is never shallower."`
 - **Magnitude:** an output lies within bounds you state.
   `latris test add magnitude --observe "Annual incidence" --min 1 --max 50 --rationale "The surveillance range for this region."`
+- **Response size:** changing an input changes an output by no more (or no less) than a factor you state.
+  `latris test add response-size --change "Demand=+100%" --observe "Waiting time" --max 2 --rationale "Doubling demand should less than double the wait."`
+- **Extreme condition:** with an input at a limit, an output takes a known value.
+  `latris test add extreme-condition --set "Susceptible=0" --observe "New infections" --equals 0 --rationale "Nobody left to infect."`
+- **Limiting case:** under stated conditions, the model gives a result known from elsewhere (`--equals`, with `--tolerance 1%` or an amount).
+- **Ordering:** one output ranks above or below another.
+  `latris test add ordering --observe "Do nothing" --above "Option B" --rationale "Doing nothing is never the cheapest."`
 
 Name inputs and outputs by their factor labels. `--change` moves an input by an amount (`+20%`, `-5`), `--set` sets it to a value or observes a state (`"Air quality=poor"`), and `--do` makes a state so (an intervention). For a time series, `--metric` says which number to read (`final`, `peak`, `mean`, `at:10`); for a probability, `--state` says which state. Every test needs a `--rationale`: why the model must behave this way.
+
+## Changing a test
+
+`latris test edit <id>` changes a test's statement, its rationale or its criterion. A changed criterion makes it a different test: it reads as not run until it runs again, the report says it was edited after a run, and a confirmation of it lapses. To change what a test changes or reads, write another test.
 
 ## Running tests
 
@@ -57,7 +70,11 @@ Nothing is blocked by a failing test. You can go on to interpret and share the m
 
 ## Tests an AI writes
 
-An AI can propose tests and run them. A test it proposes is marked AI-proposed until a person confirms it (`latris test confirm <id>`), and the report says whether that happened before the test first ran, after, or never. An AI can't confirm a test or accept a failure, unless you looked yourself and asked it to record that.
+An AI can propose tests and run them. A test it proposes is marked AI-proposed until a person confirms it (`latris test confirm <id>`), and the report says whether that happened before the test first ran, after, or never. An AI can't confirm a test or accept a failure, unless you looked yourself and asked it to record that. When an AI builds your model it asks you about its tests before it interprets the results: which failures you accept, and whether the tests it wrote say what the model must do.
+
+## Sharing a model with its tests
+
+A build spec and a share link carry the model's tests (not the retired ones). Whoever opens the copy gets the tests run on the model as built there; a run made elsewhere is never carried over.
 
 ## A test has provenance too
 
