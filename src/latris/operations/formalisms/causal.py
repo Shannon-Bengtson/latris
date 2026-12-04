@@ -76,7 +76,7 @@ def _causal(model_type: str, **declared: Any) -> Formalism:
     )
 
 
-register(_causal("cld", loop_claims=True, polarity_labels=True, source_label="Loop map",
+register(_causal("cld", loop_claims=True, polarity_labels=True, signs_propagate=True, source_label="Loop map",
                  link_attribute=("polarity", "polarity (+/-)"), link_attribute_step="build.structure"))
 register(_causal("dag", acyclicity_claims=True, implies_independences=True, diagram_direction="TB",
                  source_label="Causal DAG"))

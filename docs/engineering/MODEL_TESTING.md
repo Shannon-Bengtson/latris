@@ -101,7 +101,7 @@ tests:
   setup:                          # what to do to the model
     changes:
     - {target_id: node_…contact_rate, by: "+20%"}   # or `to:` a value or a state
-    scenario: null                # or a named scenario to start from (not built yet)
+    scenario: null                # or the ID of a saved scenario to start from
   observe: {target_id: node_…infected, metric: peak}
   criterion: {expect: increases}
   rationale: More contacts per day means faster spread.
@@ -221,7 +221,7 @@ person, so every model that can have them has them without being asked.
 | `units` | Every equation is dimensionally consistent | System dynamics, equation model |
 | `step-size` | Halving the time step leaves the result within a tolerance | System dynamics |
 | `convergence` | A sampled result is stable across seeds and at twice the sample size | Every Monte Carlo and probabilistic analysis |
-| `conservation` | Quantities that must be conserved are: cohort proportions sum to one, a stock declared non-negative stays so, a probability table's rows sum to one | Markov, system dynamics, Bayesian network, event tree |
+| `conservation` | Quantities that must be conserved are: cohort proportions sum to one, a stock declared non-negative stays so, a probability table's rows sum to one, an event tree's sequences sum to one | Markov, system dynamics, Bayesian network, event tree |
 | `reproduces` | Re-running a recorded result from the recorded inputs gives the recorded numbers | Every type with recorded results |
 
 Dimensional consistency is computed today inside `sd check` and `eq check`,
@@ -248,6 +248,7 @@ Markov, MCDA and fuzzy cognitive map.
 | `extreme-condition` | With inputs at a limit, the output takes a known value | No susceptible people, no new infections |
 | `limiting-case` | Under stated conditions the model reduces to a known result | With no competition term, growth is exponential at rate *r* |
 | `ordering` | One output, option or scenario ranks above another | The do-nothing option never has the lowest cost |
+| `choice` | The option the model chooses is the one named | The appraisal still prefers the northern site |
 
 What each kind means for types whose output is not one number:
 
@@ -879,15 +880,68 @@ every earlier one that isn't a direct cause, given its direct causes) and
 which have a test; writing a test for each at once is not built. Refutations (#54) are
 not built. It is not carried in a build spec.
 
+**Step 2, what was left** (#149; on its branch until merged):
+
+- **`reproduces`** (`test_kinds/verification.py`): each current result of
+  the model type that was computed in this project is run again from its
+  recorded definition and compared with what was recorded, numbers to nine
+  significant figures; how long a run took is left out. Nothing is
+  recorded by it: `analysis_results.computing()` has an analysis hand its
+  result back at the point it would be written
+  (`analysis_replay.compute`). Every model type with result kinds has the
+  check, so it is declared once in the kind's module and not by each
+  type. A model with no current result has no such test. A result
+  recorded after the test ran makes the run out of date
+  (`Kind.also_reads`). A result that can't be run again here (a missing
+  optional dependency) leaves the test inconclusive.
+- **An event tree's `conservation`**: the sequences are every way the tree
+  can go, so their probabilities sum to one. Inconclusive while the tree
+  has gaps or a probability is missing.
+- **A causal loop diagram's `direction`**: the type computes no outputs,
+  so the test moves one factor up (`+`) or down (`-`) and reads the sign
+  its links carry to another, as `analyse propagate` computes it
+  (`Formalism.signs_propagate`). Every route agreeing decides it; no route
+  means it does not move; routes of both signs leave it inconclusive, and
+  the outcome gives the count each way and the sign of the shortest
+  route. No other behaviour kind applies to the type.
+- **Starting from a saved scenario** (`Setup.scenario`, the scenario's
+  ID; `latris test add --from-scenario`): its values, with those of the
+  scenarios it extends, are in place before the test's changes, a change
+  `by` an amount moves the scenario's value, and the reading a change is
+  compared with is the scenario's. Each scenario store says what its
+  scenario sets as a run's inputs (`inputs` in `sd_scenarios`,
+  `equation_model_scenarios`, `bn_scenarios`). A Bayesian network scenario
+  that gives uncertain evidence or changes a probability table is refused:
+  a run's inputs can't carry either. The scenario is part of what the run
+  was of: changing it makes the run out of date, renaming it doesn't, and
+  removing it leaves the test inconclusive. A spec carries it by name.
+- **`choice`**: the option the model chooses (an MCDA's top option, a
+  decision tree's best option, a Markov model's best strategy) is the one
+  named, by its label (`Criterion.choice`, `--chooses`). Naming the factor
+  that makes the choice, or `model`, is enough; the cell is filled in.
+- **What is said about a test travels in a spec**: an assumption, a
+  challenge or a decision about a test the spec carries names it by its
+  place among the spec's tests (`target: tests[2]`), and the build points
+  the entry at the test it records there. Tests are built before the
+  records for this.
+- **Words**: where a factor holds several parameters, a test names the one
+  it means as the model type does (`Cost (weight)`), not by the cell's ID.
+
+Where it differs from the design: the design lists `ordering` for "which
+option is preferred"; that ranks two numbers, so the choice itself is its
+own kind. A waiver is a decision about one failed run, and runs are not
+carried, so in a spec it arrives as an ordinary decision about the test.
+
 Not built yet, and where each goes:
 
 - `convergence` (a sampled result is stable across seeds and at twice the
-  sample size) and `reproduces` (a recorded result comes out the same
-  again): each needs every sampling analysis to be re-runnable without
-  recording, which the result machinery does not offer yet. An event
-  tree's conservation. A causal loop diagram's `direction` test from
-  `analyse propagate`; starting a test from a saved scenario. #149 stays
-  open for these.
+  sample size). Re-running without recording is there now
+  (`analysis_replay.compute`). What is missing is what to compare: two
+  runs with different seeds or sizes differ in every sample, so each
+  sampled result kind has to declare the numbers it reports (a mean, an
+  interval's ends) and how close counts.
+- Entries in a spec about the other kinds of target that aren't a factor
+  or a link (a saved scenario, a finding, a dataset, a result).
 - The report's untested outputs, tested range, and fit to the data used
   for fitting; `predict`'s `testing` block; a sign-off recording the test
   state; findings carrying a failed test: with the kinds that need them

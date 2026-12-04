@@ -54,6 +54,9 @@ class Kind:
     # Nobody writes one: where it comes from instead, as a refusal says it ("it comes with a model started
     # from the library").
     comes_with: str | None = None
+    # What a run of it read besides the model, as text: a change to it makes the run one of an earlier
+    # state (the recorded results a ``reproduces`` test re-ran).
+    also_reads: Callable[[ModelTest, ProjectPaths], str] | None = None
 
     def __post_init__(self) -> None:
         require_step(self.step, "test")

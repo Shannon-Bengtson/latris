@@ -90,6 +90,18 @@ def effective_overrides(chain_: list[SDScenario]) -> list[SDOverride]:
     return list(merged.values())
 
 
+def inputs(name: str, scenarios: list[SDScenario], candidates: dict[str, Any]) -> tuple[dict, dict]:
+    """The scenario (with those it extends) as a run's inputs, in the model's own units."""
+    from latris.operations.scenarios import in_units_of
+
+    values = {}
+    for o in effective_overrides(chain(name, scenarios)):
+        if o.target_id not in candidates:
+            raise ValueError(f"the scenario {name!r} changes a value that is no longer an input of the model")
+        values[o.target_id] = in_units_of(candidates[o.target_id], o.value, o.units)
+    return values, {}
+
+
 def get(name: str, paths: ProjectPaths) -> SDScenario:
     """A saved scenario ready to run: if it extends another, its ``overrides`` are the merged set
     (the parent's values first, its own on top). ``extends`` is kept so comparisons can find the parent."""

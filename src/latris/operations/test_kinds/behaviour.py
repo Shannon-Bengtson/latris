@@ -15,6 +15,7 @@ model's own inputs and outputs.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from latris.operations import contract as contract_ops
@@ -56,8 +57,37 @@ def number(x: float) -> str:
 
 
 def _name(target_id: str, cell: str | None, names: dict[str, str]) -> str:
+    """What a test calls an input or output: its label, or for one of a factor's several parameters the
+    name the model type gives it (``Price (weight)``; ``names`` holds those by key, see ``cell_names``)."""
+    if cell and key(target_id, cell) in names:
+        return names[key(target_id, cell)]
     base = "the model" if target_id == MODEL else names.get(target_id, "something since removed")
     return f"{base} ({cell})" if cell else base
+
+
+def cell_names(tests: list[ModelTest], paths: ProjectPaths) -> dict[str, str]:
+    """The model type's own name for each parameter the tests address by cell, by ``key``.
+
+    A model that can't be loaded names none: the test's words fall back to the cell's id."""
+    wanted: dict[str, set[str]] = {}
+    for test in tests:
+        sides: list[tuple[str, list[Any]]] = [(test.model_type, [
+            test.observe, *test.setup.changes, test.setup.sweep, test.criterion.than])]
+        if test.other is not None:
+            sides.append((test.other.model_type, [test.other.observe, *test.other.changes]))
+        for model_type, said in sides:
+            wanted.setdefault(model_type, set()).update(key(x.target_id, x.cell) for x in said if x and x.cell)
+    out: dict[str, str] = {}
+    for model_type, keys in wanted.items():
+        if not keys:
+            continue
+        try:
+            predictor = contract_ops.predictor_for(model_type, paths)
+            found = [*predictor.inputs(), *predictor.outputs()]
+        except Exception:  # noqa: BLE001 — a model that no longer loads still has its tests listed
+            continue
+        out.update((c.key, c.label) for c in found if c.key in keys)
+    return out
 
 
 def _amount(by: str) -> tuple[float, bool]:
@@ -103,8 +133,9 @@ def _changed_value(change: Change, c: Candidate) -> Any:
 class _Reader:
     """The model loaded once for a test: its inputs set as the test says, one output read."""
 
-    def __init__(self, test: ModelTest, paths: ProjectPaths) -> None:
+    def __init__(self, test: ModelTest, paths: ProjectPaths, *, choice: bool = False) -> None:
         self.test = test
+        self.choice = choice  # the output read is the option the model chooses, not a number
         self.predictor: Predictor = contract_ops.predictor_for(test.model_type, paths)
         self.ins = {c.key: c for c in self.predictor.inputs()}
         self.outs = {c.key: c for c in self.predictor.outputs()}
@@ -115,8 +146,18 @@ class _Reader:
             if (other_units or "") != (self.units or ""):
                 raise ValueError(f"the two outputs are in different units ({self.units or 'none'} and "
                                  f"{other_units or 'none'}): one can't rank above the other")
-        self.values: dict[str, Any] = {}
-        self.modes: dict[str, str] = {}
+        # Where the test starts: the model as it stands, or a saved scenario's values.
+        self.start: tuple[dict[str, Any], dict[str, str]] = ({}, {})
+        if test.setup.scenario:
+            from latris.operations import scenarios
+
+            _, values, modes = scenarios.start(test.model_type, test.setup.scenario, paths, self.ins)
+            self.start = (values, modes)
+            # A change "by" an amount moves the scenario's value, not the model's own.
+            self.ins = {k: replace(c, value=values[k]) if k in values and "value" in c.kinds else c
+                        for k, c in self.ins.items()}
+        self.values: dict[str, Any] = dict(self.start[0])
+        self.modes: dict[str, str] = dict(self.start[1])
         for change in test.setup.changes:
             k = key(change.target_id, change.cell)
             c = self.ins.get(k)
@@ -133,7 +174,7 @@ class _Reader:
                 raise ValueError("the input the test takes across a range is no longer an input of the model")
             if "state" in c.kinds:
                 raise ValueError(f"{c.label} takes a state, so it has no range to cross")
-            if c.key in self.values:
+            if any(key(x.target_id, x.cell) == c.key for x in test.setup.changes):
                 raise ValueError(f"{c.label} is taken across a range, so it isn't also set to one value")
             self.swept = c
 
@@ -141,6 +182,12 @@ class _Reader:
         out = self.outs.get(key(o.target_id, o.cell))
         if out is None:
             raise ValueError("what the test reads is no longer an output of the model")
+        if self.choice:
+            if "choice" not in out.kinds:
+                able = ", ".join(c.label for c in self.outs.values() if "choice" in c.kinds)
+                raise ValueError(f"{out.label} is not a choice the model makes" + (
+                    f": read {able}" if able else "; this model chooses between no options"))
+            return ContractOutput(name=name, target_id=o.target_id, cell=o.cell, kind="choice"), None
         kind = "distribution" if "distribution" in out.kinds else "value"
         if kind == "distribution":
             if not o.state:
@@ -164,11 +211,11 @@ class _Reader:
         got = self.predictor.run(values, modes, asked).outputs
         states = {"observed": self.test.observe.state,
                   "other": self.test.criterion.than.state if self.test.criterion.than else None}
-        return {o.name: float(got[o.name][states[o.name]] if o.kind == "distribution" else got[o.name])
-                for o in asked}
+        return {o.name: got[o.name] if o.kind == "choice" else float(
+            got[o.name][states[o.name]] if o.kind == "distribution" else got[o.name]) for o in asked}
 
     def read(self, *, changed: bool) -> float:
-        return self._run(*((self.values, self.modes) if changed else ({}, {})))["observed"]
+        return self._run(*((self.values, self.modes) if changed else self.start))["observed"]
 
     def both(self) -> tuple[float, float]:
         """The output and the one it is ranked against, with the test's changes made."""
@@ -189,11 +236,12 @@ class _Reader:
 
 # What a criterion can say, and which kind of test says each.
 _SAYS = {"expect": "a direction (increases, decreases, unchanged)", "min": "a lower bound", "max": "an upper bound",
-         "equals": "a value to equal", "tolerance": "a tolerance", "rank": "a ranking against another output"}
+         "equals": "a value to equal", "tolerance": "a tolerance", "rank": "a ranking against another output",
+         "choice": "an option to be chosen"}
 
 
 def _prepare(test: ModelTest, paths: ProjectPaths, *, uses: tuple[str, ...], needs_changes: bool = False,
-             sweeps: bool = False) -> _Reader:
+             sweeps: bool = False, choice: bool = False) -> _Reader:
     """Refuse a test whose kind can't hold what it says, then load the model for it."""
     c, a = test.criterion, test.kind.replace("-", " ")
     for said, what in _SAYS.items():
@@ -204,7 +252,7 @@ def _prepare(test: ModelTest, paths: ProjectPaths, *, uses: tuple[str, ...], nee
     if sweeps != (test.setup.sweep is not None):
         raise ValueError(f"a {a} test takes one input across a range: say which, and from what to what" if sweeps
                          else f"a {a} test doesn't take an input across a range: a monotonic test does")
-    return _Reader(test, paths)
+    return _Reader(test, paths, choice=choice)
 
 
 def _observed(test: ModelTest, names: dict[str, str]) -> str:
@@ -217,12 +265,16 @@ def _observed(test: ModelTest, names: dict[str, str]) -> str:
 
 def _changes(test: ModelTest, names: dict[str, str]) -> str:
     said = []
+    if test.setup.scenario:
+        said.append(f"the scenario {names.get(test.setup.scenario, '(since removed)')}")
     sweep = test.setup.sweep
     if sweep is not None:
         said.append(f"{_name(sweep.target_id, sweep.cell, names)} from {number(sweep.low)} to {number(sweep.high)}")
     for c in test.setup.changes:
         name = _name(c.target_id, c.cell, names)
-        if c.by is not None:
+        if c.by in _SIGN_OF:
+            said.append(f"{name} {'up' if c.by == '+' else 'down'}")
+        elif c.by is not None:
             said.append(f"{name} {c.by}")
         elif c.mode == "set":
             said.append(f"{name} made {c.to}")
@@ -246,13 +298,92 @@ def _moved(before: float, after: float) -> str:
     return "increases" if after > before else "decreases"
 
 
+def by_sign(model_type: str) -> bool:
+    """Whether a direction test of this model type reads the sign along its links: it computes no outputs
+    (``Formalism.signs_propagate``)."""
+    plugin = formalisms.get(model_type)
+    return plugin is not None and plugin.signs_propagate and not plugin.predictor
+
+
+def _unable_direction(model_type: str) -> str | None:
+    return None if by_sign(model_type) else unable(model_type)
+
+
+def sign_candidate(paths: ProjectPaths, target: str, named: dict[str, Any]) -> Candidate:
+    """The factor a sign test names: any factor of the map, with nothing more to say about it."""
+    from latris.operations._view_store import resolve_factor
+
+    extra = next((x for x in ("cell", "metric", "state") if named.get(x)), None)
+    if extra:
+        raise ValueError(f"this model computes no outputs, so a test of it names a factor and nothing more "
+                         f"(no {extra})")
+    target_id, label = resolve_factor(paths, target, link_error=f"{target!r} is a link: a test names a factor")
+    return Candidate(target_id, label, ("sign",))
+
+
+_SIGN_OF = {"+": 1, "-": -1}
+
+
+def _sign_change(test: ModelTest) -> Change:
+    """The one change a sign test makes: a factor up (``+``) or down (``-``)."""
+    c = test.criterion
+    for said, what in _SAYS.items():
+        if getattr(c, said) is not None and said != "expect":
+            raise ValueError(f"a direction test has no use for {what}: `latris test kinds` says what each kind "
+                             "holds")
+    changes = test.setup.changes
+    if len(changes) != 1 or test.setup.sweep is not None:
+        raise ValueError("this model computes no outputs, so a direction test of it moves one factor and reads "
+                         "the sign its links carry to another: give one change")
+    if changes[0].by not in _SIGN_OF:
+        raise ValueError("this model has signs, not amounts: move the factor by '+' (up) or '-' (down)")
+    if changes[0].target_id == test.observe.target_id:
+        raise ValueError("the factor moved and the factor read are the same one")
+    return changes[0]
+
+
+def _run_sign(test: ModelTest, paths: ProjectPaths) -> Measured:
+    from latris.operations.analysis import analyse_propagation
+
+    try:
+        change = _sign_change(test)
+    except ValueError as exc:
+        return _could_not_run(exc)
+    found = {e.entity_id: e for e in analyse_propagation(change.target_id, root=paths.root)}
+    effect = found.get(test.observe.target_id)
+    expect = test.criterion.expect
+    if effect is None:
+        held = expect == "unchanged"
+        return Measured("passed" if held else "failed", "No route of signed links reaches it, so the diagram says "
+                        "it does not move" + ("." if held else f"; the test expects that it {expect}."))
+    up, down = (effect.paths_positive, effect.paths_negative) if change.by == "+" else (
+        effect.paths_negative, effect.paths_positive)
+    if effect.effect == "ambiguous":
+        first = {"+": 1, "-": -1}.get(effect.direct_effect or "", 0) * _SIGN_OF[change.by or "+"]
+        soonest = f" The shortest route {'raises' if first > 0 else 'lowers'} it." if first else ""
+        return Measured("inconclusive", f"Routes of both signs reach it ({up} raise it, {down} lower it), so the "
+                        f"diagram alone does not say which way it moves.{soonest}")
+    moved = "increases" if up else "decreases"
+    n = up or down
+    went = (f"The diagram says it {'rises' if up else 'falls'}: "
+            f"{'each of the ' + str(n) + ' routes' if n > 1 else 'the one route'} to it "
+            f"{'raises' if up else 'lowers'} it")
+    held = moved == expect
+    return Measured("passed" if held else "failed", went + ("." if held else f"; the test expects that it {expect}."))
+
+
 def _prepare_direction(test: ModelTest, paths: ProjectPaths) -> None:
     if test.criterion.expect is None:
         raise ValueError("a direction test says what the output should do: increases, decreases or unchanged")
+    if by_sign(test.model_type):
+        _sign_change(test)
+        return
     _prepare(test, paths, uses=("expect",), needs_changes=True)
 
 
 def _run_direction(test: ModelTest, paths: ProjectPaths) -> Measured:
+    if by_sign(test.model_type):
+        return _run_sign(test, paths)
     try:
         reader = _prepare(test, paths, uses=("expect",), needs_changes=True)
         before, after = reader.read(changed=False), reader.read(changed=True)
@@ -481,6 +612,62 @@ def _words_ordering(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
     return _changes(test, names), f"{_observed(test, names)} is {test.criterion.rank} {_other(test, names)}"
 
 
+# ── choice ───────────────────────────────────────────────────────────
+
+
+def _options(reader: _Reader) -> tuple[str, ...]:
+    return reader.outs[key(reader.test.observe.target_id, reader.test.observe.cell)].states
+
+
+def _same(a: str, b: str) -> bool:
+    return a.strip().casefold() == b.strip().casefold()
+
+
+def choice_named(paths: ProjectPaths, model_type: str, named: dict[str, Any]) -> dict[str, Any]:
+    """What a choice test reads, with the cell filled in when the factor named (or "model") makes one
+    choice: nobody should need to know that the top option is ``mcda:best``."""
+    if named.get("cell") or by_sign(model_type):
+        return named
+    from latris.operations._resolve import resolve_target
+    from latris.repo.yaml_io import load_model
+    from latris.schema.substrate import Substrate
+
+    target = str(named.get("target") or "").strip()
+    choices = [c for c in contract_ops.predictor_for(model_type, paths).outputs() if "choice" in c.kinds]
+    try:
+        tid = MODEL if target == MODEL else resolve_target(target, load_model(Substrate, paths.conceptual_yaml))
+    except ValueError:
+        return named
+    mine = [c for c in choices if c.target_id == tid]
+    return {**named, "cell": mine[0].cell} if len(mine) == 1 else named
+
+
+def _prepare_choice(test: ModelTest, paths: ProjectPaths) -> _Reader:
+    wanted = test.criterion.choice
+    if not wanted:
+        raise ValueError("a choice test names the option the model must choose")
+    reader = _prepare(test, paths, uses=("choice",), choice=True)
+    options = _options(reader)
+    if options and not any(_same(wanted, o) for o in options):
+        raise ValueError(f"{wanted!r} is not one of the options ({', '.join(options)})")
+    return reader
+
+
+def _run_choice(test: ModelTest, paths: ProjectPaths) -> Measured:
+    try:
+        reader = _prepare_choice(test, paths)
+        chosen = str(reader._run(reader.values, reader.modes)["observed"])
+    except ValueError as exc:
+        return _could_not_run(exc)
+    held = _same(chosen, test.criterion.choice or "")
+    return Measured("passed" if held else "failed",
+                    f"The model chooses {chosen}" + ("." if held else f"; the test expects {test.criterion.choice}."))
+
+
+def _words_choice(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
+    return _changes(test, names), f"{_observed(test, names)} is {test.criterion.choice}"
+
+
 def _checks(prepare: Any) -> Any:
     def check(test: ModelTest, paths: ProjectPaths) -> None:
         prepare(test, paths)
@@ -491,7 +678,7 @@ def _checks(prepare: Any) -> Any:
 DIRECTION = register(Kind(
     name="direction", step=STEP, title="Direction",
     holds="Changing an input moves an output up, down, or not at all.",
-    unable=unable, prepare=_prepare_direction, run=_run_direction, words=_words_direction,
+    unable=_unable_direction, prepare=_prepare_direction, run=_run_direction, words=_words_direction,
 ))
 MONOTONIC = register(Kind(
     name="monotonic", step=STEP, title="Monotonic",
@@ -517,6 +704,11 @@ LIMITING_CASE = register(Kind(
     name="limiting-case", step=STEP, title="Limiting case",
     holds="Under stated conditions, the model gives a result known from elsewhere.",
     unable=unable, prepare=_checks(_prepare_known), run=_run_known, words=_words_known,
+))
+CHOICE = register(Kind(
+    name="choice", step=STEP, title="Choice",
+    holds="The option the model chooses is the one named.",
+    unable=unable, prepare=_checks(_prepare_choice), run=_run_choice, words=_words_choice,
 ))
 ORDERING = register(Kind(
     name="ordering", step=STEP, title="Ordering",

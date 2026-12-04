@@ -85,6 +85,7 @@ class TestRequest(BaseModel):
     observe: ObserveRequest
     changes: list[ChangeRequest] = Field(default_factory=list)
     sweep: SweepRequest | None = None
+    scenario: str | None = None  # a saved scenario (name or ID) the test starts from
     expect: str | None = None
     min: float | None = None
     max: float | None = None
@@ -92,6 +93,7 @@ class TestRequest(BaseModel):
     tolerance: float | str | None = None  # an amount, or a share of the value as "1%"
     rank: Literal["above", "below"] | None = None
     than: ObserveRequest | None = None
+    choice: str | None = None  # the option the model must choose (a choice test)
     other: OtherRequest | None = None
     data: DataRequest | None = None
     independence: IndependenceRequest | None = None
@@ -150,10 +152,11 @@ def add_test(body: TestRequest, root: Root) -> dict[str, Any]:
     test, sha = model_tests.add_test(
         body.kind, body.statement, observe=body.observe.model_dump(),
         changes=[c.model_dump() for c in body.changes], sweep=body.sweep.model_dump() if body.sweep else None,
+        scenario=body.scenario,
         expect=body.expect, minimum=body.min, maximum=body.max, equals=body.equals, tolerance=body.tolerance,
         other=body.other.model_dump() if body.other else None, data=body.data.model_dump() if body.data else None,
         independence=body.independence.model_dump() if body.independence else None,
-        source=body.source, rank=body.rank, than=body.than.model_dump() if body.than else None,
+        choice=body.choice, source=body.source, rank=body.rank, than=body.than.model_dump() if body.than else None,
         rationale=body.rationale, model_type=body.model_type, root=root,
     )
     return {"result": model_tests.describe(model_tests.standing(test.id, root=root)), "commit_sha": sha}

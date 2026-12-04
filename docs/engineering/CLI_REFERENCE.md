@@ -896,6 +896,10 @@ latris test add extreme-condition|limiting-case --observe <factor> --set "factor
                           --equals X [--tolerance 0.5|1%] --rationale "..."
 latris test add ordering --observe <factor> --above|--below <factor> [--than-cell C] [--than-state S]
                           [--change … | --set … | --do …] --rationale "..."
+latris test add choice --observe <factor|model> --chooses "<option>" [--change … | --set …] --rationale "..."
+latris test add direction -m cld --observe <factor> --change "factor=+|-" --expect … --rationale "..."
+                          # a causal loop diagram: the sign the links carry, as `analyse propagate` reads it
+latris test add <kind> … --from-scenario "<scenario>"   # start from a saved scenario (sd, bn, equation model)
 latris test add published-value --observe <factor> --equals X --tolerance 0.5|1% --source <bibkey>
                           [--change … | --set … | --do …] --rationale "..."
 latris test add agreement --observe <factor> [--change … | --set … | --do …] [-m TYPE]
@@ -985,13 +989,25 @@ dependence that isn't a straight line; a column needs numbers or exactly two
 values. If the dataset changes, or the DAG stops implying the independence,
 the test is inconclusive.
 
-Verification tests (`units`, `conservation`, `step-size`) are checks Latris
-makes itself: nobody writes one. `latris test run` with no test named adds
-the ones this model can have (dimensional consistency for system dynamics
-and equation models; probabilities summing to one for Bayesian networks and
-Markov models; for system dynamics also stocks declared non-negative, and
-whether halving the time step moves a stock's final value by more than 1%).
-They are listed as set by Latris, and can be retired like any test.
+Verification tests (`units`, `conservation`, `step-size`, `reproduces`) are
+checks Latris makes itself: nobody writes one. `latris test run` with no
+test named adds the ones this model can have (dimensional consistency for
+system dynamics and equation models; probabilities summing to one for
+Bayesian networks, Markov models and an event tree's sequences; for system
+dynamics also stocks declared non-negative, and whether halving the time
+step moves a stock's final value by more than 1%; for any model with
+recorded results, whether each comes out the same when run again, which
+records nothing). They are listed as set by Latris, and can be retired like
+any test.
+
+A `choice` test names the option the model must choose (an MCDA's top
+option, a decision tree's best option, a Markov model's best strategy).
+`--from-scenario` starts a test from a saved scenario: its values are in
+place before the test's own changes, and a change is measured from them. A
+Bayesian network scenario that gives uncertain evidence or changes a table
+can't be started from. A causal loop diagram has one behaviour kind,
+`direction`: one factor moved up (`+`) or down (`-`), another read; routes
+of both signs leave it inconclusive.
 
 `test edit` changes the words or the criterion, not what the test changes
 and reads (write another test for that). A changed criterion is a different

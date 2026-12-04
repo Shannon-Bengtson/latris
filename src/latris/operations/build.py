@@ -30,6 +30,7 @@ from latris.schema.build_spec import (
     SpecCheck,
     SpecCitation,
     SpecQuestion,
+    spec_test_position,
 )
 from latris.schema.common import stamped_as
 from latris.schema.model_types import default_edge_kind
@@ -147,6 +148,11 @@ class _SpecCheck:
     def _target(self, where: str, name: str | None) -> None:
         """*name* must be a factor, or a link written ``A -> B``."""
         if name is None:
+            return
+        position = spec_test_position(name)
+        if position is not None:
+            if not 1 <= position <= len(self.spec.tests):
+                self.problems.append(f"{where}: the spec has no {name} (it has {len(self.spec.tests)} tests)")
             return
         ends = split_link(name)
         if ends is None:
@@ -344,8 +350,8 @@ def build_from_spec(
         build.factors()
         build.links()
         build.outcome_and_model_blocks()
+        build.tests()  # before the records: an assumption or a decision can be about a test
         build.records()
-        build.tests()
         if spec.interpretation and model_type:
             _apply_interpretation(spec, model_type, paths.root, result)
         if checks_from:
@@ -425,6 +431,7 @@ class _Build:
         self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
+        self.test_ids: dict[int, str] = {}  # place among the spec's tests → the test recorded
         self.edge_ids = {
             (next(n.label for n in substrate.entities if n.id == e.from_id).casefold(),
              next(n.label for n in substrate.entities if n.id == e.to_id).casefold()): e.id
@@ -441,6 +448,10 @@ class _Build:
     def _target_id(self, name: str | None) -> str | None:
         if name is None:
             return None
+        position = spec_test_position(name)
+        if position is not None:
+            # A test the build couldn't record: what was said about it is kept, about the model.
+            return self.test_ids.get(position)
         ends = split_link(name)
         if ends is None:
             return self.node_ids.get(name.casefold(), name)
@@ -647,8 +658,9 @@ def _add_spec_tests(build: _Build) -> None:
             with stamped_as(t.origin), written_by_person(build._person(t.by)):
                 test, _ = model_tests.add_test(
                     t.kind, t.statement, observe=given["observe"], changes=given.get("changes", []),
-                    sweep=given.get("sweep"), expect=t.expect, minimum=t.min, maximum=t.max, equals=t.equals,
-                    tolerance=t.tolerance, rank=t.rank, than=given.get("than"), source=t.source,
+                    sweep=given.get("sweep"), scenario=t.scenario, expect=t.expect, minimum=t.min, maximum=t.max,
+                    equals=t.equals, tolerance=t.tolerance, rank=t.rank, than=given.get("than"), choice=t.choice,
+                    source=t.source,
                     rationale=t.rationale, model_type=build.model_type,
                     checked=formalisms.spec_checked(t, build.verified_by), root=build.root,
                 )
@@ -656,6 +668,7 @@ def _add_spec_tests(build: _Build) -> None:
             build.result.notes.append(f"tests[{i}] ({t.kind}) not recorded: {exc}")
             continue
         build.result.tests.append(test.id)
+        build.test_ids[i] = test.id
 
 
 def _run_tests(result: BuildResult, root: Path) -> None:

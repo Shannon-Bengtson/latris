@@ -118,8 +118,10 @@ def _require_unique_labels(substrate: Substrate) -> None:
         seen.add(e.label.casefold())
 
 
-def _namer(substrate: Substrate, labels: dict[str, str]) -> Callable[[str | None], str | None]:
-    """How the spec names a target: a factor by its label, a link as ``from -> to``."""
+def _namer(substrate: Substrate, labels: dict[str, str], tests: dict[str, str] | None = None
+           ) -> Callable[[str | None], str | None]:
+    """How the spec names a target: a factor by its label, a link as ``from -> to``, a test the spec
+    carries by its place among them (``tests``: id → ``tests[2]``)."""
     edges = {e.id: e for e in substrate.edges}
 
     def name(target_id: str | None) -> str | None:
@@ -127,6 +129,8 @@ def _namer(substrate: Substrate, labels: dict[str, str]) -> Callable[[str | None
             return None
         if target_id in labels:
             return labels[target_id]
+        if tests and target_id in tests:
+            return tests[target_id]
         edge = edges.get(target_id)
         return f"{labels[edge.from_id]} -> {labels[edge.to_id]}" if edge else None
 
@@ -300,19 +304,39 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
     factors, links, sources = _spec_map(paths, substrate, labels, spec_origin, spec_by)
     blocks = {f.spec_field: f.spec_export(paths, labels)
               for f in formalisms.all_formalisms() if f.spec_field and f.spec_export is not None}
+    carried: list[str] = []  # the ids of the tests the spec carries, in its order
+    tests = _export_tests(paths, model_type, labels, carried)
     spec = BuildSpec(
         model_type=model_type, made_in=foundation.name or paths.root.name, origin=spec_origin, by=spec_by,
         context=_spec_context(foundation),
         outcome=_spec_outcome(paths, model_type, labels), factors=factors, links=links, sources=sources,
-        **_spec_records(paths, model_type, _namer(substrate, labels)),
-        tests=_export_tests(paths, model_type, labels),
+        **_spec_records(paths, model_type, _namer(substrate, labels, {
+            t: f"tests[{i}]" for i, t in enumerate(carried, 1)})),
+        tests=tests,
         analyses=_export_analyses(paths), carried_results=_export_carried(paths),
         **blocks,
     )
     return foundation, spec
 
 
-def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str, str]) -> list[Any]:
+def _stays_behind(t, labels: dict[str, str], scenario_names: dict[str, str]) -> bool:  # noqa: ANN001
+    """Whether a spec leaves this test out."""
+    from latris.operations.predictors import MODEL
+
+    if t.retired is not None or t.origin == "computed" or t.other is not None or t.data is not None \
+            or t.independence is not None or t.library is not None:
+        # A retired test stays behind, Latris's own checks are made afresh on the copy, a test of two
+        # model types has nothing to run on in a spec, which carries one, and a test against data reads
+        # a dataset the copy may not hold. A library model's check reads results the copy hasn't run.
+        return True
+    if any(x.target_id != MODEL and x.target_id not in labels
+           for x in (t.observe, t.criterion.than, t.setup.sweep, *t.setup.changes) if x is not None):
+        return True  # it names a factor the model no longer has
+    return bool(t.setup.scenario) and t.setup.scenario not in scenario_names  # its scenario is no longer saved
+
+
+def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str, str],
+                  carried: list[str] | None = None) -> list[Any]:
     """The active tests of this model type, naming factors by label. Their runs stay behind: the copy runs
     them on the model it builds."""
     from latris.operations import model_tests
@@ -331,29 +355,26 @@ def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str,
 
     cited = {e.target_id: e.bibkey for e in reversed(entries.load_entries(paths, Evidence).entries)
              if e.attribute == "criterion" and e.stance == "for"}
+    from latris.operations.scenarios import saved
+
+    scenario_names = {s.id: s.name for mt, s in saved(paths) if mt == model_type}
     out = []
     for t in model_tests.load(paths).tests:
         c = t.criterion
-        if t.retired is not None or t.model_type != model_type or t.origin == "computed" \
-                or t.other is not None or t.data is not None or t.independence is not None \
-                or t.library is not None:
-            # A retired test stays behind, Latris's own checks are made afresh on the copy, a test of two
-            # model types has nothing to run on in a spec, which carries one, and a test against data reads
-            # a dataset the copy may not hold. A library model's check reads results the copy hasn't run.
+        if t.model_type != model_type or _stays_behind(t, labels, scenario_names):
             continue
-        if any(x.target_id != MODEL and x.target_id not in labels
-               for x in (t.observe, c.than, t.setup.sweep, *t.setup.changes) if x is not None):
-            continue  # it names a factor the model no longer has
         tolerance = (f"{c.tolerance * 100:g}%" if c.tolerance_relative else c.tolerance) \
             if c.tolerance is not None else None
         out.append(SpecTest.model_validate({k: v for k, v in {
             "kind": t.kind, "statement": None if model_tests.written_for_them(t, paths) else t.statement,
-            "observe": named(t.observe),
+            "observe": named(t.observe), "scenario": scenario_names.get(t.setup.scenario or ""),
             "changes": [named(x) for x in t.setup.changes], "sweep": named(t.setup.sweep),
             "expect": c.expect, "min": c.min, "max": c.max, "equals": c.equals, "tolerance": tolerance,
-            "rank": c.rank, "than": named(c.than), "source": cited.get(t.id),
+            "rank": c.rank, "than": named(c.than), "choice": c.choice, "source": cited.get(t.id),
             "rationale": t.rationale or "", "origin": t.origin, "by": t.author.name, **formalisms.spec_checks(t),
         }.items() if v is not None}))
+        if carried is not None:
+            carried.append(t.id)
     return out
 
 

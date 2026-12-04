@@ -65,6 +65,9 @@ class Sweep(SchemaModel):
 class Setup(SchemaModel):
     """What to do to the model before reading it. Nothing: the model as it stands."""
 
+    # The saved scenario (its ID) the test starts from: its values are in place before the test's own
+    # changes, and for the reading a change is compared with.
+    scenario: str | None = None
     changes: list[Change] = Field(default_factory=list)
     sweep: Sweep | None = None
 
@@ -161,6 +164,7 @@ class Criterion(SchemaModel):
     tolerance_relative: bool = False  # … a fraction of ``equals``
     rank: Literal["above", "below"] | None = None  # the output read against another one
     than: Observation | None = None
+    choice: str | None = None  # the option the model must choose, by its label (a ``choice`` test)
 
     @model_validator(mode="after")
     def _coherent(self) -> Criterion:

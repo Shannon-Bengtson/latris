@@ -95,6 +95,19 @@ def merge(links: list[BNScenario]) -> BNScenario:
     return last.model_copy(update={**blocks, "tables": tables})
 
 
+def inputs(name: str, scenarios: list[BNScenario], candidates: dict) -> tuple[dict, dict]:
+    """The scenario (with those it extends) as a run's inputs: what it observes and what it sets. A test
+    can't start from one that gives uncertain evidence or changes a probability table."""
+    s = merge(chain(name, scenarios))
+    if s.soft or s.likelihood or s.tables:
+        raise ValueError(f"the scenario {name!r} gives uncertain evidence or changes a probability table, which "
+                         "a test can't start from: it starts from states observed or set")
+    values = {**s.evidence, **s.interventions}
+    if any(i not in candidates for i in values):
+        raise ValueError(f"the scenario {name!r} names a factor that is no longer in the network")
+    return values, {**dict.fromkeys(s.evidence, "observe"), **dict.fromkeys(s.interventions, "set")}
+
+
 def get(name: str, paths: ProjectPaths) -> BNScenario:
     """A saved scenario ready to apply: merged with the ones it extends (``extends`` kept)."""
     links = chain(name, load(paths).scenarios)

@@ -99,6 +99,28 @@ def test_conservation_is_checked_where_a_type_declares_it(tmp_path: Path, git_id
         assert kept.state == "passed" and kept.run.detail.startswith(said), kept.run.detail
 
 
+def test_an_event_tree_sequences_sum_to_one_and_a_tree_missing_a_probability_is_undecided(
+        tmp_path: Path, git_identity) -> None:
+    from latris.operations import event_tree
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import dump_model, load_model
+    from latris.schema.event_tree import ETProbabilitySet
+
+    root = build_example("event_tree", tmp_path / "et")
+    found, _ = model_tests.run_tests(root=root)
+    kept = _by_kind(root)["conservation"]
+    n = len(event_tree.analyse(root=root)["sequences"])
+    assert kept.state == "passed" and kept.run.detail == f"The {n} sequences' probabilities sum to one."
+
+    path = event_tree._store.path(ProjectPaths(root), "probability")
+    values = load_model(ETProbabilitySet, path)
+    del values.entries[0]
+    dump_model(values, path)
+    found, _ = model_tests.run_tests(root=root)
+    kept = {s.test.kind: s for s in found}["conservation"]
+    assert kept.state == "inconclusive" and "missing" in kept.run.detail, kept.run.detail
+
+
 def test_a_stock_declared_non_negative_is_watched_and_one_that_is_not_is_left_alone(tmp_path: Path, git_identity
                                                                                     ) -> None:
     from latris.operations import library
@@ -115,7 +137,7 @@ def test_a_stock_declared_non_negative_is_watched_and_one_that_is_not_is_left_al
 
 def test_every_declared_check_names_a_verification_kind_and_can_decide() -> None:
     automatic = {k.name for k in test_kinds.kinds() if k.automatic}
-    assert automatic == {"units", "conservation", "step-size"}
+    assert automatic == {"units", "conservation", "step-size", "reproduces"}
     assert all(k.step == "test.verification" for k in test_kinds.kinds() if k.automatic)
     for plugin in formalisms.all_formalisms():
         assert set(plugin.verification) <= automatic, plugin.model_type
@@ -134,3 +156,60 @@ def test_the_report_names_latris_as_who_set_a_check(sd: Path) -> None:
     model_tests.run_tests(root=sd)
     report = markdown.render(_paths(sd), pack="audit", ai=False)
     assert "### Verification" in report and "| Latris |" in report
+
+
+def test_a_recorded_result_is_run_again_and_nothing_is_recorded(sd: Path, tmp_path: Path) -> None:
+    """With no result on the record there is nothing to run again; with some, the check re-runs each,
+    compares the numbers and leaves the record as it was. A result recorded later makes the run out of date."""
+    from latris.operations import analysis_results
+    from latris.operations.analysis_replay import run_analysis
+    from latris.schema.build_spec import make_analysis
+
+    bare = tmp_path / "bare"
+    init_project(bare, statement="Nothing run yet.")
+    update_selected_models(["sd"], root=bare)
+    model_tests.run_tests(root=bare)
+    assert "reproduces" not in _by_kind(bare)
+
+    run_analysis(make_analysis(kind="simulate"), root=sd)
+    before = len(analysis_results.list_results(root=sd))
+    model_tests.run_tests(root=sd)
+    kept = _by_kind(sd)["reproduces"]
+    assert kept.state == "passed", kept.run.detail
+    assert kept.run.detail == (f"The {before} recorded results came out the same when run again, recording "
+                               "nothing.")
+    assert len(analysis_results.list_results(root=sd)) == before
+
+    run_analysis(make_analysis(kind="sensitivity", variable="Members"), root=sd)
+    assert _by_kind(sd)["reproduces"].stale
+    model_tests.run_tests(root=sd)
+    assert _by_kind(sd)["reproduces"].run.detail.startswith(f"The {before + 1} recorded results came out the same")
+
+
+def test_a_result_that_no_longer_comes_out_the_same_fails(sd: Path, monkeypatch) -> None:
+    import json
+
+    from latris.operations import analysis_results
+    from latris.operations.analysis_replay import run_analysis
+    from latris.repo.layout import ProjectPaths
+    from latris.schema.build_spec import make_analysis
+
+    run_analysis(make_analysis(kind="simulate"), root=sd)
+    run = analysis_results.list_results(root=sd)[-1][0]
+    artifact = ProjectPaths(sd).root / run.output_artifacts[0]
+    stored = json.loads(artifact.read_text(encoding="utf-8"))
+
+    def nudge(x):  # the first number found in the stored result
+        for k, v in (x.items() if isinstance(x, dict) else enumerate(x)):
+            if isinstance(v, float) and v:
+                x[k] = v * 1.5
+                return True
+            if isinstance(v, dict | list) and nudge(v):
+                return True
+        return False
+
+    assert nudge(stored["result"])
+    artifact.write_text(json.dumps(stored), encoding="utf-8")
+    model_tests.run_tests(root=sd)
+    kept = _by_kind(sd)["reproduces"]
+    assert kept.state == "failed" and "1 value came out different" in kept.run.detail, kept.run.detail

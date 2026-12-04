@@ -1503,6 +1503,12 @@ def build_example(ex: WorkedExample) -> None:
         "instead of climbing to 120 t. The result is recorded: reports show it."
     )
     ex.run(["sd", "simulate", "--scenario", "Clean transport", *_sd_run, "--saveper", "1"])
+    ex.note("A test can start from a saved scenario: its values are in place before the test's own change, "
+            "and the change is measured from them. Even with clean transport, more emissions mean more load.")
+    ex.run(["test", "add", "direction", "-m", "sd", "--observe", "PM2.5 Load", "--from-scenario", "Clean transport",
+            "--change", "Emission Rate=+20%", "--expect", "increases",
+            "--rationale", "The policy lowers emissions; it doesn't change what emissions do."])
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
 
     # ── 7.12 SD uncertainty: Monte Carlo ──────────────────────────────
     ex.section(
@@ -1935,6 +1941,13 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.run(["analyse", "loops"])
     ex.run(["analyse", "propagate", "Vehicle Emissions"])
+    ex.note("A causal loop diagram computes no numbers, but it can still be held to an expectation: a "
+            "direction test moves one factor up or down and reads the sign its links carry to another. Where "
+            "routes of both signs reach the factor, the diagram alone can't say, and the test says that.")
+    ex.run(["test", "add", "direction", "-m", "cld", "--observe", "Air Quality Index",
+            "--change", "Vehicle Emissions=+", "--expect", "decreases",
+            "--rationale", "More traffic fumes, worse air."])
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
     ex.run(["analyse", "blanket", "Air Quality Index"])
     ex.run(["analyse", "d-sep", "Vehicle Emissions", "Respiratory Health"])
     ex.run(["analyse", "d-sep", "Vehicle Emissions", "Respiratory Health",
@@ -2440,6 +2453,14 @@ def build_example(ex: WorkedExample) -> None:
             "site would shift it. The analysis ranks the sites, names the one no weights could make best, and "
             "says how far each weight would have to move before the choice changes.")
     ex.run(["mcda", "analyse"])
+    ex.note("Which option comes out on top can be held as a test: here, that the model keeps choosing North "
+            "Park. If a later change to a weight or a score reverses the choice, the test fails and says which "
+            "site the model chooses instead.")
+    ex.run(["test", "add", "choice", "-m", "mcda", "--observe", "model", "--chooses", "North Park",
+            "--rationale", "The board's preferred site, on the weights it agreed."])
+    from latris.operations import model_tests as _choice_tests
+
+    ex.run(["test", "run", _choice_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
     ex.note("As a call: the weights go in, each site's overall value and the top site come out. A board member "
             "who cares only about travel time can see where that leads without changing the model.")
     ex.run(["contract", "init", "mcda"])

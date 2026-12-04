@@ -50,6 +50,40 @@ def ids_of(model_type: str, names: list[str], paths: ProjectPaths) -> dict[str, 
     return {n: by_name[n.casefold()] for n in names if n.casefold() in by_name}
 
 
+def find(model_type: str, scenario: str, paths: ProjectPaths) -> Any:
+    """The saved scenario of ``model_type`` with this name or ID."""
+    store = dict(stores()).get(model_type)
+    if store is None:
+        able = ", ".join(t for t, _ in stores())
+        raise ValueError(f"{model_type} has no saved scenarios. The model types that do: {able}")
+    have = store.load(paths).scenarios
+    wanted = scenario.strip()
+    found = next((s for s in have if s.id == wanted or s.name.casefold() == wanted.casefold()), None)
+    if found is None:
+        raise ValueError(f"no scenario {scenario!r}. Saved: {', '.join(s.name for s in have) or '(none)'}")
+    return found
+
+
+def start(model_type: str, scenario_id: str, paths: ProjectPaths, inputs: dict[str, Any]) -> tuple[
+        str, dict[str, Any], dict[str, str]]:
+    """A saved scenario as a run's inputs: its name, and (with the scenarios it extends) the values and
+    modes it sets, keyed as the predictor's ``inputs`` are (``inputs``: key → candidate), in the model's
+    own units. Refuses a scenario that changes something a run's inputs can't carry."""
+    store = dict(stores()).get(model_type)
+    found = next((s for s in store.load(paths).scenarios if s.id == scenario_id), None) if store else None
+    if store is None or found is None:
+        raise ValueError("the scenario it starts from is no longer saved")
+    values, modes = store.inputs(found.name, store.load(paths).scenarios, inputs)
+    return found.name, values, modes
+
+
+def in_units_of(candidate: Any, value: float, units: str) -> float:
+    """A scenario's value in the units the model holds the input in."""
+    from latris.operations._units import Quantity, parse_unit
+
+    return float(Quantity(value, parse_unit(units)).to(parse_unit(candidate.units or "dimensionless")).magnitude)
+
+
 def gone_with(paths: ProjectPaths, scenario: Any) -> list[Path]:
     """Remove the evidence about a scenario being removed (it describes the scenario and goes with it;
     what was argued about it stays). Returns the files changed, for the commit."""

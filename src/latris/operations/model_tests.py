@@ -108,8 +108,16 @@ def definition(test: ModelTest) -> str:
 def _model_fingerprint(test: ModelTest, paths: ProjectPaths) -> str:
     from latris.operations.analysis_results import fingerprint
 
-    mine = fingerprint(paths, test.model_type)
+    started: dict[str, str] = {}
+    if test.setup.scenario:
+        from latris.operations.scenarios import saved
+
+        started = {s.name: s.id for _, s in saved(paths) if s.id == test.setup.scenario}
+    # The scenario a test starts from is part of what it ran on (found by ID, so a rename ages nothing).
+    mine = fingerprint(paths, test.model_type, scenarios=list(started) or None, scenario_ids=started or None)
     # A test of two model types is of both: a change to either makes its run one of an earlier model.
+    also = test_kinds.kind(test.kind).also_reads
+    mine += f"&{also(test, paths)}" if also is not None else ""
     return mine if test.other is None else f"{mine}+{fingerprint(paths, test.other.model_type)}"
 
 
@@ -164,6 +172,7 @@ def _waiver(test: ModelTest, mine: list[ModelTestRun], decisions: list[Decision]
 def standings(*, include_retired: bool = False, root: Path | None = None) -> list[Standing]:
     """Every test with where it stands, in the order they were written."""
     from latris.operations.targets import names as target_names
+    from latris.operations.test_kinds import behaviour
 
     paths = require_project(root)
     register = load(paths)
@@ -173,7 +182,8 @@ def standings(*, include_retired: bool = False, root: Path | None = None) -> lis
     for run in runs(paths):
         by_test.setdefault(run.test_id, []).append(run)
     decisions = _entries.load_entries(paths, Decision).entries
-    names = target_names(paths)
+    shown = [t for t in register.tests if include_retired or t.retired is None]
+    names = {**target_names(paths), **behaviour.cell_names(shown, paths)}
     fingerprints: dict[str, str] = {}
     out: list[Standing] = []
     for test in register.tests:
@@ -185,6 +195,8 @@ def standings(*, include_retired: bool = False, root: Path | None = None) -> lis
         state: TestState = "not-run"
         if latest is not None:
             of = test.model_type if test.other is None else f"{test.model_type}+{test.other.model_type}"
+            of += f"@{test.setup.scenario}" if test.setup.scenario else ""
+            of += f"&{test.kind}" if test_kinds.kind(test.kind).also_reads is not None else ""
             if of not in fingerprints:
                 fingerprints[of] = _model_fingerprint(test, paths)
             stale = (latest.definition, latest.model_fingerprint) != (definition(test), fingerprints[of])
@@ -256,11 +268,14 @@ def _candidate(paths: ProjectPaths, model_type: str, named: dict[str, Any], *, o
     """The input or output of the model a person named (a factor's label or ID; ``cell`` when it holds
     several)."""
     from latris.operations import contract as contract_ops
+    from latris.operations.test_kinds import behaviour
 
     target = str(named.get("target") or "").strip()
     if not target:
         raise ValueError("say what the test reads (a factor of the model)" if output
                          else "a change names the input it changes")
+    if behaviour.by_sign(model_type):
+        return behaviour.sign_candidate(paths, target, named)
     predictor = contract_ops.predictor_for(model_type, paths)
     pool = predictor.outputs() if output else predictor.inputs()
     return contract_ops._candidate(paths, target, pool, "read by a test" if output else "changed by a test",
@@ -274,8 +289,9 @@ def written_for_them(test: ModelTest, paths: ProjectPaths) -> bool:
 
 def _statement(kind: test_kinds.Kind, test: ModelTest, paths: ProjectPaths) -> str:
     from latris.operations.targets import names
+    from latris.operations.test_kinds import behaviour
 
-    setup, criterion = kind.words(test, names(paths))
+    setup, criterion = kind.words(test, {**names(paths), **behaviour.cell_names([test], paths)})
     return f"With {setup}: {criterion}" if setup else criterion[:1].upper() + criterion[1:]
 
 
@@ -308,6 +324,7 @@ def _criterion(paths: ProjectPaths, model_type: str, said: dict[str, Any]) -> Cr
     return Criterion(
         expect=said.get("expect") or None, min=said.get("min"), max=said.get("max"), equals=said.get("equals"),
         tolerance=tolerance, tolerance_relative=relative, rank=said.get("rank") or None,
+        choice=(said.get("choice") or "").strip() or None,
         than=_observation(paths, model_type, than) if than else None,
     )
 
@@ -414,6 +431,7 @@ def add_test(
     observe: dict[str, Any],
     changes: list[dict[str, Any]] | None = None,
     sweep: dict[str, Any] | None = None,
+    scenario: str | None = None,
     expect: str | None = None,
     minimum: float | None = None,
     maximum: float | None = None,
@@ -421,6 +439,7 @@ def add_test(
     tolerance: float | str | None = None,
     rank: str | None = None,
     than: dict[str, Any] | None = None,
+    choice: str | None = None,
     other: dict[str, Any] | None = None,
     data: dict[str, Any] | None = None,
     independence: dict[str, Any] | None = None,
@@ -434,6 +453,9 @@ def add_test(
     ``{target, cell, to | by, mode}``, naming the model's factors as a person does; ``sweep`` is
     ``{target, cell, low, high, points}`` and ``than`` an output named as ``observe`` is. The rationale is
     why the model must behave this way; a test with none says nothing a reader can weigh.
+
+    ``scenario`` is a saved scenario (its name or ID) the test starts from: its values are in place before
+    the test's changes, and a change is measured from them.
 
     ``other`` is the other model type's side of an agreement test: ``{model_type, observe, changes}``,
     its output and inputs named as that type has them.
@@ -453,6 +475,7 @@ def add_test(
     ``checked``: the test arrives already confirmed (a build spec carrying a person's check).
     """
     from latris.operations.project import active_model_type
+    from latris.operations.test_kinds import behaviour
 
     paths = require_project(root)
     k = test_kinds.kind(kind)
@@ -485,14 +508,23 @@ def add_test(
                          if k.structural else
                          f"a {k.name} test reads an output of the model, not an independence between factors")
     reads, claim = _independence(paths, observe, independence) if independence else (None, None)
+    if choice:
+        observe = behaviour.choice_named(paths, model_type, observe)
+    starts = None
+    if scenario and scenario.strip():
+        from latris.operations import scenarios
+
+        if independence or data or behaviour.by_sign(model_type):
+            raise ValueError("this test doesn't run the model from set inputs, so it has no scenario to start from")
+        starts = scenarios.find(model_type, scenario, paths).id
     test = ModelTest(
         id=new_id("test"), model_type=model_type, kind=k.name, statement="-",
-        setup=Setup(changes=moved, sweep=across),
+        setup=Setup(scenario=starts, changes=moved, sweep=across),
         observe=reads or _observation(paths, model_type, observe), other=_counterpart(paths, other),
         data=_data_setup(paths, model_type, observe, data), independence=claim,
         criterion=_criterion(paths, model_type, {
             "expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
-            "rank": rank, "than": than}),
+            "rank": rank, "than": than, "choice": choice}),
         rationale=rationale, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
     )
     if test.data is not None:
@@ -577,8 +609,8 @@ def _add_automatic(paths: ProjectPaths, register: ModelTestRegister) -> list[Mod
     """Add the verification tests this model can have and doesn't yet: one per kind and model type, when
     the type declares the check and this model has something for it to hold. One that was retired stays
     retired."""
-    from latris.operations import formalisms
     from latris.operations.predictors import MODEL
+    from latris.operations.test_kinds import verification
     from latris.repo.yaml_io import load_model
     from latris.schema.project import ProjectFoundation
 
@@ -586,9 +618,8 @@ def _add_automatic(paths: ProjectPaths, register: ModelTestRegister) -> list[Mod
     author = _actor.author(paths.root)
     added: list[ModelTest] = []
     for model_type in load_model(ProjectFoundation, paths.project_yaml).selected_model_types:
-        plugin = formalisms.get(model_type)
         for k in test_kinds.kinds():
-            check = plugin.verification.get(k.name) if plugin is not None and k.automatic else None
+            check = verification.declared(model_type, k.name) if k.automatic else None
             if check is None or (model_type, k.name) in have:
                 continue
             if check.applies is not None and not check.applies(paths):
@@ -603,7 +634,7 @@ def _add_automatic(paths: ProjectPaths, register: ModelTestRegister) -> list[Mod
     return added
 
 
-_CRITERION_WORDS = ("expect", "min", "max", "equals", "tolerance", "rank", "than")
+_CRITERION_WORDS = ("expect", "min", "max", "equals", "tolerance", "rank", "than", "choice")
 
 
 def edit_test(
@@ -615,7 +646,7 @@ def edit_test(
     root: Path | None = None,
 ) -> tuple[ModelTest, str]:
     """Change a test's statement, its rationale, or what its criterion says (``criterion``: any of
-    ``expect``, ``min``, ``max``, ``equals``, ``tolerance``, ``rank``, ``than``; a key given as None is
+    ``expect``, ``min``, ``max``, ``equals``, ``tolerance``, ``rank``, ``than``, ``choice``; a key given as None is
     cleared, one left out is kept).
 
     A changed criterion is a different test: its earlier runs stop counting (it reads as not run, and the
@@ -644,7 +675,7 @@ def edit_test(
     if criterion:
         now: dict[str, Any] = {"expect": test.criterion.expect, "min": test.criterion.min,
                                "max": test.criterion.max, "equals": test.criterion.equals,
-                               "rank": test.criterion.rank}
+                               "rank": test.criterion.rank, "choice": test.criterion.choice}
         kept_than, kept_tolerance = "than" not in criterion, "tolerance" not in criterion
         now.update({k: v for k, v in criterion.items() if k not in ("than", "tolerance")})
         fresh = _criterion(paths, test.model_type, {**now, "tolerance": criterion.get("tolerance"),

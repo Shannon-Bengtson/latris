@@ -149,6 +149,7 @@ _TOLERANCE = typer.Option(None, "--tolerance", help="How far from --equals still
                                                     "(1%). Left out: equal, allowing for arithmetic. agreement: "
                                                     "how far apart the two outputs may be.")
 _ABOVE = typer.Option(None, "--above", help="ordering: the output this one must rank above (a factor's label or ID).")
+_CHOOSES = typer.Option(None, "--chooses", help="choice: the option the model must choose, by its label.")
 _BELOW = typer.Option(None, "--below", help="ordering: the output this one must rank below.")
 _THAN_CELL = typer.Option(None, "--than-cell", help="Which of that factor's results, when it has several.")
 _THAN_STATE = typer.Option(None, "--than-state", help="Which of its states, when it differs from --state.")
@@ -236,12 +237,16 @@ def add(
     metric: str = typer.Option(None, "--metric", help="What number of a time series: final (default), peak, "
                                                       "peak-time, min, mean, total or at:T."),
     state: str = typer.Option(None, "--state", help="Which state's probability, when the output is a distribution."),
-    change: list[str] = typer.Option([], "--change", help="Move an input by an amount: 'factor=+20%' or 'factor=-5'. "
+    change: list[str] = typer.Option([], "--change", help="Move an input by an amount: 'factor=+20%' or 'factor=-5' (a "
+                                                          "causal loop diagram: 'factor=+' or 'factor=-', up or "
+                                                          "down). "
                                                           "Repeat for more."),
     set_to: list[str] = typer.Option([], "--set", help="Set an input to a value, or observe a state: "
                                                        "'factor=0.5', 'factor=yes'. Repeat for more."),
     do: list[str] = typer.Option([], "--do", help="Make a state so (an intervention, not an observation): "
                                                   "'factor=yes'."),
+    from_scenario: str = typer.Option(None, "--from-scenario", help="Start from a saved scenario: its values are "
+                                      "in place before the test's own changes."),
     across: str = typer.Option(None, "--across", help="monotonic: take one input across a range, "
                                                        "'factor=low..high'."),
     points: int = typer.Option(None, "--points", help="How many points of the range to read (default 11)."),
@@ -252,6 +257,7 @@ def add(
     tolerance: str = _TOLERANCE,
     above: str = _ABOVE,
     below: str = _BELOW,
+    chooses: str = _CHOOSES,
     than_cell: str = _THAN_CELL,
     than_state: str = _THAN_STATE,
     with_type: str = typer.Option(None, "--with-type", help="agreement: the other model type of the project."),
@@ -303,7 +309,9 @@ def add(
     rank, than = _ranking(above, below, observed, than_cell, than_state)
     test, sha = model_tests.add_test(
         kind, statement, observe=observed, changes=_changes(change, set_to, do), sweep=_sweep(across, points),
+        scenario=from_scenario,
         expect=expect, minimum=minimum, maximum=maximum, equals=equals, tolerance=tolerance, rank=rank, than=than,
+        choice=chooses,
         other=_other_side(with_type, {"target": with_observe or observe, "cell": with_cell, "metric": with_metric,
                                       "state": with_state}, _changes(with_change, with_set, with_do)),
         independence=_independent(independent_of, dataset, given, column_for),
@@ -334,6 +342,7 @@ def edit(
     tolerance: str = _TOLERANCE,
     above: str = _ABOVE,
     below: str = _BELOW,
+    chooses: str = _CHOOSES,
     than_cell: str = _THAN_CELL,
     than_state: str = _THAN_STATE,
     clear: list[str] = typer.Option([], "--clear", help="Drop one part of the criterion: min, max or tolerance."),
@@ -349,7 +358,7 @@ def edit(
     was = model_tests.standing(test_id).test
     rank, than = _ranking(above, below, was.observe.model_dump(), than_cell, than_state)
     given = {"expect": expect, "min": minimum, "max": maximum, "equals": equals, "tolerance": tolerance,
-             "rank": rank, "than": than}
+             "rank": rank, "than": than, "choice": chooses}
     criterion: dict[str, Any] = {k: v for k, v in given.items() if v is not None}
     for part in clear:
         if part not in ("min", "max", "tolerance"):

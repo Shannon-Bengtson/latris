@@ -11,6 +11,7 @@ from latris.operations.formalisms import (
     ChatTool,
     Formalism,
     ResultKind,
+    Verification,
     _risk_mc,
     default_origin,
     register,
@@ -268,6 +269,23 @@ def _run(a, root: Path) -> str:
     return event_tree.record(payload, root=root)[1]
 
 
+def _verify_sequences(paths) -> tuple[str, str]:  # noqa: ANN001
+    """The sequences are every way the tree can go, so their probabilities sum to one."""
+    from latris.operations import event_tree
+
+    payload = event_tree.analyse(root=paths.root)
+    if payload["problems"]:
+        n = len(payload["problems"])
+        raise ValueError(f"the tree is not complete ({n} gap{'s' if n != 1 else ''} in its own check)")
+    if not payload["quantified"]:
+        n = len(payload["missing"])
+        raise ValueError(f"{n} probabilit{'ies are' if n != 1 else 'y is'} missing or given twice")
+    total, n = payload["total_probability"], len(payload["sequences"])
+    if abs(total - 1.0) > 1e-9:
+        return "failed", f"The {n} sequences' probabilities sum to {total:.9g}, not one."
+    return "passed", f"The {n} sequence{'s' if n != 1 else ''}' probabilities sum to one."
+
+
 def _definition(payload: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
@@ -319,6 +337,7 @@ register(Formalism(
                                   "et_end_state_unused"),
     },
     whole_label="(tree)",
+    verification={"conservation": Verification(run=_verify_sequences)},
     claims=_claims,
     centrality=False,
     own_implications=True,

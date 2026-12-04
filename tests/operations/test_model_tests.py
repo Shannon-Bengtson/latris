@@ -634,3 +634,168 @@ def test_the_report_says_a_test_was_edited_after_it_had_run(project: Path) -> No
     model_tests.edit_test(test.id, criterion={"max": 30}, root=project)
     model_tests.run_tests(root=project)
     assert "; edited after it had run |" in markdown.render(ProjectPaths(project), pack="audit", ai=False)
+
+
+def test_a_test_names_one_of_a_factors_parameters_as_the_model_type_does(tmp_path: Path, git_identity) -> None:
+    """A criterion's weight is 'Cost (weight)' in the contract, so that is what the test calls it, not the
+    cell's id; a parameter the model no longer has keeps the id, so the test still says what it asked."""
+    from latris.operations import contract
+    from latris.repo.layout import ProjectPaths
+    from latris.testing import build_example
+
+    root = build_example("mcda", tmp_path / "mcda")
+    predictor = contract.predictor_for("mcda", ProjectPaths(root))
+    weight = next(c for c in predictor.inputs() if c.cell == "mcda:weight")
+    total = next(c for c in predictor.outputs() if c.cell and c.target_id != "model")
+    test, _ = model_tests.add_test(
+        "direction", observe={"target": total.target_id, "cell": total.cell},
+        changes=[{"target": weight.target_id, "cell": weight.cell, "by": "+10%"}], expect="increases",
+        rationale="The weights matter.", root=root)
+    [standing] = model_tests.standings(root=root)
+    assert standing.setup == f"{weight.label} +10%" and standing.criterion == f"{total.label} increases"
+    assert "mcda:" not in standing.setup + standing.criterion
+
+    from latris.operations.test_kinds import behaviour
+
+    assert behaviour._name(weight.target_id, "mcda:gone", {weight.target_id: "Cost"}) == "Cost (mcda:gone)"
+
+
+def test_a_test_starts_from_a_saved_scenario_and_measures_a_change_from_it(project: Path) -> None:
+    """The channel in flood is 3 m deep (in the scenario's own units, 300 cm): discharge 21.6. A change by
+    +10% moves the scenario's depth, and the reading it is compared with is the scenario's too."""
+    scenario, _ = eq.set_scenario("Flood", ["Depth=300 cm"], root=project)
+    flood, _ = model_tests.add_test(
+        "magnitude", observe={"target": "Discharge"}, scenario="flood", minimum=21.5, maximum=21.7,
+        rationale="The flood of record.", root=project)
+    assert flood.setup.scenario == scenario.id
+    assert flood.statement == "With the scenario Flood: Discharge is between 21.5 and 21.7"
+    deeper, _ = model_tests.add_test(
+        "response-size", observe={"target": "Discharge"}, scenario=scenario.id,
+        changes=[{"target": "Depth", "by": "+10%"}], minimum=1.09, maximum=1.11, rationale="Linear in depth.",
+        root=project)
+    found, _ = model_tests.run_tests(root=project)
+    assert [s.state for s in found] == ["passed", "passed"]
+    assert found[1].run.baseline == pytest.approx(21.6) and found[1].run.measured == pytest.approx(1.1)
+
+    eq.set_scenario("Flood", ["Depth=2.5 m"], root=project)  # the scenario changed: the runs are of an earlier one
+    assert {s.state for s in model_tests.standings(root=project)} == {"not-run"}
+    found, _ = model_tests.run_tests(root=project)
+    assert [s.state for s in found] == ["failed", "passed"]
+
+
+def test_a_scenario_that_is_not_saved_is_refused_and_one_removed_later_leaves_the_test_undecided(
+        project: Path) -> None:
+    with pytest.raises(ValueError, match="no scenario 'Drought'"):
+        model_tests.add_test("magnitude", observe={"target": "Discharge"}, scenario="Drought", minimum=0,
+                             rationale="r", root=project)
+    eq.set_scenario("Flood", ["Depth=3 m"], root=project)
+    test, _ = model_tests.add_test("magnitude", observe={"target": "Discharge"}, scenario="Flood", minimum=20,
+                                   rationale="r", root=project)
+    eq.remove_scenario("Flood", root=project)
+    [standing] = model_tests.run_tests([test.id], root=project)[0]
+    assert standing.state == "inconclusive"
+    assert standing.run.detail == "The test could not be run: the scenario it starts from is no longer saved"
+    assert standing.setup == "the scenario (since removed)"
+
+
+def test_a_network_test_starts_from_what_a_scenario_observes_but_not_from_a_changed_table(
+        tmp_path: Path, git_identity) -> None:
+    from latris.operations import bn_scenarios, library
+    from latris.repo.layout import ProjectPaths
+
+    root = tmp_path / "asia"
+    library.new_project("asia", root)
+    net = bn_scenarios._network(ProjectPaths(root))
+    labels = {e.id: e.label for e in net.substrate.entities}
+    smoker = next(i for i, label in labels.items() if "smok" in label.casefold())
+    cancer = next(i for i, label in labels.items() if "cancer" in label.casefold())
+    bn_scenarios.set_scenario("Smoker", observe=[f"{labels[smoker]}={net.states[smoker][0]}"], root=root)
+    state = net.states[cancer][0]
+    plain = model_tests.add_test("magnitude", observe={"target": cancer, "state": state}, minimum=0,
+                                 rationale="r", root=root)[0]
+    given = model_tests.add_test("magnitude", observe={"target": cancer, "state": state}, scenario="Smoker",
+                                 minimum=0, rationale="r", root=root)[0]
+    found = {s.test.id: s for s in model_tests.run_tests([plain.id, given.id], root=root)[0]}
+    assert found[given.id].run.measured != pytest.approx(found[plain.id].run.measured)
+
+    bn_scenarios.set_scenario("Other", soft=[f"{labels[smoker]}={net.states[smoker][0]}:0.8"], root=root)
+    with pytest.raises(ValueError, match="a test can't start from"):
+        model_tests.add_test("magnitude", observe={"target": cancer, "state": state}, scenario="Other",
+                             minimum=0, rationale="r", root=root)
+
+
+def test_a_choice_test_holds_the_model_to_the_option_it_must_choose(tmp_path: Path, git_identity) -> None:
+    from latris.operations import contract
+    from latris.repo.layout import ProjectPaths
+    from latris.schema.contract import ContractOutput
+    from latris.testing import build_example
+
+    root = build_example("mcda", tmp_path / "mcda")
+    predictor = contract.predictor_for("mcda", ProjectPaths(root))
+    top = next(c for c in predictor.outputs() if "choice" in c.kinds)
+    total = next(c for c in predictor.outputs() if "choice" not in c.kinds)
+    best = predictor.run({}, {}, [ContractOutput(
+        name="best", target_id=top.target_id, cell=top.cell, kind="choice")]).outputs["best"]
+    other = next(o for o in top.states if o != best)
+
+    right = model_tests.add_test("choice", observe={"target": "model"}, choice=best.upper(),
+                                 rationale="The panel's ranking.", root=root)[0]
+    assert right.statement == f"{top.label} is {best.upper()}"
+    wrong = model_tests.add_test("choice", observe={"target": "model"}, choice=other, rationale="r", root=root)[0]
+    found = {s.test.id: s for s in model_tests.run_tests([right.id, wrong.id], root=root)[0]}
+    assert found[right.id].state == "passed" and found[right.id].run.detail == f"The model chooses {best}."
+    assert found[wrong.id].state == "failed"
+    assert found[wrong.id].run.detail == f"The model chooses {best}; the test expects {other}."
+
+    with pytest.raises(ValueError, match="is not one of the options"):
+        model_tests.add_test("choice", observe={"target": "model"}, choice="Nowhere", rationale="r", root=root)
+    with pytest.raises(ValueError, match="is not a choice the model makes: read Top option"):
+        model_tests.add_test("choice", observe={"target": total.target_id, "cell": total.cell}, choice=best,
+                             rationale="r", root=root)
+    with pytest.raises(ValueError, match="names the option"):
+        model_tests.add_test("choice", observe={"target": "model"}, rationale="r", root=root)
+    with pytest.raises(ValueError, match="no use for an option to be chosen"):
+        model_tests.add_test("magnitude", observe={"target": total.target_id, "cell": total.cell}, minimum=0,
+                             choice=best, rationale="r", root=root)
+
+    fixed, _ = model_tests.edit_test(wrong.id, criterion={"choice": best}, root=root)
+    assert fixed.criterion.choice == best
+
+
+def test_a_spec_carries_a_tests_scenario_and_what_was_said_about_the_test(project: Path, tmp_path: Path) -> None:
+    from latris.operations.provenance import add_assumption, log_decision
+    from latris.operations.share_link import export_spec
+    from latris.schema.provenance import Assumption, Decision
+
+    eq.set_scenario("Flood", ["Depth=3 m"], root=project)
+    retired = _add(project, "magnitude", minimum=0)
+    model_tests.retire_test(retired.id, "Says nothing.", root=project)
+    _deeper(project)
+    flood = model_tests.add_test("magnitude", observe={"target": "Discharge"}, scenario="Flood", minimum=21,
+                                 maximum=22, rationale="The flood of record.", root=project)[0]
+    add_assumption("The gauge was read at the flood's peak.", "The record says so.", target_id=flood.id,
+                   root=project)
+    log_decision("Hold the flood to the record, not the design value.", "The record is what happened.",
+                 target_id=flood.id, root=project)
+
+    _, spec = export_spec(root=project)
+    assert [t.scenario for t in spec.tests] == [None, "Flood"]
+    assert spec.assumptions[-1].target == "tests[2]" and spec.decisions[-1].target == "tests[2]"
+
+    copy, result = _copy(spec, tmp_path)
+    assert result.tests_summary == "2 tests: 2 passed."
+    there = model_tests.standings(root=copy)[1].test
+    assert there.setup.scenario is not None and there.setup.scenario != flood.setup.scenario
+    for log in (Assumption, Decision):
+        from latris.operations import provenance as _entries
+        from latris.repo.layout import ProjectPaths
+
+        assert _entries.load_entries(ProjectPaths(copy), log).entries[-1].target_id == there.id
+
+    spec.assumptions[-1].target = "tests[5]"
+    from latris.operations.build import build_from_spec
+    from latris.operations.init import init_project as init
+
+    init(tmp_path / "bad", statement="s")
+    with pytest.raises(ValueError, match=r"the spec has no tests\[5\] \(it has 2 tests\)"):
+        build_from_spec(spec, root=tmp_path / "bad")

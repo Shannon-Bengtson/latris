@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -244,6 +247,28 @@ def is_stale(run: AnalysisRun, paths: ProjectPaths) -> bool:
 # ── recording ────────────────────────────────────────────────────────
 
 
+class Computed(Exception):  # noqa: N818 — a result handed back, not an error
+    """What an analysis would have recorded, when it was run only to be read (``computing``)."""
+
+    def __init__(self, kind: str, key: str, payload: dict[str, Any]) -> None:
+        super().__init__(kind)
+        self.kind, self.key, self.payload = kind, key, payload
+
+
+_COMPUTING: ContextVar[bool] = ContextVar("latris_computing_only", default=False)
+
+
+@contextmanager
+def computing() -> Iterator[None]:
+    """Inside, an analysis that reaches ``record_result`` records nothing: it raises ``Computed`` with the
+    result it had. How a test re-runs an analysis without adding a result to the record."""
+    token = _COMPUTING.set(True)
+    try:
+        yield
+    finally:
+        _COMPUTING.reset(token)
+
+
 def record_result(
     *,
     kind: str,
@@ -278,6 +303,8 @@ def record_result(
     ``imported`` says the result was computed elsewhere, and ``checked`` carries a person's check of it.
     Returns (commit_sha, run).
     """
+    if _COMPUTING.get():
+        raise Computed(kind, key, payload)
     paths = require_project(root)
     run_id = new_id("analysis-run")
     paths.analysis_outputs_dir.mkdir(parents=True, exist_ok=True)

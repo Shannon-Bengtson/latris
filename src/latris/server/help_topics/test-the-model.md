@@ -30,8 +30,9 @@ Verification, behaviour tests and tests against outcomes are available now. The 
 Latris makes these checks itself; you don't write them. The first time you run the tests (`latris test run`), it adds the ones your model can have:
 
 - **Units:** every equation is dimensionally consistent (system dynamics, equation models).
-- **Conservation:** probabilities sum to one (Bayesian networks, Markov models), and a system dynamics stock you declared non-negative stays so.
+- **Conservation:** probabilities sum to one (Bayesian networks, Markov models, an event tree's sequences), and a system dynamics stock you declared non-negative stays so.
 - **Step size:** halving a system dynamics model's time step moves no stock's final value by more than 1%.
+- **Reproduces:** each result you have recorded comes out the same when run again. Latris re-runs it without recording anything; a result recorded later makes the check out of date until the tests run again.
 
 They appear in the list as set by Latris. While the model is incomplete a check is inconclusive, since what is missing hasn't been checked.
 
@@ -52,6 +53,16 @@ A behaviour test changes inputs, reads one output, and holds it to what you expe
 - **Limiting case:** under stated conditions, the model gives a result known from elsewhere (`--equals`, with `--tolerance 1%` or an amount).
 - **Ordering:** one output ranks above or below another.
   `latris test add ordering --observe "Do nothing" --above "Option B" --rationale "Doing nothing is never the cheapest."`
+- **Choice:** the option the model chooses is the one you name (an MCDA's top option, a decision tree's best option, a Markov model's best strategy).
+  `latris test add choice --observe model --chooses "North Park" --rationale "The board's preferred site."`
+
+A test can start from a saved scenario (system dynamics, Bayesian networks, equation models): add `--from-scenario "Clean transport"`. The scenario's values are in place before the test's own changes, and a change is measured from them. If the scenario changes, the test reads as not run; if it is removed, the test is inconclusive. A Bayesian network scenario that gives uncertain evidence or changes a probability table can't be started from.
+
+A causal loop diagram computes no outputs, but it has one behaviour test. A direction test moves one factor up or down and reads the sign the links carry to another:
+
+`latris test add direction --observe "Fish stock" --change "Fishing effort=+" --expect decreases --rationale "More boats, fewer fish."`
+
+When every route agrees, that decides it. When routes of both signs reach the factor (usually through a feedback loop), the diagram alone can't say which wins, and the test is inconclusive: it tells you how many routes go each way.
 
 A comparison test holds the model to a result from somewhere else.
 

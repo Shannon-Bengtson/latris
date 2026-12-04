@@ -33,6 +33,7 @@ server's ``apply_changes`` operations so one vocabulary serves both.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Annotated, Any, ClassVar, Literal, get_args
 
@@ -149,7 +150,7 @@ LINK_ARROWS = ("->", "→")
 
 class SpecAssumption(_Spec):
     text: str
-    target: str | None = None  # a factor label, or a link as "From -> To"
+    target: str | None = None  # a factor label, a link as "From -> To", or a test of this spec as "tests[2]"
     rationale: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
@@ -193,6 +194,16 @@ class SpecTestChange(_Spec):
     mode: Literal["observe", "set"] | None = None
 
 
+_SPEC_TEST = re.compile(r"^tests\[(\d+)\]$")
+
+
+def spec_test_position(target: str | None) -> int | None:
+    """Which of the spec's tests an entry is about (``tests[2]``: the second), or None if it names
+    something else."""
+    found = _SPEC_TEST.match((target or "").strip())
+    return int(found.group(1)) if found else None
+
+
 class SpecTestSweep(_Spec):
     """One input a monotonic test takes across a range."""
 
@@ -211,6 +222,7 @@ class SpecTest(_Spec):
     kind: str
     statement: str | None = None
     observe: SpecTestOutput
+    scenario: str | None = None  # a saved scenario's name (in this spec): where the test starts from
     changes: list[SpecTestChange] = Field(default_factory=list)
     sweep: SpecTestSweep | None = None
     expect: str | None = None
@@ -220,6 +232,7 @@ class SpecTest(_Spec):
     tolerance: float | str | None = None  # an amount, or a share of the value as "1%"
     rank: Literal["above", "below"] | None = None
     than: SpecTestOutput | None = None
+    choice: str | None = None  # the option the model must choose (a ``choice`` test)
     source: str | None = None  # a reference's key (in ``references``): where the criterion comes from
     rationale: str
     origin: ProvenanceOrigin | None = None
@@ -233,7 +246,7 @@ class SpecDecision(_Spec):
 
     statement: str
     rationale: str
-    target: str | None = None  # a factor label, or a link as "From -> To"
+    target: str | None = None  # a factor label, a link as "From -> To", or a test of this spec as "tests[2]"
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
 
@@ -244,7 +257,7 @@ class SpecChallenge(_Reworded):
     _old_keys: ClassVar[dict[str, str]] = {"argument": "statement"}
 
     statement: str
-    target: str | None = None  # a factor label, or a link as "From -> To"
+    target: str | None = None  # a factor label, a link as "From -> To", or a test of this spec as "tests[2]"
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
 
