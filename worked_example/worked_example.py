@@ -1560,6 +1560,23 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ai", "call", "suggest-citations", nids["Vehicle Emissions"], "description", "--yes"])
     ex.run(["ai", "call", "draft", "urban air quality factors", "--yes"])
     ex.run(["ai", "call", "attack", "--yes"])
+    ex.note("What an approved proposal writes says what produced it: its origin is AI-proposed, it names "
+            "the model, and its `source_id` is the ID of the AI call, which one resolver finds like any "
+            "other record of what produced a thing.")
+    from latris.operations.origins import resolve_origin_record as _resolve_origin_record
+    from latris.schema import Assumption as _Assumption
+
+    _surfaced = [a for a in _load_entries(_ProjectPaths(ex.root), _Assumption).entries
+                 if a.origin == "ai-proposed"][-1]
+    _call = _resolve_origin_record(_surfaced.source_id, root=ex.root)
+    ex.transcript.append(
+        "The assumption as stored (`provenance/assumptions.yaml`), and the record its `source_id` resolves to:\n\n"
+        f"```\nstatement: {_surfaced.statement}\norigin: {_surfaced.origin}\nagent: {_surfaced.agent}\n"
+        f"author: {_surfaced.author.name}\nsource_id: {_surfaced.source_id.split('_')[0]}_…\n"
+        f"checked: {'no' if _surfaced.checked is None else 'yes'}\n\n"
+        f"what produced it: {_call.words}\n  by: {_call.agent}, for {_call.author.name}\n"
+        f"  summary: {_call.summary}\n```\n"
+    )
     MockAdapter.shared().register_default(
         response_cls=CounterPathwayResult,
         result=ChatResult(

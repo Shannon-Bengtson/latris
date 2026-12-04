@@ -38,22 +38,13 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import iter_jsonl, load_model, load_model_or_default, load_raw
 from latris.schema.ids import parse_id
+from latris.schema.origins import NOT_HERE, kind_of_source, kinds_for, origin_kind
 
 if TYPE_CHECKING:
     from latris.schema import Substrate
 
 Severity = Literal["error", "warning", "info"]
 
-_SOURCE_KIND_FOR_ORIGIN: dict[str, str] = {
-    "ai-proposed": "interaction",
-    "data-derived": "analysis-run",
-    "human-elicited": "elicitation",
-}
-_SOURCE_KIND_NAME = {
-    "interaction": "AI interaction",
-    "analysis-run": "analysis run",
-    "elicitation": "elicitation session",
-}
 
 
 @dataclass
@@ -126,25 +117,27 @@ class _Pass:
         """Does *owner*'s ``source_id`` point at the kind of record its ``origin`` says it should?"""
         if not source_id or origin is None:
             return
-        if origin == "human-direct":
-            self.add("warning", "source_mismatch",
-                     f"{owner} is human-direct but carries source_id {source_id}", where, [source_id])
-            return
-        if origin == "imported":
+        if origin in NOT_HERE:
             return  # the source project's pointer; needn't resolve here
         records = self.records
-        allowed = list(records) if origin == "mixed" else [_SOURCE_KIND_FOR_ORIGIN.get(origin, "")]
+        allowed = [k.id_kind for k in kinds_for(origin)]  # read from the registry (schema/origins.py)
         if any(source_id in records.get(k, set()) for k in allowed):
             return
-        actual = next((k for k, ids in records.items() if source_id in ids), None)
-        if actual is not None:
+        # What the pointer names: a record this project holds, or failing that the kind its ID says.
+        named = kind_of_source(source_id)
+        actual = next((k for k, ids in records.items() if source_id in ids), named.id_kind if named else None)
+        if actual is not None and actual not in allowed:
             self.add("warning", "source_mismatch",
-                     f"{owner} is {origin} but its source_id is an {_SOURCE_KIND_NAME[actual]} ({source_id})",
+                     f"{owner} is {origin} but its source_id is {_words(actual)} ({source_id})",
                      where, [source_id])
+        elif not allowed:
+            self.add("warning", "source_mismatch",
+                     f"{owner} is {origin} but carries source_id {source_id}", where, [source_id])
         else:
-            wanted = " or ".join(_SOURCE_KIND_NAME[k] for k in allowed if k in _SOURCE_KIND_NAME)
+            wanted = " or ".join(_words(k) for k in allowed)
             self.add("warning", "dangling_source",
-                     f"{owner} ({origin}) points at {source_id}, which isn't a recorded {wanted}", where, [source_id])
+                     f"{owner} ({origin}) points at {source_id}, which isn't a record of {wanted} here",
+                     where, [source_id])
 
 
 def check_integrity(*, root: Path | None = None) -> IntegrityReport:
@@ -221,18 +214,14 @@ def _check_edges(check: _Pass) -> None:
 
 def _source_records(paths: ProjectPaths) -> dict[str, set[str]]:
     """The provenance records a ``source_id`` can point at, by kind."""
-    from latris.schema import AnalysisRun
-    from latris.schema.ai import AIInteraction
-    from latris.schema.elicitation import ElicitationLog
+    from latris.operations.origins import origin_record_ids
 
-    return {
-        "interaction": _jsonl_ids(AIInteraction, paths.interactions_jsonl),
-        "analysis-run": _jsonl_ids(AnalysisRun, paths.analysis_runs_jsonl),
-        "elicitation": (
-            {e.id for e in load_model(ElicitationLog, paths.elicitations_yaml).entries}
-            if paths.elicitations_yaml.exists() else set()
-        ),
-    }
+    return origin_record_ids(paths)
+
+
+def _words(id_kind: str) -> str:
+    kind = origin_kind(id_kind)
+    return kind.words if kind else id_kind
 
 
 # ── The files that point at the substrate ───────────────────────────────

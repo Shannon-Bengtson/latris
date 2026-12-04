@@ -27,7 +27,7 @@ from latris.repo import git
 if TYPE_CHECKING:
     from latris.operations.batch import _BatchState
 
-Provenance = Literal["human-authored", "ai-proposed", "ai-verified"]
+Provenance = Literal["human-authored", "ai-proposed"]
 
 RECORDED_BY_AGENT_ENV = "LATRIS_RECORDED_BY_AGENT"
 """Set (by the CLI) to the name of the AI agent running the command."""

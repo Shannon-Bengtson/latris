@@ -621,10 +621,8 @@ def _section_evidence(rep: _Report) -> None:
                 rep.out.append("")
                 for link in links:
                     target_label = rep.labels.get(link.target_id, link.target_id)
-                    # Phase 1 audit axes — replaces the old binary
-                    # "human-verified / ai-verified" badge that conflated
-                    # who proposed the link with whether the source
-                    # supports the claim.
+                    # Who proposed the citation and whether the source supports the claim are
+                    # separate axes, each said in its own words.
                     own = " · ".join(_audit_text(k, v) for k, v in _tags(link) if k not in shared)
                     audit = f" ({own})" if own else ""
                     if link.is_against:
@@ -686,14 +684,6 @@ def _about(rep: _Report, target_id: str | None) -> str:
     return f" (about _{_md_escape(name_of(target_id, known=rep.target_names))}_)"
 
 
-# "Surfaced by AttackThisModel: …" — the name of the tool that raised it, which means nothing to a reader.
-_TOOL_PREFIX = re.compile(r"^Surfaced by [A-Z][A-Za-z]+:\s*")
-
-
-def _reader_text(text: str) -> str:
-    return _TOOL_PREFIX.sub("", text or "")
-
-
 def _section_assumptions(rep: _Report) -> None:
     if rep.include("assumptions"):
         rep.out.append("## Assumptions")
@@ -703,7 +693,7 @@ def _section_assumptions(rep: _Report) -> None:
             rep.out.append("_None._")
         else:
             for a in assumptions:
-                why = _reader_text(a.rationale) if rep.reader else a.rationale
+                why = a.rationale
                 rationale = f" — _{why}_" if why else ""
                 rep.out.append(
                     f"- **{_md_escape(a.statement)}**{_about(rep, a.target_id)}{rationale}"
@@ -803,9 +793,9 @@ def _section_person_input(rep: _Report) -> None:
         name = _CHECKPOINT_NAMES[s.id]
         e = s.entry
         if s.state == "answered" and e is not None:
-            via = f" via {e.relayed_by}" if e.relayed_by else ""
+            via = f" via {e.agent}" if e.agent else ""
             rep.out.append(f"- **{name}:** “{_md_escape(e.answers or '')}”  "
-                           f"_{_actor_name(e.author)}{via}, {e.recorded_at.date().isoformat()}_")
+                           f"_{_actor_name(e.author)}{via}, {e.at.date().isoformat()}_")
         elif s.state == "skipped" and e is not None:
             rep.out.append(f"- **{name}:** not asked — {_md_escape(e.rationale or '')}")
         elif s.state == "not_asked":

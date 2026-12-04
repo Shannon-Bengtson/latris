@@ -268,7 +268,7 @@
   {
    "text": "Linear dose-response relationship",
    "target": "Vehicle Emissions",
-   "rationale": "Surfaced by AttackThisModel: The model assumes a linear relationship between emission volumes and health outcomes. Epidemiological evidence suggests threshold effects and non-linear exposure-response curves, particularly for PM2.5 at low concentrations."
+   "rationale": "The model assumes a linear relationship between emission volumes and health outcomes. Epidemiological evidence suggests threshold effects and non-linear exposure-response curves, particularly for PM2.5 at low concentrations."
   },
   {
    "text": "Policy mandates are funded, not merely aspirational.",

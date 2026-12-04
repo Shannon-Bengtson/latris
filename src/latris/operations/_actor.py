@@ -16,7 +16,7 @@ from pathlib import Path
 from latris.operations.commit import FOR_PERSON_ENV, RECORDED_BY_AGENT_ENV
 from latris.repo import git
 from latris.schema import Check, Closure, HumanActor
-from latris.schema.common import default_origin
+from latris.schema.common import default_origin, default_provenance, producing
 
 
 def author(root: Path) -> HumanActor:
@@ -26,14 +26,18 @@ def author(root: Path) -> HumanActor:
 
 
 def agent() -> str | None:
-    """The AI agent doing the writing, when one is driving this session; None for a person."""
+    """The AI doing the writing: the model whose proposal is being applied, or the agent driving this
+    session; None for a person."""
+    now = producing()
+    if now is not None and now.agent:
+        return now.agent
     return os.environ.get(RECORDED_BY_AGENT_ENV, "").strip() or None
 
 
 def written_by(root: Path) -> dict:
     """Who is writing an entry now, as the fields it stores: the responsible person, where the entry
     comes from (a person, or an AI's proposal) and the agent that wrote it when one did."""
-    return {"author": author(root), "origin": default_origin(), "agent": agent()}
+    return {"author": author(root), **default_provenance(), "agent": agent()}
 
 
 def closure(root: Path, outcome: str, rationale: str | None = None) -> Closure:

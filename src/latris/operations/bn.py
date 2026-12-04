@@ -36,7 +36,7 @@ from latris.schema.bn import (
     StateSpaceEntry,
     StateSpaceSet,
 )
-from latris.schema.common import ProvenanceOrigin, default_origin
+from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 _MODEL_TYPE = "bn"
@@ -115,7 +115,7 @@ def set_state_space(
     substrate = load_model(Substrate, paths.conceptual_yaml)
     node_id = resolve_target(node, substrate)
 
-    entry = StateSpaceEntry(target_id=node_id, states=states, ordered=ordered, origin=default_origin())
+    entry = StateSpaceEntry(target_id=node_id, states=states, ordered=ordered, **default_provenance())
     store = _load_state_spaces(paths)
     store.entries = [e for e in store.entries if e.target_id != node_id]
     store.entries.append(entry)

@@ -57,7 +57,7 @@ def test_record_skip_and_pace(project: Path, agent) -> None:
     assert out.exit_code == 0, out.output
     log = load_model(PersonInputLog, ProjectPaths(project).person_input_yaml)
     assert log.pace == "just_build"
-    assert [(e.checkpoint, e.outcome, e.relayed_by) for e in log.entries] == [
+    assert [(e.checkpoint, e.outcome, e.agent) for e in log.entries] == [
         ("framing", "answered", "test-agent"), ("structure", "skipped", "chat")]
     assert runner.invoke(app, ["checkpoint", "pace", "sometimes"]).exit_code != 0
     assert runner.invoke(app, ["checkpoint", "record", "vibes", "--answers", "x"]).exit_code != 0

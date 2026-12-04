@@ -36,7 +36,7 @@ from latris.operations._view_store import ViewStore, replace_entry, resolve_fact
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.common import ProvenanceOrigin, default_origin
+from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.fault_tree import (
     FT_EVENT_TYPES,
     FTGateEntry,
@@ -105,7 +105,7 @@ def set_gate(
             f"{label} is {EVENT_NAMES.get(etype or '', 'not in the fault tree').lower()}; only a top or intermediate "
             "event has a gate (`latris ft event <factor> intermediate_event` first)"
         )
-    entry = FTGateEntry(target_id=tid, gate=gate, k=k, origin=default_origin())  # type: ignore[arg-type]
+    entry = FTGateEntry(target_id=tid, gate=gate, k=k, **default_provenance())  # type: ignore[arg-type]
     store = get_gates(root=paths.root)
     replace_entry(store, entry)
     shown = f"vote {k}" if gate == "vote" else gate

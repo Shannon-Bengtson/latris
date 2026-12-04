@@ -285,7 +285,7 @@ class AttackResult(_Base):
             target_id = self.affected_node_ids[0] if self.affected_node_ids else None
             entry, _ = add_assumption(
                 self.weakest_assumption,
-                rationale=f"Surfaced by AttackThisModel: {self.argument}",
+                rationale=self.argument,
                 target_id=target_id,
                 root=paths.root,
             )

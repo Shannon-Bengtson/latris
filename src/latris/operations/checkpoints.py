@@ -503,7 +503,7 @@ def open_checkpoint(*, root: Path | None = None) -> Checkpoint | None:
 def _record(entry_kwargs: dict[str, Any], subject: str, m: _Model, via: str | None) -> tuple[PersonInput, str]:
     entry = PersonInput(
         id=new_id("person-input"),
-        relayed_by=(via or "").strip() or os.environ.get(RECORDED_BY_AGENT_ENV) or None,
+        agent=(via or "").strip() or os.environ.get(RECORDED_BY_AGENT_ENV) or None,
         author=_author(m.paths.root),
         **entry_kwargs,
     )

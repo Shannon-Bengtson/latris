@@ -6,7 +6,7 @@ matter, whether the result surprises them, and who the report is for. Each answe
 explicit skip — is one ``PersonInput``. The report shows them, so a reader can tell a model the
 person shaped from one the AI built alone. See ``docs/engineering/AI_LAYER.md → "Checkpoints: asking the person"``.
 
-Answers are the person's words as relayed by the agent (``relayed_by``), not a sign-off: approving
+Answers are the person's words as relayed by the agent (``agent``), not a sign-off: approving
 a model is a separate act (``Signoff``, the maturity ladder).
 """
 
@@ -41,9 +41,9 @@ class PersonInput(_Base):
     answers: str | None = None  # the person's words, as relayed
     rationale: str | None = None  # why it was skipped
     covers: list[str] = Field(default_factory=list)  # element ids the checkpoint covered (structure: staleness)
-    relayed_by: str | None = None  # the agent that relayed it ("claude-code", "latris-mcp"); None: typed by the person
+    agent: str | None = None  # the agent that relayed it ("claude-code", "latris-mcp"); None: typed by the person
     author: HumanActor  # the responsible person (no AI-authored records)
-    recorded_at: datetime = Field(default_factory=now_utc)
+    at: datetime = Field(default_factory=now_utc)
 
     @model_validator(mode="after")
     def _outcome_has_its_text(self) -> PersonInput:

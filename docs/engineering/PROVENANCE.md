@@ -1,8 +1,9 @@
 # Provenance: one rule for everything
 
 *Proposed 2026-12-03, agreed 2026-12-04. Built so far: the target
-registry and the one resolver ("Order of work", step 1), and most of step
-2 (what is built is noted there); the rest is proposed. It changes [`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance
+registry and the one resolver ("Order of work", step 1), and step 2, one
+block and one ladder (what was built, and where it differs from the
+proposal, is noted there); the rest is proposed. It changes [`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance
 sections, the file map and the schema version); that doc is updated when
 the schema changes, not before. [`MODEL_TESTING.md`](MODEL_TESTING.md)
 relies on it.*
@@ -335,6 +336,17 @@ A new kind is a registration, not a new case in the integrity check.
 (The base isn't called an activity, though that is W3C PROV's word:
 `operations/activity.py` is already the list of recent changes.)
 
+**As built**, the shape above is the one every record is *read* in, not a
+class the stored records inherit. `schema/origins.py` registers the kinds
+and the origins that may point at each; `operations/origins.py` holds one
+reader per kind and `resolve_origin_record`, which returns any of them as
+an `OriginRecord`. The stored records keep the field names they have (an
+AI call's `model_id` and `approved_by`, a run's `algorithm`): renaming
+them would change the AI log and every result file for no gain a reader
+sees, since nothing reads those files except through their own model or
+the resolver. A review session is registered too, as a record a person's
+own (`human-direct`) work may point at.
+
 ### Taken from somewhere else
 
 A model started from the library, opened from a share link or brought in
@@ -595,10 +607,16 @@ renames land together.
    the entry files under `provenance/` with `operations/provenance.py`
    their one writer, and evidence checked by the citation check; the
    guards one block, one writer and one ladder (SCHEMA_NOTES.md →
-   "Provenance entries"). Still to come: `OriginRecord`, an AI's applied
-   proposal stamped with its call, and every `source_id` resolving.
-   Evidence from a dataset is still a `DataLink`, beside the entries; it
-   becomes evidence when a dataset becomes a target (step 4).
+   "Provenance entries"); the registry of origin records and its one
+   resolver, with `check integrity` reading it (as a read shape: "One
+   shape for what a thing came from" → "As built"); an AI's applied
+   proposal stamped with its call, in place of a prefix on the text
+   (SCHEMA_NOTES.md → "Source-id reference pattern"). That completes this
+   step, with two things moved to step 4 because each needs a kind of
+   target that arrives there: evidence from a dataset is still a
+   `DataLink`, beside the entries, until a dataset is a target; and the
+   log of model-type choices is still its own record, until the choice of
+   model type is one.
 3. **The same verbs and one view** ([#145](https://github.com/Shannon-Bengtson/latris/issues/145)).
    `add`, `list`, `show`, `edit`, `close` and `remove` for every kind;
    `latris provenance`, the API route, and the block in the report beside

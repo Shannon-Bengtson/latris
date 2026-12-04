@@ -32,7 +32,7 @@ from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import (
     Substrate,
 )
-from latris.schema.common import default_origin
+from latris.schema.common import default_provenance
 from latris.schema.model_types import get_model_type
 from latris.schema.provenance import Question, QuestionLog
 
@@ -90,7 +90,7 @@ def set_view_attribute(
     def _make_entry(tid: str, v: object):  # noqa: ANN202 — entry type varies by attribute
         entry = entry_fn(tid, v)
         if "origin" in type(entry).model_fields:
-            entry = entry.model_copy(update={"origin": default_origin()})
+            entry = entry.model_copy(update=default_provenance())
         if rationale is not None and "rationale" in type(entry).model_fields:
             entry = entry.model_copy(update={"rationale": rationale})
         return entry

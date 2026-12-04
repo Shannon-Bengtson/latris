@@ -44,7 +44,7 @@ from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, Substrate, new_id
 from latris.schema.attributes import ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin, default_origin
+from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.equation_model import (
     EQUATION_ROLES,
     FORMULA_ROLES,
@@ -343,7 +343,7 @@ def set_formula(
     if link:
         have = {(e.from_id, e.to_id) for e in substrate.edges if e.kind in LINK_KINDS}
         need = sorted({i for n in parsed.names for i in known[n]} - {tid})
-        added = [Edge(id=new_id("edge"), from_id=i, to_id=tid, kind="dependency", origin=default_origin())
+        added = [Edge(id=new_id("edge"), from_id=i, to_id=tid, kind="dependency", **default_provenance())
                  for i in need if (i, tid) not in have]
         if added:
             substrate.edges.extend(added)

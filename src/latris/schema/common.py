@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -28,18 +32,65 @@ ProvenanceOrigin = Literal[
 DEFAULT_ORIGIN_ENV = "LATRIS_DEFAULT_ORIGIN"
 
 
+@dataclass(frozen=True)
+class Producing:
+    """What is producing the things being written now: its origin, the record of it (an AI call, a
+    run) and the agent that did the work."""
+
+    origin: ProvenanceOrigin
+    source_id: str
+    agent: str | None = None
+
+
+_PRODUCING: ContextVar[Producing | None] = ContextVar("latris_producing", default=None)
+
+
+@contextmanager
+def produced_by(
+    source_id: str, *, origin: ProvenanceOrigin = "ai-proposed", agent: str | None = None
+) -> Iterator[None]:
+    """Everything created inside came from the record ``source_id``: it is stamped with that origin and
+    points at that record, whoever's session it is. How an applied AI proposal says which call made it."""
+    token = _PRODUCING.set(Producing(origin=origin, source_id=source_id, agent=agent))
+    try:
+        yield
+    finally:
+        _PRODUCING.reset(token)
+
+
+def producing() -> Producing | None:
+    """What is producing the things being written now, when something other than the session is."""
+    return _PRODUCING.get()
+
+
+def default_source_id() -> str | None:
+    """The record to point a thing created now at, when one is producing it (``produced_by``)."""
+    now = _PRODUCING.get()
+    return now.source_id if now else None
+
+
+def default_provenance() -> dict:
+    """The ``origin`` and ``source_id`` to stamp on a thing created without them."""
+    return {"origin": default_origin(), "source_id": default_source_id()}
+
+
 def default_origin() -> ProvenanceOrigin:
     """Origin to stamp on things created without an explicit one.
 
     ``human-direct`` unless ``LATRIS_DEFAULT_ORIGIN`` says otherwise — an AI
     agent driving the CLI sets it to ``ai-proposed`` so what it creates isn't
-    recorded as a person's work. Applied by the operations that *create*
-    nodes, links, attribute values, evidence and findings — never at load
-    time, so existing files keep the origin they were saved with.
+    recorded as a person's work — or unless a record is producing what is
+    written (``produced_by``: an applied AI proposal). Applied by the
+    operations that *create* nodes, links, attribute values, evidence and
+    findings — never at load time, so existing files keep the origin they
+    were saved with.
     """
     import os
     from typing import get_args
 
+    now = _PRODUCING.get()
+    if now is not None:
+        return now.origin
     value = os.environ.get(DEFAULT_ORIGIN_ENV, "").strip()
     if not value:
         return "human-direct"

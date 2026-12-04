@@ -90,6 +90,18 @@ the text a caller typed, and never resolve a target any other way
 (`tests/operations/test_targets.py` checks). Design and the remaining
 steps: `docs/engineering/PROVENANCE.md`.
 
+## What produced a thing
+
+A thing's `source_id` points at the record of what produced it (an AI
+call, an analysis run, a session, a person's answer). The kinds are
+registered in `schema/origins.py`; `operations/origins.py::resolve_origin_record`
+is the one way to find one. Never look a `source_id` up in a log
+yourself, and never call a proposal's `.apply()` directly: go through
+`ai/interactions.py::apply_proposal`, which stamps what the proposal
+writes with its call (`tests/ai/test_applied_provenance.py`,
+`tests/operations/test_origins.py`). A producer of your own wraps its
+writes in `schema/common.py::produced_by`.
+
 ## Root parameter convention
 
 Operations accept `root: Path | None = None`. CLI passes `None`

@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from latris.ai import prompts as prompt_lib
 from latris.ai.call import READ_ONLY_PROMPTS, RESPONSE_MODELS, run_call
-from latris.ai.interactions import get_interaction, list_interactions, set_adoption
+from latris.ai.interactions import apply_proposal, get_interaction, list_interactions, set_adoption
 from latris.operations import ai_bibliography
 from latris.repo import git
 from latris.repo.project import require_project
@@ -251,7 +251,7 @@ def ai_apply(interaction_id: str, body: AIApplyRequest, root: Root) -> dict[str,
         if body.approved_indices is not None:
             indices_set = set(body.approved_indices)
             proposal.new_references = [r for i, r in enumerate(proposal.new_references) if i in indices_set]
-        applied_ids = proposal.apply(paths)
+        applied_ids = apply_proposal(proposal, paths, interaction_id=record.id, model_id=record.model_id)
         set_adoption(record.id, adoption="approved", approved_by=approver, root=root)
         return {"applied_ids": applied_ids, "interaction_id": record.id}
 
@@ -282,7 +282,7 @@ def ai_apply(interaction_id: str, body: AIApplyRequest, root: Root) -> dict[str,
             if i + len(proposal.new_references) in indices_set or i in indices_set
         ]
 
-    applied_ids = proposal.apply(paths)
+    applied_ids = apply_proposal(proposal, paths, interaction_id=record.id, model_id=record.model_id)
 
     set_adoption(record.id, adoption="approved", approved_by=approver, root=root)
 

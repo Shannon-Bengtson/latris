@@ -75,7 +75,7 @@ show the underlying Git detail for users who can act on it.
 
 <optional body — human rationale from --message>
 
-Provenance: human-authored | ai-proposed | ai-verified
+Provenance: human-authored | ai-proposed
 Recorded-by-agent: <name>        # only when an AI agent ran the command
 Bookkeeping: derived             # only on a derived commit (a view re-projected)
 Undo-Of: <sha> | Redo-Of: <sha>  # only on an undo or a redo
@@ -144,8 +144,9 @@ Every AI-originated change commits as the human who approved it. The AI's role i
 
 1. `ai/interactions.jsonl` — append-only record of prompt, proposal,
    approval decision, timestamp.
-2. The commit trailer `Provenance: ai-proposed` or `ai-verified`.
-3. The `proposed_by` informant on any attribute the AI touched.
+2. The commit trailer `Provenance: ai-proposed`.
+3. What the change wrote: each factor, link, value and entry it added carries `origin: ai-proposed`,
+   the model as `agent`, and the call's ID as `source_id` (PROVENANCE.md).
 
 No separate "AI author" in `git log` — that would lie about accountability.
 

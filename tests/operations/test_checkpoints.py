@@ -218,10 +218,10 @@ def test_record_refuses_unknown_checkpoint_and_empty_answers(root: Path) -> None
         cp.record_input("framing", "  ", root=root)
 
 
-def test_relayed_by_names_the_agent(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_agent_names_who_relayed_it(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LATRIS_RECORDED_BY_AGENT", "claude-code")
     entry, _ = cp.record_input("framing", "It's for the board.", root=root)
-    assert entry.relayed_by == "claude-code"
+    assert entry.agent == "claude-code"
 
 
 def test_values_names_the_estimates_sensitivity_ranks_highest(sd_bathtub_root: Path) -> None:

@@ -30,7 +30,7 @@ from latris.repo.yaml_io import (
 from latris.schema import (
     Substrate,
 )
-from latris.schema.common import ProvenanceOrigin, default_origin
+from latris.schema.common import ProvenanceOrigin, default_origin, default_source_id
 from latris.schema.findings import (
     Finding,
     FindingCategory,
@@ -101,7 +101,7 @@ def record_new_finding(
         detail=detail,
         payload=dict(payload or {}),
         origin=origin,
-        source_id=source_id,
+        source_id=source_id or default_source_id(),
         source_type=source_type,
         target_ids=[t for t in resolved_ids if t],
         related_attributes=list(related_attributes or []),

@@ -59,6 +59,20 @@ epistemic source:
 An `apply()` that touches many elements groups its writes into one commit via
 `operations/batch.py` (nested batches defer to the outer one).
 
+### What an applied proposal writes says what produced it
+
+No call site calls a proposal's `apply()` itself. All three (the CLI's
+`ai call`, the server's approve route, a delegated task's apply) go through
+`ai/interactions.py::apply_proposal(proposal, paths, interaction_id=,
+model_id=)`, and a guard keeps it so (`tests/ai/test_applied_provenance.py`).
+The call's ID is allotted before the apply, so everything the proposal adds
+(factors, links, values, evidence, assumptions, questions, challenges)
+carries `origin: ai-proposed`, `source_id: <that call>` and, on an entry,
+the model as `agent`; the interaction is then logged under the same ID.
+The responsible person is still the `author`. A prompt never marks its own
+output in the text ("Surfaced by …"): the fields say it, and the report
+reads them. SCHEMA_NOTES.md → "Source-id reference pattern".
+
 ### AI mutations enrich, they don't clobber
 
 A cross-cutting rule for every mutating AI call, split by what it writes:
@@ -219,8 +233,10 @@ require_project()
       adapter.chat(model, system, user, response_model=ChallengeProposal)
 → render the proposal for the human
 → confirm() → [y/N]
-      yes → ChallengeProposal.apply(paths)  # → open_challenge → auto-commit
-            → record_interaction(adoption="approved", tokens, cost)
+      yes → apply_proposal(proposal, paths, interaction_id, model_id)
+            # → ChallengeProposal.apply → open_challenge → auto-commit;
+            #   the challenge points at this call
+            → record_interaction(interaction_id, adoption="approved", tokens, cost)
        no → ask for an optional reason (interactive only)
             → record_interaction(tokens, cost)
             → set_adoption(adoption="rejected", rejection_reason)

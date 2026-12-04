@@ -485,26 +485,51 @@ brings its own guard.
 
 ## Source-id reference pattern
 
-Every cell that didn't come from `human-direct` carries a
-`source_id: str | None` pointing to the originating record in the
-appropriate log:
+A thing's `origin` says how it came to be; its `source_id` points at the
+record of what produced it. The kinds of record are registered once
+(`schema/origins.py::ORIGIN_KINDS`), each with the origins that may point
+at it:
 
-| Origin | Pointer target |
-|---|---|
-| `human-elicited` | `ElicitationSession.id` (in `provenance/elicitations/...`) |
-| `ai-proposed` | `AIInteraction.id` (in `ai/interactions.jsonl`) |
-| `data-derived` | `AnalysisRun.id` (in `analysis/runs.jsonl`) |
-| `human-direct` | `null` |
-| `imported` | `null`, or the source project's pointer (needn't resolve locally) |
-| `mixed` | any one of the three records above, or `null` |
+| Record | Kind of ID | Stored in | A thing's origin |
+|---|---|---|---|
+| An AI call (`AIInteraction`) | `interaction` | `ai/interactions.jsonl` | `ai-proposed` |
+| An analysis run (`AnalysisRun`) | `analysis-run` | `analysis/runs.jsonl` | `data-derived` (a fitted value), `computed` (a result) |
+| An elicitation session (`ElicitationSession`) | `elicitation` | `provenance/elicitations/...` | `human-elicited` |
+| A working session (`Session`) | `session` | `provenance/sessions.yaml` | `human-elicited` |
+| A person's answer at a checkpoint (`PersonInput`) | `person-input` | `provenance/person-input.yaml` | `human-direct` |
+| A review session (`ReviewSession`) | `review-session` | `provenance/review-sessions.yaml` | `human-direct` |
 
-`latris check integrity` reports a `source_id` that names the wrong kind
-of record for its origin, or no recorded one, as a warning.
+`mixed` may point at any of them. `imported` carries the source project's
+pointer, which needn't resolve here. `source_id` is optional everywhere:
+a person's own work usually has none.
 
-This is polymorphic by convention — the field is just a string, and
-the target log to look in is determined by `origin`. The future
-`latris` library will resolve these via
-`session.source_record()` / `cell.source_record()` etc.
+Each kind keeps its own file and fields (a call its prompt and cost, a run
+its seed and settings, a session its attendees). One function finds any of
+them, `operations/origins.py::resolve_origin_record(source_id)`, and
+returns it in one shape, `schema/origins.py::OriginRecord`: `id`, `kind`,
+`words` ("an AI call"), `author`, `agent`, `at`, `read` (the datasets or
+parts of the model it read) and `summary`. `OriginRecord` is how a record
+is read, never how one is stored. A new kind of record is one entry in the
+registry and one reader beside the resolver;
+`tests/operations/test_origins.py` fails when either is missing, and when
+an ID kind placed as an origin in `schema/targets.py` isn't registered.
+
+`latris check integrity` reads its rule from the registry: a `source_id`
+that names a kind of record its origin can't point at is a
+`source_mismatch`, and one of the right kind that isn't recorded here is a
+`dangling_source`. Both are warnings.
+
+**What writes one.** Applying an AI proposal: every apply goes through
+`ai/interactions.py::apply_proposal`, which allots the call's ID first
+and writes under `schema/common.py::produced_by(call_id, agent=model)`.
+Every factor, link, value and entry the proposal adds then carries
+`origin: ai-proposed`, `source_id: <the call>` and, on an entry, the model
+as `agent` (`tests/ai/test_applied_provenance.py`; nothing else calls a
+proposal's `apply`). The same context is there for any other producer.
+Outside it, what a command writes takes its origin from who ran it: a
+person's is `human-direct`, an AI agent's on the command line is
+`ai-proposed` with the agent named and no `source_id`, because an agent
+driving the CLI leaves no recorded call to point at.
 
 ## First-class data and analysis objects
 
