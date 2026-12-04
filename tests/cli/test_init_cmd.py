@@ -89,7 +89,7 @@ def test_init_from_the_library(tmp_path: Path, git_identity, monkeypatch):
     assert "initialised" in r.output and "reproduce the original" in r.output
     paths = ProjectPaths(tmp_path / "holmes")
     assert load_model(ProjectFoundation, paths.project_yaml).name == "holmes"
-    assert paths.library_origin_yaml.is_file()
+    assert paths.imports_yaml.is_file()
 
 
 def test_init_from_the_library_json(tmp_path: Path, git_identity, monkeypatch):

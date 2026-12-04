@@ -705,11 +705,30 @@ renames land together.
    What a spec doesn't say per item: a role, a gate or a setting has no
    origin of its own (it takes the spec's), a description or a polarity
    takes its factor's or link's, and closed entries and sign-offs don't
-   travel (a share link never carried them). Still to build: library
-   models stating who checked what (no library file states a check yet,
-   so a load still shows everything as proposed by an AI and unchecked,
-   which is what the files can truthfully say today), the import record,
-   and the question when the source has changed.
+   travel (a share link never carried them).
+
+   The import is recorded once (`schema/imports.py`,
+   `operations/imports.py`, `provenance/imports.yaml`): what was brought
+   in, by whom, when, the Latris that built it, the factors, links and
+   sources that came with it, and a fingerprint of each thing as the
+   source stated it. It is an origin record like the others
+   (`resolve_origin_record` shows it), though no thing points at it: what
+   came with an import keeps the pointer it had. A library load writes
+   it in place of `provenance/library-origin.yaml`, which is still read
+   for projects made before. `latris replicate changed` compares a
+   library model as loaded with the one installed now, and `--ask`
+   raises one open question per difference, origin `computed`, about the
+   factor or link when the project still has it. Nothing else is
+   changed, and a difference is asked about once. Restating where a
+   thing came from or who checked it is not a difference.
+
+   Left open. No library file states a check or a person's authorship
+   yet, so a load still shows everything as proposed by an AI and
+   unchecked: that is what the files can truthfully say until someone
+   who checked a model against its source says so in its file. Latris
+   doesn't look for changes by itself: a person or the app asks
+   (`replicate changed`, `GET /api/library/changes`). Only a library
+   model's source is at hand to compare; a share link's sender is not.
 
 The Test stage (MODEL_TESTING.md → "Order of work") starts after step 2,
 since a test carries the block and the ladder.

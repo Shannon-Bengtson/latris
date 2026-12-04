@@ -233,7 +233,7 @@ milestone). These are history and are kept.
 | Design term | Pydantic model | On-disk file |
 |---|---|---|
 | Project foundation | `ProjectFoundation` | `project.yaml` |
-| Library origin | `LibraryOrigin` | `provenance/library-origin.yaml` (only in a project started from a library model: which one, and the Latris version that built it) |
+| Imports | `ImportLog` | `provenance/imports.yaml` (only in a project a model was brought into: a library model, a share link, a spec from another project; see "The record of an import"). Projects made before it have `provenance/library-origin.yaml` (`LibraryOrigin`), which is read and never written |
 | Research base refs | `ReferenceLibrary` | `research-base/references.yaml` (structured store; `references.bib` is created empty and reserved for BibTeX import/export) |
 | Research notes | *(Markdown, free-form)* | `research-base/notes.md` |
 | Substrate (L2) | `Substrate` | `substrate/conceptual.yaml` |
@@ -576,6 +576,16 @@ exported from. It is None for a check made here. The build spec carries a
 check as `checked: {by, at, given_in}` and a build stores it as it was
 made, never as the builder's (PROVENANCE.md → "Taken from somewhere
 else"; `tests/operations/test_import_changes_nothing.py`).
+
+### The record of an import
+
+`provenance/imports.yaml` (`ImportLog` of `ImportRecord`, IDs `import_…`)
+holds one record per model brought in: `kind` (`library`, `share-link`,
+`spec`), `name`, `library_id`, `latris_version`, `author`, `at`, `things`
+(the IDs that came with it) and `items` (a fingerprint of each thing as
+the source stated it, by a readable name: `factor: Smoking`,
+`sd.constants: Contact rate`). `provenance/library-origin.yaml` is what
+older projects have instead; it is read, never written.
 
 ## Source-id reference pattern
 

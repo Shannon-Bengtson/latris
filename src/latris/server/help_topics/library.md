@@ -35,6 +35,12 @@ In the app, a project that started from the library says so on its Frame stage, 
 
 Every library model carries checks: a number or answer from the original (a probability, a peak, an adjustment set, a cut set), with what Latris computed beside it. Each check says where the expected value comes from (printed in the source, a formula the model satisfies, or an exact calculation from the published inputs) and who has compared it with the original: nobody yet, an AI, or a person. **Replications** explains how they are made and checked.
 
+## When a library model is corrected
+
+A later Latris may correct a library model: a value fixed, an erratum taken in. Your project is never changed for you. `latris replicate changed` lists what the model you started from says differently now, and `latris replicate changed --ask` raises an open question about each difference, marked as raised by Latris. Take the correction or keep what you have, and close the question with which.
+
+The project records the load once: which model, who loaded it and when, and what came with it (`provenance/imports.yaml`).
+
 ## The sources are unread in your project
 
 The model's citations point at real works, but nobody has read them for your project, so they start as unverified, as anything an assistant adds does. Check the ones your work rests on before you rely on them.

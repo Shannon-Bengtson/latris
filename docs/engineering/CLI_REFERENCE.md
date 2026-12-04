@@ -118,9 +118,14 @@ The replications are also the **library**: starting points for a project of
 your own. `latris init <name> --from <id>` creates the project, builds the
 model, runs its analyses and prints how many of its results reproduce the
 original; the project's question is the model's, and
-`provenance/library-origin.yaml` records which model it started from. Its
-citations are recorded as attached by an AI (nobody has read the sources for
-this project). The server serves the same: `GET /api/library`,
+`provenance/imports.yaml` records which model it started from, who loaded
+it and what came with it. Its citations are recorded as attached by an AI
+(nobody has read the sources for this project), and so is everything else
+a model's file doesn't say a person wrote or checked. `latris replicate
+changed` says what the library model says differently now than when it was
+loaded (`GET /api/library/changes`), and `--ask` raises an open question
+about each difference (`POST /api/library/changes/ask`); nothing else is
+changed. The server serves the same: `GET /api/library`,
 `GET /api/library/{id}` (with its checks), `POST /api/library/{id}/load` (into
 the open project, which must have no factors and no uncommitted changes yet) and
 `GET /api/library/loaded`. Each catalogue entry lists the optional extras its

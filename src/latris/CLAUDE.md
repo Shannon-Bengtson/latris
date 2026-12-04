@@ -107,6 +107,17 @@ writes with its call (`tests/ai/test_applied_provenance.py`,
 `tests/operations/test_origins.py`). A producer of your own wraps its
 writes in `schema/common.py::produced_by`.
 
+## Bringing a model in
+
+A build spec carries each thing's origin and its check (`checked: {by, at}`), and a build keeps
+them: a check that came with a spec is stored as made by that person, on that date, in that model
+(`Check.given_in`), never as the builder's. `formalisms.spec_checked(item, verified_by)` is the one
+way a model type's spec code says whether an item is checked; pass it as the `checked=` argument
+every time, and `formalisms.keep_check` for what stands on the ladder
+(`tests/operations/test_import_changes_nothing.py`). An import (`build_from_spec(checks_from=…)`) is
+recorded once in `provenance/imports.yaml` (`operations/imports.py`). A new spec item that can be
+checked gets `origin` and `checked` fields and its export passes `**spec_checks(thing)`.
+
 ## Showing and changing entries
 
 Every kind of entry has the same verbs (`schema/provenance.py::ENTRY_VERBS`):
