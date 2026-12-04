@@ -267,16 +267,20 @@ def new_signoff(
     rationale: str | None = None,
     author: HumanActor | None = None,
     fingerprint: str | None = None,
+    tests: str | None = None,
 ) -> Signoff:
     """A sign-off given now, carrying the fingerprint of what it covers. A sign-off is a person's own
     act whoever typed it, so its origin is never an AI's proposal; ``agent`` still names the agent
-    that recorded it. ``author`` is the person signing, when it isn't the configured one."""
+    that recorded it. ``author`` is the person signing, when it isn't the configured one. ``tests`` is
+    the state of the model's tests it was given under: read now unless the caller carries one."""
     from latris.operations.maturity import signoff_fingerprint
+    from latris.operations.test_state import signoff_line
 
     return new_entry(
         Signoff, paths, origin="human-direct", agent=_agent(), target_id=target_id, role=role,
         statement=statement, rationale=(rationale or "").strip(),
         fingerprint=signoff_fingerprint(target_id, paths) if fingerprint is None else fingerprint,
+        tests=signoff_line(paths) if tests is None else tests,
         **({"author": author} if author is not None else {}),
     )
 

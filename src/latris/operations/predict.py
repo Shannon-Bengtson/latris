@@ -272,6 +272,8 @@ class LoadedModel:
             "latris_version": latris.__version__, "written_with": written_with,
             "review": _review(paths, pinned.milestone if pinned else None),
         }
+        self._paths = paths
+        self._testing: dict[str, Any] | None = None
         self.notes: list[str] = []
         if _older(latris.__version__, written_with):
             self.notes.append(f"this version of the model was written with latris {written_with} and is being "
@@ -283,7 +285,43 @@ class LoadedModel:
 
     def describe(self) -> dict[str, Any]:
         """The contract as a caller reads it, with this version's provenance."""
-        return {**contract_ops._describe(self.contract, self.predictor), "provenance": dict(self.provenance)}
+        testing = self.testing
+        return {**contract_ops._describe(self.contract, self.predictor), "provenance": dict(self.provenance),
+                "testing": {"summary": testing["summary"], "counts": testing["counts"]}}
+
+    @property
+    def testing(self) -> dict[str, Any]:
+        """The state of the model's tests at this version (``operations/test_state.for_predict``), read once."""
+        if self._testing is None:
+            from latris.operations import test_state
+
+            try:
+                self._testing = test_state.for_predict(self._paths, self.model_type, self._ins)
+            except Exception as exc:  # noqa: BLE001 - a version whose tests can't be read still predicts
+                self._testing = {"summary": f"The tests of this version could not be read: {exc}", "counts": {},
+                                 "failed": [], "tested_range": {}}
+        return self._testing
+
+    def _testing_block(self, values: dict[str, Any]) -> dict[str, Any]:
+        """The ``testing`` block of one call: the counts, each failed and unaccepted test of an output the
+        call returns, and each given input outside the range the tests exercised."""
+        state = self.testing
+        returned = {contract_ops.entry_key(o): o.name for o in self.contract.outputs}
+        names = {contract_ops.entry_key(i): i.name for i in self.contract.inputs}
+        warnings = [f"output {returned[k]}: a test of it fails and nobody has accepted the failure "
+                    f"({f['statement']})" for f in state["failed"] for k in f["reads"] if k in returned]
+        for k, value in values.items():
+            r = state["tested_range"].get(k)
+            if r is None or isinstance(value, bool) or not isinstance(value, int | float):
+                continue
+            if value < r["low"] or value > r["high"]:
+                units = r["units"] or ""
+                warnings.append(f"input {names.get(k, k)} = {with_units(f'{value:g}', units)} is outside the range "
+                                f"the model's tests exercised ({_span(r['low'], r['high'], units)})")
+        return {"summary": state["summary"], "counts": state["counts"],
+                "failed": [{"id": f["id"], "statement": f["statement"], "found": f["found"]}
+                           for f in state["failed"]],
+                "warnings": warnings}
 
     # ── one call ──
 
@@ -334,7 +372,7 @@ class LoadedModel:
         if self.provenance["uncommitted_changes"]:
             notes.append("the model has changes that aren't saved yet, so this result can't be traced to a commit")
         return {"outputs": self._outputs(run.outputs), "inputs": used, "warnings": notes,
-                "provenance": dict(self.provenance)}
+                "testing": self._testing_block(values), "provenance": dict(self.provenance)}
 
     def _inputs(self, given: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str], dict[str, Any], list[str]]:
         """What the run takes (values and modes by key), what was used for each input, and range warnings."""

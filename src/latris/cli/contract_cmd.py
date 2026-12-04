@@ -346,6 +346,9 @@ def predict(
             console.print(f"[dim]with {escape(using)}[/dim]")
         for w in result["warnings"]:
             console.print(f"[yellow]![/yellow] {escape(w)}")
+        for w in result["testing"]["warnings"]:
+            console.print(f"[yellow]![/yellow] {escape(w)}")
+        console.print(f"[dim]Tests: {escape(result['testing']['summary'])}[/dim]")
         p = result["provenance"]
         review = p["review"]
         stood = (review["milestone"] or {}).get("maturity") or review["maturity"]

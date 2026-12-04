@@ -99,7 +99,7 @@ def spec_signoffs(paths: ProjectPaths, name: Namer) -> list[SpecSignoff]:
             continue  # about something a spec has no name for (a source, a dataset)
         stands = s.closed is None and bool(s.fingerprint) and s.fingerprint == signoff_fingerprint(s.target_id, paths)
         out.append(SpecSignoff(target=target, scope=s.statement, role=s.role, notes=s.rationale, by=s.author.name,
-                               at=s.signed_at, stands=stands, closed=spec_closed(s)))
+                               at=s.signed_at, stands=stands, tests=s.tests, closed=spec_closed(s)))
     return out
 
 
@@ -118,7 +118,9 @@ def keep_signoffs(paths: ProjectPaths, signoffs: list[SpecSignoff], target_id: C
         entry = new_signoff(
             paths, target_id=tid, role=s.role, statement=s.scope, rationale=s.notes,
             author=HumanActor(name=s.by) if s.by else author(paths.root), fingerprint=None if s.stands else "",
+            tests=s.tests or "",
         )
+        entry.tests = s.tests
         entry.agent = None
         if s.at is not None:
             entry.signed_at = s.at

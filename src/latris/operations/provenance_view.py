@@ -120,7 +120,8 @@ def _said(entry: Entry, project: _Project, thing: Any | None) -> str:
         return f"{source} ({'; '.join(found)})" + (f": {entry.statement}" if entry.statement else "")
     if isinstance(entry, Signoff):
         lapsed = "" if entry.closed or ladder.stands(entry, thing) else ", given for an earlier state"
-        return f"{entry.author.name}, {entry.role}, {_day(entry.signed_at)}{lapsed}"
+        tests = f"; tests then: {entry.tests}" if entry.tests else ""
+        return f"{entry.author.name}, {entry.role}, {_day(entry.signed_at)}{lapsed}{tests}"
     return entry.statement
 
 

@@ -98,8 +98,34 @@ def add_prediction(
                                      metric=observe.get("metric") or ("final" if out.needs_metric else None),
                                      state=observe.get("state") or None)
         claim["units"] = claim["units"] or out.units or None
+        said = _model_says(paths, model_type, claim["observe"])
+        if said is not None:
+            claim["model_said"], claim["model_said_units"] = said
     return provenance.add_prediction(statement, horizon, claim={k: v for k, v in claim.items() if v is not None},
                                      root=paths.root)
+
+
+def _model_says(paths: ProjectPaths, model_type: str, observe: Observation) -> tuple[float, str | None] | None:
+    """What the model gives for an output now, in its own units. None when it can't be read: the model
+    doesn't run, or the output is not one number."""
+    from latris.operations._actor import author
+    from latris.operations.test_kinds.behaviour import _Reader
+    from latris.schema.model_tests import Criterion, ModelTest
+
+    try:
+        asked = ModelTest(id="unsaved", model_type=model_type, kind="magnitude", statement="-", observe=observe,
+                          criterion=Criterion(), author=author(paths.root))
+        reader = _Reader(asked, paths)
+        value = reader.read(changed=False)
+    except Exception:  # noqa: BLE001 - best effort: a claim is still a claim when the model can't be read
+        return None
+    return (value, reader.units) if isinstance(value, int | float) else None
+
+
+def _said_then(p: Prediction) -> str:
+    if p.model_said is None:
+        return ""
+    return f"the model said {with_units(number(p.model_said), p.model_said_units or '')} when this was written"
 
 
 # ── recording the outcome ────────────────────────────────────────────
@@ -194,10 +220,11 @@ def _claim(p: Prediction, names: dict[str, str]) -> str:
         said.append(f"at least {n(p.low)}")
     elif p.high is not None:
         said.append(f"at most {n(p.high)}")
+    then = _said_then(p)
     if not said:
-        return what
+        return f"{what}; {then}" if what and then else what
     words = said[0] if len(said) == 1 else f"{said[0]} ({said[1]})"
-    return f"{what}: {words}" if what else words
+    return (f"{what}: {words}" if what else words) + (f"; {then}" if then else "")
 
 
 def _found(p: Prediction) -> tuple[str, float | None, float | None]:
@@ -269,4 +296,5 @@ def describe(s: Scored) -> dict[str, Any]:
     """A claim for a surface that shows one: its record, what it says, and how it stands."""
     p = s.prediction
     return {**p.model_dump(mode="json"), "written": id_timestamp(p.id).date().isoformat(), "claim": s.claim,
-            "found": s.found, "overdue": s.overdue, "error": s.error, "brier": s.brier}
+            "found": s.found, "overdue": s.overdue, "error": s.error, "brier": s.brier,
+            "said_then": _said_then(p)}

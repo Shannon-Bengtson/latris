@@ -227,6 +227,14 @@ def extract_claims(
     from latris.operations.result_claims import claims_by_section
 
     extra = claims_by_section(model_type, paths).get(section_type, [])
+    if section_type in ("assumptions_limitations", "open_questions"):
+        # A failed test nobody has accepted limits what the results can be used for, and it is open.
+        from latris.operations import test_state
+
+        failing = test_state.limits(model_type, paths)
+        if failing:
+            claims = [c for c in claims if c != "No assumptions recorded."]
+            extra = [*extra, *failing]
     if extra:
         placeholders = ("Insufficient model structure", "No open questions, challenges")
         claims = [c for c in claims if not c.startswith(placeholders)] + extra
