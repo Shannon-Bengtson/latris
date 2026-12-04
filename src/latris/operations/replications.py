@@ -233,7 +233,7 @@ def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", 
         else:
             upload_dataset(data, name=_dataset_name(data), root=root)
     with _recorded_as(verified_by):
-        built = build_from_spec(spec, verified_by=verified_by, root=root)
+        built = build_from_spec(spec, verified_by=verified_by, checks_from=f"{rep.title} (library)", root=root)
     if built.notes:
         raise ValueError(f"replication {rep_id!r}: " + "; ".join(built.notes))
     if len(built.analyses) != len(spec.analyses):

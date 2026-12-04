@@ -14,6 +14,7 @@ from latris.operations.formalisms import (
     default_origin,
     register,
     spec_checked,
+    spec_checks,
 )
 
 
@@ -172,11 +173,11 @@ def _apply(block, verified_by: str, root: Path) -> int:
         fields = {k: v for k, v in (("label", b.label), ("probability", b.probability), ("value", b.value),
                                     ("notes", b.notes)) if v is not None}
         dt.set_branch(b.link, **fields, origin=b.origin or default_origin(verified_by), source_id=b.source,
-                      checked=spec_checked(b.verified, verified_by), root=root)
+                      checked=spec_checked(b, verified_by), root=root)
         n += 1
     for x in block.payoffs:
         dt.set_payoff(x.node, x.value, origin=x.origin or default_origin(verified_by), source_id=x.source,
-                      checked=spec_checked(x.verified, verified_by), notes=x.notes, root=root)
+                      checked=spec_checked(x, verified_by), notes=x.notes, root=root)
         n += 1
     n += _psa.spec_apply("decision_tree", block.ranges, verified_by, root)
     return n + _psa.spec_apply_correlations("decision_tree", block.correlations, verified_by, root)
@@ -196,11 +197,11 @@ def _export(paths, labels: dict[str, str]):
     ends = {e.id: (e.from_id, e.to_id) for e in sub.edges}
     branches = [SpecDTBranch(link=f"{labels[ends[b.target_id][0]]} -> {labels[ends[b.target_id][1]]}", label=b.label,
                              probability=b.probability, value=b.value, notes=b.notes, source=b.source_id,
-                             origin=b.origin, verified=b.checked is not None)
+                             origin=b.origin, **spec_checks(b))
                 for b in dt.get_branches(root=paths.root).entries
                 if b.target_id in ends and all(x in labels for x in ends[b.target_id])]
     payoffs = [SpecDTPayoff(node=labels[x.target_id], value=x.value, notes=x.notes, source=x.source_id,
-                            origin=x.origin, verified=x.checked is not None)
+                            origin=x.origin, **spec_checks(x))
                for x in dt.get_payoffs(root=paths.root).entries if x.target_id in labels]
     unc = [SpecDTUncertainty(node=labels[x.target_id], name=x.uncertainty)
            for x in dt.get_chances(root=paths.root).entries if x.target_id in labels]

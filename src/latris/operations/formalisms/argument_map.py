@@ -13,6 +13,7 @@ from latris.operations.formalisms import (
     default_origin,
     register,
     spec_checked,
+    spec_checks,
 )
 
 _BASIS = {"checked": "a checked source", "cited": "a source not yet checked", "none": "no source",
@@ -174,12 +175,12 @@ def _apply(block, verified_by: str, root: Path) -> int:
     for ln in block.links:
         am.set_link(ln.link, relation=ln.relation, reason=ln.reason, warrant=ln.warrant, qualifier=ln.qualifier,
                     notes=ln.notes, origin=ln.origin or default_origin(verified_by), source_id=ln.source,
-                    checked=spec_checked(ln.verified, verified_by), root=root)
+                    checked=spec_checked(ln, verified_by), root=root)
         n += 1
     for c in block.claims:
         am.set_claim(c.node, assessment=c.assessment, rationale=c.rationale,
                      origin=c.origin or default_origin(verified_by), source_id=c.source,
-                     checked=spec_checked(c.verified, verified_by), root=root)
+                     checked=spec_checked(c, verified_by), root=root)
         n += 1
     return n
 
@@ -198,11 +199,11 @@ def _export(paths, labels: dict[str, str]):
     links = [SpecArgumentLink(link=f"{labels[ends[x.target_id][0]]} -> {labels[ends[x.target_id][1]]}",
                               relation=x.relation, reason=x.reason, warrant=x.warrant, qualifier=x.qualifier,
                               notes=x.notes, source=x.source_id, origin=x.origin,
-                              verified=x.checked is not None)
+                              **spec_checks(x))
              for x in am.get_links(root=paths.root).entries
              if x.target_id in ends and all(e in labels for e in ends[x.target_id])]
     claims = [SpecArgumentClaim(node=labels[x.target_id], assessment=x.assessment, rationale=x.rationale,
-                                source=x.source_id, origin=x.origin, verified=x.checked is not None)
+                                source=x.source_id, origin=x.origin, **spec_checks(x))
               for x in am.get_claims(root=paths.root).entries if x.target_id in labels]
     return SpecArgumentMap(elements=elements, links=links, claims=claims)
 

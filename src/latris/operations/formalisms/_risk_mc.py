@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked
+from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
 
 _ANALYSIS = {"fault_tree": "ft_monte_carlo", "bow_tie": "bowtie_monte_carlo", "event_tree": "et_monte_carlo"}
 _TITLE = {"fault_tree": "Fault tree: uncertainty (Monte Carlo)", "bow_tie": "Bow-tie: uncertainty (Monte Carlo)",
@@ -122,7 +122,7 @@ def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
     for u in entries:
         ru.set_uncertainty(model_type, u.node, u.distribution, dict(u.params), given=list(u.given.items()) or None,
                            rationale=u.rationale, source_id=u.source, origin=u.origin or default_origin(verified_by),
-                           checked=spec_checked(u.verified, verified_by), root=root)
+                           checked=spec_checked(u, verified_by), root=root)
     return len(entries)
 
 
@@ -141,5 +141,5 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
         out.append(SpecRiskUncertainty(node=labels[e.target_id], distribution=e.distribution,  # type: ignore[arg-type]
                                        params=dict(e.params), given={labels[h]: a for h, a in given.items()},
                                        rationale=e.rationale, source=e.source_id, origin=e.origin,
-                                       verified=e.checked is not None))
+                                       **spec_checks(e)))
     return sorted(out, key=lambda u: (u.node, sorted(u.given.items())))

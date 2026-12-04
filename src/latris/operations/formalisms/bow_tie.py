@@ -14,6 +14,7 @@ from latris.operations.formalisms import (
     default_origin,
     register,
     spec_checked,
+    spec_checks,
 )
 
 
@@ -173,12 +174,12 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
         return None
     barriers = [
         SpecBTBarrier(node=labels[b.target_id], type=b.barrier_type, status=b.status, owner=b.owner, pfd=b.pfd,
-                      source=b.source_id, origin=b.origin, verified=b.checked is not None, notes=b.notes)
+                      source=b.source_id, origin=b.origin, **spec_checks(b), notes=b.notes)
         for b in bt.get_barriers(root=paths.root).entries if b.target_id in labels
     ]
     freqs = [
         SpecBTFrequency(node=labels[f.target_id], frequency=f.frequency, source=f.source_id, origin=f.origin,
-                        verified=f.checked is not None, notes=f.notes)
+                        **spec_checks(f), notes=f.notes)
         for f in bt.get_frequencies(root=paths.root).entries if f.target_id in labels
     ]
     return SpecBowTie(elements=elements, barriers=barriers, frequencies=freqs,
@@ -191,8 +192,8 @@ def _apply(spec_bt, verified_by: str, root: Path) -> int:
 
     origin_default = default_origin(verified_by)
 
-    def checked(v: bool) -> bool:
-        return spec_checked(v, verified_by)
+    def checked(item: object) -> bool:
+        return spec_checked(item, verified_by)
 
     n = 0
     for e in spec_bt.elements:
@@ -201,12 +202,12 @@ def _apply(spec_bt, verified_by: str, root: Path) -> int:
     for b in spec_bt.barriers:
         bt_ops.set_barrier(
             b.node, barrier_type=b.type, status=b.status, owner=b.owner, pfd=b.pfd, notes=b.notes,
-            origin=b.origin or origin_default, source_id=b.source, checked=checked(b.verified), root=root,
+            origin=b.origin or origin_default, source_id=b.source, checked=checked(b), root=root,
         )
         n += 1
     for f in spec_bt.frequencies:
         bt_ops.set_frequency(f.node, f.frequency, origin=f.origin or origin_default, source_id=f.source,
-                             checked=checked(f.verified), notes=f.notes, root=root)
+                             checked=checked(f), notes=f.notes, root=root)
         n += 1
     return n + _risk_mc.spec_apply("bow_tie", spec_bt.uncertainty, verified_by, root)
 

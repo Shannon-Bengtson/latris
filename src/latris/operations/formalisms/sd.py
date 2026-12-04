@@ -13,7 +13,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from latris.operations.formalisms import ChatOp, ChatTool, Formalism, ResultKind, default_origin, register
+from latris.operations.formalisms import (
+    ChatOp,
+    ChatTool,
+    Formalism,
+    ResultKind,
+    default_origin,
+    keep_check,
+    register,
+    spec_check_of,
+)
 from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin
 
 _MAX_ROWS = 8  # rows a result table shows before folding the rest (as exporters.results)
@@ -423,9 +432,10 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
     from latris.operations.build import _parents_first
 
     for sc in _parents_first(sd.scenarios):
-        sd_scenarios.set_scenario(sc.name, sc.set, description=sc.description, extends=sc.extends,
-                                  rationale=sc.rationale, origin=sc.origin or default_origin,  # type: ignore[arg-type]
-                                  source_id=sc.source, root=root)
+        made, _ = sd_scenarios.set_scenario(
+            sc.name, sc.set, description=sc.description, extends=sc.extends, rationale=sc.rationale,
+            origin=sc.origin or default_origin, source_id=sc.source, root=root)  # type: ignore[arg-type]
+        keep_check(sc, made.id, root)
         n += 1
     return n
 
@@ -470,7 +480,7 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
     scenarios = [
         SpecScenario(
             name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
-            source=s.source_id,
+            source=s.source_id, checked=spec_check_of(s),
             set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides if named(o.target_id)],
         )
         for s in sd_scenarios.load(paths).scenarios

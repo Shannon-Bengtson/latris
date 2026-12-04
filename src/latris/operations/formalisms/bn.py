@@ -12,7 +12,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from latris.operations.formalisms import ChatOp, ChatTool, Formalism, ResultKind, default_origin, register
+from latris.operations.formalisms import (
+    ChatOp,
+    ChatTool,
+    Formalism,
+    ResultKind,
+    default_origin,
+    keep_check,
+    register,
+    spec_check_of,
+)
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 # ── results: render ──────────────────────────────────────────────────
@@ -591,12 +600,13 @@ def _apply(block, verified_by: str, root: Path) -> int:
         return [f"{k}=" + ",".join(f"{st}:{v:g}" for st, v in d.items()) for k, d in block.items()]
 
     for sc in _parents_first(block.scenarios):
-        bn_scenarios.set_scenario(
+        made, _ = bn_scenarios.set_scenario(
             sc.name, observe=[f"{k}={v}" for k, v in sc.observe.items()], soft=dist(sc.soft),
             likelihood=dist(sc.likelihood), set_=[f"{k}={v}" for k, v in sc.set.items()], tables=sc.tables,
             extends=sc.extends, description=sc.description, rationale=sc.rationale,
             origin=sc.origin or origin, source_id=sc.source, root=root,  # type: ignore[arg-type]
         )
+        keep_check(sc, made.id, root)
         n += 1
     return n
 
@@ -669,7 +679,7 @@ def _export(paths, labels: dict[str, str]):
     scenarios = [
         SpecBNScenario(
             name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
-            source=s.source_id, observe={labels[k]: v for k, v in s.evidence.items()},
+            source=s.source_id, checked=spec_check_of(s), observe={labels[k]: v for k, v in s.evidence.items()},
             soft={labels[k]: v for k, v in s.soft.items()}, likelihood={labels[k]: v for k, v in s.likelihood.items()},
             set={labels[k]: v for k, v in s.interventions.items()}, tables=[table_text(o) for o in s.tables],
         )

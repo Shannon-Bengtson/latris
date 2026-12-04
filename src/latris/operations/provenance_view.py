@@ -86,7 +86,10 @@ def _day(at: datetime) -> str:
 
 def check_words(checked: Any) -> str:
     """A check for a reader: who and when. Nothing when there is none."""
-    return f"checked by {checked.author.name} on {_day(checked.at)}" if checked else ""
+    if not checked:
+        return ""
+    where = f", in {checked.given_in}" if getattr(checked, "given_in", None) else ""
+    return f"checked by {checked.author.name} on {_day(checked.at)}{where}"
 
 
 def byline(entry: Entry) -> str:

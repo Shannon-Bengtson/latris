@@ -38,7 +38,7 @@ class Producing:
     run) and the agent that did the work."""
 
     origin: ProvenanceOrigin
-    source_id: str
+    source_id: str | None
     agent: str | None = None
 
 
@@ -52,6 +52,22 @@ def produced_by(
     """Everything created inside came from the record ``source_id``: it is stamped with that origin and
     points at that record, whoever's session it is. How an applied AI proposal says which call made it."""
     token = _PRODUCING.set(Producing(origin=origin, source_id=source_id, agent=agent))
+    try:
+        yield
+    finally:
+        _PRODUCING.reset(token)
+
+
+@contextmanager
+def stamped_as(origin: ProvenanceOrigin | None) -> Iterator[None]:
+    """Everything created inside has this origin, as the model it is brought in from says. None changes
+    nothing. Whatever record is producing the work (``produced_by``) is still what it points at."""
+    if origin is None:
+        yield
+        return
+    now = _PRODUCING.get()
+    token = _PRODUCING.set(Producing(origin=origin, source_id=now.source_id if now else None,
+                                     agent=now.agent if now else None))
     try:
         yield
     finally:
@@ -160,6 +176,9 @@ class Check(_Base):
 
     author: HumanActor
     at: datetime = Field(default_factory=now_utc)
+    # The model it was made in, when it came here with an import (a library model, a share link, a spec
+    # exported from another project): "Asia (library)". None for a check made in this project.
+    given_in: str | None = None
 
 
 class Provenanced(_Base):

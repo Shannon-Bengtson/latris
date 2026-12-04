@@ -63,6 +63,7 @@ from latris.schema.build_spec import (
     SpecFinding,
     SpecInterpretation,
     SpecLink,
+    SpecQuestion,
     SpecSource,
 )
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
@@ -132,8 +133,8 @@ def _namer(substrate: Substrate, labels: dict[str, str]) -> Callable[[str | None
     return name
 
 
-def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
-              ) -> tuple[list[SpecFactor], list[SpecLink], list[SpecSource]]:
+def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str], spec_origin: str | None,
+              spec_by: str | None) -> tuple[list[SpecFactor], list[SpecLink], list[SpecSource]]:
     """The factors and links with what is said about them, and the sources they cite."""
     descriptions = {e.target_id: e.value
                     for e in load_model_or_default(DescriptionSet, paths.descriptions_yaml).entries}
@@ -153,16 +154,20 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
         for e in evidence:
             if e.target_id != target_id or e.is_against != against:
                 continue
+            own = e.origin if e.origin != spec_origin else None  # said only when not the spec's
+            by = e.author.name if e.author.name != spec_by else None
             if e.support_verdict != "unverified" and not isinstance(out.get(e.bibkey), SpecCitation):
-                out[e.bibkey] = SpecCitation(key=e.bibkey, check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
+                out[e.bibkey] = SpecCitation(key=e.bibkey, origin=own, by=by,
+                                             check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
             else:
-                out.setdefault(e.bibkey, e.bibkey)
+                out.setdefault(e.bibkey, SpecCitation(key=e.bibkey, origin=own, by=by) if own or by else e.bibkey)
         return list(out.values())
 
     factors = [
         SpecFactor(
             label=e.label, kind=e.kind, description=descriptions.get(e.id),
             sources=cites(e.id, against=False), contradicts=cites(e.id, against=True),
+            origin=e.origin, checked=formalisms.spec_check_of(e),
         )
         for e in substrate.entities
     ]
@@ -176,11 +181,13 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str]
             "weight": weights.get(edge.id), "description": descriptions.get(edge.id),
             "confidence": confidence.get(edge.id),
             "sources": cites(edge.id, against=False), "contradicts": cites(edge.id, against=True),
+            "origin": edge.origin, "checked": formalisms.spec_check_of(edge),
         }))
     sources = [
         SpecSource(
             key=r.bibkey, title=r.title, authors=list(r.authors), year=r.year, container=r.container,
-            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via, **_extract(r),
+            doi=r.doi, url=r.url, notes=r.notes, cited_via=r.cited_via, origin=r.origin,
+            checked=formalisms.spec_check_of(r), **_extract(r),
         )
         for r in load_model_or_default(ReferenceLibrary, paths.references_yaml).entries
     ]
@@ -205,11 +212,12 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
 
     return {
         "assumptions": [
-            SpecAssumption(text=a.statement, target=name(a.target_id), rationale=a.rationale)
+            SpecAssumption(text=a.statement, target=name(a.target_id), rationale=a.rationale, origin=a.origin,
+                           by=a.author.name)
             for a in load_model_or_default(AssumptionLog, paths.assumptions_yaml).entries
         ],
-        "questions": [q.statement for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries
-                      if q.stands],
+        "questions": [SpecQuestion(text=q.statement, origin=q.origin, by=q.author.name)
+                      for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries if q.stands],
         "findings": [
             SpecFinding(
                 statement=f.statement, category=f.category, detail=f.detail,
@@ -218,11 +226,12 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
             for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
         ],
         "challenges": [
-            SpecChallenge(statement=c.statement, target=name(c.target_id))
+            SpecChallenge(statement=c.statement, target=name(c.target_id), origin=c.origin, by=c.author.name)
             for c in load_model_or_default(ChallengeLog, paths.challenges_yaml).entries if c.state == "open"
         ],
         "decisions": [
-            SpecDecision(statement=d.statement, rationale=d.rationale, target=name(d.target_id))
+            SpecDecision(statement=d.statement, rationale=d.rationale, target=name(d.target_id), origin=d.origin,
+                         by=d.author.name)
             for d in load_model_or_default(DecisionLog, paths.decisions_yaml).entries
         ],
         "interpretation": [
@@ -242,6 +251,24 @@ def _spec_outcome(paths: ProjectPaths, model_type: str | None, labels: dict[str,
     # states are its outcomes but aren't given as a spec's ``outcome``.
     outcome_ids = sorted(plugin.outcome_ids(paths)) if plugin and plugin.outcome_role else []
     return next((labels[i] for i in outcome_ids if i in labels), None)
+
+
+def _spec_origin(substrate: Substrate):  # noqa: ANN202
+    """The spec's own origin, for what states none (roles, gates, settings): the one most of the model's
+    factors and links have."""
+    from collections import Counter
+
+    counts = Counter(x.origin for x in [*substrate.entities, *substrate.edges])
+    return counts.most_common(1)[0][0] if counts else None
+
+
+def _spec_by(paths: ProjectPaths) -> str | None:
+    """The person most of the model's citations were attached by: the one a citation that names nobody is
+    taken to be from."""
+    from collections import Counter
+
+    counts = Counter(e.author.name for e in load_model_or_default(EvidenceLog, paths.evidence_yaml).citations)
+    return counts.most_common(1)[0][0] if counts else None
 
 
 def _spec_context(foundation: ProjectFoundation) -> SpecContext | None:
@@ -265,11 +292,13 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
     _require_unique_labels(substrate)
-    factors, links, sources = _spec_map(paths, substrate, labels)
+    spec_origin, spec_by = _spec_origin(substrate), _spec_by(paths)
+    factors, links, sources = _spec_map(paths, substrate, labels, spec_origin, spec_by)
     blocks = {f.spec_field: f.spec_export(paths, labels)
               for f in formalisms.all_formalisms() if f.spec_field and f.spec_export is not None}
     spec = BuildSpec(
-        model_type=model_type, context=_spec_context(foundation),
+        model_type=model_type, made_in=foundation.name or paths.root.name, origin=spec_origin, by=spec_by,
+        context=_spec_context(foundation),
         outcome=_spec_outcome(paths, model_type, labels), factors=factors, links=links, sources=sources,
         **_spec_records(paths, model_type, _namer(substrate, labels)),
         analyses=_export_analyses(paths), carried_results=_export_carried(paths),

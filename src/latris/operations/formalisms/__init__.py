@@ -24,13 +24,18 @@ can't create import cycles.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from latris.schema.common import ProvenanceOrigin
+from latris.schema.common import Check, HumanActor, ProvenanceOrigin
 from latris.schema.workflow import is_place, require_step
+
+if TYPE_CHECKING:
+    from latris.schema.build_spec import SpecChecked
 
 Claims = Callable[[Any, str], list[str]]  # (paths, section) → claims; sections below
 CLAIM_SECTIONS = ("structure", "answer", "gaps", "implications", "sensitivity")
@@ -336,13 +341,84 @@ def problem_labels(substrate) -> dict[str, str]:
     return labels
 
 
-def spec_checked(verified: bool, verified_by: str) -> bool:
-    """A spec value marked verified counts as checked only when a person built the spec: only a person checks."""
-    return verified and verified_by == "human"
+# Where the spec being built was written (the model its checks were made in), while a build keeps the
+# checks it carries; None when it doesn't (``build.build_from_spec`` decides).
+_CHECKS_FROM: ContextVar[str | None] = ContextVar("latris_spec_checks_from", default=None)
+_SPEC_ORIGIN: ContextVar[ProvenanceOrigin | None] = ContextVar("latris_spec_origin", default=None)
+
+
+@contextmanager
+def keeping_checks_from(made_in: str | None, origin: ProvenanceOrigin | None = None) -> Iterator[None]:
+    """While a spec is applied: the checks its items carry are kept, as made in ``made_in``. With None
+    they are dropped, and an item counts as checked only by its ``verified`` flag. ``origin`` is the
+    spec's own: what an item that states none is stamped with."""
+    from latris.operations._actor import carrying
+    from latris.schema.common import stamped_as
+
+    token, origin_token = _CHECKS_FROM.set(made_in), _SPEC_ORIGIN.set(origin)
+    try:
+        with carrying(), stamped_as(origin):
+            yield
+    finally:
+        _CHECKS_FROM.reset(token)
+        _SPEC_ORIGIN.reset(origin_token)
+
+
+def keep_check(item: Any, target: str, root: Path) -> None:
+    """Put the check a spec item carries on the thing just made from it (a factor, a link, a source, a
+    scenario: what stands on the ladder), as it was made in the model the spec was written from."""
+    from latris.operations._actor import carry
+    from latris.operations.maturity import mark_checked
+
+    carried = carried_check(item)
+    if carried is not None:
+        carry(carried)
+        try:
+            mark_checked(target, root=root)
+        finally:
+            carry(None)
+
+
+def carried_check(item: Any) -> Check | None:
+    """The check a spec item carries from the model it was written in, if this build keeps them."""
+    stated = getattr(item, "checked", None)
+    made_in = _CHECKS_FROM.get()
+    if stated is None or made_in is None:
+        return None
+    return Check(author=HumanActor(name=stated.by), at=stated.at, given_in=stated.given_in or made_in)
+
+
+def spec_checked(item: Any, verified_by: str) -> bool:
+    """Whether the spec item about to be written is checked, as the operation writing it takes it.
+
+    A check the item carries is kept as it was made (``_actor.carry``: the operation called next stores
+    that check, not one made now). Otherwise its ``verified`` flag counts only when a person built the
+    spec: only a person checks. Call it as the ``checked=`` argument of the operation that writes the item,
+    every time, so a carried check never outlives its item (tests/operations/test_import_changes_nothing.py)."""
+    from latris.operations._actor import carry
+
+    carried = carried_check(item)
+    carry(carried)
+    return carried is not None or (bool(getattr(item, "verified", False)) and verified_by == "human")
+
+
+def spec_checks(thing: Any) -> dict[str, Any]:
+    """What a spec item says about a thing's check: ``verified`` (it is checked) and ``checked`` (by whom,
+    when, where), as keyword arguments for the item."""
+    return {"verified": getattr(thing, "checked", None) is not None, "checked": spec_check_of(thing)}
+
+
+def spec_check_of(thing: Any) -> SpecChecked | None:
+    """A thing's check as a spec carries it: who and when, and the model it was made in if not this one."""
+    from latris.schema.build_spec import SpecChecked
+
+    check = getattr(thing, "checked", None)
+    return SpecChecked(by=check.author.name, at=check.at, given_in=check.given_in) if check else None
 
 
 def default_origin(verified_by: str) -> ProvenanceOrigin:
-    return "ai-proposed" if verified_by == "ai" else "human-direct"
+    """The origin of a spec item that states none: the spec's own if it gives one, else the builder's."""
+    return _SPEC_ORIGIN.get() or ("ai-proposed" if verified_by == "ai" else "human-direct")
 
 
 # Registration order is the order commands, routes and report sections appear in — kept explicit here

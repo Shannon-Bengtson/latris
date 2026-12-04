@@ -13,6 +13,7 @@ from latris.operations.formalisms import (
     default_origin,
     register,
     spec_checked,
+    spec_checks,
 )
 
 _ROLE_NAMES = {"input": "Input", "parameter": "Parameter", "computed": "Computed", "output": "Output"}
@@ -326,21 +327,21 @@ def _apply(block: Any, verified_by: str, root: Path) -> int:
     for v in block.values:
         eq.set_value(v.node, v.value, v.units, role=v.role, valid_min=v.valid_min, valid_max=v.valid_max,
                      notes=v.notes, origin=v.origin or origin, source_id=v.source,
-                     checked=spec_checked(v.verified, verified_by), root=root)
+                     checked=spec_checked(v, verified_by), root=root)
         n += 1
     for f in block.formulas:
         eq.set_formula(f.node, f.expression, f.units, role=f.role, notes=f.notes, origin=f.origin or origin,
-                       source_id=f.source, checked=spec_checked(f.verified, verified_by), root=root)
+                       source_id=f.source, checked=spec_checked(f, verified_by), root=root)
         n += 1
     for u in block.uncertainty:
         eq.set_uncertainty(u.node, u.distribution, dict(u.params), rationale=u.rationale, source_id=u.source,
-                           origin=u.origin or origin, checked=spec_checked(u.verified, verified_by),
+                           origin=u.origin or origin, checked=spec_checked(u, verified_by),
                            root=root)
         n += 1
     for s in block.scenarios:
         eq.set_scenario(s.name, list(s.set), description=s.description, rationale=s.rationale,
                         origin=s.origin or origin, source_id=s.source,
-                        checked=spec_checked(s.verified, verified_by), root=root)
+                        checked=spec_checked(s, verified_by), root=root)
         n += 1
     return n
 
@@ -359,23 +360,20 @@ def _export(paths, labels: dict[str, str]):
     if not roles:
         return None
 
-    def verified(e) -> bool:
-        return e.checked is not None
-
     values = [SpecEquationValue(node=labels[e.target_id], role=roles[e.target_id], value=e.value,  # type: ignore[arg-type]
                                 units=e.units, valid_min=e.valid_min, valid_max=e.valid_max, notes=e.notes,
-                                source=e.source_id, origin=e.origin, verified=verified(e))
+                                source=e.source_id, origin=e.origin, **spec_checks(e))
               for e in eq.get_values(root=paths.root).entries if roles.get(e.target_id) in eq.VALUE_ROLES]
     formulas = [SpecEquationFormula(node=labels[e.target_id], role=roles[e.target_id],  # type: ignore[arg-type]
                                     expression=e.expression, units=e.units, notes=e.notes, source=e.source_id,
-                                    origin=e.origin, verified=verified(e))
+                                    origin=e.origin, **spec_checks(e))
                 for e in eq.get_formulas(root=paths.root).entries if roles.get(e.target_id) in eq.FORMULA_ROLES]
     ranges = [SpecEquationUncertainty(node=labels[e.target_id], distribution=e.distribution,  # type: ignore[arg-type]
                                       params=dict(e.params), rationale=e.rationale, source=e.source_id, origin=e.origin,
-                                      verified=verified(e))
+                                      **spec_checks(e))
               for e in eq.specs(paths).values() if e.target_id in roles]
     scenarios = [SpecEquationScenario(name=s.name, description=s.description, rationale=s.rationale, source=s.source_id,
-                                      origin=s.origin, verified=verified(s),
+                                      origin=s.origin, **spec_checks(s),
                                       set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides])
                  for s in eq.get_scenarios(root=paths.root).scenarios
                  if all(o.target_id in labels for o in s.overrides)]

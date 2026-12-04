@@ -23,7 +23,15 @@ from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string, load_model_or_default
 from latris.schema import ProjectFoundation, ReferenceLibrary, Substrate
-from latris.schema.build_spec import LINK_ARROWS, BuildSpec, SpecAssumption, SpecCheck, SpecCitation
+from latris.schema.build_spec import (
+    LINK_ARROWS,
+    BuildSpec,
+    SpecAssumption,
+    SpecCheck,
+    SpecCitation,
+    SpecQuestion,
+)
+from latris.schema.common import stamped_as
 from latris.schema.model_types import default_edge_kind
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
@@ -281,9 +289,15 @@ def build_from_spec(
     verified_by: str = "human",
     existing: Literal["refuse", "reuse"] = "refuse",
     run_analyses: bool = True,
+    checks_from: str | None = None,
     root: Path | None = None,
 ) -> BuildResult:
     """Apply ``spec`` to the project as one commit.
+
+    ``checks_from``: the model the spec was taken from, when the build is an import (a library model, a
+    share link): the checks its items carry are kept as made there. Without it they are kept when a person
+    builds the spec (as made in the spec's ``made_in``), and dropped when an AI agent does: an agent can
+    write any name into a spec, and only a person checks.
 
     ``existing``: what to do with a factor, link or source the project already has. "refuse" (the default)
     refuses the spec; "reuse" uses it as it is — its description, kind and link values are kept, the spec
@@ -311,8 +325,10 @@ def build_from_spec(
     result = BuildResult()
     subject = _subject(spec, substrate, reuse)
     build = _Build(spec, paths, substrate, ref_keys, model_type, verified_by, reuse, result)
+    made_in = checks_from or _made_in(spec, verified_by, result)
+    build.keeps_people = made_in is not None
 
-    with batch(paths.root, subject=subject):
+    with formalisms.keeping_checks_from(made_in, spec.origin), batch(paths.root, subject=subject):
         if spec.model_type and not foundation.selected_model_types:
             _select_spec_type(spec.model_type, paths.root, result)
         build.context()
@@ -334,6 +350,29 @@ def build_from_spec(
     result.commit_sha = git.head_sha(paths.root)
     _run_analyses(spec, result, paths.root, run_analyses)
     return result
+
+
+def _made_in(spec: BuildSpec, verified_by: str, result: BuildResult) -> str | None:
+    """Where the checks a spec carries were made, if this build keeps them: a person's build does, an AI
+    agent's doesn't (and says how many it left)."""
+    from latris.schema.common import default_origin
+
+    if verified_by == "human" and default_origin() == "human-direct":
+        return spec.made_in or "a build spec"
+    stated = _count_checks(spec.model_dump(mode="json", exclude_none=True))
+    if stated:
+        result.info.append(f"{stated} check(s) the spec carries from the model it was written in were not kept: "
+                           "this build is an AI agent's, and only a person's build brings a check with it")
+    return None
+
+
+def _count_checks(data: object) -> int:
+    if isinstance(data, list):
+        return sum(_count_checks(x) for x in data)
+    if not isinstance(data, dict):
+        return 0
+    here = 1 if isinstance(data.get("checked"), dict) and "by" in data["checked"] else 0
+    return here + sum(_count_checks(v) for v in data.values())
 
 
 def _select_spec_type(model_type: str, root: Path, result: BuildResult) -> None:
@@ -366,6 +405,9 @@ class _Build:
         self.verified_by = verified_by
         self.reuse = reuse
         self.result = result
+        # Whether the people the spec names (who checked, who wrote) are kept: yes for an import and for a
+        # person's build, no for an AI agent's own, which could name anyone.
+        self.keeps_people = False
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
         self.edge_ids = {
@@ -378,6 +420,9 @@ class _Build:
         }  # an existing link a reusing spec names (same ends, same kind)
         self.cited = _existing_citations(paths) if reuse else set()
 
+    def _person(self, name: str | None) -> str | None:
+        return name if self.keeps_people else None
+
     def _target_id(self, name: str | None) -> str | None:
         if name is None:
             return None
@@ -387,16 +432,18 @@ class _Build:
         return self.edge_ids[(ends[0].casefold(), ends[1].casefold())]
 
     def _cite(self, target: str, attribute: str, items: list[str | SpecCitation], *, against: bool = False) -> None:
+        from latris.operations._actor import written_by_person
         from latris.operations.evidence import add_evidence
 
         for c in _citations(items):
             if (target, attribute, c.key) in self.cited:
                 continue  # already cites it
             self.cited.add((target, attribute, c.key))
-            add_evidence(
-                target, attribute, c.key, verified_by=self.verified_by, notes=c.notes,  # type: ignore[arg-type]
-                contradicts=against, root=self.root,
-            )
+            with stamped_as(c.origin), written_by_person(self._person(c.by or self.spec.by)):
+                add_evidence(
+                    target, attribute, c.key, verified_by=self.verified_by, notes=c.notes,  # type: ignore[arg-type]
+                    contradicts=against, root=self.root,
+                )
             self.result.citations += 1
             if c.check is not None:
                 self._carry_check(target, attribute, c.key, c.check)
@@ -444,10 +491,12 @@ class _Build:
             if self.reuse and s.key in self.ref_keys:
                 self.result.reused_sources += 1  # the project's own record of it stands
                 continue
-            add_reference(
-                s.key, s.title, authors=s.authors or None, year=s.year, container=s.container,
-                doi=s.doi, url=s.url, notes=s.notes, cited_via=s.cited_via, root=self.root,
-            )
+            with stamped_as(s.origin):
+                made, _ = add_reference(
+                    s.key, s.title, authors=s.authors or None, year=s.year, container=s.container,
+                    doi=s.doi, url=s.url, notes=s.notes, cited_via=s.cited_via, root=self.root,
+                )
+            formalisms.keep_check(s, made.id, self.root)
             if s.extract and s.extract.strip():
                 set_source_snapshot(
                     s.key, retrieval_url=s.extract_url or s.url or (f"https://doi.org/{s.doi}" if s.doi else ""),
@@ -461,7 +510,12 @@ class _Build:
 
         for f in self.spec.factors:
             reused = self.node_ids.get(f.label.casefold()) if self.reuse else None
-            node_id = reused or add_node(f.label, kind=f.kind, root=self.root)[0].id
+            if reused:
+                node_id = reused
+            else:
+                with stamped_as(f.origin):
+                    node_id = add_node(f.label, kind=f.kind, root=self.root)[0].id
+                formalisms.keep_check(f, node_id, self.root)
             self.node_ids[f.label.casefold()] = node_id
             if f.description and not (reused and get_attribute(node_id, "description", root=self.root)):
                 set_attribute(node_id, "description", f.description, root=self.root)
@@ -479,7 +533,12 @@ class _Build:
         for link in self.spec.links:
             ends = (node_ids[link.from_.casefold()], node_ids[link.to.casefold()]) if self.reuse else None
             reused = self.edge_by_kind.get((*ends, link.kind or "causal")) if ends else None  # filled by now
-            edge_id = reused or add_edge(link.from_, link.to, kind=link.kind, root=self.root)[0].id
+            if reused:
+                edge_id = reused
+            else:
+                with stamped_as(link.origin):
+                    edge_id = add_edge(link.from_, link.to, kind=link.kind, root=self.root)[0].id
+                formalisms.keep_check(link, edge_id, self.root)
             self.edge_ids[(link.from_.casefold(), link.to.casefold())] = edge_id
             self._set_link_values(link, edge_id, has=_link_values(edge_id, self.paths) if reused else set())
             claim = "polarity" if link.polarity else "description"
@@ -525,16 +584,20 @@ class _Build:
 
     def records(self) -> None:
         """Assumptions, questions, findings, challenges and decisions."""
+        from latris.operations._actor import written_by_person
         from latris.operations.challenges import open_challenge
         from latris.operations.findings import record_new_finding
         from latris.operations.provenance import add_assumption, add_question, log_decision
 
         spec, result, target_id = self.spec, self.result, self._target_id
         for a in _assumptions(spec.assumptions):
-            add_assumption(a.text, a.rationale, target_id=target_id(a.target), root=self.root)
+            with stamped_as(a.origin), written_by_person(self._person(a.by)):
+                add_assumption(a.text, a.rationale, target_id=target_id(a.target), root=self.root)
             result.assumptions += 1
-        for text in spec.questions:
-            add_question(text, root=self.root)
+        for q in spec.questions:
+            asked = SpecQuestion(text=q) if isinstance(q, str) else q
+            with stamped_as(asked.origin), written_by_person(self._person(asked.by)):
+                add_question(asked.text, root=self.root)
             result.questions += 1
         for f in spec.findings if self.model_type else ():  # refused by the check when there is no type
             record_new_finding(
@@ -543,10 +606,12 @@ class _Build:
             )
             result.findings += 1
         for c in spec.challenges:
-            open_challenge(target_id(c.target), c.statement, root=self.root)
+            with stamped_as(c.origin), written_by_person(self._person(c.by)):
+                open_challenge(target_id(c.target), c.statement, root=self.root)
             result.challenges += 1
         for d in spec.decisions:
-            log_decision(d.statement, d.rationale, target_id=target_id(d.target), root=self.root)
+            with stamped_as(d.origin), written_by_person(self._person(d.by)):
+                log_decision(d.statement, d.rationale, target_id=target_id(d.target), root=self.root)
             result.decisions += 1
 
 
