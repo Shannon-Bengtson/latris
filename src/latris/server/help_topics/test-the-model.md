@@ -79,7 +79,7 @@ Name inputs and outputs by their factor labels. `--change` moves an input by an 
 
 ## Tests against data
 
-A test against data holds the model to observations it was not fitted to. Two kinds are available: for system dynamics models, one output against one column of a dataset over time; for causal DAGs, an independence the structure implies (below).
+A test against data holds the model to observations it was not fitted to. System dynamics models, Bayesian networks and Markov models have `held-out-fit`; causal DAGs have implied independences and refutations (below).
 
 - **Fit on the past, test on the future:** `latris test add held-out-fit --observe "Members" --dataset members --time month --hold-out-after 7 --fit "Referral rate" --rationale "Growth should carry on as it began."` Rows after month 7 are held out. The values named by `--fit` are fitted on the earlier rows inside the test; nothing is written to the model.
 - **Test the model as it stands:** leave out `--hold-out-after` when the model's values did not come from this dataset. Every row tests it.
@@ -88,7 +88,13 @@ The run reports a measure (RMSE by default; `--measure mae`, `bias` or `r2`) bes
 
 The threshold is yours to set, with your reason: `--max 5` (or `--min 0.9` for R²). Latris ships no thresholds. With none, the test asks only that the model beat the naive forecast, and says that this default was used.
 
-Held-out rows are enforced. The test records the dataset's version and the rows held out; if they change, the test is inconclusive. If values in the model were fitted to the same dataset outside the test, the outcome says the test is not out of sample. Each further run says how many times the rows have been evaluated: one evaluation is a test; many, with changes in between, is a fit.
+Other ways to hold rows out, when time isn't the split: `--split holdout` (a share of rows, sampled with a recorded seed), `--split k-fold` or `leave-one-out` (each part or row held out in turn), and `--split grouped --group-by site` (each site in turn, for rows that aren't independent within a group). With five or more held-out rows the run adds a 95% interval on the measure. `--min-rows 20` says how many held-out rows the test needs before it decides anything.
+
+- **A Bayesian network:** `latris test add held-out-fit --observe "Bronchitis" --dataset cases --split k-fold --fit "Bronchitis" --measure accuracy --min 0.7 --rationale "..."`. The dataset has one column per factor. For each held-out case the network is told every other factor and asked for this one. Measures: `log-loss` (default), `brier`, `accuracy`.
+- **Is the uncertainty range honest?** `--measure coverage --min 0.8` (system dynamics) asks how many held-out observations fall inside the model's 90% interval. Far fewer than 90% means the ranges are too narrow.
+- **A Markov model's survival:** observe a strategy's "share in" a state with `--time years --column progressed --where "arm=drug"`. The model's curve is held to the Kaplan–Meier curve of those rows.
+
+Held-out rows are enforced. The test records the dataset's version and the rows held out; if they change, the test is inconclusive. If values in the model were fitted to the same dataset outside the test, the outcome says the test is not out of sample and the run is marked contaminated. Each further run says how many times the rows have been evaluated: one evaluation is a test; many, with changes in between, is a fit.
 
 ### A causal DAG's implied independences
 
@@ -97,12 +103,23 @@ A causal DAG says more than which factor causes which. Where no open path joins 
 `latris test add implied-independence --observe "Grip strength" --independent-of "Exercise" --given "Age" --dataset survey --max 0.1 --rationale "A partial correlation under 0.1 is too small to change what we adjust for."`
 
 - Columns are matched to factors by name; `--column-for "Exercise=exercise_hours"` gives one that is named differently.
-- `latris test implied` lists the independences your DAG implies and which of them have a test.
+- `latris test implied` lists the independences your DAG implies and which of them have a test. `latris test implied --add --dataset survey --max 0.1 --rationale "..."` writes a test for each one that has none.
+- `--dependence rank` uses ranks, so it sees any dependence that only rises or only falls, not just a straight line.
 - A test the DAG doesn't imply is refused. `latris analyse d-sep` checks whether two factors are separated.
 - The run reports the partial correlation of the two factors given the others, its 95% interval and the number of rows.
 - `--max` is how large a partial correlation still counts as none. It is yours to set, with your reason; there is no default.
-- The measure is linear: it can miss a dependence that isn't a straight line. A column needs numbers or exactly two values.
+- The default measure is linear: it can miss a dependence that isn't a straight line. A column needs numbers or exactly two values.
 - If the dataset changes, or the DAG stops implying the independence, the test is inconclusive.
+
+### Refuting an estimated effect
+
+Before you rely on an effect estimated from the DAG, try to break it. A refutation estimates the effect again in a setting where you know what should happen:
+
+`latris test add refutation --observe "Grip strength" --treatment "Exercise" --refuter placebo --dataset survey --rationale "A shuffled treatment can have no effect."`
+
+- `placebo` shuffles the treatment column, and `negative-control --control-column <column>` swaps in an outcome the treatment can't affect. The estimate should vanish (`--max` on its size).
+- `random-common-cause` adds a random column to what is adjusted for, and `subset` keeps a random share of the rows (`--share`, 80%). The estimate should not move (`--tolerance`).
+- With no threshold, the original estimate's 95% interval decides, and the outcome says that default was used. The seed is recorded on the test.
 
 ## Changing a test
 
@@ -158,4 +175,6 @@ Resolved probability claims give a Brier score: 0 is certain and right every tim
 
 ## What the report shows
 
-Every report has a **Model testing** section: the summary line, each test with its criterion, who set it, the outcome and what was found, each failure with what was done about it, and the steps with no test. A model with no tests says "No tests recorded."
+Every report has a **Model testing** section: the summary line, each test with its criterion, who set it, the outcome and what was found, each failure with what was done about it, and the steps with no test. A model with no tests says "No tests recorded." It also says what was not tested (the outcome or a contract output that no test reads, held-out rows that were contaminated or evaluated more than once), the range of each input the tests exercised, and, labelled separately, the fit to data the model was fitted on.
+
+Test results travel with the model. `latris predict` returns a `testing` block and warns when an input is outside the tested range or a returned output has a failed test nobody has accepted. A sign-off records how the tests stood when it was given. A finding about an output with a failed test says so. A claim about an output keeps what the model said when the claim was written.

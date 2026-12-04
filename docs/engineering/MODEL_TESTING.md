@@ -835,16 +835,96 @@ merged):
   have been evaluated.
 
 Where it differs from the design, and what of the section is not built:
-the splits `holdout`, `k-fold`, `leave-one-out` and `grouped`; measures
-for probabilities, several states, time to an event and intervals
-(coverage); an interval on the measure (bootstrap or across folds); a
-minimum number of rows stated in the criterion; a kind's assumptions in
-its foundations entry; and whether a value changed between evaluations
-(the count is shown, the comparison is not). Contamination is read from
-what the model holds now (values recorded as data-derived that a recorded
-analysis of this dataset fitted), not from a watch on later fitting, and
-the outcome says "not out of sample" in its text; it is not yet a state of
-its own. A test against data is not carried in a build spec.
+a kind's assumptions in its foundations entry, and whether a value changed
+between evaluations (the count is shown, the comparison is not).
+Contamination is read from what the model holds now (values recorded as
+data-derived that a recorded analysis of this dataset fitted), not from a
+watch on later fitting. A test against data is not carried in a build
+spec.
+
+**Step 3, the rest of tests against data** (#150; on its branch until
+merged):
+
+- **Splits.** `--split holdout` (a share of rows, 20% unless
+  `--fraction` says, sampled with `--seed`), `k-fold` (`--folds`, 5),
+  `leave-one-out` and `grouped` (`--group-by <column>`: each group in
+  turn). The seed is recorded on the test (1 when not given), so the rows
+  are the same every run. A split that holds rows out in turn fits once
+  per turn on the other rows and takes the measure over every held-out row
+  together; leave-one-out also names the row the model misses by most.
+  The naive forecast is the mean of the training rows (the last training
+  value for a split by time).
+- **An interval on the measure**: 95%, from the held-out rows resampled
+  1,000 times with the split's seed, when there are at least five. It is
+  reported and does not decide the test.
+- **A minimum number of rows**: `--min-rows` is part of the criterion;
+  with fewer held-out rows the run is inconclusive.
+- **Contamination** is recorded on the run (`contaminated`), beside the
+  outcome, which stands. The report lists contaminated tests under what
+  was not tested.
+- **Probabilities** (`operations/bn_data_test.py`): a Bayesian network is
+  tested against a dataset of cases, a column per factor. For each
+  held-out row the network is given every other factor's value and asked
+  for the factor under test; the measures are log loss (the default), the
+  Brier score over every state, and accuracy. The naive forecast is how
+  often each state was seen in the training rows. `--fit <factor>` learns
+  that factor's table on the training rows (as `bn learn` does by
+  default). Rows are cases, so a split by time is refused. AUROC, the
+  reliability diagram and calibration slope are not built.
+- **Coverage** (`--measure coverage --min <share>`): for system dynamics,
+  the share of held-out observations inside the model's 90% interval, with
+  the 50% interval's share beside it. The intervals come from the model's
+  uncertain values sampled 200 times. It needs a threshold: there is no
+  naive forecast to beat. PIT histograms and CRPS are not built.
+- **Time to an event** (`operations/markov_data_test.py`): a Markov
+  strategy's share still in a state is held to the Kaplan–Meier curve of a
+  dataset's rows (`--time`, `--column` the event column, `--where
+  arm=drug` for one arm), by the gap between the curves at each event time
+  the run reaches. The model is tested as it stands: fitting a survival
+  curve inside the test is not built, so a split is refused. Concordance
+  and the Brier score over time are not built (the model has one curve per
+  strategy, not one per person).
+- **A measure of dependence that isn't linear**: `implied-independence`
+  takes `--dependence rank` (Spearman's partial correlation). It sees a
+  dependence that only rises or only falls and can miss one that rises and
+  then falls.
+- **Every implied independence at once**: `latris test implied --add
+  --dataset D --max X` (`POST /api/tests/implied`) writes a test for each
+  implied independence that has none, in one commit, and lists the ones
+  the dataset has no column for.
+- **Refutations** (#54; `operations/test_kinds/refutation.py`): the
+  `refutation` kind estimates an effect again under a placebo treatment
+  (the treatment column shuffled), a negative-control outcome, a random
+  common cause or a subset of rows (80% unless `--share` says), seeded.
+  The first two must make the estimate vanish (`--max` on its size), the
+  last two must not move it (`--tolerance`). With no threshold the
+  original estimate's 95% interval decides, and the outcome says so. It
+  uses the estimator the DAG already has; no new dependency.
+
+**What test results feed** (#149, #150; `operations/test_state.py`; on
+its branch until merged):
+
+- **The report**: "What was not tested" names the outcome and the
+  contract's outputs that no test reads, tests whose held-out rows were
+  contaminated or evaluated more than once; a "Tested range" table gives,
+  for each input a test changed, the range tests of the current model
+  exercised (changes, sweep ends, scenario starts); "Fit to the data used
+  for fitting" lists recorded fits with their statistic, labelled as that.
+- **`predict`** returns a `testing` block: the summary line, counts by
+  state, failed tests nobody has accepted on a returned output, and a
+  warning for a given input outside the tested range. An input no test
+  changed gets no warning. The contract's description carries the summary
+  and counts; the stored contract file does not record the test state.
+- **A sign-off** records how the tests stood when it was given
+  (`Signoff.tests`), shown with it and carried in a build spec. It is
+  never blocked.
+- **A finding** about the output of a failed, unwaived test says so
+  (report, `finding show`, `failed_tests` on the routes), and the failure
+  reaches the interpretation's limits and open questions per model type,
+  not per claim line.
+- **A claim about an output** keeps what the model said for that output
+  when the claim was written (`Prediction.model_said`; none when the
+  model can't be read), shown beside the claim.
 
 **Step 3, a causal DAG's implied independences** (#150; on its branch
 until merged):
@@ -870,15 +950,15 @@ until merged):
   with no threshold is refused.
 
 Where it differs from the design, and what is not built: the design names
-no measure, and this one is linear, so it can miss a dependence that is not
-a straight line (the outcome says so); a column with more than two
+no measure; the default is linear, so it can miss a dependence that is not
+a straight line (the outcome says so; `--dependence rank` sees any that
+only rises or falls); a column with more than two
 categories is refused. The outcome is decided by the point estimate
 against the threshold; the interval is reported beside it and does not
 decide. `latris test implied` (`GET /api/tests/implied`) lists the
 independences a DAG implies (the local Markov property: each factor against
 every earlier one that isn't a direct cause, given its direct causes) and
-which have a test; writing a test for each at once is not built. Refutations (#54) are
-not built. It is not carried in a build spec.
+which have a test. It is not carried in a build spec.
 
 **Step 2, what was left** (#149; on its branch until merged):
 
@@ -952,10 +1032,6 @@ Not built yet, and where each goes:
 
 - Entries in a spec about a dataset or a result: a spec doesn't carry
   either as a thing an entry can name.
-- The report's untested outputs, tested range, and fit to the data used
-  for fitting; `predict`'s `testing` block; a sign-off recording the test
-  state; findings carrying a failed test: with the kinds that need them
-  (#149, #150).
 
 ## Left for later
 

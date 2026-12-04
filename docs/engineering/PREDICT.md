@@ -111,6 +111,8 @@ Never: CLDs, DAGs, theory of change, ACH and argument maps, which have no forwar
 outputs     {name: {value | series | distribution, units, label}}
 inputs      {name: {value, units, source: given | default | model}}
 warnings    [an input outside its valid range, unsaved changes, the model's own notes]
+testing     {summary, counts by state, failed: tests nobody has accepted on a returned output,
+             warnings: such a test, or a given input outside the range the tests exercised}
 provenance  {project, model_type, ref, commit, uncommitted_changes, contract_hash,
              latris_version, written_with, review: {version, maturity, milestone}}
 ```

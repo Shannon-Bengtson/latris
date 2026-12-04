@@ -1448,6 +1448,12 @@ def build_example(ex: WorkedExample) -> None:
     from latris.operations import model_tests as _data_tests
 
     ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
+    ex.note("With few rows, hold each out in turn instead: the fit is made once per row on the others, and the "
+            "measure is taken over every held-out row together.")
+    ex.run(["test", "add", "held-out-fit", "-m", "sd", "--observe", "PM2.5 Load", "--dataset", "pm25-monitoring",
+            "--time", "year", "--split", "leave-one-out", "--fit", "Emission Rate", "--log",
+            "--rationale", "No single measurement should carry the fit."])
+    ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
 
     # ── 7.10 SD table functions ───────────────────────────────────────
     ex.section(
@@ -2407,6 +2413,16 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["test", "add", "implied-independence", "--observe", "Grip strength", "--independent-of", "Exercise",
             "--dataset", "survey", "--column-for", "Exercise=exercise_hours", "--max", "0.1",
             "--rationale", "Grip strength should not depend on exercise."], expect_fail=True)
+    ex.note("One command writes a test for every independence the DAG implies that has none yet.")
+    ex.run(["test", "implied", "--add", "--dataset", "survey", "--column-for", "Exercise=exercise_hours",
+            "--max", "0.1", "--dependence", "rank",
+            "--rationale", "A partial correlation under 0.1 is too small to change what we adjust for."])
+    ex.note("A refutation tries to break the estimate: with the exercise column shuffled, the effect should "
+            "vanish. With no threshold given, the shuffled estimate's own interval decides, and the outcome "
+            "says so.")
+    ex.run(["test", "add", "refutation", "--observe", "Heart health", "--treatment", "Exercise",
+            "--refuter", "placebo", "--dataset", "survey", "--column-for", "Exercise=exercise_hours",
+            "--rationale", "A shuffled treatment can have no effect."])
     ex.run(["test", "run"])
     ex.note("If the DAG says income also drives both, and the survey didn't measure it, no unbiased estimate is "
             "possible from this data; Latris says what to measure. (The recorded estimate is now out of date: "

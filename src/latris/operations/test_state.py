@@ -144,10 +144,15 @@ def untested_outputs(found: list[Any], paths: ProjectPaths, model_types: list[st
 
 
 def evaluated_again(found: list[Any]) -> list[str]:
-    """Tests against data whose held-out rows have been evaluated more than once."""
-    return [f"{s.test.statement}: its held-out rows have been evaluated {s.runs} times. One evaluation is a "
-            "test; many, with changes in between, is a fit."
-            for s in found if not s.retired and s.test.data is not None and s.runs > 1]
+    """Tests against data whose held-out rows were not unseen: the model was fitted to them outside the
+    test (contaminated), or they have been evaluated more than once."""
+    data = [s for s in found if not s.retired and s.test.data is not None]
+    return [
+        *(f"{s.test.statement}: contaminated. The model was fitted to its held-out rows outside the test, so "
+          "the outcome is not out of sample." for s in data if s.run is not None and s.run.contaminated),
+        *(f"{s.test.statement}: its held-out rows have been evaluated {s.runs} times. One evaluation is a "
+          "test; many, with changes in between, is a fit." for s in data if s.runs > 1),
+    ]
 
 
 def failed_about(found: list[Any], target_ids: set[str] | None = None) -> list[Any]:

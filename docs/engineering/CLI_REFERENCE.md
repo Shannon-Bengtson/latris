@@ -907,12 +907,22 @@ latris test add agreement --observe <factor> [--change … | --set … | --do �
                           --with-type TYPE [--with-observe <factor>] [--with-cell C] [--with-metric M]
                           [--with-state S] [--with-change … | --with-set … | --with-do …]
                           [--tolerance 0.5|1%] --rationale "..."
-latris test add held-out-fit --observe <factor> --dataset <name> --time COL [--column COL]
-                          [--hold-out-after T [--fit NAME]… [--fit-column "Variable=column"]… [--log]]
-                          [--measure rmse|mae|bias|r2] [--max X | --min X] --rationale "..."
+latris test add held-out-fit --observe <factor> --dataset <name> [--time COL] [--column COL]
+                          [--hold-out-after T | --split holdout|k-fold|leave-one-out|grouped
+                           [--fraction F] [--folds K] [--seed N] [--group-by COL]]
+                          [--fit NAME]… [--fit-column "Variable=column"]… [--log] [--where "column=value"]…
+                          [--measure rmse|mae|bias|r2|coverage|log-loss|brier|accuracy]
+                          [--max X | --min X] [--min-rows N] --rationale "..."
 latris test add implied-independence --observe <factor> --independent-of <factor> [--given <factor>]…
-                          --dataset <name> [--column-for "factor=column"]… --max X --rationale "..."
+                          --dataset <name> [--column-for "factor=column"]… [--dependence linear|rank]
+                          --max X --rationale "..."
+latris test add refutation --observe <outcome> --treatment <factor>
+                          --refuter placebo|random-common-cause|subset|negative-control --dataset <name>
+                          [--seed N] [--share 0.8] [--control-column COL] [--given <factor>]…
+                          [--column-for "factor=column"]… [--max X | --tolerance X|N%] --rationale "..."
 latris test implied [-m dag]                      # the independences a causal DAG implies, and which are tested
+latris test implied --add --dataset <name> --max X [--dependence rank] [--column-for "factor=column"]…
+                          --rationale "..."      # a test for each implied independence that has none
 latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
                           --tolerance … --above|--below …] [--clear min|max|tolerance]
 latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
@@ -955,7 +965,7 @@ each side and no tolerance, the two outputs must move the same way; with
 `--tolerance`, they must take the same value (same units; a share is of the
 larger). The run counts only while both model types are as they were.
 
-`held-out-fit` is a test against data, for system dynamics: one output
+`held-out-fit` is a test against data. For system dynamics it holds one output
 against one column of a dataset over time (`--time` is on the model's
 clock). With `--hold-out-after T`, rows later than T are held out; `--fit`
 names constants or stocks' starting values to fit on the rows before, inside
@@ -970,8 +980,49 @@ unequal variation and unequal covariation, and how many rows it rests on.
 that the model beat the naive forecast, and says so. Latris ships no
 thresholds. The test records the dataset's version and a hash of the
 held-out rows: if they change, it is inconclusive. Values fitted to the same
-dataset outside the test are named as not out of sample, and each further
-run says how many times the rows have been evaluated.
+dataset outside the test are named as not out of sample and the run is
+marked contaminated; each further run says how many times the rows have been
+evaluated.
+
+Rows can be held out other ways with `--split`: `holdout` (a share, 20%
+unless `--fraction` says, sampled with `--seed`), `k-fold` (`--folds`, 5),
+`leave-one-out`, or `grouped` (`--group-by` names the column; each group is
+held out in turn). The seed is recorded on the test, so the rows are the same
+every run. Splits that hold rows out in turn fit once per turn and take the
+measure over every held-out row together. With five or more held-out rows
+the run adds a 95% interval on the measure, from those rows resampled; it
+doesn't decide the test. `--min-rows N` makes the run inconclusive with
+fewer held-out rows than N. `--where "arm=drug"` reads only the rows with
+that value.
+
+`--measure coverage --min 0.8` tests a system dynamics model's uncertainty:
+the share of held-out observations inside the model's 90% interval (from its
+uncertain values, sampled), with the 50% interval's share beside it. It
+needs a threshold.
+
+For a Bayesian network the dataset holds cases, a column per factor. For
+each held-out row the network is given every other factor's value and asked
+for the factor in `--observe`; the measure is `log-loss` (the default),
+`brier` or `accuracy` (`--min`), beside the same for how often each state
+was seen. `--fit <factor>` learns that factor's table on the training rows.
+There is no `--time`, and no split by time.
+
+For a Markov model, `--observe <strategy> --cell <its "share in …" output>`
+is held to the Kaplan–Meier curve of the dataset's rows: `--time` is the
+time column on the model's clock and `--column` the event column (1 the
+event, 0 censored). The measure is the gap between the curves at each event
+time the run reaches (`mae` by default). The model is tested as it stands;
+a split is refused.
+
+`refutation` is a test against data for a causal DAG: the effect of
+`--treatment` on `--observe` is estimated again under a refuter. `placebo`
+shuffles the treatment column and `negative-control` swaps in an outcome
+column the treatment can't affect (`--control-column`): the estimate must
+vanish (`--max` on its size). `random-common-cause` adds a random column to
+what is adjusted for and `subset` keeps a random share of rows (`--share`,
+80%): the estimate must not move (`--tolerance`). With no threshold the
+original estimate's 95% interval decides, and the outcome says so. The seed
+is recorded.
 
 `implied-independence` is a test against data for a causal DAG. Where no
 open path joins two factors once others are held fixed, the DAG implies they
@@ -985,8 +1036,9 @@ factor that isn't one of its direct causes, given its direct causes). The run
 reports the partial correlation of the two columns given the others, its 95%
 interval and the number of rows. `--max` is how large a partial correlation
 still counts as none (between 0 and 1): it is yours to set, with your
-reason, and there is no default. The measure is linear, so it can miss a
-dependence that isn't a straight line; a column needs numbers or exactly two
+reason, and there is no default. The measure is linear unless you say
+`--dependence rank` (Spearman's, which sees any dependence that only rises or
+only falls), so it can miss a dependence that isn't a straight line; a column needs numbers or exactly two
 values. If the dataset changes, or the DAG stops implying the independence,
 the test is inconclusive.
 
