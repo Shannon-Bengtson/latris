@@ -38,6 +38,7 @@ from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 if TYPE_CHECKING:
     from latris.repo.layout import ProjectPaths
     from latris.schema.build_spec import SpecLink
+    from latris.schema.imports import ImportKind
 
 
 @dataclass
@@ -290,6 +291,8 @@ def build_from_spec(
     existing: Literal["refuse", "reuse"] = "refuse",
     run_analyses: bool = True,
     checks_from: str | None = None,
+    import_kind: ImportKind = "spec",
+    library_id: str | None = None,
     root: Path | None = None,
 ) -> BuildResult:
     """Apply ``spec`` to the project as one commit.
@@ -297,7 +300,8 @@ def build_from_spec(
     ``checks_from``: the model the spec was taken from, when the build is an import (a library model, a
     share link): the checks its items carry are kept as made there. Without it they are kept when a person
     builds the spec (as made in the spec's ``made_in``), and dropped when an AI agent does: an agent can
-    write any name into a spec, and only a person checks.
+    write any name into a spec, and only a person checks. An import is also recorded once
+    (``operations/imports``): ``import_kind`` and ``library_id`` say what was brought in.
 
     ``existing``: what to do with a factor, link or source the project already has. "refuse" (the default)
     refuses the spec; "reuse" uses it as it is — its description, kind and link values are kept, the spec
@@ -317,6 +321,7 @@ def build_from_spec(
     # A link without a kind takes the model type's own (a formula's dependency, a gate's logical input, a
     # cause), or stays a general link when there is no type.
     kind = default_edge_kind([model_type] if model_type else [])
+    given = spec  # as the source stated it, before defaults are filled in
     spec = spec.model_copy(update={"links": [ln if ln.kind else ln.model_copy(update={"kind": kind})
                                              for ln in spec.links]})
     reuse = existing == "reuse"
@@ -339,6 +344,11 @@ def build_from_spec(
         build.records()
         if spec.interpretation and model_type:
             _apply_interpretation(spec, model_type, paths.root, result)
+        if checks_from:
+            from latris.operations.imports import record_import
+
+            record_import(paths, kind=import_kind, name=checks_from, spec=given, things=build.made,
+                          library_id=library_id)
     if result.carried_checks:
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
                            "each with its quote found in the source text carried with it; no one has checked "
@@ -408,6 +418,7 @@ class _Build:
         # Whether the people the spec names (who checked, who wrote) are kept: yes for an import and for a
         # person's build, no for an AI agent's own, which could name anyone.
         self.keeps_people = False
+        self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
         self.edge_ids = {
@@ -497,6 +508,7 @@ class _Build:
                     doi=s.doi, url=s.url, notes=s.notes, cited_via=s.cited_via, root=self.root,
                 )
             formalisms.keep_check(s, made.id, self.root)
+            self.made.append(made.id)
             if s.extract and s.extract.strip():
                 set_source_snapshot(
                     s.key, retrieval_url=s.extract_url or s.url or (f"https://doi.org/{s.doi}" if s.doi else ""),
@@ -516,6 +528,7 @@ class _Build:
                 with stamped_as(f.origin):
                     node_id = add_node(f.label, kind=f.kind, root=self.root)[0].id
                 formalisms.keep_check(f, node_id, self.root)
+                self.made.append(node_id)
             self.node_ids[f.label.casefold()] = node_id
             if f.description and not (reused and get_attribute(node_id, "description", root=self.root)):
                 set_attribute(node_id, "description", f.description, root=self.root)
@@ -539,6 +552,7 @@ class _Build:
                 with stamped_as(link.origin):
                     edge_id = add_edge(link.from_, link.to, kind=link.kind, root=self.root)[0].id
                 formalisms.keep_check(link, edge_id, self.root)
+                self.made.append(edge_id)
             self.edge_ids[(link.from_.casefold(), link.to.casefold())] = edge_id
             self._set_link_values(link, edge_id, has=_link_values(edge_id, self.paths) if reused else set())
             claim = "polarity" if link.polarity else "description"

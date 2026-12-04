@@ -2979,6 +2979,12 @@ def build_example(ex: WorkedExample) -> None:
             "analyses run, and says how many of its results reproduce the original. The project records "
             "which model it started from; its citations start unread, as an assistant's do.")
     ex.run(["init", "front-door", "--from", "pearl-front-door"])
+    ex.note("If the library model is corrected in a later Latris (a value fixed, an erratum), `replicate changed` "
+            "says what it now says differently, and `--ask` raises an open question about each difference. "
+            "Nothing in the project is changed; here nothing has.")
+    os.chdir(ex.root.parent / "front-door")
+    ex.run(["replicate", "changed"])
+    ex.run(["replicate", "changed", "--ask"])
     os.chdir(ex.root)
 
     # ── 12. History ───────────────────────────────────────────────────

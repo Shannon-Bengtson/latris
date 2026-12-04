@@ -113,6 +113,38 @@ def check_cmd(
         raise typer.Exit(code=1)
 
 
+@app.command("changed")
+@handle_cli_errors
+def changed_cmd(
+    ask: bool = typer.Option(False, "--ask", help="Raise an open question about each change not yet asked about."),
+) -> None:
+    """What the library model this project started from says differently now (a corrected value, an erratum).
+
+    Nothing in the project is changed. With --ask, each difference becomes an open question, raised by Latris:
+    take the change or keep yours, and close the question with which.
+    """
+    from dataclasses import asdict
+
+    from latris.operations import imports
+
+    changes = imports.source_changes()
+    raised, sha = imports.ask_about_changes() if ask else ([], None)
+
+    def human() -> None:
+        if not changes:
+            console.print("Nothing has changed in a library model this project started from.")
+            return
+        for c in changes:
+            console.print(f"{c.what:8} {c.item}  ({c.source})", markup=False, highlight=False)
+        if ask:
+            console.print(f"{len(raised)} question(s) raised (`latris question list --open`).", highlight=False)
+        else:
+            console.print("`latris replicate changed --ask` raises a question about each.", markup=False)
+
+    emit({"changes": [{**asdict(c), "statement": c.statement} for c in changes],
+          "questions": [q.id for q in raised], "commit_sha": sha}, human=human)
+
+
 @app.command("build")
 @handle_cli_errors
 def build_cmd(

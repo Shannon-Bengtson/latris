@@ -93,6 +93,7 @@ NOT_TARGETS: dict[IDKind, str] = {
     "session": _ORIGIN,
     "person-input": _ORIGIN,
     "review-session": _ORIGIN,
+    "import": _ORIGIN,
     "view": _PLUMBING,
     "data-action": _PLUMBING,
     "data-version": _PLUMBING,

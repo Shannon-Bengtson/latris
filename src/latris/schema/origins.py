@@ -56,6 +56,9 @@ ORIGIN_KINDS: tuple[OriginKind, ...] = (
     OriginKind("session", "a working session", ("human-elicited",)),
     OriginKind("person-input", "a person's answer at a checkpoint", ("human-direct",)),
     OriginKind("review-session", "a review session", ("human-direct",)),
+    # The record of a model brought in. No origin points at it: what came with an import keeps the
+    # origin and the pointer it had where it was made.
+    OriginKind("import", "a model brought in", ()),
 )
 
 _BY_ID_KIND: dict[str, OriginKind] = {k.id_kind: k for k in ORIGIN_KINDS}

@@ -32,6 +32,24 @@ def loaded(root: Root) -> dict[str, Any]:
     return {"origin": found.model_dump(mode="json") if found else None}
 
 
+@router.get("/changes")
+def changes(root: Root) -> dict[str, Any]:
+    """What the library model the open project started from says differently now."""
+    from latris.operations import imports
+
+    found = [{**asdict(c), "statement": c.statement} for c in imports.source_changes(root=root)]
+    return {"changes": found, "count": len(found)}
+
+
+@router.post("/changes/ask")
+def ask_about_changes(root: Root) -> dict[str, Any]:
+    """Raise an open question about each change not yet asked about; nothing else is changed."""
+    from latris.operations import imports
+
+    raised, sha = imports.ask_about_changes(root=root)
+    return {"result": [q.model_dump(mode="json") for q in raised], "commit_sha": sha}
+
+
 @router.get("/{model_id}")
 def get_model(model_id: str) -> dict[str, Any]:
     """One model, with the results it must reproduce."""

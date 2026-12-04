@@ -50,7 +50,7 @@ one are by command group.
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Verification and validation* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
-| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
+| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
 | Composite | `build` |
 
 <!-- commands-by-place:end -->
@@ -69,6 +69,7 @@ latris replicate list                            # textbook models rebuilt in La
 latris replicate check [ID ...] [--keep DIR]     # build each, run its analyses, compare with the known results
                                                  # (one that fetches its data is skipped offline)
 latris replicate build ID DIR                    # one as a project of your own, analyses run
+latris replicate changed [--ask]                 # in a project started from the library: what the model says differently now
 latris --json <group> <command> ...
 ```
 

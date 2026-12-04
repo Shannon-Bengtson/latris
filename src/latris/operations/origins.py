@@ -113,6 +113,16 @@ def _as_review_session(r: Any, _paths: ProjectPaths) -> dict:
             "read": [f"model at {r.export_commit_sha[:10]}"], "summary": f"{r.pack} review pack{who}"}
 
 
+def _imports(paths: ProjectPaths) -> Iterable[Any]:
+    from latris.schema.imports import ImportLog
+
+    return load_model_or_default(ImportLog, paths.imports_yaml).entries
+
+
+def _as_import(r: Any, _paths: ProjectPaths) -> dict:
+    return {"author": r.author, "at": r.at, "summary": f"{r.name}, built by Latris {r.latris_version}"}
+
+
 # One reader per registered kind: how to list its records, and how to show one.
 _READERS: dict[str, tuple[Callable[[ProjectPaths], Iterable[Any]], Callable[[Any, ProjectPaths], dict]]] = {
     "interaction": (_interactions, _as_interaction),
@@ -121,6 +131,7 @@ _READERS: dict[str, tuple[Callable[[ProjectPaths], Iterable[Any]], Callable[[Any
     "session": (_sessions, _as_session),
     "person-input": (_person_inputs, _as_person_input),
     "review-session": (_review_sessions, _as_review_session),
+    "import": (_imports, _as_import),
 }
 
 

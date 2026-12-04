@@ -9,9 +9,11 @@ Before anything is written, a load checks that the optional extras the model's a
 and fetches the data it doesn't ship; if building still fails, what the load wrote is taken back (a new
 project's folder is removed, an existing project is reset to where it was), so it can be tried again.
 
-A loaded project is the person's from then on. ``provenance/library-origin.yaml`` records where it began;
-the citations the model carries are recorded as attached by an AI, since nobody has read them for this
-project (the checks themselves say who compared each expected value with the original).
+A loaded project is the person's from then on. The load is recorded once, as an import
+(``provenance/imports.yaml``, ``operations/imports``): which model, the Latris that built it, who loaded it
+and what came with it. Each thing arrives as the model's own files say it stands: a check a file states is
+kept as made there, and what no file says a person wrote or checked arrives as proposed by an AI and
+unchecked (the checks of expected values say who compared each with the original).
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from latris.operations.commit import auto_commit
 from latris.operations.replications import CheckOutcome
 from latris.repo import git
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
 from latris.schema.build_spec import BuildSpec
 from latris.schema.replication import LibraryOrigin, Replication, ReplicationCheck
@@ -245,15 +247,15 @@ def _remove(root: Path, made: bool) -> None:
 def _load(rep: Replication, root: Path) -> LibraryLoad:
     from latris import __version__
 
-    runs = reps.apply_replication(rep.id, root, verified_by="ai")
+    runs = reps.apply_replication(rep.id, root, verified_by="ai", as_import=True)
     paths = require_project(root)
-    dump_model(LibraryOrigin(id=rep.id, title=rep.title, latris_version=__version__), paths.library_origin_yaml)
     auto_commit(
         paths.root,
         subject=f"Loaded library model {rep.id}",
         body=f"{rep.title}\nSource: {rep.source.citation}\nBuilt by latris {__version__}",
         provenance="human-authored",
-        paths=[paths.library_origin_yaml],
+        paths=[paths.imports_yaml],
+        allow_empty=True,
     )
     outcomes = reps.measure_checks(rep.id, root, runs)
     return LibraryLoad(
@@ -267,6 +269,14 @@ def _load(rep: Replication, root: Path) -> LibraryLoad:
 
 
 def origin(root: Path | None = None) -> LibraryOrigin | None:
-    """The library model the project started from, or None if it didn't start from one."""
-    path = require_project(root).library_origin_yaml
+    """The library model the project started from, or None if it didn't start from one: read from the
+    record of the import, or from the file projects made before that record kept it in."""
+    from latris.operations.imports import load_imports
+
+    paths = require_project(root)
+    for record in load_imports(paths):
+        if record.kind == "library" and record.library_id:
+            title = record.name.removesuffix(" (library)")
+            return LibraryOrigin(id=record.library_id, title=title, latris_version=record.latris_version)
+    path = paths.library_origin_yaml
     return load_model(LibraryOrigin, path) if path.is_file() else None

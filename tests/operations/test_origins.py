@@ -15,11 +15,21 @@ from pathlib import Path
 import pytest
 
 from latris.ai import interactions as inter_ops
-from latris.operations import analysis_runs, checkpoints, elicitation, integrity, nodes, origins, provenance
+from latris.operations import (
+    analysis_runs,
+    checkpoints,
+    elicitation,
+    imports,
+    integrity,
+    nodes,
+    origins,
+    provenance,
+)
 from latris.operations.init import init_project
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, dump_raw, load_raw
 from latris.schema import HumanActor
+from latris.schema.build_spec import BuildSpec
 from latris.schema.origins import ALL_ORIGINS, ANY_KIND, NOT_HERE, ORIGIN_KINDS, OriginRecord, kinds_for
 from latris.schema.review import ReviewSession, ReviewSessionLog
 from latris.schema.targets import NOT_TARGETS, kind_of_id
@@ -78,7 +88,8 @@ def project(tmp_path: Path, git_identity: None) -> dict:
         pack="review", sections=["findings"],
     )
     dump_model(ReviewSessionLog(entries=[reviewed]), paths.review_sessions_yaml)
-    return {"root": root, "price": price, "interaction": call, "analysis-run": run, "elicitation": asked,
+    brought = imports.record_import(paths, kind="spec", name="Another model", spec=BuildSpec(), things=[price.id])
+    return {"import": brought, "root": root, "price": price, "interaction": call, "analysis-run": run, "elicitation": asked,
             "session": met, "person-input": said, "review-session": reviewed}
 
 

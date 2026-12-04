@@ -212,7 +212,8 @@ def _recorded_as(verified_by: Literal["human", "ai"]) -> Iterator[None]:
             os.environ[DEFAULT_ORIGIN_ENV] = before
 
 
-def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", "ai"]) -> list[str]:
+def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", "ai"],
+                      as_import: bool = False) -> list[str]:
     """Build replication ``rep_id`` into the project at ``root`` (which must hold no model yet) and run its
     analyses; returns their run ids, in the spec's order. ``verified_by``: who the spec's citations are
     recorded as attached by; "human" also lets values the spec marks verified count as a person's."""
@@ -233,7 +234,8 @@ def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", 
         else:
             upload_dataset(data, name=_dataset_name(data), root=root)
     with _recorded_as(verified_by):
-        built = build_from_spec(spec, verified_by=verified_by, checks_from=f"{rep.title} (library)", root=root)
+        built = build_from_spec(spec, verified_by=verified_by, checks_from=f"{rep.title} (library)" if as_import
+                                else None, import_kind="library", library_id=rep.id, root=root)
     if built.notes:
         raise ValueError(f"replication {rep_id!r}: " + "; ".join(built.notes))
     if len(built.analyses) != len(spec.analyses):
