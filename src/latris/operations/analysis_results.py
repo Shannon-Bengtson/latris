@@ -89,12 +89,15 @@ def fingerprint(
     uncertainty: bool = False,
     fitted: dict[str, list[str]] | None = None,
     version: int = 0,
+    scenario_ids: dict[str, str] | None = None,
 ) -> str:
     """Hash of everything a ``model_type`` result depends on.
 
     The model's structure (entities, edges), its roles and parameter files.
     Scenario and uncertainty definitions count only when the run used them, so
-    adding a scenario doesn't make an earlier baseline run out of date.
+    adding a scenario doesn't make an earlier baseline run out of date. ``scenario_ids`` (name → ID, as
+    the run recorded them) has a scenario found by its ID and hashed without its name, so renaming a
+    scenario doesn't age the results that ran it.
 
     Version 2 hashes only the factors and links ``model_type`` is made of
     (``operations/membership.py``), so editing the loop map doesn't age a
@@ -134,7 +137,8 @@ def fingerprint(
             ids = (fitted or {}).get(f.stem[len(model_type) + 1:])
             h.update(_without(f, ids) if ids else f.name.encode() + b"\n" + f.read_bytes())
     if scenarios:
-        h.update(json.dumps(_scenario_defs(model_type, scenarios, paths), sort_keys=True).encode())
+        h.update(json.dumps(_scenario_defs(model_type, scenarios, paths, scenario_ids or {}),
+                            sort_keys=True).encode())
     if uncertainty:
         # Only this model type's ranges (cells "sd:..." / "bn:..."), so a BN range doesn't age an SD run.
         from latris.operations import uncertainty as unc
@@ -163,9 +167,14 @@ def _without(path: Path, target_ids: list[str]) -> bytes:
     return path.name.encode() + b"\n" + json.dumps(data, sort_keys=True, default=str).encode()
 
 
-def _scenario_defs(model_type: str, names: list[str], paths: ProjectPaths) -> dict[str, Any]:
+# What a scenario found by its ID is hashed without: what it is called, and whether it has been checked.
+_NOT_WHAT_IT_CHANGES = {"name", "extends", "checked"}
+
+
+def _scenario_defs(model_type: str, names: list[str], paths: ProjectPaths, ids: dict[str, str]) -> dict[str, Any]:
     """Each named scenario's definition with every scenario it extends, so a change to a parent ages the
-    results of the scenarios built on it. A name no longer saved hashes as None (the result goes stale)."""
+    results of the scenarios built on it. A name no longer saved hashes as None (the result goes stale).
+    A scenario the run recorded the ID of is found by it, whatever it is called now."""
     import importlib
 
     plugin = formalisms.get(model_type)
@@ -177,8 +186,18 @@ def _scenario_defs(model_type: str, names: list[str], paths: ProjectPaths) -> di
         return s.model_dump(mode="json", exclude={"extends"} if s.extends is None else None)
 
     saved = store.load(paths).scenarios
+    now_called = {s.id: s.name for s in saved}
     out: dict[str, Any] = {}
     for n in sorted(names):
+        by_id = ids.get(n)
+        if by_id is not None:
+            try:
+                links = store.chain(now_called[by_id], saved)
+            except (KeyError, ValueError):
+                out[by_id] = None
+                continue
+            out[by_id] = [s.model_dump(mode="json", exclude=_NOT_WHAT_IT_CHANGES) for s in links]
+            continue
         try:
             links = store.chain(n, saved)
         except ValueError:
@@ -186,6 +205,23 @@ def _scenario_defs(model_type: str, names: list[str], paths: ProjectPaths) -> di
             continue
         out[n] = dump(links[0]) if len(links) == 1 else [dump(s) for s in links]
     return out
+
+
+def analysis_identity(run: AnalysisRun) -> tuple[str | None, str]:
+    """What makes two runs the same analysis: the kind and the key, with each scenario the run recorded
+    the ID of named by that ID, so a run made after a rename is still a run of the same analysis."""
+    ids = _fingerprint_inputs(run).get("scenario_ids") or {}
+    key = run.analysis_key
+    head, sep, rest = key.partition("|")
+    try:
+        names = json.loads(rest) if sep else None
+    except ValueError:
+        names = None
+    if isinstance(names, list):
+        return run.result_kind, head + sep + json.dumps(sorted(ids.get(str(n), str(n)) for n in names))
+    for name in sorted(ids, key=len, reverse=True):
+        key = key.replace(name, ids[name])
+    return run.result_kind, key
 
 
 def _fingerprint_inputs(run: AnalysisRun) -> dict[str, Any]:
@@ -200,6 +236,7 @@ def is_stale(run: AnalysisRun, paths: ProjectPaths) -> bool:
     current = fingerprint(
         paths, model_type, scenarios=inputs.get("scenarios") or None, uncertainty=bool(inputs.get("uncertainty")),
         fitted=inputs.get("fitted") or None, version=int(inputs.get("version") or 1),
+        scenario_ids=inputs.get("scenario_ids") or None,
     )
     return current != run.model_fingerprint
 
@@ -247,8 +284,13 @@ def record_result(
     artifact = paths.analysis_outputs_dir / f"{run_id}.json"
     artifact.write_text(json.dumps({"kind": kind, "result": payload}, indent=1, default=str), encoding="utf-8")
     rel = artifact.relative_to(paths.root).as_posix()
-    inputs = {"model_type": model_type, "scenarios": sorted(scenarios or []), "uncertainty": uncertainty,
-              "version": FINGERPRINT_VERSION}
+    inputs: dict[str, Any] = {"model_type": model_type, "scenarios": sorted(scenarios or []),
+                              "uncertainty": uncertainty, "version": FINGERPRINT_VERSION}
+    from latris.operations.scenarios import ids_of
+
+    scenario_ids = ids_of(model_type, inputs["scenarios"], paths)
+    if scenario_ids:
+        inputs["scenario_ids"] = scenario_ids
     if fitted:
         fitted = {a: sorted(set(ids)) for a, ids in sorted(fitted.items()) if ids}
         inputs["fitted"] = fitted
@@ -269,7 +311,8 @@ def record_result(
         result_kind=kind,
         analysis_key=key,
         model_fingerprint=model_fingerprint or fingerprint(paths, model_type, scenarios=scenarios,
-                                                           uncertainty=uncertainty, fitted=fitted),
+                                                           uncertainty=uncertainty, fitted=fitted,
+                                                           scenario_ids=scenario_ids),
         imported=imported,
         checked=checked,
         commit=False,
@@ -316,7 +359,7 @@ class ReportResult:
 
 def _scope(run: AnalysisRun) -> frozenset[str]:
     """The scenarios a simulation compared: a JSON list since 0.9.1, comma-separated before."""
-    rest = run.analysis_key.split("|", 1)[-1]
+    rest = analysis_identity(run)[1].split("|", 1)[-1]
     try:
         names = json.loads(rest)
         if isinstance(names, list):
@@ -347,7 +390,7 @@ def report_results(
             continue
         if run.id in hidden and not include_hidden:
             continue
-        latest[(run.result_kind, run.analysis_key)] = run  # file order is chronological
+        latest[analysis_identity(run)] = run  # file order is chronological
 
     runs = list(latest.values())
     # A newer run of a kind that a wider run supersedes (a simulation of the whole model) replaces it.

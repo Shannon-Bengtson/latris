@@ -129,6 +129,16 @@ def _result_ids(paths: ProjectPaths) -> dict[str, str]:
     return {r.id: result_name(r) for r in iter_jsonl(AnalysisRun, paths.analysis_runs_jsonl)}
 
 
+def _scenarios(paths: ProjectPaths) -> list:
+    from latris.operations.scenarios import saved
+
+    return [s for _model_type, s in saved(paths)]
+
+
+def _scenario_ids(paths: ProjectPaths) -> dict[str, str]:
+    return {s.id: s.name for s in _scenarios(paths)}
+
+
 # Kind name → {id: name for a reader}, for the kinds found by ID. Tried in this order.
 _STORES = {
     "mapping": _mapping_ids,
@@ -138,6 +148,7 @@ _STORES = {
     "source": _source_ids,
     "dataset": _dataset_ids,
     "result": _result_ids,
+    "scenario": _scenario_ids,
 }
 
 
@@ -149,11 +160,16 @@ def _dataset_names(paths: ProjectPaths) -> dict[str, str]:
     return {d.name.lower(): d.id for d in _datasets(paths)}
 
 
+def _scenario_names(paths: ProjectPaths) -> dict[str, str]:
+    return {s.name.lower(): s.id for s in _scenarios(paths)}
+
+
 # Kind name → {what a person calls one: its id}, for the kinds a person knows by a name that isn't in the
-# model map: a source by its citation key, a dataset by its name (any case).
+# model map: a source by its citation key, a dataset or a scenario by its name (any case).
 _NAMED: dict[str, tuple] = {
     "source": (_source_names, lambda q: q),
     "dataset": (_dataset_names, str.lower),
+    "scenario": (_scenario_names, str.lower),
 }
 assert {FACTOR.name, LINK.name, PROJECT.name} | set(_STORES) == {k.name for k in TARGET_KINDS}, (
     "every target kind in schema/targets.py needs a way to be found here"

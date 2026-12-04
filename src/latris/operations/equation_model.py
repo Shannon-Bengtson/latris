@@ -40,6 +40,7 @@ from latris.operations._units import display as display_units
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations.commit import auto_commit
 from latris.operations.equation_model_scenarios import chain
+from latris.operations.scenarios import gone_with, kept_id
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, Substrate, new_id
@@ -773,9 +774,10 @@ def set_scenario(
     overrides = [parse_assignment(a, paths) for a in assignments]
     if len({o.target_id for o in overrides}) != len(overrides):
         raise ValueError("a scenario gives each quantity one value")
-    scenario = EquationScenario(name=name, description=description, overrides=overrides, rationale=reason,
-                                origin=origin, source_id=source_id, checked=check(paths.root, checked))
     store = get_scenarios(root=paths.root)
+    scenario = EquationScenario(id=kept_id(name, store.scenarios), name=name, description=description,
+                                overrides=overrides, rationale=reason, origin=origin, source_id=source_id,
+                                checked=check(paths.root, checked))
     store.scenarios = [s for s in store.scenarios if s.name.casefold() != scenario.name.casefold()] + [scenario]
     sha = _store.save(paths, "scenarios", store, subject=f"Set equation-model scenario {scenario.name}",
                       body="\n".join(assignments) + f"\norigin: {origin}\nsource_id: {source_id}\nreason: {reason}")
@@ -787,7 +789,9 @@ def remove_scenario(name: str, *, root: Path | None = None) -> str:
     store = get_scenarios(root=paths.root)
     found = chain(name, store.scenarios)[0]
     store.scenarios = [s for s in store.scenarios if s is not found]
-    return _store.save(paths, "scenarios", store, subject=f"Remove equation-model scenario {found.name}")
+    sha = _store.save(paths, "scenarios", store, subject=f"Remove equation-model scenario {found.name}")
+    left = gone_with(paths, found)
+    return auto_commit(paths.root, subject=f"Remove what described scenario {found.name}", paths=left) if left else sha
 
 
 # ── uncertainty ──────────────────────────────────────────────────────

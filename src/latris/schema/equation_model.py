@@ -113,8 +113,13 @@ class EquationOverride(_Base):
 
 
 class EquationScenario(Provenanced):
-    """A named set of input (or parameter) values: a design storm, a dry year, a high-dose case."""
+    """A named set of input (or parameter) values: a design storm, a dry year, a high-dose case.
 
+    ``id`` is what an entry about the scenario and a result that ran it refer to, so both follow a
+    rename; saving a scenario again under its name keeps its ID.
+    """
+
+    id: str
     name: str
     description: str = ""
     overrides: list[EquationOverride] = Field(min_length=1)

@@ -667,9 +667,14 @@ renames land together.
    one evidence log, written by the one writer; `DataLink` and its file
    are gone, `evidence add --dataset` cites one, and removing a dataset
    removes the evidence that cites it. Readers that look a source up
-   read `EvidenceLog.citations`. Still to come in this step: a value's
-   attribute checked against what its model type declares, and
-   scenarios.
+   read `EvidenceLog.citations`. Scenarios have IDs and are targets:
+   an entry is written about one by its name, it stands on the ladder,
+   its block sits with the results in the report, `latris scenario
+   rename` keeps its entries and its results (a result records the IDs
+   of the scenarios it ran and is judged by what they change), and
+   removing one removes the evidence about it. Still to come in this
+   step: a value's attribute checked against what its model type
+   declares.
 5. **Imports keep what they bring** ([#147](https://github.com/Shannon-Bengtson/latris/issues/147)):
    the build spec carries the whole block, each library model states its
    own provenance, the import record, and the question raised when the

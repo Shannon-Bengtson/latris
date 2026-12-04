@@ -468,6 +468,14 @@ def _section_results(rep: _Report) -> None:
             shown = [r.run for r in report_results(model_types=model_types, root=rep.paths.root)
                      if not (rep.reader and r.stale)]
             _recorded_about(rep, shown, "result", "What is recorded about these results")
+        # A scenario's block sits where its results are; with none run yet, under its own heading.
+        from latris.operations.scenarios import saved
+
+        scenarios = [s for held_by, s in saved(rep.paths) if rep.model_type in (None, held_by)]
+        at = len(rep.out)
+        _recorded_about(rep, scenarios, "scenario", "What is recorded about each scenario")
+        if len(rep.out) > at and not lines:
+            rep.out[at:at] = ["## Scenarios", ""]
 
 
 def _section_modelling_approach(rep: _Report) -> None:

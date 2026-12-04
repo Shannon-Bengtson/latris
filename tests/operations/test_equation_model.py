@@ -598,7 +598,7 @@ def test_a_stale_scenario_or_range_is_a_problem_not_a_raw_error(small):
     eq.set_uncertainty("X", "uniform", {"min": 2, "max": 4}, root=small)
     paths = eq.require_project(small)
     # A file written by an older version, or by hand: a scenario in units of another kind.
-    dump_model(EquationScenarioSet(scenarios=[EquationScenario(name="Odd", overrides=[
+    dump_model(EquationScenarioSet(scenarios=[EquationScenario(id="scenario_1", name="Odd", overrides=[
         EquationOverride(target_id=eq.get_values(root=small).entries[0].target_id, value=5, units="s")])]),
         eq._store.path(paths, "scenarios"))
     problems = eq.load(root=small).problems

@@ -211,8 +211,10 @@ class _Project:
             return []
         if not (run.result_kind and run.analysis_key):
             return [run]
-        same = (run.result_kind, run.analysis_key)  # as reports tell one analysis from another
-        return [r for r in self._runs.values() if (r.result_kind, r.analysis_key) == same]
+        from latris.operations.analysis_results import analysis_identity
+
+        same = analysis_identity(run)  # as reports tell one analysis from another
+        return [r for r in self._runs.values() if analysis_identity(r) == same]
 
     @cached_property
     def _numbers(self) -> dict[str, Any]:

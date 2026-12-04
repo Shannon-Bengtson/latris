@@ -45,6 +45,7 @@ from latris.cli import (  # noqa: E402
     ref_cmd,
     replicate_cmd,
     results_cmd,
+    scenario_cmd,
     sync_cmd,
     view_cmd,
 )
@@ -113,6 +114,7 @@ def _add_formalism_commands(app: typer.Typer) -> None:
 
 _add_formalism_commands(app)  # every formalism's own group (sd, bn, fcm, mcda, ft, …), from its plugin
 app.add_typer(results_cmd.app, name="results")
+app.add_typer(scenario_cmd.app, name="scenario")
 app.add_typer(data_cmd.app, name="data")
 app.add_typer(lineage_cmd.app, name="version")
 app.add_typer(contract_cmd.app, name="contract")

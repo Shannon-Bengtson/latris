@@ -27,6 +27,7 @@ from pathlib import Path
 
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
+from latris.operations.scenarios import gone_with, kept_id
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -222,7 +223,8 @@ def set_scenario(
     store = load(paths)
     parent = _find(extends, store.scenarios).name if extends and extends.strip() else None
     scenario = BNScenario(
-        name=name.strip(), description=description, extends=parent, evidence=evidence, soft=soft_d,
+        id=kept_id(name, store.scenarios), name=name.strip(), description=description, extends=parent,
+        evidence=evidence, soft=soft_d,
         likelihood=like_d, interventions=interventions, tables=overrides, rationale=reason, origin=origin,
         source_id=source_id,
     )
@@ -257,7 +259,8 @@ def remove_scenario(name: str, *, root: Path | None = None) -> str:
     store.scenarios = [s for s in store.scenarios if s.name != scenario.name]
     p = path(paths)
     dump_model(store, p)
-    return auto_commit(paths.root, subject=f"Remove BN scenario {scenario.name}", paths=[p])
+    return auto_commit(paths.root, subject=f"Remove BN scenario {scenario.name}",
+                       paths=[p, *gone_with(paths, scenario)])
 
 
 # ── applying a scenario ──────────────────────────────────────────────

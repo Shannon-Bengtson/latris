@@ -23,7 +23,7 @@ Provenance records explain the reasoning around the model, not just the model st
 
 ## What a record is about
 
-A record is about the model as a whole, or about one part of it: a factor, a link, a finding, a source, a dataset, a result. Name a factor by its label, a link as `From -> To`, a source by its citation key, a dataset by its name, and a result by the ID `latris results list` shows. If a factor and a dataset share a name, say which: `dataset:Survey`. Latris stores which one you meant, so the record follows it through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing.
+A record is about the model as a whole, or about one part of it: a factor, a link, a finding, a source, a dataset, a result, a saved scenario. Name a factor by its label, a link as `From -> To`, a source by its citation key, a dataset or a scenario by its name, and a result by the ID `latris results list` shows. If two things share a name, say which: `dataset:Survey`, `scenario:Programme`. Latris stores which one you meant, so the record follows it through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing.
 
 Evidence and challenges can also name what about the part they concern: its description, that it belongs in the model (`existence`), a link's confidence, or a value it holds (`polarity`, `weight`).
 
@@ -60,7 +60,7 @@ Every value a model holds (a probability, a score, a range, a formula) records w
 
 ## Proposed, checked, signed off
 
-Factors, links, findings, sources, datasets, results, mappings, versions and milestones each stand on one ladder:
+Factors, links, findings, sources, datasets, results, scenarios, mappings, versions and milestones each stand on one ladder:
 
 - **Proposed:** it has been added, by a person or an AI, and nobody has confirmed it.
 - **Checked:** a person has looked at it and confirmed it. Latris records who and when (`latris mature review <thing>`).

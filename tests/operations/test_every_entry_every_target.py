@@ -22,7 +22,7 @@ import pytest
 
 from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
-from latris.operations import evidence, integrity, provenance, targets
+from latris.operations import evidence, integrity, provenance, sd_scenarios, targets
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
 from latris.operations.datasets import remove_dataset, upload_dataset
@@ -35,9 +35,11 @@ from latris.operations.nodes import add_node, remove_node
 from latris.operations.references import add_reference, remove_reference
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
-from latris.repo.yaml_io import load_model
+from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import LineageNode
+from latris.schema.ids import new_id
 from latris.schema.provenance import ENTRY_KINDS
+from latris.schema.sd import SDOverride, SDScenario, SDScenarioSet
 from latris.schema.targets import TARGET_KINDS
 
 ENTRIES = [k.name for k in ENTRY_KINDS]
@@ -58,6 +60,7 @@ REMOVERS = {
     "link": lambda name, root: remove_edge(name, root=root),
     "source": lambda name, root: remove_reference(name, root=root),
     "dataset": lambda name, root: remove_dataset(name, root=root),
+    "scenario": lambda name, root: sd_scenarios.remove_scenario(name, root=root),
 }
 
 
@@ -79,6 +82,11 @@ def project(tmp_path: Path, git_identity) -> tuple[Path, dict[str, tuple[str | N
     csv.write_text("hours,burnout\n40,2\n55,4\n", encoding="utf-8")
     dataset, _ = upload_dataset(csv, name="Survey", description="Staff survey, 2023.", root=root)
     run, _ = record_run(purpose="other", algorithm="hand count", library_version="1", root=root)
+    scenario = SDScenario(id=new_id("scenario"), name="Night shifts", overrides=[
+        SDOverride(target_id=workload.id, attribute="constant", value=60, units="hours")])
+    dump_model(SDScenarioSet(scenarios=[scenario]), sd_scenarios.path(ProjectPaths(root)))
+    git.add(root, [sd_scenarios.path(ProjectPaths(root))])
+    git.commit(root, "A scenario")
     things = {
         "project": (None, None),
         "factor": ("Workload", workload.id),
@@ -90,6 +98,7 @@ def project(tmp_path: Path, git_identity) -> tuple[Path, dict[str, tuple[str | N
         "source": ("smith2023", source.id),
         "dataset": ("survey", dataset.id),
         "result": (run.id[:-4], run.id),
+        "scenario": ("night shifts", scenario.id),
     }
     assert set(things) == set(KINDS), "the fixture needs one thing of every kind in schema/targets.py"
     return root, things

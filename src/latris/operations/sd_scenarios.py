@@ -25,11 +25,13 @@ from typing import Any
 from latris.operations._units import Quantity, UnitError, describe, is_compatible, parse_unit
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
+from latris.operations.scenarios import gone_with, kept_id
 from latris.operations.sd_inference import SDModel, SDSimulationResult, simulate, with_values
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model_or_default
 from latris.schema.common import ProvenanceOrigin
+from latris.schema.ids import new_id
 from latris.schema.sd import SDOverride, SDScenario, SDScenarioSet
 
 BASELINE = "baseline"
@@ -199,7 +201,8 @@ def set_scenario(
     if extends and extends.strip():
         parent = _find(extends, store.scenarios).name  # canonical spelling; refuses an unknown name
     scenario = SDScenario(
-        name=name, description=description, extends=parent, overrides=list(overrides.values()), rationale=reason,
+        id=kept_id(name, store.scenarios), name=name, description=description, extends=parent,
+        overrides=list(overrides.values()), rationale=reason,
         origin=origin, source_id=source_id,
     )
     if parent is not None and parent.lower() == scenario.name.lower():
@@ -232,7 +235,8 @@ def remove_scenario(name: str, *, root: Path | None = None) -> str:
     store.scenarios = [s for s in store.scenarios if s.name != scenario.name]
     p = path(paths)
     dump_model(store, p)
-    return auto_commit(paths.root, subject=f"Remove SD scenario {scenario.name}", paths=[p])
+    return auto_commit(paths.root, subject=f"Remove SD scenario {scenario.name}",
+                       paths=[p, *gone_with(paths, scenario)])
 
 
 # ── comparison runs ──────────────────────────────────────────────────
@@ -248,7 +252,8 @@ class ScenarioRun:
 def what_if(assignments: list[str], paths: ProjectPaths) -> SDScenario:
     """An unsaved scenario from ad-hoc ``--set`` assignments."""
     overrides = [parse_assignment(a, paths) for a in assignments]
-    return SDScenario(name=WHAT_IF, description="Ad-hoc values (not saved as a scenario)", overrides=overrides)
+    return SDScenario(id=new_id("scenario"), name=WHAT_IF, description="Ad-hoc values (not saved as a scenario)",
+                      overrides=overrides)
 
 
 def run(model: SDModel, scenarios: list[SDScenario]) -> list[ScenarioRun]:

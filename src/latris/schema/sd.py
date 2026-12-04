@@ -171,8 +171,12 @@ class SDScenario(Provenanced):
     1 year" extends "Programme" and changes only the start year). A comparison
     measures a scenario against the one it extends when both are compared, so
     "the cost of waiting" is delayed-vs-undelayed, not delayed-vs-do-nothing.
+
+    ``id`` is what an entry about the scenario and a result that ran it refer to, so both follow a
+    rename; saving a scenario again under its name keeps its ID.
     """
 
+    id: str
     name: str
     description: str = ""
     extends: str | None = None

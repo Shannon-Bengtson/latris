@@ -1621,6 +1621,15 @@ def build_example(ex: WorkedExample) -> None:
             "--metric", "total", "--runs", "60", *_sd_run])
     ex.run(["sd", "simulate", "--scenario", "Clean transport", "--apply-to-all", "Dispersal Rate=1.6",
             *_sd_run, "--saveper", "2"])
+    ex.note("A saved scenario is a thing like any other: it has an ID, entries can be about it, a person "
+            "can check it, and renaming it keeps what was recorded about it and the results that ran it.")
+    ex.run(["scenario", "list"])
+    ex.run(["assumption", "add", "Both measures can be funded in the same year.",
+            "--target", "scenario:Clean transport and trees", "--rationale", "The capital plan allows it."])
+    ex.run(["mature", "review", "scenario:Clean transport and trees"])
+    ex.run(["scenario", "rename", "Clean transport and trees", "Transport and trees"])
+    ex.run(["provenance", "Transport and trees"])
+    ex.run(["scenario", "rename", "Transport and trees", "Clean transport and trees"])
     ex.run(["node", "add", "Winter Inversion", "--kind", "variable"])
     ex.run(["node", "add", "One Year", "--kind", "variable"])
     ex.run(["edge", "add", "One Year", "Winter Inversion", "--kind", "causal"])

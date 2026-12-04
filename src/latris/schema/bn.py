@@ -272,8 +272,12 @@ class BNScenario(Provenanced):
     ``extends`` names another scenario this one builds on (its changes apply
     first, this one's on top), and comparisons measure a scenario against the
     one it extends when both are compared — as for SD scenarios.
+
+    ``id`` is what an entry about the scenario and a result that ran it refer to, so both follow a
+    rename; saving a scenario again under its name keeps its ID.
     """
 
+    id: str
     name: str
     description: str = ""
     extends: str | None = None

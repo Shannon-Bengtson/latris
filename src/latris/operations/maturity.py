@@ -234,7 +234,7 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone, a version, a source, a dataset or a result (a sign-off about the whole model is "
+    "a milestone, a version, a source, a dataset, a result or a scenario (a sign-off about the whole model is "
     "`latris signoff add`)"
 )
 
@@ -284,6 +284,16 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
         runs = list(iter_jsonl(AnalysisRun, paths.analysis_runs_jsonl))
         return [r for r in runs if r.id == tid], paths.analysis_runs_jsonl, lambda: rewrite_jsonl(
             runs, paths.analysis_runs_jsonl)
+    if kind == "scenario":
+        from latris.operations.scenarios import stores
+
+        for _model_type, store in stores():
+            held = store.load(paths)
+            found = [s for s in held.scenarios if s.id == tid]
+            if found:
+                file = store.path(paths)
+                return found, file, lambda held=held, file=file: dump_model(held, file)  # type: ignore[misc]
+        return [], paths.parameters_dir, lambda: None
     raise ValueError(_NO_RUNG)
 
 

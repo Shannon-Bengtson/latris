@@ -368,6 +368,11 @@ def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
         node = load_raw(paths.lineage_node_yaml)
         if isinstance(node, dict) and node.get("id"):
             present.add(str(node["id"]))
+    if paths.parameters_dir.is_dir():
+        for file in sorted(paths.parameters_dir.glob("*-scenarios.yaml")):
+            held = load_raw(file)
+            saved = held.get("scenarios") if isinstance(held, dict) else None
+            present.update(str(s["id"]) for s in saved or [] if isinstance(s, dict) and s.get("id"))
     return present
 
 

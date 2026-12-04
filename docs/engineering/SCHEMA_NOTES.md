@@ -86,6 +86,7 @@ be addressed:
 | a source | `reference_…` | none |
 | a dataset | `dataset_…` | `description` |
 | a result | `analysis-run_…` | none |
+| a scenario | `scenario_…` | `description`, `values` |
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,
@@ -98,9 +99,10 @@ Every other ID kind is placed too, with the reason: entries, the records a
 `operations/targets.py` is the one resolver. Every writer of an entry
 passes what it was given through `resolve` and stores the ID it returns:
 nothing (the model), a factor's label, a link as `From -> To`, a source's
-citation key, a dataset's name, an ID or an unambiguous start of one.
-Where a name is two things (a factor and a dataset called the same) it
-says so and asks for the kind, written before the name: `dataset:Survey`.
+citation key, a dataset's or a scenario's name, an ID or an unambiguous
+start of one. Where a name is two things (a factor and a dataset called
+the same) it says so and asks for the kind, written before the name:
+`dataset:Survey`, `scenario:Programme`.
 What names nothing, or an attribute the thing can't have, is refused and
 nothing is written. `name_of` gives the name a reader sees: a source by
 its authors and year, a dataset by its name, a result by its analysis and
@@ -114,6 +116,17 @@ data operation). A dataset's sign-off covers its file as well as its
 description. A result is `computed`, or `imported` when it was computed
 elsewhere and recorded here (an external estimate, whose review is the
 run's `checked`); a run that replaces an older one starts unchecked.
+
+A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
+`id`. Saving a scenario again under its name keeps the ID; `latris
+scenario rename` changes the name and nothing else, and the scenarios
+that extend it follow. A result records the ID of each saved scenario it
+ran (`fingerprint_inputs.scenario_ids`): it is judged out of date by what
+the scenario changes, found by that ID, not by what the scenario is
+called or whether it has been checked, and a run made after a rename is
+a run of the same analysis (`analysis_results.analysis_identity`).
+`operations/scenarios.py` holds what is the same for every model type's
+scenarios.
 
 Why a model type was chosen is a decision about the model, on
 `model_type:<id>`: `project choose <type> --rationale` writes it (or gives

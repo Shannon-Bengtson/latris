@@ -68,6 +68,7 @@ from latris.server.routes import (
     references,
     report_config,
     results,
+    scenarios,
     sync,
     telemetry,
     view_attributes,
@@ -327,6 +328,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(telemetry.router)
     _include_formalism_routers(app)
     app.include_router(results.router)
+    app.include_router(scenarios.router)
     app.include_router(history.router)
     app.include_router(layout.router)
     app.include_router(lineage.router)

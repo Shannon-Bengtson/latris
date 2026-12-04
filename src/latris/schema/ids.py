@@ -30,6 +30,7 @@ IDKind = Literal[
     "interaction",
     "elicitation",
     "dataset",
+    "scenario",
     "analysis-run",
     "finding",
     "version",

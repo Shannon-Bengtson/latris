@@ -64,9 +64,11 @@ MILESTONE = TargetKind(name="milestone", id_kind="milestone", words="a milestone
 SOURCE = TargetKind(name="source", id_kind="reference", words="a source")
 DATASET = TargetKind(name="dataset", id_kind="dataset", words="a dataset", attributes=("description",))
 RESULT = TargetKind(name="result", id_kind="analysis-run", words="a result")
+# A saved scenario of any model type, named by its name. ``values`` is what it changes.
+SCENARIO = TargetKind(name="scenario", id_kind="scenario", words="a scenario", attributes=("description", "values"))
 
 TARGET_KINDS: tuple[TargetKind, ...] = (
-    PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT,
+    PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO,
 )
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Order of work"):
