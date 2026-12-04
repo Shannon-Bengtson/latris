@@ -100,3 +100,15 @@ def test_edit_and_the_other_kinds(client: TestClient) -> None:
     assert (edited.json()["result"]["state"], edited.json()["result"]["edited_after_run"]) == ("not-run", True)
     assert client.patch(f"/api/tests/{known_id}", json={}).status_code == 422
     assert client.patch(f"/api/tests/{known_id}", json={"criterion": {"observe": "x"}}).status_code == 422
+
+
+def test_a_published_value_test_cites_its_source(client: TestClient) -> None:
+    body = {"kind": "published-value", "observe": {"target": "Velocity"}, "equals": 0.85, "tolerance": "5%",
+            "rationale": "The survey's mean velocity."}
+    assert client.post("/api/tests", json=body).status_code == 422  # it names its source
+    made = client.post("/api/references", json={"bibkey": "survey2019", "title": "Hydraulic survey of the reach"})
+    assert made.status_code == 201, made.text
+    test_id = _add(client, **body, source="survey2019")["id"]
+    one = client.get(f"/api/tests/{test_id}").json()["result"]
+    assert one["step"] == "test.comparison"
+    assert len(one["provenance"]["entries"]["evidence"]) == 1 and "survey2019" in str(one["provenance"])

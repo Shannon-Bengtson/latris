@@ -97,7 +97,8 @@ _MIN = typer.Option(None, "--min", help="magnitude: the lower bound, in the mode
                                         "factor the output changes by.")
 _MAX = typer.Option(None, "--max", help="magnitude: the upper bound. response-size: the greatest factor (2 is "
                                         "doubling).")
-_EQUALS = typer.Option(None, "--equals", help="extreme-condition, limiting-case: the value the output must take.")
+_EQUALS = typer.Option(None, "--equals", help="extreme-condition, limiting-case: the value the output must take. "
+                                              "published-value: the value the source reports.")
 _TOLERANCE = typer.Option(None, "--tolerance", help="How far from --equals still counts: an amount (0.5) or a share "
                                                     "(1%). Left out: equal, allowing for arithmetic.")
 _ABOVE = typer.Option(None, "--above", help="ordering: the output this one must rank above (a factor's label or ID).")
@@ -158,7 +159,8 @@ def kinds(model_type: str = _TYPE) -> None:
 @handle_cli_errors
 def add(
     kind: str = typer.Argument(..., help="The kind of test: direction, monotonic, magnitude, response-size, "
-                                         "extreme-condition, limiting-case or ordering (`latris test kinds`)."),
+                                         "extreme-condition, limiting-case, ordering or published-value "
+                                         "(`latris test kinds`)."),
     statement: str = typer.Argument(None, help="What the test says, in a sentence (written for you when left out)."),
     observe: str = typer.Option(..., "--observe", help="The output the test reads: a factor's label or ID."),
     cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
@@ -183,6 +185,9 @@ def add(
     below: str = _BELOW,
     than_cell: str = _THAN_CELL,
     than_state: str = _THAN_STATE,
+    source: str = typer.Option(None, "--source", help="The reference the criterion comes from (its key, from "
+                                                      "`latris ref add`): cited on the test. published-value "
+                                                      "needs one."),
     rationale: str = typer.Option(None, "--rationale", help="Why the model must behave this way."),
     model_type: str = _TYPE,
 ) -> None:
@@ -198,7 +203,7 @@ def add(
     test, sha = model_tests.add_test(
         kind, statement, observe=observed, changes=_changes(change, set_to, do), sweep=_sweep(across, points),
         expect=expect, minimum=minimum, maximum=maximum, equals=equals, tolerance=tolerance, rank=rank, than=than,
-        rationale=rationale, model_type=model_type,
+        source=source, rationale=rationale, model_type=model_type,
     )
     d = model_tests.describe(model_tests.standing(test.id))
 

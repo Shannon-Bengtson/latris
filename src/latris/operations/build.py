@@ -648,9 +648,9 @@ def _add_spec_tests(build: _Build) -> None:
                 test, _ = model_tests.add_test(
                     t.kind, t.statement, observe=given["observe"], changes=given.get("changes", []),
                     sweep=given.get("sweep"), expect=t.expect, minimum=t.min, maximum=t.max, equals=t.equals,
-                    tolerance=t.tolerance, rank=t.rank, than=given.get("than"), rationale=t.rationale,
-                    model_type=build.model_type, checked=formalisms.spec_checked(t, build.verified_by),
-                    root=build.root,
+                    tolerance=t.tolerance, rank=t.rank, than=given.get("than"), source=t.source,
+                    rationale=t.rationale, model_type=build.model_type,
+                    checked=formalisms.spec_checked(t, build.verified_by), root=build.root,
                 )
         except ValueError as exc:
             build.result.notes.append(f"tests[{i}] ({t.kind}) not recorded: {exc}")

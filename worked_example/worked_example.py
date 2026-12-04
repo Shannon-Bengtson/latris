@@ -2807,6 +2807,12 @@ def build_example(ex: WorkedExample) -> None:
             "--expect", "increases", "--rationale", "At no depth does more water carry less."])
     ex.run(["test", "add", "extreme-condition", "--observe", "Discharge", "--set", "Bed slope=0",
             "--equals", "0", "--rationale", "A level channel doesn't flow."])
+    ex.note("A comparison test holds the model to a result from somewhere else. The source is a reference "
+            "in the project, and the citation is recorded on the test.")
+    ex.run(["ref", "add", "reachsurvey2019", "--title", "Hydraulic survey of the lower reach",
+            "--author", "River Authority", "--year", "2019"])
+    ex.run(["test", "add", "published-value", "--observe", "Velocity", "--equals", "0.85", "--tolerance", "5%",
+            "--source", "reachsurvey2019", "--rationale", "The survey measured the mean velocity of this reach."])
     ex.note("Run them. One fails: the model gives less than the station records. The command still exits "
             "0, and the failure opens a question about the test. The last test is one nobody wrote: Latris "
             "checks the units of every equation model itself and reports that as a test too.")

@@ -310,6 +310,7 @@ def add_test(
     tolerance: float | str | None = None,
     rank: str | None = None,
     than: dict[str, Any] | None = None,
+    source: str | None = None,
     rationale: str | None = None,
     model_type: str | None = None,
     checked: bool = False,
@@ -319,6 +320,9 @@ def add_test(
     ``{target, cell, to | by, mode}``, naming the model's factors as a person does; ``sweep`` is
     ``{target, cell, low, high, points}`` and ``than`` an output named as ``observe`` is. The rationale is
     why the model must behave this way; a test with none says nothing a reader can weigh.
+
+    ``source`` is a reference's key: where the criterion comes from, cited as evidence on the test's
+    criterion in the same commit. A kind whose criterion is a source's result needs one.
 
     A test written by an AI agent is recorded as AI-proposed and unconfirmed (``confirm_test``).
     ``checked``: the test arrives already confirmed (a build spec carrying a person's check).
@@ -337,6 +341,10 @@ def add_test(
     rationale = (rationale or "").strip()
     if not rationale:
         raise ValueError("a test needs a rationale: why must the model behave this way?")
+    source = (source or "").strip() or None
+    if k.cites and source is None:
+        raise ValueError(f"a {k.name.replace('-', ' ')} test names the source that reports the value: add the "
+                         "reference (`latris ref add`) and give its key")
     moved = []
     for named in changes or []:
         c = _candidate(paths, model_type, named, output=False)
@@ -362,9 +370,25 @@ def add_test(
     test.statement = (statement or "").strip() or _statement(k, test, paths)
     register = load(paths)
     register.tests.append(test)
-    sha = auto_commit(paths.root, subject=f"Test added ({k.name}): {test.statement[:60]}",
-                      body=f"id: {test.id}\nrationale: {rationale}", paths=[_save(paths, register)])
-    return test, sha
+    subject = f"Test added ({k.name}): {test.statement[:60]}"
+    if source is None:
+        sha = auto_commit(paths.root, subject=subject, body=f"id: {test.id}\nrationale: {rationale}",
+                          paths=[_save(paths, register)])
+        return test, sha
+    from latris.operations.batch import batch, get_active_batch
+    from latris.operations.evidence import add_evidence
+
+    def cited() -> None:
+        auto_commit(paths.root, subject=subject, paths=[_save(paths, register)])
+        add_evidence(test.id, "criterion", source, verified_by="ai" if _actor.agent() else "human",
+                     root=paths.root)
+
+    if get_active_batch() is not None:
+        cited()
+    else:
+        with batch(paths.root, subject=subject):
+            cited()
+    return test, git.head_sha(paths.root)
 
 
 def _add_automatic(paths: ProjectPaths, register: ModelTestRegister) -> list[ModelTest]:

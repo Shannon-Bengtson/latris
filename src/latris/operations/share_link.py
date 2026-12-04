@@ -326,6 +326,11 @@ def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str,
         target = said.pop("target_id")
         return {"target": target if target == MODEL else labels[target], **said}
 
+    from latris.operations import provenance as entries
+    from latris.schema.provenance import Evidence
+
+    cited = {e.target_id: e.bibkey for e in reversed(entries.load_entries(paths, Evidence).entries)
+             if e.attribute == "criterion" and e.stance == "for"}
     out = []
     for t in model_tests.load(paths).tests:
         c = t.criterion
@@ -341,8 +346,8 @@ def _export_tests(paths: ProjectPaths, model_type: str | None, labels: dict[str,
             "observe": named(t.observe),
             "changes": [named(x) for x in t.setup.changes], "sweep": named(t.setup.sweep),
             "expect": c.expect, "min": c.min, "max": c.max, "equals": c.equals, "tolerance": tolerance,
-            "rank": c.rank, "than": named(c.than), "rationale": t.rationale or "", "origin": t.origin,
-            "by": t.author.name, **formalisms.spec_checks(t),
+            "rank": c.rank, "than": named(c.than), "source": cited.get(t.id),
+            "rationale": t.rationale or "", "origin": t.origin, "by": t.author.name, **formalisms.spec_checks(t),
         }.items() if v is not None}))
     return out
 

@@ -46,6 +46,8 @@ class Kind:
     # Latris adds one itself for every model type that can have it: the check needs no criterion from a
     # person. Nobody writes one by hand.
     automatic: bool = False
+    # Its criterion is a result from a source: a test of this kind names the reference that reports it.
+    cites: bool = False
 
     def __post_init__(self) -> None:
         require_step(self.step, "test")
@@ -62,7 +64,7 @@ def register(kind: Kind) -> Kind:
 
 
 def _load() -> None:
-    from latris.operations.test_kinds import behaviour, verification  # noqa: F401 — register their kinds
+    from latris.operations.test_kinds import behaviour, comparison, verification  # noqa: F401 — register their kinds
 
 
 def kinds() -> list[Kind]:

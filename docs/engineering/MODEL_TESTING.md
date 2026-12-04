@@ -714,6 +714,23 @@ Where step 2 differs from the design above:
   been checked.
 - A copy built from a spec runs these with the tests the spec brought.
 
+**Step 3, comparison against a published value** (#150; on its branch
+until merged):
+
+- `published-value` (`test_kinds/comparison.py`, step `test.comparison`):
+  an output is within a stated tolerance of a value a source reports. It
+  takes `equals` and `tolerance`, both required, and changes are optional
+  (the base case is the usual reading). The run says both numbers whether
+  it held or not.
+- The source is a reference in the project's library, named when the test
+  is added (`add_test(source=…)`, `--source`, the route's and the spec's
+  `source`). It is recorded as evidence on the test's `criterion` in the
+  commit that adds the test, so the citation is shown, checked against the
+  source and carried by the one rule for provenance; the test stores no
+  citation of its own. A kind that `cites` needs one; any kind may have
+  one.
+- A build spec carries the source by its key, and the copy cites it again.
+
 Not built yet, and where each goes:
 
 - `convergence` (a sampled result is stable across seeds and at twice the

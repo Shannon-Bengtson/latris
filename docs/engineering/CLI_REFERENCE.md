@@ -891,6 +891,8 @@ latris test add extreme-condition|limiting-case --observe <factor> --set "factor
                           --equals X [--tolerance 0.5|1%] --rationale "..."
 latris test add ordering --observe <factor> --above|--below <factor> [--than-cell C] [--than-state S]
                           [--change … | --set … | --do …] --rationale "..."
+latris test add published-value --observe <factor> --equals X --tolerance 0.5|1% --source <bibkey>
+                          [--change … | --set … | --do …] --rationale "..."
 latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
                           --tolerance … --above|--below …] [--clear min|max|tolerance]
 latris test list [--retired]                      # where each stands: passed, failed, waived, inconclusive, not run
@@ -920,7 +922,12 @@ factor within `--min`/`--max`: 2 is doubling), `extreme-condition` and
 `limiting-case` (with inputs set, the output takes a known value; without
 `--tolerance`, equal allowing for arithmetic) and `ordering` (one output is
 above or below another in the same units, read the same way unless
-`--than-cell` or `--than-state` says otherwise).
+`--than-cell` or `--than-state` says otherwise). `published-value` is a
+comparison test: the output is within `--tolerance` of the value a source
+reports (`--equals`), and `--source` names the reference (`latris ref add`).
+The citation is recorded as evidence on the test's criterion, in the same
+commit, so it is shown and checked like any other; `--source` works on every
+kind, and `published-value` needs it.
 
 Verification tests (`units`, `conservation`, `step-size`) are checks Latris
 makes itself: nobody writes one. `latris test run` with no test named adds

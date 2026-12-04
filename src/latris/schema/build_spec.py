@@ -220,6 +220,7 @@ class SpecTest(_Spec):
     tolerance: float | str | None = None  # an amount, or a share of the value as "1%"
     rank: Literal["above", "below"] | None = None
     than: SpecTestOutput | None = None
+    source: str | None = None  # a reference's key (in ``references``): where the criterion comes from
     rationale: str
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from

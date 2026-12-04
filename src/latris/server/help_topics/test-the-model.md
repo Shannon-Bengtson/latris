@@ -53,6 +53,12 @@ A behaviour test changes inputs, reads one output, and holds it to what you expe
 - **Ordering:** one output ranks above or below another.
   `latris test add ordering --observe "Do nothing" --above "Option B" --rationale "Doing nothing is never the cheapest."`
 
+A comparison test holds the model to a result from somewhere else.
+
+- **Published value:** an output is within a tolerance of the value a source reports. Add the source first (`latris ref add`), then name it:
+  `latris test add published-value --observe Recovered --equals 796816 --tolerance 0.1% --source kermack1927 --rationale "The paper's final size."`
+  The citation is recorded on the test, so the report shows where the number comes from and whether anyone has checked it against the source. `--source` works on any kind of test.
+
 Name inputs and outputs by their factor labels. `--change` moves an input by an amount (`+20%`, `-5`), `--set` sets it to a value or observes a state (`"Air quality=poor"`), and `--do` makes a state so (an intervention). For a time series, `--metric` says which number to read (`final`, `peak`, `mean`, `at:10`); for a probability, `--state` says which state. Every test needs a `--rationale`: why the model must behave this way.
 
 ## Changing a test
