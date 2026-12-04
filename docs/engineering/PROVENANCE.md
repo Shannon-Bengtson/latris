@@ -702,10 +702,22 @@ renames land together.
    session under another name, then compares what each thing says of
    itself.
 
-   What a spec doesn't say per item: a role, a gate or a setting has no
-   origin of its own (it takes the spec's), a description or a polarity
-   takes its factor's or link's, and closed entries and sign-offs don't
-   travel (a share link never carried them).
+   The rest of what a model says of itself travels too
+   (`operations/spec_carried.py`). A role, a gate, a setting, a
+   description or a polarity whose origin isn't the spec's is named in the
+   spec's `origins` (the file it is kept in, what it is about, which
+   claim), and the build gives the same record the same origin. An entry
+   closed in the original arrives closed, with its outcome, reason, person
+   and date (`closed` on an assumption, a question, a challenge or a
+   decision). Sign-offs travel in `signoffs`: one that still covered its
+   thing when the spec was written covers the thing as built, one that
+   didn't (or was withdrawn) is on record and doesn't stand. Closing and
+   signing off are a person's acts, so an AI agent's own build leaves
+   closed entries and sign-offs out and says how many.
+
+   Latris looks for a changed library source by itself: running every
+   test (`latris test run` with nothing named) asks about the changes
+   first, once each.
 
    The import is recorded once (`schema/imports.py`,
    `operations/imports.py`, `provenance/imports.yaml`): what was brought

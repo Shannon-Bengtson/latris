@@ -13,8 +13,8 @@ the source extracts those checks quote, findings (as proposed), open
 challenges, and interpretation prose with the claims it was written
 against. Opening it re-verifies each carried quote (``build._carry_check``)
 and marks prose out of date where the copy's claims differ. Not carried:
-the git history, full texts, approvals, resolved challenges and sign-offs
-(docs/engineering/SHARE_LINK.md).
+the git history, full texts and finding approvals (docs/engineering/SHARE_LINK.md). Closed entries,
+sign-offs and the origins that differ from the spec's are carried (``operations/spec_carried.py``).
 
 Payload: JSON ``{"v": 2, "name", "question", "model_type", "spec"}``,
 raw-DEFLATE compressed, base64url without padding.
@@ -217,15 +217,17 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
     """Assumptions, open questions, findings, open challenges, decisions and interpretation, as spec fields."""
     from latris.operations.findings import list_findings
     from latris.operations.interpret import load_interpretation
+    from latris.operations.spec_carried import spec_closed, spec_signoffs
 
     return {
         "assumptions": [
             SpecAssumption(text=a.statement, target=name(a.target_id), rationale=a.rationale, origin=a.origin,
-                           by=a.author.name)
+                           by=a.author.name, closed=spec_closed(a))
             for a in load_model_or_default(AssumptionLog, paths.assumptions_yaml).entries
         ],
-        "questions": [SpecQuestion(text=q.statement, origin=q.origin, by=q.author.name)
-                      for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries if q.stands],
+        "questions": [SpecQuestion(text=q.statement, origin=q.origin, by=q.author.name, closed=spec_closed(q))
+                      for q in load_model_or_default(QuestionLog, paths.questions_yaml).entries],
+        "signoffs": spec_signoffs(paths, name),
         "findings": [
             SpecFinding(
                 statement=f.statement, category=f.category, detail=f.detail,
@@ -234,12 +236,13 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
             for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
         ],
         "challenges": [
-            SpecChallenge(statement=c.statement, target=name(c.target_id), origin=c.origin, by=c.author.name)
-            for c in load_model_or_default(ChallengeLog, paths.challenges_yaml).entries if c.state == "open"
+            SpecChallenge(statement=c.statement, target=name(c.target_id), origin=c.origin, by=c.author.name,
+                          closed=spec_closed(c))
+            for c in load_model_or_default(ChallengeLog, paths.challenges_yaml).entries
         ],
         "decisions": [
             SpecDecision(statement=d.statement, rationale=d.rationale, target=name(d.target_id), origin=d.origin,
-                         by=d.author.name)
+                         by=d.author.name, closed=spec_closed(d))
             for d in load_model_or_default(DecisionLog, paths.decisions_yaml).entries
         ],
         "interpretation": [
@@ -306,13 +309,15 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
               for f in formalisms.all_formalisms() if f.spec_field and f.spec_export is not None}
     carried: list[str] = []  # the ids of the tests the spec carries, in its order
     tests = _export_tests(paths, model_type, labels, carried)
+    from latris.operations.spec_carried import stated_origins
+
     spec = BuildSpec(
         model_type=model_type, made_in=foundation.name or paths.root.name, origin=spec_origin, by=spec_by,
         context=_spec_context(foundation),
         outcome=_spec_outcome(paths, model_type, labels), factors=factors, links=links, sources=sources,
         **_spec_records(paths, model_type, _namer(substrate, labels, {
             **{t: f"tests[{i}]" for i, t in enumerate(carried, 1)}, **_carried_names(paths, model_type)})),
-        tests=tests,
+        tests=tests, origins=stated_origins(paths, _namer(substrate, labels), spec_origin),
         analyses=_export_analyses(paths), carried_results=_export_carried(paths),
         **blocks,
     )

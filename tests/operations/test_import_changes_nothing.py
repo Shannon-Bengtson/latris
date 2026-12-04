@@ -184,6 +184,85 @@ def test_a_persons_build_keeps_them_as_made_in_the_spec(tmp_path: Path, monkeypa
     assert names == {"Maker Person"}
 
 
+def _made_with_closures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN202
+    """A fault tree a person built, with a withdrawn assumption, an answered question, two sign-offs
+    (one since withdrawn) and one gate marked as an AI's proposal."""
+    from latris.operations import fault_tree, provenance
+    from latris.schema.common import stamped_as
+
+    made = tmp_path / "made"
+    _as(monkeypatch, "Maker Person", agent=False)
+    _new_project("fault_tree", made)
+    build_from_spec(load_spec(example_spec_text("fault_tree")), run_analyses=False, root=made)
+    paths = require_project(made)
+    substrate = load_model(Substrate, paths.conceptual_yaml)
+    gate = next(iter(load_raw(paths.root / "views/parameters/fault_tree-gate.yaml")["entries"]))
+    label = next(e.label for e in substrate.entities if e.id == gate["target_id"])
+    a, _ = provenance.add_assumption("Pumps fail independently.", "No shared supply.", root=made)
+    provenance.close_entry(a.id, rationale="They share a supply.", root=made)
+    q, _ = provenance.add_question("Is the valve tested yearly?", root=made)
+    provenance.close_entry(q.id, outcome="answered", rationale="Yes, per the log.", root=made)
+    other = next(e for e in substrate.entities if e.id != gate["target_id"])
+    maturity.approve(other.id, role="Engineer", root=made)
+    maturity.approve(gate["target_id"], root=made)
+    with stamped_as("ai-proposed"):
+        fault_tree.set_gate(label, "and" if gate["gate"] == "or" else "or", root=made)
+    maturity.propose(gate["target_id"], root=made)  # withdraws the second sign-off
+    return made, label, other.label
+
+
+def _said(root: Path) -> dict[str, Any]:
+    from latris.operations import provenance
+    from latris.schema import Assumption, Question, Signoff
+
+    paths = require_project(root)
+    substrate = load_model(Substrate, paths.conceptual_yaml)
+    labels = {e.id: e.label for e in substrate.entities}
+
+    def closed(e: Any) -> Any:
+        return e.closed and (e.closed.outcome, e.closed.rationale, e.closed.author.name, e.closed.at)
+
+    return {
+        "assumptions": [(e.statement, e.author.name, closed(e)) for e in provenance.load_entries(paths, Assumption).entries],
+        "questions": [(e.statement, closed(e)) for e in provenance.load_entries(paths, Question).entries],
+        "signoffs": sorted((labels.get(s.target_id), s.role, s.author.name, s.signed_at,
+                            closed(s) and closed(s)[0],
+                            s.closed is None and s.fingerprint == maturity.signoff_fingerprint(s.target_id, paths))
+                           for s in provenance.load_entries(paths, Signoff).entries),
+        "gates": [(labels[g["target_id"]], g["origin"])
+                  for g in load_raw(paths.root / "views/parameters/fault_tree-gate.yaml")["entries"]],
+    }
+
+
+def test_closed_entries_signoffs_and_a_gates_own_origin_travel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    made, gate, other = _made_with_closures(tmp_path, monkeypatch)
+    before = _said(made)
+    assert any(c for _, _, c in before["assumptions"]) and len(before["signoffs"]) == 2
+    assert {o for _, o in before["gates"]} == {"human-direct", "ai-proposed"}
+    assert sorted(s[-1] for s in before["signoffs"]) == [False, True]
+    _, spec = export_spec(root=made)
+    assert [(o.target, o.origin) for o in spec.origins if o.attribute == "gate"] == [(gate, "ai-proposed")]
+
+    _as(monkeypatch, "Opening Agent", agent=True)
+    _new_project("fault_tree", tmp_path / "opened")
+    build_from_spec(spec, verified_by="ai", run_analyses=False, checks_from=MADE_IN, root=tmp_path / "opened")
+    assert _said(tmp_path / "opened") == before
+    assert maturity.rung(other, root=tmp_path / "opened") == "signed-off"
+    assert maturity.rung(gate, root=tmp_path / "opened") != "signed-off"
+
+
+def test_an_agents_own_build_keeps_no_closure_and_no_signoff(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    made, _, _ = _made_with_closures(tmp_path, monkeypatch)
+    _, spec = export_spec(root=made)
+    _as(monkeypatch, "Opening Agent", agent=True)
+    _new_project("fault_tree", tmp_path / "opened")
+    built = build_from_spec(spec, verified_by="ai", run_analyses=False, root=tmp_path / "opened")
+    said = _said(tmp_path / "opened")
+    assert said["signoffs"] == [] and not any(c for _, _, c in said["assumptions"])
+    assert not any(c for _, c in said["questions"])
+    assert any("were left out" in line for line in built.info)
+
+
 def test_every_spec_value_is_checked_through_the_one_function() -> None:
     """A carried check lasts until the next item is written, so every ``checked=`` a model type's spec
     code passes must come from ``spec_checked`` (or the local ``checked`` that wraps it)."""

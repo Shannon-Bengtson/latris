@@ -447,7 +447,8 @@ re-verified on opening: a check whose quote isn't found in the copy's text
 goes back to unchecked. Prose about the evidence shows as out of date where
 the copy's claims differ from those it was written against. A link too large
 for its source texts leaves them out and says so (`left_out` in the JSON).
-Approvals, resolved challenges and sign-offs still don't travel. See
+Closed entries (a resolved challenge, a withdrawn assumption) and sign-offs
+travel as they were; finding approvals don't. See
 [`SHARE_LINK.md`](SHARE_LINK.md).
 
 The library exports Markdown and DOT. Word reports, self-contained

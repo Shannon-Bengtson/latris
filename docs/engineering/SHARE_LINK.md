@@ -25,6 +25,10 @@ text describes:
 | Open challenges | Resolved challenges and their outcomes |
 | | Sign-offs and the git history |
 
+Since #147 a link carries resolved challenges and other closed entries with
+their outcomes, and the sign-offs (PROVENANCE.md → "Taken from somewhere
+else"). Finding approvals and the git history still stay behind.
+
 On import (`latris build --spec`, or the app opening `/open#…`), the prose is
 written fresh, so the "prose out of date" mechanism (`interpret
 refresh-claims`, the `stale` flag) doesn't fire. Nothing compares what the
@@ -133,8 +137,7 @@ label carried checks, never import approvals, and run the same prose checks.
   re-verified against its quote, as above.
 
 Still open: a structured "carried" label on the evidence link and in the
-report (today it's in the check's note); sign-offs (to arrive as "signed off in
-the original" for a person to confirm), resolved challenges and sign-offs;
+report (today it's in the check's note);
 parts 4 and 5; and the app's `/open` import and connector, if they don't go
 through `build_from_spec`.
 

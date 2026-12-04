@@ -45,7 +45,7 @@ A source that argues against a claim goes on the same link, marked as contradict
 
 ## Checks in a share link
 
-A `latris link` carries each citation's check and the passage of the source it quotes. Opening the link looks each quote up again in that passage. A check whose quote is found is kept and marked as carried over from the original model, since no one has checked it in the copy. A check whose quote isn't found, or a "supports" with no quote, goes back to unchecked. Interpretation prose carries the claims it was written against. Where the copy's claims differ (fewer checked sources, say), the prose shows as out of date. Approvals, resolved challenges and sign-offs don't travel: the copy's findings arrive as proposed. To share all of it, share the project itself (`latris sync share`).
+A `latris link` carries each citation's check and the passage of the source it quotes. Opening the link looks each quote up again in that passage. A check whose quote is found is kept and marked as carried over from the original model, since no one has checked it in the copy. A check whose quote isn't found, or a "supports" with no quote, goes back to unchecked. Interpretation prose carries the claims it was written against. Where the copy's claims differ (fewer checked sources, say), the prose shows as out of date. Closed entries (a resolved challenge, a withdrawn assumption) and sign-offs arrive as they were. Finding approvals don't travel: the copy's findings arrive as proposed. To share all of it, share the project itself (`latris sync share`).
 
 ## Why this matters
 

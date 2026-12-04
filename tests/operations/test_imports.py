@@ -138,3 +138,19 @@ def test_a_spec_from_another_project_is_recorded_when_brought_in_as_one(
     (record,) = imports.load_imports(ProjectPaths(opened))
     assert (record.kind, record.name, len(record.things)) == ("share-link", "Made here (share link)", 3)
     assert imports.source_changes(root=opened) == []  # only a library model's source is at hand
+
+
+def test_running_every_test_looks_for_a_changed_source(
+    loaded: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody has to ask: a full test run raises the questions, once."""
+    from latris.operations import model_tests
+
+    _corrected(tmp_path, monkeypatch)
+    paths = ProjectPaths(loaded)
+    model_tests.run_tests([], root=loaded)
+    asked = [q for q in load_model(QuestionLog, paths.questions_yaml).entries if q.origin == "computed"]
+    assert len(asked) == 2
+    model_tests.run_tests([], root=loaded)
+    again = [q for q in load_model(QuestionLog, paths.questions_yaml).entries if q.origin == "computed"]
+    assert len(again) == 2

@@ -36,6 +36,7 @@ from latris.repo.yaml_io import dump_model, load_model_or_default
 from latris.schema import (
     ENTRY_KINDS,
     Assumption,
+    Closure,
     Decision,
     Entry,
     Evidence,
@@ -278,6 +279,30 @@ def new_signoff(
         fingerprint=signoff_fingerprint(target_id, paths) if fingerprint is None else fingerprint,
         **({"author": author} if author is not None else {}),
     )
+
+
+def carried_closure(paths: ProjectPaths, model: type[Entry], closed: Any) -> Closure | None:
+    """The closure a build spec carries (``SpecClosed``), as it was made: by the person and on the date
+    it says. None when the outcome isn't one this kind of entry can have."""
+    from latris.operations._actor import author
+
+    if closed.outcome not in model.OUTCOMES:
+        return None
+    return Closure(outcome=closed.outcome, rationale=closed.rationale,
+                   author=HumanActor(name=closed.by) if closed.by else author(paths.root),
+                   **({"at": closed.at} if closed.at else {}))
+
+
+def keep_closure(paths: ProjectPaths, entry: Entry, closed: Any) -> None:
+    """Close the entry just written from a spec the way the spec says it was closed."""
+    kept = carried_closure(paths, type(entry), closed)
+    if kept is None:
+        return
+    log = load_entries(paths, type(entry))
+    for e in log.entries:
+        if e.id == entry.id:
+            e.closed = kept
+    save_entries(paths, type(entry), log)
 
 
 def withdraw_signoffs(paths: ProjectPaths, ids: Collection[str], rationale: str) -> Path | None:

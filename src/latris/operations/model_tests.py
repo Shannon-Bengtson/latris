@@ -746,6 +746,12 @@ def run_tests(
     import latris
 
     paths = require_project(root)
+    if not refs:
+        # Running every test is when Latris looks things over for itself: has a library model this
+        # project was started from changed since? Each difference becomes one open question, once.
+        from latris.operations.imports import ask_about_changes
+
+        ask_about_changes(root=paths.root)
     register = load(paths)
     try:  # the model as it is before this run writes anything
         commit, dirty = git.head_sha(paths.root), git.is_dirty(paths.root)

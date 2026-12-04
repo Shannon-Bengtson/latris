@@ -37,7 +37,7 @@ Every library model carries checks: a number or answer from the original (a prob
 
 ## When a library model is corrected
 
-A later Latris may correct a library model: a value fixed, an erratum taken in. Your project is never changed for you. `latris replicate changed` lists what the model you started from says differently now, and `latris replicate changed --ask` raises an open question about each difference, marked as raised by Latris. Take the correction or keep what you have, and close the question with which.
+A later Latris may correct a library model: a value fixed, an erratum taken in. Your project is never changed for you. `latris replicate changed` lists what the model you started from says differently now, and `latris replicate changed --ask` raises an open question about each difference, marked as raised by Latris. Running every test (`latris test run`) raises the same questions without being asked, once each. Take the correction or keep what you have, and close the question with which.
 
 The project records the load once: which model, who loaded it and when, and what came with it (`provenance/imports.yaml`).
 

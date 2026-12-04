@@ -58,6 +58,7 @@ class BuildResult:
     findings: int = 0
     challenges: int = 0
     decisions: int = 0
+    signoffs: int = 0
     tests: list[str] = field(default_factory=list)  # ids of the tests recorded
     tests_summary: str = ""  # where they stand once run: "3 tests: 2 passed, 1 failed."
     interpretation: int = 0
@@ -363,6 +364,7 @@ def build_from_spec(
 
             record_import(paths, kind=import_kind, name=checks_from, spec=given, things=build.made,
                           library_id=library_id)
+        build.carried()  # last: a sign-off covers the model as it now is
     if result.carried_checks:
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
                            "each with its quote found in the source text carried with it; no one has checked "
@@ -432,6 +434,7 @@ class _Build:
         # Whether the people the spec names (who checked, who wrote) are kept: yes for an import and for a
         # person's build, no for an AI agent's own, which could name anyone.
         self.keeps_people = False
+        self.left_closed = 0  # closed entries an AI agent's own build didn't write
         self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
@@ -649,22 +652,62 @@ class _Build:
             self.placed[("findings", i)] = finding.id
             result.findings += 1
         for a in _assumptions(spec.assumptions):
+            if self._left_out(a):
+                continue
             with stamped_as(a.origin), written_by_person(self._person(a.by)):
-                add_assumption(a.text, a.rationale, target_id=target_id(a.target), root=self.root)
+                self._closed_as(a, add_assumption(a.text, a.rationale, target_id=target_id(a.target), root=self.root))
             result.assumptions += 1
         for q in spec.questions:
             asked = SpecQuestion(text=q) if isinstance(q, str) else q
+            if self._left_out(asked):
+                continue
             with stamped_as(asked.origin), written_by_person(self._person(asked.by)):
-                add_question(asked.text, root=self.root)
+                self._closed_as(asked, add_question(asked.text, root=self.root))
             result.questions += 1
         for c in spec.challenges:
+            if self._left_out(c):
+                continue
             with stamped_as(c.origin), written_by_person(self._person(c.by)):
-                open_challenge(target_id(c.target), c.statement, root=self.root)
+                self._closed_as(c, open_challenge(target_id(c.target), c.statement, root=self.root))
             result.challenges += 1
         for d in spec.decisions:
+            if self._left_out(d):
+                continue
             with stamped_as(d.origin), written_by_person(self._person(d.by)):
-                log_decision(d.statement, d.rationale, target_id=target_id(d.target), root=self.root)
+                self._closed_as(d, log_decision(d.statement, d.rationale, target_id=target_id(d.target),
+                                                root=self.root))
             result.decisions += 1
+
+    def _left_out(self, item) -> bool:  # noqa: ANN001
+        """A closed entry in an AI agent's own build: closing one is a person's act, so it isn't written."""
+        if item.closed is None or self.keeps_people:
+            return False
+        self.left_closed += 1
+        return True
+
+    def _closed_as(self, item, written) -> None:  # noqa: ANN001
+        if item.closed is not None:
+            from latris.operations.provenance import keep_closure
+
+            keep_closure(self.paths, written[0], item.closed)
+
+    def carried(self) -> None:
+        """What the spec says beyond the model's content: the origins that differ from its own, and the
+        sign-offs (``operations/spec_carried.py``)."""
+        from latris.operations import spec_carried
+        from latris.operations.share_link import _namer
+
+        spec, result = self.spec, self.result
+        if spec.origins:
+            substrate = load_model(Substrate, self.paths.conceptual_yaml)
+            name = _namer(substrate, {e.id: e.label for e in substrate.entities})
+            spec_carried.restate_origins(self.paths, spec.origins, name)
+        if spec.signoffs and self.keeps_people:
+            result.signoffs = spec_carried.keep_signoffs(self.paths, spec.signoffs, self._target_id)
+        left = self.left_closed + (0 if self.keeps_people else len(spec.signoffs))
+        if left:
+            result.info.append(f"{left} closed entr(ies) and sign-off(s) the spec carries were left out: this "
+                               "build is an AI agent's, and closing an entry or signing off is a person's act")
 
 
 def _add_spec_tests(build: _Build) -> None:

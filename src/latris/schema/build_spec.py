@@ -148,6 +148,43 @@ class SpecSource(_Spec):
 LINK_ARROWS = ("->", "→")
 
 
+class SpecClosed(_Spec):
+    """How an entry stopped standing in the model the spec was written from: what happened to it, why,
+    who said so and when. Kept by a person's build and by an import; an AI agent's own build leaves the
+    entry out."""
+
+    outcome: str
+    rationale: str = ""
+    by: str | None = None
+    at: datetime | None = None
+
+
+class SpecSignoff(_Spec):
+    """A sign-off given in the model the spec was written from. ``stands`` says the thing was still as
+    signed when the spec was written: it then covers the thing as built here. Kept by a person's build
+    and by an import."""
+
+    target: str | None = None  # as an assumption's; none for the model as a whole
+    scope: str = "Model"
+    role: str = "Reviewer"
+    notes: str = ""
+    by: str | None = None
+    at: datetime | None = None
+    stands: bool = False
+    closed: SpecClosed | None = None
+
+
+class SpecOrigin(_Spec):
+    """The origin of one stored record (a role, a gate, a setting, a description, a polarity) when it
+    isn't the spec's own: the file it is kept in, what it is about, which claim, and which of several."""
+
+    where: str
+    target: str | None = None
+    attribute: str | None = None
+    nth: int = 0
+    origin: ProvenanceOrigin
+
+
 class SpecAssumption(_Spec):
     text: str
     # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
@@ -156,6 +193,7 @@ class SpecAssumption(_Spec):
     rationale: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
 class SpecQuestion(_Spec):
@@ -164,6 +202,7 @@ class SpecQuestion(_Spec):
     text: str
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
 class SpecFinding(_Spec):
@@ -260,6 +299,7 @@ class SpecDecision(_Spec):
     target: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
 class SpecChallenge(_Reworded):
@@ -273,6 +313,7 @@ class SpecChallenge(_Reworded):
     target: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
+    closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
 class SpecInterpretation(_Spec):
@@ -1526,7 +1567,8 @@ class BuildSpec(_Spec):
     # The model the spec was written from, as a reader would name it ("Volunteer retention"): where the
     # checks it carries were made. Written by an export; a spec written by hand has none.
     made_in: str | None = None
-    # The origin of whatever in the spec states none of its own (roles, gates and settings never do).
+    # The origin of whatever in the spec states none of its own; ``origins`` lists the roles, gates,
+    # settings, descriptions and polarities that differ from it.
     # Written by an export; without it, the build's: a person's work, or an AI's proposal.
     origin: ProvenanceOrigin | None = None
     # The person who attached the citations that name nobody, in the model the spec was written from.
@@ -1541,6 +1583,8 @@ class BuildSpec(_Spec):
     findings: list[SpecFinding] = Field(default_factory=list)
     challenges: list[SpecChallenge] = Field(default_factory=list)
     decisions: list[SpecDecision] = Field(default_factory=list)
+    signoffs: list[SpecSignoff] = Field(default_factory=list)
+    origins: list[SpecOrigin] = Field(default_factory=list)
     interpretation: list[SpecInterpretation] = Field(default_factory=list)
     sd: SpecSD | None = None  # System Dynamics roles, values, equations, tables, uncertainty, scenarios
     bn: SpecBN | None = None  # Bayesian network states and probability tables
