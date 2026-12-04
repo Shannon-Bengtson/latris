@@ -104,6 +104,8 @@ def _said(entry: Entry, project: _Project, thing: Any | None) -> str:
     ladder = project.ladder
     if isinstance(entry, Evidence):
         found = [_VERDICT_WORDS[entry.support_verdict]]
+        if entry.dataset_id is not None:
+            found[0] = found[0].replace("the source", "the data")
         if entry.stance == "against" and entry.support_verdict != "contradicts":
             found.insert(0, "cited against")
         if entry.quote_verified is not None:
@@ -125,7 +127,7 @@ def _measured(entry: Evidence, dataset: str) -> str:
     if entry.column_names:
         said += f", {' and '.join(entry.column_names)}"
     measured = " ".join(t for t in (entry.statistic, entry.value) if t)
-    return f"{said} [{measured}]" if measured else said
+    return f"{said}, {measured}" if measured else said
 
 
 def _closed_words(entry: Entry) -> str:

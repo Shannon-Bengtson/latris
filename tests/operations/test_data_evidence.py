@@ -90,10 +90,10 @@ def test_it_reads_as_evidence_wherever_evidence_is_shown(project_with_dataset) -
                                    value="mean=22.5", statement="Measured daily", root=root)
     block = pv.block("Temperature", root=root)
     lines = "\n".join(pv.block_lines(block))
-    assert "data: weather, temperature [distribution mean=22.5]" in lines and "Measured daily" in lines
+    assert "data: weather, temperature, distribution mean=22.5" in lines and "Measured daily" in lines
     report = render(require_project(root))
     assert "### From the project's data" in report
-    assert "- Temperature: data: weather, temperature [distribution mean=22.5]" in report
+    assert "- Temperature: data: weather, temperature, distribution mean=22.5" in report
 
 
 def test_citation_readers_do_not_mistake_it_for_a_source(project_with_dataset) -> None:
@@ -135,7 +135,7 @@ def test_the_command_takes_a_dataset_in_place_of_a_source(project_with_dataset, 
                                    "--column", "temperature", "--statistic", "mean", "--value", "22.5"])
     assert run.exit_code == 0, run.output
     shown = CliRunner().invoke(app, ["provenance", "Temperature"])
-    assert "data: weather, temperature [mean 22.5]" in shown.output
+    assert "data: weather, temperature, mean 22.5" in shown.output
     both = CliRunner().invoke(app, ["evidence", "add", "Temperature", "existence", "k", "--dataset", "weather"])
     assert both.exit_code != 0 and "not both" in both.output
     neither = CliRunner().invoke(app, ["evidence", "add", "Temperature", "existence"])
