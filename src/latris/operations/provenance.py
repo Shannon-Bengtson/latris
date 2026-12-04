@@ -104,14 +104,14 @@ def init_entry_files(paths: ProjectPaths) -> None:
 
 
 def drop_evidence_about(paths: ProjectPaths, removed_ids: Collection[str]) -> tuple[Path | None, int]:
-    """Remove the citations on things that have been removed: evidence describes a thing and goes with
-    it, where what was argued about it stays (PROVENANCE.md → "Removal"). Returns the file when it
-    changed, and how many went."""
+    """Remove the citations on things that have been removed, and the evidence that cites a removed
+    dataset: evidence describes a thing and goes with it, where what was argued about it stays
+    (PROVENANCE.md → "Removal"). Returns the file when it changed, and how many went."""
     path = paths.evidence_yaml
     if not path.exists():
         return None, 0
     log = load_entries(paths, Evidence)
-    kept = [e for e in log.entries if e.target_id not in removed_ids]
+    kept = [e for e in log.entries if e.target_id not in removed_ids and e.dataset_id not in removed_ids]
     gone = len(log.entries) - len(kept)
     if not gone:
         return None, 0

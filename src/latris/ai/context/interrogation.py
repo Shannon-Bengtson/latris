@@ -53,7 +53,7 @@ def _build_verify_claim_against_source(paths: ProjectPaths, inputs: dict[str, An
     link = next(
         (
             e
-            for e in evidence.entries
+            for e in evidence.citations
             if e.target_id == target_id and e.attribute == attribute and e.bibkey == bibkey
         ),
         None,
@@ -190,7 +190,7 @@ def _build_challenge_edge(paths: ProjectPaths, inputs: dict[str, Any]) -> Contex
     refs = load_model(ReferenceLibrary, paths.references_yaml)
     ref_titles = {r.bibkey: r.title for r in refs.entries}
     evidence = load_model(EvidenceLog, paths.evidence_yaml)
-    for ev in evidence.entries:
+    for ev in evidence.citations:
         if ev.target_id == edge.id:
             title = ref_titles.get(ev.bibkey, "")
             evidence_lines.append(
@@ -259,7 +259,7 @@ def _build_evidence_demote(paths: ProjectPaths, inputs: dict[str, Any]) -> Conte
     link = next(
         (
             e
-            for e in evidence.entries
+            for e in evidence.citations
             if e.target_id == target_id and e.attribute == attribute and e.bibkey == bibkey
         ),
         None,

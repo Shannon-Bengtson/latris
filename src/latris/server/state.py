@@ -21,7 +21,6 @@ from latris.schema import (
     AssumptionLog,
     ChallengeLog,
     ConfidenceSet,
-    DataLinkSet,
     DatasetLibrary,
     DatasetVersionLibrary,
     DecisionLog,
@@ -53,7 +52,6 @@ class AttributeState(BaseModel):
     descriptions: DescriptionSet
     confidence: ConfidenceSet
     evidence: EvidenceLog
-    data_links: DataLinkSet
 
 
 class CldAttributes(BaseModel):
@@ -132,7 +130,6 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
     fcm_weight_path = paths.view_attribute_path("fcm", "weight")
     fcm_weight = load_model_or_default(FloatSet, fcm_weight_path)
     evidence = load_model(EvidenceLog, paths.evidence_yaml)
-    data_links = load_model_or_default(DataLinkSet, paths.data_links_yaml)
 
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml)
     decisions = load_model(DecisionLog, paths.decisions_yaml)
@@ -189,7 +186,7 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
         challenges=challenges,
         mappings=mappings,
         attributes=AttributeState(
-            descriptions=descriptions, confidence=confidence, evidence=evidence, data_links=data_links,
+            descriptions=descriptions, confidence=confidence, evidence=evidence,
         ),
         view_attributes=ViewAttributeState(
             cld=CldAttributes(polarity=polarity), fcm=FcmAttributes(weight=fcm_weight),

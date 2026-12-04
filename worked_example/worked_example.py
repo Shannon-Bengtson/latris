@@ -1563,6 +1563,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["question", "add", "Why does the balancing loop take over so early?", "--target", _loops_run.id])
     ex.run(["mature", "review", "who2021"])
     ex.run(["provenance", "who2021"])
+    ex.note("A dataset can be the evidence for a claim, as a source can: the same entry, naming the dataset, "
+            "the columns it rests on and what was measured.")
+    ex.run(["evidence", "add", nids["Vehicle Emissions"], "existence", "--dataset", "monitoring",
+            "--column", "Vehicle Emissions", "--statistic", "column-mapping",
+            "--statement", "Measured at every monitoring site."])
+    ex.run(["provenance", nids["Vehicle Emissions"]])
     ex.run(["data", "show", "monitoring"])
     ex.run(["provenance", _loops_run.id])
 

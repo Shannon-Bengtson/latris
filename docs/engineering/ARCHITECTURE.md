@@ -146,8 +146,7 @@ project-name/
 │   ├── attributes/                # per-entity attributes, one file per type
 │   │   ├── descriptions.yaml
 │   │   ├── confidence.yaml
-│   │   ├── polarity.yaml
-│   │   └── data-links.yaml        # data-derived provenance
+│   │   └── polarity.yaml
 │   └── mappings.yaml              # mapping registry (Layer 2 ↔ Layer 3)
 ├── views/
 │   ├── cld.yaml                   # CLD projection
@@ -225,7 +224,7 @@ src/latris/
 ├── schema/            # pydantic v2 models — the data contracts
 │   ├── project.py     # project.yaml (foundation: research_question | decision)
 │   ├── substrate.py   # conceptual.yaml (entities + edges), mappings.yaml
-│   ├── attributes.py  # descriptions / confidence / polarity / data-links
+│   ├── attributes.py  # descriptions / confidence / polarity
 │   ├── views.py       # one View shape for every kind (kind checked against the registry)
 │   ├── provenance.py  # the seven kinds of entry (Entry, ENTRY_KINDS) and the other logs
 │   ├── ai.py          # interactions.jsonl record

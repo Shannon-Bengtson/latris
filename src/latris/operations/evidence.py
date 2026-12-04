@@ -2,7 +2,8 @@
 
 A citation is an entry (``schema/provenance.Evidence``); ``operations/provenance.py`` constructs and
 stores it. A person's check of one (reading the source and recording a verdict) is the check on the
-ladder: it writes ``checked``. Data evidence (``DataLink``) is here too.
+ladder: it writes ``checked``. Evidence from a dataset is the same entry, naming a dataset where a
+citation names a source.
 """
 
 from __future__ import annotations
@@ -15,10 +16,8 @@ from latris.operations._actor import check as _check
 from latris.operations.commit import auto_commit
 from latris.operations.targets import resolve as _resolve_address
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
+from latris.repo.yaml_io import load_model
 from latris.schema import (
-    DataLink,
-    DataLinkSet,
     DatasetLibrary,
     Evidence,
     ReferenceLibrary,
@@ -280,27 +279,38 @@ def _load_dataset_library(paths) -> DatasetLibrary:
     return load_model(DatasetLibrary, paths.data_datasets_yaml)
 
 
-def add_data_link(
+def add_data_evidence(
     target: str | None,
     dataset_id: str,
     *,
+    attribute: str | None = None,
     column_names: list[str] | None = None,
     statistic: str | None = None,
     value: str | None = None,
+    statement: str | None = None,
     rationale: str | None = None,
-    notes: str | None = None,
+    derived: bool = False,
     root: Path | None = None,
-) -> tuple[DataLink, str]:
-    """Manually attach a data-evidence link to an element or the model."""
+) -> tuple[Evidence, str]:
+    """Cite a dataset on a (target, attribute) claim: the columns it rests on, what was measured and
+    what it came to. With no ``attribute`` the claim is that the thing belongs in the model
+    (``existence``), or for the model as a whole, its ``statement``. ``derived`` marks evidence a build
+    wrote from the data itself (origin ``data-derived``); otherwise it is whoever is at the keyboard's."""
     paths = require_project(root)
 
-    target_id = _resolve_address(target, paths).target_id
+    address = _resolve_address(target, paths)
+    attribute = attribute or ("statement" if address.target_id is None else "existence")
+    address = _resolve_address(target, paths, attribute=attribute)
+    target_id, attribute = address.target_id, address.attribute or attribute
 
     library = _load_dataset_library(paths)
-    if not any(d.id == dataset_id for d in library.entries):
+    dataset = next((d for d in library.entries if d.id == dataset_id), None) or next(
+        (d for d in library.entries if d.name.lower() == dataset_id.strip().lower()), None
+    )
+    if dataset is None:
         raise ValueError(f"unknown dataset {dataset_id!r}. Add a dataset first with `latris data add ...`")
+    dataset_id = dataset.id
 
-    dataset = next(d for d in library.entries if d.id == dataset_id)
     column_names = [c.strip() for c in (column_names or []) if c and c.strip()]
     known = {c.name for c in dataset.columns}
     unknown = [c for c in column_names if c not in known]
@@ -310,34 +320,37 @@ def add_data_link(
             f"Its columns: {', '.join(sorted(known))}"
         )
 
-    store = load_model_or_default(DataLinkSet, paths.data_links_yaml)
-    if any(_same_data_link(e, target_id, dataset_id, column_names) for e in store.entries):
+    store = _entries.load_entries(paths, Evidence)
+    if any(_same_data_evidence(e, target_id, dataset_id, column_names) for e in store.entries):
         raise ValueError("That data evidence is already attached here.")
 
-    link = DataLink(
+    link = _entries.new_entry(
+        Evidence,
+        paths,
         target_id=target_id,
-        attribute="existence",
+        attribute=attribute,
         dataset_id=dataset_id,
-        column_names=column_names or [],
-        statistic=statistic,
-        value=value,
-        rationale=rationale,
-        notes=notes,
-        origin="human-direct",
+        column_names=column_names,
+        statistic=statistic or None,
+        value=value or None,
+        statement=(statement or "").strip(),
+        rationale=(rationale or "").strip(),
+        source_access="full_text",
+        **({"origin": "data-derived"} if derived else {}),
     )
     store.entries.append(link)
-    dump_model(store, paths.data_links_yaml)
+    _entries.save_entries(paths, Evidence, store)
 
     target_label = f"{target_id[:15]}…" if target_id else "model"
     sha = auto_commit(
         paths.root,
         subject=f"Attached data evidence from {dataset_id[:20]} to {target_label}",
-        paths=[paths.data_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return link, sha
 
 
-def _same_data_link(link: DataLink, target_id: str | None, dataset_id: str, column_names: list[str]) -> bool:
+def _same_data_evidence(link: Evidence, target_id: str | None, dataset_id: str, column_names: list[str]) -> bool:
     return (
         link.target_id == target_id
         and link.dataset_id == dataset_id
@@ -345,26 +358,27 @@ def _same_data_link(link: DataLink, target_id: str | None, dataset_id: str, colu
     )
 
 
-def remove_data_link(
+def remove_data_evidence(
     target: str | None,
     dataset_id: str,
     *,
     column_names: list[str] | None = None,
     rationale: str | None = None,
     root: Path | None = None,
-) -> tuple[DataLink, str]:
-    """Detach a data-evidence link, found by (target, dataset, columns). The rationale goes in the commit body."""
+) -> tuple[Evidence, str]:
+    """Detach evidence from a dataset, found by (target, dataset, columns). The rationale goes in the
+    commit body."""
     from latris.operations.errors import NotFoundError
 
     paths = require_project(root)
     target_id = _resolve_address(target, paths).target_id
-    store = load_model_or_default(DataLinkSet, paths.data_links_yaml)
+    store = _entries.load_entries(paths, Evidence)
     columns = column_names or []
-    found = next((e for e in store.entries if _same_data_link(e, target_id, dataset_id, columns)), None)
+    found = next((e for e in store.entries if _same_data_evidence(e, target_id, dataset_id, columns)), None)
     if found is None:
         raise NotFoundError("no such data evidence is attached here")
-    store.entries.remove(found)
-    dump_model(store, paths.data_links_yaml)
+    store.entries = [e for e in store.entries if e.id != found.id]
+    _entries.save_entries(paths, Evidence, store)
     target_label = f"{target_id[:15]}…" if target_id else "model"
     body = f"target: {target_id or 'model'}\ndataset: {dataset_id}\ncolumns: {', '.join(columns) or '-'}"
     if rationale:
@@ -373,6 +387,6 @@ def remove_data_link(
         paths.root,
         subject=f"Detached data evidence {dataset_id[:20]} from {target_label}",
         body=body,
-        paths=[paths.data_links_yaml],
+        paths=[paths.evidence_yaml],
     )
     return found, sha

@@ -194,8 +194,8 @@ Errors (block handover):
   a node or link that exists. `node remove` / `edge remove` delete those
   rows in the same commit; `latris check integrity --fix` removes rows
   left by older removals or hand edits.
-- Every citation's `bibkey` is in the reference library; every data
-  link's `dataset_id` is a registered dataset.
+- Every citation's `bibkey` is in the reference library; evidence from
+  a dataset names a registered one (`dataset_id`).
 - Every challenge, question, sign-off, assumption and decision is about
   the model or about something with an ID (`unknown_target`). Text kept
   where an ID belongs (a label, a typo) is an error: older versions stored
@@ -393,7 +393,7 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
 
 | Kind | Adds | Closed as |
 |---|---|---|
-| `Evidence` (always names an `attribute`) | `bibkey`, and its audit axes: `verified_by`, `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
+| `Evidence` (always names an `attribute`) | one of `bibkey` (a source) or `dataset_id` (a dataset, with `column_names`, `statistic`, `value`), and its audit axes: `verified_by`, `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
 | `Assumption` | | `withdrawn` |
 | `Decision` (needs a `rationale`) | | `reversed` |
 | `Exclusion` (needs a `rationale`) | | `lifted` |

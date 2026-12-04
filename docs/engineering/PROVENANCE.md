@@ -661,9 +661,15 @@ renames land together.
    citation on a finding dangling, and didn't know a source, a dataset or
    a result was there. The choice of a model type is a decision about
    the project's `model_type:<id>`; the model-choice log, its file and
-   its id kind are gone. Still to come in this step: a value's attribute
-   checked against what its model type declares, scenarios, and evidence
-   from a dataset as an entry (carried over from step 2).
+   its id kind are gone. Evidence from a dataset is an evidence entry:
+   `Evidence` names one of a source (`bibkey`) or a dataset
+   (`dataset_id`, with the columns, the statistic and the value), in the
+   one evidence log, written by the one writer; `DataLink` and its file
+   are gone, `evidence add --dataset` cites one, and removing a dataset
+   removes the evidence that cites it. Readers that look a source up
+   read `EvidenceLog.citations`. Still to come in this step: a value's
+   attribute checked against what its model type declares, and
+   scenarios.
 5. **Imports keep what they bring** ([#147](https://github.com/Shannon-Bengtson/latris/issues/147)):
    the build spec carries the whole block, each library model states its
    own provenance, the import record, and the question raised when the

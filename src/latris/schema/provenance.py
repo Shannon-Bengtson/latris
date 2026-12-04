@@ -75,9 +75,13 @@ class Entry(Provenanced):
 
 
 class Evidence(Entry):
-    """A source bears on a claim: a citation on one (target, attribute) pair. ``statement`` is what the
-    source is cited for, in the citer's words (it may be empty); ``rationale`` is the reasoning behind
-    the verdict, one line per check.
+    """A source, or a dataset, bears on a claim: a citation on one (target, attribute) pair.
+    ``statement`` is what it is cited for, in the citer's words (it may be empty); ``rationale`` is the
+    reasoning behind the verdict, one line per check.
+
+    It names exactly one of the two: ``bibkey``, a source in the library, or ``dataset_id``, a dataset
+    in the project. Evidence from a dataset also says which columns it rests on, what was measured
+    (``statistic``: a correlation, a column standing for the factor) and what it came to (``value``).
 
     A citation is on a claim, never on a thing as a whole, so ``attribute`` is always set. With no
     ``target_id`` it is about the model.
@@ -101,7 +105,11 @@ class Evidence(Entry):
 
     attribute: str  # type: ignore[assignment]  # evidence is always on a claim
     statement: str = ""
-    bibkey: str
+    bibkey: str = ""
+    dataset_id: str | None = None
+    column_names: list[str] = Field(default_factory=list)
+    statistic: str | None = None
+    value: str | None = None
 
     # Audit axes
     verified_by: Literal["human", "ai"] = "human"
@@ -111,6 +119,19 @@ class Evidence(Entry):
     quote: str | None = None
     quote_location: QuoteLocation | None = None
     quote_verified: bool | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> Evidence:
+        if bool(self.bibkey) == bool(self.dataset_id):
+            raise ValueError("evidence names one source or one dataset: give `bibkey` or `dataset_id`, not both")
+        if self.bibkey and (self.column_names or self.statistic or self.value):
+            raise ValueError("columns, a statistic and a value belong to evidence from a dataset")
+        return self
+
+    @property
+    def from_dataset(self) -> bool:
+        """Whether a dataset, not a source in the library, is what bears on the claim."""
+        return self.dataset_id is not None
 
     @property
     def is_against(self) -> bool:
@@ -125,6 +146,16 @@ class Evidence(Entry):
 
 class EvidenceLog(_Base):
     entries: list[Evidence] = Field(default_factory=list)
+
+    @property
+    def citations(self) -> list[Evidence]:
+        """The evidence that cites a source in the library (the rest cites a dataset)."""
+        return [e for e in self.entries if not e.from_dataset]
+
+    @property
+    def from_data(self) -> list[Evidence]:
+        """The evidence that cites a dataset."""
+        return [e for e in self.entries if e.from_dataset]
 
 
 class Assumption(Entry):

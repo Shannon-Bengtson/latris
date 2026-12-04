@@ -10,10 +10,10 @@ from fastapi.testclient import TestClient
 from latris.operations import datasets as ds_ops
 from latris.operations import nodes as node_ops
 from latris.operations.edges import list_edges
+from latris.operations.provenance import load_entries
 from latris.repo import git
 from latris.repo.project import require_project
-from latris.repo.yaml_io import load_model
-from latris.schema import DataLinkSet
+from latris.schema import Evidence
 from latris.server.app import create_app
 
 CSV = (
@@ -102,7 +102,8 @@ def test_apply(client: TestClient, project: Path, dataset_id: str) -> None:
     # One commit holds everything, the data links included.
     assert body["commit_sha"] == git.head_sha(project)
     assert not git.has_uncommitted_changes(project)
-    links = load_model(DataLinkSet, require_project(project).data_links_yaml).entries
+    links = load_entries(require_project(project), Evidence).from_data
+    assert {dl.origin for dl in links} == {"data-derived"}
     assert {(dl.target_id, tuple(dl.column_names)) for dl in links} == {
         (nodes["rainfall"].id, ("rainfall",)), (edge.id, ("rainfall", "water_quality"))}
 

@@ -50,3 +50,7 @@ A `latris link` carries each citation's check and the passage of the source it q
 ## Why this matters
 
 A defensible model needs to show which exact claim is supported and who accepted it. Broad evidence lists are weaker than targeted evidence links.
+
+## A dataset as evidence
+
+A dataset in the project can be cited on a claim as a source can: `latris evidence add <thing> <attribute> --dataset <name> --column <column>`, with `--statistic` and `--value` for what was measured and what it came to. It is the same kind of record, shown in the same places, and it names the dataset in place of a source (see *Gather Data*).

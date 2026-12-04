@@ -162,7 +162,7 @@ def _sources_by_link(paths, edges: list[Any]) -> dict[str, list[dict[str, Any]]]
     ids = {e.id for e in edges}
     store = load_model_or_default(EvidenceLog, paths.evidence_yaml)
     out: dict[str, list[dict[str, Any]]] = {}
-    for ev in store.entries:
+    for ev in store.citations:
         if ev.target_id is not None and ev.target_id in ids:
             out.setdefault(ev.target_id, []).append(
                 {"source": ev.bibkey, "stance": ev.stance, "support": ev.support_verdict,

@@ -11,7 +11,7 @@ Provenance records explain the reasoning around the model, not just the model st
 
 ## Record types
 
-- **Evidence:** a source cited for or against one claim (see *Evidence and Claims*).
+- **Evidence:** a source, or a dataset in the project, cited for or against one claim (see *Evidence and Claims*).
 - **Assumptions:** things treated as true for modelling purposes.
 - **Decisions:** unforced choices such as scope or modelling judgement calls. Why you chose each model type is one of them (`latris project choose <type> --rationale "..."`), shown in the report's Modelling Approach.
 - **Questions:** unresolved issues for later review.
@@ -44,7 +44,7 @@ Evidence, assumptions, decisions, exclusions, questions, challenges and sign-off
 - `latris <kind> close <id> --rationale "..."` ends it and keeps it on record.
 - `latris <kind> remove <id>` takes it off the record.
 
-The `<id>` is the short code `list` prints. Two commands are missing on purpose: a citation is never closed (one that is wrong is removed), and a sign-off is never edited (withdraw it and sign again). `latris evidence add` names the claim and the source directly: `latris evidence add <thing> <attribute> <source>`.
+The `<id>` is the short code `list` prints. Two commands are missing on purpose: a citation is never closed (one that is wrong is removed), and a sign-off is never edited (withdraw it and sign again). `latris evidence add` names the claim and the source directly: `latris evidence add <thing> <attribute> <source>`, or `--dataset <name>` in place of the source when a dataset is the evidence.
 
 ## Who wrote it, and how it ends
 

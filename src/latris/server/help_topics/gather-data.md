@@ -21,7 +21,7 @@ Data mode lets you register source datasets and perform lightweight wrangling wh
 
 ## Data evidence
 
-Data does not automatically prove a model claim. Link a dataset, column, statistic, value, and rationale to a node or edge through the inspector when the data supports a specific attribute.
+Data does not automatically prove a model claim. When a dataset supports a specific claim about a factor or link, cite it as you would a source: through the inspector, or with `latris evidence add <thing> <attribute> --dataset <name> --column <column> --statistic <what was measured> --value <what it came to>`. It is an evidence record like any other: it shows beside the factor or link in `latris provenance` and in the report's Evidence section under "From the project's data", and `latris evidence list`, `show` and `remove` handle it. Removing a dataset removes the evidence that cites it.
 
 ## Audit trail
 

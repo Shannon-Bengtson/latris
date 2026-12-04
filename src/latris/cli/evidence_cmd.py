@@ -25,7 +25,13 @@ console = Console()
 def add(
     target: str = typer.Argument(..., help="Factor (label or ID) or link (\"From -> To\" or edge ID)."),
     attribute: str = typer.Argument(..., help="Attribute name (e.g. description, polarity)."),
-    bibkey: str = typer.Argument(..., help="Existing reference key."),
+    bibkey: str = typer.Argument(None, help="Existing reference key (or `--dataset` for evidence from data)."),
+    dataset: str = typer.Option(
+        None, "--dataset", help="A dataset in the project (name or ID) that bears on the claim, in place of a source."
+    ),
+    column: list[str] = typer.Option(None, "--column", help="With --dataset: a column it rests on (repeatable)."),
+    statistic: str = typer.Option(None, "--statistic", help="With --dataset: what was measured (e.g. pearson)."),
+    value: str = typer.Option(None, "--value", help="With --dataset: what it came to (e.g. \"r=0.72\")."),
     verified_by: str = typer.Option(
         None,
         "--verified-by",
@@ -39,11 +45,29 @@ def add(
         False, "--contradicts", help="The source argues against this claim (evidence against, not for)."
     ),
 ) -> None:
-    """Attach a citation to a (target, attribute) pair.
+    """Attach a citation to a (target, attribute) pair: a source, or with --dataset a dataset.
 
     Sources against a link go on the same link with ``--contradicts``;
     reports then show the evidence for and against it.
     """
+    if dataset:
+        if bibkey:
+            raise ValueError("Give a reference key or --dataset, not both.")
+        link, sha = ops.add_data_evidence(
+            target, dataset, attribute=attribute, column_names=column, statistic=statistic, value=value,
+            statement=statement,
+        )
+        emit(
+            link,
+            commit_sha=sha,
+            human=lambda: console.print(
+                f"[green]attached[/green] data from {dataset} → {(link.target_id or 'model')[:15]}…/{link.attribute}"
+                f" · commit [cyan]{sha[:10]}[/cyan]"
+            ),
+        )
+        return
+    if not bibkey:
+        raise ValueError("Name the source: a reference key, or --dataset for a dataset in the project.")
     verified_by = default_by(verified_by)
     if verified_by not in {"human", "ai"}:
         raise ValueError("--verified-by must be 'human' or 'ai'.")

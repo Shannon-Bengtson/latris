@@ -52,7 +52,7 @@ def _build_suggest_edge_polarities(paths: ProjectPaths, inputs: dict[str, Any]) 
     for a in assumptions:
         if a.target_id:
             assumptions_by_target.setdefault(a.target_id, []).append(a.statement)
-    all_evidence = load_model(EvidenceLog, paths.evidence_yaml).entries
+    all_evidence = load_model(EvidenceLog, paths.evidence_yaml).citations
     bibkeys_by_target: dict[str, list[str]] = {}
     for ev in all_evidence:
         if ev.target_id:
@@ -103,7 +103,7 @@ def _build_suggest_edge_polarities(paths: ProjectPaths, inputs: dict[str, Any]) 
         refs = load_model(ReferenceLibrary, paths.references_yaml)
         ref_by_key = {r.bibkey: r.title for r in refs.entries}
         ev_lines = []
-        for ev in evidence.entries:
+        for ev in evidence.citations:
             if ev.target_id in target_ids:
                 title = ref_by_key.get(ev.bibkey, "")
                 ev_lines.append(f"  - {ev.bibkey} → {ev.target_id}/{ev.attribute}" + (f" ({title})" if title else ""))

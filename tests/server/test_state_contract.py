@@ -37,7 +37,7 @@ EXPECTED_TOP_KEYS = {
     "maturity",
 }
 
-EXPECTED_ATTRIBUTE_KEYS = {"descriptions", "confidence", "evidence", "data_links"}
+EXPECTED_ATTRIBUTE_KEYS = {"descriptions", "confidence", "evidence"}
 
 EXPECTED_PROVENANCE_KEYS = {
     "assumptions",

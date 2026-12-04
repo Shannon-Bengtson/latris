@@ -156,7 +156,6 @@ def check_integrity(*, root: Path | None = None) -> IntegrityReport:
     _check_mappings(check)
     _check_views(check)
     _check_evidence(check)
-    _check_data_links(check)
     _check_findings(check)
     _check_audit_logs(check)
     return IntegrityReport(check.problems)
@@ -235,8 +234,6 @@ def _check_stores(check: _Pass) -> None:
         if directory.is_dir():
             store_files.extend(sorted(directory.glob("*.yaml")))
     for path in store_files:
-        if path == paths.data_links_yaml:
-            continue  # checked with its own pointers (_check_data_links)
         dangling = check.missing(r.get("target_id") for r in _entries(path))
         if dangling:
             check.add("error", "dangling_target",
@@ -273,8 +270,8 @@ def _check_views(check: _Pass) -> None:
 
 
 def _check_evidence(check: _Pass) -> None:
-    """Citations, and the reference library they cite."""
-    from latris.schema import ReferenceLibrary
+    """Citations, and the reference library and datasets they cite."""
+    from latris.schema import DatasetLibrary, ReferenceLibrary
     from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
     paths = check.paths
@@ -293,8 +290,14 @@ def _check_evidence(check: _Pass) -> None:
     if unknown:
         check.add("error", "unknown_bibkey",
                   f"cited source(s) not in the reference library: {', '.join(unknown)}", evidence, unknown)
+    datasets = {d.id for d in load_model_or_default(DatasetLibrary, paths.data_datasets_yaml).entries}
+    unknown = sorted({str(r["dataset_id"]) for r in ev_rows if r.get("dataset_id") and r["dataset_id"] not in datasets})
+    if unknown:
+        check.add("error", "unknown_dataset",
+                  f"evidence names a dataset that isn't registered: {', '.join(unknown)}", evidence, unknown)
     for r in ev_rows:
-        check.check_source(r.get("origin"), r.get("source_id"), evidence, f"citation of {r.get('bibkey')}")
+        check.check_source(r.get("origin"), r.get("source_id"), evidence,
+                           f"citation of {r.get('bibkey') or r.get('dataset_id')}")
 
     for ref in library.entries:
         snap = ref.source_snapshot
@@ -302,27 +305,6 @@ def _check_evidence(check: _Pass) -> None:
             check.add("warning", "extract_too_long",
                       f"{ref.bibkey}: stored extract is {len(snap.extract)} characters (limit {SNAPSHOT_EXTRACT_MAX})",
                       paths.references_yaml, [ref.bibkey])
-
-
-def _check_data_links(check: _Pass) -> None:
-    from latris.schema import DatasetLibrary
-
-    paths = check.paths
-    datasets = (
-        {d.id for d in load_model(DatasetLibrary, paths.data_datasets_yaml).entries}
-        if paths.data_datasets_yaml.exists() else set()
-    )
-    dl_rows = _entries(paths.data_links_yaml)
-    dangling = check.missing(r.get("target_id") for r in dl_rows)
-    if dangling:
-        check.add("error", "dangling_target",
-                  f"{len(dangling)} data link(s) describe a node or link that isn't there",
-                  paths.data_links_yaml, dangling)
-    unknown = sorted({str(r["dataset_id"]) for r in dl_rows if r.get("dataset_id") and r["dataset_id"] not in datasets})
-    if unknown:
-        check.add("error", "unknown_dataset",
-                  f"data link(s) name a dataset that isn't registered: {', '.join(unknown)}",
-                  paths.data_links_yaml, unknown)
 
 
 def _check_findings(check: _Pass) -> None:

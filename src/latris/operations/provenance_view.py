@@ -108,12 +108,24 @@ def _said(entry: Entry, project: _Project, thing: Any | None) -> str:
             found.insert(0, "cited against")
         if entry.quote_verified is not None:
             found.append("quote found" if entry.quote_verified else "quote not found")
-        source = project.sources.get(entry.bibkey, entry.bibkey)
+        if entry.dataset_id is not None:
+            source = _measured(entry, name_of(entry.dataset_id, project.paths, known=project.known))
+        else:
+            source = project.sources.get(entry.bibkey, entry.bibkey)
         return f"{source} ({'; '.join(found)})" + (f": {entry.statement}" if entry.statement else "")
     if isinstance(entry, Signoff):
         lapsed = "" if entry.closed or ladder.stands(entry, thing) else ", given for an earlier state"
         return f"{entry.author.name}, {entry.role}, {_day(entry.signed_at)}{lapsed}"
     return entry.statement
+
+
+def _measured(entry: Evidence, dataset: str) -> str:
+    """Evidence from a dataset, named: the dataset, the columns it rests on, and what was measured."""
+    said = f"data: {dataset}"
+    if entry.column_names:
+        said += f", {' and '.join(entry.column_names)}"
+    measured = " ".join(t for t in (entry.statistic, entry.value) if t)
+    return f"{said} [{measured}]" if measured else said
 
 
 def _closed_words(entry: Entry) -> str:

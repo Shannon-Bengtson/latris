@@ -204,6 +204,7 @@ latris ref snapshot <bibkey> --url <url> --extract "..." [--kind abstract|landin
 latris ref fetch <bibkey> [--url <url>]   # fetch a reference's full text (default: its url, or doi.org/<doi>)
 
 latris evidence add <target> <attribute> <bibkey> [--verified-by human|ai] [--statement "..."] [--contradicts]
+latris evidence add <target> <attribute> --dataset <name> [--column <column>]... [--statistic pearson] [--value "r=0.72"] [--statement "..."]   # a dataset as the evidence
 latris evidence check <target> <attribute> <bibkey> supports|against|off-topic|too-little|unchecked     --rationale "..." [--quote "..."] [--by human|ai]
     # --quote is looked up in the source's stored text (snapshot, fetched full text, abstract);
     # an AI's quote that isn't found is refused, and an AI's `supports` needs one.

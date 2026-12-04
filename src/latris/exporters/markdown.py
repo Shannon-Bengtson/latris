@@ -613,9 +613,9 @@ def _section_evidence(rep: _Report) -> None:
         rep.out.append("")
         if not rep.evidence.entries:
             rep.out.append("_No evidence attached yet._")
-        else:
+        elif rep.evidence.citations:
             by_key: dict[str, list] = {}
-            for link in rep.evidence.entries:
+            for link in rep.evidence.citations:
                 by_key.setdefault(link.bibkey, []).append(link)
             ref_by_key = {r.bibkey: r for r in rep.references}
 
@@ -635,7 +635,7 @@ def _section_evidence(rep: _Report) -> None:
             # The same audit tag on every line is noise: a tag every citation
             # shares is stated once, and lines keep only the ones that differ.
             values: dict[str, set[str]] = {}
-            for link in rep.evidence.entries:
+            for link in rep.evidence.citations:
                 for k, v in _tags(link):
                     values.setdefault(k, set()).add(v)
             shared = {k: next(iter(v)) for k, v in values.items() if len(v) == 1}
@@ -672,6 +672,21 @@ def _section_evidence(rep: _Report) -> None:
                     if link.quote:
                         rep.out.append(f"  > {link.quote}")
                 rep.out.append("")
+        _evidence_from_data(rep)
+
+
+def _evidence_from_data(rep: _Report) -> None:
+    """The evidence that cites a dataset, worded as ``latris provenance`` words it."""
+    from latris.operations import provenance_view as pv
+
+    measured = pv.views(list(rep.evidence.from_data), root=rep.paths.root)
+    if not measured:
+        return
+    rep.out += ["### From the project's data", ""]
+    for v in measured:
+        claim = "" if v.attribute in (None, "existence") else f" / **{v.attribute}**"
+        rep.out.append(f"- {_md_escape(v.about)}{claim}: {_md_escape(v.statement)}")
+    rep.out.append("")
 
 
 def _entry_author(entry: Any) -> str:
@@ -1191,7 +1206,7 @@ def _render_contested(evidence, challenges, labels: dict[str, str], references) 
     reader packs don't carry an empty section.
     """
     against: dict[str, list[str]] = {}
-    for e in evidence.entries:
+    for e in evidence.citations:
         if e.target_id and e.is_against:
             against.setdefault(e.target_id, []).append(e.bibkey)
     open_challenges: dict[str, list[str]] = {}
@@ -1213,7 +1228,7 @@ def _render_contested(evidence, challenges, labels: dict[str, str], references) 
     for t in targets:
         out.append(f"- **{_md_escape(labels.get(t, t))}**")
         for_keys = sorted(
-            {e.bibkey for e in evidence.entries if e.target_id == t and not e.is_against}
+            {e.bibkey for e in evidence.citations if e.target_id == t and not e.is_against}
         )
         if for_keys:
             out.append(f"  - For: {'; '.join(_cite(k) for k in for_keys)}")

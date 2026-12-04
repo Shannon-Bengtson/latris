@@ -202,12 +202,13 @@ class TestApplyComposeSelections:
         # No new commit since nothing was added.
         assert git_mod.head_sha(project) == sha_before
 
-    def test_apply_creates_data_links_for_data_sourced_nodes(self, project: Path):
-        """Data-sourced nodes should create DataLink records."""
+    def test_a_factor_read_off_a_column_cites_the_dataset(self, project: Path, sample_csv: Path):
+        """A factor made from a dataset column carries the dataset as evidence that it belongs."""
+        from latris.operations.provenance import load_entries
         from latris.repo.project import require_project
-        from latris.repo.yaml_io import load_model
-        from latris.schema import DataLinkSet
+        from latris.schema import Evidence
 
+        ds, _ = ds_ops.upload_dataset(sample_csv, name="Weather", root=project)
         compose_ops.apply_compose_selections(
             nodes=[
                 {
@@ -216,7 +217,7 @@ class TestApplyComposeSelections:
                     "origin": "data-derived",
                     "source_detail": "Dataset: Weather",
                     "description": "Monthly rainfall in mm.",
-                    "dataset_id": "dataset_01ABC",
+                    "dataset_id": ds.id,
                     "column_name": "rainfall",
                 }
             ],
@@ -224,22 +225,19 @@ class TestApplyComposeSelections:
             root=project,
         )
 
-        paths = require_project(project)
-        assert paths.data_links_yaml.exists()
-        links = load_model(DataLinkSet, paths.data_links_yaml)
-        assert len(links.entries) == 1
-        link = links.entries[0]
-        assert link.dataset_id == "dataset_01ABC"
+        (link,) = load_entries(require_project(project), Evidence).entries
+        assert link.dataset_id == ds.id
         assert link.column_names == ["rainfall"]
         assert link.statistic == "column-mapping"
+        assert link.origin == "data-derived" and link.statement == "Dataset: Weather"
         assert link.target_id is not None  # should be the created entity ID
 
-    def test_apply_creates_data_links_for_correlation_edges(self, project: Path):
-        """Correlation-sourced edges should create DataLink records."""
+    def test_a_link_read_off_a_correlation_cites_the_dataset(self, project: Path, sample_csv: Path):
+        from latris.operations.provenance import load_entries
         from latris.repo.project import require_project
-        from latris.repo.yaml_io import load_model
-        from latris.schema import DataLinkSet
+        from latris.schema import Evidence
 
+        ds, _ = ds_ops.upload_dataset(sample_csv, name="Weather", root=project)
         compose_ops.apply_compose_selections(
             nodes=[
                 {"label": "A", "kind": "variable"},
@@ -253,9 +251,9 @@ class TestApplyComposeSelections:
                     "origin": "data-derived",
                     "source_detail": "Corr r=0.85",
                     "description": "Pearson r=+0.85 between A and B in Weather.",
-                    "dataset_id": "dataset_01XYZ",
-                    "from_column": "col_a",
-                    "to_column": "col_b",
+                    "dataset_id": ds.id,
+                    "from_column": "rainfall",
+                    "to_column": "water_quality",
                     "statistic": "pearson",
                     "stat_value": "r=+0.8500, p=0.000100",
                 }
@@ -263,18 +261,16 @@ class TestApplyComposeSelections:
             root=project,
         )
 
-        paths = require_project(project)
-        links = load_model(DataLinkSet, paths.data_links_yaml)
-        assert len(links.entries) == 1
-        link = links.entries[0]
-        assert link.dataset_id == "dataset_01XYZ"
-        assert link.column_names == ["col_a", "col_b"]
+        (link,) = load_entries(require_project(project), Evidence).entries
+        assert link.dataset_id == ds.id
+        assert link.column_names == ["rainfall", "water_quality"]
         assert link.statistic == "pearson"
         assert link.value == "r=+0.8500, p=0.000100"
 
-    def test_no_data_links_for_manual_nodes(self, project: Path):
-        """Manual nodes should NOT create DataLink records."""
+    def test_no_data_evidence_for_manual_nodes(self, project: Path):
+        from latris.operations.provenance import load_entries
         from latris.repo.project import require_project
+        from latris.schema import Evidence
 
         compose_ops.apply_compose_selections(
             nodes=[{"label": "Manual Node", "kind": "concept", "origin": "human-direct"}],
@@ -282,8 +278,7 @@ class TestApplyComposeSelections:
             root=project,
         )
 
-        paths = require_project(project)
-        assert not paths.data_links_yaml.exists()
+        assert load_entries(require_project(project), Evidence).entries == []
 
 
 # ---------------------------------------------------------------------------
@@ -548,48 +543,3 @@ class TestComputeCorrelations:
         df = pd.DataFrame({"name": ["a", "b", "c"], "x": [1, 2, 3]})
         result = compute_correlations(df, threshold=0.0)
         assert result == []
-
-
-# ---------------------------------------------------------------------------
-# DataLink schema
-# ---------------------------------------------------------------------------
-
-
-class TestDataLinkSchema:
-    def test_round_trip(self, tmp_path: Path):
-        from latris.repo.yaml_io import dump_model, load_model
-        from latris.schema import DataLink, DataLinkSet
-
-        link = DataLink(
-            target_id="node_01ABC",
-            attribute="existence",
-            dataset_id="dataset_01XYZ",
-            column_names=["rainfall", "temperature"],
-            statistic="correlation",
-            value="r=0.72, p<0.01",
-            rationale="Strong positive correlation",
-        )
-        link_set = DataLinkSet(entries=[link])
-
-        path = tmp_path / "data-links.yaml"
-        dump_model(link_set, path)
-        loaded = load_model(DataLinkSet, path)
-
-        assert len(loaded.entries) == 1
-        loaded_link = loaded.entries[0]
-        assert loaded_link.target_id == "node_01ABC"
-        assert loaded_link.dataset_id == "dataset_01XYZ"
-        assert loaded_link.column_names == ["rainfall", "temperature"]
-        assert loaded_link.statistic == "correlation"
-        assert loaded_link.value == "r=0.72, p<0.01"
-        assert loaded_link.origin == "data-derived"
-
-    def test_default_values(self):
-        from latris.schema import DataLink
-
-        link = DataLink(dataset_id="ds_01")
-        assert link.attribute == "existence"
-        assert link.origin == "data-derived"
-        assert link.checked is None
-        assert link.column_names == []
-        assert link.target_id is None

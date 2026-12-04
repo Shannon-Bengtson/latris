@@ -74,6 +74,11 @@ def _name(element_id: str | None) -> str:
     return (_LABELS.get() or {}).get(element_id) or _id_short(element_id)
 
 
+def _cited(evidence) -> str:  # noqa: ANN001 — an Evidence entry
+    """What a piece of evidence cites: a source's key, or a dataset by name."""
+    return evidence.bibkey or f"data: {_name(evidence.dataset_id)}"
+
+
 # ---------- helpers ----------
 
 
@@ -358,14 +363,14 @@ def _diff_evidence(
     added, removed, changed = _keyed_diff(
         old_entries,
         new_entries,
-        key=lambda e: (e.target_id, e.attribute, e.bibkey),
+        key=lambda e: (e.target_id, e.attribute, e.bibkey or e.dataset_id, *sorted(e.column_names)),
     )
     events: list[SemanticEvent] = []
     for e in added:
         events.append(
             SemanticEvent(
                 "evidence_attached",
-                f'Attached "{e.bibkey}" to {_name(e.target_id)}/{e.attribute}',
+                f'Attached "{_cited(e)}" to {_name(e.target_id)}/{e.attribute}',
                 path,
                 target_id=e.target_id,
             )
@@ -374,7 +379,7 @@ def _diff_evidence(
         events.append(
             SemanticEvent(
                 "evidence_detached",
-                f'Detached "{e.bibkey}" from {_name(e.target_id)}/{e.attribute}',
+                f'Detached "{_cited(e)}" from {_name(e.target_id)}/{e.attribute}',
                 path,
                 target_id=e.target_id,
             )
@@ -406,7 +411,7 @@ def _diff_evidence(
             events.append(
                 SemanticEvent(
                     "evidence_changed",
-                    f'Evidence "{n.bibkey}" on {_name(n.target_id)}/{n.attribute}: {"; ".join(parts)}',
+                    f'Evidence "{_cited(n)}" on {_name(n.target_id)}/{n.attribute}: {"; ".join(parts)}',
                     path,
                     target_id=n.target_id,
                 )

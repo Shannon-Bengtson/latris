@@ -150,7 +150,7 @@ def _unsourced_links(project: _Project) -> list[HandoverItem]:
 def _unchecked_citations(project: _Project) -> list[HandoverItem]:
     from latris.operations.interpret import _element_names
 
-    cited = project.evidence.entries
+    cited = project.evidence.citations
     unchecked = [e for e in cited if e.support_verdict == "unverified"]
     if not unchecked:
         return []
@@ -176,7 +176,7 @@ def _unread_sources(project: _Project) -> list[HandoverItem]:
     from latris.operations._quotes import has_stored_text
     from latris.operations.references import load_library
 
-    cited = project.evidence.entries
+    cited = project.evidence.citations
     refs = {r.bibkey: r for r in load_library(project.paths)[0].entries}
     unread = sorted(
         k for k in {e.bibkey for e in cited} if k in refs and not has_stored_text(refs[k], project.paths)
@@ -199,7 +199,7 @@ def _unread_sources(project: _Project) -> list[HandoverItem]:
 
 
 def _unfound_quotes(project: _Project) -> list[HandoverItem]:
-    unfound = [e for e in project.evidence.entries if e.quote and e.quote_verified is not True]
+    unfound = [e for e in project.evidence.citations if e.quote and e.quote_verified is not True]
     if not unfound:
         return []
     return [HandoverItem(

@@ -129,10 +129,6 @@ class ProjectPaths:
         return self.attributes_dir / "polarity.yaml"
 
     @property
-    def data_links_yaml(self) -> Path:
-        return self.attributes_dir / "data-links.yaml"
-
-    @property
     def parameter_uncertainty_yaml(self) -> Path:
         """Uncertainty distributions on quantitative parameters (any model type)."""
         return self.attributes_dir / "parameter-uncertainty.yaml"

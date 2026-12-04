@@ -456,7 +456,7 @@ def _supported_ids(evidence, paths=None, model_type: str | None = None) -> set[s
 def _contested(substrate, evidence) -> list[str]:
     """``"A → B: 2 sources for, 1 against (tuohy2015)"`` for each claim with sources against it."""
     against: dict[str, list[str]] = {}
-    for e in evidence.entries:
+    for e in evidence.citations:
         if e.target_id and e.is_against:
             against.setdefault(e.target_id, []).append(e.bibkey)
     out = []
@@ -906,7 +906,7 @@ def _extract_evidence_coverage(model_type: str, paths) -> list[str]:
     # References not linked to any element. Evidence joins to References
     # via `bibkey`, not by Reference.id — comparing the two means joining on
     # bibkey on both sides.
-    bibkeys_used = {e.bibkey for e in evidence.entries}
+    bibkeys_used = {e.bibkey for e in evidence.citations}
     all_bibkeys = {r.bibkey for r in refs.entries} if refs.entries else set()
     unused_bibkeys = all_bibkeys - bibkeys_used
     if refs.entries:

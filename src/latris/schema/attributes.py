@@ -7,7 +7,6 @@ from pydantic import Field, model_validator
 from latris.schema._base import SchemaModel
 from latris.schema.common import (
     Provenanced,
-    ProvenanceOrigin,
 )
 
 # "by-definition": true by definition or accounting (departures reduce the
@@ -205,23 +204,3 @@ class ParameterUncertaintySet(_Base):
     correlations: list[ParameterCorrelation] = Field(default_factory=list)
 
 
-class DataLink(Provenanced):
-    """Data-driven evidence attached to a specific (target, attribute) pair.
-
-    Parallel to Evidence but for data-derived evidence. When a node or edge
-    is created from a dataset column or a statistical relationship, a DataLink
-    records the provenance: which dataset, which column(s), what was measured.
-    """
-
-    target_id: str | None = None
-    attribute: str = "existence"
-    dataset_id: str
-    column_names: list[str] = Field(default_factory=list)
-    statistic: str | None = None  # e.g. "correlation", "distribution", "column-mapping"
-    value: str | None = None  # e.g. "r=0.72, p<0.01", "mean=23.4"
-    notes: str | None = None
-    origin: ProvenanceOrigin = "data-derived"
-
-
-class DataLinkSet(_Base):
-    entries: list[DataLink] = Field(default_factory=list)

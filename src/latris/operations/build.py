@@ -259,7 +259,7 @@ def _existing_citations(paths) -> set[tuple[str, str, str]]:
     if not paths.evidence_yaml.exists():
         return set()
     store = load_model(EvidenceLog, paths.evidence_yaml)
-    return {(e.target_id, e.attribute, e.bibkey) for e in store.entries}
+    return {(e.target_id, e.attribute, e.bibkey) for e in store.citations}
 
 
 def _link_values(edge_id: str, paths) -> set[str]:

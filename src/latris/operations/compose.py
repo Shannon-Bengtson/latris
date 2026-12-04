@@ -19,15 +19,13 @@ from latris.operations._data_engine import (
 )
 from latris.operations.attributes import set_attribute
 from latris.operations.batch import batch
-from latris.operations.commit import auto_commit
 from latris.operations.edges import add_edge
+from latris.operations.evidence import add_data_evidence
 from latris.operations.nodes import add_node
 from latris.repo.layout import contained_path
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import load_model
 from latris.schema import (
-    DataLink,
-    DataLinkSet,
     DatasetLibrary,
     EntityKind,
     Substrate,
@@ -260,7 +258,7 @@ def apply_compose_selections(
     kinds before anything is committed (so a stray role word like ``'driver'``
     can't hard-fail the apply); each coercion is reported.
 
-    Optional data-provenance fields (for DataLink creation):
+    Optional data-provenance fields (written as evidence from the dataset):
     - ``dataset_id``, ``column_name``, ``statistic``, ``stat_value``
 
     Returns ``(created_ids, commit_sha, remapped)`` where ``remapped`` is a
@@ -325,7 +323,6 @@ def apply_compose_selections(
             )
 
     created_ids: list[str] = []
-    data_links: list[DataLink] = []
 
     n_nodes = len(nodes)
     n_edges = len(edges)
@@ -347,17 +344,16 @@ def apply_compose_selections(
             if desc:
                 set_attribute(entity.id, "description", desc, root=paths.root)
 
-            # Create DataLink for data-sourced nodes.
+            # A factor read off a dataset column: the dataset is evidence that it belongs.
             if node_def.get("origin") == "data-derived" and node_def.get("dataset_id"):
-                data_links.append(
-                    DataLink(
-                        target_id=entity.id,
-                        attribute="existence",
-                        dataset_id=node_def["dataset_id"],
-                        column_names=[node_def["column_name"]] if node_def.get("column_name") else [],
-                        statistic="column-mapping",
-                        rationale=node_def.get("source_detail", ""),
-                    )
+                add_data_evidence(
+                    entity.id,
+                    node_def["dataset_id"],
+                    column_names=[node_def["column_name"]] if node_def.get("column_name") else [],
+                    statistic="column-mapping",
+                    statement=node_def.get("source_detail", ""),
+                    derived=True,
+                    root=paths.root,
                 )
 
         for edge_def in edges:
@@ -373,35 +369,23 @@ def apply_compose_selections(
             if desc:
                 set_attribute(edge.id, "description", desc, root=paths.root)
 
-            # Create DataLink for correlation-sourced edges.
+            # A link read off a relationship in a dataset: the dataset is evidence for it.
             if edge_def.get("origin") == "data-derived" and edge_def.get("dataset_id"):
                 cols = []
                 if edge_def.get("from_column"):
                     cols.append(edge_def["from_column"])
                 if edge_def.get("to_column"):
                     cols.append(edge_def["to_column"])
-                data_links.append(
-                    DataLink(
-                        target_id=edge.id,
-                        attribute="existence",
-                        dataset_id=edge_def["dataset_id"],
-                        column_names=cols,
-                        statistic=edge_def.get("statistic", "correlation"),
-                        value=edge_def.get("stat_value", ""),
-                        rationale=edge_def.get("source_detail", ""),
-                    )
+                add_data_evidence(
+                    edge.id,
+                    edge_def["dataset_id"],
+                    column_names=cols,
+                    statistic=edge_def.get("statistic", "correlation"),
+                    value=edge_def.get("stat_value", ""),
+                    statement=edge_def.get("source_detail", ""),
+                    derived=True,
+                    root=paths.root,
                 )
-
-        # Persist DataLinks if any were created.
-        if data_links:
-            if paths.data_links_yaml.exists():
-                link_set = load_model(DataLinkSet, paths.data_links_yaml)
-            else:
-                link_set = DataLinkSet()
-            link_set.entries.extend(data_links)
-            dump_model(link_set, paths.data_links_yaml)
-            # Inside the batch this only registers the file for the batch's one commit.
-            auto_commit(paths.root, subject=subject, paths=[paths.data_links_yaml])
 
     # The batch context manager produces the final commit SHA.
     from latris.repo import git

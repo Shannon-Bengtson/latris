@@ -165,7 +165,7 @@ def _build_suggest_citations(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
     attrs = _attributes_for(paths, target_id)
 
     references = load_model(ReferenceLibrary, paths.references_yaml).entries
-    existing_evidence = load_model(EvidenceLog, paths.evidence_yaml).entries
+    existing_evidence = load_model(EvidenceLog, paths.evidence_yaml).citations
     existing_for_target = [e for e in existing_evidence if e.target_id == target_id and e.attribute == attribute]
     exclusions = load_model(ExclusionLog, paths.exclusions_yaml).entries
 
