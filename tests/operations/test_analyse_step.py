@@ -94,7 +94,7 @@ def test_range_commands(dt, monkeypatch):
                   "--rationale", "one finance model"])
     assert r.exit_code == 0, r.output
     data = ranges.list_ranges("decision_tree", root=dt)
-    assert [(c["a"], c["b"], c["rho"]) for c in data["correlations"]] == [
+    assert [(c["a_label"], c["b_label"], c["rho"]) for c in data["correlations"]] == [
         ("Launched, high demand", "Launched, low demand", 0.6)]
 
     r = run(app, ["range", "set", "Launched, high demand", "normal", "--mean", "500", "--sd", "100", "--row", "x"])

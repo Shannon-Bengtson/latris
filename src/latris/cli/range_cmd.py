@@ -154,11 +154,12 @@ def list_(model_type: str | None = typer.Option(None, "--type", "-t", help=TYPE_
             t.add_column(col)
         for r in data["ranges"]:
             pretty = ", ".join(f"{k}={v:.4g}" for k, v in r["params"].items())
-            t.add_row(escape(r["label"]), escape(r["cell"].split(":", 1)[-1]), f"{r['distribution']}({pretty})",
-                      r["origin"], "yes" if r["checked"] else "—", escape(r["rationale"]))
+            which = r["parameter_cell_id"].split(":", 1)[-1]
+            t.add_row(escape(r["label"]), escape(which), f"{r['distribution']}({pretty})", r["origin"],
+                      "yes" if r["checked"] else "—", escape(r["rationale"]))
         console.print(t)
         for c in data["correlations"]:
-            console.print(f"correlated: {escape(c['a'])} ~ {escape(c['b'])} (rank {c['rho']:+g})"
+            console.print(f"correlated: {escape(c['a_label'])} ~ {escape(c['b_label'])} (rank {c['rho']:+g})"
                           + (f" — {escape(c['rationale'])}" if c["rationale"] else ""))
 
     emit(data, human=human)

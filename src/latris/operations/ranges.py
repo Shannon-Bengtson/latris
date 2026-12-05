@@ -309,7 +309,8 @@ def entries(model_type: str, paths) -> list[ParameterUncertainty]:  # noqa: ANN0
 
 
 def list_ranges(model_type: str, *, root: Path | None = None) -> dict:
-    """``model_type``'s ranges and correlations, each named by its thing's label."""
+    """``model_type``'s ranges and correlations: each stored entry, with the label of what it is about
+    (``label``; a correlation's ends keep their keys, ``<target id>|<cell>``, and add ``a_label``, ``b_label``)."""
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
 
@@ -320,12 +321,10 @@ def list_ranges(model_type: str, *, root: Path | None = None) -> dict:
     labels = {e.id: e.label for e in sub.entities}
     labels.update({e.id: f"{labels.get(e.from_id, e.from_id)} -> {labels.get(e.to_id, e.to_id)}"
                    for e in sub.edges})
-    rows = [{"target_id": e.target_id, "label": labels.get(e.target_id, e.target_id), "cell": e.parameter_cell_id,
-             "distribution": e.distribution, "params": dict(e.params), "rationale": e.rationale,
-             "source_id": e.source_id, "origin": e.origin, "checked": e.checked is not None}
+    store = unc.load(paths)
+    rows = [{**e.model_dump(mode="json"), "label": labels.get(e.target_id, e.target_id)}
             for e in entries(model_type, paths)]
-    by_key = {f"{r['target_id']}|{r['cell']}": r["label"] for r in rows}
-    corr = [{"a": by_key.get(c.a, c.a), "b": by_key.get(c.b, c.b), "rho": c.rho, "rationale": c.rationale,
-             "origin": c.origin, "checked": c.checked is not None}
-            for c in unc.load(paths).correlations if c.a in by_key and c.b in by_key]
+    by_key = {f"{r['target_id']}|{r['parameter_cell_id']}": r["label"] for r in rows}
+    corr = [{**c.model_dump(mode="json"), "a_label": by_key[c.a], "b_label": by_key[c.b]}
+            for c in store.correlations if c.a in by_key and c.b in by_key]
     return {"model_type": model_type, "ranges": rows, "correlations": corr, "correlates": correlates(model_type)}
