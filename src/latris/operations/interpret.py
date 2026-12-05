@@ -22,6 +22,7 @@ from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema.common import now_utc
+from latris.schema.events import Surface
 from latris.schema.findings import Finding, FindingCategory
 from latris.schema.ids import new_id
 from latris.schema.interpretation import (
@@ -317,7 +318,7 @@ def generate_prose(
     section_id: str,
     *,
     model: str | None = None,
-    surface: str | None = None,
+    surface: Surface | None = None,
     root: Path | None = None,
 ) -> GeneratedProse:
     """Generate a section's prose with its AI prompt and save it: the one path every surface takes.
