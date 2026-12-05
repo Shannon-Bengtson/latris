@@ -122,15 +122,6 @@ def auto_commit(
             else:
                 git.add(root, paths)
 
-        # If nothing was staged (e.g. a re-projection that produced identical
-        # bytes), skip the commit and return the current HEAD SHA instead of
-        # failing with "nothing to commit".
-        with span("git_status"):
-            staged = git.has_staged_changes(root)
-        if not staged and not allow_empty:
-            with span("git_head_sha"):
-                return git.head_sha(root)
-
         agent_trailer = _agent_trailer()
         if agent_trailer and provenance == "human-authored" and not _for_person():
             provenance = "ai-proposed"  # an agent's own work isn't the person's
@@ -142,8 +133,14 @@ def auto_commit(
         for extra in trailers or []:
             trailer += f"\n{extra}"
         message = f"{subject}\n\n{body.rstrip()}\n\n{trailer}" if body else f"{subject}\n\n{trailer}"
+        # If nothing was staged (e.g. a re-projection that produced identical
+        # bytes), no commit is made and the current HEAD SHA is returned
+        # instead of failing with "nothing to commit".
         with span("git_commit"):
-            sha = git.commit(root, message, allow_empty=allow_empty)
+            sha = git.commit_staged(root, message, allow_empty=allow_empty)
+        if sha is None:
+            with span("git_head_sha"):
+                return git.head_sha(root)
         # Signal the file watcher that the next ~2s of file events are
         # our own write — the API response has already rehydrated the
         # client, so a redundant broadcast would cause a double reload.

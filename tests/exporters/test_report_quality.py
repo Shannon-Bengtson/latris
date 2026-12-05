@@ -25,9 +25,8 @@ from latris.operations.init import init_project
 from latris.repo.layout import ProjectPaths
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity) -> Path:
-    root = tmp_path / "vol"
+def _build_project(base: Path) -> Path:
+    root = base / "vol"
     init_project(root, statement="Why do volunteers leave?")
     from latris.operations.project import update_selected_models
 
@@ -38,6 +37,12 @@ def project(tmp_path: Path, git_identity) -> Path:
     view_attr_ops.set_view_attribute(e.id, "cld", "polarity", "+", rationale="More hours, more exhaustion.", root=root)
     ref_ops.add_reference("smith2021", "Volunteer burnout", authors=["Smith, J", "Lee, K"], year=2021, root=root)
     evidence_ops.add_evidence(e.id, "polarity", "smith2021", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once) -> Path:
+    root = built_once(_build_project)
     return root
 
 

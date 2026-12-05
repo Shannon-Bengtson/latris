@@ -175,7 +175,9 @@ injects an explicit path via `Depends(get_project_root)`.
 
 ## Testing
 
-Hermetic: `tmp_path` for filesystem isolation, `git_identity`
+Hermetic: `tmp_path` for filesystem isolation (a fixture that
+builds a project builds it once per worker with `built_once` and gives
+each test a copy), `git_identity`
 fixture sets `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env vars,
 commit signing is off for every test (`tests/conftest.py`),
 `LATRIS_AI_MOCK=1` stubs all LLM calls. No network, no

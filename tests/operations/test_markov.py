@@ -28,14 +28,19 @@ def test_incremental_dominance_and_extended_dominance():
     assert by["D"]["icer"] == pytest.approx(300) and by["D"]["versus"] == "B"
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "cohort"
+def _build_project(base: Path):
+    root = base / "cohort"
     init_project(root, statement="Is the new drug worth its cost?")
     for n in ("Healthy", "Sick", "Dead", "Standard care", "New drug"):
         node_ops.add_node(n, root=root)
     for a, b in (("Healthy", "Sick"), ("Healthy", "Dead"), ("Sick", "Dead")):
         edge_ops.add_edge(a, b, root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 

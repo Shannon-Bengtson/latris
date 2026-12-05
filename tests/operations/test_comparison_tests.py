@@ -16,6 +16,10 @@ from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.schema.provenance import Evidence
 
+# One xdist worker runs the whole file, so its module fixtures build their projects once per run rather
+# than once per worker (docs/engineering/TESTING.md, "Speed").
+pytestmark = pytest.mark.xdist_group("comparison-tests")
+
 SOURCE = "kermack1927"
 WHY = "The paper's final size relation (p. 713)."
 

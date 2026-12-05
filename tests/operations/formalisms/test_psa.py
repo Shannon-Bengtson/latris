@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from latris.operations import edges as edge_ops
@@ -17,28 +19,38 @@ from tests.operations import test_markov as MK
 SECTIONS = ("sensitivity", "open_questions", "confidence_assessment", "implications", "assumptions_limitations")
 
 
-@pytest.fixture
-def dt_project(tmp_path, git_identity, monkeypatch):
-    root = tmp_path / "launch"
+def _build_dt_project(base: Path):
+    root = base / "launch"
     init_project(root, statement="Should we launch the product ourselves, license it, or do nothing?")
     for n in DT.NODES:
         node_ops.add_node(n, root=root)
     for a, b, _, _ in DT.BRANCHES:
         edge_ops.add_edge(a, b, kind="conditional", root=root)
     DT._build(root)
-    monkeypatch.chdir(root)
     return root
 
 
 @pytest.fixture
-def mk_project(tmp_path, git_identity, monkeypatch):
-    root = tmp_path / "cohort"
+def dt_project(built_once, monkeypatch):
+    root = built_once(_build_dt_project)
+    monkeypatch.chdir(root)
+    return root
+
+
+def _build_mk_project(base: Path):
+    root = base / "cohort"
     init_project(root, statement="Is the new drug worth its cost?")
     for n in ("Healthy", "Sick", "Dead", "Standard care", "New drug"):
         node_ops.add_node(n, root=root)
     for a, b in (("Healthy", "Sick"), ("Healthy", "Dead"), ("Sick", "Dead")):
         edge_ops.add_edge(a, b, root=root)
     MK._full(root)
+    return root
+
+
+@pytest.fixture
+def mk_project(built_once, monkeypatch):
+    root = built_once(_build_mk_project)
     monkeypatch.chdir(root)
     return root
 

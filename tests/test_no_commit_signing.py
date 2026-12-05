@@ -1,4 +1,4 @@
-"""Test commits are never signed (tests/conftest.py ``_no_commit_signing``)."""
+"""Test commits are never signed, and git does no housekeeping behind them (tests/conftest.py ``_hermetic_git_config``)."""
 
 from __future__ import annotations
 
@@ -17,3 +17,13 @@ def test_commits_skip_signing_even_where_git_config_asks_for_it(tmp_path: Path, 
     git("config", "gpg.program", "false")
     result = git("commit", "--allow-empty", "-q", "-m", "x")
     assert result.returncode == 0, result.stderr
+
+
+def test_git_does_no_background_housekeeping(tmp_path: Path) -> None:
+    """No gc or maintenance after a commit: a detached one could still be writing while a test copies the repo."""
+    def get(key: str) -> str:
+        return subprocess.run(["git", "config", "--get", key], cwd=tmp_path, capture_output=True, text=True,
+                              check=False).stdout.strip()
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    assert (get("gc.auto"), get("maintenance.auto")) == ("0", "false")

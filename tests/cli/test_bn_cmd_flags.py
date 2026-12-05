@@ -44,21 +44,28 @@ def _fails(*args: str) -> str:
     return " ".join(text.split()).lower()
 
 
+def _build_net(base: Path) -> Path:
+    with pytest.MonkeyPatch.context() as _mp:
+        root = base / "bn"
+        init_project(root, statement="Why is the lawn wet?")
+        rain, _ = node_ops.add_node("Rain", kind="variable", root=root)
+        spr, _ = node_ops.add_node("Sprinkler", kind="variable", root=root)
+        wet, _ = node_ops.add_node("Wet", kind="variable", root=root)
+        edge_ops.add_edge(rain.id, wet.id, kind="causal", root=root)
+        edge_ops.add_edge(spr.id, wet.id, kind="causal", root=root)
+        _mp.chdir(root)
+        for label in ("Rain", "Sprinkler", "Wet"):
+            _ok("set-state-space", label, "yes,no")
+        _ok("set-cpt", "Rain", "--probs", "0.2,0.8")
+        _ok("set-cpt", "Sprinkler", "--probs", "0.4,0.6")
+        _ok("set-weighted", "Wet", "--base", "0.05,0.95", "-w", "Rain=yes:3", "-w", "Sprinkler=yes:2")
+    return root
+
+
 @pytest.fixture
-def net(tmp_path: Path, git_identity, monkeypatch) -> Path:
-    root = tmp_path / "bn"
-    init_project(root, statement="Why is the lawn wet?")
-    rain, _ = node_ops.add_node("Rain", kind="variable", root=root)
-    spr, _ = node_ops.add_node("Sprinkler", kind="variable", root=root)
-    wet, _ = node_ops.add_node("Wet", kind="variable", root=root)
-    edge_ops.add_edge(rain.id, wet.id, kind="causal", root=root)
-    edge_ops.add_edge(spr.id, wet.id, kind="causal", root=root)
+def net(built_once, monkeypatch) -> Path:
+    root = built_once(_build_net)
     monkeypatch.chdir(root)
-    for label in ("Rain", "Sprinkler", "Wet"):
-        _ok("set-state-space", label, "yes,no")
-    _ok("set-cpt", "Rain", "--probs", "0.2,0.8")
-    _ok("set-cpt", "Sprinkler", "--probs", "0.4,0.6")
-    _ok("set-weighted", "Wet", "--base", "0.05,0.95", "-w", "Rain=yes:3", "-w", "Sprinkler=yes:2")
     return root
 
 

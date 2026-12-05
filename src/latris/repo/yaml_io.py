@@ -38,6 +38,33 @@ def _make_yaml() -> YAML:
     return y
 
 
+def _make_loader() -> YAML:
+    """A parser for reading: libyaml's C scanner and parser where ``ruamel.yaml.clib`` is installed.
+
+    About six times faster than the pure-Python parser, and the data is the same: ruamel keeps its
+    own YAML 1.2 resolver on top of the C parser, so ``no``, ``on`` or ``1:30`` still read as text
+    (``tests/repo/test_yaml_io.py`` holds the two to the same answer). Without the C extension ruamel
+    uses its pure-Python parser; text the C parser refuses is read by it too (:func:`_load_text`).
+    Writing stays pure (:func:`_make_yaml`): files are byte-for-byte what they were.
+    """
+    return YAML(typ="safe", pure=False)
+
+
+def _load_text(text: str):
+    """``text`` parsed by the C parser, or by the pure-Python one when the C parser refuses it.
+
+    libyaml follows YAML 1.1's scanner, which refuses some YAML 1.2 the pure parser reads (a ``:``
+    inside a plain scalar in a ``[...]`` list, such as a timestamp). A second parse gives those their
+    1.2 reading, and text neither parser reads raises the pure parser's error, as before.
+    """
+    from ruamel.yaml.error import YAMLError
+
+    try:
+        return _make_loader().load(text)
+    except YAMLError:
+        return _make_yaml().load(text)
+
+
 # NOTE: ruamel.yaml's YAML instances are NOT thread-safe — their internal
 # parser/scanner/composer/emitter maintain stateful buffers that corrupt
 # under concurrent access (e.g. uvicorn's thread pool). Both reads (load_model)
@@ -135,7 +162,7 @@ def load_raw(path: Path):
     For store-agnostic maintenance (e.g. removing every row that points at a
     deleted element) where the concrete pydantic class varies by file.
     """
-    data = _make_yaml().load(path.read_text(encoding="utf-8"))
+    data = _load_text(path.read_text(encoding="utf-8"))
     return {} if data is None else data
 
 
@@ -151,8 +178,7 @@ def load_model(cls: type[T], path: Path) -> T:
     when uvicorn serves concurrent requests (ruamel.yaml's internal
     parser state is not safe to share across threads).
 
-    Parsing is the expensive part (the pure-Python parser; validation is
-    cheap), and one operation often reads the same file many times — a
+    Parsing is the expensive part (validation is cheap), and one operation often reads the same file many times — a
     report render reads the conceptual model dozens of times — so parsed
     text is cached (see :func:`_parse`). Every call still validates a fresh
     copy: callers own what they get back. Text that isn't YAML raises ``ValueError`` naming the file,
@@ -182,7 +208,7 @@ def _parse(text: str) -> object:
         if text in _parse_cache:
             _parse_cache.move_to_end(text)
             return copy.deepcopy(_parse_cache[text])
-    data = _make_yaml().load(text)
+    data = _load_text(text)
     if data is None:
         data = {}
     with _parse_cache_lock:

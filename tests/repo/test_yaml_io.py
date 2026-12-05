@@ -304,3 +304,57 @@ def test_load_model_reports_text_that_isnt_yaml_as_a_value_error(tmp_path: Path)
     path.write_text("name: [unclosed\n", encoding="utf-8")
     with pytest.raises(ValueError, match="broken.yaml: not valid YAML"):
         load_model(SimpleModel, path)
+
+
+_TRICKY = """\
+words: [no, yes, on, off, y, n, ~, null, true, True, '=', '<<']
+numbers: [010, 0o10, 0x1f, 1e3, 1.0e3, .inf, -.inf, 1_000, +1]
+sexagesimal:
+  - 1:30
+  - 190:20:30
+dates:
+  - 2026-01-01
+  - 2026-01-01T10:00:00Z
+quoted: ['010', '1e3', 'null', "multi\\nline"]
+block: |
+  kept
+   as is
+nested: {a: [1, {b: c}], d: ''}
+"""
+
+
+def test_reads_give_what_the_pure_python_parser_gives() -> None:
+    """Reads use the C parser; YAML 1.1 readings (``no`` as false, ``010`` as eight) must not creep in."""
+    from ruamel.yaml import YAML
+
+    from latris.repo.yaml_io import _make_loader, load_raw_text
+
+    pure = YAML(typ="safe", pure=True).load(_TRICKY)
+    assert _make_loader().load(_TRICKY) == pure == load_raw_text(_TRICKY)
+    assert pure["words"][:4] == ["no", "yes", "on", "off"] and pure["numbers"][0] == 10
+
+
+def test_yaml_the_c_parser_refuses_is_read_as_before() -> None:
+    """libyaml refuses a ``:`` inside a plain scalar in a flow list; YAML 1.2 doesn't. Invalid text
+    still raises the pure parser's error."""
+    import pytest
+    from ruamel.yaml.error import YAMLError
+
+    from latris.repo.yaml_io import load_raw_text
+
+    assert load_raw_text("at: [2026-01-01T10:00:00Z, a:b]\n")["at"][1] == "a:b"
+    with pytest.raises(YAMLError, match="flow sequence"):
+        load_raw_text("name: [unclosed\n")
+
+
+def test_reads_use_the_c_parser_where_it_is_installed() -> None:
+    import importlib.util
+    import platform
+
+    import pytest
+
+    from latris.repo.yaml_io import _make_loader
+
+    if platform.python_implementation() != "CPython" or importlib.util.find_spec("_ruamel_yaml") is None:
+        pytest.skip("ruamel.yaml.clib is a dependency on CPython only")
+    assert _make_loader().Parser.__name__ == "CParser"

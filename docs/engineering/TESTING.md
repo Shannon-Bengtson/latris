@@ -26,8 +26,10 @@ Every test runs without a network, real keys or global state (one exception: a r
 can't be shipped, `flexsurv-bc`, fetches them, and its tests skip where they can't be fetched): `git_identity` sets git's identity from
 environment variables; commit signing is off for every test whatever the machine's git config says
 (`tests/conftest.py` sets it through `GIT_CONFIG_*`, which reaches child processes too — a suite makes
-thousands of throwaway commits, and a signing helper can run out of file handles under that load);
-`LATRIS_AI_MOCK=1` swaps the LLM for a mock; each test builds its project in
+thousands of throwaway commits, and a signing helper can run out of file handles under that load), and
+so is git's background housekeeping (`gc.auto`, `maintenance.auto`: a detached `git maintenance` can
+still be writing in a repository a test is copying);
+`LATRIS_AI_MOCK=1` swaps the LLM for a mock; each test works on its own project in
 `tmp_path`; the suite runs in parallel (`pytest-xdist`). The worked example writes its transcript outside
 `tmp_path`, so it is `@pytest.mark.slow` and serialised.
 
@@ -104,6 +106,38 @@ A change to latris is done when:
    and the app typechecks.
 5. This file and `CLAUDE.md` still describe how things work.
 
+## Speed
+
+The suite is fast by not doing the same work twice, never by running less. When it slows down, find
+where with `python -m pytest --durations=50` (and `--durations-min=0 --durations=0` for every test),
+then:
+
+- **A fixture that builds a project** for each test: build it once per worker with `built_once`
+  (`tests/conftest.py`). Move the building into a module-level function of a directory, `_build_x(base)`,
+  that returns the root (or the root and what it made); the fixture is `built_once(_build_x)`, plus
+  `monkeypatch.chdir(root)` if the tests need it. Each test gets its own copy, so tests can change it
+  freely. The common shapes (an empty project, two factors, a triangle, the SD bathtub) are
+  ready-made: `empty_project_root`, `two_node_project_root` and the rest.
+- **A module- or session-scoped fixture** runs once on every worker that gets one of the module's
+  tests. When it is costly, mark the file `pytestmark = pytest.mark.xdist_group("<name>")`: the suite
+  runs with `--dist loadgroup`, so one worker runs the whole file. (xdist 3.8 ignores groups under
+  pytest 9; `tests/conftest.py` puts them back, and `tests/testing/test_examples.py` fails if they are
+  ignored again.)
+- **A test of the machinery** (checking, keeping, refusing) needs the quickest input that exercises it,
+  not the biggest: the replication plumbing tests use `kn-earthquake`, and each replication is
+  reproduced in full once, by `test_reproduces`.
+
+Two costs sit in the package, so they speed up the CLI and the server too: every change is one commit,
+made with two git processes (`auto_commit`: add, then commit, with HEAD's SHA read from the ref file),
+and YAML is read with libyaml's C parser (`repo/yaml_io.py`: the same data as the pure-Python parser,
+which still writes every file).
+
+Coverage costs most under CI's tracer. On Python 3.14 coverage.py measures branches with the
+interpreter's own monitoring (`COVERAGE_CORE=sysmon`), which CI's coverage run uses; on older Pythons
+coverage falls back to its slower tracer, so measure locally on 3.14 too
+(`COVERAGE_CORE=sysmon python -m pytest --cov`). The type-check guard's mypy takes ~35s from cold and
+~3s from its cache, `.mypy_cache`, which CI keeps between runs.
+
 ## Running
 
 ```bash
@@ -116,7 +150,8 @@ python -m ruff check src tests                      # lint, as CI does
 python -m mypy                                      # type-check (the guard runs it in the suite)
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, the suite with coverage, and the worked example. A test that fails with a git
+CI (`.github/workflows/ci.yml`) runs lint, the suite with coverage (on Python 3.14, see "Speed"), and the
+worked example. A test that fails with a git
 error (`GitError`: git can trip over itself on a busy runner) is run again, up to twice; any other failure
 fails the first time, so a flaky test shows up instead of passing on a retry.
 
@@ -133,8 +168,9 @@ Two scheduled runs look at what a push doesn't:
   only on a known vulnerability or a failing test; then it opens an issue labelled `health-check` (or
   comments on the open one) and closes it when a run passes. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
-- **The full matrix**: CI (`ci.yml`) runs on all three operating systems and both Python versions on the
-  same morning, which pushes don't.
+- **The full matrix**: CI (`ci.yml`) runs on all three operating systems and three Python versions (3.11,
+  3.12, 3.14) on the same morning, which pushes don't. It starts mypy from cold, so its cache can't hide
+  a type error for more than a week.
 
 Scheduled runs start from the default branch, and GitHub pauses them in a repository with no activity for
 60 days; re-enable them from the Actions tab.

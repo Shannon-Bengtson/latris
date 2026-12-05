@@ -114,13 +114,15 @@ pull-request text are public too.
 
 ## Running tests
 
-`python -m pytest` runs the suite in parallel by default (`-n auto`, via
-`pytest-xdist`). For serial debugging — clean tracebacks, breakpoints,
+`python -m pytest` runs the suite in parallel by default (`-n auto --dist loadgroup`,
+via `pytest-xdist`). For serial debugging — clean tracebacks, breakpoints,
 deterministic output ordering — pass `-n0`. Targeted runs
 (`pytest tests/ai/test_context.py`) are the inner-loop optimum.
 [docs/engineering/TESTING.md](./docs/engineering/TESTING.md) has the layers, the guards (every route
 tested, every command in the worked example — their gap lists only shrink), the coverage floor, and
-**what "done" means** for a change. Follow it.
+**what "done" means** for a change. Follow it. When the suite is slow, its "Speed"
+section says how to make it faster without testing less: a fixture that builds a
+project uses `built_once`, a costly module fixture an `xdist_group`.
 
 **No CI for doc fixes.** A change that only touches documentation (Markdown
 docs, help topics, `llms.txt`, these notes) doesn't run CI: put `[skip ci]` in

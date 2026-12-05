@@ -17,9 +17,14 @@ from latris.server.app import create_app
 from latris.testing import build_example
 
 
+def _build_channel(base: Path) -> Path:
+    root = build_example("equation_model", base / "channel")
+    return root
+
+
 @pytest.fixture
-def channel(tmp_path: Path, git_identity, monkeypatch) -> Path:
-    root = build_example("equation_model", tmp_path / "channel")
+def channel(built_once, monkeypatch) -> Path:
+    root = built_once(_build_channel)
     monkeypatch.chdir(root)
     return root
 

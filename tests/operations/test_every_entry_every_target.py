@@ -67,10 +67,9 @@ REMOVERS = {
 }
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity) -> tuple[Path, dict[str, tuple[str | None, str | None]]]:
+def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | None]]]:
     """A project holding one thing of every kind, and for each kind: (what a person types, its ID)."""
-    root = tmp_path / "demo"
+    root = base / "demo"
     init_project(root, statement="Why are nurses leaving?")
     workload, _ = add_node("Workload", root=root)
     add_node("Burnout", root=root)
@@ -81,7 +80,7 @@ def project(tmp_path: Path, git_identity) -> tuple[Path, dict[str, tuple[str | N
     version = load_model(LineageNode, ProjectPaths(root).lineage_node_yaml)
     source, _ = add_reference("smith2023", "Workload and burnout", authors=["Smith, J", "Lee, K"], year=2023, root=root)
     add_reference("cited2020", "A source to cite", authors=["Okafor, M"], year=2020, root=root)
-    csv = tmp_path / "survey.csv"
+    csv = base / "survey.csv"
     csv.write_text("hours,burnout\n40,2\n55,4\n", encoding="utf-8")
     dataset, _ = upload_dataset(csv, name="Survey", description="Staff survey, 2023.", root=root)
     run, _ = record_run(purpose="other", algorithm="hand count", library_version="1", root=root)
@@ -112,6 +111,11 @@ def project(tmp_path: Path, git_identity) -> tuple[Path, dict[str, tuple[str | N
     }
     assert set(things) == set(KINDS), "the fixture needs one thing of every kind in schema/targets.py"
     return root, things
+
+
+@pytest.fixture
+def project(built_once) -> tuple[Path, dict[str, tuple[str | None, str | None]]]:
+    return built_once(_every_kind)
 
 
 def _attribute(kind: str) -> str | None:

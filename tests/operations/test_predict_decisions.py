@@ -22,15 +22,20 @@ def _out(result, name):
 # ── decision tree ───────────────────────────────────────────────────
 
 
-@pytest.fixture
-def launch(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "launch"
+def _build_launch(base: Path):
+    root = base / "launch"
     init_project(root, statement="Should we launch, license or do nothing?")
     for n in DT.NODES:
         node_ops.add_node(n, root=root)
     for a, b, _, _ in DT.BRANCHES:
         edge_ops.add_edge(a, b, kind="conditional", root=root)
     DT._build(root)
+    return root
+
+
+@pytest.fixture
+def launch(built_once, monkeypatch):
+    root = built_once(_build_launch)
     monkeypatch.chdir(root)
     return root
 
@@ -96,17 +101,22 @@ def test_decision_tree_evpi_and_a_value_along_a_branch(launch):
 # ── Markov ──────────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def cohort(tmp_path: Path, git_identity, monkeypatch):
+def _build_cohort(base: Path):
     from tests.operations import test_markov as MK
 
-    root = tmp_path / "cohort"
+    root = base / "cohort"
     init_project(root, statement="Is the new drug worth its cost?")
     for n in ("Healthy", "Sick", "Dead", "Standard care", "New drug"):
         node_ops.add_node(n, root=root)
     for a, b in (("Healthy", "Sick"), ("Healthy", "Dead"), ("Sick", "Dead")):
         edge_ops.add_edge(a, b, root=root)
     MK._full(root)
+    return root
+
+
+@pytest.fixture
+def cohort(built_once, monkeypatch):
+    root = built_once(_build_cohort)
     monkeypatch.chdir(root)
     return root
 
@@ -178,15 +188,20 @@ def test_markov_settings_transitions_time_and_trace(cohort):
 # ── MCDA ────────────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def site(tmp_path: Path, git_identity, monkeypatch):
+def _build_site(base: Path):
     from tests.operations import test_mcda as MC
 
-    root = tmp_path / "site"
+    root = base / "site"
     init_project(root, statement="Which site should the new hospital go on?")
     for label in [*MC.SCORES, "Cost", "Travel time", "Capacity"]:
         node_ops.add_node(label, root=root)
     MC._build(root)
+    return root
+
+
+@pytest.fixture
+def site(built_once, monkeypatch):
+    root = built_once(_build_site)
     monkeypatch.chdir(root)
     return root
 
@@ -227,11 +242,10 @@ def test_mcda_contract_matches_the_analysis(site):
 # ── fuzzy cognitive map ─────────────────────────────────────────────
 
 
-@pytest.fixture
-def town(tmp_path: Path, git_identity, monkeypatch):
+def _build_town(base: Path):
     from latris.operations import view_attributes as va
 
-    root = tmp_path / "town"
+    root = base / "town"
     init_project(root, statement="What drives congestion?")
     for n in ("Fuel price", "Driving", "Congestion", "Bus use"):
         node_ops.add_node(n, root=root)
@@ -239,6 +253,12 @@ def town(tmp_path: Path, git_identity, monkeypatch):
                     ("Bus use", "Driving", -0.4)):
         edge, _ = edge_ops.add_edge(a, b, root=root)
         va.set_view_attribute(edge.id, "fcm", "weight", str(w), root=root)
+    return root
+
+
+@pytest.fixture
+def town(built_once, monkeypatch):
+    root = built_once(_build_town)
     monkeypatch.chdir(root)
     return root
 

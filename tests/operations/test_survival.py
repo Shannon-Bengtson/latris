@@ -27,9 +27,8 @@ def _trial(n: int = 4000, seed: int = 7) -> pd.DataFrame:
     return pd.DataFrame({"years": np.minimum(t, c), "event": (t <= c).astype(int), "arm": arm})
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "trial"
+def _build_project(base: Path):
+    root = base / "trial"
     init_project(root, statement="How long do people stay well?")
     for n in ("Well", "Ill", "Control", "Treatment"):
         node_ops.add_node(n, root=root)
@@ -42,9 +41,15 @@ def project(tmp_path: Path, git_identity, monkeypatch):
     markov.set_reward("Ill", cost=0, utility=0, root=root)
     markov.set_start("Well", 1, root=root)
     markov.set_settings(num_cycles=10, discount_rate=0, half_cycle_correction=False, root=root)
-    csv = tmp_path / "trial.csv"
+    csv = base / "trial.csv"
     _trial().to_csv(csv, index=False)
     datasets.upload_dataset(csv, name="trial", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 

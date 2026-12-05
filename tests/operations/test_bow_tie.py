@@ -35,14 +35,19 @@ LINKS = [
 ]
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "gas"
+def _build_project(base: Path):
+    root = base / "gas"
     init_project(root, statement="How well protected are we against a loss of containment?")
     for label in ELEMENTS:
         node_ops.add_node(label, kind="event", root=root)
     for a, b in LINKS:
         edge_ops.add_edge(a, b, root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 
@@ -261,14 +266,21 @@ analyses:
 """
 
 
-@pytest.fixture
-def built(tmp_path: Path, git_identity, monkeypatch):
-    from latris.operations.build import build_from_spec, load_spec
+def _build_built(base: Path):
+    with pytest.MonkeyPatch.context() as _mp:
+        from latris.operations.build import build_from_spec, load_spec
 
-    root = tmp_path / "built"
-    init_project(root, statement="How well protected are we against a loss of containment?")
+        root = base / "built"
+        init_project(root, statement="How well protected are we against a loss of containment?")
+        _mp.chdir(root)
+        result = build_from_spec(load_spec(SPEC), root=root)
+    return root, result
+
+
+@pytest.fixture
+def built(built_once, monkeypatch):
+    root, result = built_once(_build_built)
     monkeypatch.chdir(root)
-    result = build_from_spec(load_spec(SPEC), root=root)
     return root, result
 
 

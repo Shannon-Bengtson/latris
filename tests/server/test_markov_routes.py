@@ -15,14 +15,19 @@ from latris.repo import git
 from latris.server.app import create_app
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity) -> Path:
-    root = tmp_path / "cohort"
+def _build_project(base: Path) -> Path:
+    root = base / "cohort"
     init_project(root, statement="Is the new drug worth its cost?")
     for n in ("Healthy", "Sick", "Dead", "New drug"):
         node_ops.add_node(n, root=root)
     for a, b in (("Healthy", "Sick"), ("Healthy", "Dead"), ("Sick", "Dead")):
         edge_ops.add_edge(a, b, root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once) -> Path:
+    root = built_once(_build_project)
     return root
 
 

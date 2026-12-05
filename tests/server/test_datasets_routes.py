@@ -13,10 +13,15 @@ from latris.operations.init import init_project
 from latris.server.app import create_app
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity) -> Path:
-    root = tmp_path / "demo"
+def _build_project(base: Path) -> Path:
+    root = base / "demo"
     init_project(root, statement="Test Q?")
+    return root
+
+
+@pytest.fixture
+def project(built_once) -> Path:
+    root = built_once(_build_project)
     return root
 
 

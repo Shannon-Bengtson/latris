@@ -3,7 +3,7 @@
 Hermetic git identity: tests that commit use env-var overrides so they don't
 depend on the developer's global ``~/.gitconfig``. ``GIT_AUTHOR_*`` and
 ``GIT_COMMITTER_*`` are honoured by git directly, ahead of config. Commit
-signing is switched off for every test (see ``_no_commit_signing``).
+signing and git's background housekeeping are switched off for every test (see ``_hermetic_git_config``).
 
 Shared template projects: ``init_project`` plus a handful of nodes/edges is
 ~1.5-2.5s of git work, repeated for every test in many files. The
@@ -16,6 +16,7 @@ milliseconds. Test files needing bespoke shapes can call
 
 from __future__ import annotations
 
+import copy
 import os
 import shutil
 from collections.abc import Callable
@@ -33,7 +34,7 @@ os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
 T = TypeVar("T")
 
 
-def _no_commit_signing() -> None:
+def _hermetic_git_config() -> None:
     """Tests never sign their commits, whatever the machine's git config says.
 
     A test commit is throwaway, and a suite makes thousands. Where the global config signs commits
@@ -41,18 +42,24 @@ def _no_commit_signing() -> None:
     helper ran out of file handles part-way through a parallel run and every later commit failed
     ("failed to write commit object"). ``GIT_CONFIG_COUNT``/``KEY_n``/``VALUE_n`` is config git reads
     ahead of every config file, and it reaches every git a test starts, in this process or a child.
+
+    The same config switches off git's automatic housekeeping (``gc.auto``, ``maintenance.auto``). Newer
+    git starts it in the background after commits, and a detached ``git maintenance`` that outlives the
+    command was still writing ``.git/objects/maintenance.lock`` while ``built_once`` copied the project.
+    A throwaway repository never needs it.
     """
     n = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
     have = {os.environ.get(f"GIT_CONFIG_KEY_{i}") for i in range(n)}
-    for key in ("commit.gpgsign", "tag.gpgsign"):
+    for key, value in (("commit.gpgsign", "false"), ("tag.gpgsign", "false"),
+                       ("gc.auto", "0"), ("maintenance.auto", "false")):
         if key not in have:  # xdist workers inherit the controller's environment
             os.environ[f"GIT_CONFIG_KEY_{n}"] = key
-            os.environ[f"GIT_CONFIG_VALUE_{n}"] = "false"
+            os.environ[f"GIT_CONFIG_VALUE_{n}"] = value
             n += 1
     os.environ["GIT_CONFIG_COUNT"] = str(n)
 
 
-_no_commit_signing()
+_hermetic_git_config()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -66,13 +73,38 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Skip tests marked @pytest.mark.slow unless --slow is given."""
+    """Group tests marked ``xdist_group``, and skip tests marked @pytest.mark.slow unless --slow is given."""
+    _xdist_groups(config, items)
     if config.getoption("--slow"):
         return
     skip_slow = pytest.mark.skip(reason="use --slow to run")
     for item in items:
         if "slow" in item.keywords:
             item.add_marker(skip_slow)
+
+
+def _xdist_groups(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Make ``@pytest.mark.xdist_group`` work under pytest 9.
+
+    ``--dist loadgroup`` (the default here) sends every test of a group to one worker, so a costly
+    module fixture is built once per run rather than once per worker. xdist does that by adding
+    ``@<group>`` to each marked test's ID on the worker, but xdist 3.8 writes the ID to an attribute
+    pytest 9 no longer reads (``Node._nodeid``; the ID is now ``Node._id``), so every group was
+    silently ignored. This adds the suffix where xdist didn't. Nothing changes when the test ID already
+    carries one (an xdist that works again), on a pytest without structured IDs, or without loadgroup.
+    ``test_examples.py::test_its_tests_share_one_worker`` fails if grouping stops working.
+    """
+    if not getattr(config.option, "loadgroup", False):
+        return
+    try:
+        from _pytest.nodeid import NodeId
+    except ImportError:  # pytest < 9: xdist's own suffix works
+        return
+    for item in items:
+        names = sorted({str(m.args[0] if m.args else m.kwargs.get("name", "default"))
+                        for m in item.iter_markers("xdist_group")})
+        if names and "@" not in item.nodeid and isinstance(getattr(item, "_id", None), NodeId):
+            item._id = NodeId.parse(f"{item.nodeid}@{'_'.join(names)}")
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -237,6 +269,57 @@ def two_node_project_root(_template_two_node_project_root: Path, tmp_path: Path,
 def triangle_project_root(_template_triangle_project_root: Path, tmp_path: Path, git_identity) -> Path:
     """Function-scoped clone with three nodes + three edges forming a triangle."""
     return clone_project(_template_triangle_project_root, tmp_path / "proj")
+
+
+# ── Projects built once per worker ──────────────────────────────────
+
+
+def _rebase(value: T, old: Path, new: Path) -> T:
+    """``value`` with every path under ``old`` moved to the same place under ``new``."""
+    if isinstance(value, Path):
+        return new / value.relative_to(old) if value.is_relative_to(old) else value  # type: ignore[return-value]
+    if isinstance(value, tuple):
+        return type(value)(*(_rebase(v, old, new) for v in value)) if hasattr(value, "_fields") else tuple(  # type: ignore[return-value]
+            _rebase(v, old, new) for v in value)
+    if isinstance(value, list):
+        return [_rebase(v, old, new) for v in value]  # type: ignore[return-value]
+    if isinstance(value, dict):
+        return {k: _rebase(v, old, new) for k, v in value.items()}  # type: ignore[return-value]
+    return value
+
+
+@pytest.fixture(scope="session")
+def _built_projects() -> dict[tuple[str, str], tuple[Path, object]]:
+    return {}
+
+
+@pytest.fixture
+def built_once(_built_projects, tmp_path_factory: pytest.TempPathFactory, tmp_path: Path, git_identity):
+    """``built_once(build)``: what ``build(base)`` made, copied into this test's ``tmp_path``.
+
+    A fixture that builds a project with a dozen operations costs a second or so of git work per test;
+    this runs ``build`` once per xdist worker, in a fresh directory ``base`` standing in for
+    ``tmp_path``, and gives each test a copy of everything in it (projects are relocatable: nothing in
+    one records its own path). ``build`` returns what the fixture would have (a root, or a root and the
+    IDs it made); paths in it under ``base`` come back under ``tmp_path``, and the rest is a deep copy,
+    so a test can't change what the next one gets. The build runs as the same person ``git_identity``
+    sets, so authorship is what building in the test would give. Keep ``build`` a module-level function
+    of its inputs alone: it runs under whichever test asks first, and its name is the cache key.
+    """
+    def get(build: Callable[[Path], T]) -> T:
+        key = (build.__module__, build.__qualname__)
+        if key not in _built_projects:
+            base = tmp_path_factory.mktemp("built")
+            _built_projects[key] = (base, build(base))
+        base, value = _built_projects[key]
+        for child in base.iterdir():
+            if child.is_dir():
+                shutil.copytree(child, tmp_path / child.name)
+            else:
+                shutil.copy2(child, tmp_path / child.name)
+        return _rebase(copy.deepcopy(value), base, tmp_path)  # type: ignore[return-value]
+
+    return get
 
 
 # ── System Dynamics bathtub ──────────────────────────────────────────
