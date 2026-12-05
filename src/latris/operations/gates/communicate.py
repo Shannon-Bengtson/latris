@@ -407,7 +407,7 @@ def _broken_references(project: _Project) -> list[GateItem]:
         f"{len(broken)} broken reference{'s' if len(broken) != 1 else ''} in the project files "
         "(something points at a node, link, source or dataset that isn't there)",
         fix="remove the rows left behind by deleted factors and links, and correct the rest",
-        command="`latris check integrity` lists each one; `latris check integrity --fix` removes rows "
+        command="`latris check integrity` lists each one; `latris check fix` removes rows "
         "left behind by deleted nodes and links",
         area="files",
         examples=[f"{p.where}: {p.message}" for p in broken[:5]],

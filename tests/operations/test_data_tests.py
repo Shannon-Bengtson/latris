@@ -196,10 +196,9 @@ def test_from_the_command_line_and_over_http(members: Path) -> None:
 
     client = TestClient(create_app(project_root=members))
     resp = client.post("/api/tests", json={
-        "kind": "held-out-fit", "observe": {"target": "Members"}, "rationale": WHY, "max": 10,
-        "data": {"dataset": "members", "time": "month", "after": 7, "fit": ["Referral rate", "Members"],
-                 "scale": "log"}})
-    assert resp.status_code == 201, resp.text
+        "kind": "held-out-fit", "observe": "Members", "rationale": WHY, "max": 10, "dataset": "members",
+        "time": "month", "hold_out_after": 7, "fit": ["Referral rate", "Members"], "log_scale": True})
+    assert resp.status_code == 200, resp.text
     assert resp.json()["result"]["data"]["split"]["design"] == "temporal"
     ran = client.post("/api/tests/run", json={}).json()["result"]
     assert [t["state"] for t in ran["ran"]] == ["passed", "passed"]

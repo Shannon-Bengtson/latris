@@ -1003,8 +1003,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["node", "remove", "Seasonal events"])
     ex.note("Every reference between the project's files should resolve — no link to a missing factor, no "
             "citation of a source that isn't in the library, no duplicate labels or links. The gate into "
-            "Communicate includes this; `--fix` clears rows left by older removals or hand edits.")
+            "Communicate includes this; `check fix` clears rows left by older removals or hand edits.")
     ex.run(["check", "integrity"])
+    ex.run(["check", "fix"])
+    ex.note("The checks at a glance: how much of the map is described and cited, each model type's structure, "
+            "and what is left open.")
+    ex.run(["check", "summary"])
     ex.note("A link's description and its polarity should tell the same causal story; this flags any that "
             "contradict each other.")
     ex.run(["check", "coherence"])
@@ -2495,7 +2499,7 @@ def build_example(ex: WorkedExample) -> None:
             "--dataset", "survey", "--column-for", "Exercise=exercise_hours", "--max", "0.1",
             "--rationale", "Grip strength should not depend on exercise."], expect_fail=True)
     ex.note("One command writes a test for every independence the DAG implies that has none yet.")
-    ex.run(["test", "implied", "--add", "--dataset", "survey", "--column-for", "Exercise=exercise_hours",
+    ex.run(["test", "add-implied", "--dataset", "survey", "--column-for", "Exercise=exercise_hours",
             "--max", "0.1", "--dependence", "rank",
             "--rationale", "A partial correlation under 0.1 is too small to change what we adjust for."])
     ex.note("A refutation tries to break the estimate: with the exercise column shuffled, the effect should "
@@ -3059,6 +3063,8 @@ def build_example(ex: WorkedExample) -> None:
     )
     ex.note("The contract is drafted from the model: its inputs go in, its outputs come out. Parameters "
             "(the roughness) stay inside unless you expose them.")
+    ex.note("Which model types can have a contract (they compute outputs from inputs), and which have one.")
+    ex.run(["contract", "types"])
     ex.run(["contract", "available", "equation_model"])
     ex.run(["contract", "init", "equation_model"])
     ex.run(["contract", "check"])

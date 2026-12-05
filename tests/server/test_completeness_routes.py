@@ -86,7 +86,7 @@ def _seed_one_entry(client: TestClient) -> str:
 def test_get_report_empty_when_absent(client: TestClient) -> None:
     resp = client.get("/api/completeness/cld")
     assert resp.status_code == 200
-    result = resp.json()["result"]
+    result = resp.json()
     assert result["model_type"] == "cld"
     assert result["entries"] == []
 
@@ -95,7 +95,7 @@ def test_get_report_returns_persisted_entries(client: TestClient) -> None:
     mv_id = _seed_one_entry(client)
     resp = client.get("/api/completeness/cld")
     assert resp.status_code == 200
-    entries = resp.json()["result"]["entries"]
+    entries = resp.json()["entries"]
     assert [mv["id"] for mv in entries] == [mv_id]
     assert entries[0]["name"] == "Rainfall"
     assert entries[0]["disposition"] == "open"

@@ -544,8 +544,11 @@ latris test retire <id> --rationale "..."
 latris test outcome <id> --observed 41.2      # the outcome of a test against outcomes arrives (alias: prediction resolve)
 ```
 
-Routes mirror them under `/api/tests`. Chat tools get one tool for the
-stage, as each other stage has.
+Routes mirror them under `/api/tests`: each command and its route are built
+from one operation spec (`operations/specs/test.py`), so a route takes the
+command's options as its fields (`observe`, `change`, `set_to`, `dataset`,
+`with_type` …) and answers the same JSON as `--json`. Chat tools get one tool
+for the stage, as each other stage has.
 
 ## What changes in the code
 
@@ -619,8 +622,8 @@ carries both.
   `direction` and `magnitude`, on the predictors, for the ten model types
   that have one. They need no contract: a test names the model's own inputs
   and outputs.
-- `latris test kinds | add | list | show | run | confirm | waive | retire |
-  remove`, and `/api/tests` mirroring them.
+- `latris test kinds | implied | add | add-implied | list | show | run | confirm |
+  waive | retire | remove`, and `/api/tests` mirroring them.
 - A test is a target (`schema/targets.py`), with the attributes
   `statement`, `criterion` and `failure`: every kind of entry goes on one,
   its block shows them, and the report puts the block beside the tests.
@@ -664,7 +667,7 @@ Where the build differs from the design above, and why:
   `extreme-condition` and `limiting-case` (`criterion.equals`, with
   `tolerance` as an amount or a share), and `ordering` (`criterion.rank`
   and `than`: another output, in the same units).
-- `latris test edit` and `PATCH /api/tests/{id}`: the statement, the
+- `latris test edit` and `PATCH /api/tests/{test}`: the statement, the
   rationale, the criterion. A changed criterion is a different test: its
   earlier runs stop counting, the record and the report say it was edited
   after a run, a person's confirmation lapses, and a change made by an AI
@@ -888,7 +891,7 @@ merged):
   takes `--dependence rank` (Spearman's partial correlation). It sees a
   dependence that only rises or only falls and can miss one that rises and
   then falls.
-- **Every implied independence at once**: `latris test implied --add
+- **Every implied independence at once**: `latris test add-implied
   --dataset D --max X` (`POST /api/tests/implied`) writes a test for each
   implied independence that has none, in one commit, and lists the ones
   the dataset has no column for.

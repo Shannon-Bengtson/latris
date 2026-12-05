@@ -229,7 +229,7 @@ Errors (block handover):
 - Every row in `substrate/attributes/`, `views/parameters/`,
   `views/roles/`, `substrate/mappings.yaml` and `views/*.yaml` points at
   a node or link that exists. `node remove` / `edge remove` delete those
-  rows in the same commit; `latris check integrity --fix` removes rows
+  rows in the same commit; `latris check fix` removes rows
   left by older removals or hand edits.
 - Every citation's `bibkey` is in the reference library; evidence from
   a dataset names a registered one (`dataset_id`).
@@ -237,7 +237,7 @@ Errors (block handover):
   the model or about something with an ID (`unknown_target`). Text kept
   where an ID belongs (a label, a typo) is an error: older versions stored
   what `decision add --target` and `question add --target` were given.
-  `latris check integrity --fix` points those that name a factor or link
+  `latris check fix` points those that name a factor or link
   at it.
 
 Warnings: a `source_id` that doesn't match its origin (table above) or

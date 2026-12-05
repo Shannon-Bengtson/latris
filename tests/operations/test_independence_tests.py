@@ -256,19 +256,20 @@ def test_the_route(heart: Path) -> None:
     from latris.server.app import create_app
 
     client = TestClient(create_app(project_root=heart))
-    body = {"kind": "implied-independence", "observe": {"target": "Grip strength"}, "max": 0.1, "rationale": WHY,
-            "independence": {"dataset": "survey", "of": "Exercise", "given": ["Age"], "columns": COLS}}
+    body = {"kind": "implied-independence", "observe": "Grip strength", "max": 0.1, "rationale": WHY,
+            "dataset": "survey", "independent_of": "Exercise", "given": ["Age"],
+            "column_for": [f"{k}={v}" for k, v in COLS.items()]}
     resp = client.post("/api/tests", json=body)
-    assert resp.status_code == 201, resp.text
+    assert resp.status_code == 200, resp.text
     added = resp.json()["result"]
     assert added["independence"]["given"] and added["criterion_words"].startswith("Grip strength is independent")
     ran = client.post("/api/tests/run", json={"tests": [added["id"]]})
     assert ran.status_code == 200, ran.text
-    assert client.get("/api/tests").json()["result"]["tests"][0]["state"] == "passed"
-    body["independence"]["given"] = []
+    assert client.get("/api/tests").json()["tests"][0]["state"] == "passed"
+    body["given"] = []
     assert client.post("/api/tests", json=body).status_code == 422
-    kinds = client.get("/api/tests/kinds", params={"model_type": "dag"}).json()["result"]
+    kinds = client.get("/api/tests/kinds", params={"model_type": "dag"}).json()
     assert next(k for k in kinds if k["kind"] == "implied-independence")["unable"] is None
-    listed = client.get("/api/tests/implied").json()["result"]
+    listed = client.get("/api/tests/implied").json()
     assert [r["test_id"] for r in listed].count(added["id"]) == 1
     assert client.get("/api/tests/implied", params={"model_type": "sd"}).status_code == 422

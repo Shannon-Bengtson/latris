@@ -225,8 +225,8 @@ def test_routes_take_a_cell(gas):
     assert c.post("/api/contract/init", json={"model_type": "bow_tie"}).status_code == 200
     cands = c.get("/api/contract/candidates", params={"model_type": "bow_tie"}).json()
     assert {"bow_tie:pfd", "bow_tie:status", "bow_tie:frequency"} <= {x["cell"] for x in cands["inputs"]}
-    assert c.post("/api/contract/input", json={"model_type": "bow_tie", "node": "Gas detection"}).status_code == 422
-    r = c.post("/api/contract/input", json={"model_type": "bow_tie", "node": "Gas detection", "cell": "bow_tie:status",
+    assert c.post("/api/contract/input", json={"model_type": "bow_tie", "target": "Gas detection"}).status_code == 422
+    r = c.post("/api/contract/input", json={"model_type": "bow_tie", "target": "Gas detection", "cell": "bow_tie:status",
                                             "name": "detection"})
     assert r.status_code == 200 and r.json()["result"]["cell"] == "bow_tie:status"
     shown = c.get("/api/contract").json()

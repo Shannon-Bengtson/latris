@@ -37,20 +37,20 @@ one are by command group.
 | Analyse: Uncertainty analysis | `analyse uncertainty` |
 | Analyse: Sensitivity analysis | `analyse sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
-| **Test** | `test add`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
+| **Test** | `test add`, `test add-implied`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding edit`, `finding list`, `finding remove`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret sections`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
 | Communicate: Sharing | `export spec`, `link`, `sync link` |
-| Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show` |
+| Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
 | *Data* (track) | `data add`, `data list`, `data show` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
-| *Checks* (track) | `check coherence`, `check integrity`, `check structure`, `contract check`, `finding check-stale`, `gate` |
+| *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
 | *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
 | Composite | `build` |
@@ -275,7 +275,7 @@ time) and the sign-offs about it.
 ```bash
 latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
 latris mature review <target-id>     # checked: records you and the time on the thing
-latris mature approve <target-id> [--role ...] [--scope ...] [--notes ...]   # signed off: writes a sign-off
+latris mature approve <target-id> [--role ...] [--statement ...] [--rationale ...]   # signed off: writes a sign-off
 ```
 
 A sign-off covers the thing as it was when given. Change the thing (rename
@@ -913,11 +913,12 @@ values for those inputs and records nothing. Equation models, system dynamics
 and Bayesian networks. Design: [PREDICT.md](PREDICT.md).
 
 ```bash
+latris contract types                             # which model types can have a contract, which have one
 latris contract init <model_type> [--replace]     # draft it from the model
 latris contract show [-m TYPE] [PIN]              # inputs, outputs, hash, whether it fits the model, what to pin
 latris contract available <model_type>            # everything the model could expose
 latris contract input <model_type> <node> [--name] [--units] [--default V|none] [--min] [--max]
-                      [--set|--observe] [--required|--optional] [-d DESCRIPTION]
+                      [--mode observe|set] [--required|--optional] [-d DESCRIPTION] [--cell CELL]
 latris contract output <model_type> <node> [--name] [--kind value|series|distribution]
                        [--metric final|peak|peak-time|min|mean|total|at:T] [-d DESCRIPTION]
 latris contract remove <model_type> <name>
@@ -981,7 +982,7 @@ latris test add refutation --observe <outcome> --treatment <factor>
                           [--seed N] [--share 0.8] [--control-column COL] [--given <factor>]…
                           [--column-for "factor=column"]… [--max X | --tolerance X|N%] --rationale "..."
 latris test implied [-m dag]                      # the independences a causal DAG implies, and which are tested
-latris test implied --add --dataset <name> --max X [--dependence rank] [--column-for "factor=column"]…
+latris test add-implied --dataset <name> --max X [--dependence rank] [--column-for "factor=column"]…
                           --rationale "..."      # a test for each implied independence that has none
 latris test edit <id> [--statement "..."] [--rationale "..."] [--expect … --min … --max … --equals …
                           --tolerance … --above|--below …] [--clear min|max|tolerance]
@@ -1195,12 +1196,15 @@ model moves on, composed from the checks and what the stage before it should lea
 (ARCHITECTURE.md → "Checks and gates").
 
 ```bash
+latris check summary                # how much of the map is described and cited, every type's structure, what's open
 latris check structure [--type T]   # each model type's problems (gaps block; advisories never do) and score
-                                    # (default: every model type the project is); exit 1 while one isn't ready
-latris check coherence              # links whose description and polarity tell opposite stories
-latris check integrity              # does every reference between files resolve? (exit 1 on errors)
-latris check integrity --fix        # first remove rows left by deleted nodes/links, and point records whose
-                                    # target was kept as text at the factor or link it names; --all also lists history notes
+                    [--all]         # (default: every model type the project is; --all: every registered type);
+                                    # always a list, one entry per type; exit 1 while one isn't ready
+latris check coherence              # links whose description and polarity tell opposite stories (exit 1 when one likely does)
+latris check integrity [--all]      # does every reference between files resolve? (exit 1 on errors); --all also lists
+                                    # history notes about removed elements
+latris check fix                    # remove rows left by deleted nodes/links, and point records whose target was kept
+                                    # as text at the factor or link it names; says what's still broken
 latris gate                         # every gate's light and what's left, in stage order (exit 1 while one is red)
 latris gate <stage> [-m TYPE]       # the gate into build|formalise|analyse|test|interpret|communicate
 latris gate communicate             # the handover check: ready for a board? what's left, each with its fix
@@ -1220,11 +1224,11 @@ Variables the modelling question needs that the model lacks, found by an AI chec
 are items of the gate into Interpret (`latris gate interpret`).
 
 ```bash
-latris completeness check                # assess completeness against gate criteria
-latris completeness list                 # list gate items + status
-latris completeness override <item>      # override a gate item
-latris completeness dismiss <item>       # dismiss a gate item
-latris completeness mark-added <item>    # mark a flagged gap as addressed
+latris completeness check [TYPE] [--claim "..."]…        # run the AI gate (default: the project's first type)
+latris completeness list [TYPE] [--disposition open|added_to_model|excluded|dismissed]   # the report
+latris completeness override <type> <id> --rationale "..."   # leave it out on purpose: records an exclusion
+latris completeness dismiss <type> <id>                      # dismiss it, with no exclusion
+latris completeness mark-added <type> <id> --entity-id <factor>   # the factor that fills the gap
 ```
 
 With `completeness_gate_blocking` on in `ai_config.yaml` (off by default), AI prose for Interpret

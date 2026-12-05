@@ -188,20 +188,20 @@ def test_cli_and_routes(heart: Path, monkeypatch: pytest.MonkeyPatch) -> None:
                                  "--rationale", WHY])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["result"]["refutation"]["share"] == 0.7
-    result = runner.invoke(app, ["test", "implied", "--add", "--dataset", "survey", "--max", "0.1", "--dependence",
+    result = runner.invoke(app, ["test", "add-implied", "--dataset", "survey", "--max", "0.1", "--dependence",
                                  "rank", "--column-for", "Exercise=exercise_hours", "--rationale", WHY])
     assert result.exit_code == 0 and " added, 0 skipped" in result.output, result.output
-    assert runner.invoke(app, ["test", "implied", "--add", "--max", "0.1", "--rationale", WHY]).exit_code != 0
+    assert runner.invoke(app, ["test", "add-implied", "--max", "0.1", "--rationale", WHY]).exit_code != 0
 
     client = TestClient(create_app(project_root=heart))
-    body = {"kind": "refutation", "observe": {"target": "Heart health"}, "rationale": WHY,
-            "refutation": {"dataset": "survey", "treatment": "Exercise", "refuter": "negative-control",
-                           "control_column": "Grip strength", "columns": COLS}}
+    body = {"kind": "refutation", "observe": "Heart health", "rationale": WHY, "dataset": "survey",
+            "treatment": "Exercise", "refuter": "negative-control", "control_column": "Grip strength",
+            "column_for": [f"{k}={v}" for k, v in COLS.items()]}
     resp = client.post("/api/tests", json=body)
-    assert resp.status_code == 201, resp.text
+    assert resp.status_code == 200, resp.text
     assert "vanishes" in resp.json()["result"]["criterion_words"]
     ran = client.post("/api/tests/run", json={"tests": [resp.json()["result"]["id"]]})
     assert ran.status_code == 200 and ran.json()["result"]["ran"][0]["state"] == "passed"
     again = client.post("/api/tests/implied", json={"dataset": "survey", "max": 0.1, "rationale": WHY})
-    assert again.status_code == 201 and again.json()["result"] == {"added": [], "skipped": []}
+    assert again.status_code == 200 and again.json()["result"] == {"added": [], "skipped": []}
     assert client.post("/api/tests/implied", json={"dataset": "survey"}).status_code == 422

@@ -263,11 +263,11 @@ def test_agreement_from_the_command_line_and_over_http(system: Path) -> None:
 
     client = TestClient(create_app(project_root=system))
     resp = client.post("/api/tests", json={
-        "kind": "agreement", "model_type": "sd", "observe": {"target": "PM2.5 Load"},
-        "changes": [{"target": "Emission Rate", "by": "+20%"}], "rationale": "Dirtier air is worse for health.",
-        "other": {"model_type": "bn", "observe": {"target": "Respiratory Health", "state": "poor"},
-                  "changes": [{"target": "Air Quality Index", "to": "good"}]}})
-    assert resp.status_code == 201, resp.text
+        "kind": "agreement", "model_type": "sd", "observe": "PM2.5 Load",
+        "change": ["Emission Rate=+20%"], "rationale": "Dirtier air is worse for health.",
+        "with_type": "bn", "with_observe": "Respiratory Health", "with_state": "poor",
+        "with_set": ["Air Quality Index=good"]})
+    assert resp.status_code == 200, resp.text
     assert resp.json()["result"]["other"]["model_type"] == "bn"
     ran = client.post("/api/tests/run", json={}).json()["result"]
     assert [t["state"] for t in ran["ran"]] == ["passed", "failed"]

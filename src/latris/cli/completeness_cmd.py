@@ -47,10 +47,17 @@ def _checked(report: Any, sha: str | None) -> None:
     _report(report)
 
 
+def _listed(report: Any) -> None:
+    if not report.entries:
+        console.print("[dim](no records match)[/dim]")
+        return
+    _report(report)
+
+
 def _changed(word: str) -> Any:
     def human(mv: Any, sha: str | None) -> None:
-        extra = (f" (linked exclusion {mv.excluded_via_id})" if mv.excluded_via_id else "") + (
-            f" (factor {mv.added_entity_id})" if mv.added_entity_id else "")
+        extra = (f" (linked Exclusion {mv.excluded_via_id})" if mv.excluded_via_id else "") + (
+            f" (entity {mv.added_entity_id})" if mv.added_entity_id else "")
         done = f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""
         console.print(f"[green]{word}[/green] [bold]{escape(mv.name)}[/bold]{extra}{done}")
 
@@ -58,7 +65,7 @@ def _changed(word: str) -> Any:
 
 
 command(app, "completeness.check", human=_checked)
-command(app, "completeness.list", human=_report)
+command(app, "completeness.list", human=_listed)
 command(app, "completeness.override", human=_changed("overrode"))
 command(app, "completeness.dismiss", human=_changed("dismissed"))
 command(app, "completeness.mark-added", human=_changed("marked added"))

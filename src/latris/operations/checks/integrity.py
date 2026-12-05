@@ -398,7 +398,7 @@ def _check_audit_logs(check: _Pass) -> None:
         if never:
             check.add("error", "unknown_target",
                       f"{len(never)} {noun} record(s) are about something that isn't in the model and never was "
-                      "(text kept where an ID belongs) — `latris check integrity --fix` resolves those that "
+                      "(text kept where an ID belongs) — `latris check fix` resolves those that "
                       "name a factor or a link",
                       path, never)
 
