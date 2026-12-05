@@ -149,6 +149,7 @@ def _formalisms(root: Path) -> None:
     _eq(root)
     _completeness(root)
     _contract(root)
+    _tests(root)
 
 
 # ── mcda ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -313,6 +314,22 @@ def _eq(root: Path) -> None:
     eq.set_scenario("Shallow", ["Depth=0.5 m"], root=root)
 
 
+def _tests(root: Path) -> None:
+    """test: two direction tests on the loop, with the IDs the examples name; the second expects the wrong
+    direction and has run, so it failed."""
+    from unittest import mock
+
+    from latris.operations import model_tests
+    from latris.operations.specs.test import EXAMPLE_FAILED, EXAMPLE_TEST
+
+    for test_id, expect in ((EXAMPLE_TEST, "increases"), (EXAMPLE_FAILED, "decreases")):
+        with mock.patch.object(model_tests, "new_id", lambda kind, _id=test_id: _id):
+            model_tests.add_test("direction", None, observe={"target": "Burnout"},
+                                 changes=[{"target": "Workload", "by": "+"}], expect=expect,
+                                 rationale="More hours, more burnout.", root=root)
+    model_tests.run_tests([EXAMPLE_FAILED], root=root)
+
+
 def _contract(root: Path) -> None:
     """contract: the contract drafted for the first model type that has one (the system dynamics model here)."""
     from latris.operations import contract
@@ -400,7 +417,18 @@ def two_copies(built_once, tmp_path: Path, monkeypatch, request) -> tuple[Path, 
     if request.node.callspec.params["name"].startswith("ai."):
         for copy in (root, other):
             _ai_examples(copy, monkeypatch)
+    if request.node.callspec.params["name"] in ("test.implied", "test.add-implied"):
+        for copy in (root, other):
+            _acyclic(copy)
     return root, other
+
+
+def _acyclic(root: Path) -> None:
+    """What the implied-independence examples read: the causal links with the loop broken (a structure with a
+    loop implies none), so Workload and Rain, linked to nothing in common, are independent."""
+    from latris.operations import edges
+
+    edges.remove_edge("Burnout -> Workload", root=root)
 
 
 def _mock_ai(root: Path) -> None:
