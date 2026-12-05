@@ -1,30 +1,26 @@
+"""``latris ai …``: the AI layer. Every command but ``ai key`` (the keyring of this machine) and the per-prompt
+shortcuts under ``ai call`` is built from its operation's spec (``operations/specs/ai.py``), as its route is.
+
+A prompt that proposes a change records the proposal as pending: review it (``ai interactions show ID``),
+then ``ai apply ID`` or ``ai reject ID``. ``--apply`` (``--yes``) applies it at once.
+"""
+
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from typing import cast, get_args
+from typing import Any
 
 import typer
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from latris.ai import call as call_module
-from latris.ai import config as ai_config
 from latris.ai import credentials as creds
-from latris.ai import delegated as delegated_module
-from latris.ai import interactions as inter_ops
-from latris.ai import prompts as prompt_lib
-from latris.ai.render import render as ai_render
 from latris.cli._errors import handle_cli_errors
-from latris.repo import git
-from latris.repo.project import require_project
-from latris.schema import HumanActor
-from latris.schema.ai import Adoption
-from latris.schema.ids import id_timestamp
+from latris.cli._spec import command, invoke
+from latris.operations.spec import OPERATIONS, load_group
 
 app = typer.Typer(
-    help="AI layer — canonical prompts, interaction log, credentials, config.",
+    help="AI layer — canonical prompts, proposals to apply or reject, chains, the interaction log, keys, settings.",
     no_args_is_help=True,
 )
 
@@ -33,10 +29,7 @@ PLACE = "ai"
 console = Console()
 
 prompts_app = typer.Typer(help="Canonical prompt library.", no_args_is_help=True)
-interactions_app = typer.Typer(
-    help="Project-local AI interaction log (bespoke memory).",
-    no_args_is_help=True,
-)
+interactions_app = typer.Typer(help="Project-local AI interaction log (bespoke memory).", no_args_is_help=True)
 key_app = typer.Typer(help="Manage API keys (stored in OS keyring).", no_args_is_help=True)
 config_app = typer.Typer(help="Project-level AI defaults.", no_args_is_help=True)
 call_app = typer.Typer(help="Run an AI prompt against the current project.", no_args_is_help=True)
@@ -44,165 +37,311 @@ task_app = typer.Typer(
     help="Delegated AI tasks — answer Latris prompts with an external agent (no API key needed).",
     no_args_is_help=True,
 )
+chains_app = typer.Typer(help="Prompt chains: prompts run in order.", no_args_is_help=True)
+chain_app = typer.Typer(help="A prompt chain in progress, one step at a time.", no_args_is_help=True)
 app.add_typer(prompts_app, name="prompts")
 app.add_typer(interactions_app, name="interactions")
 app.add_typer(key_app, name="key")
 app.add_typer(config_app, name="config")
 app.add_typer(call_app, name="call")
 app.add_typer(task_app, name="task")
+app.add_typer(chains_app, name="chains")
+app.add_typer(chain_app, name="chain")
+
+_ADOPTION_STYLE = {"approved": "green", "rejected": "red", "pending": "yellow", "failed": "red", "dry-run": "yellow"}
 
 
 # ---------- prompts ----------
 
 
-@prompts_app.command("list")
-@handle_cli_errors
-def prompts_list() -> None:
-    """List the canonical prompts the AI layer supports."""
-    specs = prompt_lib.list_all()
+def _prompts(r: Any) -> None:
     table = Table(show_header=True, header_style="bold")
-    table.add_column("Name", style="cyan")
-    table.add_column("Title")
-    table.add_column("Scope")
-    table.add_column("Intent")
-    table.add_column("Status")
-    for p in specs:
-        wired = p.name in call_module.RESPONSE_MODELS
-        status = "[green]wired[/green]" if wired else "[yellow]spec only[/yellow]"
-        table.add_row(p.name, p.title, p.scope.value, p.intent.value, status)
+    for col in ("Name", "Title", "Scope", "Intent", "Status"):
+        table.add_column(col, style="cyan" if col == "Name" else None)
+    for p in r.prompts:
+        status = "[green]wired[/green]" if p.wired else "[yellow]spec only[/yellow]"
+        table.add_row(p.name, escape(p.title), p.scope, p.intent, status)
     console.print(table)
-    wired_count = sum(1 for p in specs if p.name in call_module.RESPONSE_MODELS)
-    console.print(f"\n[dim]{len(specs)} prompts registered, {wired_count} wired.[/dim]")
+    console.print(f"\n[dim]{r.count} prompts registered, {r.wired} wired.[/dim]")
 
 
-@prompts_app.command("show")
-@handle_cli_errors
-def prompts_show(
-    name: str = typer.Argument(..., help="Prompt name, e.g. 'ChallengeThisConnection'."),
-) -> None:
-    """Show a prompt's template and input schema."""
-    try:
-        spec = prompt_lib.get(name)
-    except KeyError as exc:
-        console.print(f"[red]{escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
-
-    console.print(f"[bold]{spec.name}[/bold] — {spec.title}")
-    console.print(f"[dim]{spec.description}[/dim]\n")
-
+def _prompt(p: Any) -> None:
+    console.print(f"[bold]{p.name}[/bold] — {escape(p.title)}")
+    console.print(f"[dim]{escape(p.description)}[/dim]\n")
     console.print("[bold]Inputs:[/bold]")
-    for field_name, field in spec.inputs.model_fields.items():
-        default = "" if field.is_required() else f" (default: {field.default!r})"
-        desc = f" — {field.description}" if field.description else ""
-        console.print(f"  • [cyan]{field_name}[/cyan]: {field.annotation}{default}{desc}")
-
+    for f in p.inputs:
+        default = "" if f.required else f" (default: {f.default!r})"
+        desc = f" — {f.description}" if f.description else ""
+        console.print(f"  • [cyan]{f.name}[/cyan]: {escape(f.type)}{escape(default)}{escape(desc)}")
     console.print("\n[bold]Template:[/bold]")
-    console.print(spec.template)
+    console.print(p.template, markup=False, highlight=False)
+    console.print(f"\n[bold]Expected output:[/bold] [dim]{escape(p.output_hint)}[/dim]")
 
-    console.print(f"\n[bold]Expected output:[/bold] [dim]{spec.output_hint}[/dim]")
+
+command(prompts_app, "ai.prompts.list", human=_prompts)
+command(prompts_app, "ai.prompts.show", human=_prompt)
+
+
+# ---------- a call, and what it proposes ----------
+
+
+def _called(c: Any) -> None:
+    """What a call (or an agent's answer) gave: the answer or proposal, then where it stands."""
+    if c.adoption == "dry-run":
+        console.print("[yellow]dry-run[/yellow] — no adapter call, no log write.")
+        console.print(c.rendered or "(empty)", markup=False, highlight=False)
+        return
+    if c.rendered:
+        console.print()
+        console.print(c.rendered, markup=False, highlight=False)
+        console.print()
+    cost = f"${c.cost_usd:.4f}" if c.cost_usd else "—"
+    style = _ADOPTION_STYLE.get(c.adoption, "white")
+    console.print(f"[{style}]{c.adoption}[/{style}] · interaction [cyan]{c.interaction_id}[/cyan]"
+                  f" · model [magenta]{escape(c.model)}[/magenta] · cost {cost}"
+                  + (f" · tokens {c.token_usage}" if c.token_usage else ""))
+    if c.applied_ids:
+        console.print(f"[green]applied[/green]: {', '.join(c.applied_ids)}")
+    if c.adoption == "pending":
+        console.print(f"[dim]apply it: [bold]latris ai apply {c.interaction_id}[/bold] (--select N for a framing, "
+                      f"--item N for some items) · or [bold]latris ai reject {c.interaction_id} --rationale "
+                      f"…[/bold][/dim]")
+
+
+def _applied(r: Any, sha: str | None) -> None:
+    console.print(f"[green]applied[/green] interaction [cyan]{r.interaction_id}[/cyan]"
+                  + (f": {', '.join(r.applied_ids)}" if r.applied_ids else " (nothing to write)")
+                  + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+
+
+def _rejected(r: Any) -> None:
+    console.print(f"[red]rejected[/red] interaction [cyan]{r.interaction_id}[/cyan]")
+
+
+command(call_app, "ai.call.run", human=_called)
+command(app, "ai.apply", human=_applied)
+command(app, "ai.reject", human=_rejected)
+
+
+def _alias(prompt_name: str, inputs: dict[str, Any], model: str | None, dry_run: bool, apply: bool) -> None:
+    """A shortcut for ``ai call run PROMPT``: the same operation, its inputs from friendlier arguments."""
+    load_group("ai")
+    given = {"prompt_name": prompt_name, "inputs": {k: v for k, v in inputs.items() if v is not None},
+             "model": model, "dry_run": dry_run, "apply": apply}
+    invoke(OPERATIONS["ai.call.run"], {k: v for k, v in given.items() if v is not None}, human=_called)
+
+
+def _ids(text: str) -> list[str]:
+    return [t.strip() for t in text.split(",") if t.strip()]
+
+
+MODEL = typer.Option(None, "--model", "-m", help="The AI model to use (default: the project's).")
+DRY_RUN = typer.Option(False, "--dry-run", help="Assemble the prompt and show it; no call, nothing recorded.")
+APPLY = typer.Option(False, "--apply", "--yes", "-y", help="Apply a proposal at once (the first framing, every item).")
+SCOPE_NODES = typer.Option("", "--scope-nodes", "-s", help="Comma-separated node IDs to focus on.")
+
+
+@call_app.command("explain")
+@handle_cli_errors
+def call_explain(target: str = typer.Argument(..., help="Node or edge to explain (ID / prefix / label)."),
+                 model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """ExplainThisElement — a prose explanation, recorded."""
+    _alias("ExplainThisElement", {"target_id": target}, model, dry_run, apply)
+
+
+@call_app.command("challenge")
+@handle_cli_errors
+def call_challenge(target: str = typer.Argument(..., help="Node or edge to challenge."),
+                   attribute: str = typer.Option(None, "--attribute", "-a",
+                                                 help="Specific attribute (e.g. 'polarity')."),
+                   model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """ChallengeThisConnection — the AI drafts a challenge, to apply or reject."""
+    _alias("ChallengeThisConnection", {"target_id": target, "target_attribute": attribute}, model, dry_run, apply)
+
+
+@call_app.command("draft")
+@handle_cli_errors
+def call_draft(focus: str = typer.Argument(..., help="Phenomenon or question to draft a model around."),
+               candidate_count: int = typer.Option(3, "--count", "-c", help="Number of framings (1-5)."),
+               bibkeys: str = typer.Option("", "--bibkeys", "-b", help="Comma-separated bibkeys to ground in."),
+               model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """DraftConceptualModel — candidate framings; pick one with `ai apply ID --select N`."""
+    _alias("DraftConceptualModel", {"focus": focus, "candidate_count": candidate_count,
+                                    "reference_bibkeys": _ids(bibkeys)}, model, dry_run, apply)
+
+
+@call_app.command("attack")
+@handle_cli_errors
+def call_attack(scope_nodes: str = SCOPE_NODES,
+                model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """AttackThisModel — the weakest assumption (an answer)."""
+    _alias("AttackThisModel", {"scope_node_ids": _ids(scope_nodes)}, model, dry_run, apply)
+
+
+@call_app.command("find-counter-pathway")
+@handle_cli_errors
+def call_find_counter_pathway(
+    scope_nodes: str = SCOPE_NODES,
+    model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY,
+) -> None:
+    """FindCounterPathway — the strongest missing counter-mechanism."""
+    _alias("FindCounterPathway", {"scope_node_ids": _ids(scope_nodes)}, model, dry_run, apply)
+
+
+@call_app.command("scope-check")
+@handle_cli_errors
+def call_scope_check(model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """ScopeCheck — does the model address the project foundation? (an answer)"""
+    _alias("ScopeCheck", {}, model, dry_run, apply)
+
+
+@call_app.command("find-connections")
+@handle_cli_errors
+def call_find_connections(focus_nodes: str = typer.Option("", "--focus-nodes", "-f", help="Comma-separated node IDs."),
+                          model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """FindNewConnections — missing links; choose some with `ai apply ID --item N`."""
+    _alias("FindNewConnections", {"focus_node_ids": _ids(focus_nodes)}, model, dry_run, apply)
+
+
+@call_app.command("suggest-citations")
+@handle_cli_errors
+def call_suggest_citations(target: str = typer.Argument(..., help="Node or edge needing citation."),
+                           attribute: str = typer.Argument(...,
+                                                           help="Attribute needing citation (e.g. 'description')."),
+                           model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """SuggestCitations — references and evidence links, to apply or reject."""
+    _alias("SuggestCitations", {"target_id": target, "target_attribute": attribute}, model, dry_run, apply)
+
+
+@call_app.command("peer-review")
+@handle_cli_errors
+def call_peer_review(reviewer_role: str = typer.Option("domain expert", "--role", "-r",
+                                                       help="Persona the reviewer should adopt."),
+                     model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """SyntheticPeerReview — a model-level structured review (an answer)."""
+    _alias("SyntheticPeerReview", {"reviewer_role": reviewer_role}, model, dry_run, apply)
+
+
+@call_app.command("research-gaps")
+@handle_cli_errors
+def call_research_gaps(model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """IdentifyResearchGaps — gaps that would strengthen the model (an answer)."""
+    _alias("IdentifyResearchGaps", {}, model, dry_run, apply)
+
+
+@call_app.command("steelman")
+@handle_cli_errors
+def call_steelman(target: str = typer.Argument(..., help="Node or edge to steelman against."),
+                  model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """SteelmanOpposingView — the strongest counter-framing, added as a contested view."""
+    _alias("SteelmanOpposingView", {"target_id": target}, model, dry_run, apply)
+
+
+@call_app.command("project-view")
+@handle_cli_errors
+def call_project_view(view: str = typer.Argument(..., help="Target view: cld | dag."),
+                      model: str = MODEL, dry_run: bool = DRY_RUN, apply: bool = APPLY) -> None:
+    """ProjectToFormalView — view projection recommendations (an answer)."""
+    _alias("ProjectToFormalView", {"view": view}, model, dry_run, apply)
+
+
+# ---------- a task for an external agent ----------
+
+
+def _task(package: dict[str, Any]) -> None:
+    import json
+
+    # typer.echo, not console.print: rich would wrap long JSON lines and read [...] as markup.
+    typer.echo(json.dumps(package, indent=2, ensure_ascii=False))
+
+
+command(task_app, "ai.task.emit", human=_task)
+command(task_app, "ai.task.apply", human=_called)
+
+
+# ---------- prompt chains ----------
+
+
+def _chains(r: Any) -> None:
+    table = Table(show_header=True, header_style="bold")
+    for col in ("Name", "Title", "Steps"):
+        table.add_column(col, style="cyan" if col == "Name" else None)
+    for c in r.chains:
+        table.add_row(c.name, escape(c.title), " → ".join(c.steps))
+    console.print(table)
+
+
+def _chain(r: Any) -> None:
+    console.print(f"chain [cyan]{r.session_id}[/cyan] · {r.chain_name} · {r.status}"
+                  f" · step {min(r.step_index + 1, r.total_steps)} of {r.total_steps}")
+    for i, s in enumerate(r.steps):
+        style = _ADOPTION_STYLE.get(s["adoption"], "white")
+        console.print(f"  {i + 1}. {s['prompt_name']} · [{style}]{s['adoption']}[/{style}]"
+                      f" · {s['interaction_id']}" + (f" · applied {len(s['applied_ids'])}" if s["applied_ids"] else ""))
+    if r.call is not None:
+        _called(r.call)
+    if r.status == "active":
+        console.print(f"[dim]next: [bold]latris ai chain advance {r.session_id}[/bold] (apply this step) · "
+                      f"[bold]reject-step[/bold] · [bold]abort[/bold][/dim]")
+
+
+command(chains_app, "ai.chains.list", human=_chains)
+for _name in ("start", "show", "advance", "reject-step", "abort"):
+    command(chain_app, f"ai.chain.{_name}", human=_chain)
 
 
 # ---------- interactions ----------
 
 
-@interactions_app.command("list")
-@handle_cli_errors
-def interactions_list(
-    target: str = typer.Option(
-        None,
-        "--target",
-        "-t",
-        help="Only show interactions touching this target ID.",
-    ),
-    prompt: str = typer.Option(
-        None,
-        "--prompt",
-        "-p",
-        help="Filter by prompt name.",
-    ),
-    adoption: str = typer.Option(
-        None,
-        "--adoption",
-        help="Filter by adoption state: pending | approved | rejected | failed.",
-    ),
-    limit: int = typer.Option(20, "--limit", "-n", help="Max records (newest first)."),
-) -> None:
-    """List AI interactions recorded against this project (newest first)."""
-    if adoption is not None and adoption not in get_args(Adoption):
-        raise typer.BadParameter("--adoption must be pending | approved | rejected | failed")
-    records = inter_ops.list_interactions(
-        target_id=target,
-        prompt_name=prompt,
-        adoption=cast("Adoption | None", adoption),  # checked just above
-        limit=limit,
-    )
-    if not records:
+def _interactions(r: Any) -> None:
+    from latris.schema.ids import id_timestamp
+
+    if not r.interactions:
         console.print("[dim](no interactions recorded yet)[/dim]")
         return
     table = Table(show_header=True, header_style="bold")
-    table.add_column("ID", style="cyan")
-    table.add_column("When")
-    table.add_column("Prompt")
-    table.add_column("Model")
-    table.add_column("Adoption")
-    table.add_column("Summary")
-    for r in records:
-        adoption_style = {
-            "approved": "green",
-            "rejected": "red",
-            "pending": "yellow",
-            "failed": "red",
-        }[r.adoption]
-        summary = r.response_summary
-        if len(summary) > 50:
-            summary = summary[:47] + "…"
-        table.add_row(
-            r.id[:20] + "…",
-            id_timestamp(r.id).date().isoformat(),
-            r.prompt_name,
-            r.model_id,
-            f"[{adoption_style}]{r.adoption}[/{adoption_style}]",
-            summary,
-        )
+    for col in ("ID", "When", "Prompt", "Model", "Adoption", "Summary"):
+        table.add_column(col, style="cyan" if col == "ID" else None)
+    for i in r.interactions:
+        style = _ADOPTION_STYLE.get(i["adoption"], "white")
+        summary = i["response_summary"]
+        summary = summary[:47] + "…" if len(summary) > 50 else summary
+        table.add_row(i["id"], id_timestamp(i["id"]).date().isoformat(), i["prompt_name"], escape(i["model_id"]),
+                      f"[{style}]{i['adoption']}[/{style}]", escape(summary))
     console.print(table)
 
 
-@interactions_app.command("show")
-@handle_cli_errors
-def interactions_show(
-    interaction: str = typer.Argument(..., help="Interaction ID or prefix."),
-) -> None:
-    """Show a single interaction in full."""
-    r = inter_ops.get_interaction(interaction)
-    console.print(f"[bold]id:[/bold] {r.id}")
-    console.print(f"[bold]timestamp:[/bold] {id_timestamp(r.id).isoformat()}")
-    console.print(f"[bold]prompt:[/bold] {r.prompt_name}")
-    console.print(f"[bold]model:[/bold] {r.model_id}")
-    if r.target_ids:
-        console.print(f"[bold]target_ids:[/bold] {', '.join(r.target_ids)}")
-    if r.related_attributes:
-        console.print(f"[bold]related_attributes:[/bold] {', '.join(r.related_attributes)}")
-    console.print(f"[bold]adoption:[/bold] {r.adoption}")
-    if r.rejection_reason:
-        console.print(f"[bold]rejection_reason:[/bold] {r.rejection_reason}")
-    if r.surface:
-        console.print(f"[bold]surface:[/bold] {r.surface}")
-    if r.latency_ms is not None:
-        console.print(f"[bold]latency_ms:[/bold] {r.latency_ms}")
-    if r.approved_by:
-        console.print(f"[bold]approved_by:[/bold] {r.approved_by.name}")
-    console.print(f"[bold]summary:[/bold] {r.response_summary}")
-    if r.response_full:
-        console.print("[bold]full response:[/bold]")
-        console.print(r.response_full)
-    if r.prompt_inputs:
-        console.print(f"[bold]inputs:[/bold] {r.prompt_inputs}")
-    if r.proposal_ids:
-        console.print(f"[bold]proposal_ids:[/bold] {', '.join(r.proposal_ids)}")
-    if r.token_usage:
-        console.print(f"[bold]token_usage:[/bold] {r.token_usage}")
-    if r.cost_usd is not None:
-        console.print(f"[bold]cost_usd:[/bold] ${r.cost_usd:.6f}")
+def _interaction(r: dict[str, Any]) -> None:
+    from latris.schema.ids import id_timestamp
+
+    console.print(f"[bold]id:[/bold] {r['id']}")
+    console.print(f"[bold]timestamp:[/bold] {id_timestamp(r['id']).isoformat()}")
+    for key in ("prompt_name", "model_id", "adoption", "rejection_reason", "surface", "latency_ms"):
+        if r.get(key) is not None:
+            console.print(f"[bold]{key}:[/bold] {escape(str(r[key]))}")
+    for key in ("target_ids", "related_attributes", "proposal_ids"):
+        if r.get(key):
+            console.print(f"[bold]{key}:[/bold] {', '.join(r[key])}")
+    if r.get("approved_by"):
+        console.print(f"[bold]approved_by:[/bold] {escape(r['approved_by']['name'])}")
+    console.print(f"[bold]summary:[/bold] {escape(r['response_summary'])}")
+    for key in ("response_full", "built_proposal"):
+        if r.get(key):
+            console.print(f"[bold]{key}:[/bold]")
+            console.print(r[key], markup=False, highlight=False)
+    if r.get("prompt_inputs"):
+        console.print(f"[bold]inputs:[/bold] {escape(str(r['prompt_inputs']))}")
+    if r.get("token_usage"):
+        console.print(f"[bold]token_usage:[/bold] {r['token_usage']}")
+    if r.get("cost_usd") is not None:
+        console.print(f"[bold]cost_usd:[/bold] ${r['cost_usd']:.6f}")
+    if r["adoption"] == "pending":
+        console.print(f"[dim]pending: [bold]latris ai apply {r['id']}[/bold] or "
+                      f"[bold]latris ai reject {r['id']}[/bold][/dim]")
+
+
+command(interactions_app, "ai.interactions.list", human=_interactions)
+command(interactions_app, "ai.interactions.show", human=_interaction)
 
 
 # ---------- key ----------
@@ -269,602 +408,19 @@ def key_unset(
         console.print(f"[yellow]no keyring entry[/yellow] for {provider}")
 
 
-# ---------- config ----------
+# ---------- settings ----------
 
 
-@config_app.command("show")
-@handle_cli_errors
-def config_show() -> None:
-    """Print the project's AI config (or defaults if no file exists)."""
-    paths = require_project()
-    cfg = ai_config.load(paths)
+def _settings(r: Any) -> None:
     table = Table(show_header=True, header_style="bold")
     table.add_column("Key", style="cyan")
     table.add_column("Value")
-    for field_name, value in cfg.model_dump().items():
-        table.add_row(field_name, str(value))
+    for key in ("default_model", "temperature", "max_tokens", "completeness_gate_blocking"):
+        table.add_row(key, escape(str(getattr(r, key))))
     console.print(table)
-    p = ai_config.config_path(paths)
-    if p.exists():
-        console.print(f"[dim]source: {p.relative_to(paths.root).as_posix()}[/dim]")
-    else:
-        console.print("[dim](using built-in defaults — no ai_config.yaml yet)[/dim]")
+    console.print("[dim]source: .graph-tooling/ai_config.yaml[/dim]" if r.stored
+                  else "[dim](using built-in defaults — no ai_config.yaml yet)[/dim]")
 
 
-@config_app.command("set")
-@handle_cli_errors
-def config_set(
-    key: str = typer.Argument(..., help="default_model | temperature | max_tokens"),
-    value: str = typer.Argument(..., help="New value for the key."),
-) -> None:
-    """Update an AI config value. Writes to .graph-tooling/ai_config.yaml."""
-    paths = require_project()
-    cfg = ai_config.load(paths)
-    coerced: object
-    if key in ("temperature",):
-        coerced = float(value)
-    elif key in ("max_tokens",):
-        coerced = int(value)
-    elif key in ("default_model",):
-        coerced = value
-    else:
-        console.print(f"[red]unknown config key: {key}[/red]")
-        raise typer.Exit(code=2)
-    updated = cfg.model_copy(update={key: coerced})
-    # Re-validate via the model (catches range checks, secret-leak guard).
-    updated = ai_config.AIConfig.model_validate(updated.model_dump())
-    path = ai_config.save(paths, updated)
-    console.print(f"[green]wrote[/green] {key} = {coerced!r} → {path.relative_to(paths.root).as_posix()}")
-
-
-# ---------- call ----------
-#
-# Rendering of AI results is owned by latris.ai.render (shared with the
-# server). `render(prompt_name, parsed)` dispatches via its RENDERERS table and
-# falls back to a JSON dump for any prompt without a bespoke renderer.
-
-
-def _resolve_approver() -> HumanActor:
-    """Derive the HumanActor from git identity."""
-    paths = require_project()
-    name, email = git.ensure_identity(paths.root)
-    return HumanActor(name=name, email=email)
-
-
-def _confirm_fn(assume_yes: bool):
-    if assume_yes:
-        return lambda rendered, parsed=None: True
-
-    def ask(rendered: str, parsed=None) -> bool:
-        console.print()
-        console.print("[bold]Proposal:[/bold]")
-        console.print(rendered)
-        console.print()
-        return typer.confirm("Apply this proposal?", default=False)
-
-    return ask
-
-
-def _reject_reason_fn():
-    """Capture an optional rejection reason on the reject path.
-
-    Rejections are signal (docs/engineering/TELEMETRY.md) — the reason is
-    the useful part. Free text with the taxonomy suggested; empty = None.
-    """
-
-    def ask() -> str | None:
-        try:
-            text = typer.prompt(
-                "Reason for rejecting? (optional — e.g. wrong-fact, "
-                "wrong-granularity, wrong-scope, style)",
-                default="",
-                show_default=False,
-            )
-        except (typer.Abort, EOFError):
-            return None  # piped stdin ended after the [y/N] answer
-        return text.strip() or None
-
-    return ask
-
-
-def _print_call_outcome(*, prompt_name: str, outcome: call_module.CallOutcome) -> None:
-    """Print the shared post-call summary: prose for read-only/hybrid prompts,
-    then the adoption line with interaction id, model, and cost."""
-    # For read-only and hybrid prompts, the rendered prose IS part of the
-    # deliverable (read-only: prose only; hybrid: prose + bounded mutation).
-    # Print it before the outcome summary so the user sees the critique,
-    # not just the bookkeeping. For pure-mutating prompts, the user already
-    # saw the rendered proposal during the [y/N] confirmation in interactive
-    # mode — no need to re-print there.
-    if (
-        prompt_name in call_module.READ_ONLY_PROMPTS
-        or prompt_name in call_module.HYBRID_PROMPTS
-    ) and outcome.rendered:
-        console.print()
-        # markup=False/highlight=False: don't let rich interpret brackets or
-        # quotes in the model's prose as style tags.
-        console.print(outcome.rendered, markup=False, highlight=False)
-        console.print()
-
-    usage = outcome.token_usage or {}
-    cost = f"${outcome.cost_usd:.4f}" if outcome.cost_usd else "—"
-    if outcome.adoption == "approved":
-        console.print(
-            f"[green]approved[/green] · interaction [cyan]{outcome.interaction_id[:20]}…[/cyan]"
-            f" · model [magenta]{outcome.model}[/magenta] · cost {cost}" + (f" · tokens {usage}" if usage else "")
-        )
-        if outcome.applied_ids:
-            console.print(f"[green]applied[/green]: {', '.join(outcome.applied_ids)}")
-    else:
-        console.print(
-            f"[yellow]rejected[/yellow] · interaction [cyan]{outcome.interaction_id[:20]}…[/cyan]"
-            f" · model [magenta]{outcome.model}[/magenta] · cost {cost}"
-        )
-
-
-def _run(
-    *,
-    prompt_name: str,
-    inputs: dict,
-    model: str | None,
-    assume_yes: bool,
-    dry_run: bool,
-) -> None:
-    # run_call checks the inputs against the prompt's input schema first, so a
-    # bad value (`ai call project-view nope`) is refused (exit 2), never sent.
-    approver = _resolve_approver()
-
-    def render_parsed(parsed):
-        return ai_render(prompt_name, parsed)
-
-    outcome = call_module.run_call(
-        prompt_name=prompt_name,
-        inputs=inputs,
-        model_override=model,
-        approver=approver,
-        confirm=_confirm_fn(assume_yes),
-        render=render_parsed,
-        dry_run=dry_run,
-        reject_reason=None if assume_yes else _reject_reason_fn(),
-    )
-
-    if dry_run:
-        console.print("[yellow]dry-run[/yellow] — no adapter call, no log write.")
-        console.print(outcome.applied_ids[0] if outcome.applied_ids else "(empty)")
-        return
-
-    _print_call_outcome(prompt_name=prompt_name, outcome=outcome)
-
-
-@call_app.command("explain")
-@handle_cli_errors
-def call_explain(
-    target: str = typer.Argument(..., help="Node or edge to explain (ID / prefix / label)."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Assemble prompt, no API call."),
-    yes: bool = typer.Option(
-        False, "--yes", "-y", hidden=True, help="Accepted for symmetry; this command is read-only."
-    ),
-) -> None:
-    """ExplainThisElement — read-only prose explanation, logged only."""
-    _run(
-        prompt_name="ExplainThisElement",
-        inputs={"target_id": target},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("challenge")
-@handle_cli_errors
-def call_challenge(
-    target: str = typer.Argument(..., help="Node or edge to challenge."),
-    attribute: str = typer.Option(None, "--attribute", "-a", help="Specific attribute (e.g. 'polarity')."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """ChallengeThisConnection — AI drafts a challenge; you approve or reject."""
-    _run(
-        prompt_name="ChallengeThisConnection",
-        inputs={"target_id": target, "target_attribute": attribute},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("draft")
-@handle_cli_errors
-def call_draft(
-    focus: str = typer.Argument(..., help="Phenomenon or question to draft a model around."),
-    candidate_count: int = typer.Option(3, "--count", "-c", help="Number of framings (1-5)."),
-    bibkeys: str = typer.Option("", "--bibkeys", "-b", help="Comma-separated bibkeys to ground in."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """DraftConceptualModel — AI generates candidate framings; you pick one."""
-    refs = [b.strip() for b in bibkeys.split(",") if b.strip()] if bibkeys else []
-    approver = _resolve_approver()
-
-    def render_parsed(parsed):
-        return ai_render("DraftConceptualModel", parsed)
-
-    def confirm_draft(rendered: str, parsed=None) -> bool:
-        if yes:
-            if parsed and hasattr(parsed, "selected_index") and parsed.framings:
-                parsed.selected_index = 0
-            return True
-        console.print()
-        console.print("[bold]Candidate framings:[/bold]")
-        console.print(rendered)
-        console.print()
-        if not parsed or not parsed.framings:
-            return False
-        choice = typer.prompt(
-            f"Pick a framing index (0-{len(parsed.framings) - 1}), or 'none' to reject",
-            default="none",
-        )
-        if choice.strip().lower() == "none":
-            return False
-        try:
-            idx = int(choice)
-            if idx < 0 or idx >= len(parsed.framings):
-                console.print(f"[red]Index {idx} out of range[/red]")
-                return False
-            parsed.selected_index = idx
-            return True
-        except ValueError:
-            console.print("[red]Invalid input[/red]")
-            return False
-
-    outcome = call_module.run_call(
-        prompt_name="DraftConceptualModel",
-        inputs={"focus": focus, "candidate_count": candidate_count, "reference_bibkeys": refs},
-        model_override=model,
-        approver=approver,
-        confirm=confirm_draft,
-        render=render_parsed,
-        dry_run=dry_run,
-    )
-
-    if dry_run:
-        console.print("[yellow]dry-run[/yellow]")
-        console.print(outcome.applied_ids[0] if outcome.applied_ids else "(empty)")
-        return
-
-    cost = f"${outcome.cost_usd:.4f}" if outcome.cost_usd else "—"
-    if outcome.adoption == "approved":
-        console.print(
-            f"[green]approved[/green] · interaction [cyan]{outcome.interaction_id[:20]}…[/cyan]"
-            f" · model [magenta]{outcome.model}[/magenta] · cost {cost}"
-        )
-        if outcome.applied_ids:
-            console.print(f"[green]applied[/green]: {', '.join(outcome.applied_ids)}")
-    else:
-        console.print(f"[yellow]rejected[/yellow] · interaction [cyan]{outcome.interaction_id[:20]}…[/cyan]")
-
-
-@call_app.command("attack")
-@handle_cli_errors
-def call_attack(
-    scope_nodes: str = typer.Option("", "--scope-nodes", "-s", help="Comma-separated node IDs to focus on."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """AttackThisModel — AI identifies the weakest assumption (read-only)."""
-    node_ids = [n.strip() for n in scope_nodes.split(",") if n.strip()] if scope_nodes else []
-    _run(
-        prompt_name="AttackThisModel",
-        inputs={"scope_node_ids": node_ids},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("find-counter-pathway")
-@handle_cli_errors
-def call_find_counter_pathway(
-    scope_nodes: str = typer.Option("", "--scope-nodes", "-s", help="Comma-separated node IDs to focus on."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """FindCounterPathway — surface the strongest missing counter-mechanism."""
-    node_ids = [n.strip() for n in scope_nodes.split(",") if n.strip()] if scope_nodes else []
-    _run(
-        prompt_name="FindCounterPathway",
-        inputs={"scope_node_ids": node_ids},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("scope-check")
-@handle_cli_errors
-def call_scope_check(
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """ScopeCheck — does the model address the project foundation? (read-only)"""
-    _run(
-        prompt_name="ScopeCheck",
-        inputs={},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("find-connections")
-@handle_cli_errors
-def call_find_connections(
-    focus_nodes: str = typer.Option("", "--focus-nodes", "-f", help="Comma-separated node IDs."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """FindNewConnections — AI suggests missing edges; you pick which to apply."""
-    node_ids = [n.strip() for n in focus_nodes.split(",") if n.strip()] if focus_nodes else []
-    approver = _resolve_approver()
-
-    def render_parsed(parsed):
-        return ai_render("FindNewConnections", parsed)
-
-    def confirm_connections(rendered: str, parsed=None) -> bool:
-        if yes:
-            if not parsed or not parsed.proposals:
-                return False  # empty proposal set — treat --yes as a no-op, not an apply
-            parsed.approved_indices = list(range(len(parsed.proposals)))
-            return True
-        console.print()
-        console.print("[bold]Proposed new connections:[/bold]")
-        console.print(rendered)
-        console.print()
-        if not parsed or not parsed.proposals:
-            return False
-        choice = typer.prompt(
-            "Enter indices to approve (comma-separated, e.g. '0,2'), or 'none'",
-            default="none",
-        )
-        if choice.strip().lower() == "none":
-            return False
-        try:
-            indices = [int(x.strip()) for x in choice.split(",")]
-            parsed.approved_indices = indices
-            return True
-        except ValueError:
-            console.print("[red]Invalid input[/red]")
-            return False
-
-    outcome = call_module.run_call(
-        prompt_name="FindNewConnections",
-        inputs={"focus_node_ids": node_ids},
-        model_override=model,
-        approver=approver,
-        confirm=confirm_connections,
-        render=render_parsed,
-        dry_run=dry_run,
-    )
-
-    if dry_run:
-        console.print("[yellow]dry-run[/yellow]")
-        console.print(outcome.applied_ids[0] if outcome.applied_ids else "(empty)")
-        return
-
-    cost = f"${outcome.cost_usd:.4f}" if outcome.cost_usd else "—"
-    if outcome.adoption == "approved":
-        console.print(
-            f"[green]approved[/green] · interaction [cyan]{outcome.interaction_id[:20]}…[/cyan]"
-            f" · model [magenta]{outcome.model}[/magenta] · cost {cost}"
-        )
-        if outcome.applied_ids:
-            console.print(f"[green]applied[/green]: {', '.join(outcome.applied_ids)}")
-    else:
-        console.print(f"[yellow]rejected[/yellow] · interaction [cyan]{outcome.interaction_id[:20]}…[/cyan]")
-
-
-@call_app.command("suggest-citations")
-@handle_cli_errors
-def call_suggest_citations(
-    target: str = typer.Argument(..., help="Node or edge needing citation."),
-    attribute: str = typer.Argument(..., help="Attribute needing citation (e.g. 'description')."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """SuggestCitations — AI proposes references + evidence links you approve."""
-    _run(
-        prompt_name="SuggestCitations",
-        inputs={"target_id": target, "target_attribute": attribute},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("peer-review")
-@handle_cli_errors
-def call_peer_review(
-    reviewer_role: str = typer.Option("domain expert", "--role", "-r", help="Persona the reviewer should adopt."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """SyntheticPeerReview — model-level structured review (read-only)."""
-    _run(
-        prompt_name="SyntheticPeerReview",
-        inputs={"reviewer_role": reviewer_role},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("research-gaps")
-@handle_cli_errors
-def call_research_gaps(
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """IdentifyResearchGaps — find gaps that would strengthen the model (read-only)."""
-    _run(
-        prompt_name="IdentifyResearchGaps",
-        inputs={},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("steelman")
-@handle_cli_errors
-def call_steelman(
-    target: str = typer.Argument(..., help="Node or edge to steelman against."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """SteelmanOpposingView — strongest counter-framing, added as contested view."""
-    _run(
-        prompt_name="SteelmanOpposingView",
-        inputs={"target_id": target},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("project-view")
-@handle_cli_errors
-def call_project_view(
-    view: str = typer.Argument(..., help="Target view: cld | dag."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """ProjectToFormalView — view projection recommendations (read-only)."""
-    _run(
-        prompt_name="ProjectToFormalView",
-        inputs={"view": view},
-        model=model,
-        assume_yes=yes,
-        dry_run=dry_run,
-    )
-
-
-@call_app.command("run")
-@handle_cli_errors
-def call_run(
-    prompt: str = typer.Argument(..., help="Prompt name from PROMPT_LIBRARY (e.g. SuggestVariables)."),
-    inputs_json: str = typer.Option("{}", "--inputs", "-i", help="JSON object of prompt inputs."),
-    model: str = typer.Option(None, "--model", "-m"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yes: bool = typer.Option(False, "--yes", "-y"),
-) -> None:
-    """Run any prompt by name. Generic dispatcher for power-user scripting."""
-    if prompt not in prompt_lib.PROMPT_LIBRARY:
-        known = ", ".join(sorted(prompt_lib.PROMPT_LIBRARY.keys())[:6]) + ", …"
-        raise typer.BadParameter(
-            f"unknown prompt: {prompt!r}. Try `latris ai prompts list`. Known: {known}"
-        )
-    try:
-        inputs = json.loads(inputs_json) if inputs_json else {}
-    except json.JSONDecodeError as e:
-        raise typer.BadParameter(f"--inputs must be valid JSON: {e}")  # noqa: B904
-    if not isinstance(inputs, dict):
-        raise typer.BadParameter(f"--inputs must be a JSON object (got {type(inputs).__name__})")
-    _run(prompt_name=prompt, inputs=inputs, model=model, assume_yes=yes, dry_run=dry_run)
-
-
-# ---------- task (delegated calls — bring your own agent) ----------
-
-
-def _task_prompt_name(task_path: str) -> str:
-    """Read the prompt name from a task package file (parse-level peek so the
-    render closure and the outcome summary know which prompt they serve; the
-    authoritative validation happens in delegated.load_task)."""
-    data = json.loads(Path(task_path).read_text(encoding="utf-8"))
-    prompt_name = data.get("prompt_name") if isinstance(data, dict) else None
-    if not isinstance(prompt_name, str) or not prompt_name:
-        raise typer.BadParameter(f"task file {task_path} is missing a 'prompt_name' string")
-    return prompt_name
-
-
-@task_app.command("emit")
-@handle_cli_errors
-def task_emit(
-    prompt: str = typer.Argument(..., help="Prompt name from PROMPT_LIBRARY (e.g. ExplainThisElement)."),
-    inputs_json: str = typer.Option("{}", "--inputs", "-i", help="JSON object of prompt inputs."),
-    output: str = typer.Option(None, "--output", "-o", help="Write the task package here (default: stdout)."),
-) -> None:
-    """Emit a self-contained task package for an external agent to answer.
-
-    Writes nothing to the project — no adapter call, no log entry, no API key
-    needed. Hand the JSON to your agent; ingest its answer with
-    `latris ai task apply`.
-    """
-    if prompt not in prompt_lib.PROMPT_LIBRARY:
-        known = ", ".join(sorted(prompt_lib.PROMPT_LIBRARY.keys())[:6]) + ", …"
-        raise typer.BadParameter(
-            f"unknown prompt: {prompt!r}. Try `latris ai prompts list`. Known: {known}"
-        )
-    try:
-        inputs = json.loads(inputs_json) if inputs_json else {}
-    except json.JSONDecodeError as e:
-        raise typer.BadParameter(f"--inputs must be valid JSON: {e}")  # noqa: B904
-    if not isinstance(inputs, dict):
-        raise typer.BadParameter(f"--inputs must be a JSON object (got {type(inputs).__name__})")
-    package = delegated_module.build_task_package(prompt, inputs)
-    text = json.dumps(package, indent=2, ensure_ascii=False)
-    if output:
-        out_path = Path(output)
-        out_path.write_text(text + "\n", encoding="utf-8")
-        console.print(f"[green]task written[/green] → {out_path}")
-    else:
-        # typer.echo, not console.print: rich would word-wrap long JSON lines
-        # (sometimes inside string literals) and interpret [...] sequences.
-        typer.echo(text)
-
-
-@task_app.command("apply")
-@handle_cli_errors
-def task_apply(
-    task: str = typer.Option(..., "--task", "-t", help="Task package file from `latris ai task emit`."),
-    response: str = typer.Option(..., "--from", help="The agent's response JSON file."),
-    actor: str = typer.Option(
-        None,
-        "--actor",
-        help="Agent name for attribution (model_id becomes external-agent:<name>).",
-    ),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Approve mutating proposals without prompting."),
-) -> None:
-    """Apply an external agent's answer through the standard approval pipeline.
-
-    The prompt name and inputs are read back from the task file. The answer is
-    validated against the prompt's response schema, then flows through the same
-    render → human-approve → apply → interaction-log pipeline as
-    `latris ai call run`: read-only prompts need no confirmation; mutating
-    prompts prompt [y/N] unless --yes.
-    """
-    prompt_name = _task_prompt_name(task)
-
-    def render_parsed(parsed):
-        return ai_render(prompt_name, parsed)
-
-    outcome = delegated_module.finalize_delegated(
-        task_path=task,
-        response_path=response,
-        actor=actor,
-        approver=_resolve_approver(),
-        confirm=_confirm_fn(yes),
-        render=render_parsed,
-    )
-    _print_call_outcome(prompt_name=prompt_name, outcome=outcome)
+command(config_app, "ai.config.show", human=_settings)
+command(config_app, "ai.config.set", human=_settings)

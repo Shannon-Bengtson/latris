@@ -1728,6 +1728,20 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ai", "call", "suggest-citations", nids["Vehicle Emissions"], "description", "--yes"])
     ex.run(["ai", "call", "draft", "urban air quality factors", "--yes"])
     ex.run(["ai", "call", "attack", "--yes"])
+
+    from latris.ai.interactions import list_interactions as _pending_list
+
+    def _pending_id() -> str:
+        return _pending_list(adoption="pending", limit=1, root=ex.root)[0].id
+
+    ex.note("Without --yes a proposal waits, pending, under its interaction ID: nothing changes until a "
+            "person applies it (choosing a framing with --select, or items with --item) or rejects it, with "
+            "the reason. The app's review tray does the same through the same operations.")
+    ex.run(["ai", "call", "challenge", em_to_aqi, "-a", "polarity"])
+    ex.run(["ai", "interactions", "list", "--adoption", "pending"])
+    ex.run(["ai", "reject", _pending_id(), "--rationale", "wrong-fact"])
+    ex.run(["ai", "call", "challenge", em_to_aqi, "-a", "polarity"])
+    ex.run(["ai", "apply", _pending_id()])
     ex.note("What an approved proposal writes says what produced it: its origin is AI-proposed, it names "
             "the model, and its `source_id` is the ID of the AI call, which one resolver finds like any "
             "other record of what produced a thing.")
@@ -1803,6 +1817,21 @@ def build_example(ex: WorkedExample) -> None:
         ),
     )
     ex.run(["ai", "call", "find-connections", "--yes"])
+
+    ex.note("A prompt chain runs prompts in order, each step's inputs from what the earlier ones applied. "
+            "Each step's proposal waits: `ai chain advance` applies it and runs the next step, "
+            "`ai chain reject-step` rejects it (a later step with nothing to work on is skipped), "
+            "`ai chain abort` stops. The chain is kept between commands.")
+    ex.run(["ai", "chains", "list"])
+    import re as _re
+
+    _chain = _re.search(r"chain (chain_\w+)", ex.run(["ai", "chain", "start", "find-connections"])).group(1)
+    ex.run(["ai", "chain", "show", _chain])
+    ex.run(["ai", "chain", "reject-step", _chain, "--rationale", "already-applied"])
+    _chain = _re.search(r"chain (chain_\w+)", ex.run(["ai", "chain", "start", "find-connections"])).group(1)
+    ex.run(["ai", "chain", "abort", _chain])
+    ex.note("Its step is still pending after the abort, for `ai apply` or `ai reject`.")
+    ex.run(["ai", "reject", _pending_id()])
 
     ex.note(
         "`ai call run <PromptName>` is the generic dispatcher for any prompt "
@@ -1893,9 +1922,9 @@ def build_example(ex: WorkedExample) -> None:
         "prompt WITHOUT an API key: `ai task emit` writes a self-contained "
         "task package (prompt metadata, assembled context, output JSON "
         "schema); the agent answers with schema-matching JSON; `ai task "
-        "apply` ingests the answer through the same validate → approve → "
-        "apply → interaction-log pipeline as `ai call` — same human approval "
-        "gates, interaction attributed to `external-agent`.",
+        "apply` brings the answer in through the same validate → record → "
+        "apply-or-wait → interaction-log pipeline as `ai call` — same human "
+        "approval gates, interaction attributed to `external-agent`.",
     )
     ex.note(
         "Emit the task package. Nothing is written to the project and no "

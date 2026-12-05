@@ -46,7 +46,7 @@ one are by command group.
 | Communicate: Sharing | `export spec`, `link`, `sync link` |
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show` |
 | Use: Prediction | `predict` |
-| *AI assistance* (track) | `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
+| *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
 | *Data* (track) | `data add`, `data list`, `data show` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
@@ -1261,7 +1261,7 @@ latris ai key set <provider>
 latris ai key list
 latris ai key unset <provider>
 latris ai config show
-latris ai config set default_model <model>
+latris ai config set default_model <model>   # also temperature | max_tokens | completeness_gate_blocking; commits
 
 latris ai call explain <target-id>
 latris ai call challenge <edge-id>
@@ -1275,17 +1275,31 @@ latris ai call research-gaps
 latris ai call steelman
 latris ai call project-view <view>
 latris ai call find-counter-pathway [--scope-nodes ...]   # the strongest missing counter-mechanism
-latris ai call run <prompt-name> [--inputs '<json>']      # any prompt in the library, by name
+latris ai call run <prompt-name> [-i name=value | -i '<json>'] [--apply]  # any prompt in the library, by name
+
+latris ai apply <interaction-id> [--select N] [--item N ...]   # apply a pending proposal: a framing, some items
+latris ai reject <interaction-id> [--rationale TEXT]            # reject it, with the reason
+
+latris ai chains list
+latris ai chain start <chain> [-i name=value]     # runs the first step; its proposal waits
+latris ai chain advance <chain-id> [--select N] [--item N ...]  # apply this step, run the next
+latris ai chain reject-step <chain-id> [--rationale TEXT]
+latris ai chain show <chain-id>
+latris ai chain abort <chain-id>
 
 latris ai task emit <prompt-name> --inputs '<json>' [--output task.json]  # self-contained task package for an external agent (no API key)
-latris ai task apply --task task.json --from response.json [--actor NAME] [--yes]  # ingest the agent's answer through the standard approval pipeline
+latris ai task apply --task task.json --from response.json [--actor NAME] [--yes]  # bring the agent's answer in, like a call
 
-latris ai interactions list
+latris ai interactions list [--adoption pending]
 latris ai interactions show <interaction-id>
 ```
 
 All canonical AI operations are wired through structured response models and
-the proposal/approval layer. Mutation prompts commit only after human
-approval. `ai task emit`/`ai task apply` let an external terminal agent
-answer any prompt without an API key — the answer flows through the same
-approval pipeline and is attributed to `external-agent[:name]`.
+the proposal/approval layer. A prompt that only answers is recorded as read.
+A prompt that proposes a change records the proposal as **pending** and
+prints its interaction ID; nothing changes until a person runs `ai apply ID`
+or `ai reject ID` (from the CLI or the app: the routes are the same
+operations). `--apply` (`--yes`) on a call applies at once: the first
+framing, every item. Nothing asks interactively. `ai task emit`/`ai task
+apply` let an external terminal agent answer any prompt without an API key —
+the answer is recorded like a call and attributed to `external-agent[:name]`.

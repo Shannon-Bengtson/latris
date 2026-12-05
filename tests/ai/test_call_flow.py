@@ -46,6 +46,17 @@ def project(tmp_path: Path, git_identity, monkeypatch):
     return root, a, b, edge
 
 
+def _call_then_reject(args: list[str], root: Path, rationale: str | None = None) -> None:
+    """Run a call (its proposal waits, pending), then reject it by its ID as a person would."""
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "pending" in result.output and "latris ai apply" in result.output
+    pending = inter_ops.list_interactions(adoption="pending", root=root)[0]
+    reject = ["ai", "reject", pending.id] + (["--rationale", rationale] if rationale else [])
+    result = CliRunner().invoke(app, reject)
+    assert result.exit_code == 0, result.output
+
+
 def _commit_count(root: Path) -> int:
     return int(git.run_git(["rev-list", "--count", "HEAD"], cwd=root).stdout.strip())
 
@@ -145,13 +156,8 @@ def test_challenge_rejected_skips_mutation(project) -> None:
             model_id="claude-opus-4-6",
         ),
     )
-    # Don't pass --yes; feed `n` on stdin.
-    result = CliRunner().invoke(
-        app,
-        ["ai", "call", "challenge", edge.id, "-a", "polarity"],
-        input="n\n",
-    )
-    assert result.exit_code == 0, result.output
+    # Without --apply the proposal waits; then it is rejected.
+    _call_then_reject(["ai", "call", "challenge", edge.id, "-a", "polarity"], root)
 
     from latris.operations import challenges as ch_ops
 
@@ -506,12 +512,7 @@ def test_steelman_rejected_skips_mutation(project) -> None:
             model_id="claude-opus-4-6",
         ),
     )
-    result = CliRunner().invoke(
-        app,
-        ["ai", "call", "steelman", a.id],
-        input="n\n",
-    )
-    assert result.exit_code == 0, result.output
+    _call_then_reject(["ai", "call", "steelman", a.id], root)
 
     # No contested view added
     from latris.repo.layout import ProjectPaths
@@ -634,25 +635,19 @@ def test_rejected_call_captures_reason_in_record_and_event(project) -> None:
             model_id="claude-opus-4-6",
         ),
     )
-    result = CliRunner().invoke(
-        app,
-        ["ai", "call", "challenge", edge.id, "-a", "polarity"],
-        input="n\nwrong-scope\n",
-    )
-    assert result.exit_code == 0, result.output
+    _call_then_reject(["ai", "call", "challenge", edge.id, "-a", "polarity"], root, "wrong-scope")
 
     record = inter_ops.list_interactions(root=root)[0]
     assert record.adoption == "rejected"
     assert record.rejection_reason == "wrong-scope"
 
     events = _telemetry_events(root)
-    assert len(events) == 1
-    assert events[0]["payload"]["adoption"] == "rejected"
-    assert events[0]["payload"]["rejection_reason"] == "wrong-scope"
+    assert [e["payload"]["adoption"] for e in events] == ["pending", "rejected"]
+    assert events[-1]["payload"]["rejection_reason"] == "wrong-scope"
 
 
 def test_rejected_call_without_reason_degrades_cleanly(project) -> None:
-    """Piped stdin that ends after the [y/N] answer → no reason, exit 0."""
+    """A rejection with no reason given."""
     root, _, _, edge = project
     MockAdapter.shared().register_default(
         response_cls=proposal_module.ChallengeProposal,
@@ -668,17 +663,12 @@ def test_rejected_call_without_reason_degrades_cleanly(project) -> None:
             model_id="claude-opus-4-6",
         ),
     )
-    result = CliRunner().invoke(
-        app,
-        ["ai", "call", "challenge", edge.id, "-a", "polarity"],
-        input="n\n",
-    )
-    assert result.exit_code == 0, result.output
+    _call_then_reject(["ai", "call", "challenge", edge.id, "-a", "polarity"], root)
 
     record = inter_ops.list_interactions(root=root)[0]
     assert record.adoption == "rejected"
     assert record.rejection_reason is None
 
     events = _telemetry_events(root)
-    assert len(events) == 1
-    assert events[0]["payload"]["rejection_reason"] is None
+    assert [e["payload"]["adoption"] for e in events] == ["pending", "rejected"]
+    assert events[-1]["payload"]["rejection_reason"] is None

@@ -115,29 +115,36 @@ def _default_human(result: Any, sha: str | None) -> None:
     console.print(json.dumps(to_json(result), indent=2, ensure_ascii=False), markup=False, highlight=False)
 
 
+def invoke(op: Operation, given: dict[str, Any], *, human: Callable[..., None] | None,
+           confirmed_by_person: bool = False) -> None:
+    """Run ``op`` with ``given`` from the command line and print what it gave: ``--json``, or ``human``."""
+    takes_sha = human is not None and len(inspect.signature(human).parameters) > 1
+    ctx = OpContext(root=None, surface="cli", agent=identity.detected_agent(),
+                    confirmed_by_person=confirmed_by_person)
+    result, sha, changed = unpack(op.call(given, ctx))
+    if json_mode():
+        payload: dict[str, Any] = {"result": to_json(result)}
+        if changed:
+            payload["commit_sha"] = sha
+        write_json(payload)
+    elif human is None:
+        _default_human(result, sha if changed else None)
+    elif takes_sha:
+        human(result, sha)
+    else:
+        human(result)
+    code = op.fails_when(result) if op.fails_when else 0
+    if code:
+        raise typer.Exit(code=code)
+
+
 def build(op: Operation, *, human: Callable[..., None] | None, module: str) -> Callable[..., None]:
     """The command's callback: parse, one call, one print."""
-    takes_sha = human is not None and len(inspect.signature(human).parameters) > 1
 
     def callback(**kwargs: Any) -> None:
         confirmed = bool(kwargs.pop("confirmed_by_person", False))
         given = {k: _plain(v) for k, v in kwargs.items() if v is not None}
-        ctx = OpContext(root=None, surface="cli", agent=identity.detected_agent(), confirmed_by_person=confirmed)
-        result, sha, changed = unpack(op.call(given, ctx))
-        if json_mode():
-            payload: dict[str, Any] = {"result": to_json(result)}
-            if changed:
-                payload["commit_sha"] = sha
-            write_json(payload)
-        elif human is None:
-            _default_human(result, sha if changed else None)
-        elif takes_sha:
-            human(result, sha)
-        else:
-            human(result)
-        code = op.fails_when(result) if op.fails_when else 0
-        if code:
-            raise typer.Exit(code=code)
+        invoke(op, given, human=human, confirmed_by_person=confirmed)
 
     callback.__signature__ = inspect.Signature(_parameters(op))  # type: ignore[attr-defined]
     callback.__name__ = op.name.split(".", 1)[1].replace("-", "_").replace(".", "_")

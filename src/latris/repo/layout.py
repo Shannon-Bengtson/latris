@@ -454,3 +454,13 @@ def replication_cache_dir(rep_id: str) -> Path:
     """Where the data a replication fetches rather than ships are kept (``operations/replications.py``).
     Each file is checked against its checksum when fetched, so the folder can be deleted at any time."""
     return _cache_base() / "replications" / rep_id
+
+
+def chain_session_path(project_root: Path, session_id: str) -> Path:
+    """Where a prompt chain in progress on the project at ``project_root`` is kept between steps
+    (``operations/ai_chains.py``), so any surface (the CLI, the server after a restart) can carry it on. A
+    finished chain's file can go."""
+    import hashlib
+
+    project = hashlib.sha256(str(project_root.resolve()).encode()).hexdigest()[:16]
+    return _cache_base() / "chains" / project / f"{session_id}.json"

@@ -59,6 +59,7 @@ _ACCEPTS_ANY_TEXT = {
     "question add",  # the question
     "challenge add",  # the argument (about the model, when no target is named)
     "finding add",  # the statement
+    "ai call draft",  # the phenomenon to draft a model around
     "version milestone",  # the milestone's name
     "version alternative",  # the alternative's name
 }

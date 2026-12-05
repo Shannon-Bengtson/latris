@@ -25,3 +25,10 @@ The Adversarial Review Tray is a docked panel (bottom-right of the workspace) wh
 ## Non-blocking
 
 The tray does not block the canvas. You can keep editing the model while proposals accumulate. Reject any time with the per-entry button or by closing the expanded view.
+
+## From the command line
+
+A proposal waiting in the tray is a pending AI interaction, and the command line acts on the same ones:
+`latris ai interactions list --adoption pending` lists them, `latris ai interactions show ID` shows one,
+`latris ai apply ID` applies it (`--select N` for a framing, `--item N` for some items) and
+`latris ai reject ID --rationale …` rejects it.

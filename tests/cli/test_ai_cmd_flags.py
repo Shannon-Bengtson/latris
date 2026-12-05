@@ -85,7 +85,7 @@ def test_prompts_list_and_show(project: Path) -> None:
     assert "Inputs:" in out and "target_id" in out and "(default: None)" in out
     assert "Template:" in out and "Expected output:" in out
     result = runner.invoke(app, ["ai", "prompts", "show", "NoSuchPrompt"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2 and "unknown prompt" in result.output
 
 
 # ── interactions ────────────────────────────────────────────────────────
@@ -170,7 +170,7 @@ def test_config_show_and_set(project: Path) -> None:
 
     result = runner.invoke(app, ["ai", "config", "set", "temperature", "0.1"])
     assert result.exit_code == 0, result.output
-    assert "wrote temperature = 0.1" in result.output
+    assert "0.1" in result.output and "source:" in result.output
     assert runner.invoke(app, ["ai", "config", "set", "max_tokens", "900"]).exit_code == 0
     assert runner.invoke(app, ["ai", "config", "set", "default_model", "mock/model"]).exit_code == 0
     out = runner.invoke(app, ["ai", "config", "show"]).output
@@ -178,7 +178,7 @@ def test_config_show_and_set(project: Path) -> None:
 
     result = runner.invoke(app, ["ai", "config", "set", "colour", "blue"])
     assert result.exit_code == 2
-    assert "unknown config key" in result.output
+    assert "colour" in result.output
     result = runner.invoke(app, ["ai", "config", "set", "temperature", "warm"])
     assert result.exit_code == 2
 
@@ -199,32 +199,41 @@ def test_call_dry_run(project: Path) -> None:
     assert result.exit_code == 0, result.output
 
 
-def test_call_rejected_at_the_prompt_records_a_reason(project: Path) -> None:
+def _pending() -> str:
+    (record,) = inter_ops.list_interactions(adoption="pending")
+    return record.id
+
+
+def test_a_proposal_waits_then_is_rejected_with_a_reason(project: Path) -> None:
     add_node("Price", root=project)
-    result = runner.invoke(app, ["ai", "call", "challenge", "Price"], input="n\nwrong-fact\n")
+    result = runner.invoke(app, ["ai", "call", "challenge", "Price"])
     assert result.exit_code == 0, result.output
-    assert "Apply this proposal?" in result.output
+    assert "pending" in result.output and "latris ai reject" in result.output
+    pending = _pending()
+    result = runner.invoke(app, ["ai", "reject", pending, "--rationale", "wrong-fact"])
+    assert result.exit_code == 0, result.output
     assert "rejected" in result.output
     (record,) = inter_ops.list_interactions(root=project)
     assert record.adoption == "rejected"
     assert record.rejection_reason == "wrong-fact"
+    result = runner.invoke(app, ["ai", "apply", pending])  # decided already
+    assert result.exit_code == 2 and "already rejected" in result.output
 
 
-@pytest.mark.parametrize(("answer", "adopted"), [("none", False), ("9", False), ("x", False), ("0", True)])
-def test_draft_pick(project: Path, answer: str, adopted: bool) -> None:
-    result = runner.invoke(app, ["ai", "call", "draft", "Demand"], input=f"{answer}\n")
+@pytest.mark.parametrize(("select", "adopted"), [("9", False), ("0", True)])
+def test_draft_pick(project: Path, select: str, adopted: bool) -> None:
+    result = runner.invoke(app, ["ai", "call", "draft", "Demand"])
     assert result.exit_code == 0, result.output
-    assert "Candidate framings:" in result.output
+    assert "Framing 0" in result.output and "--select" in result.output
+    assert not _substrate(project).entities  # nothing applied until a framing is picked
+    result = runner.invoke(app, ["ai", "apply", _pending(), "--select", select])
     if adopted:
-        assert "approved" in result.output
+        assert result.exit_code == 0, result.output
+        assert "applied" in result.output
         assert _substrate(project).entities
     else:
-        assert "rejected" in result.output
+        assert result.exit_code != 0
         assert not _substrate(project).entities
-    if answer == "9":
-        assert "out of range" in result.output
-    if answer == "x":
-        assert "Invalid input" in result.output
 
 
 def test_draft_yes(project: Path) -> None:
@@ -247,21 +256,19 @@ def test_find_connections_paths(project: Path) -> None:
 
     _connections()
     result = runner.invoke(app, ["ai", "call", "find-connections", "--yes"])
-    assert "rejected" in result.output  # nothing to apply: --yes is a no-op
-    result = runner.invoke(app, ["ai", "call", "find-connections"], input="\n")
-    assert "rejected" in result.output
+    assert "approved" in result.output and "applied" not in result.output  # nothing to apply
 
-    _connections(EdgeProposal(from_id=a.id, to_id=b.id, description="price sets demand"))
-    result = runner.invoke(app, ["ai", "call", "find-connections"], input="none\n")
-    assert "rejected" in result.output
-    result = runner.invoke(app, ["ai", "call", "find-connections", "-f", a.id], input="zero\n")
-    assert "Invalid input" in result.output
+    _connections(EdgeProposal(from_id=a.id, to_id=b.id, description="price sets demand"),
+                 EdgeProposal(from_id=b.id, to_id=a.id, description="demand sets price"))
+    result = runner.invoke(app, ["ai", "call", "find-connections", "-f", a.id])
+    assert "pending" in result.output
     assert not _substrate(project).edges
 
-    result = runner.invoke(app, ["ai", "call", "find-connections"], input="0\n")
+    result = runner.invoke(app, ["ai", "apply", _pending(), "--item", "1"])
     assert result.exit_code == 0, result.output
-    assert "approved" in result.output
-    assert len(_substrate(project).edges) == 1
+    assert "applied" in result.output
+    (edge,) = _substrate(project).edges
+    assert edge.from_id == b.id  # only the item chosen
 
 
 # ── call run / task ─────────────────────────────────────────────────────
@@ -284,7 +291,7 @@ def test_task_emit_and_errors(project: Path, tmp_path: Path) -> None:
         app, ["ai", "task", "emit", "ExplainThisElement", "-i", '{"target_id": "Price"}', "-o", str(out_file)]
     )
     assert result.exit_code == 0, result.output
-    assert "task written" in result.output
+    assert json.loads(result.output)["prompt_name"] == "ExplainThisElement"
     assert json.loads(out_file.read_text())["prompt_name"] == "ExplainThisElement"
 
     for inputs in ("{bad", "[]"):
@@ -297,8 +304,8 @@ def test_task_emit_and_errors(project: Path, tmp_path: Path) -> None:
     bad_task.write_text('{"inputs": {}}')
     result = runner.invoke(app, ["ai", "task", "apply", "--task", str(bad_task), "--from", str(bad_task)])
     assert result.exit_code == 2
-    assert "prompt_name" in result.output
+    assert "task_version" in result.output
 
     result = runner.invoke(app, ["ai", "task", "apply", "--task", str(tmp_path / "gone.json"), "--from", "x"])
-    assert result.exit_code == 1
-    assert "error" in result.output
+    assert result.exit_code == 2
+    assert "cannot read task file" in result.output

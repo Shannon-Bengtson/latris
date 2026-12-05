@@ -112,11 +112,10 @@ def test_preview_draft_returns_pending_with_proposal(client: TestClient, project
         json={
             "prompt_name": "DraftConceptualModel",
             "inputs": {"focus": "pricing"},
-            "auto_apply": False,
         },
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["adoption"] == "pending"
     assert data["applied_ids"] == []
     assert data["proposal"] is not None
@@ -135,11 +134,10 @@ def test_preview_connections_returns_pending(client: TestClient, project: Path) 
         json={
             "prompt_name": "FindNewConnections",
             "inputs": {},
-            "auto_apply": False,
         },
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["adoption"] == "pending"
     assert data["proposal"] is not None
     assert len(data["proposal"]["proposals"]) == 2
@@ -149,7 +147,7 @@ def test_preview_connections_returns_pending(client: TestClient, project: Path) 
     assert len(edges) == 0
 
 
-# ── Read-only prompts ignore auto_apply ──────────────────────────────
+# ── Read-only prompts answer at once ──────────────────────────────
 
 
 def test_preview_read_only_still_auto_approves(client: TestClient, project: Path) -> None:
@@ -160,11 +158,10 @@ def test_preview_read_only_still_auto_approves(client: TestClient, project: Path
         json={
             "prompt_name": "ExplainThisElement",
             "inputs": {"target_id": nodes[0]["id"]},
-            "auto_apply": False,
         },
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["adoption"] == "approved"
     assert data["proposal"] is not None
     assert data["proposal"]["explanation"] == "Test explanation."
@@ -182,15 +179,14 @@ def test_apply_draft_creates_nodes_and_edges(client: TestClient, project: Path) 
         json={
             "prompt_name": "DraftConceptualModel",
             "inputs": {"focus": "pricing"},
-            "auto_apply": False,
         },
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     # Apply framing index 1 (Cost-driven)
     resp = client.post(f"/api/ai/apply/{interaction_id}", json={"selected_index": 1})
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert len(data["applied_ids"]) > 0
 
     # Verify substrate changed
@@ -209,15 +205,14 @@ def test_apply_connections_with_indices(client: TestClient, project: Path) -> No
         json={
             "prompt_name": "FindNewConnections",
             "inputs": {},
-            "auto_apply": False,
         },
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     # Apply only the first proposal
     resp = client.post(f"/api/ai/apply/{interaction_id}", json={"approved_indices": [0]})
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert len(data["applied_ids"]) == 1
 
     edges = edge_ops.list_edges(project)
@@ -236,21 +231,20 @@ def test_reject_marks_interaction_rejected(client: TestClient, project: Path) ->
         json={
             "prompt_name": "DraftConceptualModel",
             "inputs": {"focus": "pricing"},
-            "auto_apply": False,
         },
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     resp = client.post(f"/api/ai/reject/{interaction_id}")
     assert resp.status_code == 200
-    assert resp.json()["ok"] is True
+    assert resp.json()["result"]["interaction_id"] == interaction_id
 
     # Substrate unchanged
     nodes = node_ops.list_nodes(project)
     assert {n.label for n in nodes} == {"Price", "Demand"}
 
     # Interaction marked as rejected
-    interactions = client.get("/api/ai/interactions").json()
+    interactions = client.get("/api/ai/interactions").json()["interactions"]
     assert interactions[0]["adoption"] == "rejected"
 
 
@@ -263,15 +257,14 @@ def test_reject_records_optional_reason(client: TestClient, project: Path) -> No
         json={
             "prompt_name": "DraftConceptualModel",
             "inputs": {"focus": "pricing"},
-            "auto_apply": False,
         },
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     resp = client.post(f"/api/ai/reject/{interaction_id}", json={"rationale": "wrong-scope"})
     assert resp.status_code == 200
 
-    interactions = client.get("/api/ai/interactions").json()
+    interactions = client.get("/api/ai/interactions").json()["interactions"]
     assert interactions[0]["adoption"] == "rejected"
     assert interactions[0]["rejection_reason"] == "wrong-scope"
 
@@ -279,7 +272,7 @@ def test_reject_records_optional_reason(client: TestClient, project: Path) -> No
 # ── Error cases ──────────────────────────────────────────────────────
 
 
-def test_apply_already_approved_returns_409(client: TestClient, project: Path) -> None:
+def test_apply_already_approved_returns_422(client: TestClient, project: Path) -> None:
     _register_draft(project)
 
     resp = client.post(
@@ -287,20 +280,19 @@ def test_apply_already_approved_returns_409(client: TestClient, project: Path) -
         json={
             "prompt_name": "DraftConceptualModel",
             "inputs": {"focus": "pricing"},
-            "auto_apply": False,
         },
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     # Apply once
     client.post(f"/api/ai/apply/{interaction_id}", json={"selected_index": 0})
 
     # Try to apply again
     resp = client.post(f"/api/ai/apply/{interaction_id}", json={"selected_index": 0})
-    assert resp.status_code == 409
+    assert resp.status_code == 422
 
 
-def test_reject_already_rejected_returns_409(client: TestClient, project: Path) -> None:
+def test_reject_already_rejected_returns_422(client: TestClient, project: Path) -> None:
     _register_draft(project)
 
     resp = client.post(
@@ -308,20 +300,19 @@ def test_reject_already_rejected_returns_409(client: TestClient, project: Path) 
         json={
             "prompt_name": "DraftConceptualModel",
             "inputs": {"focus": "pricing"},
-            "auto_apply": False,
         },
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     client.post(f"/api/ai/reject/{interaction_id}")
     resp = client.post(f"/api/ai/reject/{interaction_id}")
-    assert resp.status_code == 409
+    assert resp.status_code == 422
 
 
 # ── Auto-apply still works (backward compat) ────────────────────────
 
 
-def test_auto_apply_true_applies_immediately(client: TestClient, project: Path) -> None:
+def test_apply_true_applies_immediately(client: TestClient, project: Path) -> None:
     _register_draft(project)
 
     resp = client.post(
@@ -329,11 +320,11 @@ def test_auto_apply_true_applies_immediately(client: TestClient, project: Path) 
         json={
             "prompt_name": "DraftConceptualModel",
             "inputs": {"focus": "pricing"},
-            "auto_apply": True,
+            "apply": True,
         },
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["adoption"] == "approved"
     assert len(data["applied_ids"]) > 0
     assert data["proposal"] is None  # no proposal in auto-apply mode

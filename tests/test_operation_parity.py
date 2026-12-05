@@ -130,28 +130,69 @@ CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) for i in range(len
 
 
 @pytest.fixture
-def two_copies(built_once, tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+def two_copies(built_once, tmp_path: Path, monkeypatch, request) -> tuple[Path, Path]:
     import shutil
 
     root = built_once(_fixture)
     other = tmp_path / "route-copy"
     shutil.copytree(root, other)
     monkeypatch.setenv("LATRIS_AI_MOCK", "1")
-    _mock_ai()
+    _mock_ai(root)
+    if request.node.callspec.params["name"].startswith("ai."):
+        for copy in (root, other):
+            _ai_examples(copy, monkeypatch)
     return root, other
 
 
-def _mock_ai() -> None:
-    """What the mocked AI answers: prose for an interpretation section."""
+def _mock_ai(root: Path) -> None:
+    """What the mocked AI answers: prose for an interpretation section, an explanation, suggested variables,
+    assumptions about Workload, and a new link from Workload to Drain."""
     from latris.ai.adapters import MockAdapter
     from latris.ai.adapters.base import ChatResult
-    from latris.ai.proposals import InterpretProseResult
-
-    MockAdapter.reset_shared()
-    MockAdapter.shared().register_default(
-        response_cls=InterpretProseResult,
-        result=ChatResult(parsed=InterpretProseResult(prose="Mock prose."), raw="(mock prose)", model_id="mock"),
+    from latris.ai.proposals import (
+        AssumptionsProposal,
+        InterpretProseResult,
+        NewConnectionsProposal,
     )
+    from latris.ai.proposals._shared import DraftAssumption
+    from latris.ai.proposals.model import EdgeProposal
+    from latris.ai.prompts import get
+    from latris.operations.nodes import get_node
+
+    workload, drain = get_node("Workload", root=root).id, get_node("Drain", root=root).id
+    answers = [
+        InterpretProseResult(prose="Mock prose."),
+        get("ExplainThisElement").response_model(explanation="Workload drives burnout."),  # type: ignore[misc]
+        get("SuggestVariables").response_model(),  # type: ignore[misc]
+        AssumptionsProposal(target_id=workload, assumptions=[DraftAssumption(statement="Hours are logged.")]),
+        NewConnectionsProposal(proposals=[EdgeProposal(from_id=workload, to_id=drain, rationale="Mock.")]),
+    ]
+    MockAdapter.reset_shared()
+    for parsed in answers:
+        MockAdapter.shared().register_default(
+            response_cls=type(parsed), result=ChatResult(parsed=parsed, raw=parsed.model_dump_json(), model_id="mock"))
+
+
+def _ai_examples(root: Path, monkeypatch) -> None:
+    """What the ai examples act on, with the same IDs in each copy: a pending proposal and a chain whose
+    first step waits (``operations/specs/ai.py``)."""
+    import itertools
+
+    from latris.ai import interactions
+    from latris.operations import ai_calls, ai_chains
+    from latris.operations.specs.ai import EXAMPLE_CHAIN, EXAMPLE_PENDING
+
+    first = {"interaction": [EXAMPLE_PENDING], "chain": [EXAMPLE_CHAIN]}
+    counter = itertools.count(10)
+
+    def new_id(kind: str) -> str:
+        return first[kind].pop() if first.get(kind) else f"{kind}_{next(counter):026d}"
+
+    with monkeypatch.context() as m:
+        m.setattr(interactions, "new_id", new_id)
+        m.setattr("latris.schema.new_id", new_id)
+        ai_calls.call("GenerateAssumptions", {"target_id": "Workload"}, root=root)
+        ai_chains.start("find-connections", {}, root=root)
 
 
 @pytest.mark.parametrize(("name", "i"), CASES, ids=[f"{n}[{i}]" for n, i in CASES])

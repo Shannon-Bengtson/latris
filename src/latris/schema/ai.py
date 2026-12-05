@@ -34,6 +34,9 @@ class AIInteraction(_Base):
     related_attributes: list[str] = Field(default_factory=list)
     response_summary: str  # short human-readable summary
     response_full: str | None = None  # full model output, inline; swap to blob ref if it grows
+    # The proposal as Latris built it from the response, where the two differ: a bibliography search turns
+    # the model's search plan into the references found. Applying the call applies this one. JSON.
+    built_proposal: str | None = None
     proposal_ids: list[str] = Field(default_factory=list)
     # Whether a human adopted the AI proposal. Renamed from `approval`
     # to `adoption` to avoid colliding with the Maturity ladder's

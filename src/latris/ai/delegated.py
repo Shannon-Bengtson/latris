@@ -91,24 +91,28 @@ def _instructions() -> str:
 
 
 def load_task(
-    path: str | Path,
+    source: str | Path | dict[str, Any],
     *,
     root: Path | None = None,
 ) -> tuple[prompt_lib.PromptSpec, dict[str, Any]]:
-    """Read a task package back; return its spec and inputs.
+    """Read a task package back (a file, or the package itself); return its spec and inputs.
 
-    The task file is the single source of truth for the apply: ``prompt_name``
-    and ``inputs`` are read from it, not from CLI flags.
+    The task is the single source of truth for the apply: ``prompt_name`` and ``inputs`` are read from it,
+    not from flags.
     """
-    task_path = Path(path)
-    try:
-        raw = task_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValueError(f"cannot read task file {task_path}: {exc}") from exc
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"task file {task_path} is not valid JSON: {exc}") from exc
+    if isinstance(source, dict):
+        data: Any = source
+        task_path: Any = "package"
+    else:
+        task_path = Path(source)
+        try:
+            raw = task_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ValueError(f"cannot read task file {task_path}: {exc}") from exc
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"task file {task_path} is not valid JSON: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"task file {task_path} must contain a JSON object")
     if data.get("task_version") != TASK_VERSION:
@@ -154,15 +158,19 @@ def parse_response(spec: prompt_lib.PromptSpec, text: str) -> BaseModel:
 
 def finalize_delegated(
     *,
-    task_path: str | Path,
-    response_path: str | Path,
+    task: str | Path | dict[str, Any],
+    response: str | Path | dict[str, Any],
     actor: str | None,
     approver: Any,  # HumanActor — avoid schema import cycles
     confirm: Callable[..., bool],  # def confirm(proposal_rendered: str, parsed: BaseModel) -> bool
     render: Callable[..., str],  # def render(parsed: BaseModel) -> str
     root: Path | None = None,
+    preview_only: bool = False,
 ) -> call_module.CallOutcome:
     """Ingest an external agent's answer through the shared call pipeline.
+
+    ``task`` is the package (or its file); ``response`` the agent's answer (a JSON object, or its file).
+    With ``preview_only`` a proposal is recorded as pending, for ``ai apply`` or ``ai reject``.
 
     Task → spec/inputs → context → validate response → ``call._finalize_call``
     with ``model_id="external-agent[:actor]"``, ``token_usage={}``,
@@ -170,15 +178,18 @@ def finalize_delegated(
     ``adoption="failed"`` interaction (excerpt run through ``redact_secrets``)
     and re-raised as ``LLMCallError``.
     """
-    spec, inputs = load_task(task_path, root=root)
+    spec, inputs = load_task(task, root=root)
     paths = require_project(root)
     context = build_context(spec.name, inputs, paths)
     model_id = f"external-agent:{actor}" if actor else "external-agent"
-    response_file = Path(response_path)
-    try:
-        response_text = response_file.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValueError(f"cannot read response file {response_file}: {exc}") from exc
+    if isinstance(response, dict):
+        response_text = json.dumps(response)
+    else:
+        response_file = Path(response)
+        try:
+            response_text = response_file.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ValueError(f"cannot read response file {response_file}: {exc}") from exc
 
     try:
         parsed = parse_response(spec, response_text)
@@ -220,6 +231,6 @@ def finalize_delegated(
         approver=approver,
         confirm=confirm,
         render=render,
-        preview_only=False,
+        preview_only=preview_only,
         paths=paths,
     )
