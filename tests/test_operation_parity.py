@@ -149,6 +149,7 @@ def _mock_ai(root: Path) -> None:
     assumptions about Workload, and a new link from Workload to Drain."""
     from latris.ai.adapters import MockAdapter
     from latris.ai.adapters.base import ChatResult
+    from latris.ai.prompts import get
     from latris.ai.proposals import (
         AssumptionsProposal,
         InterpretProseResult,
@@ -156,7 +157,6 @@ def _mock_ai(root: Path) -> None:
     )
     from latris.ai.proposals._shared import DraftAssumption
     from latris.ai.proposals.model import EdgeProposal
-    from latris.ai.prompts import get
     from latris.operations.nodes import get_node
 
     workload, drain = get_node("Workload", root=root).id, get_node("Drain", root=root).id
