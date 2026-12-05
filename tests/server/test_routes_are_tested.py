@@ -31,7 +31,7 @@ def _routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, 
     app = create_app(project_root=tmp_path)
     return [
         (m.upper(), p) for p, ops in app.openapi()["paths"].items() for m, spec in ops.items()
-        if not OPERATIONS.get(spec.get("x-latris-operation", ""), None) or not OPERATIONS[spec["x-latris-operation"]].examples
+        if not OPERATIONS.get(spec.get("x-latris-operation", ""), None) or not OPERATIONS[spec["x-latris-operation"]].example_inputs()
     ]
 
 

@@ -72,7 +72,7 @@ def test_check_then_ready(client: TestClient):
 
 def test_marginals(client: TestClient):
     _quantify(client)
-    data = client.get("/api/bn/marginals").json()
+    data = client.post("/api/bn/marginals", json={"record": False}).json()["result"]
     # marginals are keyed by node id, not label — find the wet node by its value.
     wet_dist = next(d for d in data["marginals"].values() if abs(d["yes"] - 0.26) < 1e-6)
     assert wet_dist["yes"] == pytest.approx(0.26, abs=1e-6)
@@ -100,7 +100,7 @@ def test_noisy_or_route_roundtrip_and_infer(client: TestClient, project: Path):
     assert client.get("/api/checks/structure/bn").json()["ready"] is True
     # P(Wet=yes) = P(Rain=yes)·(1-(1-.05)(1-.8)) + P(Rain=no)·.05
     #            = 0.2·0.81 + 0.8·0.05 = 0.202
-    data = client.get("/api/bn/marginals").json()
+    data = client.post("/api/bn/marginals", json={"record": False}).json()["result"]
     wet = next(d for d in data["marginals"].values() if abs(d["yes"] - 0.202) < 1e-6)
     assert wet["yes"] == pytest.approx(0.202, abs=1e-6)
 
@@ -116,13 +116,13 @@ def test_learn_route_preview_and_apply(client: TestClient, project: Path, tmp_pa
         w.writerows([("yes", "yes")] * 30 + [("no", "no")] * 70)
     upload_dataset(csv_path, name="rw", root=project)
 
-    preview = client.post("/api/bn/learn", json={"dataset": "rw", "estimator": "mle"}).json()
+    preview = client.post("/api/bn/learn", json={"dataset": "rw", "estimator": "mle"}).json()["result"]
     assert preview["applied"] is False
     assert preview["rows_used"] == 100
 
     applied = client.post("/api/bn/learn", json={"dataset": "rw", "estimator": "mle", "apply": True}).json()
-    assert applied["applied"] is True
-    assert applied["commit_sha"] and applied["run_id"]
+    assert applied["result"]["applied"] is True
+    assert applied["commit_sha"] and applied["result"]["run_id"]
     assert client.get("/api/checks/structure/bn").json()["ready"] is True
 
 
@@ -141,7 +141,7 @@ def test_query_with_evidence(client: TestClient):
     _quantify(client)
     resp = client.post("/api/bn/query", json={"query": ["Rain"], "evidence": {"Wet": "yes"}})
     assert resp.status_code == 200
-    marg = resp.json()["marginals"]
+    marg = resp.json()["result"]["marginals"]
     rain_dist = next(iter(marg.values()))
     assert rain_dist["yes"] == pytest.approx(0.6923076923, abs=1e-6)
 
@@ -157,11 +157,12 @@ def test_soft_evidence_explain_and_monte_carlo_routes(tmp_path, git_identity):
     from tests.operations.test_bn_results import _flood
 
     client = TestClient(create_app(project_root=_flood(tmp_path / "flood")))
-    soft = client.post("/api/bn/query", json={"query": ["Heavy Rain"], "soft": {"Heavy Rain": {"yes": 0.8}}}).json()
-    rain = next(iter(soft["marginals"].values()))
-    assert rain["yes"] == pytest.approx(0.8) and "run_id" not in soft  # the GUI's query doesn't record
+    soft = client.post("/api/bn/query", json={"query": ["Heavy Rain"], "soft": {"Heavy Rain": {"yes": 0.8}},
+                                              "record": False}).json()
+    rain = next(iter(soft["result"]["marginals"].values()))
+    assert rain["yes"] == pytest.approx(0.8) and soft["result"]["run_id"] is None and soft["commit_sha"] is None
     explained = client.post("/api/bn/explain", json={"evidence": {"Road Closed": "yes"}}).json()
-    assert explained["result"]["kind"] == "MPE" and explained["run_id"]
+    assert explained["result"]["result"]["kind"] == "MPE" and explained["result"]["run_id"]
     mc_body = {"model_type": "bn", "options": {"target": "Flood"}}
     assert client.post("/api/analysis/uncertainty", json=mc_body).status_code == 422  # no uncertainty yet
     assert client.post("/api/ranges", json={"model_type": "bn", "target": "Flood",

@@ -93,6 +93,15 @@ def bn_structure(substrate: Substrate, edge_ids: set[str] | None = None) -> tupl
     return nodes, parents
 
 
+def network_structure(paths, substrate: Substrate) -> tuple[set[str], dict[str, list[str]]]:
+    """``bn_structure`` of the network itself: in a project whose map other model types share, only the factors
+    with states and the links among them (``membership.check_scope``), as the structure check reads it."""
+    from latris.operations.membership import check_scope
+
+    scope = check_scope(paths, _MODEL_TYPE)
+    return bn_structure(substrate, None if scope is None else set(scope.edge_ids))
+
+
 def _effective_cpt_map(paths) -> dict[str, CPTEntry]:
     """The node→CPT map the engine computes on: tabular CPTs plus expanded
     canonical (Noisy-OR) specs. Single source of truth for inference,

@@ -244,13 +244,19 @@ def generate_all(inp: GenerateAllInput, ctx: OpContext) -> Done[GeneratedAll]:
     return Done(GeneratedAll(generated=generated, failed=failed, total_cost_usd=total), sha)
 
 
+def _first_type_with_sections() -> str:
+    from latris.operations.interpret_registry import INTERPRET_SECTION_REGISTRY
+
+    return next(t for spec in INTERPRET_SECTION_REGISTRY.values() for t in spec.applicable_model_types)
+
+
 class SectionsForInput(BaseModel):
     model_type: str = Arg(help="The model type.")
 
 
 @operation("interpret.sections", cli="interpret sections",
            route=("GET", "/api/interpret/sections-for-model/{model_type}"), step=STEP, needs_project=False,
-           examples=[{"model_type": "cld"}])
+           examples=lambda: [{"model_type": _first_type_with_sections()}])
 def sections_for(inp: SectionsForInput, ctx: OpContext) -> SectionSpecs:
     """The sections a model type's interpretation has, and the prompt that writes each."""
     from dataclasses import asdict

@@ -27,7 +27,7 @@ one are by command group.
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node rename`, `node show`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
-| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
+| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
 | Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
@@ -90,8 +90,9 @@ not-found / git / sync errors, 2 for invalid input). Supported today:
 `node add|list|show|rename|remove`, `edge add|list|remove`, `attr set`,
 `view set|role`, `ref add|list`, `evidence add|check`, `check coherence|integrity|structure`, `gate`, `build`, `init`, `docs`,
 `analyse loops|propagate|paths|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose`,
-`bn` (setters, `state-spaces`, `cpts`, `marginals`, `query`, `sensitivity`), `sd` (setters, listings,
-`simulate` — a compact summary; its own `--json` still prints the full series) and `fcm`
+`bn` (setters, `state-spaces`, `cpts`, `marginals`, `query`, `sensitivity`), `sd` (every command; it prints
+what its route answers, e.g. `sd simulate`'s `{success, baseline, comparison, run_id}`, thinned with
+`--max-points N`) and `fcm`
 (`set-weight`, `weights`, `infer`). `check structure` and `gate` keep their exit codes in JSON mode (1 while something is left).
 
 `latris foundations` prints the methods-and-foundations registry — the same
@@ -593,9 +594,12 @@ latris bn set-noisy-or <node> -c "Cause=yes:0.6" [--leak 0.02] [--active yes]   
 latris bn set-weighted <node> --base 0.02,0.98 -w "Parent=state:3" ... [--toward STATE] [--origin] [--source]
                                                # a table from a base distribution and a weight (in logits) per parent state
 latris bn remove-states <node>                 # take a factor out of the network (its states and table go; it stays in the model map)
-latris bn learn <dataset>                      # learn parameters from data (provenance-protecting merge); in a spec: bn.learn
+latris bn learn <dataset> [--node N ...] [--estimator bayesian|mle] [--apply]
+                                               # learn parameters from data (provenance-protecting merge): a preview,
+                                               # written with --apply (or --yes); in a spec: bn.learn
 latris bn state-spaces                         # list defined state spaces
-latris bn cpts                                 # list defined CPTs
+latris bn cpts                                 # list every table (a Noisy-OR factor's expanded)
+latris bn noisy-or                             # list the Noisy-OR factors: each cause's strength and the leak
 latris check structure --type bn               # validate state-space / CPT completeness
 latris bn marginals                            # compute prior marginals (recorded; --no-record)
 latris bn query [-q node] [-e node=state] [-s "node=state:0.8"] [--likelihood "node=a:4,b:1"] [--set node=state] [--scenario NAME]
@@ -643,7 +647,7 @@ latris sd set-equation <flow|aux> "<expression>" --units <u>   # names = slugifi
 latris sd set-table <flow|aux> -p x:y -p x:y ... --x-units <u> --y-units <u> [--extrapolate clamp|linear]
 latris sd roles | equations | stocks | constants | tables   # listings
 latris check structure --type sd               # readiness incl. dimensional consistency
-latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--json] [--no-record]
+latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--apply-to-all "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--time-units U] [--max-points N] [--no-record]
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--rationale] [--source] [--origin]
 latris sd scenarios | remove-scenario NAME

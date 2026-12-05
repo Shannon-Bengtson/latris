@@ -74,9 +74,9 @@ def test_empty_listings(diagram) -> None:
 
 
 def test_json_listings_and_role_edits(bathtub) -> None:
-    roles = _json("roles")["result"]
-    assert {"node": "Water", "role": "stock", "equation_name": "water"} in roles
-    assert any(r["role"] == "source_sink" and r["equation_name"] is None for r in roles)
+    roles = _json("roles")["result"]["roles"]
+    assert any(r["label"] == "Water" and r["value"] == "stock" and r["equation_name"] == "water" for r in roles)
+    assert any(r["value"] == "source_sink" and r["equation_name"] is None for r in roles)
     for cmd in ("equations", "stocks", "constants", "tables", "settings"):
         assert "result" in _json(cmd), cmd
 
@@ -84,7 +84,7 @@ def test_json_listings_and_role_edits(bathtub) -> None:
     assert payload["result"]["role"] == "source_sink"
     out = _ok("unset-role", "Drain Rate")
     assert "removed Drain Rate from the simulation" in out
-    assert _json("unset-role", "Inflow Rate")["result"]["rows_removed"] >= 1
+    assert _json("unset-role", "Inflow Rate")["result"]["removed"] >= 1
     assert "error" in _fails("set-role", "Water", "puddle")
 
 
@@ -115,7 +115,7 @@ def test_scenarios_compare_and_remove(bathtub) -> None:
         "--origin", "human-elicited")
     listed = _ok("scenarios")
     assert "Low drain" in listed and "Lower drain" in listed
-    assert any(s["name"] == "Low drain" for s in _json("scenarios")["result"])
+    assert any(s["name"] == "Low drain" for s in _json("scenarios")["result"]["scenarios"])
 
     out = _ok("simulate", "-s", "Low drain", "--final-time", "20", "--no-record")
     assert "Low drain" in out
@@ -178,4 +178,4 @@ def test_loops(bathtub) -> None:
     assert out.strip()
     payload = _json("loops", "--final-time", "10", "--dt", "1", "--from", "0", "--to", "5", "--method", "euler",
                     "--no-record")
-    assert "loops" in payload["result"]
+    assert "loops" in payload["result"]["result"] and payload["result"]["summary"]

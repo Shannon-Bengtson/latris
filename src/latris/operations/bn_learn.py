@@ -87,7 +87,7 @@ def learn_cpts(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
 
-    bn_nodes, parent_map = bn_ops.bn_structure(substrate)
+    bn_nodes, parent_map = bn_ops.network_structure(paths, substrate)
     if not bn_nodes:
         raise ValueError("no BN nodes — add causal edges before learning CPTs")
 

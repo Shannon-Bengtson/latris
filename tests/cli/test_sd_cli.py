@@ -103,12 +103,13 @@ def test_simulate_summary(bathtub):
 
 def test_simulate_json_and_record(bathtub):
     pytest.importorskip("scipy")
-    r = _ok(["simulate", "--final-time", "10", "--saveper", "5", "--method", "adaptive", "--json"])
-    payload = json.loads(r.stdout)
+    r = runner.invoke(app, ["--json", "sd", "simulate", "--final-time", "10", "--saveper", "5", "--method", "adaptive"])
+    assert r.exit_code == 0, r.output
+    payload = json.loads(r.stdout)["result"]
     assert payload["success"] is True
-    assert payload["times"] == [0.0, 5.0, 10.0]
-    water = next(i for i, label in payload["labels"].items() if label == "Water")
-    assert payload["series"][water][-1] == pytest.approx(50 + 50 * 2.718281828459045**-1, rel=1e-5)
+    assert payload["baseline"]["times"] == [0.0, 5.0, 10.0]
+    water = next(i for i, label in payload["baseline"]["labels"].items() if label == "Water")
+    assert payload["baseline"]["series"][water][-1] == pytest.approx(50 + 50 * 2.718281828459045**-1, rel=1e-5)
     assert payload["run_id"].startswith("analysis-run_")
 
 

@@ -90,8 +90,12 @@ class Operation:
     needs_project: bool = True
     person: bool = False  # it can record a person's judgement: the CLI offers --confirmed-by-person
     fails_when: Callable[[Any], int] | None = None  # the CLI's exit code for a result (0: success)
-    examples: tuple[Mapping[str, Any], ...] = ()  # inputs the parity test runs it with
+    # Inputs the parity test runs it with; a function giving them when they come from a registry.
+    examples: tuple[Mapping[str, Any], ...] | Callable[[], Sequence[Mapping[str, Any]]] = ()
     path_params: tuple[str, ...] = field(default=())
+
+    def example_inputs(self) -> list[Mapping[str, Any]]:
+        return list(self.examples() if callable(self.examples) else self.examples)
 
     def call(self, inputs: Mapping[str, Any] | BaseModel, ctx: OpContext) -> Any:
         inp = inputs if isinstance(inputs, BaseModel) else self.inputs(**inputs)
@@ -112,7 +116,7 @@ def operation(
     needs_project: bool = True,
     person: bool = False,
     fails_when: Callable[[Any], int] | None = None,
-    examples: Sequence[Mapping[str, Any]] = (),
+    examples: Sequence[Mapping[str, Any]] | Callable[[], Sequence[Mapping[str, Any]]] = (),
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Declare an operation (see the module's docstring). The function's first parameter's annotation is its
     inputs model; its docstring's first paragraph is its summary, the whole its help."""
@@ -134,7 +138,8 @@ def operation(
             name=name, cli=tuple(cli.split()), route=route, step=step, inputs=inputs,
             output=output if output is not None else hints.get("return", Any), fn=fn, mutates=mutates,
             summary=doc.split("\n\n")[0].replace("\n", " "), help=doc, needs_project=needs_project,
-            person=person, fails_when=fails_when, examples=tuple(examples), path_params=path_params,
+            person=person, fails_when=fails_when, examples=examples if callable(examples) else tuple(examples),
+            path_params=path_params,
         )
         return fn
 
@@ -177,6 +182,34 @@ def cli_form(info: Any) -> dict[str, Any]:
 
 class NoInput(BaseModel):
     """An operation that takes nothing."""
+
+
+# ── The text forms the CLI gives ───────────────────────────────────────────────────────────────────────
+# A CLI option gives text; the route gives JSON. A field's before-validator accepts both, so the inputs model
+# stays the one definition. These are the forms more than one group uses.
+
+
+def split_commas(value: Any) -> Any:
+    """``"a,b"`` or ``["a,b", "c"]`` as ``["a", "b", "c"]``; anything else passes through."""
+    if isinstance(value, str):
+        value = [value]
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        return [p.strip() for v in value for p in v.split(",") if p.strip()]
+    return value
+
+
+def name_equals(value: Any, what: str = "each") -> Any:
+    """``["Name=value", …]`` (a repeated option) as ``{"Name": "value"}``; a dict passes through. The last
+    ``=`` splits, so a name may hold one."""
+    if not isinstance(value, list):
+        return value
+    out: dict[str, str] = {}
+    for item in value:
+        if "=" not in str(item):
+            raise ValueError(f"{what} must be 'Name=value', got {item!r}")
+        k, v = str(item).rsplit("=", 1)
+        out[k.strip()] = v.strip()
+    return out
 
 
 # ── One serialiser for both surfaces ──────────────────────────────────────────────────────────────────

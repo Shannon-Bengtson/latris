@@ -34,7 +34,7 @@ Each is `latris sd …` on the command line (e.g. `latris check structure --type
 
 ## Base-case analysis
 
-- **`sd simulate`** — a deterministic run (`--final-time`, `--dt`, `--saveper`, `--method euler|rk2|rk4|adaptive`, `--time-units`). `--scenario NAME` (repeatable) and `--set "Variable=value [units]"` add what-ifs, each compared with the baseline (end, peak, change). The result is recorded and shows in reports; `--json` prints the full series.
+- **`sd simulate`** — a deterministic run (`--final-time`, `--dt`, `--saveper`, `--method euler|rk2|rk4|adaptive`, `--time-units`). `--scenario NAME` (repeatable) and `--set "Variable=value [units]"` add what-ifs, each compared with the baseline (end, peak, change). The result is recorded and shows in reports; `latris --json sd simulate` prints the baseline's series and every run's comparison (`--max-points 50` thins the series for a quick read).
 - **`--apply-to-all "Variable=value"`** on `sd simulate` and `sd compare` (and `--option apply_to_all=…` on `analyse uncertainty` and `analyse sensitivity`) — values that hold in every run, the baseline included (a high-load world, say). `--set` instead adds an unsaved what-if as one more scenario.
 - **`sd loops`** — which feedback loop drives the behaviour, and when (Loops That Matter, with the 2023 flow-to-stock revision): loops through the stocks and equations are scored at each step, and a loop (or the fewest loops) holding half the score dominates. Dominant loops built on unsourced or contested links are flagged. Scores are zero when the stocks stop changing — the method explains change, not equilibrium.
 

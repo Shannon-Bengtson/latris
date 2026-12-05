@@ -83,12 +83,13 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
     _json("bn", "set-cpt", "Rain", "--probs", "0.2,0.8")
     assert "commit_sha" in _json("bn", "set-cpt", "Wet", "--parents", "Rain", "--probs", "0.9,0.1,0.1,0.9")
     assert _json("check", "structure", "--type", "bn")["result"]["ready"] is True
-    assert _json("bn", "state-spaces")["result"][0]["states"] == ["yes", "no"]
-    cpts = {c["node"]: c for c in _json("bn", "cpts")["result"]}
-    assert cpts["Wet"]["rows"][0]["given"] == {"Rain": "yes"}
+    assert _json("bn", "state-spaces")["result"]["state_spaces"][0]["states"] == ["yes", "no"]
+    cpts = {c["label"]: c for c in _json("bn", "cpts")["result"]["cpts"]}
+    assert cpts["Wet"]["rows"][0]["parent_states"] == {rain.id: "yes"} and cpts["Wet"]["parent_labels"] == ["Rain"]
     post = _json("bn", "query", "-e", "Rain=yes", "-q", "Wet")["result"]
-    assert post["given"] == {"Rain": "yes"} and post["marginals"]["Wet"]["yes"] == pytest.approx(0.9)
-    assert _json("bn", "marginals")["result"]["marginals"]["Rain"]["yes"] == pytest.approx(0.2)
+    assert post["evidence"] == {rain.id: "yes"} and post["marginals"][wet.id]["yes"] == pytest.approx(0.9)
+    assert post["labels"][wet.id] == "Wet" and post["run_id"]
+    assert _json("bn", "marginals")["result"]["marginals"][rain.id]["yes"] == pytest.approx(0.2)
     sens = _json("analyse", "sensitivity", "--type", "bn", "-m", "tornado", "--target", "Wet", "--state", "yes",
                  "--no-record")["result"]
     assert sens["result_kind"] == "bn-sensitivity" and sens["result"]["findings"]
@@ -110,14 +111,14 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
 def test_sd(sd_bathtub_root, monkeypatch) -> None:
     monkeypatch.chdir(sd_bathtub_root)
     assert _json("check", "structure", "--type", "sd")["result"]["ready"] is True
-    assert {r["node"]: r["role"] for r in _json("sd", "roles")["result"]}["Water"] == "stock"
-    assert _json("sd", "stocks")["result"][0]["initial_value"] == 100
-    assert any(e["equation"] == "water * drain_rate" for e in _json("sd", "equations")["result"])
-    assert _json("sd", "constants")["result"] and _json("sd", "tables")["result"] == []
+    assert {r["label"]: r["value"] for r in _json("sd", "roles")["result"]["roles"]}["Water"] == "stock"
+    assert _json("sd", "stocks")["result"]["stocks"][0]["initial_value"] == 100
+    assert any(e["expression"] == "water * drain_rate" for e in _json("sd", "equations")["result"]["equations"])
+    assert _json("sd", "constants")["result"]["count"] and _json("sd", "tables")["result"]["tables"] == []
     assert "commit_sha" in _json("sd", "set-constant", "Drain Rate", "0.2", "-u", "1/year")
-    run = _json("sd", "simulate", "--final-time", "10", "--no-record")["result"]
-    water = next(v for v in run["variables"] if v["variable"] == "Water")
-    assert run["success"] and water["start"] == 100 and len(run["times"]) <= 60
+    run = _json("sd", "simulate", "--final-time", "10", "--no-record", "--max-points", "50")["result"]
+    water = next(k for k, label in run["baseline"]["labels"].items() if label == "Water")
+    assert run["success"] and run["baseline"]["series"][water][0] == 100 and len(run["baseline"]["times"]) <= 60
 
 
 def test_interpretation_sections(loop: Path) -> None:

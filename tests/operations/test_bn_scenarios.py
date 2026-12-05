@@ -270,8 +270,8 @@ def test_cli_and_routes(flood, monkeypatch):
     r = client.post("/api/bn/scenario", json={"name": "Storm", "observe": ["Heavy Rain=yes"]})
     assert r.status_code == 200 and r.json()["result"]["evidence"]
     r = client.post("/api/bn/query", json={"query": ["Flood"], "scenario": "Storm"})
-    assert r.status_code == 200 and r.json()["scenario"] == "Storm"
+    assert r.status_code == 200 and r.json()["result"]["scenario"] == "Storm"
     r = client.post("/api/bn/compare", json={"target": "Flood", "state": "yes", "scenarios": ["Storm"],
                                              "record": False})
-    assert r.status_code == 200 and r.json()["result"]["options"][1]["reference"] == "baseline"
+    assert r.status_code == 200 and r.json()["result"]["result"]["options"][1]["reference"] == "baseline"
     assert client.delete("/api/bn/scenario/Stronger levee").status_code == 422  # Levee later extends it

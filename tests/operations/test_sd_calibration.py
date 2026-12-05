@@ -163,10 +163,12 @@ def test_spec_report_cli_and_route(project):
 
     c = TestClient(create_app(project_root=project))
     res = c.post("/api/sd/calibrate", json={"dataset": "counts", "time": "year", "fit": ["Growth rate"],
-                                            "scale": "log", "record": False})
+                                            "log": True, "record": False})
     assert res.status_code == 200 and res.json()["commit_sha"] is None
     assert res.json()["result"]["parameters"][0]["name"] == "Growth rate"
     assert c.post("/api/sd/calibrate", json={"dataset": "counts", "time": "year", "fit": ["Growth"]}).status_code == 422
+    assert c.post("/api/sd/calibrate", json={"dataset": "counts", "time": "year", "fit": ["Growth rate"],
+                                             "scale": "log"}).status_code == 422  # a field it doesn't take
 
 
 # ── Edge cases found in review (#109) ─────────────────────────────────────────────────────────────────────────

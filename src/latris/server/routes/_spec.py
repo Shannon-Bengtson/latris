@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Path, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel, ConfigDict, create_model
 
 from latris.operations.spec import OPERATIONS, OpContext, Operation, load_group, to_json, unpack
 from latris.server.deps import Root
@@ -22,10 +22,14 @@ from ._envelope import Result
 
 
 def _fields_model(op: Operation, names: list[str], suffix: str) -> type[BaseModel]:
+    """The inputs the query or body carries. A field it doesn't have is refused (422), not ignored: a client
+    still sending a renamed field hears about it."""
+    strict = ConfigDict(extra="forbid")
     if set(names) == set(op.inputs.model_fields):
-        return op.inputs
+        return type(op.inputs.__name__, (op.inputs,), {"model_config": {**op.inputs.model_config, **strict},
+                                                       "__module__": op.inputs.__module__})
     fields = {n: (op.inputs.model_fields[n].annotation, op.inputs.model_fields[n]) for n in names}
-    return create_model(f"{op.inputs.__name__}{suffix}", **fields)  # type: ignore[call-overload]
+    return create_model(f"{op.inputs.__name__}{suffix}", __config__=strict, **fields)  # type: ignore[call-overload]
 
 
 def endpoint(op: Operation) -> Any:

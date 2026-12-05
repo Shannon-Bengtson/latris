@@ -58,12 +58,15 @@ def _typer_type(annotation: Any) -> tuple[Any, dict[str, Any]]:
     origin = get_origin(ann)
     if origin is Literal:
         return _choices(get_args(ann)), {}
+    if origin is dict:
+        return list[str], {}  # 'key=value', repeated; the inputs model's validator makes the dict
     if origin in (list, tuple, set):
         (inner,) = get_args(ann)[:1] or (str,)
         inner = _unwrap_optional(inner)
         if get_origin(inner) is Literal:
             return list[_choices(get_args(inner))], {}  # type: ignore[misc]
-        return list[inner if inner in _SCALARS else str], {}
+        # As text: the inputs model converts it, and a field may take a text form ("0.1,0.9", "x:y").
+        return list[str], {}
     if isinstance(ann, type) and issubclass(ann, Enum):
         return ann, {}
     if ann in _SCALARS:
@@ -84,7 +87,7 @@ def _parameters(op: Operation) -> list[inspect.Parameter]:
         default: Any = ... if required else info.get_default(call_default_factory=True)
         if isinstance(default, Enum):
             default = default.value
-        if isinstance(default, list | tuple | set) and not default:
+        if isinstance(default, list | tuple | set | dict) and not default:
             default = None
         help_text = info.description or ""
         if form.get("arg"):
@@ -172,8 +175,14 @@ def argv(op: Operation, inputs: dict[str, Any]) -> list[str]:
         flag = _flag_names(name, form)[0]
         value = inputs[name]
         if isinstance(value, bool):
+            on, _, off = flag.partition("/")
             if value:
-                out.append(flag)
+                out.append(on)
+            elif off:
+                out.append(off)
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                out += [flag, f"{k}={v}"]
         elif isinstance(value, list | tuple):
             for v in value:
                 out += [flag, str(v)]

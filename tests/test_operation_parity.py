@@ -32,15 +32,27 @@ _ULID = re.compile(r"\b([a-z][a-z0-9-]*_)[0-9A-HJKMNP-TV-Z]{26}\b")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?")
 
 
+_TIMINGS = {"seconds", "elapsed", "elapsed_seconds", "duration_ms"}  # how long a run took differs between runs
+
+
+def _untimed(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: "<timing>" if k in _TIMINGS else _untimed(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_untimed(v) for v in value]
+    return value
+
+
 def _blank(value: Any) -> Any:
-    text = json.dumps(value, sort_keys=True)
+    text = json.dumps(_untimed(value), sort_keys=True)
     text = _SHA.sub("<sha>", text)
     text = _ULID.sub(r"\1<id>", text)
     return json.loads(_TIME.sub("<time>", text))
 
 
 def _fixture(base: Path) -> Path:
-    """One project every example can run on: a two-factor loop with polarities, interpretation initialised."""
+    """One project every example can run on: a two-factor loop with polarities, interpretation initialised, and a
+    small system dynamics model (a stock drained by a flow at a constant rate)."""
     from latris.operations import edges as edge_ops
     from latris.operations import nodes as node_ops
     from latris.operations import view_attributes as view_attr_ops
@@ -57,10 +69,64 @@ def _fixture(base: Path) -> Path:
         e, _ = edge_ops.add_edge(src.id, dst.id, kind="causal", root=root)
         view_attr_ops.set_view_attribute(e.id, "cld", "polarity", "+", root=root)
     initialise_sections(root=root)
+    _sd(root)
+    _bn(root)
     return root
 
 
-CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) for i in range(len(op.examples))]
+def _bn(root: Path) -> None:
+    from latris.operations import bn, bn_scenarios
+    from latris.operations import edges as edge_ops
+    from latris.operations import nodes as node_ops
+    from latris.operations.project import update_selected_models
+
+    update_selected_models(["cld", "sd", "bn"], root=root)
+    ids = {label: node_ops.add_node(label, kind="variable", root=root)[0].id for label in ("Rain", "Wet", "Season", "Flood")}
+    for child in ("Wet", "Flood"):
+        edge_ops.add_edge(ids["Rain"], ids[child], kind="causal", root=root)
+    for label in ("Rain", "Wet", "Flood"):
+        bn.set_state_space(label, ["yes", "no"], root=root)
+    bn.set_cpt("Rain", [], [0.2, 0.8], root=root)
+    bn.set_cpt("Wet", ["Rain"], [0.9, 0.1, 0.1, 0.9], root=root)
+    bn_scenarios.set_scenario("Wet week", observe=["Rain=yes"], root=root)
+    from latris.operations.datasets import upload_dataset
+
+    csv = root.parent / "weather.csv"
+    rows = [("yes", "yes", "no")] * 6 + [("yes", "no", "yes")] + [("no", "no", "no")] * 10 + [("no", "yes", "no")] * 2
+    csv.write_text("Rain,Wet,Flood\n" + "".join(f"{r},{w},{f}\n" for r, w, f in rows))
+    upload_dataset(csv, name="weather", root=root)
+
+
+def _sd(root: Path) -> None:
+    from latris.operations import edges as edge_ops
+    from latris.operations import nodes as node_ops
+    from latris.operations import sd
+    from latris.operations.project import update_selected_models
+
+    update_selected_models(["cld", "sd"], root=root)
+    ids = {label: node_ops.add_node(label, kind="variable", root=root)[0].id
+           for label in ("Water", "Drain", "Drain rate", "Outside")}
+    for src, dst in (("Water", "Drain"), ("Drain", "Outside"), ("Drain rate", "Drain")):
+        edge_ops.add_edge(ids[src], ids[dst], kind="flow" if src != "Drain rate" else "causal", root=root)
+    for label, role in (("Water", "stock"), ("Drain", "flow"), ("Drain rate", "constant"),
+                        ("Outside", "source_sink")):
+        sd.set_role(label, role, root=root)
+    sd.set_initial_value("Water", 100, "liter", root=root)
+    sd.set_constant("Drain rate", 0.1, "1/year", root=root)
+    sd.set_equation("Drain", "water * drain_rate", "liter/year", root=root)
+    sd.set_settings(time_units="year", final_time=10, dt=0.5, root=root)
+    from latris.operations.datasets import upload_dataset
+    from latris.operations.ranges import set_range
+    from latris.operations.sd_scenarios import set_scenario
+
+    set_scenario("Slow", ["Drain rate=0.05"], root=root)
+    set_range("sd", "Drain rate", "uniform", {"min": 0.05, "max": 0.15}, root=root)
+    csv = root.parent / "levels.csv"
+    csv.write_text("year,Water\n" + "".join(f"{t},{100 * 0.88 ** t:.3f}\n" for t in range(0, 10, 2)))
+    upload_dataset(csv, name="levels", root=root)
+
+
+CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) for i in range(len(op.example_inputs()))]
 
 
 @pytest.fixture
@@ -91,7 +157,7 @@ def _mock_ai() -> None:
 @pytest.mark.parametrize(("name", "i"), CASES, ids=[f"{n}[{i}]" for n, i in CASES])
 def test_the_cli_and_the_route_give_the_same_json(name: str, i: int, two_copies, monkeypatch) -> None:
     op = OPERATIONS[name]
-    inputs = dict(op.examples[i])
+    inputs = dict(op.example_inputs()[i])
     cli_root, route_root = two_copies
 
     monkeypatch.chdir(cli_root)
@@ -110,13 +176,22 @@ def test_the_cli_and_the_route_give_the_same_json(name: str, i: int, two_copies,
     route = resp.json()
 
     expected = cli if op.mutates else cli["result"]
-    assert _blank(route) == _blank(expected)
+    assert _blank(route) == _blank(expected), _differences(_blank(route), _blank(expected))
+
+
+def _differences(a: Any, b: Any, at: str = "") -> list[str]:
+    """Where the route's JSON (a) and the CLI's (b) differ, as paths."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [d for k in sorted(set(a) | set(b)) for d in _differences(a.get(k), b.get(k), f"{at}.{k}")]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [d for i, (x, y) in enumerate(zip(a, b, strict=True)) for d in _differences(x, y, f"{at}[{i}]")]
+    return [] if a == b else [f"{at}: route {str(a)[:60]!r} ≠ cli {str(b)[:60]!r}"]
 
 
 def test_every_operation_has_a_command_a_route_and_an_example() -> None:
     """The parity above covers every operation: none is on one surface only, and each has an example."""
     assert [n for n, op in OPERATIONS.items() if op.route is None] == []
-    assert [n for n, op in OPERATIONS.items() if not op.examples] == []
+    assert [n for n, op in OPERATIONS.items() if not op.example_inputs()] == []
 
 
 def test_every_operation_has_a_place() -> None:
@@ -133,7 +208,6 @@ def test_operation_names_follow_their_commands() -> None:
 PRIVATE_IMPORTS_LEFT = {
     ("cli/dt_cmd.py", "latris.operations.formalisms.decision_tree", "_threshold_lines"),
     ("cli/edge_cmd.py", "latris.operations._cascade", "records_about"),
-    ("cli/sd_cmd.py", "latris.operations._sd_eval", "slugify"),
     ("cli/ach_cmd.py", "latris.operations.formalisms.ach", "_SOURCE_WORDS"),
     ("cli/_errors.py", "latris.operations._resolve", "ResolveError"),
     ("cli/eq_cmd.py", "latris.operations._units", "display"),

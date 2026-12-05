@@ -1279,6 +1279,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["bn", "set-noisy-or", "Service Outage",
             "-c", "Grid Failure=yes:0.8", "-c", "Cyber Attack=yes:0.6", "--leak", "0.01", "--active", "yes"])
     ex.run(["bn", "cpts"])
+    ex.run(["bn", "noisy-or"])
 
     # ── 7.8b BN soft evidence, explanation, uncertainty ───────────────
     ex.section(

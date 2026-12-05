@@ -128,7 +128,8 @@ def test_routes_take_interventions(project):  # noqa: F811
     client = TestClient(create_app(project_root=root))
     r = client.post("/api/bn/explain", json={"interventions": {"A": "a1"}, "record": True})
     assert r.status_code == 200, r.text
-    assert r.json()["result"]["assignment"][t_id] == "t1" and a_id not in r.json()["result"]["assignment"]
+    assert r.json()["result"]["result"]["assignment"][t_id] == "t1"
+    assert a_id not in r.json()["result"]["result"]["assignment"]
     r = client.post("/api/analysis/sensitivity", json={"model_type": "bn", "method": "tornado", "options": {
         "target": "T", "state": "t0", "interventions": {"A": "a1"}}})
     assert r.status_code == 200, r.text
