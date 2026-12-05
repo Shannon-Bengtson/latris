@@ -1,14 +1,17 @@
-"""CLI for AI interrogation Phase 2c CompletenessGate."""
+"""``latris completeness …``: the AI completeness gate and its missing-variable records. Built from the
+operations' specs (``operations/specs/completeness.py``), as the routes are; this module holds how a person
+reads them."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
-from latris.cli._errors import handle_cli_errors
-from latris.operations import completeness as ops
-from latris.operations.project import active_model_type
+from latris.cli._spec import command
 
 app = typer.Typer(
     help="Run the AI completeness gate and manage missing-variable records.",
@@ -19,126 +22,43 @@ app = typer.Typer(
 PLACE = "ai"
 console = Console()
 
-
 _SEVERITY_COLOR = {"required": "red", "recommended": "yellow", "optional": "dim"}
-_DISPOSITION_COLOR = {
-    "open": "yellow",
-    "added_to_model": "green",
-    "excluded": "dim",
-    "dismissed": "dim",
-}
+_DISPOSITION_COLOR = {"open": "yellow", "added_to_model": "green", "excluded": "dim", "dismissed": "dim"}
 
 
-def _print_report(report) -> None:
+def _report(report: Any) -> None:
     if not report.entries:
         console.print(f"[dim](no missing-variable records for {report.model_type})[/dim]")
         return
     table = Table(show_header=True, header_style="bold")
-    table.add_column("ID")
-    table.add_column("Name")
-    table.add_column("Severity")
-    table.add_column("Confidence")
-    table.add_column("Disposition")
+    for c in ("ID", "Name", "Severity", "Confidence", "Disposition"):
+        table.add_column(c)
     for mv in report.entries:
-        sev_color = _SEVERITY_COLOR.get(mv.severity, "white")
-        disp_color = _DISPOSITION_COLOR.get(mv.disposition, "white")
-        table.add_row(
-            mv.id[:24] + "…",
-            mv.name,
-            f"[{sev_color}]{mv.severity}[/{sev_color}]",
-            mv.confidence,
-            f"[{disp_color}]{mv.disposition}[/{disp_color}]",
-        )
+        sev = _SEVERITY_COLOR.get(mv.severity, "white")
+        disp = _DISPOSITION_COLOR.get(mv.disposition, "white")
+        table.add_row(mv.id, escape(mv.name), f"[{sev}]{mv.severity}[/{sev}]", mv.confidence,
+                      f"[{disp}]{mv.disposition}[/{disp}]")
     console.print(table)
-    console.print(
-        f"[dim]coverage_ratio={report.coverage_ratio:.2f} · "
-        f"{len(report.entries)} entr{'y' if len(report.entries) == 1 else 'ies'}[/dim]"
-    )
+    n = len(report.entries)
+    console.print(f"[dim]coverage_ratio={report.coverage_ratio:.2f} · {n} entr{'y' if n == 1 else 'ies'}[/dim]")
 
 
-@app.command("check")
-@handle_cli_errors
-def check(
-    model_type: str = typer.Argument(None, help="Model type (default: the project's first)."),
-    claim: list[str] = typer.Option(
-        None,
-        "--claim",
-        help="Claim string the gate should treat as required-for context. Repeat.",
-    ),
-) -> None:
-    """Run the AI completeness gate for a model type."""
-    report, _ = ops.run_completeness_gate(active_model_type(model_type), claims=claim or [])
-    _print_report(report)
+def _checked(report: Any, sha: str | None) -> None:
+    _report(report)
 
 
-@app.command("list")
-@handle_cli_errors
-def list_(
-    model_type: str = typer.Argument(None, help="Model type to list records for (default: the project's first)."),
-    disposition: str = typer.Option(
-        None,
-        "--disposition",
-        help="Filter by disposition: open, added_to_model, excluded, dismissed.",
-    ),
-) -> None:
-    """List missing-variable records for a model type."""
-    model_type = active_model_type(model_type)
-    if disposition is not None:
-        entries = ops.list_missing_variables(model_type, disposition_filter=disposition)
-    else:
-        report = ops.load_report(model_type)
-        entries = report.entries
-    if not entries:
-        console.print("[dim](no records match)[/dim]")
-        return
-    table = Table(show_header=True, header_style="bold")
-    table.add_column("ID")
-    table.add_column("Name")
-    table.add_column("Severity")
-    table.add_column("Disposition")
-    for mv in entries:
-        table.add_row(mv.id[:24] + "…", mv.name, mv.severity, mv.disposition)
-    console.print(table)
+def _changed(word: str) -> Any:
+    def human(mv: Any, sha: str | None) -> None:
+        extra = (f" (linked exclusion {mv.excluded_via_id})" if mv.excluded_via_id else "") + (
+            f" (factor {mv.added_entity_id})" if mv.added_entity_id else "")
+        done = f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""
+        console.print(f"[green]{word}[/green] [bold]{escape(mv.name)}[/bold]{extra}{done}")
+
+    return human
 
 
-@app.command("override")
-@handle_cli_errors
-def override(
-    model_type: str = typer.Argument(..., help="Model type."),
-    missing_var_id: str = typer.Argument(..., help="MissingVariable id."),
-    rationale: str = typer.Option(..., "--rationale", help="Why this variable is excluded."),
-) -> None:
-    """Override a missing-variable record by creating a linked Exclusion."""
-    mv, sha = ops.override_missing_variable(model_type, missing_var_id, rationale)
-    console.print(
-        f"[green]overrode[/green] [bold]{mv.name}[/bold] "
-        f"(linked Exclusion {mv.excluded_via_id}) · commit [cyan]{sha[:10]}[/cyan]"
-    )
-
-
-@app.command("dismiss")
-@handle_cli_errors
-def dismiss(
-    model_type: str = typer.Argument(..., help="Model type."),
-    missing_var_id: str = typer.Argument(..., help="MissingVariable id."),
-) -> None:
-    """Dismiss a missing-variable record without creating an Exclusion."""
-    mv, sha = ops.dismiss_missing_variable(model_type, missing_var_id)
-    console.print(
-        f"[green]dismissed[/green] [bold]{mv.name}[/bold] · commit [cyan]{sha[:10]}[/cyan]"
-    )
-
-
-@app.command("mark-added")
-@handle_cli_errors
-def mark_added(
-    model_type: str = typer.Argument(..., help="Model type."),
-    missing_var_id: str = typer.Argument(..., help="MissingVariable id."),
-    entity_id: str = typer.Option(..., "--entity-id", help="Entity that resolves the gap."),
-) -> None:
-    """Mark a missing-variable record as added-to-model."""
-    mv, sha = ops.mark_added_to_model(model_type, missing_var_id, entity_id)
-    console.print(
-        f"[green]marked added[/green] [bold]{mv.name}[/bold] (entity {mv.added_entity_id}) "
-        f"· commit [cyan]{sha[:10]}[/cyan]"
-    )
+command(app, "completeness.check", human=_checked)
+command(app, "completeness.list", human=_report)
+command(app, "completeness.override", human=_changed("overrode"))
+command(app, "completeness.dismiss", human=_changed("dismissed"))
+command(app, "completeness.mark-added", human=_changed("marked added"))

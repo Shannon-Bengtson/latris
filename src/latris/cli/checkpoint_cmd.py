@@ -2,20 +2,20 @@
 
 ``show`` lists the six checkpoints (framing, structure, values, surprise, testing, audience) and the one open now,
 with questions built from the model. ``record`` keeps the person's answers, ``skip`` carries on without
-them (with a reason the report shows), ``pace just-build`` stops asking for the rest of the model.
+them (with a reason the report shows), ``pace just-build`` stops asking for the rest of the model. Built
+from the operations' specs (``operations/specs/checkpoint.py``), as the routes are; this module holds how a
+person reads them, and the open checkpoint other commands show an agent.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.markup import escape
 
-from latris.cli._errors import handle_cli_errors
-from latris.cli._output import emit
+from latris.cli._spec import command
 from latris.operations import checkpoints as ops
 
 app = typer.Typer(
@@ -59,67 +59,28 @@ def open_checkpoint_for_agent() -> ops.Checkpoint | None:
         return None
 
 
-def _plain(c: ops.Checkpoint | None) -> dict[str, Any] | None:
-    return asdict(c) if c else None
+def _show(report: ops.CheckpointReport) -> None:
+    console.print(f"pace: {'just build (no checkpoints)' if report.pace == 'just_build' else 'ask the person'}")
+    for s in report.checkpoints:
+        console.print(f"  {s.id:<10} {s.phase:<24} {_STATE_TEXT[s.state]}")
+    if report.open:
+        console.print("\n" + checkpoint_text(report.open))
+    else:
+        console.print("\n[green]Nothing to ask the person right now.[/green]")
 
 
-@app.command("show")
-@handle_cli_errors
-def show() -> None:
-    """Every checkpoint's state, and the one to ask the person about now."""
-    report = ops.checkpoint_report()
+def _done(word: str) -> Any:
+    def human(entry: Any, sha: str | None) -> None:
+        console.print(f"{word} {entry.checkpoint} [cyan]{entry.id}[/cyan] · commit [cyan]{(sha or '')[:10]}[/cyan]")
 
-    def human() -> None:
-        console.print(f"pace: {'just build (no checkpoints)' if report.pace == 'just_build' else 'ask the person'}")
-        for s in report.checkpoints:
-            console.print(f"  {s.id:<10} {s.phase:<24} {_STATE_TEXT[s.state]}")
-        if report.open:
-            console.print("\n" + checkpoint_text(report.open))
-        else:
-            console.print("\n[green]Nothing to ask the person right now.[/green]")
-
-    emit({"pace": report.pace, "open": _plain(report.open),
-          "checkpoints": [asdict(s) for s in report.checkpoints]}, human=human)
+    return human
 
 
-@app.command("record")
-@handle_cli_errors
-def record(
-    checkpoint: str = typer.Argument(..., help="framing | structure | values | surprise | testing | audience"),
-    answers: str = typer.Option(..., "--answers", "-a", help="What the person said, in their words."),
-    question: list[str] = typer.Option(
-        None, "--question", "-q", help="A question you asked (repeatable; default: the checkpoint's own)."
-    ),
-    via: str = typer.Option(None, "--via", help="How the answers reached you, e.g. 'chat' (default: the agent)."),
-) -> None:
-    """Record the person's answers at a checkpoint."""
-    entry, sha = ops.record_input(checkpoint, answers, questions=question or None, via=via)  # type: ignore[arg-type]
-    emit(entry, commit_sha=sha, human=lambda: console.print(
-        f"[green]recorded[/green] {checkpoint} [cyan]{entry.id}[/cyan] · commit [cyan]{sha[:10]}[/cyan]"))
+def _paced(r: Any, sha: str | None) -> None:
+    console.print(f"[green]pace:[/green] {r.pace.replace('_', '-')} · commit [cyan]{(sha or '')[:10]}[/cyan]")
 
 
-@app.command("skip")
-@handle_cli_errors
-def skip(
-    checkpoint: str = typer.Argument(..., help="framing | structure | values | surprise | testing | audience"),
-    reason: str = typer.Option(..., "--rationale", "-r", help="Why you're carrying on without the person."),
-    via: str = typer.Option(None, "--via", help="Who decided to carry on, e.g. 'chat' (default: the agent)."),
-) -> None:
-    """Carry on past a checkpoint without the person; the report says so, and why."""
-    entry, sha = ops.skip_checkpoint(checkpoint, reason, via=via)  # type: ignore[arg-type]
-    emit(entry, commit_sha=sha, human=lambda: console.print(
-        f"[yellow]skipped[/yellow] {checkpoint} [cyan]{entry.id}[/cyan] · commit [cyan]{sha[:10]}[/cyan]"))
-
-
-@app.command("pace")
-@handle_cli_errors
-def pace(
-    value: str = typer.Argument(..., help="just-build (the person asked you to carry on alone) | ask"),
-) -> None:
-    """Stop asking for the rest of the model (``just-build``), or start again (``ask``)."""
-    chosen = {"just-build": "just_build", "just_build": "just_build", "ask": "ask"}.get(value)
-    if chosen is None:
-        raise ValueError("pace must be 'just-build' or 'ask'")
-    log, sha = ops.set_pace(chosen)  # type: ignore[arg-type]
-    emit({"pace": log.pace}, commit_sha=sha, human=lambda: console.print(
-        f"[green]pace:[/green] {value} · commit [cyan]{sha[:10]}[/cyan]"))
+command(app, "checkpoint.show", human=_show)
+command(app, "checkpoint.record", human=_done("[green]recorded[/green]"))
+command(app, "checkpoint.skip", human=_done("[yellow]skipped[/yellow]"))
+command(app, "checkpoint.pace", human=_paced)

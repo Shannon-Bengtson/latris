@@ -41,6 +41,7 @@ from latris.server.routes import (
     attributes,
     build,
     challenges,
+    checkpoints,
     checks,
     completeness,
     compose,
@@ -300,6 +301,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(analysis.router)
     app.include_router(annotations.router)
     app.include_router(checks.router)
+    app.include_router(checkpoints.router)
     app.include_router(gates.router)
     app.include_router(nodes.router)
     app.include_router(edges.router)
@@ -325,6 +327,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(lineage.router)
     app.include_router(library.router)
     app.include_router(contract.router)
+    app.include_router(contract.predict_router)
     app.include_router(model_tests.router)
     app.include_router(maturity.router)
     app.include_router(datasets.router)

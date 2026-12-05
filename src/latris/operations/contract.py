@@ -58,6 +58,15 @@ def model_types(paths: ProjectPaths) -> list[str]:
     return sorted(p.stem for p in d.glob("*.yaml")) if d.is_dir() else []
 
 
+def types(*, root: Path | None = None) -> dict[str, list[str]]:
+    """Which model types can have a contract (``available``: they compute outputs from inputs), and which
+    have one in this project (``declared``)."""
+    from latris.operations import formalisms
+
+    return {"available": [f.model_type for f in formalisms.all_formalisms() if f.predictor],
+            "declared": model_types(require_project(root))}
+
+
 def default_model_type(model_type: str | None, paths: ProjectPaths) -> str:
     """``model_type`` if given; else the one model type with a contract here."""
     if model_type:

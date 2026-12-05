@@ -147,6 +147,8 @@ def _formalisms(root: Path) -> None:
     _toc(root)
     _markov(root)
     _eq(root)
+    _completeness(root)
+    _contract(root)
 
 
 # ── mcda ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -311,6 +313,26 @@ def _eq(root: Path) -> None:
     eq.set_scenario("Shallow", ["Depth=0.5 m"], root=root)
 
 
+def _contract(root: Path) -> None:
+    """contract: the contract drafted for the first model type that has one (the system dynamics model here)."""
+    from latris.operations import contract
+    from latris.operations.specs.contract import example_type
+
+    contract.init(example_type(), root=root)
+
+
+def _completeness(root: Path) -> None:
+    """completeness: one open missing-variable record, with the ID the examples name."""
+    from latris.operations.completeness import save_report
+    from latris.operations.specs.completeness import EXAMPLE_MISSING, example_type
+    from latris.schema import CompletenessReport, MissingVariable
+
+    record = MissingVariable(id=EXAMPLE_MISSING, name="Funding", rationale="Grants pay for coordinators.",
+                             severity="required", confidence="high")
+    save_report(CompletenessReport(model_type=example_type(), entries=[record]), subject="Completeness record",
+                root=root)
+
+
 def _bn(root: Path) -> None:
     from latris.operations import bn, bn_scenarios
     from latris.operations import edges as edge_ops
@@ -389,6 +411,7 @@ def _mock_ai(root: Path) -> None:
     from latris.ai.prompts import get
     from latris.ai.proposals import (
         AssumptionsProposal,
+        CompletenessGateResult,
         InterpretProseResult,
         NewConnectionsProposal,
     )
@@ -403,6 +426,7 @@ def _mock_ai(root: Path) -> None:
         get("SuggestVariables").response_model(),  # type: ignore[misc]
         AssumptionsProposal(target_id=workload, assumptions=[DraftAssumption(statement="Hours are logged.")]),
         NewConnectionsProposal(proposals=[EdgeProposal(from_id=workload, to_id=drain, rationale="Mock.")]),
+        CompletenessGateResult(coverage_ratio=1.0),
     ]
     MockAdapter.reset_shared()
     for parsed in answers:
