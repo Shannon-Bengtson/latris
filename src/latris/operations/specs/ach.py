@@ -13,7 +13,7 @@ from latris.schema.common import ProvenanceOrigin
 ORIGIN_HELP = "Where the rating comes from (human-direct, human-elicited, literature, ai-proposed, …)."
 
 
-class ElementInput(BaseModel):
+class AchElementInput(BaseModel):
     target: str = Arg(help="Node ID, ID prefix, or label.")
     element: ACHElement = Arg(help="hypothesis | evidence_item")
 
@@ -25,7 +25,7 @@ class Element(BaseModel):
 
 @operation("ach.element", cli="ach element", route=("POST", "/api/ach/element"), step="formalise.definitions",
            mutates=True, output=Element, examples=[{"target": "Workload", "element": "hypothesis"}])
-def element(inp: ElementInput, ctx: OpContext) -> Done[Element]:
+def element(inp: AchElementInput, ctx: OpContext) -> Done[Element]:
     """Make a factor a hypothesis (a possible explanation) or an evidence item (a fact, report, argument or
     absence). An evidence item can carry its own sources: `latris evidence add <item> description <key>`."""
     from latris.operations import ach

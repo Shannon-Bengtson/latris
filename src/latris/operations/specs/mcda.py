@@ -13,7 +13,7 @@ from latris.schema.mcda import Direction, MCDACriterionEntry, MCDAElement, MCDAS
 ORIGIN_HELP = "Where the value comes from (human-direct, human-elicited, literature, data-derived, ai-proposed, …)."
 
 
-class ElementInput(BaseModel):
+class McdaElementInput(BaseModel):
     target: str = Arg(help="Node ID, ID prefix, or label.")
     element: MCDAElement = Arg(help="option | criterion")
 
@@ -25,7 +25,7 @@ class Element(BaseModel):
 
 @operation("mcda.element", cli="mcda element", route=("POST", "/api/mcda/element"), step="formalise.definitions",
            mutates=True, output=Element, examples=[{"target": "Option East", "element": "option"}])
-def element(inp: ElementInput, ctx: OpContext) -> Done[Element]:
+def element(inp: McdaElementInput, ctx: OpContext) -> Done[Element]:
     """Make a factor an option (something you could choose) or a criterion (something options are judged on)."""
     from latris.operations import mcda
 
@@ -89,7 +89,7 @@ def score(inp: ScoreInput, ctx: OpContext) -> Done[MCDAScoreEntry]:
     return Done(entry, sha)
 
 
-class Problem(BaseModel):
+class McdaProblem(BaseModel):
     target_id: str | None
     message: str
 
@@ -104,7 +104,7 @@ class Model(BaseModel):
     options: list[str]
     criterion_ids: list[str]
     labels: dict[str, str]
-    problems: list[Problem]
+    problems: list[McdaProblem]
 
 
 @operation("mcda.show", cli="mcda show", route=("GET", "/api/mcda/model"), step="formalise", output=Model,
@@ -118,7 +118,7 @@ def show(inp: NoInput, ctx: OpContext) -> Model:
     return Model(elements=mcda.get_elements(root=ctx.root), criteria=mcda.get_criteria(root=ctx.root).entries,
                  scores=mcda.get_scores(root=ctx.root).entries, options=m.options, criterion_ids=m.criteria,
                  labels={k: v for k, v in m.labels.items() if k in shown},
-                 problems=[Problem(target_id=p.target_id, message=p.message) for p in m.problems])
+                 problems=[McdaProblem(target_id=p.target_id, message=p.message) for p in m.problems])
 
 
 analyse_op("mcda", "mcda", model_type="mcda", doc="Rank the options, show each criterion's contribution, dominated "

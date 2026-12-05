@@ -15,7 +15,7 @@ from latris.schema.decision_tree import DTBranchEntry, DTChanceEntry, DTElement,
 ORIGIN_HELP = "Where the value comes from (human-direct, human-elicited, literature, data-derived, ai-proposed, …)."
 
 
-class ElementInput(BaseModel):
+class DtElementInput(BaseModel):
     target: str = Arg(help="Node ID, ID prefix, or label.")
     element: DTElement = Arg(help="decision | chance | terminal")
 
@@ -27,7 +27,7 @@ class Element(BaseModel):
 
 @operation("dt.element", cli="dt element", route=("POST", "/api/dt/element"), step="formalise.definitions",
            mutates=True, output=Element, examples=[{"target": "Tree wait", "element": "terminal"}])
-def element(inp: ElementInput, ctx: OpContext) -> Done[Element]:
+def element(inp: DtElementInput, ctx: OpContext) -> Done[Element]:
     """Give a factor its node type: decision (someone chooses), chance (the world does) or terminal (a payoff).
 
     Branches are ordinary links from parent to child (`latris edge add <parent> <child> --kind conditional`);
@@ -114,7 +114,7 @@ def settings(inp: SettingsInput, ctx: OpContext) -> Done[DTSettings]:
     return Done(s, sha)
 
 
-class Tree(BaseModel):
+class DtTree(BaseModel):
     """Everything the tree is made of (node ``elements``, ``branches`` by link ID, ``payoffs``, ``chances``
     named, ``settings``) and, from the root, the tree with its expected values (``analysis``, as `dt analyse`
     gives it, unrecorded)."""
@@ -127,12 +127,12 @@ class Tree(BaseModel):
     analysis: dict[str, Any]
 
 
-@operation("dt.show", cli="dt show", route=("GET", "/api/dt/tree"), step="formalise", output=Tree, examples=[{}])
-def show(inp: NoInput, ctx: OpContext) -> Tree:
+@operation("dt.show", cli="dt show", route=("GET", "/api/dt/tree"), step="formalise", output=DtTree, examples=[{}])
+def show(inp: NoInput, ctx: OpContext) -> DtTree:
     """The tree from the root, with expected values; → marks the best choice at each decision."""
     from latris.operations import decision_tree as dt
 
-    return Tree(elements=dt.get_elements(root=ctx.root), branches=dt.get_branches(root=ctx.root).entries,
+    return DtTree(elements=dt.get_elements(root=ctx.root), branches=dt.get_branches(root=ctx.root).entries,
                 payoffs=dt.get_payoffs(root=ctx.root).entries, chances=dt.get_chances(root=ctx.root).entries,
                 settings=dt.get_settings(root=ctx.root), analysis=dt.analyse(root=ctx.root))
 

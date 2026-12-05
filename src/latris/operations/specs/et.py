@@ -46,7 +46,7 @@ def _pairs(answers: list[Answer]) -> list[tuple[str, str]]:
     return [(a.heading, a.answer) for a in answers]
 
 
-class ElementInput(BaseModel):
+class EtElementInput(BaseModel):
     target: str = Arg(help="Node ID, ID prefix, or label.")
     element: ETElement = Arg(help="initiating_event | functional_event | end_state")
 
@@ -58,7 +58,7 @@ class Element(BaseModel):
 
 @operation("et.element", cli="et element", route=("POST", "/api/et/element"), step="formalise.definitions",
            mutates=True, output=Element, examples=[{"target": "ET explosion", "element": "end_state"}])
-def element(inp: ElementInput, ctx: OpContext) -> Done[Element]:
+def element(inp: EtElementInput, ctx: OpContext) -> Done[Element]:
     """Give a factor its place in the event tree.
 
     The initiating event starts every sequence. A functional event is a heading: a question answered yes or no
@@ -112,19 +112,19 @@ class RemoveSequenceInput(BaseModel):
     _text = field_validator("answers", mode="before")(classmethod(lambda cls, v: _answers(v)))
 
 
-class Removed(BaseModel):
+class EtRemoved(BaseModel):
     answers: list[Answer]
 
 
 @operation("et.remove-sequence", cli="et remove-sequence", route=("POST", "/api/et/sequence/remove"),
-           step="formalise.definitions", mutates=True, output=Removed,
+           step="formalise.definitions", mutates=True, output=EtRemoved,
            examples=[{"answers": ["ET detected=yes"]}])
-def remove_sequence(inp: RemoveSequenceInput, ctx: OpContext) -> Done[Removed]:
+def remove_sequence(inp: RemoveSequenceInput, ctx: OpContext) -> Done[EtRemoved]:
     """Remove the sequence with exactly these answers."""
     from latris.operations import event_tree as et
 
     sha = et.remove_sequence(_pairs(inp.answers), root=ctx.root)
-    return Done(Removed(answers=inp.answers), sha)
+    return Done(EtRemoved(answers=inp.answers), sha)
 
 
 class ProbabilityInput(BaseModel):
@@ -173,7 +173,7 @@ def frequency(inp: FrequencyInput, ctx: OpContext) -> Done[ETFrequencyEntry]:
     return Done(entry, sha)
 
 
-class Tree(BaseModel):
+class EtTree(BaseModel):
     """Everything the tree is made of (``elements``, the ``structure`` (headings and sequences),
     ``probabilities``, ``frequencies``) and its sequences worked through (``analysis``, as `et analyse` gives
     it, unrecorded)."""
@@ -185,12 +185,12 @@ class Tree(BaseModel):
     analysis: dict[str, Any]
 
 
-@operation("et.show", cli="et show", route=("GET", "/api/et/tree"), step="formalise", output=Tree, examples=[{}])
-def show(inp: NoInput, ctx: OpContext) -> Tree:
+@operation("et.show", cli="et show", route=("GET", "/api/et/tree"), step="formalise", output=EtTree, examples=[{}])
+def show(inp: NoInput, ctx: OpContext) -> EtTree:
     """The tree as its sequences (· = not asked on that branch)."""
     from latris.operations import event_tree as et
 
-    return Tree(elements=et.get_elements(root=ctx.root), structure=et.get_structure(root=ctx.root),
+    return EtTree(elements=et.get_elements(root=ctx.root), structure=et.get_structure(root=ctx.root),
                 probabilities=et.get_probabilities(root=ctx.root).entries,
                 frequencies=et.get_frequencies(root=ctx.root).entries, analysis=et.analyse(root=ctx.root))
 
