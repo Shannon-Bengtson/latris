@@ -426,6 +426,7 @@ end-to-end, organised into categories:
 | `AttackThisModel` | M12 | model | insight (read-only) |
 | `ScopeCheck` | M12 | model | insight (read-only) |
 | `FindNewConnections` | M12 | model | action (selective approval) |
+| `FindCounterPathway` | — | model | hybrid (critique + proposal) |
 | `RunElicitationInterview` | M14 | model | workflow (multi-turn) |
 | `GeneratePack` | M15 | model | insight |
 | `ProjectToFormalView` | GUI | model | insight |

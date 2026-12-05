@@ -7,7 +7,7 @@ place: project
 
 ## Where collaboration lives
 
-Open the **Versions** view (top-right). Everything about working with other people lives here, alongside the version tree — there is no separate sync screen.
+Open the **Versions** view with **Share & History** (top-right). Everything about working with other people lives here, alongside the version tree — there is no separate sync screen.
 
 ## Sharing a project
 

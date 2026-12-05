@@ -19,6 +19,6 @@ The asymmetry of Phase 3 is closed: the AI can propose to demote prior-approved 
 
 ## How it flows
 
-1. Open the edge inspector, click "Challenge edge (adversarial)" — the proposal queues to the Adversarial Review Tray.
+1. Select the edge and, under AI Actions in the inspector, click "Counter-argue the edge" — the proposal queues to the Adversarial Review Tray.
 2. Review the counter-mechanism prose, then the proposed action. Rationale + confidence travel together.
 3. Approve to apply, reject to discard.

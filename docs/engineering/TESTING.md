@@ -79,7 +79,7 @@ what to do.
 | `tests/test_places.py` | Every CLI command, server route and help topic declares its place in the workflow structure (`PLACE` in its module, `place:` in a topic's header); composites name what they carry out; the CLI reference's "Commands by stage and track" index is current (`python scripts/gen_cli_index.py`). |
 | `tests/schema/test_model_types.py` | Model-type text is about the method, never the GUI's status. |
 | `tests/schema/test_targets.py` | Every ID kind is placed in `schema/targets.py`: something a provenance entry can be about, something that will be, or something that never is, with the reason. |
-| `tests/operations/test_targets.py` | One resolver: a module that writes an entry (an assumption, a decision, a question, a sign-off, a challenge, evidence) finds its target with `operations/targets.py`, and each writer refuses a target that names nothing. The two modules that write an entry about an ID they just made are listed there; the list only shrinks. |
+| `tests/operations/test_targets.py` | One resolver: a module that writes an entry (an assumption, a decision, a question, a sign-off, a challenge, evidence) finds its target with `operations/targets.py`, and each writer refuses a target that names nothing. A module that writes an entry about an ID it just made is listed there; the list only shrinks. |
 | `tests/schema/test_declared_values.py` | Declared values: every typed value name the code uses (`sd:constant`, a value file, a range's cell) is in its model type's `ModelTypeSpec.values`, or listed as not a value with the reason; an entry naming an undeclared one is refused. A model type that gains a value, or code that writes a typed name, without the declaration fails it. |
 | `tests/operations/test_scenarios.py` | A scenario has an ID: saving it again keeps it, an entry is about it by name, a rename keeps its entries and its results, a check doesn't age its results, a name two model types share asks for the ID. |
 | `tests/operations/test_one_writer.py` | One writer: only `operations/provenance.py` constructs a provenance entry or writes an entry file; every kind has one file in `provenance/`; evidence leaves with its target and the other kinds stay. The list of exceptions is empty. |
@@ -95,6 +95,7 @@ what to do.
 | `tests/test_help_covers_model_types.py` | Every stable model type in the registry has a help topic of its own (category `model-types`, the type named in its title) and an entry in the overview topic's list of current types; no topic stands for two types, and the overview lists nothing that isn't one. |
 | `tests/test_public_content_check.py` | The public-content scanner (`scripts/check_public_content.py`, run on every pull request by `public-content.yml` against a private list) finds a listed term in added lines, file names and commit messages, and never prints the term. |
 | `tests/test_wording_guard.py` | What a person or a prompt reads (help topics; the strings and pydantic descriptions in `ai/prompts/`, `ai/context/`, `ai/proposals/`) says "model map", never "substrate" (code, paths and anything in backticks are left alone); the help topic of a model type whose links aren't causes says "causal" only to name a causal type; nothing describes Latris itself as a causal-modelling tool. |
+| `tests/test_docs_guard.py` | The docs say what the code does. In every Markdown doc (README, `docs/`, the help topics, the agent notes, `llms.txt`): relative links and `#anchors` resolve; every `latris ...` command and its `--options` exist (`latris <kind> <verb>` stands for every kind of entry); every command has a line in `CLI_REFERENCE.md`; every `/api/...` path is a route; every `src/latris/...` file, and every name a doc gives as <code>file.py::name</code>, exists; a count of ten or more model types is the registry's; every doc under `docs/` is linked from `docs/README.md`; a help topic's "see *Title*" names a topic. A section cited as `DOC.md → "Heading"` (in a doc or the code) exists; SCHEMA_NOTES' file map names every file `repo/layout.py` makes, and nothing else. What a doc names on purpose that isn't here (the app's routes, the planned `compile/`) is listed in the test with why. |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
 
@@ -141,7 +142,9 @@ A change to latris is done when:
 3. `python -m ruff check src tests` is clean and the full suite passes (`python -m pytest`).
 4. If the API changed, the app's types are regenerated there (`scripts/gen-api-types.sh` in the app repo)
    and the app typechecks.
-5. This file and `CLAUDE.md` still describe how things work.
+5. This file and `CLAUDE.md` still describe how things work, and every doc the change makes wrong is
+   fixed (the docs guard, `tests/test_docs_guard.py`, catches the mechanical part: commands, options,
+   routes, files, links and counts; prose about behaviour is still yours to read).
 
 ## Speed
 
@@ -202,7 +205,8 @@ Three scheduled runs look at what a push doesn't:
   files, so the trend shows), audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture), duplication (jscpd), lint beyond the project's rules, and the length
-  of each ratchet list. The report is the run's summary page, kept as an artifact for 90 days. It fails
+  of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
+  name a closed issue (`--docs`; it needs the network, so it isn't in the suite). The report is the run's summary page, kept as an artifact for 90 days. It fails
   only on a known vulnerability or a failing test; then it opens an issue labelled `health-check` (or
   comments on the open one) and closes it when a run passes. Each run also rewrites one open issue labelled
   `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for

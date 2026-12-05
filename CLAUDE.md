@@ -26,12 +26,7 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   formalism"). What comes next is in
   [`docs/engineering/ROADMAP.md`](./docs/engineering/ROADMAP.md).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
-  (Asia, Bass, SIR, Lotka-Volterra, Pearl's examples from 1985 and 2009, Korb &
-  Nicholson's networks, Kosko's cognitive map, Stylios & Groumpos's tank-process map, the FME bacterial growth uncertainty, loop dominance in the Bass model, DAGitty's example DAGs, Senge's
-  archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
-  semantics, the NRC pressure tank and three-motor system, INL's heat exchanger leak event tree, NASA's lunar base event tree, Harsono's LOPA bow-tie, HSE's tank overfill LOPA, Angelis's colorectal MCDA, the DCLG manual's toaster MCDA, Ishigami, Manning,
-  Van Evera's tests, Hernán & Robins's NHEFS estimate, Briggs's hip replacement, Bernal's interrupted
-  time series, ALARM learned from data, the lynx-hare calibration, flexsurv's breast cancer survival fit) with the results each
+  (the list, with each one's source, is [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md)) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library
   (`operations/library.py`): `latris init --from <id>` and `/api/library` start a
   project from one. A new one needs a folder
@@ -183,6 +178,17 @@ README, `docs/` (design docs, `CLI_REFERENCE.md`, the docs index), help topics,
 `llms.txt`, and these notes. A pull request that changes behaviour without its
 docs isn't ready. If a doc is already wrong, fix that too.
 
+To find what your change makes wrong, search the docs for every name you
+changed (a command, an option, a file, a class, a route). `tests/test_docs_guard.py`
+catches the mechanical part (commands and options, routes, files, links, the
+model-type count); what a doc says a feature does is still yours to read.
+
+Write docs that can't drift. Don't write a count ("53 route modules"), a
+version ("pins 0.24.0") or a copy of a list a registry or another doc already
+keeps (the replications, the model types, the project's files): name the
+source instead. Don't leave "not built", "planned" or "on its branch" on a line
+once the work merges; the pull request that merges it updates the line.
+
 ## Worked example is the acceptance test
 
 Every new CLI command or user-facing feature must be added to
@@ -205,7 +211,7 @@ bash scripts/bump-version.sh 0.3.1 --no-tag  # bump + commit only
 ```
 
 **Releasing (the normal way, from anywhere):** run the Publish workflow on
-main with the new version — `gh workflow run publish.yml -f version=0.19.0`
+main with the new version — `gh workflow run publish.yml -f version=X.Y.Z`
 (or Actions → Publish → Run workflow). It runs the bump script, pushes the
 bump commit and the `v*` tag to main, and publishes to PyPI. Watch it with
 `gh run watch`. Pushing a `v*` tag cut locally still publishes too. Either
@@ -215,22 +221,37 @@ PyPI and can't be taken back, so never start one (workflow run or tag push)
 without their go-ahead. Pushing or merging to `main` is theirs to approve
 too; work on a branch and open a pull request.
 
-**After a release, the sibling repos follow** (each a pull request there):
-the app repo pins it, latris-examples bumps
-`requirements.txt` (the gallery rebuilds), and latris-site reruns its
-`tools/build.py` commands (changelog, `llms.txt`, generated model-type pages).
-Publish opens these itself: its last job, `follow-ups`, waits until PyPI
-serves the version, then sends each sibling a `latris-released`
-`repository_dispatch` with the version and the release notes, and each
-sibling's `latris-release.yml` opens a pull request on branch
-`latris-<version>`. Nothing merges by itself; merging stays the founder's
-call. A failed dispatch turns the job red and is listed in the run summary;
-rerun that job, or run the sibling's Latris release workflow by hand
+## The four repos and a release
+
+This is the one description of how the repos fit together and what follows a
+release; the others link here and keep only what is their own.
+
+| Repo | What it is | What it pins | Merging to `main` |
+|---|---|---|---|
+| **latris** (public) | the library, CLI and server; PyPI `latris` | — | a release is the Publish workflow (above) |
+| **latris-app** (private) | the app at app.latris.app, and the presentation layer (`latris_present`) | latris, in `backend-version.txt` (`scripts/pin-backend.sh` changes every place) | deploying is the Deploy workflow, not a merge |
+| **latris-site** (public) | latris.app, GitHub Pages; its `/changelog/`, `/methods/reference/`, `llms.txt` and model-type pages are generated from latris (`tools/build.py`) | — (its `check.yml` reads the latest latris) | publishes latris.app |
+| **latris-examples** (public) | the gallery's example models and the library pages, built and committed into latris-site | latris in `requirements.txt`; the app commit whose `latris_present` renders the pages in `latris-app-ref.txt` | rebuilds the gallery, which publishes latris.app |
+
+Every merge to `main` and every release is the founder's call.
+
+**After a release, the siblings follow**, each as a pull request on branch
+`latris-<version>` that nothing merges by itself: the app re-pins it;
+latris-examples bumps
+`requirements.txt`; latris-site reruns its `tools/build.py` commands and lists
+in the pull request what `--facts` found wrong in its hand-written pages.
+Publish's last job, `follow-ups`, waits until PyPI serves the version, then
+sends each sibling a `latris-released` `repository_dispatch` with the version
+and the release notes; each sibling's `latris-release.yml` opens its pull
+request. A failed dispatch turns the job red and is listed in the run
+summary; rerun that job, or run the sibling's workflow by hand
 (`gh workflow run latris-release.yml -R Shannon-Bengtson/<repo> -f
-version=X`). Setup, once: the `SIBLING_DISPATCH_TOKEN` secret here, a
-fine-grained token with Contents read/write on the three sibling repos, and
-in each sibling, Settings → Actions → "Allow GitHub Actions to create and
-approve pull requests". Pull requests opened with a workflow's own token
-don't start CI there, so the app repo's workflow uses its optional
-`RELEASE_PR_TOKEN` secret when it's set; otherwise run its CI on the branch
-by hand.
+version=X.Y.Z`).
+
+Setup, once: the `SIBLING_DISPATCH_TOKEN` secret here (a fine-grained token
+with Contents read/write on the three siblings), and in each sibling,
+Settings → Actions → "Allow GitHub Actions to create and approve pull
+requests". A pull request opened with a workflow's own token starts no CI
+there: the app's workflow uses its optional `RELEASE_PR_TOKEN` secret when
+it's set (otherwise run its CI on the branch by hand), and latris-site's
+runs `--facts` itself.

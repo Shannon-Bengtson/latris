@@ -95,7 +95,7 @@ repository. Start at the repo-root [README](../README.md).
   version (a milestone or a commit) if asked; `contract diff` says whether a
   newer version breaks a caller. Every model type that computes outputs
   from inputs — via CLI `contract` and `predict`, `/api/contract*`,
-  `/api/predict`, and Python `latris.load()` ([design](engineering/PREDICT.md); [how the remaining types were added](engineering/PREDICT_NEXT.md)).
+  `/api/predict`, and Python `latris.load()` ([design](engineering/PREDICT.md)).
 - Global sensitivity analysis over the same ranges: Sobol indices (each
   input's share of a result's variance, alone and with interactions) or
   Morris screening, for the risk types, decision trees, Markov, SD and
@@ -139,7 +139,7 @@ agents: read these before changing code.
 
 1. [`ARCHITECTURE.md`](engineering/ARCHITECTURE.md) — three-layer
    architecture, module layout, repository layout, CLI ↔ GUI boundary,
-   the five chokepoint files.
+   the six chokepoint files.
 2. [`SCHEMA_NOTES.md`](engineering/SCHEMA_NOTES.md) — pydantic models
    to YAML mapping; provenance origin and the check; source-id
    reference pattern.
@@ -157,40 +157,34 @@ agents: read these before changing code.
    copy carries: source checks and extracts (re-verified on import), prose
    marked stale where the copy's claims differ, and what is still dropped
    ([#93](https://github.com/Shannon-Bengtson/latris/issues/93)).
-9. [`ELICITATION_REPORTS.md`](engineering/ELICITATION_REPORTS.md) — fixed
-   (#56): recorded elicitation sessions didn't appear in reports (the
-   exporters resolved their files against the wrong folder); what changed,
-   and related notes on how challenges are written up.
-10. [`TELEMETRY.md`](engineering/TELEMETRY.md) — what the library records
-    about its use, where it goes (a local file unless upload is turned on),
-    and how to switch it off.
-11. [`WORKFLOW_STRUCTURE.md`](engineering/WORKFLOW_STRUCTURE.md) — the one
+9. [`TELEMETRY.md`](engineering/TELEMETRY.md) — what the library records
+   about its use, where it goes (a local file unless upload is turned on),
+   and how to switch it off.
+10. [`WORKFLOW_STRUCTURE.md`](engineering/WORKFLOW_STRUCTURE.md) — the one
     list of stages, steps and tracks (`schema/workflow.py`) that every
     command, analysis, route and help topic declares, so reports, help and
     chat tools group the same way; and the rules for placing each.
-12. [`REPLICATIONS.md`](engineering/REPLICATIONS.md) — the textbook models
+11. [`REPLICATIONS.md`](engineering/REPLICATIONS.md) — the textbook models
     Latris reproduces: how each is built and checked, which source it was
     checked against, the errors found in the sources, and the gaps in Latris
     the replications exposed.
-13. [`REPORT-SURFACE.md`](engineering/REPORT-SURFACE.md) — how models reach
+12. [`REPORT-SURFACE.md`](engineering/REPORT-SURFACE.md) — how models reach
     the report: what the library's Markdown report owns, and what apps
     built on it read (result kinds, chart markers, the surface manifest).
-14. Design notes for single features: [`PREDICT.md`](engineering/PREDICT.md)
+13. Design notes for single features: [`PREDICT.md`](engineering/PREDICT.md)
     (contract and predict, the public Python API),
     [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
     [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md).
-15. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — agreed, not
-    built: a Test stage between Analyse and Interpret (verification,
-    behaviour tests, tests against data, comparison tests, tests against
-    outcomes), what moves into it, and what the report shows when a model has
+14. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — the Test stage
+    between Analyse and Interpret (verification, behaviour tests, tests
+    against data, comparison tests, tests against outcomes): the rules a test
+    holds to, the guards on them, and what the report shows when a model has
     no tests.
-16. [`PROVENANCE.md`](engineering/PROVENANCE.md) — agreed, the first
-    step built (the target registry and the one resolver): one rule for
-    provenance. Anything that asserts something can be the target of an
-    entry (evidence, assumption, decision, exclusion, question, challenge,
-    sign-off); everything authored carries the same four fields; and the
-    guards that keep new features to the rule. Its "Order of work" has the
-    steps and their issues.
+15. [`PROVENANCE.md`](engineering/PROVENANCE.md) — one rule for provenance.
+    Anything that asserts something can be the target of an entry (evidence,
+    assumption, decision, exclusion, question, challenge, sign-off);
+    everything authored carries the same four fields; and the guards that
+    keep new features to the rule.
 
 ### The worked example (`../worked_example/`)
 

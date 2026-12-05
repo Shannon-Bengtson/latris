@@ -134,70 +134,25 @@ schema".
 
 ## Repository layout (modelling project)
 
+The top level of a project; every file in it, with its schema model, is in
+[`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) → "Entity → file map", which a guard holds
+to `repo/layout.py`.
+
 ```
 project-name/
-├── project.yaml                   # problem statement, schema version, config
-├── research-base/
-│   ├── references.yaml            # reference library (primary evidence store)
-│   ├── references.bib             # reserved for BibTeX import/export (created empty)
-│   └── notes.md                   # user research notes
-├── substrate/
-│   ├── conceptual.yaml            # Layer 2 lingua franca: entities + edges
-│   ├── attributes/                # per-entity attributes, one file per type
-│   │   ├── descriptions.yaml
-│   │   ├── confidence.yaml
-│   │   └── polarity.yaml
-│   └── mappings.yaml              # mapping registry (Layer 2 ↔ Layer 3)
-├── views/
-│   ├── cld.yaml                   # CLD projection
-│   ├── dag.yaml                   # DAG projection
-│   ├── roles/                     # <model_type>-roles.yaml: formalism roles
-│   ├── parameters/                # <model_type>-<attribute>.yaml: bn-cpt.yaml, etc.
-│   └── contracts/                 # <model_type>.yaml: inputs and outputs (contract, predict)
-├── data/                          # dataset management
-│   ├── datasets.yaml              # DatasetLibrary (all registered datasets)
-│   ├── versions.yaml              # DatasetVersionLibrary (all snapshots)
-│   ├── files/                     # raw CSV/TSV files by dataset name
-│   └── actions/                   # per-dataset audit logs (one file per dataset)
-│       └── {dataset_id}.yaml      # DataActionLog
-├── analysis/                      # analysis outputs + interpretation
-│   ├── findings.jsonl             # append-only findings log
-│   ├── interpretation.yaml        # InterpretSection content
-│   ├── runs.jsonl                 # AnalysisRun records (operations/analysis_runs.py)
-│   ├── outputs/<run_id>.json      # recorded results (operations/analysis_results.py)
-│   └── report.yaml                # results hidden from reports
-├── layout/                        # excluded from semantic diffs
-│   ├── conceptual.layout.yaml
-│   ├── cld.layout.yaml
-│   └── dag.layout.yaml
-├── provenance/                    # the seven kinds of entry, one file each, and the other logs
-│   ├── evidence.yaml              # citations: the claim layer
-│   ├── assumptions.yaml
-│   ├── decisions.yaml             # with why each model type was chosen (project choose)
-│   ├── challenges.yaml
-│   ├── signoffs.yaml
-│   ├── sessions.yaml
-│   ├── questions.yaml
-│   ├── exclusions.yaml
-│   ├── predictions.yaml
-│   ├── person-input.yaml          # what the person said at each checkpoint
-│   ├── review-sessions.yaml       # ReviewSession lifecycle records
-│   └── elicitations/              # per-session files
-├── ai/
-│   ├── interactions.jsonl         # append-only AI log
-│   └── project-context.md
-├── tests/
-│   ├── tests.yaml                 # the tests of the model (operations/model_tests.py)
-│   └── runs.jsonl                 # every run of one, append-only
-├── communicate/                   # report, story and explorer configuration
-├── reports/
-│   ├── draft.md
-│   └── exports/                   # git-ignored by default
-└── .graph-tooling/
-    ├── version                    # schema version, for migrations
-    ├── lineage-node.yaml          # current version metadata
-    ├── milestones.yaml            # milestone log for current branch
-    └── telemetry.jsonl            # local telemetry mirror, git-ignored (TELEMETRY.md)
+├── project.yaml        # problem statement, schema version, config
+├── research-base/      # references and research notes
+├── substrate/          # Layer 2: factors and links, their attributes, the mapping registry
+├── views/              # Layer 3: one file per model type, its roles, parameters and contract
+├── data/               # datasets, their versions and audit logs
+├── analysis/           # recorded runs and results, findings, interpretation
+├── tests/              # the tests of the model and their runs
+├── provenance/         # the entries (evidence, assumptions, decisions, ...) and the other logs
+├── ai/                 # the AI interaction log and project context
+├── layout/             # canvas positions, excluded from semantic diffs
+├── communicate/        # report, story and explorer configuration
+├── reports/            # draft and (git-ignored) exports
+└── .graph-tooling/     # schema version, lineage, milestones, local telemetry
 ```
 
 Layout is a separate top-level folder (GeNIe's insight extended to separate
@@ -237,7 +192,7 @@ src/latris/
 │   ├── data_versions.py # DatasetVersion, DatasetVersionLibrary
 │   ├── lineage.py     # LineageNode, Milestone, MilestoneLog
 │   ├── model_types.py # ModelTypeSpec registry (15 stable: CLD, DAG, FCM, BN, SD, ToC, FT, BT, ET, MCDA, ACH, DT, Markov, argument map, equation model; 8 planned)
-│   ├── roles.py       # ViewRoleMap — formalism-specific entity classifications
+│   ├── roles.py       # RoleSet — formalism-specific entity classifications
 │   ├── settings.py    # Per-model-type settings (SDSettings, FCMSettings, MarkovSettings)
 │   ├── common.py      # HumanActor, AIActor, ExpertActor, provenance axes
 │   ├── ids.py         # ULID-based stable IDs
@@ -247,7 +202,7 @@ src/latris/
 │   ├── analysis.py    # AnalysisRun (schema only)
 │   └── elicitation.py # ElicitationSession, ElicitationProtocol
 ├── repo/              # on-disk project handling
-│   ├── layout.py      # canonical directory shape — single source of truth (~30 properties)
+│   ├── layout.py      # canonical directory shape — single source of truth
 │   ├── project.py     # Project.load/save/validate
 │   ├── yaml_io.py     # the ONLY place that reads/writes YAML
 │   └── git.py         # the ONLY place that shells out to git
@@ -294,7 +249,7 @@ src/latris/
 ├── server/            # FastAPI + WebSocket backend for the GUI
 │   ├── app.py, deps.py, state.py, watch.py, help.py
 │   ├── help_topics/   # the help topics' text: one Markdown file each, read by help.py
-│   └── routes/        # 55 route modules by domain
+│   └── routes/        # one route module per domain
 ├── testing/           # example projects per model type (in the wheel) for apps' contract tests
 ├── replications/      # textbook models (spec.json + replication.yaml each) and their known results;
 │                      #   run by operations/replications.py, `latris replicate`
@@ -391,7 +346,7 @@ type apart is a field on its `Formalism`, read by the shared code: `scope_noun`,
 `loop_claims`, `acyclicity_claims`, `findings_priority`, `feedback_via_stocks`,
 `parameterised_nodes`, `scenario_store`, `diagram_direction`,
 `polarity_labels`, plus the hooks above. `tests/operations/test_no_type_branches.py`
-fails on a comparison against a model-type id in `operations/` or `exporters/`
+fails on a comparison against a model-type id in the shared layers
 outside a type's own modules.
 
 **The chat surface is declared too.** Each `ResultKind` declares its `tool`
@@ -442,8 +397,8 @@ matches modern Python packaging conventions. `hatchling` picks it up via
 
 `schema/substrate.py` defines `EntityKind` (7 values: concept,
 variable, event, actor, state, decision, hazard) and `EdgeKind`
-(12 values) as `Literal[...]` enums; `schema/views.py` keeps view kinds
-open via `_ViewBase` subclasses. **Formalism-specific entity
+as `Literal[...]` enums; `schema/views.py` keeps view kinds
+open: one `View` class whose `kind` is checked against the registry. **Formalism-specific entity
 classifications** (stock, chance, goal, gate, barrier, etc.) live in a
 separate **view role layer** (`schema/roles.py` +
 `operations/view_roles.py`) — not in the substrate. This keeps the
@@ -501,7 +456,7 @@ When it lands, the chokepoints list extends:
 | File | Monopoly on |
 |---|---|
 | `compile/validator.py` | All parameter-completeness checks against views |
-| `compile/materialize.py` | Translation from on-disk parameter files to runtime backend objects (when the future `latris` library lands) |
+| `compile/materialize.py` | Translation from on-disk parameter files to runtime backend objects |
 
 `operations/analysis_runs.py` already holds the AnalysisRun monopoly: it is
 the only place that writes `analysis/runs.jsonl` (results go through
@@ -618,10 +573,10 @@ The server exposes `GET /api/history` (what undo and redo would do next),
 in the app call them and re-read the state.
 
 **Compound operations:** A GUI user dragging a node and connecting an
-edge expects one undo step, not two. The `operations/` layer needs a
-`batch()` context manager that groups multiple mutations into a single
-git commit. This is an architectural concern, not just a UI concern —
-the batch wrapper should be available to the library and CLI as well.
+edge expects one undo step, not two. `operations/batch.py::batch()` is a
+context manager that groups multiple mutations into a single git commit
+(nested batches defer to the outer one). This is an architectural
+concern, not just a UI concern — the library and CLI use it as well.
 
 ### Layout file persistence
 
@@ -653,14 +608,10 @@ function calls. In practice, the server also owns:
 
 ## CLI / library / GUI layering
 
-The current `latris` CLI implements authoring (init, node add,
-edge add, attr set, …) directly without going through a separate
-library. That's correct for v0/M10. When the future `latris`
-Python library lands (see the library design spec, held in the design
-docs):
+There is no separate library layer: the `latris` package is the library
+(see the library design spec, held in the design docs):
 
-- The CLI becomes a thin shell over `latris.operations`,
-  preserving its existing surface.
+- The CLI is a thin shell over `latris.operations`.
 - The GUI's Python API server imports the same
   `latris.operations` — same invariants, same tests.
 - External pipelines and notebooks `import latris`: `latris.load(path, version=..., milestone=...)` returns a model

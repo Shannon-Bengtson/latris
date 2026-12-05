@@ -4,7 +4,8 @@
 CI already enforces the rules that matter per change (lint, the suite, the coverage floor, the
 complexity, type and route guards). This report looks at the whole codebase from further back, the way
 a periodic review would: known vulnerabilities in the dependencies, risky patterns, how complexity,
-size, duplication, dead code and type errors stand, and how far each ratchet list has shrunk. It runs
+size, duplication, dead code and type errors stand, how far each ratchet list has shrunk, and which
+docs still call work planned or not built while naming a closed issue (`--docs`). It runs
 from ``.github/workflows/health.yml`` (weekly, and on demand), writes Markdown to stdout and to the
 job summary, and exits 1 only on what can go wrong without any change to this repository: a known
 vulnerability in a dependency, or a test that fails with today's releases of the dependencies.
@@ -313,6 +314,60 @@ def ratchets(rep: Report, files: list[str]) -> None:
     rep.table(["List", "Entries"], rows)
 
 
+# ── Docs: status lines that outlived their issue ─────────────────────────────
+
+STATUS_WORDS = re.compile(
+    r"\b(not (?:yet )?(?:built|merged|deployed|done|shipped)|not yet|planned|proposed|on (?:its|a|the) branch"
+    r"|outstanding|in progress|deferred|to do|todo|next:|open:)",
+    re.I,
+)
+ISSUE_REF = re.compile(
+    r"github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/(\d+)|\b(latris(?:-app|-site|-examples)?)\s+#(\d+)|(?<![\w/])#(\d+)\b"
+)
+
+
+def _issue_refs(line: str, repo: str) -> list[tuple[str, int]]:
+    owner = repo.split("/")[0]
+    refs = []
+    for url_repo, url_n, named, named_n, bare_n in ISSUE_REF.findall(line):
+        if url_repo:
+            refs.append((url_repo, int(url_n)))
+        elif named:
+            refs.append((f"{owner}/{named}", int(named_n)))
+        else:
+            refs.append((repo, int(bare_n)))
+    return refs
+
+
+def stale_status(rep: Report, docs: list[str], repo: str) -> None:
+    """Lines that call work planned, proposed or not built while naming an issue or pull request that is
+    closed: the work probably shipped and the line didn't follow. Needs the network and `gh`, so it runs
+    here, weekly, and not in the hermetic suite. It reports; it never fails the run."""
+    rep.section("Docs: status lines naming a closed issue")
+    if not have("gh"):
+        rep.add("_gh is not installed._")
+        rep.note("Stale status lines", "not checked")
+        return
+    files = [f for d in docs for f in (sorted(Path(d).rglob("*.md")) if Path(d).is_dir() else [Path(d)])]
+    states: dict[tuple[str, int], str] = {}
+    rows = []
+    for path in files:
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not STATUS_WORDS.search(line):
+                continue
+            for ref in _issue_refs(line, repo):
+                if ref not in states:
+                    out = run(["gh", "api", f"repos/{ref[0]}/issues/{ref[1]}", "--jq", ".state"], timeout=60)
+                    states[ref] = out.stdout.strip() or "unknown"
+                if states[ref] == "closed":
+                    rows.append([f"`{path}:{i}`", f"{ref[0]}#{ref[1]}", STATUS_WORDS.search(line).group(0)])
+    if rows:
+        rep.table(["Line", "Closed", "Says"], rows)
+    else:
+        rep.add("None: every status line that names an issue names an open one.")
+    rep.note("Stale status lines", f"{'⚠️ ' if rows else '✅ '}{len(rows)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--title", default="Health report")
@@ -322,6 +377,8 @@ def main() -> int:
     ap.add_argument("--js-src", help="a JS/TS source folder to measure duplication in")
     ap.add_argument("--pytest-args", default="", help="arguments for the test run, e.g. 'tests -n auto'")
     ap.add_argument("--skip-tests", action="store_true", help="leave out the test run (quicker, for trying it)")
+    ap.add_argument("--docs", action="append", default=[], help="docs to check status lines in (repeat)")
+    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name, for a bare #123")
     ap.add_argument("--out", help="also write the report here")
     args = ap.parse_args()
 
@@ -342,6 +399,8 @@ def main() -> int:
     steps += [lambda: security_patterns(rep, args.src), lambda: complexity(rep, args.src),
               lambda: sizes(rep, args.src), lambda: dead_code(rep, args.src), dup,
               lambda: lint_breadth(rep, args.src), lambda: ratchets(rep, args.ratchet)]
+    if args.docs and args.repo:
+        steps.append(lambda: stale_status(rep, args.docs, args.repo))
     for step in steps:
         try:
             step()
