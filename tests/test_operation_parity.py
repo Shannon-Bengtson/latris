@@ -75,7 +75,19 @@ def _fixture(base: Path) -> Path:
     initialise_sections(root=root)
     _sd(root)
     _bn(root)
+    _formalisms(root)
     return root
+
+
+def _formalisms(root: Path) -> None:
+    """A little of each model type that has commands of its own, on factors of its own."""
+    from latris.operations import ach, nodes
+
+    for label in ("Logged hours", "Recruitment"):
+        nodes.add_node(label, kind="variable", root=root)
+    ach.set_element("Logged hours", "evidence_item", root=root)
+    ach.set_element("Recruitment", "hypothesis", root=root)
+    ach.set_rating("Logged hours", "Recruitment", "C", root=root)
 
 
 def _bn(root: Path) -> None:

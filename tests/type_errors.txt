@@ -8,13 +8,11 @@ src/latris/ai/proposals/configure.py 1
 src/latris/ai/proposals/references.py 1
 src/latris/ai/registry.py 1
 src/latris/ai/render.py 1
-src/latris/cli/ach_cmd.py 1
 src/latris/cli/argument_cmd.py 3
 src/latris/cli/bowtie_cmd.py 1
 src/latris/cli/build_cmd.py 2
 src/latris/cli/dt_cmd.py 1
 src/latris/cli/evidence_cmd.py 2
-src/latris/cli/fcm_cmd.py 1
 src/latris/cli/findings_cmd.py 2
 src/latris/cli/ft_cmd.py 3
 src/latris/cli/markov_cmd.py 2
