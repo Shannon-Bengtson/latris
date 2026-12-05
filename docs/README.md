@@ -139,7 +139,7 @@ agents: read these before changing code.
 
 1. [`ARCHITECTURE.md`](engineering/ARCHITECTURE.md) — three-layer
    architecture, module layout, repository layout, CLI ↔ GUI boundary,
-   the five chokepoint files.
+   the six chokepoint files.
 2. [`SCHEMA_NOTES.md`](engineering/SCHEMA_NOTES.md) — pydantic models
    to YAML mapping; provenance origin and the check; source-id
    reference pattern.
@@ -179,13 +179,13 @@ agents: read these before changing code.
     (contract and predict, the public Python API),
     [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
     [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md).
-15. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — agreed, not
-    built: a Test stage between Analyse and Interpret (verification,
+15. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — agreed and
+    built (its "Built so far" says what differs and what isn't): a Test stage between Analyse and Interpret (verification,
     behaviour tests, tests against data, comparison tests, tests against
     outcomes), what moves into it, and what the report shows when a model has
     no tests.
-16. [`PROVENANCE.md`](engineering/PROVENANCE.md) — agreed, the first
-    step built (the target registry and the one resolver): one rule for
+16. [`PROVENANCE.md`](engineering/PROVENANCE.md) — agreed; steps 1 to 4
+    of its "Order of work" built, and most of step 5: one rule for
     provenance. Anything that asserts something can be the target of an
     entry (evidence, assumption, decision, exclusion, question, challenge,
     sign-off); everything authored carries the same four fields; and the

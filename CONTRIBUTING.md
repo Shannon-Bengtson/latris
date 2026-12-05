@@ -33,7 +33,8 @@ Requires Python 3.11+ and git 2.40+ with a configured `user.name` /
   `operations/` + one print.
 - Respect the single chokepoints: `repo/git.py` (all subprocess),
   `repo/yaml_io.py` (all YAML), `repo/layout.py` (all paths),
-  `operations/commit.py` (all commits), `schema/ids.py` (all IDs).
+  `operations/commit.py` (all commits), `schema/ids.py` (all IDs),
+  `operations/provenance.py` (all provenance entries).
 - No AI-authored commits; no secrets on disk (keys live in env vars or
   the OS keyring).
 - The per-project state directory `.graph-tooling` is a frozen

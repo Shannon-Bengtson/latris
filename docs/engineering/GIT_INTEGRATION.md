@@ -94,13 +94,18 @@ Examples:
 
 ## `.gitattributes` and line endings
 
-Committed at the repo root:
+Committed at the project root by `latris init`:
 
 ```
 * text=auto eol=lf
 *.yaml   text eol=lf
+*.yml    text eol=lf
 *.md     text eol=lf
 *.jsonl  text eol=lf
+*.json   text eol=lf
+*.bib    text eol=lf
+*.csv    text eol=lf
+*.tsv    text eol=lf
 ```
 
 Rationale: YAML and JSONL are text; diffs must be clean across OSes. LF is
@@ -114,6 +119,9 @@ Created by `latris init`:
 ```
 # generated outputs
 reports/exports/
+
+# the local telemetry mirror — never committed
+.graph-tooling/telemetry.jsonl
 
 # layout (coordinates, colours) — excluded from semantic diffs by default
 layout/*.layout.yaml
@@ -136,7 +144,9 @@ semantic work is versioned, visual work is not, to reduce merge friction.
    its new path.
 4. Format as a human-readable summary via `diff/semantic.py`.
 
-Layout files and `reports/exports/` are skipped unless `--all` is passed.
+`.graph-tooling/` (latris's bookkeeping) and `reports/` (generated exports) are
+always skipped; a changed file with no semantic differ (a committed layout
+file, say) is listed by name.
 
 ## AI authorship
 

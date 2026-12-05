@@ -1,9 +1,8 @@
 # Provenance: one rule for everything
 
-*Proposed 2026-12-03, agreed 2026-12-04. Built so far: the target
-registry and the one resolver ("Order of work", step 1), and step 2, one
-block and one ladder (what was built, and where it differs from the
-proposal, is noted there); the rest is proposed. It changes [`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance
+*Proposed 2026-12-03, agreed 2026-12-04. Built: steps 1 to 4 of "Order
+of work", and most of step 5 (what was built, where it differs from the
+proposal, and what is left open, is noted under each step). It changes [`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) (the provenance
 sections, the file map and the schema version); that doc is updated when
 the schema changes, not before. [`MODEL_TESTING.md`](MODEL_TESTING.md)
 relies on it.*
@@ -737,9 +736,7 @@ renames land together.
    Left open. No library file states a check or a person's authorship
    yet, so a load still shows everything as proposed by an AI and
    unchecked: that is what the files can truthfully say until someone
-   who checked a model against its source says so in its file. Latris
-   doesn't look for changes by itself: a person or the app asks
-   (`replicate changed`, `GET /api/library/changes`). Only a library
+   who checked a model against its source says so in its file. Only a library
    model's source is at hand to compare; a share link's sender is not.
 
 The Test stage (MODEL_TESTING.md → "Order of work") starts after step 2,

@@ -277,11 +277,11 @@ milestone). These are history and are kept.
 | Challenges | `ChallengeLog` | `provenance/challenges.yaml` |
 | AI interactions | `AIInteraction` (one per line) | `ai/interactions.jsonl` |
 | AI project context | *(Markdown, free-form)* | `ai/project-context.md` |
-| Layout (excluded from semantic diff) | `LayoutFile` | `layout/<view>.layout.yaml` |
+| Layout (excluded from semantic diff) | `CanvasLayout` | `layout/canvas.layout.yaml` |
 | Elicitation index | `ElicitationLog` | `provenance/elicitations.yaml` |
 | Per-session elicitation | `ElicitationSession` | `provenance/elicitations/<YYYY-MM-DD>-<slug>.yaml` |
-| View roles | `ViewRoleMap` | `views/roles/{view_kind}-roles.yaml` | **built** |
-| Model settings | `SDSettings` / `FCMSettings` / `MarkovSettings` | per run (CLI options); not stored | **built** (schema) |
+| View roles | `RoleSet` | `views/roles/{view_kind}-roles.yaml` | **built** |
+| Model settings | `SDSettings` / `FCMSettings` / `BNSettings` (a run's), `SDStoredSettings` (SD's stored clock, under the run's CLI options) | `views/parameters/sd-settings.yaml`; FCM and BN per run only (Markov's: below) | **built** |
 | Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` | **built** (SD, BN, fault tree, bow-tie, event tree) |
 | Datasets | `DatasetLibrary` | `data/datasets.yaml` | **built** |
 | Committed dataset files | *(arbitrary content)* | `data/files/<name>` | **built** |
@@ -291,13 +291,13 @@ milestone). These are history and are kept.
 | Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` | **built** |
 | Results hidden from reports | `ReportSelection` | `analysis/report.yaml` | **built** |
 | SD scenarios | `SDScenarioSet` | `views/parameters/sd-scenarios.yaml` | **built** |
-| BN CPTs | `BNCPTFile` | `views/parameters/bn-cpt.yaml` |
+| BN CPTs | `CPTSet` | `views/parameters/bn-cpt.yaml` |
 | SD equations (flows + auxiliaries) | `SDEquationSet` | `views/parameters/sd-equations.yaml` |
 | SD stock initial values | `SDStockSet` | `views/parameters/sd-initial_value.yaml` |
 | SD constants | `SDConstantSet` | `views/parameters/sd-constant.yaml` |
 | SD table functions | `SDTableSet` | `views/parameters/sd-table.yaml` |
 | SD classification (stock/flow/auxiliary/constant/source_sink) | `RoleSet` | `views/roles/sd-roles.yaml` |
-| SCM coefficients | `DAGCoefficientsFile` | `views/parameters/dag-coefficients.yaml` |
+| SCM coefficients | *(not built: Regression is not currently planned)* | `views/parameters/dag-coefficients.yaml` |
 | Fault-tree gates (and/or/vote k) | `FTGateSet` | `views/parameters/fault_tree-gate.yaml` | **built** |
 | Fault-tree basic-event probabilities | `FTProbabilitySet` | `views/parameters/fault_tree-probability.yaml` | **built** |
 | Fault-tree event types (top/intermediate/basic/undeveloped) | `RoleSet` | `views/roles/fault_tree-roles.yaml` | **built** |
@@ -324,7 +324,7 @@ milestone). These are history and are kept.
 | Markov costs and utilities (per state, per strategy) | `MarkovRewardSet` | `views/parameters/markov-reward.yaml` | **built** |
 | Markov starting cohort | `MarkovStartSet` | `views/parameters/markov-start.yaml` | **built** |
 | Markov settings | `MarkovSettings` | `views/parameters/markov-settings.yaml` | **built** |
-| Node state spaces | `NodeStateSpacesFile` | `views/parameters/node-state-spaces.yaml` |
+| BN state spaces | `StateSpaceSet` | `views/parameters/bn-state_space.yaml` |
 | BN scenarios | `BNScenarioSet` | `views/parameters/bn-scenarios.yaml` | **built** |
 | FCM link weights | view attribute `weight` | `views/parameters/fcm-weight.yaml` | **built** |
 | Equation-model values, formulas and scenarios | see [`EQUATION_MODEL.md`](EQUATION_MODEL.md) | `views/parameters/equation_model-{value,formula,scenarios}.yaml` | **built** |
@@ -685,15 +685,15 @@ Full design in the DATA_AND_ANALYSIS design spec (held in the private design doc
 ## Quantitative parameters per view
 
 Per-formalism parameter files live under `views/parameters/`:
-`bn-cpt.yaml`, `sd-equations.yaml`, `markov-transitions.yaml`,
-`dag-coefficients.yaml`, `fault_tree-probability.yaml`, plus shared
-`node-state-spaces.yaml`. Each parameter cell is keyed
+`bn-cpt.yaml`, `bn-state_space.yaml`, `sd-equations.yaml`,
+`markov-transition.yaml`, `fault_tree-probability.yaml`. Each parameter cell is keyed
 `(target_id, parameter_name, ...)` and carries the same `origin /
 checked / source_id / rationale` block as attributes —
 so a CPT row produced by SHELF elicitation, fitted from data, or
 typed in by hand all coexist with full per-row audit. Validation
 (does every required cell exist? does it conform to the view's
-constraints?) lands as the `compile <view>` command. Full design in the
+constraints?) is each type's readiness check today (`operations/readiness.py`,
+e.g. `latris bn check`); a `compile <view>` command is planned. Full design in the
 PARAMETERS design spec (held in the private design docs).
 
 ## On-disk format is ours, by design
@@ -761,13 +761,14 @@ structure / fault trees / bow ties) plausibly fit the same architecture
 with **additive** changes only — no schema migration. We've designed for
 that explicitly: `EntityKind` (7 substrate values: concept, variable,
 event, actor, state, decision, hazard) and `EdgeKind` (14 values) are
-`Literal[...]` enums and new view kinds inherit from `_ViewBase`.
+`Literal[...]` enums and a new view kind is a registry entry (one `View` class, its `kind` checked against
+`MODEL_TYPE_REGISTRY`).
 **Formalism-specific entity classifications** (stock, chance, goal, gate,
 barrier, place, transition, etc.) live in a separate **view role layer**
 (`schema/roles.py` + `operations/view_roles.py`), not in the substrate
 `EntityKind`. This keeps the substrate vocabulary universal while letting
 each formalism assign its own semantic roles. Each future formalism adds
-a role mapping and (if needed) a `ViewX` with its own constraint validator.
+a role mapping and (if needed) structural validators on its `ModelTypeSpec`.
 
 **The model map is formalism-free; no model type is its default.** A project with no model type
 selected is a model map and nothing more. It is never read as a causal loop diagram (or any type) by

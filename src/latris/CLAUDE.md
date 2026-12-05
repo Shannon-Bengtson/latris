@@ -19,7 +19,7 @@ All access to these concerns goes through exactly one file:
 - `repo/yaml_io.py` — every YAML read/write (atomic via .tmp +
   os.replace; thread-safe via per-call YAML instances in server)
 - `repo/layout.py` — every path, via the frozen `ProjectPaths`
-  dataclass (~30 properties)
+  dataclass
 - `operations/commit.py` — every commit (`auto_commit`), plus
   batch grouping via `ContextVar`
 - `schema/ids.py` — every ID (ULID-based, prefix-resolvable)

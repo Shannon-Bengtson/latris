@@ -205,4 +205,3 @@ recorded by an earlier latris differs from the one computed now for the same con
 - **A hosted endpoint.** Pipelines clone the project and call the library. A hosted one needs API keys
   and read-only project access, neither of which exists.
 - **Git tags for milestones.** A milestone is still a record in the project; `--milestone` (or `--ref`) finds it by name.
-- **The model types listed above as "not yet".**

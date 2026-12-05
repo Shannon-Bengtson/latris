@@ -281,7 +281,7 @@ def test_code_named_in_docs_exists() -> None:
 
 # ── counts ───────────────────────────────────────────────────────────
 
-NUMBER_WORDS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
 
 
 def test_counts_of_every_model_type_are_the_registrys() -> None:

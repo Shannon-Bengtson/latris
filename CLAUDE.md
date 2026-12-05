@@ -26,12 +26,7 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   formalism"). What comes next is in
   [`docs/engineering/ROADMAP.md`](./docs/engineering/ROADMAP.md).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
-  (Asia, Bass, SIR, Lotka-Volterra, Pearl's examples from 1985 and 2009, Korb &
-  Nicholson's networks, Kosko's cognitive map, Stylios & Groumpos's tank-process map, the FME bacterial growth uncertainty, loop dominance in the Bass model, DAGitty's example DAGs, Senge's
-  archetypes, Chancellor's HIV model, Texaco-Pennzoil, Heuer's ACH matrix, Dung's
-  semantics, the NRC pressure tank and three-motor system, INL's heat exchanger leak event tree, NASA's lunar base event tree, Harsono's LOPA bow-tie, HSE's tank overfill LOPA, Angelis's colorectal MCDA, the DCLG manual's toaster MCDA, Ishigami, Manning,
-  Van Evera's tests, Hernán & Robins's NHEFS estimate, Briggs's hip replacement, Bernal's interrupted
-  time series, ALARM learned from data, the lynx-hare calibration, flexsurv's breast cancer survival fit) with the results each
+  (the list, with each one's source, is [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md)) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library
   (`operations/library.py`): `latris init --from <id>` and `/api/library` start a
   project from one. A new one needs a folder
@@ -153,6 +148,17 @@ to one, update every doc your change makes wrong, in the same pull request —
 README, `docs/` (design docs, `CLI_REFERENCE.md`, the docs index), help topics,
 `llms.txt`, and these notes. A pull request that changes behaviour without its
 docs isn't ready. If a doc is already wrong, fix that too.
+
+To find what your change makes wrong, search the docs for every name you
+changed (a command, an option, a file, a class, a route). `tests/test_docs_guard.py`
+catches the mechanical part (commands and options, routes, files, links, the
+model-type count); what a doc says a feature does is still yours to read.
+
+Write docs that can't drift. Don't write a count ("53 route modules"), a
+version ("pins 0.24.0") or a copy of a list a registry or another doc already
+keeps (the replications, the model types, the project's files): name the
+source instead. Don't leave "not built", "planned" or "on its branch" on a line
+once the work merges; the pull request that merges it updates the line.
 
 ## Worked example is the acceptance test
 

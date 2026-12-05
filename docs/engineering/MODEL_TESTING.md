@@ -1,12 +1,11 @@
 # Model testing: the Test stage
 
-*Proposed 2026-12-03, agreed 2026-12-04. Step 1
-([#148](https://github.com/Shannon-Bengtson/latris/issues/148)) and the
-behaviour tests and three verification checks of step 2
-([#149](https://github.com/Shannon-Bengtson/latris/issues/149)) are built: see
-[Built so far](#built-so-far), which also says where the build differs from
-the text below. The rest is not built; the order and the issues are under
-"Order of work".*
+*Proposed 2026-12-03, agreed 2026-12-04. Built: all three steps of "Order
+of work" ([#148](https://github.com/Shannon-Bengtson/latris/issues/148),
+[#149](https://github.com/Shannon-Bengtson/latris/issues/149),
+[#150](https://github.com/Shannon-Bengtson/latris/issues/150)). [Built so
+far](#built-so-far) says where the build differs from the text below and
+what of each part is not built.*
 
 A model in Latris can be shown to be well-formed, and its result can be shown
 with its uncertainty. Neither says whether the model has been held against
@@ -531,17 +530,17 @@ tests against outcomes with re-runs.
 
 ## Commands
 
-A sketch; names follow the existing groups.
+As built (CLI_REFERENCE.md → "Test" has every option).
 
 ```bash
-latris test add direction --change "contact rate" +20% --observe "infected:peak" --expect increases --rationale "..."
-latris test add data --dataset cases --observe infected --split holdout:0.2 --fit "contact rate" --measure rmse [--threshold 50 --rationale "..."]
+latris test add direction --change "contact rate=+20%" --observe infected --metric peak --expect increases --rationale "..."
+latris test add held-out-fit --dataset cases --observe infected --split holdout --fraction 0.2 --fit "contact rate" --measure rmse --max 50 --rationale "..."
 latris test list | show <id>
-latris test run [<id> ...] [--all] [--stale]
+latris test run [<id> ...] [--stale]          # none named: every active test
 latris test confirm <id>                      # a person confirms an AI-proposed test
 latris test waive <id> --rationale "..."            # a person accepts a failure
 latris test retire <id> --rationale "..."
-latris test outcome <id> --observed 41.2      # the outcome of a test against outcomes arrives (alias: prediction resolve)
+latris prediction resolve <id> --observed 41.2      # the outcome of a test against outcomes arrives
 ```
 
 Routes mirror them under `/api/tests`. Chat tools get one tool for the
@@ -586,13 +585,11 @@ carries both.
    The registry change, the `ModelTest` schema and register, the report
    section (which starts by saying "No tests recorded" for every existing
    model), and the track rename. Two behaviour kinds came with it.
-2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149); behaviour and
-   three verification checks built).
+2. **Behaviour and verification tests** ([#149](https://github.com/Shannon-Bengtson/latris/issues/149); built).
    The remaining behaviour kinds, editing a test, the build-spec block, and
    the checkpoint questions; then verification tests: units
    surfaced, step size, convergence, conservation, reproduces.
-3. **The rest** ([#150](https://github.com/Shannon-Bengtson/latris/issues/150),
-   split when it is next up). Comparison tests: against a published
+3. **The rest** ([#150](https://github.com/Shannon-Bengtson/latris/issues/150); built). Comparison tests: against a published
    value, between two model types of one project, and a library model's
    checks carried into its project. Tests against data: splits with
    enforcement, the measures for quantities and time series (system
@@ -603,7 +600,7 @@ carries both.
 
 ## Built so far
 
-**Step 1, the stage and the register** (#148; on its branch until merged):
+**Step 1, the stage and the register** (#148):
 
 - The registry has the `test` stage and its five steps, and the track is
   `checks`. `prediction add` and its route sit at `test.outcomes`. The
@@ -616,7 +613,7 @@ carries both.
 - `operations/model_tests.py` keeps the register and its rules;
   `operations/test_kinds/` holds the kinds as plugins. Two behaviour kinds
   are built, because a register with nothing to run can't be tried:
-  `direction` and `magnitude`, on the predictors, for the ten model types
+  `direction` and `magnitude`, on the predictors, for the model types
   that have one. They need no contract: a test names the model's own inputs
   and outputs.
 - `latris test kinds | add | list | show | run | confirm | waive | retire |
@@ -656,7 +653,7 @@ Where the build differs from the design above, and why:
   follows: refused, unless the person looked themselves and asked the agent
   to record it (`--confirmed-by-person`).
 
-**Step 2, behaviour tests** (#149; on its branch until merged):
+**Step 2, behaviour tests** (#149):
 
 - The other five behaviour kinds: `monotonic` (`setup.sweep`: one input
   across a range, read at 11 points by default), `response-size`
@@ -694,7 +691,7 @@ Where step 2 differs from the design above:
 - An entry about a test is not carried in a build spec (entries about
   anything but a factor or a link aren't yet).
 
-**Step 2, verification** (#149; on its branch until merged):
+**Step 2, verification** (#149):
 
 - Three kinds, each a check Latris makes itself: `units` (system
   dynamics, equation model), `conservation` (a Bayesian network's table
@@ -715,8 +712,7 @@ Where step 2 differs from the design above:
   been checked.
 - A copy built from a spec runs these with the tests the spec brought.
 
-**Step 3, comparison against a published value** (#150; on its branch
-until merged):
+**Step 3, comparison against a published value** (#150):
 
 - `published-value` (`test_kinds/comparison.py`, step `test.comparison`):
   an output is within a stated tolerance of a value a source reports. It
@@ -732,8 +728,7 @@ until merged):
   one.
 - A build spec carries the source by its key, and the copy cites it again.
 
-**Step 3, agreement between two model types** (#150; on its branch until
-merged):
+**Step 3, agreement between two model types** (#150):
 
 - `agreement` (`test_kinds/comparison.py`): the test has a second side,
   `ModelTest.other` (`Counterpart`: the other model type, its own changes
@@ -750,7 +745,7 @@ merged):
   preferring the same option) is not built; and a test of two types is
   not carried in a build spec, which holds one model type.
 
-**Step 3, a library model's checks** (#150; on its branch until merged):
+**Step 3, a library model's checks** (#150):
 
 - `library-check` (`test_kinds/library.py`, step `test.comparison`): a
   project started from a library model (`init --from`, `/api/library`)
@@ -777,8 +772,7 @@ the library says differently). The citation is the check's own words (the
 page or table) as the test's rationale, not evidence on its criterion. It
 is not carried in a build spec.
 
-**Step 3, tests against outcomes scored** (#150; on its branch until
-merged):
+**Step 3, tests against outcomes scored** (#150):
 
 - A `Prediction` keeps its statement, horizon and resolution, and gains
   optional fields: `observe` (the model output it concerns, as on a test),
@@ -806,8 +800,7 @@ one. A claim about an output stores the output, not the model's value for
 it at the time: comparing the claim with what the model said then is not
 built.
 
-**Step 3, tests against data: the first kind** (#150; on its branch until
-merged):
+**Step 3, tests against data: the first kind** (#150):
 
 - `held-out-fit` (`test_kinds/data.py`, step `test.data`): one output
   against one column of a dataset over time. A model type can have it by
@@ -842,8 +835,7 @@ data-derived that a recorded analysis of this dataset fitted), not from a
 watch on later fitting. A test against data is not carried in a build
 spec.
 
-**Step 3, the rest of tests against data** (#150; on its branch until
-merged):
+**Step 3, the rest of tests against data** (#150):
 
 - **Splits.** `--split holdout` (a share of rows, 20% unless
   `--fraction` says, sampled with `--seed`), `k-fold` (`--folds`, 5),
@@ -926,8 +918,7 @@ its branch until merged):
   when the claim was written (`Prediction.model_said`; none when the
   model can't be read), shown beside the claim.
 
-**Step 3, a causal DAG's implied independences** (#150; on its branch
-until merged):
+**Step 3, a causal DAG's implied independences** (#150):
 
 - `implied-independence` (`test_kinds/independence.py`, step `test.data`):
   two factors the structure implies are independent given others, held
@@ -960,7 +951,7 @@ independences a DAG implies (the local Markov property: each factor against
 every earlier one that isn't a direct cause, given its direct causes) and
 which have a test. It is not carried in a build spec.
 
-**Step 2, what was left** (#149; on its branch until merged):
+**Step 2, what was left** (#149):
 
 - **`reproduces`** (`test_kinds/verification.py`): each current result of
   the model type that was computed in this project is run again from its

@@ -105,8 +105,9 @@ the prose companion (docs/FOUNDATIONS.md, bundled in the wheel).
 (`src/latris/replications/`): textbook models (the Asia network, Bass
 diffusion, the SIR epidemic, Lotka-Volterra, Pearl's, Korb & Nicholson's and
 Kosko's examples, DAGitty's example DAGs, Senge's archetypes, and a seminal
-example for each of Markov, decision tree, argument map, fault tree, equation
-model, process tracing and global sensitivity)
+example for each of Markov, decision tree, argument map, fault tree, event
+tree, bow-tie, MCDA, ACH, equation model, process tracing and global
+sensitivity)
 rebuilt from a build spec, with the results each must reproduce. `check`
 builds each into a temporary project, runs its analyses and prints expected
 against computed values, with where each expected value comes from
@@ -268,7 +269,7 @@ time) and the sign-offs about it.
 ```bash
 latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
 latris mature review <target-id>     # checked: records you and the time on the thing
-latris mature approve <target-id> [--role ...] [--scope ...] [--notes ...]   # signed off: writes a sign-off
+latris mature approve <target-id> [--role ...] [--statement ...] [--rationale ...]   # signed off: writes a sign-off
 ```
 
 A sign-off covers the thing as it was when given. Change the thing (rename
@@ -568,13 +569,15 @@ latris bn query [-q node] [-e node=state] [-s "node=state:0.8"] [--likelihood "n
 latris bn explain [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [--over node ...]
                                                # most likely explanation (MPE / MAP), recorded
 latris bn set-uncertainty <node> --n 20 [--row "Parent=state,..."] [--rationale] [--source]
-latris bn uncertainty | clear-uncertainty <node>
+latris bn uncertainty                          # list the tables' ranges
+latris bn clear-uncertainty <node>             # hold its table fixed again
 latris bn monte-carlo <target> [--state s] [-e ...] [-s ...] [--likelihood ...] [--set node=state] [--runs 500] [--seed 1234] [--max-seconds 60] [--scenario NAME]
 latris bn sensitivity <target>                 # provenance-aware sensitivity analysis
 latris bn set-scenario NAME [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [-t "Node[Parent=state]=0.1,0.9"]
                             [--extends NAME] [-d DESCRIPTION] [--rationale] [--source] [--origin]
                                                # a named what-if: observations, settings and table overrides; the model is unchanged
-latris bn scenarios | remove-scenario NAME     # list them and what each changes; remove one (not one another extends)
+latris bn scenarios                            # list them and what each changes
+latris bn remove-scenario NAME                 # remove one (not one another extends)
 latris bn compare <target> -S NAME [-S NAME ...] [--state s] [--reference baseline|NAME] [-e ...] [-s ...] [--likelihood ...]
                             [--runs 500] [--seed 1234] [--max-seconds 60] [--no-record]
                                                # P(target = state) under the baseline and each scenario, on the same table draws
@@ -607,16 +610,22 @@ latris sd set-initial-value <stock> <value> --units <u> [--non-negative]
 latris sd set-constant <node> <value> --units <u>
 latris sd set-equation <flow|aux> "<expression>" --units <u>   # names = slugified labels; TIME; MIN MAX ABS IF_THEN_ELSE STEP TABLE EXP LN SQRT
 latris sd set-table <flow|aux> -p x:y -p x:y ... --x-units <u> --y-units <u> [--extrapolate clamp|linear]
-latris sd roles | equations | stocks | constants | tables   # listings
+latris sd roles                                # listings: roles
+latris sd equations                            # flow and auxiliary equations
+latris sd stocks                               # initial values
+latris sd constants
+latris sd tables
 latris sd check                                # readiness incl. dimensional consistency
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--json] [--no-record]
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--rationale] [--source] [--origin]
-latris sd scenarios | remove-scenario NAME
+latris sd scenarios
+latris sd remove-scenario NAME
 latris scenario list                      # every saved scenario of every model type, with its ID and whether it is checked
 latris scenario rename NAME NEW_NAME      # entries about it and the results that ran it stay with it
 latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--rationale] [--source]   # beta and gamma also take --mean --sd (method of moments)
-latris sd uncertainty | clear-uncertainty <node>
+latris sd uncertainty
+latris sd clear-uncertainty <node>
 latris sd monte-carlo [--runs 200] [--seed 1234] [--sampling lhs|random] [--var V ...] [--scenario NAME] [--max-seconds 60]
 latris sd sensitivity <variable> [--metric final|peak|peak-time|min|mean|at:T] [--pct 10] [--scenario NAME]
 latris sd compare <variable> -s NAME [-s NAME ...] [--reference baseline|NAME] [--metric final|peak|peak-time|min|mean|total|at:T]
@@ -792,7 +801,8 @@ latris markov reward <state> --remove [--strategy S] [--from-cycle A] [--to-cycl
 latris markov start <state> <proportion>
 latris markov settings [--cycles N] [--cycle-length L] [--time-units years] [--discount R] [--outcome-discount R]
                        [--half-cycle/--no-half-cycle] [--count-at start|end] [--state-time-limit N] [--wtp W] [--cost-units U] [--outcome-units U]
-latris markov show | check
+latris markov show
+latris markov check
 latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominance, the choice at the WTP
 latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio] [--strategy S]
                     [--mean M --sd S] [--n N] [...as dt range]   # a transition "From -> To", or a state
@@ -816,7 +826,8 @@ latris argument element <node> <conclusion|claim|question>
 latris argument link "Premise -> Claim" [--relation supports|attacks] [--reason NAME] [--warrant W]
                      [--qualifier certainly|probably|possibly] [--notes] [--source] [--origin] [--verified]
 latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--verified]
-latris argument show | check
+latris argument show
+latris argument check
 latris argument analyse [--no-record]          # stands / defeated / undecided, reasons, objections, linchpins
 ```
 
@@ -835,7 +846,8 @@ latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin]
 latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [--verified] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
-latris eq show | check
+latris eq show
+latris eq check
 latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--rationale] [--source] [--remove]
 latris eq scenarios
 latris eq uncertainty <node> [triangular|uniform|normal|lognormal|beta|gamma] [--min --mode --max --mean --sd …]
@@ -1203,7 +1215,7 @@ it. Turning it off and on again issues a new link.
 
 ```bash
 latris status
-latris diff [--commits A..B]
+latris diff [A..B | SHA]          # blank: working tree against HEAD
 latris log
 ```
 

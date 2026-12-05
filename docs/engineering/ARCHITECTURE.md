@@ -167,9 +167,7 @@ project-name/
 │   ├── outputs/<run_id>.json      # recorded results (operations/analysis_results.py)
 │   └── report.yaml                # results hidden from reports
 ├── layout/                        # excluded from semantic diffs
-│   ├── conceptual.layout.yaml
-│   ├── cld.layout.yaml
-│   └── dag.layout.yaml
+│   └── canvas.layout.yaml
 ├── provenance/                    # the seven kinds of entry, one file each, and the other logs
 │   ├── evidence.yaml              # citations: the claim layer
 │   ├── assumptions.yaml
@@ -237,7 +235,7 @@ src/latris/
 │   ├── data_versions.py # DatasetVersion, DatasetVersionLibrary
 │   ├── lineage.py     # LineageNode, Milestone, MilestoneLog
 │   ├── model_types.py # ModelTypeSpec registry (15 stable: CLD, DAG, FCM, BN, SD, ToC, FT, BT, ET, MCDA, ACH, DT, Markov, argument map, equation model; 8 planned)
-│   ├── roles.py       # ViewRoleMap — formalism-specific entity classifications
+│   ├── roles.py       # RoleSet — formalism-specific entity classifications
 │   ├── settings.py    # Per-model-type settings (SDSettings, FCMSettings, MarkovSettings)
 │   ├── common.py      # HumanActor, AIActor, ExpertActor, provenance axes
 │   ├── ids.py         # ULID-based stable IDs
@@ -247,7 +245,7 @@ src/latris/
 │   ├── analysis.py    # AnalysisRun (schema only)
 │   └── elicitation.py # ElicitationSession, ElicitationProtocol
 ├── repo/              # on-disk project handling
-│   ├── layout.py      # canonical directory shape — single source of truth (~30 properties)
+│   ├── layout.py      # canonical directory shape — single source of truth
 │   ├── project.py     # Project.load/save/validate
 │   ├── yaml_io.py     # the ONLY place that reads/writes YAML
 │   └── git.py         # the ONLY place that shells out to git
@@ -294,7 +292,7 @@ src/latris/
 ├── server/            # FastAPI + WebSocket backend for the GUI
 │   ├── app.py, deps.py, state.py, watch.py, help.py
 │   ├── help_topics/   # the help topics' text: one Markdown file each, read by help.py
-│   └── routes/        # 55 route modules by domain
+│   └── routes/        # one route module per domain
 ├── testing/           # example projects per model type (in the wheel) for apps' contract tests
 ├── replications/      # textbook models (spec.json + replication.yaml each) and their known results;
 │                      #   run by operations/replications.py, `latris replicate`
@@ -391,7 +389,7 @@ type apart is a field on its `Formalism`, read by the shared code: `scope_noun`,
 `loop_claims`, `acyclicity_claims`, `findings_priority`, `feedback_via_stocks`,
 `parameterised_nodes`, `scenario_store`, `diagram_direction`,
 `polarity_labels`, plus the hooks above. `tests/operations/test_no_type_branches.py`
-fails on a comparison against a model-type id in `operations/` or `exporters/`
+fails on a comparison against a model-type id in the shared layers
 outside a type's own modules.
 
 **The chat surface is declared too.** Each `ResultKind` declares its `tool`
@@ -442,8 +440,8 @@ matches modern Python packaging conventions. `hatchling` picks it up via
 
 `schema/substrate.py` defines `EntityKind` (7 values: concept,
 variable, event, actor, state, decision, hazard) and `EdgeKind`
-(12 values) as `Literal[...]` enums; `schema/views.py` keeps view kinds
-open via `_ViewBase` subclasses. **Formalism-specific entity
+as `Literal[...]` enums; `schema/views.py` keeps view kinds
+open: one `View` class whose `kind` is checked against the registry. **Formalism-specific entity
 classifications** (stock, chance, goal, gate, barrier, etc.) live in a
 separate **view role layer** (`schema/roles.py` +
 `operations/view_roles.py`) — not in the substrate. This keeps the
@@ -501,7 +499,7 @@ When it lands, the chokepoints list extends:
 | File | Monopoly on |
 |---|---|
 | `compile/validator.py` | All parameter-completeness checks against views |
-| `compile/materialize.py` | Translation from on-disk parameter files to runtime backend objects (when the future `latris` library lands) |
+| `compile/materialize.py` | Translation from on-disk parameter files to runtime backend objects |
 
 `operations/analysis_runs.py` already holds the AnalysisRun monopoly: it is
 the only place that writes `analysis/runs.jsonl` (results go through
@@ -618,10 +616,10 @@ The server exposes `GET /api/history` (what undo and redo would do next),
 in the app call them and re-read the state.
 
 **Compound operations:** A GUI user dragging a node and connecting an
-edge expects one undo step, not two. The `operations/` layer needs a
-`batch()` context manager that groups multiple mutations into a single
-git commit. This is an architectural concern, not just a UI concern —
-the batch wrapper should be available to the library and CLI as well.
+edge expects one undo step, not two. `operations/batch.py::batch()` is a
+context manager that groups multiple mutations into a single git commit
+(nested batches defer to the outer one). This is an architectural
+concern, not just a UI concern — the library and CLI use it as well.
 
 ### Layout file persistence
 
@@ -653,14 +651,10 @@ function calls. In practice, the server also owns:
 
 ## CLI / library / GUI layering
 
-The current `latris` CLI implements authoring (init, node add,
-edge add, attr set, …) directly without going through a separate
-library. That's correct for v0/M10. When the future `latris`
-Python library lands (see the library design spec, held in the design
-docs):
+There is no separate library layer: the `latris` package is the library
+(see the library design spec, held in the design docs):
 
-- The CLI becomes a thin shell over `latris.operations`,
-  preserving its existing surface.
+- The CLI is a thin shell over `latris.operations`.
 - The GUI's Python API server imports the same
   `latris.operations` — same invariants, same tests.
 - External pipelines and notebooks `import latris`: `latris.load(path, version=..., milestone=...)` returns a model
