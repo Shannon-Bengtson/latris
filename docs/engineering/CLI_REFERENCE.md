@@ -21,9 +21,9 @@ one are by command group.
 
 | Place | Commands |
 |---|---|
-| **Frame** | `project set`, `project show` |
+| **Frame** | `project set`, `project show`, `project update` |
 | Frame: Question and scope | `project set-question` |
-| Frame: Model type selection | `project choose`, `project select-models` |
+| Frame: Model type selection | `project choose`, `project retire`, `project revise`, `project select-models` |
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node rename`, `node show`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
@@ -152,7 +152,10 @@ latris project show
 latris project set-question "..."
 latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience
 latris project select-models <model-types>
+latris project update [--name ...] [--question ...] [--background ...] [--audience ...] [--model-type T ...]  # several fields, one commit
 latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
+latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen
+latris project retire <model-type> [--rationale "..."] # stop using it; the decision is closed, kept on record
 latris build --spec model.yaml [--verified-by human|ai]   # '-' reads stdin
 ```
 

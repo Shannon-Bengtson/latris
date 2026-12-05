@@ -42,17 +42,18 @@ def test_gates_and_checks(client: TestClient) -> None:
     assert isinstance(client.get("/api/checks/coherence").json(), list)
 
 
-def test_model_choices_select_revise_retire(client: TestClient) -> None:
-    assert client.post("/api/model-choices/select", json={"model_type_id": "fcm", "rationale": "Weights"}).status_code == 201
+def test_model_choices_choose_revise_retire(client: TestClient) -> None:
+    r = client.post("/api/project/choose", json={"model_type": "fcm", "rationale": "Weights"})
+    assert r.status_code == 200 and "fcm" in r.json()["result"]["selected_model_types"]
     assert "fcm" in client.get("/api/project").json()["selected_model_types"]
-    assert client.post("/api/model-choices/revise", json={"model_type_id": "fcm", "rationale": "Strengths"}).status_code == 201
+    assert client.post("/api/project/revise", json={"model_type": "fcm", "rationale": "Strengths"}).status_code == 200
     # The choice is a decision about the project, with the other decisions: one, with the newest reason.
     def decisions() -> list[dict]:
         entries = client.get("/api/state").json()["provenance"]["decisions"]["entries"]
         return [d for d in entries if d["attribute"] == "model_type:fcm"]
 
     assert [(d["rationale"], d["closed"]) for d in decisions()] == [("Strengths", None)]
-    assert client.post("/api/model-choices/retire", json={"model_type_id": "fcm"}).status_code == 201
+    assert client.post("/api/project/retire", json={"model_type": "fcm"}).status_code == 200
     assert "fcm" not in client.get("/api/project").json()["selected_model_types"]
     assert [d["closed"]["outcome"] for d in decisions()] == ["reversed"]  # kept on record
 

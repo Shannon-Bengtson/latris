@@ -18,7 +18,6 @@ from typing import Any
 from fastapi import Depends, FastAPI, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 
 import latris
 from latris.ai.adapters import mock_enabled
@@ -30,10 +29,6 @@ from latris.operations.spec import to_json
 from latris.repo.git import GitError, IdentityError
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import NotAProjectError, SchemaVersionError
-from latris.repo.yaml_io import load_model
-from latris.schema import (
-    ProjectFoundation,
-)
 from latris.server.access import AccessTokenMiddleware, configured_token
 from latris.server.deps import Root, log_unhandled, serialise_writes
 from latris.server.perf import PerfMiddleware
@@ -63,10 +58,10 @@ from latris.server.routes import (
     library,
     lineage,
     maturity,
-    model_choices,
     model_tests,
     model_types,
     nodes,
+    project,
     provenance,
     ranges,
     references,
@@ -87,24 +82,7 @@ from latris.server.watch import manager, watch_project
 
 # Where each route defined here sits in the workflow (schema/workflow.py; rules in
 # docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = {
-    "*": "project",
-    "get_project": "frame",
-    "update_project": "frame",
-}
-
-
-class ProjectUpdateRequest(BaseModel):
-    name: str | None = None
-    statement: str | None = None
-    background: str | None = None
-    boundary: str | None = None
-    exclusions: str | None = None
-    predictions: str | None = None
-    coverage_dimensions: str | None = None
-    granularity_level: str | None = None
-    audience: str | None = None
-    selected_model_types: list[str] | None = None
+PLACE = "project"
 
 
 PLUGIN_ENTRY_POINT_GROUP = "latris.server_plugins"
@@ -334,7 +312,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(views.router)
     app.include_router(view_attributes.router)
     app.include_router(model_types.router)
-    app.include_router(model_choices.router)
+    app.include_router(project.router)
     app.include_router(export.router)
     app.include_router(report_config.router)
     app.include_router(sync.router)
@@ -376,22 +354,6 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
 
         name, email = get_effective_identity(root)
         return {"name": name, "email": email}
-
-    @app.get("/api/project")
-    def get_project(root: Root) -> dict[str, Any]:
-        paths = ProjectPaths(root)
-        foundation = load_model(ProjectFoundation, paths.project_yaml)
-        return foundation.model_dump(mode="json")
-
-    @app.patch("/api/project")
-    def update_project(body: ProjectUpdateRequest, root: Root) -> dict[str, Any]:
-        from latris.operations.project import update_foundation
-
-        fields = body.model_dump(exclude={"statement", "selected_model_types"})
-        sha = update_foundation(
-            fields, statement=body.statement, selected_model_types=body.selected_model_types, root=root
-        )
-        return {"commit_sha": sha}
 
     # /api/references and /api/challenges are handled by their route modules.
 

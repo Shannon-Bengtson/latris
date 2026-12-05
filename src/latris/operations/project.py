@@ -109,7 +109,8 @@ def retire_model_choice(
     paths, existing = load_foundation(root)
     current = list(existing.selected_model_types or [])
     if model_type_id not in current:
-        return paths.root, git.head_sha(paths.root)
+        chosen = ", ".join(current) or "none"
+        raise ValueError(f"{model_type_id!r} isn't one of the project's model types (chosen: {chosen})")
     new_list = [m for m in current if m != model_type_id]
     with batch(paths.root, subject=f"Retired model type: {model_type_id}"):
         update_selected_models(new_list, root=root)

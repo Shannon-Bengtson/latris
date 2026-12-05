@@ -685,6 +685,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["project", "set", "granularity_level",
             "each node a specific measurable variable a city air-quality team could track"])
     ex.run(["project", "set", "audience", "a municipal air-quality and public-health team"])
+    ex.note("Several fields at once, in one commit:")
+    ex.run(["project", "update", "--background", "The city is weighing a low-emission zone.",
+            "--boundary", "One city; ten years"])
     ex.note("The question can be sharpened at any time; the change is a commit like any other.")
     ex.run(["project", "set-question",
             "What factors drive urban air quality, and how do they affect respiratory health outcomes?"])
@@ -748,6 +751,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Select target model types — CLD and DAG.")
     ex.run(["project", "select-models", "cld", "dag"])
     ex.run(["project", "show"])
+    ex.note("Choosing a type with a reason records the decision; a new reason revises it, and retiring a type "
+            "closes the decision, kept on record.")
+    ex.run(["project", "choose", "fcm", "--rationale", "The team wants influence strengths."])
+    ex.run(["project", "revise", "fcm", "--rationale", "Strengths matter more than signs here."])
+    ex.run(["project", "retire", "fcm", "--rationale", "No one to elicit the weights from."])
 
     # ── 3. Attributes ─────────────────────────────────────────────────
     ex.section("Setting Attributes", "Add descriptions, confidence levels, and polarity to edges.")

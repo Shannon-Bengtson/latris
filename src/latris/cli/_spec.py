@@ -174,7 +174,8 @@ def argv(op: Operation, inputs: dict[str, Any]) -> list[str]:
     fields = op.inputs.model_fields
     for name, info in fields.items():
         if cli_form(info).get("arg") and name in inputs:
-            out.append(str(inputs[name]))
+            value = inputs[name]
+            out += [str(v) for v in value] if isinstance(value, list | tuple) else [str(value)]
     for name, info in fields.items():
         form = cli_form(info)
         if form.get("arg") or name not in inputs or inputs[name] is None:
