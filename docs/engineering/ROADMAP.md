@@ -19,14 +19,20 @@ Bayesian network, for instance, sits on the causal-inference ladder here and
 under Risk & Safety in the picker.) What's registered today is `latris
 capabilities`; what's planned is the open issues linked below.
 
-The safety track pauses until a real safety user appears: its types came from
-a list assembled to test the schema's extensibility, not from user demand, and
-safety engineers have entrenched tools. GSN waits for that.
+The risk and safety track is active. Fault trees, bow-ties (with LOPA) and
+event trees are stable, and each is checked against published worked examples:
+the safety replications in [REPLICATIONS.md](REPLICATIONS.md) → "The risk and
+safety replications". The work now is deepening those three types with what the
+replications showed is missing (the safety follow-ups under "Order of work").
+GSN ([#46](https://github.com/Shannon-Bengtson/latris/issues/46)) isn't placed
+in the order of work yet.
 
 ## Principles for choosing
 
 - **Fill missing rungs before adding families.** A rung reuses the family's
-  substrate, evidence and reports; a new family starts cold.
+  substrate, evidence and reports; a new family starts cold. The risk and
+  safety work follows this: it deepens the three risk types already built
+  rather than adding new ones.
 - **Serve people who defend a model** — to a board, a client or a
   reviewer.
 - **Inspectable only.** Every number a person can source, check and
@@ -52,7 +58,7 @@ safety engineers have entrenched tools. GSN waits for that.
 | **Scenarios**: cross-impact balance + morphological box ([#48](https://github.com/Shannon-Bengtson/latris/issues/48)) | numpy | Foresight audience |
 | **Actor models**: power–interest grid + network analysis ([#49](https://github.com/Shannon-Bengtson/latris/issues/49)) | `networkx` | Gives the `actor` kind a use |
 | **Realist CMO / outcome mapping** ([#50](https://github.com/Shannon-Bengtson/latris/issues/50)) | Structure | Pairs with process tracing on the theory of change |
-| **GSN** as a vocabulary over the argument map ([#46](https://github.com/Shannon-Bengtson/latris/issues/46)) | Reuses the argument map | When a safety user appears |
+| **GSN** as a vocabulary over the argument map ([#46](https://github.com/Shannon-Bengtson/latris/issues/46)) | Reuses the argument map | Not placed in the order of work yet |
 
 ## Models that can be called
 
@@ -111,7 +117,14 @@ black-box predictor.)
    standard methods on a dataset, while the DAG and its adjustment set are what Latris adds. The same
    principle guides the rest of this list: build the numerical analyses that work on a model's own
    structure, and hand off the ones that work only on a dataset.
-6. Then the "Next" table above, and predict's follow-ups.
+6. **Risk and safety follow-ups**, alongside the list above: what the safety replications showed the
+   risk types lack. A bow-tie's target frequency and the risk reduction still needed
+   ([#138](https://github.com/Shannon-Bengtson/latris/issues/138)), each threat's contribution and the
+   frequency without the barriers ([#139](https://github.com/Shannon-Bengtson/latris/issues/139)), an event
+   tree heading's probability taken from a fault tree
+   ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)), and saying when independence is assumed
+   ([#123](https://github.com/Shannon-Bengtson/latris/issues/123)). Not ranked among themselves yet.
+7. Then the "Next" table above, and predict's follow-ups.
 
 Registry statuses follow this plan: influence diagram and GSN are `roadmap` (GSN as a
 vocabulary over the argument map, ARGUMENT_MAP.md → "GSN, later"). Process tracing is an
@@ -141,6 +154,8 @@ Not placed in the order of work yet.
 ## Out of scope by design
 
 Structure learning (see `latris capabilities`, `excluded_by_design`),
-agent-based models, dynamic fault-tree gates and common-cause failure, AHP
+agent-based models, dynamic fault-tree gates and common-cause failure (to be
+reconciled with [#123](https://github.com/Shannon-Bengtson/latris/issues/123),
+which proposes modelling a common cause in fault trees and bow-ties), AHP
 and outranking MCDA variants, conjoint analysis, and Excel-native modelling
 (the `latris data` round-trip plus predict covers that workflow).

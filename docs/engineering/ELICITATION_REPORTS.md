@@ -1,8 +1,9 @@
-# Elicitation sessions in reports: known issue
+# Elicitation sessions in reports
 
-*Status: **open**, tracked in [#56](https://github.com/Shannon-Bengtson/latris/issues/56); found 2026-11-24 while adding tests to the app's Word
-exporter. No code change yet: expert elicitation isn't a finished feature,
-so nothing depends on this today. Fix it when elicitation is built out.*
+*Status: **fixed** ([#56](https://github.com/Shannon-Bengtson/latris/issues/56)), found 2026-11-24 while adding tests to the app's Word
+exporter. Reports now resolve each session through
+`operations/elicitation.load_sessions`, against the project root. Kept as
+the record of the bug, and for the related notes on challenges below.*
 
 ## The issue
 
@@ -36,15 +37,12 @@ miss them.
 
 ## The fix
 
-In both exporters, resolve the path against the project root, as
-`elicitation.py` does: `paths.root / entry.file_path`. Better, give
-`elicitation.py` one function that loads a session from its index entry, and
-have the exporters call it, so the path is resolved in one place.
-
-Add a test to each that records a session and finds it in the report. The
-app's `tests/latris_present/full_project.py` already records one (SHELF,
-facilitated by Ada Field): today its Word test expects the section to be
-empty of sessions, so that test changes with the fix.
+`elicitation.py` has one place that resolves an index entry's file,
+`session_file(paths, entry)` (`paths.root / entry.file_path`), and
+`load_sessions(paths)` loads every session a report lists. The Markdown
+report calls it; `latris elicit` goes through the same function. The test
+is `tests/operations/test_elicitation.py::test_a_report_lists_the_recorded_sessions`.
+The app's Word report had the same join and is fixed in the app.
 
 ## Seen alongside it (the app's reports, not latris)
 

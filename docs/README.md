@@ -157,10 +157,10 @@ agents: read these before changing code.
    copy carries: source checks and extracts (re-verified on import), prose
    marked stale where the copy's claims differ, and what is still dropped
    ([#93](https://github.com/Shannon-Bengtson/latris/issues/93)).
-9. [`ELICITATION_REPORTS.md`](engineering/ELICITATION_REPORTS.md) — open
-   issue: recorded elicitation sessions never appear in reports (the
-   exporters resolve their files against the wrong folder); the fix, for
-   when elicitation is built out.
+9. [`ELICITATION_REPORTS.md`](engineering/ELICITATION_REPORTS.md) — fixed
+   (#56): recorded elicitation sessions didn't appear in reports (the
+   exporters resolved their files against the wrong folder); what changed,
+   and related notes on how challenges are written up.
 10. [`TELEMETRY.md`](engineering/TELEMETRY.md) — what the library records
     about its use, where it goes (a local file unless upload is turned on),
     and how to switch it off.

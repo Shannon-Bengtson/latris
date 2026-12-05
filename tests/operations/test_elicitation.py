@@ -126,3 +126,18 @@ def test_an_ambiguous_prefix_is_refused(project: Path, price: str, monkeypatch) 
     with pytest.raises(ValueError, match="ambiguous"):
         el.get_session("elicitation_01AAAA", root=project)
     assert el.get_session(a.id, root=project).id == a.id  # the full id is never ambiguous
+
+
+def test_a_report_lists_the_recorded_sessions(project: Path, price: str) -> None:
+    """#56: the index's paths are relative to the project root; the report used to look under the
+    elicitations folder, find nothing and always say "None"."""
+    from latris.exporters.markdown import render
+
+    session, _ = _start(project, [(price, "confidence")])
+    paths = require_project(project)
+    assert [s.id for s in el.load_sessions(paths)] == [session.id]
+    md = render(paths, sections=["elicitations"], ai=False)
+    section = md.split("## Elicitation Sessions", 1)[1]
+    assert "_None._" not in section
+    assert "2026-01-02" in section and "facilitated by Alice" in section and "Dr A, Dr B" in section
+    assert "Price/confidence" in section

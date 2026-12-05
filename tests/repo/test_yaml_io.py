@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import pytest
 from pydantic import BaseModel, Field
 
 from latris.repo.yaml_io import (
@@ -358,3 +359,45 @@ def test_reads_use_the_c_parser_where_it_is_installed() -> None:
     if platform.python_implementation() != "CPython" or importlib.util.find_spec("_ruamel_yaml") is None:
         pytest.skip("ruamel.yaml.clib is a dependency on CPython only")
     assert _make_loader().Parser.__name__ == "CParser"
+
+
+_AWKWARD = {
+    "version": 7,
+    "entries": [
+        {"id": "evidence_01", "statement": "x" * 200 + " wraps " * 30, "notes": None, "tags": []},
+        {"id": "evidence_02", "statement": "no", "when": "1:30", "quote": "a: b # not a comment", "n": 1.5},
+        {"id": "evidence_03", "statement": "multi\nline\n", "nested": {"list": [1, "two", {"three": 3}]}},
+        {"id": "evidence_04", "statement": "ünïcödé — “quoted” 'single'", "empty": {}, "true": True},
+    ],
+    "empty": [],
+    "scalars": ["a", "b"],
+    "odd key: with colon": [{"k": "v"}],
+    "mapping": {"inner": [{"a": 1}]},
+}
+
+
+@pytest.mark.parametrize(
+    "data",
+    [_AWKWARD, {}, {"entries": []}, {"entries": [{"a": 1}, {}]}, [{"a": 1}], "text", {"only": "scalar"}],
+)
+def test_the_dump_is_byte_for_byte_one_pure_dump(data) -> None:
+    """#163: entries are emitted one by one (and cached); the text must be what one ruamel dump writes."""
+    from latris.repo.yaml_io import _dump_text, _emit
+
+    assert _dump_text(data) == _emit(data)
+    assert _dump_text(data) == _emit(data)  # again, from the cache
+
+
+def test_rewriting_a_growing_log_only_emits_the_new_entry(monkeypatch) -> None:
+    """#163: rewriting a log after one append doesn't emit the entries already written."""
+    from latris.repo import yaml_io
+
+    entries = [{"id": f"evidence_{i:03}", "statement": f"source {i}"} for i in range(50)]
+    yaml_io._dump_text({"entries": entries})
+    emitted: list[object] = []
+    real = yaml_io._emit
+    monkeypatch.setattr(yaml_io, "_emit", lambda data: emitted.append(data) or real(data))
+    entries.append({"id": "evidence_new", "statement": "source new"})
+    text = yaml_io._dump_text({"entries": entries})
+    assert text == real({"entries": entries})
+    assert [d for d in emitted if d != {"entries": [{}]}] == [{"_": [entries[-1]]}]
