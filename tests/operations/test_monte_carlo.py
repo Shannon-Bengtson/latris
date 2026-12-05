@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from latris.operations import bn, bn_scenarios, library, psa
+from latris.operations import bn, bn_scenarios, library, psa, sd, sd_scenarios
 from latris.operations import bn_uncertainty as bu
 from latris.operations import decision_tree as dt
 from latris.operations import equation_model as em
@@ -32,6 +32,7 @@ HERE = Path(__file__).parent / "golden"
 GOLDEN = json.loads((HERE / "monte_carlo_risk_eq.json").read_text())
 PSA = json.loads((HERE / "psa.json").read_text())
 BN = json.loads((HERE / "bn_monte_carlo.json").read_text())
+SD = json.loads((HERE / "sd_monte_carlo.json").read_text())
 ULID = re.compile(r"[a-z-]+_[0-9A-HJKMNP-TV-Z]{26}")
 RISK = ("fault_tree", "bow_tie", "event_tree")
 
@@ -167,6 +168,40 @@ BN_CASES = {
 def test_the_bayesian_network_gives_what_it_gave(networks, case):
     where, run = BN_CASES[case]
     _same(_named(json.loads(json.dumps(run(networks[where])))), BN[case])
+
+
+def _system(base: Path) -> Path:
+    root = build_example("system", base / "system")
+    sd_scenarios.set_scenario("cleaner", ["Emission Rate=100"], root=root)
+    sd_scenarios.set_scenario("cleaner later", ["Perception Delay=24"], extends="cleaner", root=root)
+    return root
+
+
+@pytest.fixture
+def system(built_once) -> Path:
+    return built_once(_system)
+
+
+SD_CASES = {
+    "default": lambda r: sd.run_monte_carlo(runs=60, seed=7, root=r),
+    "random_vars": lambda r: sd.run_monte_carlo(runs=60, seed=3, sampling="random",
+                                                variables=["PM2.5 Load", "Perceived Load", "Emission"], root=r),
+    "scenario": lambda r: sd.run_monte_carlo(runs=60, seed=7, scenario="cleaner", root=r),
+    "world": lambda r: sd.run_monte_carlo(runs=60, seed=7, apply_to_all=["Reference Load=60"], root=r),
+    "compare": lambda r: sd.run_compare(["cleaner", "cleaner later"], "PM2.5 Load", runs=60, seed=5, root=r),
+    "compare_peak": lambda r: sd.run_compare(["cleaner"], "PM2.5 Load", metric="peak", runs=40, seed=5,
+                                             sampling="random", root=r),
+}
+
+
+@pytest.mark.parametrize("case", SD_CASES)
+def test_system_dynamics_gives_what_it_gave(system, case):
+    got = SD_CASES[case](system)
+    got.pop("seconds", None)
+    s = json.dumps(got, sort_keys=True)
+    for e in load_model(Substrate, ProjectPaths(system).conceptual_yaml).entities:
+        s = s.replace(e.id, f"<{e.label}>")
+    _same(json.loads(s), SD[case])
 
 
 def test_runs_outside_the_limits_are_refused():

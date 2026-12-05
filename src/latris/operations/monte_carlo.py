@@ -12,8 +12,10 @@ as a Dirichlet draw), :func:`evaluate`, and :func:`run`, which summarises. A typ
 :func:`run` with its problem and adds what is its alone (an equation model's units and valid ranges, a
 risk model's quantity); a decision's probabilistic sensitivity analysis (``operations/psa.py``: EVPI,
 EVPPI, the CEAC), a Bayesian network's (P(target) under draws of its tables, by scenario, and paired
-across options in ``bn_compare``) draw and evaluate here and summarise their own way. The types ported
-so far: all but system dynamics.
+across options in ``bn_compare``) and system dynamics' (each variable's series as bands over time, and
+options compared on the same draws) draw and evaluate here and summarise their own way. Every type's
+Monte Carlo now samples here; ``tests/operations/test_monte_carlo.py`` holds each to the results its own
+loop gave before (latris#151).
 """
 
 from __future__ import annotations
@@ -66,14 +68,15 @@ def draw(prob: Problem, runs: int, *, seed: int, sampling: str) -> list[dict[str
 
 
 def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exception], ...] = (),
-             max_seconds: float | None = None, too_slow: str = "use fewer runs"
-             ) -> tuple[list[dict[str, Any]], dict[str, list[float]]]:
-    """Each draw through the model: the draws kept (one raising an exception in ``skip`` is left out) and
-    each output's values over them, in the order of the outputs at the first draw.
+             max_seconds: float | None = None, too_slow: str = "use fewer runs", failures: list[str] | None = None
+             ) -> tuple[list[dict[str, Any]], dict[str, list[Any]]]:
+    """Each draw through the model: the draws kept (one raising an exception in ``skip`` is left out, and
+    its message added to ``failures``) and each output's values over them (a number, or a series for a
+    model that runs over time), in the order of the outputs at the first draw.
 
     With ``max_seconds``, the first draw's time says how long all would take, and more than that is
     refused (``too_slow`` says what to do instead)."""
-    outputs: dict[str, list[float]] = {}
+    outputs: dict[str, list[Any]] = {}
     kept: list[dict[str, Any]] = []
     started = time.perf_counter()
     for i, d in enumerate(draws):
@@ -84,7 +87,9 @@ def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exc
                                  + too_slow)
         try:
             values = prob.evaluate(d)
-        except skip:
+        except skip as exc:
+            if failures is not None:
+                failures.append(str(exc))
             continue
         kept.append(d)
         for n, v in values.items():

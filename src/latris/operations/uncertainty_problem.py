@@ -25,7 +25,9 @@ class Problem:
     labels: dict[str, str]
     specs: dict[str, ParameterUncertainty]
     points: dict[str, float | None]
-    evaluate: Callable[[dict[str, float]], dict[str, float]]  # values by key → outputs by name
+    # values by key → outputs by name: each a number, or a series for Monte Carlo on a model that runs over
+    # time (system dynamics), whose global sensitivity reads one metric of it instead
+    evaluate: Callable[[dict[str, Any]], dict[str, Any]]
     primary: str
     fixed: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
