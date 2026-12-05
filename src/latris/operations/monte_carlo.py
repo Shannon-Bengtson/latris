@@ -28,6 +28,7 @@ from typing import Any
 
 from latris.operations import _sampling as smp
 from latris.operations.uncertainty_problem import Problem
+from latris.schema.attributes import ParameterUncertainty
 
 
 def summary(values: list[float], point: float) -> dict[str, Any]:
@@ -97,6 +98,38 @@ def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exc
     return kept, outputs
 
 
+def driver_row(label: str, e: ParameterUncertainty, point: float | None, column: list[float],
+               target: list[float]) -> dict[str, Any]:
+    """One input's row of a driver table: its range (5th–95th percentile; a set of probabilities' from its
+    draws), where the range came from, and its rank correlation with the result across the draws."""
+    if e.distribution == "dirichlet":
+        lo, hi = smp.percentile(sorted(column), 5), smp.percentile(sorted(column), 95)
+    else:
+        sampler = smp.Sampler(e)
+        lo, hi = sampler.quantile(0.05), sampler.quantile(0.95)
+    return {"input": label, "point": point, "distribution": e.distribution, "params": dict(e.params),
+            "reason": e.rationale, "origin": e.origin, "source": e.source_id,
+            "weak": e.checked is None or e.contested, "p5": lo, "p95": hi,
+            "spearman": smp.spearman(column, target)}
+
+
+def driver_table(drivers: list[dict[str, Any]], lead: str, *, noun: str = "Input",
+                 g: Callable[[float | None], str] | None = None,
+                 high: Callable[[dict[str, Any]], str] | None = None) -> list[str]:
+    """The report's table of what drives a result: each input's range, its rank correlation with the result,
+    why the range is what it is, and whether anyone checked it. ``lead`` is the sentence above it."""
+    from latris.exporters import md
+
+    if not drivers:
+        return []
+    g = g or (lambda x: "—" if x is None else f"{x:,.4g}")
+    high = high or (lambda d: g(d["p95"]))
+    rows = [[d["input"], f"{d['distribution']} (5th–95th: {g(d['p5'])} – {high(d)})",
+             "—" if d["spearman"] is None else f"{d['spearman']:+.2f}", d["reason"] or "—",
+             "unverified" if d["weak"] else "verified"] for d in drivers[:md.MAX_ROWS]]
+    return [lead, ""] + md.table([noun, "Range", "Rank correlation", "Why this range", "Range checked"], rows)
+
+
 def run(prob: Problem, *, runs: int, seed: int, sampling: str, output: str | None = None,
         skip: tuple[type[Exception], ...] = (), no_ranges: str = "no input has an uncertainty range yet",
         driver_extra: Callable[[str, list[dict[str, float]]], dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -128,13 +161,7 @@ def run(prob: Problem, *, runs: int, seed: int, sampling: str, output: str | Non
                     for n, v in outputs.items()}
     drivers: list[dict[str, Any]] = []
     for k in prob.keys:
-        e = prob.specs[k]
-        sampler = smp.Sampler(e)
-        row: dict[str, Any] = {"input": prob.labels[k], "point": prob.points[k], "distribution": e.distribution,
-                               "params": e.params, "reason": e.rationale, "origin": e.origin, "source": e.source_id,
-                               "weak": e.checked is None or e.contested,
-                               "p5": sampler.quantile(0.05), "p95": sampler.quantile(0.95),
-                               "spearman": correlations[primary][prob.labels[k]]}
+        row = driver_row(prob.labels[k], prob.specs[k], prob.points[k], [d[k] for d in kept], outputs[primary])
         if driver_extra:
             row.update(driver_extra(k, kept))
         drivers.append(row)

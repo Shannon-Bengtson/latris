@@ -11,6 +11,7 @@ from typing import Any
 
 from latris.operations import ranges as rg
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
+from latris.operations.monte_carlo import driver_table
 from latris.operations.uncertainty_problem import Problem, ProblemSource
 
 _ANALYSIS = {"fault_tree": "ft_monte_carlo", "bow_tie": "bowtie_monte_carlo", "event_tree": "et_monte_carlo"}
@@ -45,14 +46,8 @@ def _render(p: dict[str, Any]) -> list[str]:
     rows = [[o["output"], g(o["point"]), g(o["mean"]), g(o["p5"]), g(o["p50"]), g(o["p95"])]
             for o in p["outputs"][:md.MAX_ROWS]]
     out += md.table(["Result", "Point estimate", "Mean", "5th pct", "Median", "95th pct"], rows)
-    if p["drivers"]:
-        rows = [[d["input"], f"{d['distribution']} (5th–95th: {g(d['p5'])} – {g(d['p95'])})",
-                 "—" if d["spearman"] is None else f"{d['spearman']:+.2f}",
-                 d["reason"] or "—", "unverified" if d["weak"] else "verified"]
-                for d in p["drivers"][:md.MAX_ROWS]]
-        out += [f"What drives the spread in {p['primary']}: each uncertain input's range and its rank correlation "
-                "with the result.", ""]
-        out += md.table(["Input", "Range", "Rank correlation", "Why this range", "Range checked"], rows)
+    out += driver_table(p["drivers"], f"What drives the spread in {p['primary']}: each uncertain input's range and "
+                        "its rank correlation with the result.", g=g)
     if p["fixed"]:
         out += ["Held at their point value (no range given): " + md.esc(", ".join(p["fixed"][:md.MAX_ROWS * 2])) + ".",
                 ""]

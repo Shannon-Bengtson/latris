@@ -35,15 +35,10 @@ def _g(x: float | None) -> str:
 
 def _drivers(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
+    from latris.operations.monte_carlo import driver_table
 
-    if not p["drivers"]:
-        return []
-    rows = [[d["input"], f"{d['distribution']} (5th–95th: {_g(d['p5'])} – {_g(d['p95'])})",
-             "—" if d["spearman"] is None else f"{d['spearman']:+.2f}", d["reason"] or "—",
-             "unverified" if d["weak"] else "verified"] for d in p["drivers"][:md.MAX_ROWS]]
-    return ([f"What drives the {md.esc(p['driver_target'])}: each uncertain input's range and its rank "
-             "correlation with it.", ""]
-            + md.table(["Input", "Range", "Rank correlation", "Why this range", "Range checked"], rows))
+    return driver_table(p["drivers"], f"What drives the {md.esc(p['driver_target'])}: each uncertain input's range "
+                        "and its rank correlation with it.", g=_g)
 
 
 def _money(p: dict[str, Any], x: float) -> str:

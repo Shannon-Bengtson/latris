@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
+from latris.operations import monte_carlo as mc
 from latris.operations import ranges as rg
 from latris.operations import uncertainty as unc
 from latris.operations._resolve import resolve_target
@@ -247,18 +248,6 @@ def _check_runs(runs: int) -> None:
         raise ValueError(f"runs must be between 10 and {MAX_RUNS}")
 
 
-def _driver(label: str, e: ParameterUncertainty, point: float | None, column: list[float],
-            target: list[float]) -> dict[str, Any]:
-    if e.distribution == "dirichlet":
-        lo, hi = smp.percentile(sorted(column), 5), smp.percentile(sorted(column), 95)
-    else:
-        lo, hi = smp.Sampler(e).quantile(0.05), smp.Sampler(e).quantile(0.95)
-    return {"input": label, "point": point, "distribution": e.distribution, "params": dict(e.params),
-            "reason": e.rationale, "origin": e.origin, "source": e.source_id,
-            "weak": e.checked is None or e.contested, "p5": lo, "p95": hi,
-            "spearman": smp.spearman(column, target)}
-
-
 # ── partial value of information ─────────────────────────────────────
 
 
@@ -428,7 +417,6 @@ def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
     type's uncertainty problem); what is the decision's own (EVPI, EVPPI, the rival) is here."""
     from latris.operations import decision_tree as dt
     from latris.operations import formalisms
-    from latris.operations import monte_carlo as mc
     from latris.operations.uncertainty_problem import first_parts
 
     _check_runs(runs)
@@ -472,14 +460,14 @@ def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
         driver_target = f"expected value of {best}"
     drivers = []
     for key in sorted(scalar, key=lambda k: labels[k]):
-        drivers.append(_driver(labels[key], scalar[key], points[key], [d[key] for d in draws], target))
+        drivers.append(mc.driver_row(labels[key], scalar[key], points[key], [d[key] for d in draws], target))
     for key in sorted(sets, key=lambda k: labels[k]):
         e, _ = sets[key]
         kids = t.children[key.split("|", 1)[0]]
         for i, (x, c) in enumerate(kids[:-1] if len(kids) == 2 else kids):
             n = key.split("|", 1)[0]
-            drivers.append(_driver(f"P({t.uncertainty[n]} = {t.branch_label(x, c)})", e, t.branches[x].probability,
-                                   [d[key][i] for d in draws], target))
+            drivers.append(mc.driver_row(f"P({t.uncertainty[n]} = {t.branch_label(x, c)})", e,
+                                         t.branches[x].probability, [d[key][i] for d in draws], target))
     drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
     evppi_rows: list[dict[str, Any]] = []
     if len(order) > 1:
@@ -631,7 +619,7 @@ def _mk_drivers(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str,
                 target: list[float]) -> list[dict[str, Any]]:
     """Each sampled input's rank correlation with the target, strongest first; a Dirichlet set gives one
     row per transition leaving its state."""
-    drivers = [_driver(labels[k], scalar[k], points[k], [d[k] for d in draws], target)
+    drivers = [mc.driver_row(labels[k], scalar[k], points[k], [d[k] for d in draws], target)
                for k in sorted(scalar, key=lambda k: labels[k])]
     for k in sorted(sets, key=lambda k: labels[k]):
         e, _ = sets[k]
@@ -640,9 +628,9 @@ def _mk_drivers(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str,
         for i, x in enumerate(leaving[k]):
             a_, b_ = m.edges[x]
             prob = m.prob(x, sid)
-            drivers.append(_driver(f"P({m.labels[a_]} → {m.labels[b_]}){who}", e,
-                                   prob.probability if prob is not None else None,
-                                   [d[k][i] for d in draws], target))
+            drivers.append(mc.driver_row(f"P({m.labels[a_]} → {m.labels[b_]}){who}", e,
+                                         prob.probability if prob is not None else None,
+                                         [d[k][i] for d in draws], target))
     drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
     return drivers
 
@@ -680,7 +668,6 @@ def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
     import numpy as np
 
     from latris.operations import formalisms, markov
-    from latris.operations import monte_carlo as mc
     from latris.operations.uncertainty_problem import first_parts
 
     _check_runs(runs)

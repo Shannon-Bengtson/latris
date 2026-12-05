@@ -17,6 +17,7 @@ from latris.operations.formalisms import (
     spec_checked,
     spec_checks,
 )
+from latris.operations.monte_carlo import driver_table
 
 _ROLE_NAMES = {"input": "Input", "parameter": "Parameter", "computed": "Computed", "output": "Output"}
 
@@ -115,13 +116,9 @@ def _render_monte_carlo(p: dict[str, Any]) -> list[str]:
     rows = [[o["output"] + (f" ({_u(o['units'])})" if _u(o["units"]) else ""), _g(o["point"]), _g(o["mean"]),
              _g(o["p5"]), _g(o["p50"]), _g(o["p95"])] for o in p["outputs"][:md.MAX_ROWS]]
     out += md.table(["Output", "At the reference values", "Mean", "5th pct", "Median", "95th pct"], rows)
-    if p["drivers"]:
-        rows = [[d["input"], f"{d['distribution']} (5th–95th: {_g(d['p5'])} – {_v(d['p95'], d['units'])})",
-                 "—" if d["spearman"] is None else f"{d['spearman']:+.2f}", d["reason"] or "—",
-                 "unverified" if d["weak"] else "verified"] for d in p["drivers"][:md.MAX_ROWS]]
-        out += [f"What drives the spread in {p['primary']}: each uncertain value's range and its rank correlation "
-                "with the result.", ""]
-        out += md.table(["Value", "Range", "Rank correlation", "Why this range", "Range checked"], rows)
+    out += driver_table(p["drivers"], f"What drives the spread in {p['primary']}: each uncertain value's range and "
+                        "its rank correlation with the result.", noun="Value", g=_g,
+                        high=lambda d: _v(d["p95"], d["units"]))
     beyond = [d for d in p["drivers"] if d["outside_valid"] > 0]
     if beyond:
         out += ["Ranges that reach outside the value's stated valid range: "
