@@ -239,51 +239,19 @@ def set_range(
     ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments);
     a Dirichlet takes ``{"n": observations}`` and goes on a chance node or a state's transitions out.
     """
-    paths = require_project(root)
-    t = _target(model_type, target, quantity, strategy, paths)
-    params = dict(params)
-    if t["quantity"] in ("probabilities", "leaving"):
-        if distribution != "dirichlet" or set(params) != {"n"}:
-            raise ValueError(f"{t['label']}: a set of probabilities takes a Dirichlet worth n observations "
-                             "(dirichlet --n 50)")
-    elif distribution == "dirichlet":
-        raise ValueError("a Dirichlet goes on a whole set of probabilities: a chance node, or a Markov state with "
-                         "--quantity leaving")
-    params, rationale = smp.from_mean_sd(distribution, params, rationale)
-    params = _bounded(distribution, params, t["bounded"] and distribution != "dirichlet")
-    entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], rationale=rationale, source_id=source_id, origin=origin,
-                                 checked=check(paths.root, checked))
-    if distribution != "dirichlet":
-        sampler = smp.Sampler(entry)
-        lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
-        if not lo <= t["value"] <= hi:
-            raise ValueError(f"{t['label']}'s current value {t['value']:g} lies outside this distribution "
-                             f"(99.8% of it is between {lo:.3g} and {hi:.3g})")
-    s = unc.load(paths)
-    s.entries = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])] + [entry]
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
-    sha = auto_commit(paths.root, subject=f"Set PSA range on {t['label']}: {distribution}({pretty})",
-                      body=f"target: {t['id']}\ncell: {t['cell']}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {rationale}", paths=[paths.parameter_uncertainty_yaml])
-    return entry, sha
+    from latris.operations import ranges
+
+    return ranges.set_range(model_type, target, distribution, params,
+                            options=ranges.RangeOptions(quantity=quantity, strategy=strategy), rationale=rationale,
+                            source_id=source_id, origin=origin, checked=checked, root=root)
 
 
 def clear_range(model_type: str, target: str, *, quantity: str | None = None, strategy: str | None = None,
                 root: Path | None = None) -> str:
-    paths = require_project(root)
-    t = _target(model_type, target, quantity, strategy, paths)
-    s = unc.load(paths)
-    kept = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])]
-    if len(kept) == len(s.entries):
-        raise ValueError(f"{t['label']} has no range to clear")
-    s.entries = kept
-    key = f"{t['id']}|{t['cell']}"
-    s.correlations = [c for c in s.correlations if key not in (c.a, c.b)]  # a correlation needs both ranges
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    return auto_commit(paths.root, subject=f"Clear PSA range on {t['label']}",
-                       paths=[paths.parameter_uncertainty_yaml])
+    from latris.operations import ranges
+
+    return ranges.clear_range(model_type, target, options=ranges.RangeOptions(quantity=quantity, strategy=strategy),
+                              root=root)
 
 
 def _ranged(model_type: str, target: str, quantity: str | None, strategy: str | None, paths) -> dict[str, Any]:

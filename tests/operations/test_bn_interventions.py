@@ -13,7 +13,7 @@ import pytest
 from latris.operations import bn as bn_ops
 from latris.operations import bn_sensitivity
 from latris.operations.bn_explain import explain
-from latris.operations.uncertainty import set_table_uncertainty
+from latris.operations.bn_uncertainty import set_table_uncertainty
 
 from .test_bn_sensitivity import project  # noqa: F401 - the A → T project fixture
 from .test_bn_soft_explain_psa import S, cpts, joint

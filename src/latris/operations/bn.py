@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from latris.operations import bn_uncertainty
 from latris.operations._bn_canonical import effective_cpt_map
 from latris.operations._resolve import resolve_target
 from latris.operations.bn_inference import BNInferenceResult, bn_infer
@@ -813,7 +814,7 @@ def run_monte_carlo(
 
     ``scenario`` applies a saved BN scenario: its overridden rows and the factors it sets are held at the
     scenario's values (they carry no sampled uncertainty of their own)."""
-    from latris.operations import bn_montecarlo, uncertainty
+    from latris.operations import bn_montecarlo
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
@@ -828,7 +829,7 @@ def run_monte_carlo(
     if resolve_target(target, substrate) in applied.interventions:
         raise ValueError(f"{target!r} is set, so it has no uncertainty to show; ask about a factor that isn't set")
     out = bn_montecarlo.monte_carlo(
-        ss_map, tables, noisy, uncertainty.bn_specs(paths), resolve_target(target, substrate),
+        ss_map, tables, noisy, bn_uncertainty.bn_specs(paths), resolve_target(target, substrate),
         state=state, evidence=applied.evidence, soft=applied.soft, likelihood=applied.likelihood, runs=runs,
         seed=seed, max_seconds=max_seconds, labels=labels, fixed_rows=applied.fixed_rows,
         held=set(applied.interventions),
@@ -900,7 +901,7 @@ def run_compare(
     say about a factor gives way to it). ``reference``: 'baseline' or a compared scenario every option
     is measured against; left out, an option extending a compared scenario is measured against it.
     ``runs=0`` (or no table uncertainty) compares point probabilities only."""
-    from latris.operations import bn_compare, uncertainty
+    from latris.operations import bn_compare
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
@@ -913,7 +914,7 @@ def run_compare(
     arms = [with_scenario(n, paths, cpt_map, labels=labels, **given) for n in [None, *names]]
     noisy = {e.target_id: e for e in _load_noisy_or(paths).entries}
     return bn_compare.compare_options(
-        ss_map, cpt_map, noisy, uncertainty.bn_specs(paths), arms, resolve_target(target, substrate),
+        ss_map, cpt_map, noisy, bn_uncertainty.bn_specs(paths), arms, resolve_target(target, substrate),
         state=state, runs=runs, seed=seed, reference=reference, max_seconds=max_seconds, labels=labels,
         intervene=lambda tables, do: intervene(tables, ss_map, do),
     )

@@ -23,7 +23,7 @@ from latris.operations import _bn_engine
 from latris.operations._bn_canonical import expand_noisy_or
 from latris.operations._sampling import beta_around, dirichlet, percentile, spearman
 from latris.operations.bn_inference import applied_likelihood
-from latris.operations.uncertainty import BN_TABLE, row_cell
+from latris.operations.bn_uncertainty import BN_TABLE, row_cell
 from latris.schema.attributes import ParameterUncertainty
 from latris.schema.bn import CPTEntry, NoisyOrEntry
 

@@ -10,6 +10,7 @@ from rich.table import Table
 from latris.cli._errors import handle_cli_errors
 from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
+from latris.operations import bn_uncertainty
 
 app = typer.Typer(help="Bayesian Network operations.", no_args_is_help=True)
 
@@ -512,9 +513,9 @@ def set_uncertainty(
     `bn monte-carlo` then samples each row around its current values (a Dirichlet):
     n = 5 is a rough expert guess, n = 500 a table learned from plenty of data.
     """
-    from latris.operations import uncertainty
+    from latris.operations import bn_uncertainty
 
-    entry, sha = uncertainty.set_table_uncertainty(node, n, row=row, rationale=reason, source_id=source,
+    entry, sha = bn_uncertainty.set_table_uncertainty(node, n, row=row, rationale=reason, source_id=source,
                                                    origin=origin)  # type: ignore[arg-type]
     label = _labels().get(entry.target_id, entry.target_id)
     if json_mode():
@@ -529,10 +530,9 @@ def set_uncertainty(
 @handle_cli_errors
 def list_uncertainty() -> None:
     """List how well each probability table is known (tables not listed are held fixed)."""
-    from latris.operations import uncertainty
     from latris.repo.project import require_project
 
-    specs = uncertainty.bn_specs(require_project(None))
+    specs = bn_uncertainty.bn_specs(require_project(None))
     labels = _labels()
     rows = [{"node": labels.get(node, node), "cell": cell, "n": e.params["n"], "reason": e.rationale,
              "origin": e.origin, "checked": e.checked is not None}
@@ -556,9 +556,8 @@ def list_uncertainty() -> None:
 @handle_cli_errors
 def clear_uncertainty(node: str = typer.Argument(..., help="Node ID, prefix or label.")) -> None:
     """Hold a table fixed again in Monte Carlo runs."""
-    from latris.operations import uncertainty
 
-    sha = uncertainty.clear_uncertainty(node)
+    sha = bn_uncertainty.clear_table_uncertainty(node)
     if json_mode():
         emit({"cleared": node}, human=lambda: None, commit_sha=sha)
         return

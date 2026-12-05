@@ -378,6 +378,8 @@ register(Formalism(
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
     problem=ProblemSource(_problem, "latris markov range"),
+    range_slot=_psa.range_slot("markov"),
+    range_options=frozenset({"quantity", "strategy"}),
     cli=("latris.cli.markov_cmd", "markov"),
     routes="latris.server.routes.markov",
 ))

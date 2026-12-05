@@ -13,7 +13,7 @@ exporters/dot.py 2
 exporters/markdown.py 1
 exporters/narrative.py 1
 operations/_activations.py 3
-operations/_sampling.py 8
+operations/_sampling.py 9
 operations/analysis.py 4
 operations/build.py 4
 operations/capabilities.py 5
@@ -34,7 +34,7 @@ operations/impact.py 1
 operations/process_tracing.py 1
 operations/psa.py 31
 operations/readiness.py 1
-operations/risk_uncertainty.py 20
+operations/risk_uncertainty.py 19
 operations/share_link.py 3
 operations/survival.py 8
 schema/attributes.py 3

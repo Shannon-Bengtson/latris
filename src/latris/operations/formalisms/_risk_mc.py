@@ -168,3 +168,18 @@ def _risk_problem(model_type: str, paths, _opts) -> Problem:
 def problem(model_type: str, ranges_how: str) -> ProblemSource:
     """The risk type's uncertainty problem: its probabilities and frequencies with a range, its top result."""
     return ProblemSource(lambda paths, opts: _risk_problem(model_type, paths, opts), ranges_how)
+
+
+def range_slot(model_type: str):  # noqa: ANN201
+    """The risk type's ranged values: a probability or a frequency (``operations/ranges.py``)."""
+    from latris.operations.ranges import InputSlot
+
+    def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
+        from latris.operations import risk_uncertainty as ru
+
+        t = ru._target(model_type, target, o.given, paths)
+        q = t["quantity"]
+        return InputSlot(t["id"], t["label"], t["cell"], t["value"], noun=q,
+                         bound=lambda d, p: ru._bounded(d, p, q))
+
+    return resolve

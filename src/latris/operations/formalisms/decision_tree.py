@@ -325,6 +325,8 @@ register(Formalism(
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
     problem=ProblemSource(_problem, "latris dt range"),
+    range_slot=_psa.range_slot("decision_tree"),
+    range_options=frozenset({"quantity"}),
     cli=("latris.cli.dt_cmd", "dt"),
     routes="latris.server.routes.dt",
 ))

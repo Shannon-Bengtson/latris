@@ -336,6 +336,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `data_tester` (module with `MEASURES`, `observations`, `check` and `evaluate`) | tests against data: the type's outputs at a dataset's held-out rows, fitted on the training rows inside the test where the split says so ([MODEL_TESTING.md](MODEL_TESTING.md)) |
 | `links_from_values` | the Build → Formalise gate: a type whose formulas add its links (the equation model) needn't be connected in Build |
 | `problem` (`operations/uncertainty_problem.ProblemSource`) | uncertainty: the values that can carry a range and a function from them to the type's outputs; global sensitivity (Sobol, Morris) is for every type that declares one, and reads nothing else of it (latris#151 moves Monte Carlo and the tornado onto it) |
+| `range_slot`, `range_options` | ranges (`operations/ranges.py`): how a person's target names one of its values that can carry a distribution (an `InputSlot`: where it is stored, its current point, its truncation), and which of `quantity`, `given`, `strategy`, `row` it reads; setting and clearing a range is then the same call for every type. Every type with a `problem` has one (`tests/operations/test_ranges.py`) |
 | `parameter_sources` | evidence coverage for a type whose claims are its own values and formulas, each naming its source (the equation model), not its links |
 | `ResultKind.superseded_by_wider` | which runs reports show (a newer run over a wider scope replaces an older one) |
 

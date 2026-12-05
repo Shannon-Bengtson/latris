@@ -14,7 +14,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from latris.operations import sd as sd_ops
-from latris.operations import sd_scenarios, uncertainty
+from latris.operations import sd_scenarios, sd_uncertainty, uncertainty
 from latris.server.deps import Root
 
 router = APIRouter(prefix="/api/sd", tags=["sd"])
@@ -311,7 +311,7 @@ def list_uncertainty(root: Root) -> dict[str, Any]:
 
 @router.post("/uncertainty")
 def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
-    entry, sha = uncertainty.set_uncertainty(
+    entry, sha = sd_uncertainty.set_uncertainty(
         body.target, body.distribution, body.params, rationale=body.rationale, source_id=body.source_id,
         origin=body.origin, root=root,  # type: ignore[arg-type]
     )
@@ -320,7 +320,7 @@ def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
 
 @router.delete("/uncertainty/{target}")
 def clear_uncertainty(target: str, root: Root) -> dict[str, Any]:
-    sha = uncertainty.clear_uncertainty(target, root=root)
+    sha = sd_uncertainty.clear_uncertainty(target, root=root)
     return {"result": {"cleared": target}, "commit_sha": sha}
 
 

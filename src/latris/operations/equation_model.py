@@ -818,41 +818,16 @@ def set_uncertainty(
 
     ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
     """
-    paths = require_project(root)
-    params, rationale = smp.from_mean_sd(distribution, params, rationale)
-    tid, label = _factor(paths, target)
-    _require_role(paths, tid, label, VALUE_ROLES, "an uncertainty range")
-    current = next((e for e in get_values(root=paths.root).entries if e.target_id == tid), None)
-    if current is None:
-        raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
-    entry = ParameterUncertainty(target_id=tid, distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=CELL, rationale=rationale, source_id=source_id, origin=origin,
-                                 checked=check(paths.root, checked))
-    sampler = smp.Sampler(entry)
-    lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
-    if not lo <= current.value <= hi:
-        raise ValueError(f"{label}'s value {current.value:g} lies outside this distribution (99.8% of it is "
-                         f"between {lo:.3g} and {hi:.3g})")
-    store = unc.load(paths)
-    store.entries = [e for e in store.entries if not (e.target_id == tid and e.parameter_cell_id == CELL)] + [entry]
-    dump_model(store, paths.parameter_uncertainty_yaml)
-    pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
-    sha = auto_commit(paths.root, subject=f"Set uncertainty on {label}: {distribution}({pretty})",
-                      body=f"target: {tid}\ncell: {CELL}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {rationale}", paths=[paths.parameter_uncertainty_yaml])
-    return entry, sha
+    from latris.operations.ranges import set_range
+
+    return set_range(MODEL_TYPE, target, distribution, params, rationale=rationale, source_id=source_id,
+                     origin=origin, checked=checked, root=root)
 
 
 def clear_uncertainty(target: str, *, root: Path | None = None) -> str:
-    paths = require_project(root)
-    tid, label = _factor(paths, target)
-    store = unc.load(paths)
-    kept = [e for e in store.entries if not (e.target_id == tid and e.parameter_cell_id == CELL)]
-    if len(kept) == len(store.entries):
-        raise ValueError(f"{label} has no uncertainty range to clear")
-    store.entries = kept
-    dump_model(store, paths.parameter_uncertainty_yaml)
-    return auto_commit(paths.root, subject=f"Clear uncertainty on {label}", paths=[paths.parameter_uncertainty_yaml])
+    from latris.operations.ranges import clear_range
+
+    return clear_range(MODEL_TYPE, target, root=root)
 
 
 # ── analysis: evaluate ───────────────────────────────────────────────

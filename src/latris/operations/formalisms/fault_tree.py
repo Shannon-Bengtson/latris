@@ -299,6 +299,7 @@ register(Formalism(
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
     problem=_risk_mc.problem("fault_tree", "latris ft uncertainty"),
+    range_slot=_risk_mc.range_slot("fault_tree"),
     cli=("latris.cli.ft_cmd", "ft"),
     routes="latris.server.routes.ft",
 ))

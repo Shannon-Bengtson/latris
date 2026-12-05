@@ -299,3 +299,17 @@ def beta_around(rng: random.Random, p: float, n: float) -> float:
     if p <= 0 or p >= 1:
         return p
     return rng.betavariate(n * p, n * (1 - p))
+
+
+Z95 = 1.6448536269514722  # the standard normal's 95th percentile
+
+
+def error_factor_lognormal(median: float, error_factor: float) -> dict[str, float]:
+    """Lognormal mean and sd from a median and error factor (95th percentile / median)."""
+    if median <= 0:
+        raise ValueError("the median must be positive")
+    if error_factor <= 1:
+        raise ValueError("the error factor (95th percentile over the median) must be greater than 1")
+    sigma = math.log(error_factor) / Z95
+    mean = median * math.exp(sigma**2 / 2)
+    return {"mean": mean, "sd": mean * math.sqrt(math.exp(sigma**2) - 1)}

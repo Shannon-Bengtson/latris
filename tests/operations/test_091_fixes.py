@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from latris.operations import analysis_results as ar
+from latris.operations import bn_uncertainty, sd_scenarios
 from latris.operations import sd as sd_ops
-from latris.operations import sd_scenarios
 from latris.operations.sd_loops import describe
 
 pytest.importorskip("scipy")
@@ -36,13 +36,13 @@ def test_loop_summary_names_the_longest_periods_only():
 
 def test_bn_sensitivity_uses_the_table_uncertainty_when_set(tmp_path, git_identity):
     pytest.importorskip("pgmpy")
-    from latris.operations import bn_sensitivity, uncertainty
+    from latris.operations import bn_sensitivity
     from tests.operations.test_bn_results import _flood
 
     root = _flood(tmp_path / "flood")
     wide = bn_sensitivity.sensitivity("Flood", "yes", root=root)
     assert {f.range_source for f in wide.findings} == {"any value from 0 to 1"}
-    uncertainty.set_table_uncertainty("Flood", 50, root=root)
+    bn_uncertainty.set_table_uncertainty("Flood", 50, root=root)
     narrow = bn_sensitivity.sensitivity("Flood", "yes", root=root)
     flood_rows = [f for f in narrow.findings if f.range_source.startswith("5th–95th")]
     assert flood_rows and all(0 < f.low < f.high < 1 for f in flood_rows)

@@ -241,6 +241,10 @@ class Formalism:
     # Its uncertainty problem (``operations/uncertainty_problem.ProblemSource``): its values that can carry a
     # range and a function from them to its outputs. Global sensitivity reads it (latris#151).
     problem: Any = None
+    # How a person's target names one of its values that can carry a range (``operations/ranges.py``):
+    # ``(paths, target, RangeOptions) -> InputSlot``, and which of the options it reads.
+    range_slot: Callable[[Any, str, Any], Any] | None = None
+    range_options: frozenset[str] = frozenset()
     cli: tuple[str, str] | None = None  # (module, command name), e.g. ("latris.cli.ft_cmd", "ft")
     routes: str | None = None  # module with a FastAPI ``router``
 

@@ -36,31 +36,18 @@ from typing import Any
 
 from latris.operations import _sampling as smp
 from latris.operations import uncertainty as unc
-from latris.operations._actor import check
 from latris.operations._resolve import resolve_entity
-from latris.operations.commit import auto_commit
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import load_model
 from latris.schema import Entity, Substrate
 from latris.schema.attributes import ParameterUncertainty
 from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPES = ("fault_tree", "bow_tie", "event_tree")
 KINDS = {"fault_tree": "ft-monte-carlo", "bow_tie": "bt-monte-carlo", "event_tree": "et-monte-carlo"}
-Z95 = 1.6448536269514722
 MAX_RUNS = 100_000
-
-
-def error_factor_lognormal(median: float, error_factor: float) -> dict[str, float]:
-    """Lognormal mean and sd from a median and error factor (95th percentile / median)."""
-    if median <= 0:
-        raise ValueError("the median must be positive")
-    if error_factor <= 1:
-        raise ValueError("the error factor (95th percentile over the median) must be greater than 1")
-    sigma = math.log(error_factor) / Z95
-    mean = median * math.exp(sigma**2 / 2)
-    return {"mean": mean, "sd": mean * math.sqrt(math.exp(sigma**2) - 1)}
+error_factor_lognormal = smp.error_factor_lognormal  # where risk analyses have long found it
 
 
 # ── what can be uncertain, and its point value ───────────────────────
@@ -185,53 +172,17 @@ def set_uncertainty(
     ``params`` may be ``{"median": m, "error_factor": ef}`` for a lognormal, converted to mean and sd, or
     ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
     """
-    if model_type not in MODEL_TYPES:
-        raise ValueError(f"Monte Carlo uncertainty here is for {', '.join(MODEL_TYPES)}")
-    paths = require_project(root)
-    t = _target(model_type, target, given, paths)
-    params = dict(params)
-    if "median" in params or "error_factor" in params:
-        if distribution != "lognormal" or set(params) - {"median", "error_factor", "min", "max"} \
-                or not {"median", "error_factor"} <= set(params):
-            raise ValueError("a median and error factor describe a lognormal: give both, and nothing but "
-                             "optional min/max")
-        m, ef = params.pop("median"), params.pop("error_factor")
-        params.update(error_factor_lognormal(m, ef))
-        rationale = f"median {m:g}, error factor {ef:g}" + (f"; {rationale}" if rationale else "")
-    params, rationale = smp.from_mean_sd(distribution, params, rationale)
-    params = _bounded(distribution, params, t["quantity"])
-    entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], rationale=rationale, source_id=source_id, origin=origin,
-                                 checked=check(paths.root, checked))
-    sampler = smp.Sampler(entry)
-    lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
-    if not lo <= t["value"] <= hi:
-        raise ValueError(f"{t['label']}'s current {t['quantity']} {t['value']:g} lies outside this distribution "
-                         f"(99.8% of it is between {lo:.3g} and {hi:.3g})")
-    s = unc.load(paths)
-    s.entries = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])] + [entry]
-    path = paths.parameter_uncertainty_yaml
-    dump_model(s, path)
-    pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
-    subject = f"Set uncertainty on {t['label']} ({t['quantity']}): {distribution}({pretty})"
-    sha = auto_commit(paths.root, subject=subject,
-                      body=f"target: {t['id']}\ncell: {t['cell']}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {rationale}", paths=[path])
-    return entry, sha
+    from latris.operations.ranges import RangeOptions, set_range
+
+    return set_range(model_type, target, distribution, params, options=RangeOptions(given=given),
+                     rationale=rationale, source_id=source_id, origin=origin, checked=checked, root=root)
 
 
 def clear_uncertainty(model_type: str, target: str, *, given: list[tuple[str, str]] | None = None,
                       root: Path | None = None) -> str:
-    paths = require_project(root)
-    t = _target(model_type, target, given, paths)
-    s = unc.load(paths)
-    kept = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])]
-    if len(kept) == len(s.entries):
-        raise ValueError(f"{t['label']} has no uncertainty range to clear")
-    s.entries = kept
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    return auto_commit(paths.root, subject=f"Clear uncertainty on {t['label']}",
-                       paths=[paths.parameter_uncertainty_yaml])
+    from latris.operations.ranges import RangeOptions, clear_range
+
+    return clear_range(model_type, target, options=RangeOptions(given=given), root=root)
 
 
 def specs(model_type: str, paths) -> dict[str, ParameterUncertainty]:

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from latris.operations import sd_uncertainty
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -401,7 +402,7 @@ def _apply(block: Any, verified_by: str, root: Path) -> int:
 def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
     """Roles first (equations need them), then values, equations, tables, uncertainty, scenarios."""
     from latris.operations import sd as sd_ops
-    from latris.operations import sd_scenarios, uncertainty
+    from latris.operations import sd_scenarios
 
     n = 0
     for r in sd.roles:
@@ -428,7 +429,7 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
                          origin=t.origin or default_origin, source_id=t.source, root=root)
         n += 1
     for u in sd.uncertainty:
-        uncertainty.set_uncertainty(u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
+        sd_uncertainty.set_uncertainty(u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
                                     origin=u.origin or default_origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations.build import _parents_first
@@ -445,7 +446,7 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
 def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
     """System Dynamics parameters as spec entries (origins kept; reviews are not carried)."""
     from latris.operations import sd as sd_ops
-    from latris.operations import sd_scenarios, uncertainty
+    from latris.operations import sd_scenarios
     from latris.schema.build_spec import (
         SpecScenario,
         SpecSD,
@@ -478,7 +479,7 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
               for e in sd_ops.get_tables(root=paths.root).entries if named(e.target_id)]
     ranges = [SpecUncertainty(node=labels[e.target_id], distribution=e.distribution, params=e.params,
                               rationale=e.rationale, origin=e.origin, source=e.source_id)
-              for e in uncertainty.sd_specs(paths).values() if named(e.target_id)]
+              for e in sd_uncertainty.sd_specs(paths).values() if named(e.target_id)]
     scenarios = [
         SpecScenario(
             name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
@@ -734,7 +735,7 @@ def _verify_step_size(paths) -> tuple[str, str]:  # noqa: ANN001
 
 
 def _problem(paths, opts: dict[str, Any]) -> Problem:
-    from latris.operations import sd, uncertainty
+    from latris.operations import sd
     from latris.operations.sd_inference import simulate
     from latris.operations.sd_montecarlo import _with_draw, baseline_value, resolve_variables
     from latris.operations.sd_sensitivity import measure, metric_label, parse_metric
@@ -743,7 +744,7 @@ def _problem(paths, opts: dict[str, Any]) -> Problem:
     variable = opts.get("variable")
     (vid,) = resolve_variables(model, [variable] if variable else None)[:1]
     kind, at = parse_metric(opts.get("metric") or "final")
-    specs = {k: v for k, v in uncertainty.sd_specs(paths).items()
+    specs = {k: v for k, v in sd_uncertainty.sd_specs(paths).items()
              if (k in model.constants or k in model.stock_units) and k not in model.hidden}
     keys = sorted(specs, key=lambda k: model.labels.get(k, k))
     reference = simulate(model)
@@ -761,6 +762,22 @@ def _problem(paths, opts: dict[str, Any]) -> Problem:
     return Problem(keys, {k: model.labels.get(k, k) for k in keys}, specs,
                    {k: baseline_value(model, k) for k in keys}, evaluate, name, fixed,
                    units=model.unit_text.get(vid, ""))
+
+
+def _range_slot(paths, target: str, _options) -> Any:  # noqa: ANN001
+    """A constant's value or a stock's initial value, in its units (``operations/ranges.py``)."""
+    from latris.operations import sd as sd_ops
+    from latris.operations.ranges import InputSlot
+    from latris.operations.sd_uncertainty import SD_CELLS
+
+    _, tid, label = sd_ops._resolve(paths, target)
+    role = sd_ops._require_role(paths, tid, label, ("constant", "stock"), "an uncertainty range")
+    store = sd_ops.get_constants(root=paths.root) if role == "constant" else sd_ops.get_stocks(root=paths.root)
+    current = next((e for e in store.entries if e.target_id == tid), None)
+    if current is None:
+        raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
+    value = current.value if role == "constant" else current.initial_value  # type: ignore[union-attr]
+    return InputSlot(tid, label, SD_CELLS[role], value, units=current.units)
 
 
 register(Formalism(
@@ -823,6 +840,7 @@ register(Formalism(
     # SD runs are slower, so fewer by default; each variable and metric is its own result.
     problem=ProblemSource(_problem, "latris sd set-uncertainty", options=frozenset({"variable", "metric"}),
                           default_n=(128, 10), keyed_by_output=True),
+    range_slot=_range_slot,
     cli=("latris.cli.sd_cmd", "sd"),
     routes="latris.server.routes.sd",
 ))

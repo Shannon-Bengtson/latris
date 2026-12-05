@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import bn_uncertainty
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -589,10 +590,10 @@ def _apply(block, verified_by: str, root: Path) -> int:
                             root=root)  # type: ignore[arg-type]
         n += 1
     n += _apply_learn(block.learn, root)
-    from latris.operations import uncertainty
+    from latris.operations import bn_uncertainty
 
     for u in block.uncertainty:
-        uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, rationale=u.rationale, source_id=u.source,
+        bn_uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, rationale=u.rationale, source_id=u.source,
                                           origin=u.origin or origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations import bn_scenarios
@@ -618,7 +619,6 @@ def _export(paths, labels: dict[str, str]):
     import itertools
 
     from latris.operations import bn as bn_ops
-    from latris.operations import uncertainty
     from latris.schema.build_spec import (
         SpecBN,
         SpecBNStates,
@@ -658,12 +658,12 @@ def _export(paths, labels: dict[str, str]):
         for e in bn_ops.get_noisy_or(root=paths.root).entries if e.target_id in labels and e.links
     ]
     ranges = []
-    for node, cells in uncertainty.bn_specs(paths).items():
+    for node, cells in bn_uncertainty.bn_specs(paths).items():
         if node not in labels:
             continue
         for cell, e in cells.items():
             row_key: str | None = None
-            if cell != uncertainty.BN_TABLE:
+            if cell != bn_uncertainty.BN_TABLE:
                 pairs = [part.split("=", 1) for part in cell.split(":", 2)[-1].split(",")]
                 row_key = ",".join(f"{labels.get(pid, pid)}={state}" for pid, state in pairs)
             ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, rationale=e.rationale,
@@ -818,12 +818,12 @@ _CHAT_OPS = (
 def _problem(paths, opts: dict[str, Any]) -> Problem:
     """Each table with a stated uncertainty ("worth n observations") is one input: a group of its rows'
     Dirichlets (a Noisy-OR table: a Beta around each cause's strength and the leak)."""
-    from latris.operations import _bn_engine, bn, uncertainty
+    from latris.operations import _bn_engine, bn
     from latris.operations._bn_canonical import expand_noisy_or
     from latris.operations._resolve import resolve_target
     from latris.operations.bn_inference import applied_likelihood
     from latris.operations.bn_montecarlo import _row_n
-    from latris.operations.uncertainty import BN_TABLE
+    from latris.operations.bn_uncertainty import BN_TABLE
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
     from latris.schema.attributes import ParameterUncertainty as PU
@@ -846,7 +846,7 @@ def _problem(paths, opts: dict[str, Any]) -> Problem:
     state = opts.get("state") or states[0]
     if state not in states:
         raise ValueError(f"{state!r} is not a state of {labels[target]} (states: {', '.join(states)})")
-    specs = {k: v for k, v in uncertainty.bn_specs(paths).items() if k in cpts}
+    specs = {k: v for k, v in bn_uncertainty.bn_specs(paths).items() if k in cpts}
     groups: dict[str, list[list[float]]] = {}
     shown: dict[str, PU] = {}
     rows_of: dict[str, list[int]] = {}
@@ -894,6 +894,49 @@ def _problem(paths, opts: dict[str, Any]) -> Problem:
     return Problem(keys, {k: f"{labels.get(k, k)} (probability table)" for k in keys}, shown,
                    dict.fromkeys(keys), evaluate, names[states.index(state)], fixed, units="probability",
                    groups=groups)
+
+
+def _range_slot(paths, node: str, options) -> Any:  # noqa: ANN001
+    """A probability table, or one row of it (``Parent=state,...``), as a set of probabilities worth n
+    observations (``operations/ranges.py``)."""
+    from latris.operations import bn as bn_ops
+    from latris.operations._resolve import resolve_target
+    from latris.operations.bn_uncertainty import BN_TABLE, row_cell
+    from latris.operations.ranges import InputSlot
+    from latris.repo.yaml_io import load_model as _load
+    from latris.schema import Substrate
+
+    substrate = _load(Substrate, paths.conceptual_yaml)
+    node_id = resolve_target(node, substrate)
+    label = next((e.label for e in substrate.entities if e.id == node_id), node)
+    tables = {e.target_id: e for e in bn_ops.get_cpts(root=paths.root).entries}
+    noisy = {e.target_id for e in bn_ops.get_noisy_or(root=paths.root).entries}
+    if node_id not in tables and node_id not in noisy:
+        raise ValueError(f"{label} has no probability table yet; set one before describing its uncertainty")
+    row = options.row
+    if not row:
+        return InputSlot(node_id, f"{label}'s probabilities", BN_TABLE, None, probability_set=True)
+    if node_id in noisy:
+        raise ValueError(f"{label} is a Noisy-OR; its uncertainty applies to the whole table, not one row")
+    table = tables[node_id]
+    spaces = {e.target_id: e.states for e in bn_ops.get_state_spaces(root=paths.root).entries}
+    given: dict[str, str] = {}
+    for part in row.split(","):
+        if "=" not in part:
+            raise ValueError(f"a row is 'Parent=state,...', got {row!r}")
+        name, state = (x.strip() for x in part.rsplit("=", 1))
+        pid = resolve_target(name, substrate)
+        if pid not in table.parents:
+            raise ValueError(f"{name} is not a parent of {label}")
+        if state not in spaces.get(pid, []):
+            raise ValueError(f"{state!r} is not a state of {name} (states: {spaces.get(pid, [])})")
+        given[pid] = state
+    missing = [p for p in table.parents if p not in given]
+    if missing:
+        names = {e.id: e.label for e in substrate.entities}
+        raise ValueError(f"the row must give every parent; missing {', '.join(names.get(m, m) for m in missing)}")
+    return InputSlot(node_id, f"{label}'s probabilities (row {row})", row_cell(table.parents, given), None,
+                     probability_set=True)
 
 
 register(Formalism(
@@ -959,6 +1002,8 @@ register(Formalism(
     # A BN query is quick, but each table is a group of many columns; recorded per question asked.
     problem=ProblemSource(_problem, "latris bn set-uncertainty", options=frozenset({"variable", "state", "evidence"}),
                           default_n=(256, 20), keyed_by_output=True),
+    range_slot=_range_slot,
+    range_options=frozenset({"row"}),
     cli=("latris.cli.bn_cmd", "bn"),
     routes="latris.server.routes.bn",
 ))

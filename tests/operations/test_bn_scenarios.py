@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from latris.operations import bn as bn_ops
-from latris.operations import bn_scenarios, uncertainty
+from latris.operations import bn_scenarios, bn_uncertainty
 from latris.repo.layout import ProjectPaths
 from latris.schema.bn import BNScenario, BNScenarioSet, BNTableOverride
 from tests.conftest import build_with_template_identity, clone_project
@@ -122,7 +122,7 @@ def test_monte_carlo_makes_the_checks_a_query_makes_on_set_factors(flood, monkey
     import dataclasses
 
     bn_scenarios.set_scenario("Levee raised", set_=["Levee Holds=yes"], root=flood)
-    uncertainty.set_table_uncertainty("Flood", 20, root=flood)
+    bn_uncertainty.set_table_uncertainty("Flood", 20, root=flood)
     assert bn_ops.run_monte_carlo("Flood", scenario="Levee raised", runs=20, root=flood)["interventions"]
     real = bn_ops.with_scenario
 
@@ -148,7 +148,7 @@ def test_monte_carlo_keeps_interventions_given_beside_a_scenario(flood):
     from latris.operations.formalisms import result_kind
 
     bn_scenarios.set_scenario("Levee raised", set_=["Levee Holds=yes"], root=flood)
-    uncertainty.set_table_uncertainty("Flood", 20, root=flood)
+    bn_uncertainty.set_table_uncertainty("Flood", 20, root=flood)
     definition = result_kind("bn-monte-carlo")[1].definition
     both = bn_ops.run_monte_carlo("Road Closed", scenario="Levee raised", interventions={"Heavy Rain": "yes"},
                                   runs=30, seed=5, root=flood)
@@ -179,8 +179,8 @@ def test_point_comparison_names_the_reference(flood):
 
 def test_paired_draws_and_held_overrides(flood):
     _scenarios(flood)
-    uncertainty.set_table_uncertainty("Levee Holds", 20, root=flood)
-    uncertainty.set_table_uncertainty("Flood", 30, root=flood)
+    bn_uncertainty.set_table_uncertainty("Levee Holds", 20, root=flood)
+    bn_uncertainty.set_table_uncertainty("Flood", 30, root=flood)
     p = bn_ops.run_compare("Flood", ["Stronger levee"], state="yes", runs=200, root=flood)
     by = {r["name"]: r for r in p["options"]}
     assert p["runs"] == 200
