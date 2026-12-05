@@ -31,14 +31,19 @@ LINKS = [
 ]
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "cooling"
+def _build_project(base: Path):
+    root = base / "cooling"
     init_project(root, statement="How likely is a loss of cooling, and what drives it?")
     for label in EVENTS:
         node_ops.add_node(label, kind="event", root=root)
     for a, b in LINKS:
         edge_ops.add_edge(a, b, kind="logical", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 
@@ -209,14 +214,21 @@ analyses:
 """
 
 
-@pytest.fixture
-def built(tmp_path: Path, git_identity, monkeypatch):
-    from latris.operations.build import build_from_spec, load_spec
+def _build_built(base: Path):
+    with pytest.MonkeyPatch.context() as _mp:
+        from latris.operations.build import build_from_spec, load_spec
 
-    root = tmp_path / "built"
-    init_project(root, statement="How likely is a loss of cooling?")
+        root = base / "built"
+        init_project(root, statement="How likely is a loss of cooling?")
+        _mp.chdir(root)
+        result = build_from_spec(load_spec(SPEC), root=root)
+    return root, result
+
+
+@pytest.fixture
+def built(built_once, monkeypatch):
+    root, result = built_once(_build_built)
     monkeypatch.chdir(root)
-    result = build_from_spec(load_spec(SPEC), root=root)
     return root, result
 
 

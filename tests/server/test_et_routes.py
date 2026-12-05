@@ -15,12 +15,17 @@ from latris.server.app import create_app
 from tests.operations.test_event_tree import ELEMENTS
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity) -> Path:
-    root = tmp_path / "release"
+def _build_project(base: Path) -> Path:
+    root = base / "release"
     init_project(root, statement="How often does a gas release end in a fire?")
     for label in ELEMENTS:
         node_ops.add_node(label, kind="event", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once) -> Path:
+    root = built_once(_build_project)
     return root
 
 

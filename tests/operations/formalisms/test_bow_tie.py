@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -19,22 +20,26 @@ F = formalisms.get("bow_tie")
 KIND = F.results[0]
 
 
-@pytest.fixture
-def project(tmp_path, git_identity, monkeypatch):
-    root = tmp_path / "gas"
+def _build_project(base: Path):
+    root = base / "gas"
     init_project(root, statement="How well protected are we against a loss of containment?")
     for label in ELEMENTS:
         node_ops.add_node(label, kind="event", root=root)
     for a, b in LINKS:
         edge_ops.add_edge(a, b, root=root)
-    monkeypatch.chdir(root)
     return root
 
 
 @pytest.fixture
-def layered(tmp_path, git_identity, monkeypatch):
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
+    monkeypatch.chdir(root)
+    return root
+
+
+def _build_layered(base: Path):
     """One threat and one consequence, each line behind two barriers in place, owned and sourced."""
-    root = tmp_path / "layered"
+    root = base / "layered"
     init_project(root, statement="Is the tank protected?")
     chain = [("Overfill", "threat"), ("Level alarm", "barrier"), ("High-level trip", "barrier"),
              ("Tank overflow", "top_event"), ("Bund", "barrier"), ("Drain valve closed", "barrier"),
@@ -47,6 +52,12 @@ def layered(tmp_path, git_identity, monkeypatch):
         bt.set_element(label, el, root=root)
     for b in ("Level alarm", "High-level trip", "Bund", "Drain valve closed"):
         bt.set_barrier(b, owner="Site", root=root)
+    return root
+
+
+@pytest.fixture
+def layered(built_once, monkeypatch):
+    root = built_once(_build_layered)
     monkeypatch.chdir(root)
     return root
 

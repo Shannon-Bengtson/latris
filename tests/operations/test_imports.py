@@ -23,10 +23,15 @@ from latris.server.app import create_app
 MODEL = "pearl-front-door"
 
 
-@pytest.fixture
-def loaded(tmp_path: Path, git_identity: tuple[str, str]) -> Path:
-    root = tmp_path / "front-door"
+def _build_loaded(base: Path) -> Path:
+    root = base / "front-door"
     library.new_project(MODEL, root)
+    return root
+
+
+@pytest.fixture
+def loaded(built_once) -> Path:
+    root = built_once(_build_loaded)
     return root
 
 

@@ -40,9 +40,8 @@ sd:
 """
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "growth"
+def _build_project(base: Path):
+    root = base / "growth"
     init_project(root, statement="How fast does it grow?")
     build_from_spec(load_spec(SPEC), root=root)
     rng = np.random.default_rng(4)
@@ -52,9 +51,15 @@ def project(tmp_path: Path, git_identity, monkeypatch):
                      ("renamed", pd.DataFrame({"year": t, "pop": noisy})),
                      ("late", pd.DataFrame({"year": t + 5, "Population": noisy})),
                      ("zeros", pd.DataFrame({"year": t, "Population": np.r_[0.0, noisy[1:]]}))):
-        csv = tmp_path / f"{name}.csv"
+        csv = base / f"{name}.csv"
         df.to_csv(csv, index=False)
         upload_dataset(csv, name=name, root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 

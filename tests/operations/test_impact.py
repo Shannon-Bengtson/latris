@@ -41,9 +41,8 @@ def _panel(seed=5, parallel=True) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "mentoring"
+def _build_project(base: Path):
+    root = base / "mentoring"
     init_project(root, statement="Did mentoring raise attendance?")
     for label in ("Mentoring", "Attendance"):
         node_ops.add_node(label, kind="variable", root=root)
@@ -52,9 +51,15 @@ def project(tmp_path: Path, git_identity, monkeypatch):
     toc.set_level("Attendance", "impact", root=root)
     for name, df in (("monthly", _series()), ("short", _series(4, 4)), ("panel", _panel()),
                      ("diverging", _panel(parallel=False))):
-        csv = tmp_path / f"{name}.csv"
+        csv = base / f"{name}.csv"
         df.to_csv(csv, index=False)
         upload_dataset(csv, name=name, root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 

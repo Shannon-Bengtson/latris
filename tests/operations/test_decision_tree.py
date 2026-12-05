@@ -28,14 +28,19 @@ BRANCHES = [
 ]
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "launch"
+def _build_project(base: Path):
+    root = base / "launch"
     init_project(root, statement="Should we launch the product ourselves, license it, or do nothing?")
     for n in NODES:
         node_ops.add_node(n, root=root)
     for a, b, _, _ in BRANCHES:
         edge_ops.add_edge(a, b, kind="conditional", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 

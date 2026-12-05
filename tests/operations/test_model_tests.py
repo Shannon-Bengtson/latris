@@ -31,10 +31,8 @@ def only_the_tests_written_here(monkeypatch) -> None:
     monkeypatch.setattr(register, "_add_automatic", lambda paths, tests: [])
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
-    """A channel: discharge = velocity × width × depth (0.9 × 8 × 1.5 = 10.8 m³/s)."""
-    root = tmp_path / "channel"
+def _channel(base: Path) -> Path:
+    root = base / "channel"
     init_project(root, statement="How much water can this channel carry?")
     update_selected_models([MT], root=root)
     for label in ("Depth", "Width", "Velocity", "Flow area", "Discharge"):
@@ -44,6 +42,13 @@ def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
     eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
     eq.set_formula("Flow area", "width * depth", "m**2", role="computed", root=root)
     eq.set_formula("Discharge", "velocity * flow_area", "m**3/s", role="output", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch) -> Path:
+    """A channel: discharge = velocity × width × depth (0.9 × 8 × 1.5 = 10.8 m³/s)."""
+    root = built_once(_channel)
     monkeypatch.chdir(root)
     return root
 
@@ -560,20 +565,31 @@ def test_a_test_the_copy_cannot_hold_is_noted_and_the_rest_is_built(project: Pat
 # ── the checkpoints ──────────────────────────────────────────────────
 
 
+_AS_AN_AGENT = {"LATRIS_DEFAULT_ORIGIN": "ai-proposed", "LATRIS_RECORDED_BY_AGENT": "test-agent"}
+
+
+def _ai_channel(base: Path) -> Path:
+    root = base / "ai-channel"
+    with pytest.MonkeyPatch.context() as mp:
+        for k, v in _AS_AN_AGENT.items():
+            mp.setenv(k, v)
+        init_project(root, statement="How much water can this channel carry?")
+        update_selected_models([MT], root=root)
+        for label in ("Depth", "Width", "Velocity", "Discharge"):
+            node_ops.add_node(label, root=root)
+        eq.set_value("Depth", 1.5, "m", role="input", root=root)
+        eq.set_value("Width", 8, "m", role="input", root=root)
+        eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
+        eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
+    return root
+
+
 @pytest.fixture
-def ai_built(tmp_path: Path, git_identity, monkeypatch) -> Path:
+def ai_built(built_once, monkeypatch) -> Path:
     """The channel again, built by an AI agent: checkpoints open only for a model an AI built."""
-    monkeypatch.setenv("LATRIS_DEFAULT_ORIGIN", "ai-proposed")
-    monkeypatch.setenv("LATRIS_RECORDED_BY_AGENT", "test-agent")
-    root = tmp_path / "ai-channel"
-    init_project(root, statement="How much water can this channel carry?")
-    update_selected_models([MT], root=root)
-    for label in ("Depth", "Width", "Velocity", "Discharge"):
-        node_ops.add_node(label, root=root)
-    eq.set_value("Depth", 1.5, "m", role="input", root=root)
-    eq.set_value("Width", 8, "m", role="input", root=root)
-    eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
-    eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
+    root = built_once(_ai_channel)
+    for k, v in _AS_AN_AGENT.items():
+        monkeypatch.setenv(k, v)
     monkeypatch.chdir(root)
     return root
 

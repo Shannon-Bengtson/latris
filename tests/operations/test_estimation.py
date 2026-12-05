@@ -29,18 +29,23 @@ def _data(n=2000, seed=7) -> pd.DataFrame:
                          "Smoker": np.where(rng.uniform(size=n) < 0.3, "smoker", "non-smoker")})
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "heart"
+def _build_project(base: Path):
+    root = base / "heart"
     init_project(root, statement="How much does exercise improve heart health?")
     for label in ("Age", "Exercise", "Heart health", "Heart attack"):
         node_ops.add_node(label, kind="variable", root=root)
     for a, b in (("Age", "Exercise"), ("Age", "Heart health"), ("Exercise", "Heart health"),
                  ("Age", "Heart attack"), ("Exercise", "Heart attack")):
         edge_ops.add_edge(a, b, kind="causal", root=root)
-    csv = tmp_path / "survey.csv"
+    csv = base / "survey.csv"
     _data().to_csv(csv, index=False)
     upload_dataset(csv, name="survey", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 

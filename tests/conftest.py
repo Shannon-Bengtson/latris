@@ -16,6 +16,7 @@ milliseconds. Test files needing bespoke shapes can call
 
 from __future__ import annotations
 
+import copy
 import os
 import shutil
 from collections.abc import Callable
@@ -262,6 +263,57 @@ def two_node_project_root(_template_two_node_project_root: Path, tmp_path: Path,
 def triangle_project_root(_template_triangle_project_root: Path, tmp_path: Path, git_identity) -> Path:
     """Function-scoped clone with three nodes + three edges forming a triangle."""
     return clone_project(_template_triangle_project_root, tmp_path / "proj")
+
+
+# ── Projects built once per worker ──────────────────────────────────
+
+
+def _rebase(value: T, old: Path, new: Path) -> T:
+    """``value`` with every path under ``old`` moved to the same place under ``new``."""
+    if isinstance(value, Path):
+        return new / value.relative_to(old) if value.is_relative_to(old) else value  # type: ignore[return-value]
+    if isinstance(value, tuple):
+        return type(value)(*(_rebase(v, old, new) for v in value)) if hasattr(value, "_fields") else tuple(  # type: ignore[return-value]
+            _rebase(v, old, new) for v in value)
+    if isinstance(value, list):
+        return [_rebase(v, old, new) for v in value]  # type: ignore[return-value]
+    if isinstance(value, dict):
+        return {k: _rebase(v, old, new) for k, v in value.items()}  # type: ignore[return-value]
+    return value
+
+
+@pytest.fixture(scope="session")
+def _built_projects() -> dict[tuple[str, str], tuple[Path, object]]:
+    return {}
+
+
+@pytest.fixture
+def built_once(_built_projects, tmp_path_factory: pytest.TempPathFactory, tmp_path: Path, git_identity):
+    """``built_once(build)``: what ``build(base)`` made, copied into this test's ``tmp_path``.
+
+    A fixture that builds a project with a dozen operations costs a second or so of git work per test;
+    this runs ``build`` once per xdist worker, in a fresh directory ``base`` standing in for
+    ``tmp_path``, and gives each test a copy of everything in it (projects are relocatable: nothing in
+    one records its own path). ``build`` returns what the fixture would have (a root, or a root and the
+    IDs it made); paths in it under ``base`` come back under ``tmp_path``, and the rest is a deep copy,
+    so a test can't change what the next one gets. The build runs as the same person ``git_identity``
+    sets, so authorship is what building in the test would give. Keep ``build`` a module-level function
+    of its inputs alone: it runs under whichever test asks first, and its name is the cache key.
+    """
+    def get(build: Callable[[Path], T]) -> T:
+        key = (build.__module__, build.__qualname__)
+        if key not in _built_projects:
+            base = tmp_path_factory.mktemp("built")
+            _built_projects[key] = (base, build(base))
+        base, value = _built_projects[key]
+        for child in base.iterdir():
+            if child.is_dir():
+                shutil.copytree(child, tmp_path / child.name)
+            else:
+                shutil.copy2(child, tmp_path / child.name)
+        return _rebase(copy.deepcopy(value), base, tmp_path)  # type: ignore[return-value]
+
+    return get
 
 
 # ── System Dynamics bathtub ──────────────────────────────────────────

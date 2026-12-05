@@ -26,15 +26,20 @@ def _value(result, name):
 # ── fault tree ──────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def cooling(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "cooling"
+def _build_cooling(base: Path):
+    root = base / "cooling"
     init_project(root, statement="How likely is a loss of cooling?")
     for label in FT.EVENTS:
         node_ops.add_node(label, kind="event", root=root)
     for a, b in FT.LINKS:
         edge_ops.add_edge(a, b, kind="logical", root=root)
     FT._classify(root)
+    return root
+
+
+@pytest.fixture
+def cooling(built_once, monkeypatch):
+    root = built_once(_build_cooling)
     monkeypatch.chdir(root)
     return root
 
@@ -77,9 +82,8 @@ def test_fault_tree_without_probabilities_says_so(tmp_path, git_identity, monkey
 # ── bow-tie ─────────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def gas(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "gas"
+def _build_gas(base: Path):
+    root = base / "gas"
     init_project(root, statement="How well protected are we?")
     for label in BT.ELEMENTS:
         node_ops.add_node(label, kind="event", root=root)
@@ -87,6 +91,12 @@ def gas(tmp_path: Path, git_identity, monkeypatch):
         edge_ops.add_edge(a, b, root=root)
     BT._classify(root)
     BT._quantify(root)
+    return root
+
+
+@pytest.fixture
+def gas(built_once, monkeypatch):
+    root = built_once(_build_gas)
     monkeypatch.chdir(root)
     return root
 
@@ -123,14 +133,19 @@ def test_bow_tie_contract_predict_and_barrier_status(gas):
 # ── event tree ──────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def release(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "release"
+def _build_release(base: Path):
+    root = base / "release"
     init_project(root, statement="How often does a gas release end in a fire?")
     for label in ET.ELEMENTS:
         node_ops.add_node(label, kind="event", root=root)
     ET._build(root)
     ET._quantify(root)
+    return root
+
+
+@pytest.fixture
+def release(built_once, monkeypatch):
+    root = built_once(_build_release)
     monkeypatch.chdir(root)
     return root
 

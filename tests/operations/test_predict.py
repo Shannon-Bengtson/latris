@@ -20,9 +20,8 @@ from latris.repo.layout import ProjectPaths, pinned_cache_dir
 Q = 0.9 * 8 * 1.5
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
-    root = tmp_path / "channel"
+def _channel(base: Path) -> Path:
+    root = base / "channel"
     init_project(root, statement="How much water can this channel carry?")
     for label in ("Depth", "Width", "Velocity", "Flow area", "Discharge"):
         node_ops.add_node(label, root=root)
@@ -31,6 +30,12 @@ def project(tmp_path: Path, git_identity, monkeypatch):
     eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
     eq.set_formula("Flow area", "width * depth", "m**2", role="computed", root=root)
     eq.set_formula("Discharge", "velocity * flow_area", "m**3/s", role="output", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_channel)
     monkeypatch.chdir(root)
     return root
 

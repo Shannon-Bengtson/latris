@@ -27,11 +27,10 @@ def _data(n=600, seed=3) -> pd.DataFrame:
     return pd.DataFrame({"Age": age, "exercise_hours": exercise, "Fitness": fitness, "Heart health": heart})
 
 
-@pytest.fixture
-def project(tmp_path: Path, git_identity, monkeypatch):
+def _build_project(base: Path):
     """Age confounds Exercise → Heart health; Fitness mediates it; Gym membership is a collider of two
     unmeasured causes (M-bias), and Sleep is a descendant of Exercise off the causal path."""
-    root = tmp_path / "heart"
+    root = base / "heart"
     init_project(root, statement="How much does exercise improve heart health?")
     for label in ("Age", "Exercise", "Fitness", "Heart health", "Gym membership", "Motivation", "Income", "Sleep"):
         node_ops.add_node(label, kind="variable", root=root)
@@ -39,9 +38,15 @@ def project(tmp_path: Path, git_identity, monkeypatch):
                  ("Motivation", "Exercise"), ("Motivation", "Gym membership"), ("Income", "Gym membership"),
                  ("Income", "Heart health"), ("Exercise", "Sleep")):
         edge_ops.add_edge(a, b, kind="causal", root=root)
-    csv = tmp_path / "survey.csv"
+    csv = base / "survey.csv"
     _data().to_csv(csv, index=False)
     upload_dataset(csv, name="survey", root=root)
+    return root
+
+
+@pytest.fixture
+def project(built_once, monkeypatch):
+    root = built_once(_build_project)
     monkeypatch.chdir(root)
     return root
 
