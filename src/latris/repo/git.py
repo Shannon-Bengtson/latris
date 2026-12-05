@@ -204,11 +204,58 @@ def has_staged_changes(cwd: Path) -> bool:
 def commit(cwd: Path, message: str, *, allow_empty: bool = False) -> str:
     """Create a commit with ``message``. Returns the new commit SHA."""
     run_git(["commit", *(["--allow-empty"] if allow_empty else []), "-m", message], cwd=cwd)
-    return run_git(["rev-parse", "HEAD"], cwd=cwd).stdout.strip()
+    return head_sha(cwd)
+
+
+def commit_staged(cwd: Path, message: str, *, allow_empty: bool = False) -> str | None:
+    """Commit what is staged and return the new SHA; ``None``, committing nothing, when nothing is.
+
+    One process where :func:`has_staged_changes` then :func:`commit` is two: ``git commit`` exits
+    non-zero when there is nothing to commit, and only then is the index checked, so a commit that
+    fails for any other reason (a hook, a lock) still raises ``GitError``. No message text is read.
+    """
+    res = run_git(["commit", *(["--allow-empty"] if allow_empty else []), "-m", message], cwd=cwd, check=False)
+    if res.returncode == 0:
+        return head_sha(cwd)
+    if not allow_empty and not has_staged_changes(cwd):
+        return None
+    raise GitError(
+        f"git commit failed (exit {res.returncode}):\n"
+        f"stdout: {res.stdout.strip()}\nstderr: {res.stderr.strip()}"
+    )
+
+
+_HEX = frozenset("0123456789abcdef")
+
+
+def _head_sha_from_files(cwd: Path) -> str | None:
+    """HEAD's commit SHA read straight from ``cwd/.git``, or ``None`` when only git can say.
+
+    Every change is a commit, and the commit's SHA was a second ``git rev-parse`` process each
+    time. A commit writes the branch's ref as a loose file (``.git/refs/heads/<branch>``), so that
+    file holds the answer. Anything else returns ``None`` and :func:`head_sha` asks git: ``GIT_DIR``
+    set, ``cwd`` not the top of the work tree or ``.git`` a file (a worktree, a submodule), a ref
+    only in ``packed-refs``, the reftable format, an unborn branch, or contents that aren't a SHA.
+    """
+    if "GIT_DIR" in os.environ or "GIT_COMMON_DIR" in os.environ:
+        return None
+    gitdir = cwd / ".git"
+    try:
+        head = (gitdir / "HEAD").read_text(encoding="utf-8").strip()
+        if head.startswith("ref: "):
+            ref = head[len("ref: "):]
+            if not ref.startswith("refs/") or ".." in ref:
+                return None
+            sha = (gitdir / ref).read_text(encoding="utf-8").strip()
+        else:
+            sha = head  # detached HEAD
+    except (OSError, UnicodeDecodeError):
+        return None
+    return sha if len(sha) in (40, 64) and set(sha) <= _HEX else None
 
 
 def head_sha(cwd: Path) -> str:
-    return run_git(["rev-parse", "HEAD"], cwd=cwd).stdout.strip()
+    return _head_sha_from_files(cwd) or run_git(["rev-parse", "HEAD"], cwd=cwd).stdout.strip()
 
 
 def head_author(cwd: Path) -> tuple[str, str]:
@@ -223,7 +270,7 @@ def head_author(cwd: Path) -> tuple[str, str]:
 def revert_head(cwd: Path) -> str:
     """Revert the HEAD commit (creates a new commit). Returns the new SHA."""
     run_git(["revert", "HEAD", "--no-edit"], cwd=cwd)
-    return run_git(["rev-parse", "HEAD"], cwd=cwd).stdout.strip()
+    return head_sha(cwd)
 
 
 def is_repo(cwd: Path) -> bool:
