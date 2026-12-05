@@ -11,14 +11,16 @@ Three steps, each usable alone: :func:`draw` (correlated where the problem says;
 as a Dirichlet draw), :func:`evaluate`, and :func:`run`, which summarises. A type's own Monte Carlo calls
 :func:`run` with its problem and adds what is its alone (an equation model's units and valid ranges, a
 risk model's quantity); a decision's probabilistic sensitivity analysis (``operations/psa.py``: EVPI,
-EVPPI, the CEAC) draws and evaluates here and summarises its own way. The types ported so far: the risk
-types, the equation model, decision trees and Markov models.
+EVPPI, the CEAC), a Bayesian network's (P(target) under draws of its tables, by scenario, and paired
+across options in ``bn_compare``) draw and evaluate here and summarise their own way. The types ported
+so far: all but system dynamics.
 """
 
 from __future__ import annotations
 
 import math
 import random
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -41,9 +43,6 @@ def check_runs(runs: int, max_runs: int) -> None:
         raise ValueError(f"runs must be between 10 and {max_runs}")
 
 
-GROUP_SEED = 7919  # a set of probabilities is drawn from its own stream, seeded this far from the inputs'
-
-
 def draw(prob: Problem, runs: int, *, seed: int, sampling: str) -> list[dict[str, Any]]:
     """``runs`` joint draws of ``prob``'s inputs: a value for each single-valued input (Latin hypercube or
     random, rank-correlated where ``prob.correlations`` says), and for each set of probabilities one
@@ -54,23 +53,35 @@ def draw(prob: Problem, runs: int, *, seed: int, sampling: str) -> list[dict[str
             else [{} for _ in range(runs)])
     if not prob.groups:
         return list(base)
-    rng = random.Random(seed + GROUP_SEED)
+    rng = random.Random(seed + prob.set_stream)
     out: list[dict[str, Any]] = []
     for sampled in base:
         d: dict[str, Any] = dict(sampled)
         for k in sorted(prob.groups):
-            d[k] = [smp.dirichlet_alpha(rng, alpha) for alpha in prob.groups[k]]
+            still = prob.point_parts.get(k, set())
+            d[k] = [[a / sum(alpha) for a in alpha] if i in still else smp.dirichlet_alpha(rng, alpha)
+                    for i, alpha in enumerate(prob.groups[k])]
         out.append(d)
     return out
 
 
-def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exception], ...] = ()
+def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exception], ...] = (),
+             max_seconds: float | None = None, too_slow: str = "use fewer runs"
              ) -> tuple[list[dict[str, Any]], dict[str, list[float]]]:
     """Each draw through the model: the draws kept (one raising an exception in ``skip`` is left out) and
-    each output's values over them, in the order of the outputs at the first draw."""
+    each output's values over them, in the order of the outputs at the first draw.
+
+    With ``max_seconds``, the first draw's time says how long all would take, and more than that is
+    refused (``too_slow`` says what to do instead)."""
     outputs: dict[str, list[float]] = {}
     kept: list[dict[str, Any]] = []
-    for d in draws:
+    started = time.perf_counter()
+    for i, d in enumerate(draws):
+        if i == 1 and max_seconds is not None:
+            estimate = (time.perf_counter() - started) * len(draws)
+            if estimate > max_seconds:
+                raise ValueError(f"{len(draws)} draws would take about {estimate:.0f} s (limit {max_seconds:g} s); "
+                                 + too_slow)
         try:
             values = prob.evaluate(d)
         except skip:

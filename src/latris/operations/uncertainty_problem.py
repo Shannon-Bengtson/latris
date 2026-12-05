@@ -37,6 +37,14 @@ class Problem:
     # Rank correlations a person set between two single-valued inputs, by their keys. Monte Carlo honours
     # them; global sensitivity can't (its indices need independent inputs) and says so in ``notes``.
     correlations: dict[tuple[str, str], float] = field(default_factory=dict)
+    # Monte Carlo draws the sets of probabilities from their own random stream, seeded this far from the
+    # run's seed (single values use the seed itself); a type whose recorded results depend on its sets'
+    # draws keeps the offset it has always used, so a re-run reproduces them.
+    set_stream: int = 7919
+    # Parts of a set a Monte Carlo draw leaves at their mean without using the random stream: a Beta around
+    # a probability of exactly 0 or 1 (a Noisy-OR strength), which can't move. Global sensitivity decodes
+    # them like any part (they come out constant).
+    point_parts: dict[str, set[int]] = field(default_factory=dict)
 
     def point_values(self) -> dict[str, Any]:
         out: dict[str, Any] = {}

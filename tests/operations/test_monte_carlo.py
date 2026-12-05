@@ -11,23 +11,27 @@ from __future__ import annotations
 import json
 import math
 import re
+import shutil
 from pathlib import Path
 
 import pytest
 
+from latris.operations import bn, bn_scenarios, library, psa
+from latris.operations import bn_uncertainty as bu
 from latris.operations import decision_tree as dt
 from latris.operations import equation_model as em
 from latris.operations import monte_carlo as mc
-from latris.operations import psa
 from latris.operations import risk_uncertainty as ru
 from latris.operations import uncertainty as unc
 from latris.repo.layout import ProjectPaths
-from latris.repo.yaml_io import dump_model
+from latris.repo.yaml_io import dump_model, load_model
+from latris.schema import Substrate
 from latris.testing import build_example
 
 HERE = Path(__file__).parent / "golden"
 GOLDEN = json.loads((HERE / "monte_carlo_risk_eq.json").read_text())
 PSA = json.loads((HERE / "psa.json").read_text())
+BN = json.loads((HERE / "bn_monte_carlo.json").read_text())
 ULID = re.compile(r"[a-z-]+_[0-9A-HJKMNP-TV-Z]{26}")
 RISK = ("fault_tree", "bow_tie", "event_tree")
 
@@ -98,6 +102,71 @@ def test_the_equation_model_gives_what_it_gave(examples, sampling):
 def test_the_psa_gives_what_it_gave(examples, case, model_type, sampling):
     got = psa.run(model_type, runs=300, seed=7, sampling=sampling, root=examples[case])
     _same(json.loads(json.dumps(got)), PSA[f"{case}-{sampling}"])
+
+
+def _asia(root: Path) -> Path:
+    library.new_project("asia", root)
+    bu.set_table_uncertainty("Lung cancer", 20, root=root)
+    bu.set_table_uncertainty("Bronchitis", 50, root=root)
+    bu.set_table_uncertainty("Tuberculosis", 5, row="Visit to Asia=yes", root=root)
+    bu.set_table_uncertainty("Tuberculosis or cancer", 30, root=root)  # a deterministic OR: rows of 0 and 1
+    return root
+
+
+def _networks(base: Path) -> dict[str, Path]:
+    plain = _asia(base / "plain")
+    bn_scenarios.set_scenario("pilot", observe=["Visit to Asia=yes"], tables=["Lung cancer[Smoking=yes]=0.2,0.8"],
+                              root=plain)
+    noisy = _asia(base / "noisy")  # Dyspnoea as a Noisy-OR, then with a leak of 0 and a cause of 1
+    paths = ProjectPaths(noisy)
+    dys = next(e.id for e in load_model(Substrate, paths.conceptual_yaml).entities if e.label == "Dyspnoea")
+    cpts = bn._load_cpts(paths)
+    cpts.entries = [e for e in cpts.entries if e.target_id != dys]
+    dump_model(cpts, bn._cpt_path(paths))
+    bn.set_noisy_or("Dyspnoea", 0.1, [("Tuberculosis or cancer", "yes", 0.8), ("Bronchitis", "yes", 0.7)],
+                    active="yes", root=noisy)
+    bu.set_table_uncertainty("Dyspnoea", 25, root=noisy)
+    edges = base / "edges"
+    shutil.copytree(noisy, edges)
+    bn.set_noisy_or("Dyspnoea", 0.0, [("Tuberculosis or cancer", "yes", 1.0), ("Bronchitis", "yes", 0.7)],
+                    active="yes", root=edges)
+    return {"plain": plain, "noisy": noisy, "edges": edges}
+
+
+@pytest.fixture
+def networks(built_once) -> dict[str, Path]:
+    return built_once(_networks)
+
+
+def _named(p: dict) -> dict:
+    """Node ids differ between builds: name each by its label."""
+    p = {k: v for k, v in p.items() if k != "seconds"}
+    s = json.dumps(p, sort_keys=True)
+    for i, label in p.get("labels", {}).items():
+        s = s.replace(i, f"<{label}>")
+    return json.loads(s)
+
+
+BN_CASES = {
+    "plain": ("plain", lambda r: bn.run_monte_carlo("Dyspnoea", evidence={"Smoking": "yes"}, runs=200, seed=7, root=r)),
+    "plain_state": ("plain", lambda r: bn.run_monte_carlo("Lung cancer", state="no", runs=200, seed=3, root=r)),
+    "soft": ("plain", lambda r: bn.run_monte_carlo("Dyspnoea", soft={"Positive X-ray": {"yes": 0.7}},
+                                                   likelihood={"Bronchitis": {"yes": 2.0, "no": 1.0}}, runs=200,
+                                                   seed=7, root=r)),
+    "intervention": ("plain", lambda r: bn.run_monte_carlo("Dyspnoea", interventions={"Smoking": "yes"}, runs=200,
+                                                           seed=7, root=r)),
+    "scenario": ("plain", lambda r: bn.run_monte_carlo("Dyspnoea", scenario="pilot", runs=200, seed=7, root=r)),
+    "compare": ("plain", lambda r: bn.run_compare("Dyspnoea", ["pilot"], evidence={"Smoking": "yes"}, runs=150,
+                                                  seed=5, root=r)),
+    "noisy": ("noisy", lambda r: bn.run_monte_carlo("Dyspnoea", runs=200, seed=7, root=r)),
+    "noisy_edges": ("edges", lambda r: bn.run_monte_carlo("Dyspnoea", runs=200, seed=7, root=r)),
+}
+
+
+@pytest.mark.parametrize("case", BN_CASES)
+def test_the_bayesian_network_gives_what_it_gave(networks, case):
+    where, run = BN_CASES[case]
+    _same(_named(json.loads(json.dumps(run(networks[where])))), BN[case])
 
 
 def test_runs_outside_the_limits_are_refused():

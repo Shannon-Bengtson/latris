@@ -817,16 +817,13 @@ _CHAT_OPS = (
 
 def _problem(paths, opts: dict[str, Any]) -> Problem:
     """Each table with a stated uncertainty ("worth n observations") is one input: a group of its rows'
-    Dirichlets (a Noisy-OR table: a Beta around each cause's strength and the leak)."""
-    from latris.operations import _bn_engine, bn
-    from latris.operations._bn_canonical import expand_noisy_or
+    Dirichlets (a Noisy-OR table: a Beta around each cause's strength and the leak)
+    (``bn_montecarlo.table_problem``), under the evidence given."""
+    from latris.operations import bn
     from latris.operations._resolve import resolve_target
-    from latris.operations.bn_inference import applied_likelihood
-    from latris.operations.bn_montecarlo import _row_n
-    from latris.operations.bn_uncertainty import BN_TABLE
+    from latris.operations.bn_montecarlo import table_problem
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
-    from latris.schema.attributes import ParameterUncertainty as PU
 
     variable = opts.get("variable")
     if not variable:
@@ -846,54 +843,8 @@ def _problem(paths, opts: dict[str, Any]) -> Problem:
     state = opts.get("state") or states[0]
     if state not in states:
         raise ValueError(f"{state!r} is not a state of {labels[target]} (states: {', '.join(states)})")
-    specs = {k: v for k, v in bn_uncertainty.bn_specs(paths).items() if k in cpts}
-    groups: dict[str, list[list[float]]] = {}
-    shown: dict[str, PU] = {}
-    rows_of: dict[str, list[int]] = {}
-    for node, node_specs in specs.items():
-        if node in noisy:
-            n = node_specs[BN_TABLE].params["n"]
-            ne = noisy[node]
-            groups[node] = [[n * ne.leak, n * (1 - ne.leak)]] + [[n * lk.prob, n * (1 - lk.prob)] for lk in ne.links]
-        else:
-            entry = cpts[node]
-            parts, idx = [], []
-            for j, row in enumerate(entry.rows):
-                rn = _row_n(node_specs, entry.parents, row.parent_states)
-                if rn:
-                    parts.append([rn * p for p in row.p])
-                    idx.append(j)
-            if not parts:
-                continue
-            groups[node], rows_of[node] = parts, idx
-        shown[node] = node_specs.get(BN_TABLE) or next(iter(node_specs.values()))
-    given = ", ".join(f"{labels.get(k, k)} = {v}" for k, v in evidence.items())
-    names = [f"P({labels[target]} = {st}" + (f" | {given})" if given else ")") for st in states]
-
-    def evaluate(x: dict[str, Any]) -> dict[str, float]:
-        tables = dict(cpts)
-        for node, parts in x.items():
-            if node in noisy:
-                ne = noisy[node]
-                drawn = ne.model_copy(update={"leak": parts[0][0], "links": [
-                    lk.model_copy(update={"prob": p[0]}) for lk, p in zip(ne.links, parts[1:], strict=True)]})
-                tables[node] = expand_noisy_or(drawn, ss_map)
-            else:
-                entry = cpts[node]
-                rows = list(entry.rows)
-                for j, p in zip(rows_of[node], parts, strict=True):
-                    rows[j] = rows[j].model_copy(update={"p": p})
-                tables[node] = entry.model_copy(update={"rows": rows})
-        network = _bn_engine.build_network(ss_map, tables)
-        applied = applied_likelihood(network, ss_map, evidence, {}, {})
-        marg = _bn_engine.query_marginals(network, [target], evidence, likelihood=applied or None)[target]
-        return {nm: marg[st] for nm, st in zip(names, states, strict=True)}
-
-    keys = sorted(groups, key=lambda k: labels.get(k, k))
-    fixed = sorted(labels.get(k, k) for k in cpts if k not in groups)
-    return Problem(keys, {k: f"{labels.get(k, k)} (probability table)" for k in keys}, shown,
-                   dict.fromkeys(keys), evaluate, names[states.index(state)], fixed, units="probability",
-                   groups=groups)
+    return table_problem(ss_map, cpts, noisy, bn_uncertainty.bn_specs(paths), target, state=state,
+                         evidence=evidence, labels=labels).problem
 
 
 def _range_slot(paths, node: str, options) -> Any:  # noqa: ANN001
