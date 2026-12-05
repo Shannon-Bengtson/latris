@@ -660,6 +660,46 @@ def assess_all_readiness(
     return [assess_readiness(spec.id, root=root) for spec in specs]
 
 
+def project_readiness(*, root: Path | None = None) -> dict:
+    """The project-wide readiness summary behind ``GET /api/readiness``.
+
+    Two type-free scores (workshop: every factor described; report: every element cited), every model
+    type's readiness, and the project-wide gaps. What a type needs of its links (a CLD's polarity, an
+    FCM's weight) is that type's own readiness, under ``model_types``, never a score of its own here.
+    """
+    from dataclasses import asdict
+
+    from latris.schema import ChallengeLog, DescriptionSet, EvidenceLog, QuestionLog
+
+    paths = require_project(root)
+    substrate = load_model(Substrate, paths.conceptual_yaml)
+    descriptions = load_model(DescriptionSet, paths.descriptions_yaml)
+    evidence = load_model(EvidenceLog, paths.evidence_yaml)
+    challenges = load_model(ChallengeLog, paths.challenges_yaml)
+    questions = load_model(QuestionLog, paths.questions_yaml)
+
+    entity_ids = {e.id for e in substrate.entities}
+    all_ids = entity_ids | {e.id for e in substrate.edges}
+    desc_ids = {e.target_id for e in descriptions.entries}
+    evidence_ids = {e.target_id for e in evidence.entries}
+
+    return {
+        "scores": {
+            "workshop": int(100 * len(desc_ids & entity_ids) / max(len(entity_ids), 1)),
+            "report": int(100 * len(evidence_ids & all_ids) / max(len(all_ids), 1)),
+        },
+        "model_types": [asdict(r) for r in assess_all_readiness(root=paths.root)],
+        "gaps": {
+            "nodes_without_description": [
+                {"id": e.id, "label": e.label} for e in substrate.entities if e.id not in desc_ids
+            ],
+            "open_challenges": sum(1 for c in challenges.entries if c.state == "open"),
+            "open_questions": sum(1 for q in questions.entries if q.stands),
+            "elements_without_evidence": len(all_ids - evidence_ids),
+        },
+    }
+
+
 @dataclass
 class BuildPhaseReadiness:
     """Readiness assessment for the Build→Model transition.
