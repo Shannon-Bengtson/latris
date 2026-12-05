@@ -256,12 +256,12 @@ Each placement follows from the rules.
 - The argument-map analysis reads each claim's assessment, a value, so it is
   base-case.
 
-### Formalise operations (57)
+### Formalise operations (59)
 
 | Model type | Definitions | Values | Ranges | Scenarios |
 |---|---|---|---|---|
 | System dynamics | settings, role | initial value, constant, equation, table | uncertainty | scenario |
-| Bayesian network | states | probability table, noisy-or | table uncertainty | scenario |
+| Bayesian network | states | probability table, noisy-or, tables learned from data | table uncertainty | scenario |
 | Theory of change | level | prior, test | | |
 | Fault tree | event, gate | probability | uncertainty | |
 | Bow-tie | element, barrier | frequency | uncertainty | |
@@ -269,7 +269,7 @@ Each placement follows from the rules.
 | MCDA | element | criterion, score | | |
 | Competing hypotheses | element, item | rating | | |
 | Decision tree | settings, element, uncertainty (which chance nodes share one) | branch, payoff | correlation, range | |
-| Markov | settings, element | transition, reward, start | correlation, range | |
+| Markov | settings, element | transition, hazard, reward, start | correlation, range | |
 | Argument map | element, link | claim | | |
 | Equation model | | value, formula | uncertainty | scenario |
 
@@ -278,16 +278,16 @@ Each placement follows from the rules.
 | Place | CLI commands today |
 |---|---|
 | Composite | `build` (from a spec) |
-| AI assistance | `ai`, `checkpoint` |
-| Evidence | `evidence`, `ref`, and the provenance records: `assumption`, `decision`, `question`, `exclusion`, `session` |
+| AI assistance | `ai`, `checkpoint`, `completeness` |
+| Evidence | `evidence`, `ref`, `provenance`, and the provenance records: `assumption`, `decision`, `question`, `exclusion`, `session` |
 | Data | `data` |
 | Review and challenge | `challenge`, `mature`, `signoff` |
-| Checks | `check`, `completeness` |
-| Versions and history | `version`, `log`, `diff` |
-| Project | `init`, `status`, `sync`, `docs`, `capabilities`, `foundations` |
+| Checks | `check` |
+| Versions and history | `version`, `status`, `log`, `diff` |
+| Project | `init`, `doctor`, `sync`, `docs`, `capabilities`, `foundations`, `replicate` |
 | Frame | `project` (the foundation: question, scope, audience) |
 | Build | `node`, `edge`, `attr`, `mapping`, `view` |
-| Formalise, Analyse | each model type's group (`bn`, `sd`, `ft`…), by subcommand |
+| Formalise, Analyse | each model type's group (`bn`, `sd`, `ft`…), by subcommand; `scenario` (Scenarios) |
 | Analyse | `analyse` (structural, and estimation), `results` (the stage as a whole) |
 | Test | `test` (the stage as a whole), `prediction` (tests against outcomes) |
 | Interpret | `finding`, `interpret` |

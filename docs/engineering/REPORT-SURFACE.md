@@ -94,6 +94,13 @@ The app doesn't copy lists or payloads from here:
   section from the same function, so a surface that draws its own figure
   per diagram (hosted page, Word, review pack) shows exactly the report's
   diagrams.
+- **`operations.elicitation.load_sessions(paths)`**: the recorded
+  elicitation sessions a report lists. An index entry's `file_path` is
+  relative to the project root, not the elicitations folder; `session_file`
+  is the one place that resolves it, and `latris elicit` goes through it
+  too. A surface that joins the path itself finds no sessions and says
+  "None" without an error
+  (`tests/operations/test_elicitation.py::test_a_report_lists_the_recorded_sessions`).
 
 ## The aggregate report
 

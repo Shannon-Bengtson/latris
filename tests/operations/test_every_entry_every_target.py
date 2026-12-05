@@ -9,7 +9,7 @@ of this by being registered, or this file names what is missing.
 
 Where today's code falls short the gap is listed with its reason, and the lists only shrink. Two parts
 of the rule wait for the build spec to carry the whole block: surviving a build-spec round trip and a
-share link (Shannon-Bengtson/latris#147, "An import changes nothing").
+share link (Shannon-Bengtson/latris#170).
 
 Design: docs/engineering/PROVENANCE.md → "Guards".
 """

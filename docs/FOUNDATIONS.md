@@ -611,7 +611,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   with its criterion, run on the model, and held to every later version;
   a failure stays on the record until the model changes or a person accepts
   it with a reason.
-  - *Behaviour tests*, for the ten model types with a forward calculation
+  - *Behaviour tests*, for the model types with a forward calculation
     (equation model, system dynamics, Bayesian network, fault tree, bow-tie,
     event tree, decision tree, Markov, MCDA, fuzzy cognitive map):
     `direction`, `magnitude`, `monotonic`, `response-size`,
