@@ -1827,6 +1827,11 @@ def build_example(ex: WorkedExample) -> None:
 
     _chain = _re.search(r"chain (chain_\w+)", ex.run(["ai", "chain", "start", "find-connections"])).group(1)
     ex.run(["ai", "chain", "show", _chain])
+    ex.note("Advance: apply the first step's proposal (only its first link, --item 0) and run the next. "
+            "The link was already in the model, so nothing new was added and the assumptions step, which "
+            "would work on a new link, is skipped.")
+    ex.run(["ai", "chain", "advance", _chain, "--item", "0"])
+    _chain = _re.search(r"chain (chain_\w+)", ex.run(["ai", "chain", "start", "find-connections"])).group(1)
     ex.run(["ai", "chain", "reject-step", _chain, "--rationale", "already-applied"])
     _chain = _re.search(r"chain (chain_\w+)", ex.run(["ai", "chain", "start", "find-connections"])).group(1)
     ex.run(["ai", "chain", "abort", _chain])

@@ -11,13 +11,13 @@ across a restart.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel
 
 from latris.operations.ai_calls import Called
+from latris.repo.yaml_io import atomic_replace
 
 
 class ChainStepRecord(BaseModel):
@@ -53,7 +53,7 @@ def _save(session: ChainSession) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(session.model_dump_json(indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_replace(tmp, path)
 
 
 def get_session(session_id: str, *, root: Path | None = None) -> ChainSession:
