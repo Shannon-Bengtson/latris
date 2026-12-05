@@ -426,4 +426,4 @@ def test_every_api_schema_has_a_name_of_its_own() -> None:
 
 
 # Request models of routes not yet built from specs; this only shrinks.
-QUALIFIED_LEFT = {"AnalyseRequest", "TestRequest"}
+QUALIFIED_LEFT = {"TestRequest"}
