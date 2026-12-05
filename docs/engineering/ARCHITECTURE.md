@@ -314,7 +314,7 @@ declares a `Formalism` with the hooks the shared code calls:
 
 | Hook | Used by |
 |---|---|
-| `structure_problems`, `validators` (name → gap types), `whole_label` | readiness (`_STRUCTURAL_VALIDATORS`) |
+| `structure_problems`, `validators` (name → gap types), `whole_label` | readiness (`STRUCTURAL_VALIDATORS`, which adds the two shared graph checks, `acyclicity` and `loops_present`) |
 | `outcome_role`, `outcome_refusal`, `outcome_ids`, `set_outcome` | `view_roles.set_role`, interpretation, `build --spec` `outcome:` |
 | `claims(paths, section)`, `centrality`, `own_implications`, `sensitivity_fallback` | interpretation claims |
 | `results` (`ResultKind`: kind, title, `render`, analysis, `run`, `definition`), `fingerprint_files` | `analysis_results` (report order, staleness; an estimate that writes its values into the model records them as `fitted`, and its fingerprint leaves them out), the report's Results section, `analysis_replay` (build-spec analyses and share links) |

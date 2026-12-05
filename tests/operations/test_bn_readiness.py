@@ -12,14 +12,11 @@ from pathlib import Path
 
 import pytest
 
+from latris.operations.bn import cpt_gaps, state_space_gaps
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
-from latris.operations.readiness import (
-    ValidationContext,
-    _check_cpt_complete,
-    _check_state_space_defined,
-)
+from latris.operations.readiness import ValidationContext
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Substrate
@@ -61,7 +58,7 @@ def rain_wet(tmp_path: Path, git_identity):
 class TestStateSpaceDefined:
     def test_all_missing(self, rain_wet):
         root, _, _ = rain_wet
-        gaps = _check_state_space_defined(_ctx(root))
+        gaps = state_space_gaps(_ctx(root))
         assert {g.gap_type for g in gaps} == {"missing_state_space"}
         assert len(gaps) == 2  # both nodes
 
@@ -71,7 +68,7 @@ class TestStateSpaceDefined:
             StateSpaceEntry(target_id=rain_id, states=["yes", "no"]),
             StateSpaceEntry(target_id=wet_id, states=["yes", "no"]),
         ]))
-        assert _check_state_space_defined(_ctx(root)) == []
+        assert state_space_gaps(_ctx(root)) == []
 
 
 class TestCptComplete:
@@ -84,7 +81,7 @@ class TestCptComplete:
     def test_missing_cpt(self, rain_wet):
         root, rain_id, wet_id = rain_wet
         self._state_spaces(root, rain_id, wet_id)
-        gaps = _check_cpt_complete(_ctx(root))
+        gaps = cpt_gaps(_ctx(root))
         assert {g.gap_type for g in gaps} == {"missing_cpt"}
         assert len(gaps) == 2
 
@@ -99,7 +96,7 @@ class TestCptComplete:
                 CPTRow(parent_states={rain_id: "no"}, p=[0.2, 0.8]),
             ]),
         ]))
-        assert _check_cpt_complete(_ctx(root)) == []
+        assert cpt_gaps(_ctx(root)) == []
 
     def test_incomplete_missing_combination(self, rain_wet):
         root, rain_id, wet_id = rain_wet
@@ -112,7 +109,7 @@ class TestCptComplete:
                 # missing the rain=no row
             ]),
         ]))
-        gaps = _check_cpt_complete(_ctx(root))
+        gaps = cpt_gaps(_ctx(root))
         assert any(g.gap_type == "cpt_incomplete" and g.element_id == wet_id for g in gaps)
 
     def test_unnormalised_row(self, rain_wet):
@@ -126,5 +123,5 @@ class TestCptComplete:
                 CPTRow(parent_states={rain_id: "no"}, p=[0.2, 0.8]),
             ]),
         ]))
-        gaps = _check_cpt_complete(_ctx(root))
+        gaps = cpt_gaps(_ctx(root))
         assert any(g.gap_type == "cpt_unnormalised" and g.element_id == rain_id for g in gaps)

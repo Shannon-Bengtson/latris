@@ -343,6 +343,82 @@ def _all_gap_categories() -> frozenset[str]:
     )
 
 
+# One analysis (operations/sd_inference.analyse) produces every SD problem, tagged by category; the
+# formalism's validators (operations/formalisms/sd.py) each report some categories. That keeps a
+# single definition of "well-formed SD model" shared by readiness, `sd check`,
+# and the simulator, which refuses to compile while any problem remains.
+
+
+def problems_in(ctx: ValidationContext, categories: frozenset[str]) -> list[ReadinessGap]:
+    from latris.operations import sd_inference
+    from latris.operations.readiness import ReadinessGap
+    from latris.repo.yaml_io import load_model_or_default
+    from latris.schema.sd import SDConstantSet, SDEquationSet, SDStockSet, SDTableSet
+
+    def _load(cls, attribute: str):
+        path = ctx.paths.view_attribute_path(ctx.spec.id, attribute)
+        return load_model_or_default(cls, path)
+
+    if "sd_problems" not in ctx.cache:
+        ctx.cache["sd_problems"] = sd_inference.analyse(
+            ctx.substrate,
+            ctx.roles,
+            _load(SDEquationSet, "equations"),
+            _load(SDStockSet, "initial_value"),
+            _load(SDConstantSet, "constant"),
+            _load(SDTableSet, "table"),
+            entity_ids=ctx.view_entity_ids,
+            edge_ids=ctx.view_edge_ids,
+            lenient=_shares_map(ctx),
+        )[1]
+    problems = [p for p in ctx.cache["sd_problems"] if p.severity == "gap"]
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    labels.update(
+        {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
+    )
+    return [
+        ReadinessGap(
+            element_id=p.target_id,
+            element_label=labels.get(p.target_id, p.target_id or "(model)"),
+            gap_type=p.gap_type,
+            message=p.message,
+        )
+        for p in problems
+        if p.gap_type in categories
+    ]
+
+
+def _shares_map(ctx: ValidationContext) -> bool:
+    from latris.operations.membership import shares_map
+
+    return shares_map(ctx.paths, ctx.spec.id)  # type: ignore[arg-type]
+
+
+def advisory_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
+    """What a run ignores but a reader should know: loop-map links into the simulation, and (in a model
+    sharing its map with a loop map) links into stocks or that no equation uses. Never blocks a run."""
+    from latris.operations.membership import outside_links
+    from latris.operations.readiness import ReadinessGap
+
+    problems_in(ctx, frozenset())  # fills the cache
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    labels.update(
+        {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
+    )
+    out = [
+        ReadinessGap(p.target_id, labels.get(p.target_id, p.target_id), p.gap_type, p.message, "advisory")
+        for p in ctx.cache["sd_problems"] if p.severity == "advisory"
+    ]
+    out += [
+        ReadinessGap(edge_id, f"{a} → {b}", "outside_link",
+                     f"{a} → {b} stays in the model map, outside the simulation: {a} has no SD role, so the "
+                     "simulation doesn't use it.",
+                     "advisory")
+        for edge_id, a, b in outside_links(ctx.paths, "sd")  # type: ignore[arg-type]
+    ]
+    return out
+
+
 def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None = None) -> list[ReadinessGap]:
     """Every structural gap in the SD model (severity ``gap``), labelled — the one analysis the
     formalism plugin's readiness validators partition by gap type, and ``sd check`` prints.
@@ -351,11 +427,10 @@ def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None =
     factors with an SD role (and the links among them) are checked; otherwise the whole map is.
     Unlike BN, SD validators depend on view roles, so the real role set is loaded.
     """
-    from latris.operations.readiness import _sd_problems
 
     paths = require_project(root)
     ctx = _ctx or _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
-    return _sd_problems(ctx, _all_gap_categories())
+    return problems_in(ctx, _all_gap_categories())
 
 
 def check(*, root: Path | None = None, advisories: bool = False):
@@ -371,9 +446,7 @@ def check(*, root: Path | None = None, advisories: bool = False):
     plugin = formalisms.get(_MODEL_TYPE)
     gaps = [g for gap_types in plugin.validators.values() for g in all_gaps if g.gap_type in gap_types]
     if advisories:
-        from latris.operations.readiness import sd_advisories
-
-        gaps.extend(sd_advisories(ctx))
+        gaps.extend(advisory_gaps(ctx))
     return gaps
 
 

@@ -37,13 +37,13 @@ def test_duplicate_registration_refused():
 
 @pytest.mark.parametrize("f", PLUGINS, ids=IDS)
 def test_readiness_validators_match_the_spec(f):
-    from latris.operations.readiness import _STRUCTURAL_VALIDATORS
+    from latris.operations.readiness import STRUCTURAL_VALIDATORS
 
     spec = get_model_type(f.model_type)
     assert f.structure_problems is not None
     assert set(f.validators) <= set(spec.structural_validators), "list the plugin's validators in its ModelTypeSpec"
     for name in spec.structural_validators:  # the plugin's own, or a shared one such as acyclicity
-        assert name in _STRUCTURAL_VALIDATORS, f"no validator named {name!r}"
+        assert name in STRUCTURAL_VALIDATORS, f"no validator named {name!r}"
     gaps = [g for gs in f.validators.values() for g in gs]
     assert len(gaps) == len(set(gaps)), "a gap type is reported by two validators"
 

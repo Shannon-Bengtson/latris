@@ -12,9 +12,10 @@ from pathlib import Path
 import pytest
 
 from latris.operations import edges as edge_ops
+from latris.operations import formalisms
 from latris.operations import nodes as node_ops
 from latris.operations import sd as sd_ops
-from latris.operations.readiness import _STRUCTURAL_VALIDATORS, SD_VALIDATORS, ValidationContext
+from latris.operations.readiness import STRUCTURAL_VALIDATORS, ValidationContext
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -57,8 +58,8 @@ def test_assess_readiness_incomplete_model(sd_diagram_root):
 
 def test_validators_registered_and_wired_to_registry():
     spec = get_model_type("sd")
-    assert spec.structural_validators == SD_VALIDATORS
-    assert all(name in _STRUCTURAL_VALIDATORS for name in SD_VALIDATORS)
+    assert spec.structural_validators == tuple(formalisms.get("sd").validators)
+    assert all(name in STRUCTURAL_VALIDATORS for name in spec.structural_validators)
 
 
 def test_each_validator_reports_only_its_category(sd_bathtub_root):
@@ -75,7 +76,7 @@ def test_each_validator_reports_only_its_category(sd_bathtub_root):
         roles=load_model(RoleSet, paths.role_path("sd")),
         paths=paths,
     )
-    by_validator = {name: _STRUCTURAL_VALIDATORS[name](ctx) for name in SD_VALIDATORS}
+    by_validator = {name: STRUCTURAL_VALIDATORS[name](ctx) for name in formalisms.get("sd").validators}
     assert [g.gap_type for g in by_validator["sd_dimensional_consistency"]] == ["units_mismatch"]
     assert all(not gaps for name, gaps in by_validator.items() if name != "sd_dimensional_consistency")
 

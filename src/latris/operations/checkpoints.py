@@ -222,11 +222,11 @@ def _framing(m: _Model) -> Checkpoint | None:
 
 
 def _structure(m: _Model) -> Checkpoint | None:
-    from latris.operations.readiness import _assess_build_to_formalise
+    from latris.operations.readiness import assess_build_to_formalise
 
     if len(m.ai_entities) < _MIN_AI_FACTORS:
         return None
-    if _assess_build_to_formalise(m.paths).light != "green":
+    if assess_build_to_formalise(m.paths).light != "green":
         return None
     edges = [e for e in m.substrate.edges if e.from_id in m.labels and e.to_id in m.labels]
     degree: dict[str, int] = {i: 0 for i in m.labels}

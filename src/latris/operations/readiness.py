@@ -79,7 +79,7 @@ _Validator = Callable[[ValidationContext], list["ReadinessGap"]]
 # ---------------------------------------------------------------------------
 
 
-def _check_acyclicity(ctx: ValidationContext) -> list[ReadinessGap]:
+def check_acyclicity(ctx: ValidationContext) -> list[ReadinessGap]:
     """Check for cycles in the given edges. Returns gaps if cycles exist.
 
     Filters to causal edges — non-causal kinds (decision_rule, governance,
@@ -103,7 +103,7 @@ def _check_acyclicity(ctx: ValidationContext) -> list[ReadinessGap]:
     return []
 
 
-def _check_loops_present(ctx: ValidationContext) -> list[ReadinessGap]:
+def check_loops_present(ctx: ValidationContext) -> list[ReadinessGap]:
     """Check that ≥1 feedback loop exists. Required for CLDs — loops are the
     defining feature of a Causal Loop Diagram, so an acyclic CLD is treated as
     incomplete.
@@ -132,288 +132,6 @@ def _check_loops_present(ctx: ValidationContext) -> list[ReadinessGap]:
             )
         ]
     return []
-
-
-def _bn_parent_map(ctx: ValidationContext) -> tuple[set[str], dict[str, list[str]]]:
-    """BN node set + ordered parents, from the causal-edge projection.
-
-    A BN node is any entity touched by a causal edge in the view. Parents are
-    deduplicated while preserving first-seen edge order (defines CPT column
-    order). Non-causal edge kinds (governance, flow, ...) are not mechanism and
-    are excluded — matching how the DAG/CLD validators treat the substrate.
-    """
-    from latris.operations.graph_analysis import causal_edges
-
-    edge_set = set(ctx.view_edge_ids)
-    edges = list(causal_edges(e for e in ctx.substrate.edges if e.id in edge_set))
-    nodes: set[str] = set()
-    parents: dict[str, list[str]] = {}
-    for e in edges:
-        nodes.add(e.from_id)
-        nodes.add(e.to_id)
-        parents.setdefault(e.to_id, []).append(e.from_id)
-    # Dedupe parents, preserve order.
-    parents = {nid: list(dict.fromkeys(ps)) for nid, ps in parents.items()}
-    return nodes, parents
-
-
-def _check_state_space_defined(ctx: ValidationContext) -> list[ReadinessGap]:
-    """Every chance node in the BN must declare a discrete state space."""
-    from latris.schema.bn import StateSpaceSet
-
-    ss_path = ctx.paths.view_attribute_path(ctx.spec.id, "state_space")
-    store = load_model_or_default(StateSpaceSet, ss_path)
-    have = {e.target_id for e in store.entries}
-
-    nodes, _ = _bn_parent_map(ctx)
-    labels = {e.id: e.label for e in ctx.substrate.entities}
-    gaps: list[ReadinessGap] = []
-    for nid in sorted(nodes):
-        if nid not in have:
-            gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="missing_state_space",
-                    message="Node has no state space. Define its discrete states (e.g. 'low,high').",
-                )
-            )
-    return gaps
-
-
-def _check_cpt_complete(ctx: ValidationContext) -> list[ReadinessGap]:
-    """Every BN node needs a CPT covering all parent-state combinations,
-    with each conditional distribution normalised to 1 (±1e-6).
-
-    State-space gaps are reported by ``_check_state_space_defined``; nodes
-    still missing a state space here are skipped to avoid duplicate noise.
-    """
-    import itertools
-
-    from latris.operations._bn_canonical import expand_noisy_or
-    from latris.schema.bn import CPTSet, NoisyOrSet, StateSpaceSet
-
-    ss_path = ctx.paths.view_attribute_path(ctx.spec.id, "state_space")
-    cpt_path = ctx.paths.view_attribute_path(ctx.spec.id, "cpt")
-    noisy_path = ctx.paths.view_attribute_path(ctx.spec.id, "noisy_or")
-    ss = load_model_or_default(StateSpaceSet, ss_path)
-    cpts = load_model_or_default(CPTSet, cpt_path)
-    noisy = load_model_or_default(NoisyOrSet, noisy_path)
-    ss_map = {e.target_id: e.states for e in ss.entries}
-    cpt_map = {e.target_id: e for e in cpts.entries}
-
-    # Expand canonical (Noisy-OR) specs into the effective CPT map. A node with
-    # a valid spec counts as having a complete, normalised CPT.
-    canonical_problems: dict[str, str] = {}
-    for ne in noisy.entries:
-        if ne.target_id in cpt_map:
-            canonical_problems[ne.target_id] = (
-                "Node has both a tabular CPT and a Noisy-OR spec; keep only one."
-            )
-            continue
-        try:
-            cpt_map[ne.target_id] = expand_noisy_or(ne, ss_map)
-        except (ValueError, KeyError) as exc:  # malformed spec — surface as a readiness gap
-            canonical_problems[ne.target_id] = f"Invalid Noisy-OR spec: {exc}"
-
-    nodes, parent_map = _bn_parent_map(ctx)
-    labels = {e.id: e.label for e in ctx.substrate.entities}
-    gaps: list[ReadinessGap] = []
-
-    for nid in sorted(nodes):
-        if nid in canonical_problems:
-            gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="cpt_conflict",
-                    message=canonical_problems[nid],
-                )
-            )
-            continue
-        cpt = cpt_map.get(nid)
-        if cpt is None:
-            gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="missing_cpt",
-                    message="Node has no conditional probability table.",
-                )
-            )
-            continue
-
-        parents = parent_map.get(nid, [])
-        if nid not in ss_map or any(p not in ss_map for p in parents):
-            continue  # state-space gap already reported; can't judge completeness
-
-        expected = set(itertools.product(*[ss_map[p] for p in parents])) if parents else {()}
-        seen: set[tuple[str, ...]] = set()
-        unnormalised = False
-        for row in cpt.rows:
-            try:
-                key = tuple(row.parent_states[p] for p in parents)
-            except KeyError:
-                continue  # row doesn't match this node's parents; counts as missing combo
-            seen.add(key)
-            if abs(sum(row.p) - 1.0) > 1e-6:
-                unnormalised = True
-
-        missing = expected - seen
-        if missing:
-            gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="cpt_incomplete",
-                    message=f"CPT is missing {len(missing)} of {len(expected)} parent-state combination(s).",
-                )
-            )
-        if unnormalised:
-            gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="cpt_unnormalised",
-                    message="A CPT row for this node does not sum to 1.0.",
-                )
-            )
-    return gaps
-
-
-# ── System Dynamics ──────────────────────────────────────────────────
-#
-# One analysis (operations/sd_inference.analyse) produces every SD problem,
-# tagged by category; each validator below reports one category. That keeps a
-# single definition of "well-formed SD model" shared by readiness, `sd check`,
-# and the simulator, which refuses to compile while any problem remains.
-
-
-def _sd_problems(ctx: ValidationContext, categories: frozenset[str]) -> list[ReadinessGap]:
-    from latris.operations import sd_inference
-    from latris.schema.sd import SDConstantSet, SDEquationSet, SDStockSet, SDTableSet
-
-    def _load(cls, attribute: str):
-        path = ctx.paths.view_attribute_path(ctx.spec.id, attribute)
-        return load_model_or_default(cls, path)
-
-    if "sd_problems" not in ctx.cache:
-        ctx.cache["sd_problems"] = sd_inference.analyse(
-            ctx.substrate,
-            ctx.roles,
-            _load(SDEquationSet, "equations"),
-            _load(SDStockSet, "initial_value"),
-            _load(SDConstantSet, "constant"),
-            _load(SDTableSet, "table"),
-            entity_ids=ctx.view_entity_ids,
-            edge_ids=ctx.view_edge_ids,
-            lenient=_shares_map(ctx),
-        )[1]
-    problems = [p for p in ctx.cache["sd_problems"] if p.severity == "gap"]
-    labels = {e.id: e.label for e in ctx.substrate.entities}
-    labels.update(
-        {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
-    )
-    return [
-        ReadinessGap(
-            element_id=p.target_id,
-            element_label=labels.get(p.target_id, p.target_id or "(model)"),
-            gap_type=p.gap_type,
-            message=p.message,
-        )
-        for p in problems
-        if p.gap_type in categories
-    ]
-
-
-def _shares_map(ctx: ValidationContext) -> bool:
-    from latris.operations.membership import shares_map
-
-    return shares_map(ctx.paths, ctx.spec.id)  # type: ignore[arg-type]
-
-
-def sd_advisories(ctx: ValidationContext) -> list[ReadinessGap]:
-    """What a run ignores but a reader should know: loop-map links into the simulation, and (in a model
-    sharing its map with a loop map) links into stocks or that no equation uses. Never blocks a run."""
-    from latris.operations.membership import outside_links
-
-    _sd_problems(ctx, frozenset())  # fills the cache
-    labels = {e.id: e.label for e in ctx.substrate.entities}
-    labels.update(
-        {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
-    )
-    out = [
-        ReadinessGap(p.target_id, labels.get(p.target_id, p.target_id), p.gap_type, p.message, "advisory")
-        for p in ctx.cache["sd_problems"] if p.severity == "advisory"
-    ]
-    out += [
-        ReadinessGap(edge_id, f"{a} → {b}", "outside_link",
-                     f"{a} → {b} stays in the model map, outside the simulation: {a} has no SD role, so the "
-                     "simulation doesn't use it.",
-                     "advisory")
-        for edge_id, a, b in outside_links(ctx.paths, "sd")  # type: ignore[arg-type]
-    ]
-    return out
-
-
-def _check_sd_classification_complete(ctx: ValidationContext) -> list[ReadinessGap]:
-    """The model has a stock, and every entity on a flow edge or feeding the model has an SD role."""
-    from latris.operations.sd_inference import CLASSIFICATION_GAPS
-
-    return _sd_problems(ctx, CLASSIFICATION_GAPS)
-
-
-def _check_sd_flow_connects_stock(ctx: ValidationContext) -> list[ReadinessGap]:
-    """Flows fill or drain a stock; flow edges run stock/cloud ↔ flow; stocks take no causal input."""
-    from latris.operations.sd_inference import FLOW_GAPS
-
-    return _sd_problems(ctx, FLOW_GAPS)
-
-
-def _check_sd_no_algebraic_loops(ctx: ValidationContext) -> list[ReadinessGap]:
-    """No dependency cycle among flows/auxiliaries — only stocks may close a loop."""
-    from latris.operations.sd_inference import LOOP_GAPS
-
-    return _sd_problems(ctx, LOOP_GAPS)
-
-
-def _check_sd_equations_complete(ctx: ValidationContext) -> list[ReadinessGap]:
-    """Every flow/auxiliary has a parseable equation whose references match the diagram's links."""
-    from latris.operations.sd_inference import EQUATION_GAPS
-
-    return _sd_problems(ctx, EQUATION_GAPS)
-
-
-def _check_sd_values_complete(ctx: ValidationContext) -> list[ReadinessGap]:
-    """Every stock has an initial value and every constant a value."""
-    from latris.operations.sd_inference import VALUE_GAPS
-
-    return _sd_problems(ctx, VALUE_GAPS)
-
-
-def _check_sd_tables_well_formed(ctx: ValidationContext) -> list[ReadinessGap]:
-    """TABLE() calls and table definitions match one-to-one."""
-    from latris.operations.sd_inference import TABLE_GAPS
-
-    return _sd_problems(ctx, TABLE_GAPS)
-
-
-def _check_sd_dimensional_consistency(ctx: ValidationContext) -> list[ReadinessGap]:
-    """Units parse, flows match their stocks per time unit, and every equation evaluates in its declared units."""
-    from latris.operations.sd_inference import UNIT_GAPS
-
-    return _sd_problems(ctx, UNIT_GAPS)
-
-
-SD_VALIDATORS: tuple[str, ...] = (
-    "sd_classification_complete",
-    "sd_flow_connects_stock",
-    "sd_no_algebraic_loops",
-    "sd_equations_complete",
-    "sd_values_complete",
-    "sd_tables_well_formed",
-    "sd_dimensional_consistency",
-)
 
 
 def _formalism_validator(model_type: str, gap_types: tuple[str, ...]) -> _Validator:
@@ -453,22 +171,13 @@ def _formalism_validators() -> dict[str, _Validator]:
     }
 
 
-_STRUCTURAL_VALIDATORS: dict[str, _Validator] = {
-    "acyclicity": _check_acyclicity,
-    "loops_present": _check_loops_present,
-    # BN's state_space_defined / cpt_complete come from its formalism plugin
-    # (operations/formalisms/bn.py), which wraps the checks above via
-    # bn.structure_problems.
-    "sd_classification_complete": _check_sd_classification_complete,
-    "sd_flow_connects_stock": _check_sd_flow_connects_stock,
-    "sd_no_algebraic_loops": _check_sd_no_algebraic_loops,
-    "sd_equations_complete": _check_sd_equations_complete,
-    "sd_values_complete": _check_sd_values_complete,
-    "sd_tables_well_formed": _check_sd_tables_well_formed,
-    "sd_dimensional_consistency": _check_sd_dimensional_consistency,
-    # Future: "bipartite", etc.
+# The two graph checks any type can name (``ModelTypeSpec.structural_validators``); every other validator is
+# declared by a type's formalism (``Formalism.validators``).
+STRUCTURAL_VALIDATORS: dict[str, _Validator] = {
+    "acyclicity": check_acyclicity,
+    "loops_present": check_loops_present,
 }
-_STRUCTURAL_VALIDATORS.update(_formalism_validators())
+STRUCTURAL_VALIDATORS.update(_formalism_validators())
 
 
 # ---------------------------------------------------------------------------
@@ -589,7 +298,7 @@ def assess_readiness(
     # 1. Structural validators
     structural_ok = True
     for validator_name in spec.structural_validators:
-        validator_fn = _STRUCTURAL_VALIDATORS.get(validator_name)
+        validator_fn = STRUCTURAL_VALIDATORS.get(validator_name)
         if validator_fn is None:
             continue
         validator_gaps = validator_fn(ctx)
@@ -880,7 +589,7 @@ def _assess_frame_to_build(paths) -> TransitionStatus:
 _MIN_NODES_FOR_FORMALISE = 3
 
 
-def _assess_build_to_formalise(paths) -> TransitionStatus:
+def assess_build_to_formalise(paths) -> TransitionStatus:
     """Build → Formalise: a minimal, fully-connected structure.
 
     Requires at least ``_MIN_NODES_FOR_FORMALISE`` nodes and a single
@@ -1020,7 +729,7 @@ def _assess_formalise_to_analyse(paths) -> TransitionStatus:
         )
         structural_ok = True
         for vname in spec.structural_validators:
-            vfn = _STRUCTURAL_VALIDATORS.get(vname)
+            vfn = STRUCTURAL_VALIDATORS.get(vname)
             if vfn and vfn(ctx):
                 structural_ok = False
                 break
@@ -1191,7 +900,7 @@ def assess_transition_readiness(
     paths = require_project(root)
     assessors = [
         _assess_frame_to_build,
-        _assess_build_to_formalise,
+        assess_build_to_formalise,
         _assess_formalise_to_analyse,
         _assess_analyse_to_test,
         _assess_test_to_interpret,

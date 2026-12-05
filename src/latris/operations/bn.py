@@ -17,7 +17,7 @@ import itertools
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from latris.operations import bn_uncertainty
 from latris.operations._bn_canonical import effective_cpt_map
@@ -41,6 +41,9 @@ from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 _MODEL_TYPE = "bn"
+
+if TYPE_CHECKING:
+    from latris.operations.readiness import ReadinessGap, ValidationContext
 
 
 # ── storage helpers ──────────────────────────────────────────────────
@@ -73,18 +76,16 @@ def _load_noisy_or(paths) -> NoisyOrSet:
     return load_model_or_default(NoisyOrSet, p)
 
 
-def bn_structure(substrate: Substrate) -> tuple[set[str], dict[str, list[str]]]:
-    """BN node set + ordered parents from the causal-edge projection.
+def bn_structure(substrate: Substrate, edge_ids: set[str] | None = None) -> tuple[set[str], dict[str, list[str]]]:
+    """BN node set + ordered parents from the causal-edge projection (of ``edge_ids`` only, if given).
 
-    A BN node is any entity touched by a causal edge; parents preserve
-    first-seen edge order (CPT column order). Mirrors the readiness layer's
-    ``_bn_parent_map`` for use outside a ValidationContext (learning,
-    sensitivity)."""
+    A BN node is any entity touched by a causal edge; parents are deduplicated in first-seen edge order (the
+    table's column order). Non-causal kinds (governance, flow, ...) are not mechanism and are left out."""
     from latris.operations.graph_analysis import causal_edges
 
     nodes: set[str] = set()
     parents: dict[str, list[str]] = {}
-    for e in causal_edges(substrate.edges):
+    for e in causal_edges(x for x in substrate.edges if edge_ids is None or x.id in edge_ids):
         nodes.add(e.from_id)
         nodes.add(e.to_id)
         parents.setdefault(e.to_id, []).append(e.from_id)
@@ -404,21 +405,143 @@ def effective_cpts(*, root: Path | None = None) -> dict[str, CPTEntry]:
     return _effective_cpt_map(require_project(root))
 
 
-# ── readiness check ──────────────────────────────────────────────────
+# ── structure check ──────────────────────────────────────────────────
+
+
+def state_space_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
+    """Every chance node in the BN must declare a discrete state space."""
+    from latris.operations.readiness import ReadinessGap
+    from latris.repo.yaml_io import load_model_or_default
+    from latris.schema.bn import StateSpaceSet
+
+    ss_path = ctx.paths.view_attribute_path(ctx.spec.id, "state_space")
+    store = load_model_or_default(StateSpaceSet, ss_path)
+    have = {e.target_id for e in store.entries}
+
+    nodes, _ = bn_structure(ctx.substrate, set(ctx.view_edge_ids))
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    gaps: list[ReadinessGap] = []
+    for nid in sorted(nodes):
+        if nid not in have:
+            gaps.append(
+                ReadinessGap(
+                    element_id=nid,
+                    element_label=labels.get(nid, nid),
+                    gap_type="missing_state_space",
+                    message="Node has no state space. Define its discrete states (e.g. 'low,high').",
+                )
+            )
+    return gaps
+
+
+def cpt_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
+    """Every BN node needs a CPT covering all parent-state combinations,
+    with each conditional distribution normalised to 1 (±1e-6).
+
+    State-space gaps are reported by ``state_space_gaps``; nodes
+    still missing a state space here are skipped to avoid duplicate noise.
+    """
+    import itertools
+
+    from latris.operations._bn_canonical import expand_noisy_or
+    from latris.operations.readiness import ReadinessGap
+    from latris.repo.yaml_io import load_model_or_default
+    from latris.schema.bn import CPTSet, NoisyOrSet, StateSpaceSet
+
+    ss_path = ctx.paths.view_attribute_path(ctx.spec.id, "state_space")
+    cpt_path = ctx.paths.view_attribute_path(ctx.spec.id, "cpt")
+    noisy_path = ctx.paths.view_attribute_path(ctx.spec.id, "noisy_or")
+    ss = load_model_or_default(StateSpaceSet, ss_path)
+    cpts = load_model_or_default(CPTSet, cpt_path)
+    noisy = load_model_or_default(NoisyOrSet, noisy_path)
+    ss_map = {e.target_id: e.states for e in ss.entries}
+    cpt_map = {e.target_id: e for e in cpts.entries}
+
+    # Expand canonical (Noisy-OR) specs into the effective CPT map. A node with
+    # a valid spec counts as having a complete, normalised CPT.
+    canonical_problems: dict[str, str] = {}
+    for ne in noisy.entries:
+        if ne.target_id in cpt_map:
+            canonical_problems[ne.target_id] = (
+                "Node has both a tabular CPT and a Noisy-OR spec; keep only one."
+            )
+            continue
+        try:
+            cpt_map[ne.target_id] = expand_noisy_or(ne, ss_map)
+        except (ValueError, KeyError) as exc:  # malformed spec — surface as a readiness gap
+            canonical_problems[ne.target_id] = f"Invalid Noisy-OR spec: {exc}"
+
+    nodes, parent_map = bn_structure(ctx.substrate, set(ctx.view_edge_ids))
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    gaps: list[ReadinessGap] = []
+
+    for nid in sorted(nodes):
+        if nid in canonical_problems:
+            gaps.append(
+                ReadinessGap(
+                    element_id=nid,
+                    element_label=labels.get(nid, nid),
+                    gap_type="cpt_conflict",
+                    message=canonical_problems[nid],
+                )
+            )
+            continue
+        cpt = cpt_map.get(nid)
+        if cpt is None:
+            gaps.append(
+                ReadinessGap(
+                    element_id=nid,
+                    element_label=labels.get(nid, nid),
+                    gap_type="missing_cpt",
+                    message="Node has no conditional probability table.",
+                )
+            )
+            continue
+
+        parents = parent_map.get(nid, [])
+        if nid not in ss_map or any(p not in ss_map for p in parents):
+            continue  # state-space gap already reported; can't judge completeness
+
+        expected = set(itertools.product(*[ss_map[p] for p in parents])) if parents else {()}
+        seen: set[tuple[str, ...]] = set()
+        unnormalised = False
+        for row in cpt.rows:
+            try:
+                key = tuple(row.parent_states[p] for p in parents)
+            except KeyError:
+                continue  # row doesn't match this node's parents; counts as missing combo
+            seen.add(key)
+            if abs(sum(row.p) - 1.0) > 1e-6:
+                unnormalised = True
+
+        missing = expected - seen
+        if missing:
+            gaps.append(
+                ReadinessGap(
+                    element_id=nid,
+                    element_label=labels.get(nid, nid),
+                    gap_type="cpt_incomplete",
+                    message=f"CPT is missing {len(missing)} of {len(expected)} parent-state combination(s).",
+                )
+            )
+        if unnormalised:
+            gaps.append(
+                ReadinessGap(
+                    element_id=nid,
+                    element_label=labels.get(nid, nid),
+                    gap_type="cpt_unnormalised",
+                    message="A CPT row for this node does not sum to 1.0.",
+                )
+            )
+    return gaps
 
 
 def check(*, root: Path | None = None):
-    """Run the BN readiness validators directly and return the gaps.
+    """The BN view's structural gaps: a cycle, a node without states, a table missing or not summing to 1.
 
-    Bypasses ``assess_readiness`` (which short-circuits while BN is "planned").
-    """
+    In a model sharing its map, only the factors with states (and the links among them) are checked."""
     from latris.operations.membership import check_scope
-    from latris.operations.readiness import (
-        ValidationContext,
-        _check_acyclicity,
-        _check_cpt_complete,
-        _check_state_space_defined,
-    )
+    from latris.operations.readiness import ValidationContext, check_acyclicity
     from latris.schema.model_types import get_model_type
     from latris.schema.roles import RoleSet
 
@@ -433,11 +556,7 @@ def check(*, root: Path | None = None):
         roles=RoleSet(),
         paths=paths,
     )
-    gaps = []
-    gaps.extend(_check_acyclicity(ctx))
-    gaps.extend(_check_state_space_defined(ctx))
-    gaps.extend(_check_cpt_complete(ctx))
-    return gaps
+    return [*check_acyclicity(ctx), *state_space_gaps(ctx), *cpt_gaps(ctx)]
 
 
 @dataclass(frozen=True)
