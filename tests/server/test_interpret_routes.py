@@ -201,10 +201,9 @@ def test_sections_for_model_returns_specs(client: TestClient) -> None:
         assert s["prompt_name"]
 
 
-def test_sections_for_model_unknown_returns_empty(client: TestClient) -> None:
+def test_sections_for_an_unknown_model_type_are_refused(client: TestClient) -> None:
     resp = client.get("/api/interpret/sections-for-model/not_a_model_type")
-    assert resp.status_code == 200
-    assert resp.json()["specs"] == []
+    assert resp.status_code == 422 and "Unknown model type" in resp.json()["detail"]
 
 
 # ── AI prose generation (mocked) ─────────────────────────────────────────

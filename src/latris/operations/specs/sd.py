@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.schema.common import ProvenanceOrigin
 from latris.schema.roles import RoleEntry
 from latris.schema.sd import (
     SDConstantEntry,
@@ -153,7 +154,7 @@ class SetEquationInput(BaseModel):
     node: str = Arg(help="Flow or auxiliary: ID, ID prefix, or label.")
     expression: str = Arg(help="e.g. 'water * drain_rate' (names are slugified labels).")
     units: str = Opt(..., "--units", "-u", help="Result units, e.g. 'liter/year' or 'dimensionless'.")
-    origin: str = Opt("human-direct", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
     source_id: str | None = Opt(None, "--source", help="Source ID.")
 
 
@@ -200,7 +201,7 @@ class SetInitialValueInput(BaseModel):
     value: float = Arg(help="Value at the initial time.")
     units: str = Opt(..., "--units", "-u", help="Stock units, e.g. 'liter' or 'person'.")
     non_negative: bool = Opt(False, "--non-negative", help="Warn if a run drives this stock below zero.")
-    origin: str = Opt("human-direct", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
     source_id: str | None = Opt(None, "--source", help="Source ID.")
 
 
@@ -241,7 +242,7 @@ class SetConstantInput(BaseModel):
     node: str = Arg(help="Constant: ID, ID prefix, or label.")
     value: float = Arg(help="The constant's value.")
     units: str = Opt(..., "--units", "-u", help="Units, e.g. '1/year' or 'dimensionless'.")
-    origin: str = Opt("human-direct", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
     source_id: str | None = Opt(None, "--source", help="Source ID.")
 
 
@@ -282,7 +283,7 @@ class SetTableInput(BaseModel):
     x_units: str = Opt(..., "--x-units", help="Units of the TABLE() input.")
     y_units: str = Opt(..., "--y-units", help="Units of the TABLE() output.")
     extrapolate: Literal["clamp", "linear"] = Opt("clamp", "--extrapolate", help="Outside the points: clamp or linear.")
-    origin: str = Opt("human-elicited", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-elicited", "--origin", help=ORIGIN_HELP)
     source_id: str | None = Opt(None, "--source", help="Source ID.")
 
     @field_validator("points", mode="before")
@@ -606,7 +607,7 @@ class SetScenarioInput(BaseModel):
         "Comparisons measure this scenario against it (e.g. a delayed option extends the undelayed one).")
     rationale: str = Opt("", "--rationale", help="Why these values (assumption, policy, source).")
     source_id: str | None = Opt(None, "--source", help="Source ID backing the values.")
-    origin: str = Opt("human-direct", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
 
 
 @operation("sd.set-scenario", cli="sd set-scenario", route=("POST", "/api/sd/scenario"), step="formalise.scenarios",

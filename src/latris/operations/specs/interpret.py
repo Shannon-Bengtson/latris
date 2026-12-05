@@ -261,7 +261,10 @@ def sections_for(inp: SectionsForInput, ctx: OpContext) -> SectionSpecs:
     """The sections a model type's interpretation has, and the prompt that writes each."""
     from dataclasses import asdict
 
+    from latris.operations import formalisms  # noqa: F401 — registers the model types
     from latris.operations.interpret_registry import get_sections_for_model_types
+    from latris.schema.model_types import get_model_type
 
+    get_model_type(inp.model_type)  # an unknown type is refused, not answered with nothing
     return SectionSpecs(specs=[SectionSpecView(**asdict(s)) for s in get_sections_for_model_types([inp.model_type])])
 

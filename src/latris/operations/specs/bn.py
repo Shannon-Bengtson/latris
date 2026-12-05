@@ -9,6 +9,7 @@ from pydantic import BaseModel, BeforeValidator, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation, split_commas
 from latris.schema.bn import BNScenario, CPTEntry, NoisyOrEntry, StateSpaceEntry
+from latris.schema.common import ProvenanceOrigin
 
 ORIGIN_HELP = "Where the value comes from (human-direct, human-elicited, data-derived, literature, ai-proposed, …)."
 RECORD_HELP = "Save the result for reports + log a run."
@@ -143,7 +144,7 @@ class SetCPTInput(BaseModel):
     node: str = Arg(help="Node ID, ID prefix, or label.")
     parents: Commas = Opt([], "--parents", "-p", help="Its parents, e.g. 'Rain,Sprinkler'.")
     probs: Numbers = Opt(..., "--probs", help="The probabilities, row-major (first parent slowest), e.g. '0.2,0.8'.")
-    origin: str = Opt("human-direct", "--origin", help="Where every row comes from.")
+    origin: ProvenanceOrigin = Opt("human-direct", "--origin", help="Where every row comes from.")
     source_id: str | None = Opt(None, "--source", help="Source ID stamped on every row.")
 
 
@@ -181,7 +182,7 @@ class SetWeightedInput(BaseModel):
         ..., "--weight", "-w", help="'<parent>=<state>:<weight>' in logits (±1 moderate, ±3 strong); repeatable.")
     toward: str | None = Opt(None, "--toward", help="The node's state positive weights push toward (its first or "
                                                     "last; default the first).")
-    origin: str = Opt("human-elicited", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-elicited", "--origin", help=ORIGIN_HELP)
     source_id: str | None = Opt(None, "--source", help="Source ID.")
 
     @field_validator("weights", mode="before")
@@ -246,7 +247,7 @@ class SetNoisyOrInput(BaseModel):
     leak: float = Opt(0.0, "--leak", help="P(node active | all causes inactive).")
     active: str | None = Opt(None, "--active", help="The node's state the causes push toward (the effect "
                                                     "happening), e.g. yes.")
-    origin: str = Opt("human-elicited", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-elicited", "--origin", help=ORIGIN_HELP)
     source_id: str | None = Opt(None, "--source", help="Source ID for the spec.")
 
     @field_validator("causes", mode="before")
@@ -486,7 +487,7 @@ class SetScenarioInput(BaseModel):
     description: str = Opt("", "--description", "-d", help="What the scenario represents.")
     rationale: str = Opt("", "--rationale", help="Why these values (assumption, policy, source).")
     source_id: str | None = Opt(None, "--source", help="Source ID backing the values.")
-    origin: str = Opt("human-direct", "--origin", help=ORIGIN_HELP)
+    origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
 
 
 @operation("bn.set-scenario", cli="bn set-scenario", route=("POST", "/api/bn/scenario"),

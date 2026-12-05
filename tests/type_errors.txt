@@ -10,7 +10,6 @@ src/latris/ai/registry.py 1
 src/latris/ai/render.py 1
 src/latris/cli/ach_cmd.py 1
 src/latris/cli/argument_cmd.py 3
-src/latris/cli/bn_cmd.py 3
 src/latris/cli/bowtie_cmd.py 1
 src/latris/cli/build_cmd.py 2
 src/latris/cli/dt_cmd.py 1
@@ -21,7 +20,6 @@ src/latris/cli/ft_cmd.py 3
 src/latris/cli/markov_cmd.py 2
 src/latris/cli/mcda_cmd.py 1
 src/latris/cli/ref_cmd.py 1
-src/latris/cli/sd_cmd.py 4
 src/latris/diff/semantic.py 4
 src/latris/exporters/_format.py 1
 src/latris/exporters/markdown.py 1
@@ -55,7 +53,5 @@ src/latris/repo/yaml_io.py 1
 src/latris/schema/build_spec.py 1
 src/latris/server/app.py 2
 src/latris/server/routes/ai.py 2
-src/latris/server/routes/bn.py 2
 src/latris/server/routes/datasets.py 1
 src/latris/server/routes/export.py 1
-src/latris/server/routes/sd.py 4
