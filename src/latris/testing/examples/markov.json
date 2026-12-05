@@ -222,6 +222,9 @@
    "method": "morris",
    "n": 8,
    "seed": 1234
+  },
+  {
+   "kind": "markov_tornado"
   }
  ]
 }

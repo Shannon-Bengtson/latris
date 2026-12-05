@@ -1,0 +1,770 @@
+{
+ "bow_tie-lhs": {
+  "correlations": {
+   "Fire (per year)": {
+    "Gas detection (PFD)": 0.8185708730097001,
+    "Overpressure (frequency)": 0.056133957043967155,
+    "Pressure relief valve (PFD)": 0.41732774808608986
+   },
+   "Loss of containment (per year)": {
+    "Gas detection (PFD)": -0.06898921099123323,
+    "Overpressure (frequency)": 0.1503701152235025,
+    "Pressure relief valve (PFD)": 0.9756606184513161
+   },
+   "Toxic exposure (per year)": {
+    "Gas detection (PFD)": 0.8185708730097001,
+    "Overpressure (frequency)": 0.056133957043967155,
+    "Pressure relief valve (PFD)": 0.41732774808608986
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Pressure relief valve (PFD)",
+    "origin": "human-direct",
+    "p5": 0.000999659672175316,
+    "p95": 0.09935790835308733,
+    "params": {
+     "max": 1.0,
+     "mean": 0.026639800977355473,
+     "sd": 0.06577814058734102
+    },
+    "point": 0.01,
+    "reason": "median 0.01, error factor 10; generic LOPA value; site test records not reviewed",
+    "source": null,
+    "spearman": 0.9756606184513161,
+    "weak": true
+   },
+   {
+    "distribution": "triangular",
+    "input": "Overpressure (frequency)",
+    "origin": "human-direct",
+    "p5": 0.30954451150103324,
+    "p95": 0.8585786437626906,
+    "params": {
+     "max": 1.0,
+     "min": 0.2,
+     "mode": 0.5
+    },
+    "point": 0.5,
+    "reason": "",
+    "source": "site-incident-log",
+    "spearman": 0.1503701152235025,
+    "weak": false
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Gas detection (PFD)",
+    "origin": "human-direct",
+    "p5": 0.03333027916246996,
+    "p95": 0.29947933972476143,
+    "params": {
+     "max": 1.0,
+     "mean": 0.12498844582331568,
+     "sd": 0.09371726341295636
+    },
+    "point": 0.1,
+    "reason": "median 0.1, error factor 3",
+    "source": null,
+    "spearman": -0.06898921099123323,
+    "weak": true
+   }
+  ],
+  "fixed": [
+   "Corrosion (frequency)",
+   "Corrosion inhibitor (PFD)",
+   "Emergency shutdown (PFD)",
+   "Impact damage (frequency)",
+   "Inspection programme (PFD)"
+  ],
+  "model_type": "bow_tie",
+  "outputs": [
+   {
+    "max": 0.21575051551300217,
+    "mean": 0.028456844386305732,
+    "mean_over_point": 1.4228422193152865,
+    "min": 0.015100178987084628,
+    "output": "Loss of containment (per year)",
+    "p5": 0.015523359716522283,
+    "p50": 0.02077527995578906,
+    "p95": 0.06828067166465471,
+    "point": 0.02,
+    "share_above_point": 0.5466666666666666
+   },
+   {
+    "max": 0.002331420780749265,
+    "mean": 0.00017569118909098306,
+    "mean_over_point": 1.7569118909098302,
+    "min": 1.838595997225574e-05,
+    "output": "Fire (per year)",
+    "p5": 3.585216515689174e-05,
+    "p50": 0.00011367492022685055,
+    "p95": 0.0005353356762363809,
+    "point": 0.00010000000000000002,
+    "share_above_point": 0.5633333333333334
+   },
+   {
+    "max": 0.0466284156149853,
+    "mean": 0.0035138237818196603,
+    "mean_over_point": 1.7569118909098302,
+    "min": 0.0003677191994451148,
+    "output": "Toxic exposure (per year)",
+    "p5": 0.0007170433031378347,
+    "p50": 0.002273498404537011,
+    "p95": 0.010706713524727617,
+    "point": 0.002,
+    "share_above_point": 0.5633333333333334
+   }
+  ],
+  "primary": "Loss of containment (per year)",
+  "quantity": "frequency",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7
+ },
+ "bow_tie-random": {
+  "correlations": {
+   "Fire (per year)": {
+    "Gas detection (PFD)": 0.8121121345792731,
+    "Overpressure (frequency)": 0.04102134468160757,
+    "Pressure relief valve (PFD)": 0.47950399448882763
+   },
+   "Loss of containment (per year)": {
+    "Gas detection (PFD)": -0.003498261091789909,
+    "Overpressure (frequency)": 0.14991055456171734,
+    "Pressure relief valve (PFD)": 0.9723850265002945
+   },
+   "Toxic exposure (per year)": {
+    "Gas detection (PFD)": 0.8121121345792731,
+    "Overpressure (frequency)": 0.04102134468160757,
+    "Pressure relief valve (PFD)": 0.47950399448882763
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Pressure relief valve (PFD)",
+    "origin": "human-direct",
+    "p5": 0.000999659672175316,
+    "p95": 0.09935790835308733,
+    "params": {
+     "max": 1.0,
+     "mean": 0.026639800977355473,
+     "sd": 0.06577814058734102
+    },
+    "point": 0.01,
+    "reason": "median 0.01, error factor 10; generic LOPA value; site test records not reviewed",
+    "source": null,
+    "spearman": 0.9723850265002945,
+    "weak": true
+   },
+   {
+    "distribution": "triangular",
+    "input": "Overpressure (frequency)",
+    "origin": "human-direct",
+    "p5": 0.30954451150103324,
+    "p95": 0.8585786437626906,
+    "params": {
+     "max": 1.0,
+     "min": 0.2,
+     "mode": 0.5
+    },
+    "point": 0.5,
+    "reason": "",
+    "source": "site-incident-log",
+    "spearman": 0.14991055456171734,
+    "weak": false
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Gas detection (PFD)",
+    "origin": "human-direct",
+    "p5": 0.03333027916246996,
+    "p95": 0.29947933972476143,
+    "params": {
+     "max": 1.0,
+     "mean": 0.12498844582331568,
+     "sd": 0.09371726341295636
+    },
+    "point": 0.1,
+    "reason": "median 0.1, error factor 3",
+    "source": null,
+    "spearman": -0.003498261091789909,
+    "weak": true
+   }
+  ],
+  "fixed": [
+   "Corrosion (frequency)",
+   "Corrosion inhibitor (PFD)",
+   "Emergency shutdown (PFD)",
+   "Impact damage (frequency)",
+   "Inspection programme (PFD)"
+  ],
+  "model_type": "bow_tie",
+  "outputs": [
+   {
+    "max": 0.2579538742629246,
+    "mean": 0.028340232958983358,
+    "mean_over_point": 1.417011647949168,
+    "min": 0.015048605770002648,
+    "output": "Loss of containment (per year)",
+    "p5": 0.015442073739074243,
+    "p50": 0.01970587832876001,
+    "p95": 0.06911274576087145,
+    "point": 0.02,
+    "share_above_point": 0.4866666666666667
+   },
+   {
+    "max": 0.002145665477059876,
+    "mean": 0.00017202771672342968,
+    "mean_over_point": 1.7202771672342965,
+    "min": 7.2095661556725684e-06,
+    "output": "Fire (per year)",
+    "p5": 3.285419528781355e-05,
+    "p50": 0.00010639736605968468,
+    "p95": 0.0005007329396973711,
+    "point": 0.00010000000000000002,
+    "share_above_point": 0.52
+   },
+   {
+    "max": 0.04291330954119752,
+    "mean": 0.0034405543344685928,
+    "mean_over_point": 1.7202771672342962,
+    "min": 0.00014419132311345136,
+    "output": "Toxic exposure (per year)",
+    "p5": 0.0006570839057562711,
+    "p50": 0.002127947321193694,
+    "p95": 0.010014658793947421,
+    "point": 0.002,
+    "share_above_point": 0.52
+   }
+  ],
+  "primary": "Loss of containment (per year)",
+  "quantity": "frequency",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7
+ },
+ "equation_model-lhs": {
+  "correlations": {
+   "Discharge": {
+    "Bed slope": 0.4136068178535317,
+    "Roughness": -0.922171135234836
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "triangular",
+    "input": "Roughness",
+    "origin": "human-direct",
+    "outside_valid": 0.0,
+    "p5": 0.02853553390593274,
+    "p95": 0.04566987298107781,
+    "params": {
+     "max": 0.05,
+     "min": 0.025,
+     "mode": 0.035
+    },
+    "point": 0.035,
+    "reason": "Range for natural streams of this kind.",
+    "role": "parameter",
+    "source": "chow1959",
+    "spearman": -0.922171135234836,
+    "units": "s/m**(1/3)",
+    "weak": true
+   },
+   {
+    "distribution": "uniform",
+    "input": "Bed slope",
+    "origin": "human-direct",
+    "outside_valid": 0.0,
+    "p5": 0.00082,
+    "p95": 0.0011799999999999998,
+    "params": {
+     "max": 0.0012,
+     "min": 0.0008
+    },
+    "point": 0.001,
+    "reason": "Survey accuracy.",
+    "role": "input",
+    "source": null,
+    "spearman": 0.4136068178535317,
+    "units": "dimensionless",
+    "weak": true
+   }
+  ],
+  "evaluated": 300,
+  "fixed": [
+   "Channel width",
+   "Flow depth"
+  ],
+  "model_type": "equation_model",
+  "outputs": [
+   {
+    "max": 11.561625849985298,
+    "mean": 7.995893144074962,
+    "mean_over_point": 0.9723856261446767,
+    "min": 5.423004359964857,
+    "output": "Discharge",
+    "p5": 6.116466219269156,
+    "p50": 7.929137004876775,
+    "p95": 10.271853647330383,
+    "point": 8.222965178719425,
+    "share_above_point": 0.41333333333333333,
+    "units": "m**3/s"
+   }
+  ],
+  "primary": "Discharge",
+  "quantity": "value",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7
+ },
+ "equation_model-random": {
+  "correlations": {
+   "Discharge": {
+    "Bed slope": 0.415253502816698,
+    "Roughness": -0.9273231924799165
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "triangular",
+    "input": "Roughness",
+    "origin": "human-direct",
+    "outside_valid": 0.0,
+    "p5": 0.02853553390593274,
+    "p95": 0.04566987298107781,
+    "params": {
+     "max": 0.05,
+     "min": 0.025,
+     "mode": 0.035
+    },
+    "point": 0.035,
+    "reason": "Range for natural streams of this kind.",
+    "role": "parameter",
+    "source": "chow1959",
+    "spearman": -0.9273231924799165,
+    "units": "s/m**(1/3)",
+    "weak": true
+   },
+   {
+    "distribution": "uniform",
+    "input": "Bed slope",
+    "origin": "human-direct",
+    "outside_valid": 0.0,
+    "p5": 0.00082,
+    "p95": 0.0011799999999999998,
+    "params": {
+     "max": 0.0012,
+     "min": 0.0008
+    },
+    "point": 0.001,
+    "reason": "Survey accuracy.",
+    "role": "input",
+    "source": null,
+    "spearman": 0.415253502816698,
+    "units": "dimensionless",
+    "weak": true
+   }
+  ],
+  "evaluated": 300,
+  "fixed": [
+   "Channel width",
+   "Flow depth"
+  ],
+  "model_type": "equation_model",
+  "outputs": [
+   {
+    "max": 11.628397250105598,
+    "mean": 8.065384577307508,
+    "mean_over_point": 0.9808365233237608,
+    "min": 5.438831226317779,
+    "output": "Discharge",
+    "p5": 6.25299393069501,
+    "p50": 8.042247871922411,
+    "p95": 10.346581617269262,
+    "point": 8.222965178719425,
+    "share_above_point": 0.44666666666666666,
+    "units": "m**3/s"
+   }
+  ],
+  "primary": "Discharge",
+  "quantity": "value",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7
+ },
+ "event_tree-lhs": {
+  "correlations": {
+   "Contained release (per year)": {
+    "Loss of containment (frequency)": 1.0,
+    "P(Ignition=yes | Gas detected=no)": -0.04990411004566717
+   },
+   "Gas cloud dispersed (per year)": {
+    "Loss of containment (frequency)": 0.9908070089667663,
+    "P(Ignition=yes | Gas detected=no)": -0.1676143068256314
+   },
+   "Jet fire (per year)": {
+    "Loss of containment (frequency)": 0.9016069067434083,
+    "P(Ignition=yes | Gas detected=no)": 0.34769941888243205
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Loss of containment (frequency)",
+    "origin": "human-direct",
+    "p5": 0.0039999999999999975,
+    "p95": 0.09999999999999998,
+    "params": {
+     "mean": 0.032279515848572415,
+     "sd": 0.04089341849845361
+    },
+    "point": 0.02,
+    "reason": "median 0.02, error factor 5",
+    "source": null,
+    "spearman": 0.9016069067434083,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "P(Ignition=yes | Gas detected=no)",
+    "origin": "human-direct",
+    "p5": 0.09774681343927574,
+    "p95": 0.5496416495066101,
+    "params": {
+     "alpha": 3.0,
+     "beta": 7.0
+    },
+    "point": 0.3,
+    "reason": "elicited: 'about 30%, could be 10\u201360%'",
+    "source": null,
+    "spearman": 0.34769941888243205,
+    "weak": true
+   }
+  ],
+  "fixed": [
+   "P(Gas detected=yes)",
+   "P(Ignition=yes)",
+   "P(Isolation succeeds=yes)"
+  ],
+  "model_type": "event_tree",
+  "outputs": [
+   {
+    "max": 0.2596951362926102,
+    "mean": 0.027260038698692556,
+    "mean_over_point": 1.5941543098650617,
+    "min": 0.0010995519623030793,
+    "output": "Contained release (per year)",
+    "p5": 0.003450444342942607,
+    "p50": 0.017096139333924606,
+    "p95": 0.0836536198553606,
+    "point": 0.0171,
+    "share_above_point": 0.5
+   },
+   {
+    "max": 0.00958133654671332,
+    "mean": 0.0010702682939172827,
+    "mean_over_point": 1.5511134694453375,
+    "min": 3.51638972792299e-05,
+    "output": "Jet fire (per year)",
+    "p5": 0.00010777589682566236,
+    "p50": 0.0006976430348714638,
+    "p95": 0.0034726175742100804,
+    "point": 0.00069,
+    "share_above_point": 0.5033333333333333
+   },
+   {
+    "max": 0.0349018432739869,
+    "mean": 0.0035527792046913973,
+    "mean_over_point": 1.6075924003128494,
+    "min": 0.0001509216573842276,
+    "output": "Gas cloud dispersed (per year)",
+    "p5": 0.0004194568951850095,
+    "p50": 0.0021564423166591244,
+    "p95": 0.010469571609176056,
+    "point": 0.00221,
+    "share_above_point": 0.49
+   }
+  ],
+  "primary": "Jet fire (per year)",
+  "quantity": "frequency",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7
+ },
+ "event_tree-random": {
+  "correlations": {
+   "Contained release (per year)": {
+    "Loss of containment (frequency)": 1.0,
+    "P(Ignition=yes | Gas detected=no)": -0.06347803864487384
+   },
+   "Gas cloud dispersed (per year)": {
+    "Loss of containment (frequency)": 0.9896701074456383,
+    "P(Ignition=yes | Gas detected=no)": -0.187751863909599
+   },
+   "Jet fire (per year)": {
+    "Loss of containment (frequency)": 0.8942748252758363,
+    "P(Ignition=yes | Gas detected=no)": 0.357642640473783
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Loss of containment (frequency)",
+    "origin": "human-direct",
+    "p5": 0.0039999999999999975,
+    "p95": 0.09999999999999998,
+    "params": {
+     "mean": 0.032279515848572415,
+     "sd": 0.04089341849845361
+    },
+    "point": 0.02,
+    "reason": "median 0.02, error factor 5",
+    "source": null,
+    "spearman": 0.8942748252758363,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "P(Ignition=yes | Gas detected=no)",
+    "origin": "human-direct",
+    "p5": 0.09774681343927574,
+    "p95": 0.5496416495066101,
+    "params": {
+     "alpha": 3.0,
+     "beta": 7.0
+    },
+    "point": 0.3,
+    "reason": "elicited: 'about 30%, could be 10\u201360%'",
+    "source": null,
+    "spearman": 0.357642640473783,
+    "weak": true
+   }
+  ],
+  "fixed": [
+   "P(Gas detected=yes)",
+   "P(Ignition=yes)",
+   "P(Isolation succeeds=yes)"
+  ],
+  "model_type": "event_tree",
+  "outputs": [
+   {
+    "max": 0.19030451334897228,
+    "mean": 0.026351644631181136,
+    "mean_over_point": 1.5410318497766746,
+    "min": 0.0005571998834101217,
+    "output": "Contained release (per year)",
+    "p5": 0.003545707981550369,
+    "p50": 0.016231410110560514,
+    "p95": 0.08382473049070834,
+    "point": 0.0171,
+    "share_above_point": 0.4866666666666667
+   },
+   {
+    "max": 0.006936807990924852,
+    "mean": 0.0010058278488061768,
+    "mean_over_point": 1.457721520008952,
+    "min": 1.0999564535505419e-05,
+    "output": "Jet fire (per year)",
+    "p5": 0.00011222029282815885,
+    "p50": 0.0005676316911949256,
+    "p95": 0.003518523153971993,
+    "point": 0.00069,
+    "share_above_point": 0.43
+   },
+   {
+    "max": 0.02755653395549025,
+    "mean": 0.00346316451554618,
+    "mean_over_point": 1.5670427672154659,
+    "min": 8.349632212469068e-05,
+    "output": "Gas cloud dispersed (per year)",
+    "p5": 0.00040372612379589647,
+    "p50": 0.0020328391099829436,
+    "p95": 0.011712554606754725,
+    "point": 0.00221,
+    "share_above_point": 0.4666666666666667
+   }
+  ],
+  "primary": "Jet fire (per year)",
+  "quantity": "frequency",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7
+ },
+ "fault_tree-lhs": {
+  "correlations": {
+   "Loss of cooling": {
+    "Control fault": 0.798455538394871,
+    "Pump A mechanical failure": 0.30481538683763154,
+    "Pump B mechanical failure": 0.25858153979488663
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Control fault",
+    "origin": "human-direct",
+    "p5": 4.999999904232596e-05,
+    "p95": 0.004999998180420113,
+    "params": {
+     "max": 1.0,
+     "mean": 0.0013319900488677737,
+     "sd": 0.0032889070293670515
+    },
+    "point": 0.0005,
+    "reason": "median 0.0005, error factor 10; AI-proposed point value; no data yet",
+    "source": null,
+    "spearman": 0.798455538394871,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Pump A mechanical failure",
+    "origin": "human-direct",
+    "p5": 0.006666666661583422,
+    "p95": 0.0599999991307654,
+    "params": {
+     "max": 1.0,
+     "mean": 0.024997689164663134,
+     "sd": 0.01874345268259127
+    },
+    "point": 0.02,
+    "reason": "median 0.02, error factor 3; generic pump data, site not specific",
+    "source": "pumpdata",
+    "spearman": 0.30481538683763154,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Pump B mechanical failure",
+    "origin": "human-direct",
+    "p5": 0.006666666661583422,
+    "p95": 0.0599999991307654,
+    "params": {
+     "max": 1.0,
+     "mean": 0.024997689164663134,
+     "sd": 0.01874345268259127
+    },
+    "point": 0.02,
+    "reason": "median 0.02, error factor 3; generic pump data, site not specific",
+    "source": "pumpdata",
+    "spearman": 0.25858153979488663,
+    "weak": true
+   }
+  ],
+  "fixed": [
+   "Supply 1 fails",
+   "Supply 2 fails",
+   "Supply 3 fails"
+  ],
+  "model_type": "fault_tree",
+  "outputs": [
+   {
+    "max": 0.023462042655499084,
+    "mean": 0.002169553774557867,
+    "mean_over_point": 1.8116877285273578,
+    "min": 0.000406354832653151,
+    "output": "Loss of cooling",
+    "p5": 0.0005960572035085471,
+    "p50": 0.0014604511933347742,
+    "p95": 0.005896003172440017,
+    "point": 0.0011975318596,
+    "share_above_point": 0.62
+   }
+  ],
+  "primary": "Loss of cooling",
+  "quantity": "probability",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7
+ },
+ "fault_tree-random": {
+  "correlations": {
+   "Loss of cooling": {
+    "Control fault": 0.7939870443004923,
+    "Pump A mechanical failure": 0.2624695829953666,
+    "Pump B mechanical failure": 0.32529028100312224
+   }
+  },
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Control fault",
+    "origin": "human-direct",
+    "p5": 4.999999904232596e-05,
+    "p95": 0.004999998180420113,
+    "params": {
+     "max": 1.0,
+     "mean": 0.0013319900488677737,
+     "sd": 0.0032889070293670515
+    },
+    "point": 0.0005,
+    "reason": "median 0.0005, error factor 10; AI-proposed point value; no data yet",
+    "source": null,
+    "spearman": 0.7939870443004923,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Pump B mechanical failure",
+    "origin": "human-direct",
+    "p5": 0.006666666661583422,
+    "p95": 0.0599999991307654,
+    "params": {
+     "max": 1.0,
+     "mean": 0.024997689164663134,
+     "sd": 0.01874345268259127
+    },
+    "point": 0.02,
+    "reason": "median 0.02, error factor 3; generic pump data, site not specific",
+    "source": "pumpdata",
+    "spearman": 0.32529028100312224,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Pump A mechanical failure",
+    "origin": "human-direct",
+    "p5": 0.006666666661583422,
+    "p95": 0.0599999991307654,
+    "params": {
+     "max": 1.0,
+     "mean": 0.024997689164663134,
+     "sd": 0.01874345268259127
+    },
+    "point": 0.02,
+    "reason": "median 0.02, error factor 3; generic pump data, site not specific",
+    "source": "pumpdata",
+    "spearman": 0.2624695829953666,
+    "weak": true
+   }
+  ],
+  "fixed": [
+   "Supply 1 fails",
+   "Supply 2 fails",
+   "Supply 3 fails"
+  ],
+  "model_type": "fault_tree",
+  "outputs": [
+   {
+    "max": 0.02594952129840783,
+    "mean": 0.0022357202265676918,
+    "mean_over_point": 1.866940080670979,
+    "min": 0.0003958567064986433,
+    "output": "Loss of cooling",
+    "p5": 0.000587798226441242,
+    "p50": 0.0013569299392782047,
+    "p95": 0.006310183289465814,
+    "point": 0.0011975318596,
+    "share_above_point": 0.55
+   }
+  ],
+  "primary": "Loss of cooling",
+  "quantity": "probability",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7
+ }
+}

@@ -55,23 +55,26 @@ def test_put_and_get_layout_round_trip(client: TestClient) -> None:
     assert data["nodes"]["node_abc"]["y"] == 200
 
 
-# ── Readiness (CLD score) ───────────────────────────────────────────
+# ── Readiness (no model type has a score of its own) ───────────────
 
 
-def test_readiness_includes_cld_score(client: TestClient, project: Path) -> None:
-    """Verify that readiness response includes the cld score (bug fix validation)."""
+def _cld(data: dict) -> dict:
+    return next(r for r in data["model_types"] if r["model_type_id"] == "cld")
+
+
+def test_readiness_scores_are_type_free(client: TestClient, project: Path) -> None:
+    """The project-wide scores name no model type; what a CLD needs is CLD's own readiness."""
     a, _ = node_ops.add_node("X", root=project)
     b, _ = node_ops.add_node("Y", root=project)
     edge_ops.add_edge(a.id, b.id, root=project)
 
     data = client.get("/api/readiness").json()
-    assert "cld" in data["scores"]
-    # One edge, no polarity yet → 0%
-    assert data["scores"]["cld"] == 0
+    assert set(data["scores"]) == {"workshop", "report"}
+    assert _cld(data)["score"] == 0  # no feedback loop yet
 
 
 def test_readiness_cld_score_after_polarity(client: TestClient, project: Path) -> None:
-    """CLD score should reach 100% when all edges have polarity AND ≥1 loop
+    """CLD's own score reaches 100% when all edges have polarity AND ≥1 loop
     exists. Loops are the structural validator for CLD."""
     a, _ = node_ops.add_node("X", root=project)
     b, _ = node_ops.add_node("Y", root=project)
@@ -82,7 +85,7 @@ def test_readiness_cld_score_after_polarity(client: TestClient, project: Path) -
     vattr_ops.set_view_attribute(edge_ba.id, "cld", "polarity", "+", root=project)
 
     data = client.get("/api/readiness").json()
-    assert data["scores"]["cld"] == 100
+    assert _cld(data)["score"] == 100
 
 
 def test_readiness_gaps_structure(client: TestClient, project: Path) -> None:
@@ -92,7 +95,7 @@ def test_readiness_gaps_structure(client: TestClient, project: Path) -> None:
     data = client.get("/api/readiness").json()
     gaps = data["gaps"]
     assert "nodes_without_description" in gaps
-    assert "edges_without_polarity" in gaps
+    assert "edges_without_polarity" not in gaps
     assert "open_challenges" in gaps
     assert "open_questions" in gaps
     assert "elements_without_evidence" in gaps

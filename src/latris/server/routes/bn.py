@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from latris.operations import bn as bn_ops
+from latris.operations import bn_uncertainty
 from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 
@@ -371,19 +372,18 @@ def compare(body: CompareRequest, root: Root) -> dict[str, Any]:
 
 @router.get("/uncertainty")
 def list_uncertainty(root: Root) -> dict[str, Any]:
-    from latris.operations import uncertainty
+    from latris.operations import bn_uncertainty
     from latris.repo.project import require_project
 
-    specs = uncertainty.bn_specs(require_project(root))
+    specs = bn_uncertainty.bn_specs(require_project(root))
     rows = [{"node": node, **e.model_dump(mode="json")} for node, cells in specs.items() for e in cells.values()]
     return {"uncertainty": rows, "count": len(rows)}
 
 
 @router.post("/uncertainty")
 def set_uncertainty(body: TableUncertaintyRequest, root: Root) -> dict[str, Any]:
-    from latris.operations import uncertainty
 
-    entry, sha = uncertainty.set_table_uncertainty(
+    entry, sha = bn_uncertainty.set_table_uncertainty(
         body.node, body.n, row=body.row, rationale=body.rationale, source_id=body.source_id,
         origin=body.origin, root=root,  # type: ignore[arg-type]
     )

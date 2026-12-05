@@ -11,19 +11,24 @@ are held fixed and listed as such.
 
 The output also says which tables drive the spread: the rank correlation
 between each table's sampled values and the answer.
+
+The draws and the queries are the shared Monte Carlo's (``operations/monte_carlo.py``) on the network's
+uncertainty problem (:func:`table_problem`), which global sensitivity reads too.
 """
 
 from __future__ import annotations
 
-import random
 import time
-from typing import Any
+from collections.abc import Callable
+from typing import Any, NamedTuple
 
 from latris.operations import _bn_engine
+from latris.operations import monte_carlo as mc
 from latris.operations._bn_canonical import expand_noisy_or
-from latris.operations._sampling import beta_around, dirichlet, percentile, spearman
+from latris.operations._sampling import percentile, spearman
 from latris.operations.bn_inference import applied_likelihood
-from latris.operations.uncertainty import BN_TABLE, row_cell
+from latris.operations.bn_uncertainty import BN_TABLE, row_cell
+from latris.operations.uncertainty_problem import Problem
 from latris.schema.attributes import ParameterUncertainty
 from latris.schema.bn import CPTEntry, NoisyOrEntry
 
@@ -58,51 +63,108 @@ def sampled_tables(
     return {k: v for k, v in specs.items() if k in cpts and k not in held}
 
 
-def draw_tables(
-    rng: random.Random,
-    state_spaces: dict[str, list[str]],
-    cpts: dict[str, CPTEntry],
-    noisy: dict[str, NoisyOrEntry],
-    uncertain: dict[str, dict[str, ParameterUncertainty]],
-    order: list[str],
-    *,
-    fixed_rows: dict[str, set[int]] | None = None,
-    sampled: dict[str, dict[str, list[float]]] | None = None,
-) -> dict[str, CPTEntry]:
-    """One draw of every uncertain table (rows in ``fixed_rows`` kept as given). The rng is consumed in
-    the same order whatever is fixed, so arms compared on the same seed share their draws."""
-    fixed_rows = fixed_rows or {}
-    tables = dict(cpts)
-    for node in order:
-        node_specs = uncertain[node]
+def _groups(uncertain: dict[str, dict[str, ParameterUncertainty]], cpts: dict[str, CPTEntry],
+            noisy: dict[str, NoisyOrEntry]) -> tuple[dict[str, list[list[float]]], dict[str, set[int]],
+                                                     dict[str, ParameterUncertainty], dict[str, list[int]]]:
+    """Each sampled table's parts (Dirichlet concentrations), the parts that can't move (a Noisy-OR
+    probability of 0 or 1), the range shown for it, and which rows of a table its parts are."""
+    groups: dict[str, list[list[float]]] = {}
+    still: dict[str, set[int]] = {}
+    shown: dict[str, ParameterUncertainty] = {}
+    rows_of: dict[str, list[int]] = {}
+    for node, node_specs in uncertain.items():
         if node in noisy:
             n = node_specs[BN_TABLE].params["n"]
             ne = noisy[node]
-            drawn = ne.model_copy(
-                update={
-                    "leak": beta_around(rng, ne.leak, n),
-                    "links": [lk.model_copy(update={"prob": beta_around(rng, lk.prob, n)}) for lk in ne.links],
-                }
-            )
-            tables[node] = expand_noisy_or(drawn, state_spaces)
-            if sampled is not None:
-                sampled[node].setdefault("leak", []).append(drawn.leak)
-                for lk in drawn.links:
-                    sampled[node].setdefault(lk.parent_id, []).append(lk.prob)
-            continue
-        entry = cpts[node]
-        keep = fixed_rows.get(node, set())
-        rows = []
-        for j, row in enumerate(entry.rows):
-            n = _row_n(node_specs, entry.parents, row.parent_states)
-            p = dirichlet(rng, row.p, n) if n else list(row.p)
-            if j in keep:
-                p = list(row.p)
-            rows.append(row.model_copy(update={"p": p}))
-            if n and j not in keep and sampled is not None:
-                sampled[node].setdefault(str(j), []).append(p[0])
-        tables[node] = entry.model_copy(update={"rows": rows})
-    return tables
+            probs = [ne.leak, *(lk.prob for lk in ne.links)]
+            groups[node] = [[n * p, n * (1 - p)] for p in probs]
+            still[node] = {i for i, p in enumerate(probs) if p <= 0 or p >= 1}  # a Beta can't move these
+        else:
+            entry = cpts[node]
+            parts, idx = [], []
+            for j, row in enumerate(entry.rows):
+                rn = _row_n(node_specs, entry.parents, row.parent_states)
+                if rn:
+                    parts.append([rn * p if p > 0 else 0.0 for p in row.p])
+                    idx.append(j)
+            if not parts:
+                continue
+            groups[node], rows_of[node] = parts, idx
+        shown[node] = node_specs.get(BN_TABLE) or next(iter(node_specs.values()))
+    return groups, still, shown, rows_of
+
+
+def table_problem(
+    state_spaces: dict[str, list[str]],
+    cpts: dict[str, CPTEntry],
+    noisy: dict[str, NoisyOrEntry],
+    specs: dict[str, dict[str, ParameterUncertainty]],
+    target: str,
+    *,
+    state: str | None = None,
+    evidence: dict[str, str] | None = None,
+    soft: dict[str, dict[str, float]] | None = None,
+    likelihood: dict[str, dict[str, float]] | None = None,
+    labels: dict[str, str] | None = None,
+    fixed_rows: dict[str, set[int]] | None = None,
+    held: set[str] | None = None,
+) -> TableProblem:
+    """The network as an uncertainty problem (``operations/uncertainty_problem.py``): each sampled table is
+    one input, a set of probabilities with a part per row worth n observations (a Noisy-OR table: a Beta
+    around its leak and each cause's strength); the outputs are P(target = each state | evidence).
+
+    A row in ``fixed_rows`` is drawn but kept as given, and a table in ``held`` isn't drawn, as a scenario's
+    overrides and the factors it sets need (``sampled_tables``). The parts are drawn from ``Random(seed)``
+    in node order, row by row, so a seed gives the draws it always has. Beside the problem: how a draw
+    becomes the tables, and which parts of each table count as its sampled values (not a fixed row)."""
+    evidence = dict(evidence or {})
+    labels = labels or {}
+    fixed_rows = fixed_rows or {}
+    groups, still, shown, rows_of = _groups(sampled_tables(specs, cpts, noisy, fixed_rows, held), cpts, noisy)
+    states = state_spaces[target]
+    given = ", ".join(f"{labels.get(k, k)} = {v}" for k, v in evidence.items())
+    names = [f"P({labels.get(target, target)} = {st}" + (f" | {given})" if given else ")") for st in states]
+
+    def tables(x: dict[str, Any]) -> dict[str, CPTEntry]:
+        out = dict(cpts)
+        for node, parts in x.items():
+            if node in noisy:
+                ne = noisy[node]
+                drawn = ne.model_copy(update={"leak": parts[0][0], "links": [
+                    lk.model_copy(update={"prob": p[0]}) for lk, p in zip(ne.links, parts[1:], strict=True)]})
+                out[node] = expand_noisy_or(drawn, state_spaces)
+            else:
+                entry = cpts[node]
+                rows = list(entry.rows)
+                keep = fixed_rows.get(node, set())
+                for j, p in zip(rows_of[node], parts, strict=True):
+                    if j not in keep:
+                        rows[j] = rows[j].model_copy(update={"p": p})
+                out[node] = entry.model_copy(update={"rows": rows})
+        return out
+
+    def evaluate(x: dict[str, Any]) -> dict[str, float]:
+        network = _bn_engine.build_network(state_spaces, tables(x))
+        soft_done = {k: dict(v) for k, v in (soft or {}).items()}
+        applied = applied_likelihood(network, state_spaces, evidence, soft_done, dict(likelihood or {}))
+        marg = _bn_engine.query_marginals(network, [target], evidence, likelihood=applied or None)[target]
+        return {nm: marg[st] for nm, st in zip(names, states, strict=True)}
+
+    keys = sorted(groups, key=lambda k: labels.get(k, k))
+    focus = state if state in states else states[0]
+    prob = Problem(keys, {k: f"{labels.get(k, k)} (probability table)" for k in keys}, shown,
+                   dict.fromkeys(keys), evaluate, names[states.index(focus)],
+                   sorted(labels.get(k, k) for k in cpts if k not in groups), units="probability",
+                   groups=groups, set_stream=0, point_parts={k: v for k, v in still.items() if v})
+    varied = {k: [i for i, j in enumerate(rows_of[k]) if j not in fixed_rows.get(k, set())] if k in rows_of
+              else list(range(len(groups[k]))) for k in groups}
+    return TableProblem(prob, tables, varied)
+
+
+class TableProblem(NamedTuple):
+    problem: Problem
+    tables: Callable[[dict[str, Any]], dict[str, CPTEntry]]  # a draw → the network's tables
+    varied: dict[str, list[int]]  # per table, the parts that vary (a fixed row doesn't)
 
 
 def monte_carlo(
@@ -136,31 +198,17 @@ def monte_carlo(
     if target in evidence:
         raise ValueError(f"{labels.get(target, target)} is observed; ask about a node that isn't")
     uncertain = _uncertain_tables(specs, cpts, noisy, fixed_rows, held)
-
-    def query(tables: dict[str, CPTEntry]) -> dict[str, float]:
-        network = _bn_engine.build_network(state_spaces, tables)
-        soft_done = {k: dict(v) for k, v in (soft or {}).items()}
-        applied = applied_likelihood(network, state_spaces, evidence, soft_done, dict(likelihood or {}))
-        return _bn_engine.query_marginals(network, [target], evidence, likelihood=applied or None)[target]
-
-    point = query(cpts)
-    rng = random.Random(seed)
-    order = sorted(uncertain)  # fixed order: a seed fully determines the draws
-    answers: list[dict[str, float]] = []
-    # Per table, per sampled row (or Noisy-OR parameter): its value in each draw.
-    sampled: dict[str, dict[str, list[float]]] = {k: {} for k in order}
+    tp = table_problem(state_spaces, cpts, noisy, specs, target, state=state, evidence=evidence, soft=soft,
+                       likelihood=likelihood, labels=labels, fixed_rows=fixed_rows, held=held)
+    prob = tp.problem
+    point = dict(zip(state_spaces[target], prob.evaluate({}).values(), strict=True))
     started = time.perf_counter()
-    for i in range(runs):
-        if i == 1:
-            estimate = (time.perf_counter() - started) * runs
-            if estimate > max_seconds:
-                raise ValueError(
-                    f"{runs} draws would take about {estimate:.0f} s (limit {max_seconds:g} s); use fewer --runs"
-                )
-        tables = draw_tables(rng, state_spaces, cpts, noisy, uncertain, order, fixed_rows=fixed_rows,
-                             sampled=sampled)
-        answers.append(query(tables))
+    draws = mc.draw(prob, runs, seed=seed, sampling="random")
+    _, outputs = mc.evaluate(prob, draws, max_seconds=max_seconds, too_slow="use fewer --runs")
     seconds = time.perf_counter() - started
+    answers = [dict(zip(state_spaces[target], vals, strict=True)) for vals in zip(*outputs.values(), strict=True)]
+    order = sorted(uncertain)  # every sampled table, also one none of whose rows has an n of its own
+    sampled = {k: {str(i): [d[k][i][0] for d in draws] for i in tp.varied.get(k, [])} for k in order}
 
     states = state_spaces[target]
     by_state: dict[str, Any] = {}

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from latris.operations import sd as sd_ops
-from latris.operations import uncertainty
+from latris.operations import sd_uncertainty
 from latris.repo.layout import ProjectPaths
 from tests.conftest import build_sd_bathtub, build_with_template_identity, clone_project
 
@@ -16,8 +16,8 @@ def _build(root: Path) -> Path:
     from latris.operations import sd_scenarios
 
     build_sd_bathtub(root)
-    uncertainty.set_uncertainty("Drain Rate", "triangular", {"min": 0.05, "mode": 0.08, "max": 0.2}, root=root)
-    uncertainty.set_uncertainty("Water", "uniform", {"min": 50, "max": 150}, root=root)
+    sd_uncertainty.set_uncertainty("Drain Rate", "triangular", {"min": 0.05, "mode": 0.08, "max": 0.2}, root=root)
+    sd_uncertainty.set_uncertainty("Water", "uniform", {"min": 50, "max": 150}, root=root)
     sd_scenarios.set_scenario("More inflow", ["Inflow Rate=8"], root=root)
     sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.3"], root=root)
     return root

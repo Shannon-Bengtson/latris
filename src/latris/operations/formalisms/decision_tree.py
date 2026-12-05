@@ -16,6 +16,13 @@ from latris.operations.formalisms import (
     spec_checked,
     spec_checks,
 )
+from latris.operations.uncertainty_problem import (
+    Problem,
+    ProblemSource,
+    first_parts,
+    ignored_correlations,
+    set_groups,
+)
 
 
 def _threshold_lines(p: dict[str, Any]) -> list[str]:
@@ -259,6 +266,36 @@ _CHAT_OPS = (
         'Dirichlet worth n observations. Beta and gamma take a mean and sd.'),
 )
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, _opts) -> Problem:
+    from latris.operations import decision_tree as dt
+    from latris.operations import psa
+
+    t = dt.load_tree(root=paths.root)
+    if t.problems:
+        raise ValueError("the decision tree is incomplete; `latris dt check` lists what's missing")
+    scalar, sets, labels, points, apply = psa._dt_inputs(t, psa.ranges("decision_tree", paths))
+    point = psa._dt_options(t, dt.rollback(t)[0])
+    order = sorted(point, key=lambda o: (-t.sign * point[o], list(point).index(o)))
+    gap = f"advantage of {order[0]} over {order[1]}" if len(order) > 1 else None
+
+    def evaluate(x: dict[str, Any]) -> dict[str, float]:
+        opts = psa._dt_options(t, dt.rollback(apply(first_parts(x, sets)))[0])
+        out = {f"{o} (expected value)": v for o, v in opts.items()}
+        if gap:
+            out[gap] = t.sign * (opts[order[0]] - opts[order[1]])
+        return out
+
+    keys = sorted([*scalar, *sets], key=lambda k: labels[k])
+    return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
+                   {k: points[k] for k in keys}, evaluate, gap or f"{order[0]} (expected value)",
+                   psa._dt_fixed(t, set(scalar)), ignored_correlations("decision_tree", paths, labels),
+                   units=t.settings.units, groups=set_groups(sets),
+                   correlations=psa.correlations("decision_tree", paths=paths))
+
+
 register(Formalism(
     model_type="decision_tree",
     predictor="latris.operations.predictors.decision_tree",
@@ -288,6 +325,9 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    problem=ProblemSource(_problem, "latris dt range"),
+    range_slot=_psa.range_slot("decision_tree"),
+    range_options=frozenset({"quantity"}),
     cli=("latris.cli.dt_cmd", "dt"),
     routes="latris.server.routes.dt",
 ))

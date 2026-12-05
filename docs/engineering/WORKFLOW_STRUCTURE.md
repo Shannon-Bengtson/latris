@@ -243,7 +243,7 @@ Each placement follows from the rules.
 | Base-case analysis | `sd-simulation`, `sd-loops`, `bn-query`, `bn-explanation`, `toc-process-trace`, `ft-analysis`, `bt-analysis`, `et-analysis`, `ach-analysis`, `argument-analysis`, `eq-evaluation`, `fcm-inference` |
 | Option comparison | `mcda-analysis`, `dt-analysis`, `markov-analysis`, `sd-options`, `bn-options` |
 | Uncertainty analysis | `sd-monte-carlo`, `bn-monte-carlo`, `ft-monte-carlo`, `bt-monte-carlo`, `et-monte-carlo`, `eq-monte-carlo`, `dt-psa`, `markov-psa` |
-| Sensitivity analysis | `sd-sensitivity`, `bn-sensitivity`, `eq-sweep`, `sd-gsa`, `bn-gsa`, `ft-gsa`, `bt-gsa`, `et-gsa`, `dt-gsa`, `markov-gsa` |
+| Sensitivity analysis | `sd-sensitivity`, `bn-sensitivity`, `eq-sweep`, `sd-gsa`, `bn-gsa`, `ft-gsa`, `bt-gsa`, `et-gsa`, `dt-gsa`, `markov-gsa`, `ft-tornado`, `bt-tornado`, `et-tornado`, `dt-tornado`, `markov-tornado` |
 | Estimation from data | `dag-estimate`, `dag-external-estimate`, `toc-impact`, `sd-calibration`, `markov-survival` |
 
 1 + 12 + 5 + 8 + 10 + 5 = 41.

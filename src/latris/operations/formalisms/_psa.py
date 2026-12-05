@@ -315,3 +315,20 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
                                 rationale=e.rationale, source=e.source_id, origin=e.origin,
                                 **spec_checks(e)))
     return sorted(out, key=lambda r: (r.target, r.quantity or "", r.strategy or ""))
+
+
+def range_slot(model_type: str):  # noqa: ANN201
+    """A decision tree's or Markov model's ranged values (``operations/ranges.py``): a payoff, a branch's value
+    or probability, a chance node's or a state's set of probabilities, a cost, a utility, a hazard's rate."""
+    from latris.operations.ranges import InputSlot
+
+    def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
+        from latris.operations import psa
+
+        t = psa._target(model_type, target, o.quantity, o.strategy, paths)
+        bounded = t["bounded"]
+        return InputSlot(t["id"], t["label"], t["cell"], t["value"],
+                         probability_set=t["quantity"] in ("probabilities", "leaving"),
+                         bound=lambda d, p: psa._bounded(d, p, bounded and d != "dirichlet"))
+
+    return resolve

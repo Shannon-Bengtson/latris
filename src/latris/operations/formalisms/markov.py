@@ -17,6 +17,13 @@ from latris.operations.formalisms import (
     spec_checked,
     spec_checks,
 )
+from latris.operations.uncertainty_problem import (
+    Problem,
+    ProblemSource,
+    first_parts,
+    ignored_correlations,
+    set_groups,
+)
 from latris.schema.common import PROVENANCE_FIELDS
 
 
@@ -297,6 +304,52 @@ _CHAT_OPS = (
         'optionally for one strategy. Beta (probabilities, utilities) and gamma (costs) take a mean and sd.'),
 )
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, opts) -> Problem:
+    """``opts["rescaled"]``, a list, if given, gets one entry for each evaluation in which a strategy's
+    sampled transitions out of a state summed past 1 and were rescaled."""
+    from latris.operations import markov, psa
+
+    m = markov.load(root=paths.root)
+    if m.problems:
+        raise ValueError("the Markov model is incomplete; `latris markov check` lists what's missing")
+    scalar, sets, labels, points, _leaving, apply = psa._mk_inputs(m, psa.ranges("markov", paths))
+    s = m.settings
+    strategies = m.strategy_names()
+    names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]
+    ou = s.outcome_units or "outcome"
+    point = {n: markov.totals(m, x)[:2] for n, x in zip(names, strategies, strict=True)}
+    pair = None
+    if len(names) > 1 and s.wtp is not None:
+        nmb = {n: s.wtp * o - c for n, (c, o) in point.items()}
+        a, b = sorted(nmb, key=lambda n: -nmb[n])[:2]
+        pair = (a, b, f"net monetary benefit of {a} over {b}")
+
+    def evaluate(x: dict[str, Any]) -> dict[str, float]:
+        mi = apply(first_parts(x, sets))
+        out: dict[str, float] = {}
+        rescaled = False
+        for n, st in zip(names, strategies, strict=True):
+            c, o, r = markov.totals(mi, st, rescale=True)
+            out[f"{n} cost"], out[f"{n} {ou}"] = c, o
+            rescaled = rescaled or r
+        if rescaled and "rescaled" in opts:
+            opts["rescaled"].append(1)
+        if pair:
+            a, b, label = pair
+            out[label] = (s.wtp * out[f"{a} {ou}"] - out[f"{a} cost"]) - (s.wtp * out[f"{b} {ou}"] - out[f"{b} cost"])
+        return out
+
+    keys = sorted([*scalar, *sets], key=lambda k: labels[k])
+    primary = pair[2] if pair else f"{names[0]} {ou}"
+    return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
+                   {k: points[k] for k in keys}, evaluate, primary, [], ignored_correlations("markov", paths, labels),
+                   units=s.cost_units if pair else ou, groups=set_groups(sets),
+                   correlations=psa.correlations("markov", paths=paths))
+
+
 register(Formalism(
     model_type="markov",
     predictor="latris.operations.predictors.markov",
@@ -331,6 +384,9 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    problem=ProblemSource(_problem, "latris markov range"),
+    range_slot=_psa.range_slot("markov"),
+    range_options=frozenset({"quantity", "strategy"}),
     cli=("latris.cli.markov_cmd", "markov"),
     routes="latris.server.routes.markov",
 ))

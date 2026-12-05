@@ -1459,6 +1459,15 @@ class GsaAnalysis(_Analysis):
     evidence: dict[str, str] = Field(default_factory=dict)  # BN: the question's observed states
 
 
+class TornadoAnalysis(_Analysis):
+    """One-at-a-time sensitivity (a tornado) of a fault tree, bow-tie, event tree, decision tree or Markov
+    model: each input with a range swung from its 5th to its 95th percentile, the rest at their points.
+    ``output``: the result to headline."""
+
+    kind: Literal["ft_tornado", "bt_tornado", "et_tornado", "dt_tornado", "markov_tornado"]
+    output: str | None = None
+
+
 class ArgumentAnalyseAnalysis(_Analysis):
     """Argument map: whether the conclusion stands, its reasons, objections and linchpins."""
 
@@ -1506,7 +1515,7 @@ ANALYSIS_MODELS: tuple[type[_Analysis], ...] = (
     EtAnalyseAnalysis, RiskMonteCarloAnalysis, DagEstimateAnalysis, DagExternalEstimateAnalysis,
     FcmInferAnalysis, McdaAnalyseAnalysis,
     SdCalibrateAnalysis, MarkovFitSurvivalAnalysis, AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis,
-    PsaAnalysis, GsaAnalysis, ArgumentAnalyseAnalysis,
+    PsaAnalysis, GsaAnalysis, TornadoAnalysis, ArgumentAnalyseAnalysis,
     EqEvaluateAnalysis, EqSweepAnalysis, EqMonteCarloAnalysis,
 )
 
@@ -1517,7 +1526,8 @@ SpecAnalysis = Annotated[
     | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | DagExternalEstimateAnalysis
     | FcmInferAnalysis | McdaAnalyseAnalysis
     | SdCalibrateAnalysis | MarkovFitSurvivalAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis
-    | PsaAnalysis | GsaAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis | EqMonteCarloAnalysis,
+    | PsaAnalysis | GsaAnalysis | TornadoAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis
+    | EqMonteCarloAnalysis,
     Field(discriminator="kind"),
 ]
 

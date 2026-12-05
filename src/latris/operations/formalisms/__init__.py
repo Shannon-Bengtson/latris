@@ -238,6 +238,13 @@ class Formalism:
     # ↑ paths → (group order, group names, entity id → group): columns for the generic diagram
 
     # ── surfaces (module paths; the CLI and server layers import them) ──
+    # Its uncertainty problem (``operations/uncertainty_problem.ProblemSource``): its values that can carry a
+    # range and a function from them to its outputs. Global sensitivity reads it (latris#151).
+    problem: Any = None
+    # How a person's target names one of its values that can carry a range (``operations/ranges.py``):
+    # ``(paths, target, RangeOptions) -> InputSlot``, and which of the options it reads.
+    range_slot: Callable[[Any, str, Any], Any] | None = None
+    range_options: frozenset[str] = frozenset()
     cli: tuple[str, str] | None = None  # (module, command name), e.g. ("latris.cli.ft_cmd", "ft")
     routes: str | None = None  # module with a FastAPI ``router``
 
@@ -455,7 +462,7 @@ _MODULES = (
     "sd", "bn",  # first: SD's then BN's results lead the report, as before they registered
     "theory_of_change", "fault_tree", "bow_tie", "event_tree", "dag_estimation", "mcda", "ach", "decision_tree",
     "markov", "argument_map", "equation_model", "toc_impact", "sd_calibration", "survival", "causal",
-    "fcm_steady_state", "global_sensitivity",
+    "fcm_steady_state", "global_sensitivity", "tornado",
 )
 
 

@@ -182,3 +182,39 @@ def test_generate_all_reports_failures(loop: Path) -> None:
     result = runner.invoke(app, ["interpret", "generate-all"])
     assert result.exit_code == 1
     assert "0/" in result.output
+
+
+def _block_on_a_required_gap(root: Path, model_type: str) -> None:
+    from latris.ai import config as ai_config
+    from latris.operations.completeness import save_report
+    from latris.repo.layout import ProjectPaths
+    from latris.schema import CompletenessReport, MissingVariable
+
+    paths = ProjectPaths(root)
+    cfg = ai_config.load(paths)
+    cfg.completeness_gate_blocking = True
+    ai_config.save(paths, cfg)
+    gap = MissingVariable(
+        name="Rainfall", rationale="Required driver.", required_for=["answer"], severity="required", confidence="high"
+    )
+    save_report(CompletenessReport(model_type=model_type, entries=[gap]), subject="seed gap", root=root)
+
+
+def test_generate_prose_applies_the_completeness_gate_like_the_server(loop: Path) -> None:
+    """The CLI refuses where POST /api/interpret/generate-prose answers 409, and writes nothing."""
+    from fastapi.testclient import TestClient
+
+    from latris.server.app import create_app
+
+    _prose("Should not be written.")
+    sec = _first(loop)
+    _block_on_a_required_gap(loop, sec.model_type)
+
+    result = runner.invoke(app, ["interpret", "generate-prose", sec.id])
+    assert result.exit_code != 0
+    assert "CompletenessGate blocking" in result.output
+
+    resp = TestClient(create_app(project_root=loop)).post(f"/api/interpret/generate-prose/{sec.id}")
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["error"] == "completeness_gate_blocked"
+    assert load_interpretation(root=loop).sections[0].prose != "Should not be written."

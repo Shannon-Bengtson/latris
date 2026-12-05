@@ -24,7 +24,8 @@ Inputs are the ranges already given for Monte Carlo or PSA — the same
 distributions, with their provenance — sampled on the unit hypercube and
 mapped through each distribution's quantile function, so the indices refer
 to those distributions. Each model type supplies its inputs and a function
-from them to named outputs (``_PROVIDERS``): the risk types, decision trees,
+from them to named outputs, declared on its formalism (``Formalism.problem``,
+``operations/uncertainty_problem.py``): the risk types, decision trees,
 Markov models, system dynamics and Bayesian networks. Inputs are independent
 (as the indices require). A set of probabilities — a chance node's branches,
 a state's transitions out, a Bayesian-network table worth n observations —
@@ -36,13 +37,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
+from latris.operations.uncertainty_problem import ProblemSource
 from latris.repo.project import require_project
-from latris.schema.attributes import ParameterUncertainty
 
 METHODS = ("sobol", "morris")
 KINDS = {"fault_tree": "ft-gsa", "bow_tie": "bt-gsa", "event_tree": "et-gsa", "decision_tree": "dt-gsa",
@@ -52,37 +52,6 @@ BOOTSTRAP = 200
 MORRIS_LEVELS = 4
 MORRIS_TAIL = 0.025
 FLAT_REL = 1e-20  # a variance at or under this × mean² is floating-point noise, not spread
-
-
-@dataclass
-class Problem:
-    """What a model type gives the analysis: its uncertain inputs and a function from them to named outputs."""
-
-    keys: list[str]  # input keys, in a fixed order
-    labels: dict[str, str]
-    specs: dict[str, ParameterUncertainty]
-    points: dict[str, float | None]
-    evaluate: Callable[[dict[str, float]], dict[str, float]]  # values by key → outputs by name
-    primary: str
-    fixed: list[str] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)
-    units: str | None = None
-    # Inputs that are sets of probabilities: key → the Dirichlet parameters of each of its parts (a chance
-    # node's branches, a state's transitions out, each row of a Bayesian-network table). Such an input is
-    # one group of columns, decoded through gamma quantiles; ``evaluate`` gets its parts' probabilities.
-    groups: dict[str, list[list[float]]] = field(default_factory=dict)
-
-    def point_values(self) -> dict[str, Any]:
-        out: dict[str, Any] = {}
-        for k in self.keys:
-            if k in self.groups:
-                out[k] = [[a / sum(alpha) for a in alpha] for alpha in self.groups[k]]
-            else:
-                out[k] = self.points[k]
-        return out
-
-    def widths(self) -> list[int]:
-        return [sum(len(a) for a in self.groups[k]) if k in self.groups else 1 for k in self.keys]
 
 
 # ── estimators (pure numpy) ─────────────────────────────────────────
@@ -219,243 +188,18 @@ def morris_effects(f: Callable[[Any], Any], k: int, r: int, seed: int,
             "runs": r * (k + 1)}
 
 
-# ── each model type's inputs and outputs ────────────────────────────
+def _source(model_type: str) -> ProblemSource | None:
+    from latris.operations import formalisms
+
+    plugin = formalisms.get(model_type)
+    return plugin.problem if plugin else None
 
 
-def _risk(model_type: str, paths, _opts) -> Problem:
-    from latris.operations import risk_uncertainty as ru
+def model_types() -> list[str]:
+    """The model types global sensitivity is for: those whose formalism declares an uncertainty problem."""
+    from latris.operations import formalisms
 
-    model = ru._BUILD[model_type](paths)
-    ranges = {k: v for k, v in ru.specs(model_type, paths).items() if k in model.inputs}
-    keys = sorted(ranges, key=lambda k: model.labels[k])
-
-    def evaluate(x: dict[str, float]) -> dict[str, float]:
-        vals = {k: min(max(v, 0.0), 1.0) if ru._is_probability(k) else max(v, 0.0) for k, v in x.items()}
-        return model.evaluate({**model.inputs, **vals})
-
-    fixed = sorted(model.labels[k] for k in model.inputs if k not in ranges)
-    return Problem(keys, {k: model.labels[k] for k in keys}, ranges, {k: model.inputs[k] for k in keys}, evaluate,
-                   model.primary, fixed, units=model.quantity)
-
-
-def _ignored(model_type: str, paths, labels: dict[str, str]) -> list[str]:
-    """Correlations set between ranges, which this analysis can't honour (the indices need independence)."""
-    from latris.operations import psa
-
-    rows = psa._correlation_rows(model_type, paths, labels)
-    if not rows:
-        return []
-    pairs = ", ".join(f"{c['a']} with {c['b']}" for c in rows)
-    return [f"Inputs vary independently here, so the correlation of {pairs} is ignored (Sobol and Morris need "
-            "independent inputs; the PSA honours it)"]
-
-
-def _set_groups(sets: dict[str, tuple[ParameterUncertainty, list[float]]]) -> dict[str, list[list[float]]]:
-    """A PSA Dirichlet range (one set of probabilities, worth n observations) as a one-part group."""
-    return {k: [[e.params["n"] * p for p in probs]] for k, (e, probs) in sets.items()}
-
-
-def _first_parts(x: dict[str, Any], sets) -> dict[str, Any]:
-    """The PSA's ``apply`` takes a set's probabilities as one vector: a one-part group's only part."""
-    return {k: (v[0] if k in sets else v) for k, v in x.items()}
-
-
-def _dt(paths, _opts) -> Problem:
-    from latris.operations import decision_tree as dt
-    from latris.operations import psa
-
-    t = dt.load_tree(root=paths.root)
-    if t.problems:
-        raise ValueError("the decision tree is incomplete; `latris dt check` lists what's missing")
-    scalar, sets, labels, points, apply = psa._dt_inputs(t, psa.ranges("decision_tree", paths))
-    point = psa._dt_options(t, dt.rollback(t)[0])
-    order = sorted(point, key=lambda o: (-t.sign * point[o], list(point).index(o)))
-    gap = f"advantage of {order[0]} over {order[1]}" if len(order) > 1 else None
-
-    def evaluate(x: dict[str, Any]) -> dict[str, float]:
-        opts = psa._dt_options(t, dt.rollback(apply(_first_parts(x, sets)))[0])
-        out = {f"{o} (expected value)": v for o, v in opts.items()}
-        if gap:
-            out[gap] = t.sign * (opts[order[0]] - opts[order[1]])
-        return out
-
-    keys = sorted([*scalar, *sets], key=lambda k: labels[k])
-    return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
-                   {k: points[k] for k in keys}, evaluate, gap or f"{order[0]} (expected value)",
-                   psa._dt_fixed(t, set(scalar)), _ignored("decision_tree", paths, labels), units=t.settings.units,
-                   groups=_set_groups(sets))
-
-
-def _markov(paths, _opts) -> Problem:
-    from latris.operations import markov, psa
-
-    m = markov.load(root=paths.root)
-    if m.problems:
-        raise ValueError("the Markov model is incomplete; `latris markov check` lists what's missing")
-    scalar, sets, labels, points, _leaving, apply = psa._mk_inputs(m, psa.ranges("markov", paths))
-    s = m.settings
-    strategies = m.strategy_names()
-    names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]
-    ou = s.outcome_units or "outcome"
-    point = {n: markov.totals(m, x)[:2] for n, x in zip(names, strategies, strict=True)}
-    pair = None
-    if len(names) > 1 and s.wtp is not None:
-        nmb = {n: s.wtp * o - c for n, (c, o) in point.items()}
-        a, b = sorted(nmb, key=lambda n: -nmb[n])[:2]
-        pair = (a, b, f"net monetary benefit of {a} over {b}")
-
-    def evaluate(x: dict[str, Any]) -> dict[str, float]:
-        mi = apply(_first_parts(x, sets))
-        out: dict[str, float] = {}
-        for n, st in zip(names, strategies, strict=True):
-            c, o, _ = markov.totals(mi, st, rescale=True)
-            out[f"{n} cost"], out[f"{n} {ou}"] = c, o
-        if pair:
-            a, b, label = pair
-            out[label] = (s.wtp * out[f"{a} {ou}"] - out[f"{a} cost"]) - (s.wtp * out[f"{b} {ou}"] - out[f"{b} cost"])
-        return out
-
-    keys = sorted([*scalar, *sets], key=lambda k: labels[k])
-    primary = pair[2] if pair else f"{names[0]} {ou}"
-    return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
-                   {k: points[k] for k in keys}, evaluate, primary, [], _ignored("markov", paths, labels),
-                   units=s.cost_units if pair else ou, groups=_set_groups(sets))
-
-
-def _sd(paths, opts: dict[str, Any]) -> Problem:
-    from latris.operations import sd, uncertainty
-    from latris.operations.sd_inference import simulate
-    from latris.operations.sd_montecarlo import _with_draw, baseline_value, resolve_variables
-    from latris.operations.sd_sensitivity import measure, metric_label, parse_metric
-
-    model = sd.compile_project(root=paths.root)
-    variable = opts.get("variable")
-    (vid,) = resolve_variables(model, [variable] if variable else None)[:1]
-    kind, at = parse_metric(opts.get("metric") or "final")
-    specs = {k: v for k, v in uncertainty.sd_specs(paths).items()
-             if (k in model.constants or k in model.stock_units) and k not in model.hidden}
-    keys = sorted(specs, key=lambda k: model.labels.get(k, k))
-    reference = simulate(model)
-    if not reference.success:
-        raise ValueError(f"the baseline run failed: {reference.message}")
-    name = f"{model.labels[vid]} ({metric_label(kind, at, reference.time_units)})"
-
-    def evaluate(x: dict[str, float]) -> dict[str, float]:
-        res = simulate(_with_draw(model, x))
-        if not res.success:
-            raise ValueError(f"a run failed: {res.message}")
-        return {name: measure(res.times, res.series[vid], kind, at)}
-
-    fixed = sorted(model.labels.get(k, k) for k in model.constants if k not in specs and k not in model.hidden)
-    return Problem(keys, {k: model.labels.get(k, k) for k in keys}, specs,
-                   {k: baseline_value(model, k) for k in keys}, evaluate, name, fixed,
-                   units=model.unit_text.get(vid, ""))
-
-
-def _bn(paths, opts: dict[str, Any]) -> Problem:
-    """Each table with a stated uncertainty ("worth n observations") is one input: a group of its rows'
-    Dirichlets (a Noisy-OR table: a Beta around each cause's strength and the leak)."""
-    from latris.operations import _bn_engine, bn, uncertainty
-    from latris.operations._bn_canonical import expand_noisy_or
-    from latris.operations._resolve import resolve_target
-    from latris.operations.bn_inference import applied_likelihood
-    from latris.operations.bn_montecarlo import _row_n
-    from latris.operations.uncertainty import BN_TABLE
-    from latris.repo.yaml_io import load_model
-    from latris.schema import Substrate
-    from latris.schema.attributes import ParameterUncertainty as PU
-
-    variable = opts.get("variable")
-    if not variable:
-        raise ValueError("say which factor's probability to explain (variable), and optionally its state")
-    sub = load_model(Substrate, paths.conceptual_yaml)
-    labels = {e.id: e.label for e in sub.entities}
-    ss_map = {e.target_id: e.states for e in bn._load_state_spaces(paths).entries}
-    noisy = {e.target_id: e for e in bn._load_noisy_or(paths).entries}
-    cpts = bn._effective_cpt_map(paths)
-    target = resolve_target(variable, sub)
-    if target not in cpts:
-        raise ValueError(f"{labels.get(target, variable)} is not in the network")
-    evidence = {resolve_target(k, sub): v for k, v in (opts.get("evidence") or {}).items()}
-    if target in evidence:
-        raise ValueError(f"{labels[target]} is observed; ask about a factor that isn't")
-    states = ss_map[target]
-    state = opts.get("state") or states[0]
-    if state not in states:
-        raise ValueError(f"{state!r} is not a state of {labels[target]} (states: {', '.join(states)})")
-    specs = {k: v for k, v in uncertainty.bn_specs(paths).items() if k in cpts}
-    groups: dict[str, list[list[float]]] = {}
-    shown: dict[str, PU] = {}
-    rows_of: dict[str, list[int]] = {}
-    for node, node_specs in specs.items():
-        if node in noisy:
-            n = node_specs[BN_TABLE].params["n"]
-            ne = noisy[node]
-            groups[node] = [[n * ne.leak, n * (1 - ne.leak)]] + [[n * lk.prob, n * (1 - lk.prob)] for lk in ne.links]
-        else:
-            entry = cpts[node]
-            parts, idx = [], []
-            for j, row in enumerate(entry.rows):
-                rn = _row_n(node_specs, entry.parents, row.parent_states)
-                if rn:
-                    parts.append([rn * p for p in row.p])
-                    idx.append(j)
-            if not parts:
-                continue
-            groups[node], rows_of[node] = parts, idx
-        shown[node] = node_specs.get(BN_TABLE) or next(iter(node_specs.values()))
-    given = ", ".join(f"{labels.get(k, k)} = {v}" for k, v in evidence.items())
-    names = [f"P({labels[target]} = {st}" + (f" | {given})" if given else ")") for st in states]
-
-    def evaluate(x: dict[str, Any]) -> dict[str, float]:
-        tables = dict(cpts)
-        for node, parts in x.items():
-            if node in noisy:
-                ne = noisy[node]
-                drawn = ne.model_copy(update={"leak": parts[0][0], "links": [
-                    lk.model_copy(update={"prob": p[0]}) for lk, p in zip(ne.links, parts[1:], strict=True)]})
-                tables[node] = expand_noisy_or(drawn, ss_map)
-            else:
-                entry = cpts[node]
-                rows = list(entry.rows)
-                for j, p in zip(rows_of[node], parts, strict=True):
-                    rows[j] = rows[j].model_copy(update={"p": p})
-                tables[node] = entry.model_copy(update={"rows": rows})
-        network = _bn_engine.build_network(ss_map, tables)
-        applied = applied_likelihood(network, ss_map, evidence, {}, {})
-        marg = _bn_engine.query_marginals(network, [target], evidence, likelihood=applied or None)[target]
-        return {nm: marg[st] for nm, st in zip(names, states, strict=True)}
-
-    keys = sorted(groups, key=lambda k: labels.get(k, k))
-    fixed = sorted(labels.get(k, k) for k in cpts if k not in groups)
-    return Problem(keys, {k: f"{labels.get(k, k)} (probability table)" for k in keys}, shown,
-                   dict.fromkeys(keys), evaluate, names[states.index(state)], fixed, units="probability",
-                   groups=groups)
-
-
-@dataclass(frozen=True)
-class Provider:
-    build: Callable[[Any, dict[str, Any]], Problem]
-    ranges_how: str  # the command that gives an input a range
-    options: frozenset[str] = frozenset()  # what else it takes: SD a variable and metric, BN a variable,
-    # a state and evidence
-    default_n: tuple[int, int] = (512, 20)  # (Sobol base samples, Morris trajectories)
-    keyed_by_output: bool = False  # recorded per output (SD: one result per variable and metric)
-
-
-_PROVIDERS: dict[str, Provider] = {
-    "fault_tree": Provider(lambda p, o: _risk("fault_tree", p, o), "latris ft uncertainty"),
-    "bow_tie": Provider(lambda p, o: _risk("bow_tie", p, o), "latris bowtie uncertainty"),
-    "event_tree": Provider(lambda p, o: _risk("event_tree", p, o), "latris et uncertainty"),
-    "decision_tree": Provider(_dt, "latris dt range"),
-    "markov": Provider(_markov, "latris markov range"),
-    # SD runs are slower, so fewer by default; each variable and metric is its own result.
-    "sd": Provider(_sd, "latris sd set-uncertainty", options=frozenset({"variable", "metric"}), default_n=(128, 10),
-                   keyed_by_output=True),
-    # A BN query is quick, but each table is a group of many columns; recorded per question asked.
-    "bn": Provider(_bn, "latris bn set-uncertainty", options=frozenset({"variable", "state", "evidence"}),
-                   default_n=(256, 20), keyed_by_output=True),
-}
+    return [f.model_type for f in formalisms.all_formalisms() if f.problem is not None]
 
 
 _TYPE_OPTIONS = frozenset({"variable", "metric", "state", "evidence"})
@@ -465,7 +209,7 @@ def unread_options(model_type: str) -> frozenset[str]:
     """The options of the shared global-sensitivity spec that ``model_type``'s analysis doesn't read, so a
     form generated from the spec needn't offer them: a fault tree takes no ``variable``, a BN no ``metric``,
     and a type recorded per question (SD, BN) has one result, so no ``output`` to pick."""
-    provider = _PROVIDERS.get(model_type)
+    provider = _source(model_type)
     if provider is None:
         return frozenset()
     return (_TYPE_OPTIONS - provider.options) | (frozenset({"output"}) if provider.keyed_by_output else frozenset())
@@ -484,11 +228,11 @@ def analyse(model_type: str, *, method: str = "sobol", n: int | None = None, see
     takes ``variable`` (the factor asked about), ``state`` and ``evidence``."""
     import numpy as np
 
-    if model_type not in _PROVIDERS:
-        raise ValueError(f"global sensitivity analysis is for {', '.join(_PROVIDERS)}")
+    provider = _source(model_type)
+    if provider is None:
+        raise ValueError(f"global sensitivity analysis is for {', '.join(model_types())}")
     if method not in METHODS:
         raise ValueError(f"method must be one of {', '.join(METHODS)}")
-    provider = _PROVIDERS[model_type]
     given = {"variable": variable, "metric": metric, "state": state, "evidence": evidence}
     extra = sorted(k for k, v in given.items() if v and k not in provider.options)
     if extra:
@@ -633,7 +377,8 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
     mt = payload["model_type"]
     main = next(o for o in payload["outputs"] if o["output"] == payload["primary"])
     top = main["indices"][0] if main["indices"] else {}
-    key = KINDS[mt] + (f"|{payload['primary']}" if _PROVIDERS[mt].keyed_by_output else "")
+    source = _source(mt)
+    key = KINDS[mt] + (f"|{payload['primary']}" if source and source.keyed_by_output else "")
     sha, run = record_result(
         kind=KINDS[mt],
         key=key,

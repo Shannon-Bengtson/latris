@@ -12,6 +12,7 @@ from rich.table import Table
 from latris.cli._errors import handle_cli_errors
 from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
+from latris.operations import sd_uncertainty
 from latris.schema.common import PROVENANCE_FIELDS
 
 app = typer.Typer(help="System Dynamics (stock-and-flow) operations.", no_args_is_help=True)
@@ -738,12 +739,12 @@ def set_uncertainty(
     Monte Carlo samples from it; `sd sensitivity` swings it across its 5th–95th
     percentile. Example: sd set-uncertainty "Emission Rate" triangular --min 90 --mode 120 --max 140
     """
-    from latris.operations import uncertainty
+    from latris.operations import sd_uncertainty
 
     raw = {"min": min_, "mode": mode, "max": max_, "mean": mean, "sd": sd, "alpha": alpha, "beta": beta,
            "shape": shape, "scale": scale}
     params = {k: v for k, v in raw.items() if v is not None}
-    entry, sha = uncertainty.set_uncertainty(
+    entry, sha = sd_uncertainty.set_uncertainty(
         target, distribution, params, rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
     )
     label = _labels().get(entry.target_id, entry.target_id)
@@ -785,9 +786,8 @@ def list_uncertainty() -> None:
 @handle_cli_errors
 def clear_uncertainty(target: str = typer.Argument(..., help="A constant or stock (ID, prefix or label).")) -> None:
     """Remove a value's uncertainty range."""
-    from latris.operations import uncertainty
 
-    sha = uncertainty.clear_uncertainty(target)
+    sha = sd_uncertainty.clear_uncertainty(target)
     if json_mode():
         emit({"cleared": target}, human=lambda: None, commit_sha=sha)
         return

@@ -1,0 +1,1022 @@
+{
+ "compare": {
+  "evidence": {
+   "<Smoking>": "yes"
+  },
+  "focus_state": "yes",
+  "interventions": {},
+  "label": "Dyspnoea",
+  "labels": {
+   "<Dyspnoea>": "Dyspnoea",
+   "<Smoking>": "Smoking"
+  },
+  "likelihood": {},
+  "options": [
+   {
+    "mean": 0.558573,
+    "name": "baseline",
+    "p2.5": 0.459248,
+    "p50": 0.561801,
+    "p97.5": 0.649159,
+    "point": 0.552808
+   },
+   {
+    "changes": [
+     "observes Visit to Asia = yes",
+     "P(Lung cancer | Smoking = yes) \u2192 0.2, 0.8"
+    ],
+    "difference": {
+     "mean": 0.042166,
+     "p2.5": -0.015237,
+     "p50": 0.041113,
+     "p97.5": 0.108279,
+     "point": 0.039192,
+     "share_higher": 0.92,
+     "share_lower": 0.08
+    },
+    "mean": 0.600739,
+    "name": "pilot",
+    "p2.5": 0.518666,
+    "p50": 0.599159,
+    "p97.5": 0.706458,
+    "point": 0.592,
+    "reference": "baseline"
+   }
+  ],
+  "reference": null,
+  "runs": 150,
+  "scenarios": [
+   "pilot"
+  ],
+  "seed": 5,
+  "soft": {},
+  "target": "<Dyspnoea>",
+  "uncertain": [
+   "Bronchitis",
+   "Lung cancer",
+   "Tuberculosis",
+   "Tuberculosis or cancer"
+  ],
+  "warnings": []
+ },
+ "intervention": {
+  "by_state": {
+   "no": {
+    "mean": 0.449212,
+    "p2.5": 0.360349,
+    "p25": 0.411877,
+    "p50": 0.452715,
+    "p75": 0.4806,
+    "p97.5": 0.54753,
+    "point": 0.447192
+   },
+   "yes": {
+    "mean": 0.550788,
+    "p2.5": 0.45247,
+    "p25": 0.5194,
+    "p50": 0.547285,
+    "p75": 0.588123,
+    "p97.5": 0.639651,
+    "point": 0.552808
+   }
+  },
+  "drivers": [
+   {
+    "label": "Bronchitis",
+    "node": "<Bronchitis>",
+    "rho": 0.913116
+   },
+   {
+    "label": "Lung cancer",
+    "node": "<Lung cancer>",
+    "rho": 0.415549
+   },
+   {
+    "label": "Tuberculosis",
+    "node": "<Tuberculosis>",
+    "rho": 0.020435
+   },
+   {
+    "label": "Tuberculosis or cancer",
+    "node": "<Tuberculosis or cancer>",
+    "rho": null
+   }
+  ],
+  "evidence": {},
+  "focus_state": "yes",
+  "interventions": {
+   "<Smoking>": "yes"
+  },
+  "labels": {
+   "<Bronchitis>": "Bronchitis",
+   "<Dyspnoea>": "Dyspnoea",
+   "<Lung cancer>": "Lung cancer",
+   "<Positive X-ray>": "Positive X-ray",
+   "<Smoking>": "Smoking",
+   "<Tuberculosis or cancer>": "Tuberculosis or cancer",
+   "<Tuberculosis>": "Tuberculosis",
+   "<Visit to Asia>": "Visit to Asia"
+  },
+  "likelihood": {},
+  "runs": 200,
+  "seed": 7,
+  "soft": {},
+  "states": [
+   "yes",
+   "no"
+  ],
+  "tables": [
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Bronchitis",
+    "n": 50.0,
+    "node": "<Bronchitis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Dyspnoea",
+    "node": "<Dyspnoea>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Lung cancer",
+    "n": 20.0,
+    "node": "<Lung cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Positive X-ray",
+    "node": "<Positive X-ray>"
+   },
+   {
+    "fixed": true,
+    "label": "Smoking",
+    "node": "<Smoking>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis",
+    "n": null,
+    "node": "<Tuberculosis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 1
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis or cancer",
+    "n": 30.0,
+    "node": "<Tuberculosis or cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Visit to Asia",
+    "node": "<Visit to Asia>"
+   }
+  ],
+  "target": "<Dyspnoea>"
+ },
+ "noisy": {
+  "by_state": {
+   "no": {
+    "mean": 0.584374,
+    "p2.5": 0.468811,
+    "p25": 0.541213,
+    "p50": 0.581552,
+    "p75": 0.624359,
+    "p97.5": 0.712676,
+    "point": 0.587893
+   },
+   "yes": {
+    "mean": 0.415626,
+    "p2.5": 0.287324,
+    "p25": 0.375641,
+    "p50": 0.418448,
+    "p75": 0.458787,
+    "p97.5": 0.531189,
+    "point": 0.412107
+   }
+  },
+  "drivers": [
+   {
+    "label": "Dyspnoea",
+    "node": "<Dyspnoea>",
+    "rho": 0.579779
+   },
+   {
+    "label": "Bronchitis",
+    "node": "<Bronchitis>",
+    "rho": 0.44006
+   },
+   {
+    "label": "Lung cancer",
+    "node": "<Lung cancer>",
+    "rho": 0.191507
+   },
+   {
+    "label": "Tuberculosis",
+    "node": "<Tuberculosis>",
+    "rho": -0.008622
+   },
+   {
+    "label": "Tuberculosis or cancer",
+    "node": "<Tuberculosis or cancer>",
+    "rho": null
+   }
+  ],
+  "evidence": {},
+  "focus_state": "yes",
+  "labels": {
+   "<Bronchitis>": "Bronchitis",
+   "<Dyspnoea>": "Dyspnoea",
+   "<Lung cancer>": "Lung cancer",
+   "<Positive X-ray>": "Positive X-ray",
+   "<Smoking>": "Smoking",
+   "<Tuberculosis or cancer>": "Tuberculosis or cancer",
+   "<Tuberculosis>": "Tuberculosis",
+   "<Visit to Asia>": "Visit to Asia"
+  },
+  "likelihood": {},
+  "runs": 200,
+  "seed": 7,
+  "soft": {},
+  "states": [
+   "yes",
+   "no"
+  ],
+  "tables": [
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Bronchitis",
+    "n": 50.0,
+    "node": "<Bronchitis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Dyspnoea",
+    "n": 25.0,
+    "node": "<Dyspnoea>",
+    "noisy_or": true,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Lung cancer",
+    "n": 20.0,
+    "node": "<Lung cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Positive X-ray",
+    "node": "<Positive X-ray>"
+   },
+   {
+    "fixed": true,
+    "label": "Smoking",
+    "node": "<Smoking>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis",
+    "n": null,
+    "node": "<Tuberculosis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 1
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis or cancer",
+    "n": 30.0,
+    "node": "<Tuberculosis or cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Visit to Asia",
+    "node": "<Visit to Asia>"
+   }
+  ],
+  "target": "<Dyspnoea>"
+ },
+ "noisy_edges": {
+  "by_state": {
+   "no": {
+    "mean": 0.646987,
+    "p2.5": 0.561937,
+    "p25": 0.612546,
+    "p50": 0.646015,
+    "p75": 0.682612,
+    "p97.5": 0.739074,
+    "point": 0.645269
+   },
+   "yes": {
+    "mean": 0.353013,
+    "p2.5": 0.260926,
+    "p25": 0.317388,
+    "p50": 0.353985,
+    "p75": 0.387454,
+    "p97.5": 0.438063,
+    "point": 0.354731
+   }
+  },
+  "drivers": [
+   {
+    "label": "Dyspnoea",
+    "node": "<Dyspnoea>",
+    "rho": 0.655798
+   },
+   {
+    "label": "Bronchitis",
+    "node": "<Bronchitis>",
+    "rho": 0.389134
+   },
+   {
+    "label": "Lung cancer",
+    "node": "<Lung cancer>",
+    "rho": 0.341104
+   },
+   {
+    "label": "Tuberculosis",
+    "node": "<Tuberculosis>",
+    "rho": -0.015657
+   },
+   {
+    "label": "Tuberculosis or cancer",
+    "node": "<Tuberculosis or cancer>",
+    "rho": null
+   }
+  ],
+  "evidence": {},
+  "focus_state": "yes",
+  "labels": {
+   "<Bronchitis>": "Bronchitis",
+   "<Dyspnoea>": "Dyspnoea",
+   "<Lung cancer>": "Lung cancer",
+   "<Positive X-ray>": "Positive X-ray",
+   "<Smoking>": "Smoking",
+   "<Tuberculosis or cancer>": "Tuberculosis or cancer",
+   "<Tuberculosis>": "Tuberculosis",
+   "<Visit to Asia>": "Visit to Asia"
+  },
+  "likelihood": {},
+  "runs": 200,
+  "seed": 7,
+  "soft": {},
+  "states": [
+   "yes",
+   "no"
+  ],
+  "tables": [
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Bronchitis",
+    "n": 50.0,
+    "node": "<Bronchitis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Dyspnoea",
+    "n": 25.0,
+    "node": "<Dyspnoea>",
+    "noisy_or": true,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Lung cancer",
+    "n": 20.0,
+    "node": "<Lung cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Positive X-ray",
+    "node": "<Positive X-ray>"
+   },
+   {
+    "fixed": true,
+    "label": "Smoking",
+    "node": "<Smoking>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis",
+    "n": null,
+    "node": "<Tuberculosis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 1
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis or cancer",
+    "n": 30.0,
+    "node": "<Tuberculosis or cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Visit to Asia",
+    "node": "<Visit to Asia>"
+   }
+  ],
+  "target": "<Dyspnoea>"
+ },
+ "plain": {
+  "by_state": {
+   "no": {
+    "mean": 0.449212,
+    "p2.5": 0.360349,
+    "p25": 0.411877,
+    "p50": 0.452715,
+    "p75": 0.4806,
+    "p97.5": 0.54753,
+    "point": 0.447192
+   },
+   "yes": {
+    "mean": 0.550788,
+    "p2.5": 0.45247,
+    "p25": 0.5194,
+    "p50": 0.547285,
+    "p75": 0.588123,
+    "p97.5": 0.639651,
+    "point": 0.552808
+   }
+  },
+  "drivers": [
+   {
+    "label": "Bronchitis",
+    "node": "<Bronchitis>",
+    "rho": 0.913116
+   },
+   {
+    "label": "Lung cancer",
+    "node": "<Lung cancer>",
+    "rho": 0.415549
+   },
+   {
+    "label": "Tuberculosis",
+    "node": "<Tuberculosis>",
+    "rho": 0.020435
+   },
+   {
+    "label": "Tuberculosis or cancer",
+    "node": "<Tuberculosis or cancer>",
+    "rho": null
+   }
+  ],
+  "evidence": {
+   "<Smoking>": "yes"
+  },
+  "focus_state": "yes",
+  "labels": {
+   "<Bronchitis>": "Bronchitis",
+   "<Dyspnoea>": "Dyspnoea",
+   "<Lung cancer>": "Lung cancer",
+   "<Positive X-ray>": "Positive X-ray",
+   "<Smoking>": "Smoking",
+   "<Tuberculosis or cancer>": "Tuberculosis or cancer",
+   "<Tuberculosis>": "Tuberculosis",
+   "<Visit to Asia>": "Visit to Asia"
+  },
+  "likelihood": {},
+  "runs": 200,
+  "seed": 7,
+  "soft": {},
+  "states": [
+   "yes",
+   "no"
+  ],
+  "tables": [
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Bronchitis",
+    "n": 50.0,
+    "node": "<Bronchitis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Dyspnoea",
+    "node": "<Dyspnoea>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Lung cancer",
+    "n": 20.0,
+    "node": "<Lung cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Positive X-ray",
+    "node": "<Positive X-ray>"
+   },
+   {
+    "fixed": true,
+    "label": "Smoking",
+    "node": "<Smoking>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis",
+    "n": null,
+    "node": "<Tuberculosis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 1
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis or cancer",
+    "n": 30.0,
+    "node": "<Tuberculosis or cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Visit to Asia",
+    "node": "<Visit to Asia>"
+   }
+  ],
+  "target": "<Dyspnoea>"
+ },
+ "plain_state": {
+  "by_state": {
+   "no": {
+    "mean": 0.944097,
+    "p2.5": 0.860794,
+    "p25": 0.920618,
+    "p50": 0.949849,
+    "p75": 0.973494,
+    "p97.5": 0.991752,
+    "point": 0.945
+   },
+   "yes": {
+    "mean": 0.055903,
+    "p2.5": 0.008248,
+    "p25": 0.026506,
+    "p50": 0.050151,
+    "p75": 0.079382,
+    "p97.5": 0.139206,
+    "point": 0.055
+   }
+  },
+  "drivers": [
+   {
+    "label": "Lung cancer",
+    "node": "<Lung cancer>",
+    "rho": -0.960441
+   },
+   {
+    "label": "Bronchitis",
+    "node": "<Bronchitis>",
+    "rho": 0.034934
+   },
+   {
+    "label": "Tuberculosis",
+    "node": "<Tuberculosis>",
+    "rho": 0.015317
+   },
+   {
+    "label": "Tuberculosis or cancer",
+    "node": "<Tuberculosis or cancer>",
+    "rho": null
+   }
+  ],
+  "evidence": {},
+  "focus_state": "no",
+  "labels": {
+   "<Bronchitis>": "Bronchitis",
+   "<Dyspnoea>": "Dyspnoea",
+   "<Lung cancer>": "Lung cancer",
+   "<Positive X-ray>": "Positive X-ray",
+   "<Smoking>": "Smoking",
+   "<Tuberculosis or cancer>": "Tuberculosis or cancer",
+   "<Tuberculosis>": "Tuberculosis",
+   "<Visit to Asia>": "Visit to Asia"
+  },
+  "likelihood": {},
+  "runs": 200,
+  "seed": 3,
+  "soft": {},
+  "states": [
+   "yes",
+   "no"
+  ],
+  "tables": [
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Bronchitis",
+    "n": 50.0,
+    "node": "<Bronchitis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Dyspnoea",
+    "node": "<Dyspnoea>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Lung cancer",
+    "n": 20.0,
+    "node": "<Lung cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Positive X-ray",
+    "node": "<Positive X-ray>"
+   },
+   {
+    "fixed": true,
+    "label": "Smoking",
+    "node": "<Smoking>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis",
+    "n": null,
+    "node": "<Tuberculosis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 1
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis or cancer",
+    "n": 30.0,
+    "node": "<Tuberculosis or cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Visit to Asia",
+    "node": "<Visit to Asia>"
+   }
+  ],
+  "target": "<Lung cancer>"
+ },
+ "scenario": {
+  "by_state": {
+   "no": {
+    "mean": 0.534426,
+    "p2.5": 0.431703,
+    "p25": 0.508854,
+    "p50": 0.538288,
+    "p75": 0.566981,
+    "p97.5": 0.59969,
+    "point": 0.535613
+   },
+   "yes": {
+    "mean": 0.465574,
+    "p2.5": 0.40031,
+    "p25": 0.433019,
+    "p50": 0.461712,
+    "p75": 0.491146,
+    "p97.5": 0.568297,
+    "point": 0.464388
+   }
+  },
+  "drivers": [
+   {
+    "label": "Bronchitis",
+    "node": "<Bronchitis>",
+    "rho": 0.567143
+   },
+   {
+    "label": "Tuberculosis",
+    "node": "<Tuberculosis>",
+    "rho": 0.388789
+   },
+   {
+    "label": "Lung cancer",
+    "node": "<Lung cancer>",
+    "rho": 0.091672
+   },
+   {
+    "label": "Tuberculosis or cancer",
+    "node": "<Tuberculosis or cancer>",
+    "rho": null
+   }
+  ],
+  "evidence": {
+   "<Visit to Asia>": "yes"
+  },
+  "focus_state": "yes",
+  "labels": {
+   "<Bronchitis>": "Bronchitis",
+   "<Dyspnoea>": "Dyspnoea",
+   "<Lung cancer>": "Lung cancer",
+   "<Positive X-ray>": "Positive X-ray",
+   "<Smoking>": "Smoking",
+   "<Tuberculosis or cancer>": "Tuberculosis or cancer",
+   "<Tuberculosis>": "Tuberculosis",
+   "<Visit to Asia>": "Visit to Asia"
+  },
+  "likelihood": {},
+  "runs": 200,
+  "scenario": "pilot",
+  "scenario_changes": [
+   "observes Visit to Asia = yes",
+   "P(Lung cancer | Smoking = yes) \u2192 0.2, 0.8"
+  ],
+  "seed": 7,
+  "soft": {},
+  "states": [
+   "yes",
+   "no"
+  ],
+  "tables": [
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Bronchitis",
+    "n": 50.0,
+    "node": "<Bronchitis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Dyspnoea",
+    "node": "<Dyspnoea>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Lung cancer",
+    "n": 20.0,
+    "node": "<Lung cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Positive X-ray",
+    "node": "<Positive X-ray>"
+   },
+   {
+    "fixed": true,
+    "label": "Smoking",
+    "node": "<Smoking>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis",
+    "n": null,
+    "node": "<Tuberculosis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 1
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis or cancer",
+    "n": 30.0,
+    "node": "<Tuberculosis or cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Visit to Asia",
+    "node": "<Visit to Asia>"
+   }
+  ],
+  "target": "<Dyspnoea>"
+ },
+ "soft": {
+  "by_state": {
+   "no": {
+    "mean": 0.349132,
+    "p2.5": 0.287719,
+    "p25": 0.319979,
+    "p50": 0.348368,
+    "p75": 0.376731,
+    "p97.5": 0.429449,
+    "point": 0.340135
+   },
+   "yes": {
+    "mean": 0.650868,
+    "p2.5": 0.570551,
+    "p25": 0.623269,
+    "p50": 0.651632,
+    "p75": 0.680021,
+    "p97.5": 0.712281,
+    "point": 0.659865
+   }
+  },
+  "drivers": [
+   {
+    "label": "Lung cancer",
+    "node": "<Lung cancer>",
+    "rho": 0.759116
+   },
+   {
+    "label": "Bronchitis",
+    "node": "<Bronchitis>",
+    "rho": 0.511352
+   },
+   {
+    "label": "Tuberculosis",
+    "node": "<Tuberculosis>",
+    "rho": 0.040663
+   },
+   {
+    "label": "Tuberculosis or cancer",
+    "node": "<Tuberculosis or cancer>",
+    "rho": null
+   }
+  ],
+  "evidence": {},
+  "focus_state": "yes",
+  "labels": {
+   "<Bronchitis>": "Bronchitis",
+   "<Dyspnoea>": "Dyspnoea",
+   "<Lung cancer>": "Lung cancer",
+   "<Positive X-ray>": "Positive X-ray",
+   "<Smoking>": "Smoking",
+   "<Tuberculosis or cancer>": "Tuberculosis or cancer",
+   "<Tuberculosis>": "Tuberculosis",
+   "<Visit to Asia>": "Visit to Asia"
+  },
+  "likelihood": {
+   "<Bronchitis>": {
+    "no": 1.0,
+    "yes": 2.0
+   }
+  },
+  "runs": 200,
+  "seed": 7,
+  "soft": {
+   "<Positive X-ray>": {
+    "yes": 0.7
+   }
+  },
+  "states": [
+   "yes",
+   "no"
+  ],
+  "tables": [
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Bronchitis",
+    "n": 50.0,
+    "node": "<Bronchitis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Dyspnoea",
+    "node": "<Dyspnoea>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Lung cancer",
+    "n": 20.0,
+    "node": "<Lung cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Positive X-ray",
+    "node": "<Positive X-ray>"
+   },
+   {
+    "fixed": true,
+    "label": "Smoking",
+    "node": "<Smoking>"
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis",
+    "n": null,
+    "node": "<Tuberculosis>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 1
+   },
+   {
+    "checked": false,
+    "fixed": false,
+    "label": "Tuberculosis or cancer",
+    "n": 30.0,
+    "node": "<Tuberculosis or cancer>",
+    "noisy_or": false,
+    "origin": "human-direct",
+    "reason": "",
+    "row_overrides": 0
+   },
+   {
+    "fixed": true,
+    "label": "Visit to Asia",
+    "node": "<Visit to Asia>"
+   }
+  ],
+  "target": "<Dyspnoea>"
+ }
+}

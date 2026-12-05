@@ -35,7 +35,7 @@ one are by command group.
 | Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
-| Analyse: Sensitivity analysis | `analyse global-sensitivity`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
+| Analyse: Sensitivity analysis | `analyse global-sensitivity`, `analyse tornado`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | **Test** | `test add`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
@@ -484,6 +484,11 @@ latris analyse global-sensitivity <fault_tree|bow_tie|event_tree|decision_tree|m
     [--variable F --state S -e "Factor=state" ... (BN)] [--no-record]
     # Sobol S1/ST with bootstrap 95% (n base samples, a power of two) or Morris μ*/σ (n trajectories),
     # over every input with a range; recorded (ft-gsa, bt-gsa, et-gsa, dt-gsa, markov-gsa, sd-gsa, bn-gsa)
+latris analyse tornado <fault_tree|bow_tie|event_tree|decision_tree|markov> [--output R] [--no-record]
+    # each input with a range swung over its 5th–95th percentile, the rest at their points, ranked by
+    # how far the result moves; unchecked ranges flagged; a set of probabilities is held. Recorded
+    # (ft-tornado, bt-tornado, et-tornado, dt-tornado, markov-tornado). SD and BN: `sd sensitivity`,
+    # `bn sensitivity`
 latris analyse estimate <treatment> <outcome> --dataset NAME [--adjust F ...] [--no-adjust]
                         [--column "Factor=column" ...] [--model auto|linear|logistic] [--se hc3|model]
                         [--no-record]
@@ -1159,6 +1164,10 @@ latris completeness override <item>      # override a gate item
 latris completeness dismiss <item>       # dismiss a gate item
 latris completeness mark-added <item>    # mark a flagged gap as addressed
 ```
+
+With `completeness_gate_blocking` on in `ai_config.yaml` (off by default), AI prose for Interpret
+(`interpret generate-prose` / `generate-all`, and the app's Generate) is refused while a required
+gap is open: the CLI exits with an error, the server answers 409 `completeness_gate_blocked`.
 
 ## Findings
 

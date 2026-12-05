@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
+from latris.operations.uncertainty_problem import Problem, ProblemSource
 
 _ANALYSIS = {"fault_tree": "ft_monte_carlo", "bow_tie": "bowtie_monte_carlo", "event_tree": "et_monte_carlo"}
 _TITLE = {"fault_tree": "Fault tree: uncertainty (Monte Carlo)", "bow_tie": "Bow-tie: uncertainty (Monte Carlo)",
@@ -143,3 +144,42 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
                                        rationale=e.rationale, source=e.source_id, origin=e.origin,
                                        **spec_checks(e)))
     return sorted(out, key=lambda u: (u.node, sorted(u.given.items())))
+
+
+# ── the uncertainty problem the three share (operations/uncertainty_problem.py) ──
+
+
+def _risk_problem(model_type: str, paths, _opts) -> Problem:
+    from latris.operations import risk_uncertainty as ru
+
+    model = ru._BUILD[model_type](paths)
+    ranges = {k: v for k, v in ru.specs(model_type, paths).items() if k in model.inputs}
+    keys = sorted(ranges, key=lambda k: model.labels[k])
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        vals = {k: min(max(v, 0.0), 1.0) if ru._is_probability(k) else max(v, 0.0) for k, v in x.items()}
+        return model.evaluate({**model.inputs, **vals})
+
+    fixed = sorted(model.labels[k] for k in model.inputs if k not in ranges)
+    return Problem(keys, {k: model.labels[k] for k in keys}, ranges, {k: model.inputs[k] for k in keys}, evaluate,
+                   model.primary, fixed, units=model.quantity)
+
+
+def problem(model_type: str, ranges_how: str) -> ProblemSource:
+    """The risk type's uncertainty problem: its probabilities and frequencies with a range, its top result."""
+    return ProblemSource(lambda paths, opts: _risk_problem(model_type, paths, opts), ranges_how)
+
+
+def range_slot(model_type: str):  # noqa: ANN201
+    """The risk type's ranged values: a probability or a frequency (``operations/ranges.py``)."""
+    from latris.operations.ranges import InputSlot
+
+    def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
+        from latris.operations import risk_uncertainty as ru
+
+        t = ru._target(model_type, target, o.given, paths)
+        q = t["quantity"]
+        return InputSlot(t["id"], t["label"], t["cell"], t["value"], noun=q,
+                         bound=lambda d, p: ru._bounded(d, p, q))
+
+    return resolve

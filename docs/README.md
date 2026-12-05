@@ -101,6 +101,9 @@ repository. Start at the repo-root [README](../README.md).
   Morris screening, for the risk types, decision trees, Markov, SD and
   Bayesian-network models (a table or any set of probabilities is one
   grouped input) — via `analyse global-sensitivity` + `/api/analysis/global-sensitivity`.
+- A tornado over the same ranges (each input swung over its 5th–95th
+  percentile alone) for the risk types, decision trees and Markov models
+  — via `analyse tornado` + `/api/analysis/tornado`.
 - Replications: seminal models for every kind of analysis rebuilt in
   Latris and checked against their known results ([REPLICATIONS.md](engineering/REPLICATIONS.md))
   — via `latris replicate list|check|build` (`src/latris/replications/`).

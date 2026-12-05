@@ -287,10 +287,17 @@ def dirichlet(rng: random.Random, probs: Sequence[float], n: float) -> list[floa
 
     Zero cells stay exactly zero (a structural impossibility isn't made possible by sampling).
     """
-    draws = [rng.gammavariate(n * p, 1.0) if p > 0 else 0.0 for p in probs]
+    return dirichlet_alpha(rng, [n * p if p > 0 else 0.0 for p in probs], fallback=probs)
+
+
+def dirichlet_alpha(rng: random.Random, alpha: Sequence[float], fallback: Sequence[float] | None = None
+                    ) -> list[float]:
+    """One draw from Dirichlet(alpha); a zero alpha stays exactly zero. If every positive alpha drew ~0 (tiny
+    concentrations), the draw falls back to the mean (``fallback``, default alpha normalised)."""
+    draws = [rng.gammavariate(a, 1.0) if a > 0 else 0.0 for a in alpha]
     total = sum(draws)
-    if total <= 0:  # every positive alpha drew ~0 (tiny n): fall back to the point
-        return list(probs)
+    if total <= 0:
+        return list(fallback) if fallback is not None else [a / sum(alpha) for a in alpha]
     return [d / total for d in draws]
 
 
@@ -299,3 +306,17 @@ def beta_around(rng: random.Random, p: float, n: float) -> float:
     if p <= 0 or p >= 1:
         return p
     return rng.betavariate(n * p, n * (1 - p))
+
+
+Z95 = 1.6448536269514722  # the standard normal's 95th percentile
+
+
+def error_factor_lognormal(median: float, error_factor: float) -> dict[str, float]:
+    """Lognormal mean and sd from a median and error factor (95th percentile / median)."""
+    if median <= 0:
+        raise ValueError("the median must be positive")
+    if error_factor <= 1:
+        raise ValueError("the error factor (95th percentile over the median) must be greater than 1")
+    sigma = math.log(error_factor) / Z95
+    mean = median * math.exp(sigma**2 / 2)
+    return {"mean": mean, "sd": mean * math.sqrt(math.exp(sigma**2) - 1)}

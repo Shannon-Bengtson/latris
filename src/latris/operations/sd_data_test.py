@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from latris.operations import sd_calibration
+from latris.operations import sd_calibration, sd_uncertainty
 from latris.operations.test_kinds.data import Evaluation, Observed
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
@@ -64,18 +64,15 @@ def _intervals(paths: ProjectPaths, model: Any, target_id: str, times: Any) -> l
     sample run, and the runs read at the time."""
     import numpy as np
 
-    from latris.operations import sd_montecarlo, uncertainty
-    from latris.operations._sampling import sample
+    from latris.operations import monte_carlo, sd_montecarlo
 
-    base, uncertain, _ = sd_montecarlo._uncertain(model, uncertainty.sd_specs(paths), None)
+    base, uncertain, _ = sd_montecarlo._uncertain(model, sd_uncertainty.sd_specs(paths), None)
     reference = sd_montecarlo.simulate(base)
     if not reference.success:
         raise ValueError(f"the model can't be run: {reference.message}")
-    draws = sample(uncertain, COVERAGE_RUNS, seed=COVERAGE_SEED, method="lhs")
-    import time as clock
-
-    collected, _, _ = sd_montecarlo._run_draws(base, draws, [target_id], len(reference.times), 60.0,
-                                               clock.perf_counter())
+    prob = sd_montecarlo.series_problem(base, uncertain, [target_id], len(reference.times))
+    draws = monte_carlo.draw(prob, COVERAGE_RUNS, seed=COVERAGE_SEED, sampling="lhs")
+    collected, _, _ = sd_montecarlo._run_draws(base, draws, [target_id], len(reference.times), 60.0, uncertain)
     at = np.array([np.interp(times, reference.times, run) for run in collected[target_id]])
     low, high, inner_low, inner_high = np.percentile(at, [5, 95, 25, 75], axis=0)
     return [(float(a), float(b), float(c), float(d))

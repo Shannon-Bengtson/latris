@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from latris.cli.app import app
-from latris.operations import share_link
+from latris.operations import sd_uncertainty, share_link
 from latris.operations.build import build_from_spec, load_spec
 from latris.operations.findings import list_findings
 from latris.operations.init import init_project
@@ -210,7 +210,7 @@ def test_an_sd_model_travels_with_its_analyses(sd_bathtub_root: Path, tmp_path: 
     update_selected_models(["sd"], root=root)
     settings = {"final_time": 10, "dt": 0.25, "method": "euler"}
     sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2"], rationale="plumber's quote", root=root)
-    uncertainty.set_uncertainty("Drain Rate", "triangular", {"min": 0.05, "mode": 0.1, "max": 0.2},
+    sd_uncertainty.set_uncertainty("Drain Rate", "triangular", {"min": 0.05, "mode": 0.1, "max": 0.2},
                                 origin="ai-proposed", root=root)
     payload, runs = sd_ops.simulate_scenarios(["Faster drain"], ["Inflow Rate=6"], **settings, root=root)
     sd_ops.record_comparison(payload, runs, root=root)

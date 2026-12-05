@@ -344,7 +344,7 @@ def _build_research_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Context
 def _build_project_view(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
-    view = inputs.get("view", "cld")
+    view = inputs["view"]
 
     entity_lines = [f'"{e.label}" (kind={e.kind}, id={e.id})' for e in substrate.entities]
     edge_lines = []

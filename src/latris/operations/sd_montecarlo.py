@@ -10,6 +10,9 @@ It also reports which uncertainty drives each outcome: the Spearman rank
 correlation between each sampled parameter and the variable's end value.
 That, together with each range's provenance, is what lets a report say
 "the spread comes mostly from the dispersal rate, whose range is AI-proposed".
+
+The draws and the runs are the shared Monte Carlo's (``operations/monte_carlo.py``), on the model as a
+problem whose outputs are series (:func:`series_problem`).
 """
 
 from __future__ import annotations
@@ -18,14 +21,16 @@ import math
 import time
 from typing import Any
 
+from latris.operations import monte_carlo as mc
 from latris.operations._compare import arm_label
 from latris.operations._compare import references as _references
 from latris.operations._compare import share_text as _share
-from latris.operations._sampling import PERCENTILES, percentile, sample, spearman
+from latris.operations._sampling import PERCENTILES, percentile, spearman
 from latris.operations._sd_eval import EquationError
 from latris.operations._units import Quantity
 from latris.operations.sd_inference import SDModel, simulate, with_values
 from latris.operations.sd_scenarios import _r, _thin, apply_overrides
+from latris.operations.uncertainty_problem import Problem
 from latris.schema.attributes import ParameterUncertainty
 from latris.schema.sd import SDScenario
 
@@ -84,39 +89,37 @@ def _uncertain(model: SDModel, specs: dict[str, ParameterUncertainty], scenario:
     return base, uncertain, skipped
 
 
+def series_problem(base: SDModel, uncertain: dict[str, ParameterUncertainty], var_ids: list[str],
+                   n_times: int) -> Problem:
+    """The model as an uncertainty problem whose outputs are series: each chosen variable over the run. A
+    draw the model can't be run at raises :class:`EquationError` with why."""
+
+    def evaluate(draw: dict[str, Any]) -> dict[str, Any]:
+        res = simulate(_with_draw(base, draw))
+        if not res.success or len(res.times) != n_times:
+            raise EquationError(res.message)
+        return {v: res.series[v] for v in var_ids}
+
+    keys = sorted(uncertain)
+    return Problem(keys, {k: base.labels.get(k, k) for k in keys}, uncertain,
+                   {k: baseline_value(base, k) for k in keys}, evaluate, var_ids[0] if var_ids else "")
+
+
 def _run_draws(base: SDModel, draws: list[dict[str, float]], var_ids: list[str], n_times: int,
-               max_seconds: float, started: float
-               ) -> tuple[dict[str, list[list[float]]], list[dict[str, float]], list[str]]:
+               max_seconds: float, uncertain: dict[str, ParameterUncertainty]
+               ) -> tuple[dict[str, list[list[float]]], list[dict[str, Any]], list[str]]:
     """Simulate every draw: each variable's series per successful run, the draws kept, and why others failed."""
     runs = len(draws)
-    collected: dict[str, list[list[float]]] = {v: [] for v in var_ids}
-    kept_draws: list[dict[str, float]] = []
     failures: list[str] = []
-    for i, draw in enumerate(draws):
-        if i == 1:
-            estimate = (time.perf_counter() - started) * runs
-            if estimate > max_seconds:
-                raise ValueError(
-                    f"{runs} runs would take about {estimate:.0f} s (limit {max_seconds:g} s). Use fewer runs, "
-                    f"a larger --dt, or --method euler"
-                )
-        try:
-            res = simulate(_with_draw(base, draw))
-        except EquationError as exc:
-            failures.append(str(exc))
-            continue
-        if not res.success or len(res.times) != n_times:
-            failures.append(res.message)
-            continue
-        for v in var_ids:
-            collected[v].append(res.series[v])
-        kept_draws.append(draw)
+    kept_draws, collected = mc.evaluate(series_problem(base, uncertain, var_ids, n_times), draws,
+                                        skip=(EquationError,), max_seconds=max_seconds, failures=failures,
+                                        too_slow="use fewer runs, a larger --dt, or --method euler")
     if len(kept_draws) < max(2, runs // 2):
         detail = f" First error: {failures[0]}" if failures else ""
         raise ValueError(
             f"only {len(kept_draws)} of {runs} runs succeeded; the sampled ranges break the model.{detail}"
         )
-    return collected, kept_draws, failures
+    return {v: collected.get(v, []) for v in var_ids}, kept_draws, failures
 
 
 def _band(matrix: list[list[float]], idx: list[int], baseline: list[float]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -194,9 +197,9 @@ def monte_carlo(
     if not reference.success:
         raise ValueError(f"the baseline run failed before sampling: {reference.message}")
     n_times = len(reference.times)
-    draws = sample(uncertain, runs, seed=seed, method=sampling)
     started = time.perf_counter()
-    collected, kept_draws, failures = _run_draws(base, draws, var_ids, n_times, max_seconds, started)
+    draws = mc.draw(series_problem(base, uncertain, var_ids, n_times), runs, seed=seed, sampling=sampling)
+    collected, kept_draws, failures = _run_draws(base, draws, var_ids, n_times, max_seconds, uncertain)
 
     idx = _thin(n_times)
     bands: dict[str, Any] = {}
@@ -301,26 +304,20 @@ def compare_options(
         return measure(res.times, res.series[vid], kind, at)
 
     central = {name: value(m) for name, m, _ in arms}
-    draws = sample(uncertain, runs, seed=seed, method=sampling)
-    per_arm: dict[str, list[float]] = {name: [] for name, _, _ in arms}
+
+    def options_at(draw: dict[str, Any]) -> dict[str, Any]:  # every option on one draw (common random numbers)
+        return {name: value(_with_draw(m, {k: v for k, v in draw.items() if k not in fixed}))
+                for name, m, fixed in arms}
+
+    keys = sorted(uncertain)
+    prob = Problem(keys, {k: model.labels.get(k, k) for k in keys}, uncertain,
+                   {k: baseline_value(model, k) for k in keys}, options_at, "baseline")
     failures: list[str] = []
     started = time.perf_counter()
-    for i, draw in enumerate(draws):
-        if i == 1:
-            estimate = (time.perf_counter() - started) * runs
-            if estimate > max_seconds:
-                raise ValueError(
-                    f"{runs} draws × {len(arms)} options would take about {estimate:.0f} s (limit {max_seconds:g} s). "
-                    f"Use fewer runs, a larger dt, or method euler"
-                )
-        try:
-            values = {name: value(_with_draw(m, {k: v for k, v in draw.items() if k not in fixed}))
-                      for name, m, fixed in arms}
-        except (EquationError, ValueError) as exc:
-            failures.append(str(exc))
-            continue
-        for name, v in values.items():
-            per_arm[name].append(v)
+    _, got = mc.evaluate(prob, mc.draw(prob, runs, seed=seed, sampling=sampling), skip=(EquationError, ValueError),
+                         max_seconds=max_seconds, failures=failures,
+                         too_slow=f"{len(arms)} options each; use fewer runs, a larger dt, or method euler")
+    per_arm: dict[str, list[float]] = {name: got.get(name, []) for name, _, _ in arms}
     kept = len(per_arm["baseline"])
     if kept < max(2, runs // 2):
         detail = f" First error: {failures[0]}" if failures else ""

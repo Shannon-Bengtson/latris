@@ -229,7 +229,7 @@ def _refused(model_type, target, match, root, **kw):
 
 
 def test_fault_tree_targets_refused(cooling):
-    _refused("fault_tree", "Pump A fails", "--given applies to event-tree headings only", cooling,
+    _refused("fault_tree", "Pump A fails", "--given doesn't apply to a Fault Tree range", cooling,
              given=[("Pump B fails", "yes")])
     _refused("fault_tree", "Both pumps fail", "isn't a basic or undeveloped event", cooling)
     node_ops.add_node("Valve sticks", kind="event", root=cooling)
@@ -238,7 +238,7 @@ def test_fault_tree_targets_refused(cooling):
 
 
 def test_bow_tie_targets_refused(gas):
-    _refused("bow_tie", "Gas detection", "--given applies to event-tree headings only", gas,
+    _refused("bow_tie", "Gas detection", "--given doesn't apply to a Bow-Tie Diagram range", gas,
              given=[("Fire", "yes")])
     for label, el in (("Spare barrier", "barrier"), ("Sabotage", "threat")):
         node_ops.add_node(label, kind="event", root=gas)

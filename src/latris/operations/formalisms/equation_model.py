@@ -462,6 +462,19 @@ _CHAT_OPS = (
         "Save a named set of input values to evaluate ('Quantity=value [units]' assignments), e.g. a design case."),
 )
 
+def _range_slot(paths, target: str, _options) -> Any:  # noqa: ANN001
+    """An input's or parameter's value, in its units (``operations/ranges.py``)."""
+    from latris.operations import equation_model as em
+    from latris.operations.ranges import InputSlot
+
+    tid, label = em._factor(paths, target)
+    em._require_role(paths, tid, label, em.VALUE_ROLES, "an uncertainty range")
+    current = next((e for e in em.get_values(root=paths.root).entries if e.target_id == tid), None)
+    if current is None:
+        raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
+    return InputSlot(tid, label, em.CELL, current.value, units=current.units or None)
+
+
 register(Formalism(
     model_type="equation_model",
     outcome_role="output",
@@ -513,6 +526,7 @@ register(Formalism(
     spec_info=_info,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    range_slot=_range_slot,
     cli=("latris.cli.eq_cmd", "eq"),
     routes="latris.server.routes.equation_model",
 ))

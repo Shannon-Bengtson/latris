@@ -20,6 +20,7 @@ from pathlib import Path
 from latris.operations._resolve import resolve_entity
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
+from latris.operations.project import active_model_type
 from latris.operations.provenance import add_exclusion
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
@@ -148,7 +149,7 @@ def merge_gate_result(
     from latris.operations.interpret import coverage_ratio as _compute_coverage_ratio
 
     paths = require_project(root)
-    model_type = result.model_type or "cld"
+    model_type = active_model_type(result.model_type, root=paths.root)
     existing = load_report(model_type, root=root)
     # Coverage ratio is a deterministic count over the substrate; recompute
     # rather than trusting whatever value the AI returned (the prompt now
@@ -328,7 +329,7 @@ def run_completeness_gate(
 # ── Blocking-mode error ─────────────────────────────────────────────────
 
 
-class CompletenessGateBlockedError(RuntimeError):
+class CompletenessGateBlockedError(ValueError):
     """Raised when the gate is blocking-mode and required gaps are open.
 
     Carries the offending IDs so the route layer can return a 4xx
@@ -337,7 +338,27 @@ class CompletenessGateBlockedError(RuntimeError):
 
     def __init__(self, model_type: str, blocking_ids: list[str]) -> None:
         super().__init__(
-            f"CompletenessGate blocking — {len(blocking_ids)} required missing-variable(s) open for {model_type}"
+            f"CompletenessGate blocking — {len(blocking_ids)} required missing-variable(s) open for "
+            f"{model_type}: {', '.join(blocking_ids)}. Add them to the model, or settle each with "
+            "`latris completeness override` or `dismiss`."
         )
         self.model_type = model_type
         self.blocking_ids = list(blocking_ids)
+
+
+def enforce_gate(model_type: str | None, *, root: Path | None = None) -> None:
+    """Refuse (``CompletenessGateBlockedError``) when the gate is blocking and required gaps are open.
+
+    Blocking is the project's ``ai_config`` ``completeness_gate_blocking`` (off by default: warn-only
+    until the gate is calibrated). Every surface that writes Interpret prose calls this, through
+    ``operations.interpret.generate_prose``.
+    """
+    from latris.ai import config as ai_config
+
+    paths = require_project(root)
+    if not model_type or not ai_config.load(paths).completeness_gate_blocking:
+        return
+    report = load_report(model_type, root=paths.root)
+    blocking = [mv.id for mv in report.entries if mv.severity == "required" and mv.disposition == "open"]
+    if blocking:
+        raise CompletenessGateBlockedError(model_type, blocking)

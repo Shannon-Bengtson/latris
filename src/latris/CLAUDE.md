@@ -56,7 +56,7 @@ foundations entry, and the help topic. `tests/operations/test_formalisms.py`
 names anything missing. Declare how shared code should treat the type (fields
 on `Formalism`) and its chat surface (`ResultKind.tool`, `Formalism.chat_ops`)
 rather than branching on its name in shared code — `test_no_type_branches.py`
-fails if you do. Full list in ARCHITECTURE.md → "Adding a formalism".
+fails if you do, and `test_no_type_tables.py` if you key a table by it or default to it. Full list in ARCHITECTURE.md → "Adding a formalism".
 
 Every result kind and chat op declares its `step` in the workflow structure (`schema/workflow.py`: the
 stages, steps and tracks every surface groups by). Place it by the rules in

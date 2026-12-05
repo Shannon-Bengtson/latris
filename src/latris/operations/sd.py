@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from latris.operations import sd_inference, sd_scenarios
+from latris.operations import sd_inference, sd_scenarios, sd_uncertainty
 from latris.operations._resolve import resolve_entity
 from latris.operations._sd_eval import parse, slugify
 from latris.operations._units import parse_unit
@@ -660,14 +660,14 @@ def run_monte_carlo(
     root: Path | None = None,
 ) -> dict:
     """Sample every value that has an uncertainty range and summarise the runs as bands."""
-    from latris.operations import sd_montecarlo, uncertainty
+    from latris.operations import sd_montecarlo
 
     paths = require_project(root)
     model = compile_project(**_settings_kwargs(settings), root=paths.root)
     model, world, fixed = _with_world(model, apply_to_all, paths)
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_montecarlo.monte_carlo(
-        model, {k: v for k, v in uncertainty.sd_specs(paths).items() if k not in fixed}, runs=runs, seed=seed,
+        model, {k: v for k, v in sd_uncertainty.sd_specs(paths).items() if k not in fixed}, runs=runs, seed=seed,
         sampling=sampling, variables=variables, scenario=chosen, max_seconds=max_seconds,
     )
     if world:
@@ -721,14 +721,14 @@ def run_sensitivity(
     root: Path | None = None,
 ) -> dict:
     """Swing every constant and initial value low/high and rank them by effect on one result."""
-    from latris.operations import sd_sensitivity, uncertainty
+    from latris.operations import sd_sensitivity
 
     paths = require_project(root)
     model = compile_project(**_settings_kwargs(settings), root=paths.root)
     model, world, _ = _with_world(model, apply_to_all, paths)
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_sensitivity.tornado(
-        model, variable, metric=metric, specs=uncertainty.sd_specs(paths), provenance=_provenance(paths),
+        model, variable, metric=metric, specs=sd_uncertainty.sd_specs(paths), provenance=_provenance(paths),
         pct=pct, scenario=chosen,
     )
     if world:
@@ -789,14 +789,14 @@ def run_compare(
     ``apply_to_all`` values hold in every option, the baseline included. ``reference`` ('baseline' or a
     compared scenario) is what every option is measured against; left out, an option that extends a
     compared scenario is measured against it and the rest against the baseline."""
-    from latris.operations import sd_montecarlo, uncertainty
+    from latris.operations import sd_montecarlo
 
     paths = require_project(root)
     model = compile_project(**_settings_kwargs(settings), root=paths.root)
     model, world, fixed = _with_world(model, apply_to_all, paths)
     options = [sd_scenarios.get(n, paths) for n in dict.fromkeys(scenarios)]
     payload = sd_montecarlo.compare_options(
-        model, {k: v for k, v in uncertainty.sd_specs(paths).items() if k not in fixed}, options,
+        model, {k: v for k, v in sd_uncertainty.sd_specs(paths).items() if k not in fixed}, options,
         variable=variable, metric=metric, runs=runs, seed=seed, sampling=sampling, max_seconds=max_seconds,
         reference=reference,
     )

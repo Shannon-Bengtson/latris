@@ -42,7 +42,6 @@ the decision (Spearman rank correlation).
 from __future__ import annotations
 
 import math
-import random
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -239,51 +238,19 @@ def set_range(
     ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments);
     a Dirichlet takes ``{"n": observations}`` and goes on a chance node or a state's transitions out.
     """
-    paths = require_project(root)
-    t = _target(model_type, target, quantity, strategy, paths)
-    params = dict(params)
-    if t["quantity"] in ("probabilities", "leaving"):
-        if distribution != "dirichlet" or set(params) != {"n"}:
-            raise ValueError(f"{t['label']}: a set of probabilities takes a Dirichlet worth n observations "
-                             "(dirichlet --n 50)")
-    elif distribution == "dirichlet":
-        raise ValueError("a Dirichlet goes on a whole set of probabilities: a chance node, or a Markov state with "
-                         "--quantity leaving")
-    params, rationale = smp.from_mean_sd(distribution, params, rationale)
-    params = _bounded(distribution, params, t["bounded"] and distribution != "dirichlet")
-    entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], rationale=rationale, source_id=source_id, origin=origin,
-                                 checked=check(paths.root, checked))
-    if distribution != "dirichlet":
-        sampler = smp.Sampler(entry)
-        lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
-        if not lo <= t["value"] <= hi:
-            raise ValueError(f"{t['label']}'s current value {t['value']:g} lies outside this distribution "
-                             f"(99.8% of it is between {lo:.3g} and {hi:.3g})")
-    s = unc.load(paths)
-    s.entries = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])] + [entry]
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
-    sha = auto_commit(paths.root, subject=f"Set PSA range on {t['label']}: {distribution}({pretty})",
-                      body=f"target: {t['id']}\ncell: {t['cell']}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {rationale}", paths=[paths.parameter_uncertainty_yaml])
-    return entry, sha
+    from latris.operations import ranges
+
+    return ranges.set_range(model_type, target, distribution, params,
+                            options=ranges.RangeOptions(quantity=quantity, strategy=strategy), rationale=rationale,
+                            source_id=source_id, origin=origin, checked=checked, root=root)
 
 
 def clear_range(model_type: str, target: str, *, quantity: str | None = None, strategy: str | None = None,
                 root: Path | None = None) -> str:
-    paths = require_project(root)
-    t = _target(model_type, target, quantity, strategy, paths)
-    s = unc.load(paths)
-    kept = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])]
-    if len(kept) == len(s.entries):
-        raise ValueError(f"{t['label']} has no range to clear")
-    s.entries = kept
-    key = f"{t['id']}|{t['cell']}"
-    s.correlations = [c for c in s.correlations if key not in (c.a, c.b)]  # a correlation needs both ranges
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    return auto_commit(paths.root, subject=f"Clear PSA range on {t['label']}",
-                       paths=[paths.parameter_uncertainty_yaml])
+    from latris.operations import ranges
+
+    return ranges.clear_range(model_type, target, options=ranges.RangeOptions(quantity=quantity, strategy=strategy),
+                              root=root)
 
 
 def _ranged(model_type: str, target: str, quantity: str | None, strategy: str | None, paths) -> dict[str, Any]:
@@ -407,25 +374,6 @@ def describe_cell(cell: str) -> tuple[str, str | None]:
 
 
 # ── sampling ─────────────────────────────────────────────────────────
-
-
-def _draws(scalar: dict[str, ParameterUncertainty], sets: dict[str, tuple[ParameterUncertainty, list[float]]],
-           runs: int, seed: int, sampling: str,
-           corr: dict[tuple[str, str], float] | None = None) -> list[dict[str, Any]]:
-    """``runs`` joint draws: a value for every scalar range (correlated where ``corr`` says), a probability
-    vector for every Dirichlet one."""
-    corr = {p: r for p, r in (corr or {}).items() if p[0] in scalar and p[1] in scalar}
-    base = (smp.sample(scalar, runs, seed=seed, method=sampling, correlations=corr or None) if scalar
-            else [{} for _ in range(runs)])
-    rng = random.Random(seed + 7919)
-    out = []
-    for sampled in base:
-        d: dict[str, Any] = dict(sampled)
-        for k in sorted(sets):
-            e, probs = sets[k]
-            d[k] = smp.dirichlet(rng, probs, e.params["n"])
-        out.append(d)
-    return out
 
 
 def _summary(values, point: float | None) -> dict[str, Any]:
@@ -615,28 +563,34 @@ def _dt_fixed(t, used: set[str]) -> list[str]:
 
 def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
            root: Path | None = None) -> dict[str, Any]:
-    """Sample every decision-tree input with a range; each option's expected value, how often it's best, EVPI."""
+    """Sample every decision-tree input with a range; each option's expected value, how often it's best, EVPI.
+
+    The draws and the tree's evaluation are the shared Monte Carlo's (``operations/monte_carlo.py``, on the
+    type's uncertainty problem); what is the decision's own (EVPI, EVPPI, the rival) is here."""
     from latris.operations import decision_tree as dt
+    from latris.operations import formalisms
+    from latris.operations import monte_carlo as mc
+    from latris.operations.uncertainty_problem import first_parts
 
     _check_runs(runs)
     paths = require_project(root)
     t = dt.load_tree(root=paths.root)
     if t.problems or t.root is None:  # a tree without problems has its root
         raise ValueError("the decision tree is incomplete; `latris dt check` lists what's missing")
-    scalar, sets, labels, points, apply = _dt_inputs(t, ranges("decision_tree", paths))
+    scalar, sets, labels, points, _ = _dt_inputs(t, ranges("decision_tree", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "
                          "(e.g. `latris dt range 'Launched, high demand' normal --mean 500 --sd 100`)")
     sign = t.sign
     point = _dt_options(t, dt.rollback(t)[0])
-    draws = _draws(scalar, sets, runs, seed, sampling, correlations("decision_tree", paths=paths))
-    values: dict[str, list[float]] = {o: [] for o in point}
+    prob = formalisms.get("decision_tree").problem.build(paths, {})  # type: ignore[union-attr]
+    sampled = mc.draw(prob, runs, seed=seed, sampling=sampling)
+    _, columns = mc.evaluate(prob, sampled)
+    draws = [first_parts(d, sets) for d in sampled]
+    values: dict[str, list[float]] = {o: columns[f"{o} (expected value)"] for o in point}
     best_count = dict.fromkeys(point, 0)
-    for d in draws:
-        opts = _dt_options(t, dt.rollback(apply(d))[0])
-        for o, v in opts.items():
-            values[o].append(v)
-        best_count[max(opts, key=lambda o: (sign * opts[o], -list(opts).index(o)))] += 1
+    for i in range(runs):
+        best_count[max(point, key=lambda o: (sign * values[o][i], -list(point).index(o)))] += 1
     means = {o: math.fsum(v) / runs for o, v in values.items()}
     order = sorted(point, key=lambda o: (-sign * means[o], list(point).index(o)))
     best = order[0]
@@ -860,17 +814,22 @@ def _mk_fixed(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str, A
 
 def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
                root: Path | None = None) -> dict[str, Any]:
-    """Sample every Markov input with a range; costs and outcomes per strategy, the CEAC and the EVPI."""
+    """Sample every Markov input with a range; costs and outcomes per strategy, the CEAC and the EVPI.
+
+    The draws and the model's evaluation are the shared Monte Carlo's (``operations/monte_carlo.py``); the
+    decision's own results (the CEAC, EVPI, EVPPI) are here."""
     import numpy as np
 
-    from latris.operations import markov
+    from latris.operations import formalisms, markov
+    from latris.operations import monte_carlo as mc
+    from latris.operations.uncertainty_problem import first_parts
 
     _check_runs(runs)
     paths = require_project(root)
     m = markov.load(root=paths.root)
     if m.problems:
         raise ValueError("the Markov model is incomplete; `latris markov check` lists what's missing")
-    scalar, sets, labels, points, leaving, apply = _mk_inputs(m, ranges("markov", paths))
+    scalar, sets, labels, points, leaving, _ = _mk_inputs(m, ranges("markov", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "
                          "(e.g. `latris markov range 'Healthy -> Sick' beta --mean 0.1 --sd 0.02`)")
@@ -878,17 +837,15 @@ def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
     strategies = m.strategy_names()
     names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]
     point = {n: markov.totals(m, x)[:2] for n, x in zip(names, strategies, strict=True)}
-    draws = _draws(scalar, sets, runs, seed, sampling, correlations("markov", paths=paths))
-    cost = np.zeros((runs, len(strategies)))
-    out = np.zeros((runs, len(strategies)))
-    rescaled = 0
-    for i, d in enumerate(draws):
-        mi = apply(d)
-        hit = False
-        for j, x in enumerate(strategies):
-            cost[i, j], out[i, j], r = markov.totals(mi, x, rescale=True)
-            hit = hit or r
-        rescaled += hit
+    hits: list[int] = []
+    prob = formalisms.get("markov").problem.build(paths, {"rescaled": hits})  # type: ignore[union-attr]
+    sampled = mc.draw(prob, runs, seed=seed, sampling=sampling)
+    _, columns = mc.evaluate(prob, sampled)
+    draws = [first_parts(d, sets) for d in sampled]
+    ou = s.outcome_units or "outcome"
+    cost = np.ascontiguousarray(np.array([columns[f"{n} cost"] for n in names], dtype=float).T)
+    out = np.ascontiguousarray(np.array([columns[f"{n} {ou}"] for n in names], dtype=float).T)
+    rescaled = len(hits)
     results = [{"strategy": n, "cost": float(cost[:, j].mean()), "outcome": float(out[:, j].mean())}
                for j, n in enumerate(names)]
     rows = markov.incremental(results) if len(names) > 1 else []

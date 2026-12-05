@@ -66,7 +66,7 @@ def sensitivity(
     ``bn set-uncertainty``), otherwise the whole of 0 to 1 — said so in
     ``range_source``, because a 0-to-1 swing overstates what's plausible.
     """
-    from latris.operations import uncertainty as unc
+    from latris.operations import bn_uncertainty
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     target_id = resolve_target(target, substrate)
@@ -91,12 +91,12 @@ def sensitivity(
     base_net = build_network(ss_map, base_map)
     baseline = query_marginals(base_net, [target_id], evidence_ids)[target_id][target_state]
 
-    specs = unc.bn_specs(paths)
+    specs = bn_uncertainty.bn_specs(paths)
 
     def cell_range(node_id: str, entry, row, p: float) -> tuple[float, float, str]:  # noqa: ANN001
         node_specs = specs.get(node_id, {})
-        spec = node_specs.get(unc.row_cell(entry.parents, row.parent_states)) if entry.parents else None
-        spec = spec or node_specs.get(unc.BN_TABLE)
+        spec = node_specs.get(bn_uncertainty.row_cell(entry.parents, row.parent_states)) if entry.parents else None
+        spec = spec or node_specs.get(bn_uncertainty.BN_TABLE)
         if spec is None or not 0 < p < 1:
             return 0.0, 1.0, "any value from 0 to 1"
         from latris.operations._sampling import Sampler

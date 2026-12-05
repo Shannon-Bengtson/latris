@@ -317,6 +317,8 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    problem=_risk_mc.problem("bow_tie", "latris bowtie uncertainty"),
+    range_slot=_risk_mc.range_slot("bow_tie"),
     cli=("latris.cli.bowtie_cmd", "bowtie"),
     routes="latris.server.routes.bowtie",
 ))

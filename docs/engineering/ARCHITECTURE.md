@@ -290,6 +290,8 @@ declares a `Formalism` with the hooks the shared code calls:
 | `implies_independences` | its links read as a causal DAG, so two factors d-separated by others can be held independent in a dataset (the `implied-independence` test) |
 | `data_tester` (module with `MEASURES`, `observations`, `check` and `evaluate`) | tests against data: the type's outputs at a dataset's held-out rows, fitted on the training rows inside the test where the split says so ([MODEL_TESTING.md](MODEL_TESTING.md)) |
 | `links_from_values` | the Build → Formalise gate: a type whose formulas add its links (the equation model) needn't be connected in Build |
+| `problem` (`operations/uncertainty_problem.ProblemSource`) | uncertainty: the values that can carry a range and a function from them to the type's outputs; global sensitivity (Sobol, Morris) is for every type that declares one, and reads nothing else of it. Monte Carlo is one loop on a problem (`operations/monte_carlo.py`: `draw`, honouring the problem's `correlations` and drawing its sets of probabilities, `evaluate`, and `run`, which summarises): the risk types' and the equation model's call `run`, adding only their own columns; the decision tree's and Markov model's PSA draw and evaluate there and add the decision's own results (EVPI, EVPPI, the CEAC), and a Bayesian network's (its problem is `bn_montecarlo.table_problem`, under a scenario's evidence, fixed rows and set factors; the options comparison asks every option on the same draws). System dynamics' outputs are series (`sd_montecarlo.series_problem`): its bands, its options comparison and its tests against data draw and evaluate there too. A problem keeps the random stream its sets were always drawn from (`set_stream`, `point_parts`), so recorded results re-run the same. `tests/operations/test_monte_carlo.py` holds each to the payloads its own loop gave The one-at-a-time tornado (`operations/tornado.py`) runs on it too: a type with a `problem` and no tornado declared at the `analyse.sensitivity` step gets one, its result kind named from its global sensitivity's (`ft-gsa` → `ft-tornado`, `formalisms/tornado.py`), and the foundations entries for both analyses derive their `applies_to` from the formalisms |
+| `range_slot`, `range_options` | ranges (`operations/ranges.py`): how a person's target names one of its values that can carry a distribution (an `InputSlot`: where it is stored, its current point, its truncation), and which of `quantity`, `given`, `strategy`, `row` it reads; setting and clearing a range is then the same call for every type. Every type with a `problem` has one (`tests/operations/test_ranges.py`) |
 | `parameter_sources` | evidence coverage for a type whose claims are its own values and formulas, each naming its source (the equation model), not its links |
 | `ResultKind.superseded_by_wider` | which runs reports show (a newer run over a wider scope replaces an older one) |
 
@@ -298,7 +300,11 @@ outside the type's own modules — add a field here instead: `tests/test_no_type
 whole package apart from each type's own code (its operations, CLI, routes, schema), and
 `tests/operations/test_no_type_branches.py` scans the shared layers (`operations/`, `exporters/`,
 `server/`, `ai/`, `diff/`) with a wider pattern (`mt`, `in (...)` lists). Both read the type ids from the
-registry, so a new type is covered when it is registered.
+registry, so a new type is covered when it is registered. A third, `tests/test_no_type_tables.py`,
+catches a type named without a branch: nothing may default to a type, and type ids written as literals
+in shared code (a dict keyed by type, an `applies_to` tuple) only go down, from the per-module counts in
+`tests/type_literals.txt` (latris#153). A type's CLI and route modules count as its own only when its
+formalism declares them (`cli`, `routes`).
 
 Four things stay central on purpose, because each is a single registry or a
 static schema:
