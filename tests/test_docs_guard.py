@@ -325,3 +325,68 @@ def test_help_topics_refer_to_topics_by_their_titles() -> None:
         if ref not in titles
     ]
     assert wrong == [], "help topics that point at no topic's title:\n" + "\n".join(wrong)
+
+
+# ── the project's files ──────────────────────────────────────────────
+
+
+def _file_map() -> str:
+    text = _text(ROOT / "docs" / "engineering" / "SCHEMA_NOTES.md")
+    return text.split("## Entity → file map", 1)[1].split("\n## ", 1)[0]
+
+
+def _layout_paths() -> dict[str, bool]:
+    """Every path a ProjectPaths property names, relative to the project, and whether it is a directory."""
+    import inspect
+
+    from latris.repo.layout import ProjectPaths
+
+    paths = ProjectPaths(Path("/p"))
+    out = {}
+    for name, member in inspect.getmembers(ProjectPaths):
+        if isinstance(member, property) and isinstance(value := getattr(paths, name), Path) and value != paths.root:
+            rel = value.relative_to("/p").as_posix()
+            out[rel] = "." not in value.name or name.endswith("_dir")
+    return out
+
+
+@cache
+def _package_source() -> str:
+    return "\n".join(_text(p) for p in PKG.rglob("*.py"))
+
+
+def _made_by_a_method(path: str) -> bool:
+    """A path one of ProjectPaths' methods makes: a view, a type's roles, its parameters or its contract."""
+    from latris.schema.model_types import list_model_types
+
+    types = {s.id: s for s in list_model_types()}
+    if re.fullmatch(r"views/(\{[^}]+\}|<[^>]+>)\.yaml|views/contracts/(\{[^}]+\}|<[^>]+>)\.yaml", path):
+        return True
+    if m := re.fullmatch(r"views/(?:\w+)\.yaml|views/contracts/(\w+)\.yaml", path):
+        return m.group(1) is None or m.group(1) in types
+    if m := re.fullmatch(r"views/roles/(\w+|\{[^}]+\})-roles\.yaml", path):
+        return m.group(1).startswith("{") or m.group(1) in types
+    if m := re.fullmatch(r"views/parameters/([a-z_]+)-([a-z_]+|\{[a-z_,]+\})\.yaml", path):
+        kind, attrs = m.groups()
+        return kind in types and all(
+            a in types[kind].values or f'"{a}"' in _package_source() for a in attrs.strip("{}").split(",")
+        )
+    return False
+
+
+def test_the_file_map_is_the_layout() -> None:
+    fmap = _file_map()
+    layout = _layout_paths()
+    named = set()
+    for cell in re.findall(r"^\|[^|]*\|[^|]*\|(.*)\|\s*$", fmap, re.M):
+        named |= {p.rstrip("/") for p in re.findall(r"`([^`\s]+)`", cell) if "/" in p or "." in p}
+    wrong = []
+    for path in sorted(named):
+        directory = re.sub(r"/[^/]*[<{][^/]*$", "", path)  # a file named by a pattern: its directory
+        if path in layout or (directory != path and directory in layout) or _made_by_a_method(path):
+            continue
+        wrong.append(f"the file map names {path}, which repo/layout.py doesn't make")
+    for path, is_dir in sorted(layout.items()):
+        if not is_dir and path not in named:
+            wrong.append(f"repo/layout.py makes {path}; the file map leaves it out")
+    assert wrong == [], "SCHEMA_NOTES.md → Entity → file map:\n" + "\n".join(wrong)

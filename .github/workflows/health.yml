@@ -57,8 +57,10 @@ jobs:
         id: report
         env:
           LATRIS_AI_MOCK: "1"
+          GH_TOKEN: ${{ github.token }}  # the docs' status lines: is the issue they name still open?
         run: |
           python scripts/health_report.py --title "latris health report" --src src/latris \
+            --docs docs --docs README.md --docs llms.txt --docs src/latris/server/help_topics \
             --pytest-args "-n auto" \
             --ratchet tests/complexity_exceptions.txt --ratchet tests/type_errors.txt \
             --ratchet tests/server/untested_routes.txt --ratchet worked_example/not_in_worked_example.txt \

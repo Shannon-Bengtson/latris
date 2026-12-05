@@ -134,68 +134,25 @@ schema".
 
 ## Repository layout (modelling project)
 
+The top level of a project; every file in it, with its schema model, is in
+[`SCHEMA_NOTES.md`](SCHEMA_NOTES.md) → "Entity → file map", which a guard holds
+to `repo/layout.py`.
+
 ```
 project-name/
-├── project.yaml                   # problem statement, schema version, config
-├── research-base/
-│   ├── references.yaml            # reference library (primary evidence store)
-│   ├── references.bib             # reserved for BibTeX import/export (created empty)
-│   └── notes.md                   # user research notes
-├── substrate/
-│   ├── conceptual.yaml            # Layer 2 lingua franca: entities + edges
-│   ├── attributes/                # per-entity attributes, one file per type
-│   │   ├── descriptions.yaml
-│   │   ├── confidence.yaml
-│   │   └── polarity.yaml
-│   └── mappings.yaml              # mapping registry (Layer 2 ↔ Layer 3)
-├── views/
-│   ├── cld.yaml                   # CLD projection
-│   ├── dag.yaml                   # DAG projection
-│   ├── roles/                     # <model_type>-roles.yaml: formalism roles
-│   ├── parameters/                # <model_type>-<attribute>.yaml: bn-cpt.yaml, etc.
-│   └── contracts/                 # <model_type>.yaml: inputs and outputs (contract, predict)
-├── data/                          # dataset management
-│   ├── datasets.yaml              # DatasetLibrary (all registered datasets)
-│   ├── versions.yaml              # DatasetVersionLibrary (all snapshots)
-│   ├── files/                     # raw CSV/TSV files by dataset name
-│   └── actions/                   # per-dataset audit logs (one file per dataset)
-│       └── {dataset_id}.yaml      # DataActionLog
-├── analysis/                      # analysis outputs + interpretation
-│   ├── findings.jsonl             # append-only findings log
-│   ├── interpretation.yaml        # InterpretSection content
-│   ├── runs.jsonl                 # AnalysisRun records (operations/analysis_runs.py)
-│   ├── outputs/<run_id>.json      # recorded results (operations/analysis_results.py)
-│   └── report.yaml                # results hidden from reports
-├── layout/                        # excluded from semantic diffs
-│   └── canvas.layout.yaml
-├── provenance/                    # the seven kinds of entry, one file each, and the other logs
-│   ├── evidence.yaml              # citations: the claim layer
-│   ├── assumptions.yaml
-│   ├── decisions.yaml             # with why each model type was chosen (project choose)
-│   ├── challenges.yaml
-│   ├── signoffs.yaml
-│   ├── sessions.yaml
-│   ├── questions.yaml
-│   ├── exclusions.yaml
-│   ├── predictions.yaml
-│   ├── person-input.yaml          # what the person said at each checkpoint
-│   ├── review-sessions.yaml       # ReviewSession lifecycle records
-│   └── elicitations/              # per-session files
-├── ai/
-│   ├── interactions.jsonl         # append-only AI log
-│   └── project-context.md
-├── tests/
-│   ├── tests.yaml                 # the tests of the model (operations/model_tests.py)
-│   └── runs.jsonl                 # every run of one, append-only
-├── communicate/                   # report, story and explorer configuration
-├── reports/
-│   ├── draft.md
-│   └── exports/                   # git-ignored by default
-└── .graph-tooling/
-    ├── version                    # schema version, for migrations
-    ├── lineage-node.yaml          # current version metadata
-    ├── milestones.yaml            # milestone log for current branch
-    └── telemetry.jsonl            # local telemetry mirror, git-ignored (TELEMETRY.md)
+├── project.yaml        # problem statement, schema version, config
+├── research-base/      # references and research notes
+├── substrate/          # Layer 2: factors and links, their attributes, the mapping registry
+├── views/              # Layer 3: one file per model type, its roles, parameters and contract
+├── data/               # datasets, their versions and audit logs
+├── analysis/           # recorded runs and results, findings, interpretation
+├── tests/              # the tests of the model and their runs
+├── provenance/         # the entries (evidence, assumptions, decisions, ...) and the other logs
+├── ai/                 # the AI interaction log and project context
+├── layout/             # canvas positions, excluded from semantic diffs
+├── communicate/        # report, story and explorer configuration
+├── reports/            # draft and (git-ignored) exports
+└── .graph-tooling/     # schema version, lineage, milestones, local telemetry
 ```
 
 Layout is a separate top-level folder (GeNIe's insight extended to separate

@@ -167,7 +167,8 @@ Two scheduled runs look at what a push doesn't:
   files, so the trend shows), audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture), duplication (jscpd), lint beyond the project's rules, and the length
-  of each ratchet list. The report is the run's summary page, kept as an artifact for 90 days. It fails
+  of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
+  name a closed issue (`--docs`; it needs the network, so it isn't in the suite). The report is the run's summary page, kept as an artifact for 90 days. It fails
   only on a known vulnerability or a failing test; then it opens an issue labelled `health-check` (or
   comments on the open one) and closes it when a run passes. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
