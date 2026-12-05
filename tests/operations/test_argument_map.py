@@ -185,11 +185,11 @@ def test_surfaces(project):
 
     client = TestClient(create_app(project_root=project))
     assert client.get("/api/argument/map").json()["elements"]
-    r = client.post("/api/argument/element", json={"node": "Patients want it", "element": "claim"})
+    r = client.post("/api/argument/element", json={"target": "Patients want it", "element": "claim"})
     assert r.status_code == 200
     r = client.post("/api/argument/link", json={"link": "Patients want it -> Fund the drug", "qualifier": "possibly"})
     assert r.status_code == 200 and r.json()["result"]["warrant"] == "Patient preference is a funding criterion"
-    r = client.post("/api/argument/claim", json={"node": "We can afford it", "assessment": "accepted"})
+    r = client.post("/api/argument/claim", json={"target": "We can afford it", "assessment": "accepted"})
     assert r.status_code == 200
     assert client.get("/api/checks/structure/argument_map").json()["ready"]
     res = client.post("/api/argument/analyse", json={"record": False}).json()

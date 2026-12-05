@@ -31,7 +31,8 @@ ENTRY_WORDS = {
 # A field that says something else by the same word, not the rationale: each one explained.
 DOMAIN_WORDS: dict[str, set[str]] = {
     # An argument map's link names the reason its premises share (premises under one reason support jointly).
-    "LinkRequest": {"reason"},
+    "ArgumentLinkInput": {"reason"},
+    "ArgumentLinkEntry": {"reason"},
     "SpecArgumentLink": {"reason"},
     # A response: why a model type has no interpretation yet. Nobody writes it.
     "SkippedModelType": {"reason"},

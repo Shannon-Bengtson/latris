@@ -42,7 +42,7 @@ def _ranges(root: Path) -> dict[str, dict[str, float]]:
 
 
 def test_element(client: TestClient, project: Path) -> None:
-    r = client.post("/api/bowtie/element", json={"node": "Loss of containment", "element": "top_event"})
+    r = client.post("/api/bowtie/element", json={"target": "Loss of containment", "element": "top_event"})
     assert r.status_code == 200
     assert r.json()["result"] == {"target_id": _id(project, "Loss of containment"), "element": "top_event"}
     assert r.json()["commit_sha"] == git.head_sha(project)
@@ -51,10 +51,10 @@ def test_element(client: TestClient, project: Path) -> None:
 
 def test_element_errors(client: TestClient, project: Path) -> None:
     before = bt.get_elements(root=project)
-    bad = client.post("/api/bowtie/element", json={"node": "Fire", "element": "bogus"})
-    assert bad.status_code == 422 and "not a bow-tie element" in bad.json()["detail"]
-    assert client.post("/api/bowtie/element", json={"node": "Nope", "element": "threat"}).status_code == 404
-    link = client.post("/api/bowtie/element", json={"node": "Gas detection -> Fire", "element": "barrier"})
+    bad = client.post("/api/bowtie/element", json={"target": "Fire", "element": "bogus"})
+    assert bad.status_code == 422 and "top_event" in str(bad.json()["detail"])
+    assert client.post("/api/bowtie/element", json={"target": "Nope", "element": "threat"}).status_code == 404
+    link = client.post("/api/bowtie/element", json={"target": "Gas detection -> Fire", "element": "barrier"})
     assert link.status_code == 422 and "is a link" in link.json()["detail"]
     assert bt.get_elements(root=project) == before
 

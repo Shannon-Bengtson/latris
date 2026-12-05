@@ -91,6 +91,9 @@ def _formalisms(root: Path) -> None:
     _mcda(root)
     _dt(root)
     _et(root)
+    _argument(root)
+    _bowtie(root)
+    _ft(root)
 
 
 # ── mcda ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -156,6 +159,46 @@ def _et(root: Path) -> None:
     et.set_probability("ET detected", 0.9, root=root)
     et.set_probability("ET ignition", 0.1, root=root)
     et.set_frequency("ET leak", 0.01, root=root)
+
+
+def _argument(root: Path) -> None:
+    """An argument map: a conclusion, one premise for it, and a factor not yet in the map."""
+    from latris.operations import argument_map as am
+    from latris.operations import edges, nodes
+
+    for label in ("Keep the rota", "Volunteers can cope", "Rota is fair"):
+        nodes.add_node(label, kind="concept", root=root)
+    am.set_element("Keep the rota", "conclusion", root=root)
+    am.set_element("Volunteers can cope", "claim", root=root)
+    edges.add_edge("Volunteers can cope", "Keep the rota", kind="support", root=root)
+
+
+def _bowtie(root: Path) -> None:
+    """A bow-tie: a threat, through a barrier, to the top event, and on to a consequence."""
+    from latris.operations import bow_tie as bt
+    from latris.operations import edges, nodes
+
+    line = ("Inflow left on", "High-level alarm", "Tank overflows", "Spill")
+    for label, element in zip(line, ("threat", "barrier", "top_event", "consequence"), strict=True):
+        nodes.add_node(label, kind="event", root=root)
+        bt.set_element(label, element, root=root)
+    for a, b in zip(line, line[1:], strict=False):
+        edges.add_edge(a, b, kind="causal", root=root)
+
+
+def _ft(root: Path) -> None:
+    """A fault tree: a top event with two basic events under an OR gate, one with a probability."""
+    from latris.operations import edges, nodes
+    from latris.operations import fault_tree as ft
+
+    for label, event in (("Pump fails", "top_event"), ("Seal leaks", "basic_event"),
+                         ("Motor burns out", "basic_event")):
+        nodes.add_node(label, kind="event", root=root)
+        ft.set_event(label, event, root=root)
+        if event == "basic_event":
+            edges.add_edge(label, "Pump fails", kind="logical", root=root)
+    ft.set_gate("Pump fails", "or", root=root)
+    ft.set_probability("Motor burns out", 0.01, root=root)
 
 
 def _bn(root: Path) -> None:

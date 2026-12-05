@@ -35,7 +35,7 @@ def _roles(root: Path) -> dict[str, str]:
 
 
 def test_event(client: TestClient, project: Path) -> None:
-    r = client.post("/api/ft/event", json={"node": "Loss of cooling", "event_type": "top_event"})
+    r = client.post("/api/ft/event", json={"target": "Loss of cooling", "event_type": "top_event"})
     assert r.status_code == 200
     top = next(e.id for e in node_ops.list_nodes(root=project) if e.label == "Loss of cooling")
     assert r.json()["result"] == {"target_id": top, "event_type": "top_event"}
@@ -45,15 +45,15 @@ def test_event(client: TestClient, project: Path) -> None:
 
 
 @pytest.mark.parametrize(("body", "status", "detail"), [
-    ({"node": "Loss of cooling", "event_type": "bogus"}, 422, "not a fault-tree event type"),
-    ({"node": "Nope", "event_type": "top_event"}, 404, "Nope"),
-    ({"node": "Pump fails -> Loss of cooling", "event_type": "basic_event"}, 422, "is a link"),
+    ({"target": "Loss of cooling", "event_type": "bogus"}, 422, "top_event"),
+    ({"target": "Nope", "event_type": "top_event"}, 404, "Nope"),
+    ({"target": "Pump fails -> Loss of cooling", "event_type": "basic_event"}, 422, "is a link"),
 ])
 def test_event_errors(client: TestClient, project: Path, body: dict, status: int, detail: str) -> None:
     r = client.post("/api/ft/event", json=body)
-    assert r.status_code == status and detail in r.json()["detail"]
+    assert r.status_code == status and detail in str(r.json()["detail"])
     assert _roles(project) == {}
 
 
 def test_event_needs_a_type(client: TestClient) -> None:
-    assert client.post("/api/ft/event", json={"node": "Loss of cooling"}).status_code == 422
+    assert client.post("/api/ft/event", json={"target": "Loss of cooling"}).status_code == 422
