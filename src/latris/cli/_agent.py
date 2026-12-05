@@ -31,23 +31,12 @@ import os
 
 import typer
 
-from latris.operations.commit import FOR_PERSON_ENV, RECORDED_BY_AGENT_ENV
+from latris.operations.commit import RECORDED_BY_AGENT_ENV
+from latris.operations.identity import AGENT_ENV, default_by, detected_agent, require_person
 from latris.schema.common import DEFAULT_ORIGIN_ENV
 
-AGENT_ENV = "LATRIS_AGENT"
-
-
-def detected_agent() -> str | None:
-    """The name of the AI agent running this process, or None for a person."""
-    explicit = os.environ.get(AGENT_ENV, "").strip()
-    if explicit:
-        return None if explicit.lower() in {"none", "0", "false", "no"} else explicit
-    named = os.environ.get("AI_AGENT", "").strip()
-    if named:
-        return named
-    if os.environ.get("CLAUDECODE", "").strip() == "1":
-        return "claude-code"
-    return None
+__all__ = ["AGENT_ENV", "CONFIRMED_BY_PERSON", "apply_agent_defaults", "default_by", "detected_agent",
+           "require_person"]
 
 
 def apply_agent_defaults() -> None:
@@ -59,13 +48,6 @@ def apply_agent_defaults() -> None:
     os.environ[RECORDED_BY_AGENT_ENV] = agent
 
 
-def default_by(value: str | None) -> str:
-    """Resolve a ``--by`` / ``--verified-by`` left unset: ``ai`` under an agent, else ``human``."""
-    if value is not None:
-        return value
-    return "ai" if detected_agent() else "human"
-
-
 CONFIRMED_BY_PERSON = typer.Option(
     False,
     "--confirmed-by-person",
@@ -73,17 +55,3 @@ CONFIRMED_BY_PERSON = typer.Option(
     "Not needed when a person runs the command.",
 )
 
-
-def require_person(confirmed: bool, action: str) -> None:
-    """Gate an action that records a person's judgement when an agent runs it."""
-    agent = detected_agent()
-    if agent is None:
-        return
-    if not confirmed:
-        raise ValueError(
-            f"{action} records a person's judgement, and this command is being run by an AI agent ({agent}). "
-            "If the person reviewed it themselves and asked you to record it, re-run with "
-            "--confirmed-by-person (the commit notes that you recorded it for them). Otherwise leave it "
-            "for them to do."
-        )
-    os.environ[FOR_PERSON_ENV] = "1"

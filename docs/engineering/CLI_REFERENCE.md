@@ -40,7 +40,7 @@ one are by command group.
 | **Test** | `test add`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding list`, `finding show` |
-| Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret set-prose`, `interpret show` |
+| Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret sections`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
 | Communicate: Sharing | `export spec`, `link`, `sync link` |

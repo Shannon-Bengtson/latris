@@ -21,11 +21,18 @@ ALLOWED = Path(__file__).with_name("untested_routes.txt")
 
 
 def _routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Every route but those built from an operation spec with an example: ``tests/test_operation_parity.py``
+    calls each of those (and its command) with its examples."""
+    from latris.operations.spec import OPERATIONS
+
     # latris's own routes only: an installed plugin (the Latris app's, in a
     # shared dev environment) brings routes this repo neither has nor tests.
     monkeypatch.setattr(app_module, "_register_plugins", lambda app: None)
     app = create_app(project_root=tmp_path)
-    return [(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops]
+    return [
+        (m.upper(), p) for p, ops in app.openapi()["paths"].items() for m, spec in ops.items()
+        if not OPERATIONS.get(spec.get("x-latris-operation", ""), None) or not OPERATIONS[spec["x-latris-operation"]].examples
+    ]
 
 
 def _named_in(path: str, text: str) -> bool:

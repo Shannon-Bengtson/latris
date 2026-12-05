@@ -25,7 +25,11 @@ from latris.schema.workflow import is_place
 
 
 def declared_place(func: Callable[..., Any]) -> str | None:
-    """The place ``func``'s module declares for it, or None if it declares none."""
+    """The place ``func``'s module declares for it, or None if it declares none. A command or route built from
+    an operation's spec carries its step itself (``__latris_place__``)."""
+    own = getattr(func, "__latris_place__", None)
+    if own:
+        return own
     module = sys.modules.get(getattr(func, "__module__", "") or "")
     spec = getattr(module, "PLACE", None)
     if isinstance(spec, str):

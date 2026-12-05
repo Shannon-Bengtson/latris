@@ -967,7 +967,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["evidence", "remove", "Volunteer burnout -> Volunteer departures", "polarity", "jones2018",
             "--rationale", "Only read second-hand; not enough on its own."])
     ex.run(["ref", "remove", "jones2018", "--rationale", "No longer cited."])
-    ex.note("Prose written before the model changes is flagged as out of date.")
+    ex.note("Prose written before the model changes is flagged as out of date. A model type's interpretation has "
+            "set sections; `interpret sections` lists them and the prompt that writes each.")
+    ex.run(["interpret", "sections", "cld"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "set-prose", "structural_summary",
             "Three factors form one reinforcing loop.", "--by", "ai"])

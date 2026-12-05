@@ -126,6 +126,6 @@ def test_interpretation_sections(loop: Path) -> None:
     update_selected_models(["cld"])
     made = _json("interpret", "initialise")["result"]["sections"]
     assert any(s["claims"] for s in made)
-    listed = _json("interpret", "list")["result"]
-    assert {s["section"] for s in listed} == {s["section"] for s in made}
+    listed = _json("interpret", "list")["result"]["sections"]
+    assert {s["section_type"] for s in listed} == {s["section_type"] for s in made}
     assert all(s["title"] for s in listed)

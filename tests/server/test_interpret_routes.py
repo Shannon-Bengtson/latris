@@ -77,7 +77,7 @@ def test_initialise_response_includes_hedge_signals(
     )
     resp = client.post("/api/interpret/initialise")
     assert resp.status_code == 200
-    body = resp.json()
+    body = resp.json()["result"]
     assert body["sections"]
     cld_section = next(s for s in body["sections"] if s["model_type"] == "cld")
     assert "hedge_active" in cld_section
@@ -144,25 +144,27 @@ def test_refresh_claims_single_section(
     initialise_sections(root=project_with_cld)
     section_id = _first_section_id(client)
 
-    resp = client.post(f"/api/interpret/refresh-claims/{section_id}")
+    resp = client.post("/api/interpret/refresh-claims", json={"section": section_id})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["section"]["id"] == section_id
+    (section,) = body["result"]["sections"]
+    body["result"] = section
+    assert body["result"]["id"] == section_id
     # Decoration is applied to the single-section response too.
-    assert "hedge_active" in body["section"]
-    assert "coverage_ratio" in body["section"]
+    assert "hedge_active" in body["result"]
+    assert "coverage_ratio" in body["result"]
     # Structural claims are extracted deterministically from the substrate.
-    assert body["section"]["claims"], "expected non-empty extracted claims"
+    assert body["result"]["claims"], "expected non-empty extracted claims"
     assert body["commit_sha"]
 
 
 def test_refresh_all_claims(client: TestClient, project_with_cld: Path) -> None:
     initialise_sections(root=project_with_cld)
-    resp = client.post("/api/interpret/refresh-all-claims")
+    resp = client.post("/api/interpret/refresh-claims", json={})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["sections"], "expected sections in refresh-all response"
-    for s in body["sections"]:
+    assert body["result"]["sections"], "expected sections in refresh-all response"
+    for s in body["result"]["sections"]:
         assert "hedge_active" in s
         assert "coverage_ratio" in s
     assert body["commit_sha"]
@@ -175,15 +177,15 @@ def test_patch_prose_saves_human_edit(
     section_id = _first_section_id(client)
 
     resp = client.patch(
-        f"/api/interpret/{section_id}/prose",
+        f"/api/interpret/sections/{section_id}/prose",
         json={"prose": "Hand-written interpretation."},
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["section"]["id"] == section_id
-    assert body["section"]["prose"] == "Hand-written interpretation."
-    assert body["section"]["generation_state"] == "edited"
-    assert "hedge_active" in body["section"]
+    assert body["result"]["id"] == section_id
+    assert body["result"]["prose"] == "Hand-written interpretation."
+    assert body["result"]["generation_state"] == "edited"
+    assert "hedge_active" in body["result"]
     assert body["commit_sha"]
 
 
@@ -232,13 +234,13 @@ def test_generate_prose_happy_path(
     initialise_sections(root=project_with_cld)
     section_id = _first_section_id(client)
 
-    resp = client.post(f"/api/interpret/generate-prose/{section_id}")
+    resp = client.post(f"/api/interpret/sections/{section_id}/generate-prose")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["section"]["id"] == section_id
-    assert body["section"]["prose"] == "Generated structural interpretation."
-    assert body["section"]["generation_state"] == "generated"
-    assert "hedge_active" in body["section"]
+    assert body["result"]["section"]["id"] == section_id
+    assert body["result"]["section"]["prose"] == "Generated structural interpretation."
+    assert body["result"]["section"]["generation_state"] == "generated"
+    assert "hedge_active" in body["result"]["section"]
     assert body["commit_sha"]
 
 
@@ -281,7 +283,7 @@ def test_generate_prose_blocked_by_completeness_gate(
     )
     save_report(report, subject="seed blocking report", root=project_with_cld)
 
-    resp = client.post(f"/api/interpret/generate-prose/{section_id}")
+    resp = client.post(f"/api/interpret/sections/{section_id}/generate-prose")
     assert resp.status_code == 409
     detail = resp.json()["detail"]
     assert detail["error"] == "gate_blocked" and detail["stage"] == "interpret"
@@ -327,9 +329,9 @@ def test_generate_prose_blocking_mode_passes_when_no_required_gaps(
     )
     save_report(report, subject="seed non-blocking report", root=project_with_cld)
 
-    resp = client.post(f"/api/interpret/generate-prose/{section_id}")
+    resp = client.post(f"/api/interpret/sections/{section_id}/generate-prose")
     assert resp.status_code == 200
-    assert resp.json()["section"]["prose"] == "Prose despite recommended gap."
+    assert resp.json()["result"]["section"]["prose"] == "Prose despite recommended gap."
 
 
 def test_initialise_says_why_a_model_type_got_no_sections(tmp_path: Path, git_identity) -> None:
@@ -345,7 +347,7 @@ def test_initialise_says_why_a_model_type_got_no_sections(tmp_path: Path, git_id
     add_node("Runoff", root=root)
     add_edge("Rainfall", "Runoff", root=root)
 
-    body = TestClient(create_app(project_root=root)).post("/api/interpret/initialise").json()
+    body = TestClient(create_app(project_root=root)).post("/api/interpret/initialise").json()["result"]
     assert body["sections"] == []
     assert [s["model_type"] for s in body["skipped"]] == ["cld"]
     assert body["skipped"][0]["reason"]

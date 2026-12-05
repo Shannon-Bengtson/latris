@@ -25,6 +25,8 @@ from latris.ai.adapters import mock_enabled
 from latris.ai.adapters.base import LLMCallError
 from latris.operations._resolve import ResolveError
 from latris.operations.errors import NotFoundError
+from latris.operations.gates import GateBlockedError
+from latris.operations.spec import to_json
 from latris.repo.git import GitError, IdentityError
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import NotAProjectError, SchemaVersionError
@@ -259,6 +261,14 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     @app.exception_handler(ResolveError)
     async def _resolve_error(_request: Request, exc: ResolveError) -> JSONResponse:
         return JSONResponse(status_code=404, content={"error": "resolve_error", "detail": str(exc)})
+
+    @app.exception_handler(GateBlockedError)
+    async def _gate_blocked(_request: Request, exc: GateBlockedError) -> JSONResponse:
+        # A stage refused while the gate into it has an item that blocks (prose while the gate into
+        # Interpret is red): 409, with the items, so the app can show what to do.
+        return JSONResponse(status_code=409, content={"detail": {
+            "error": "gate_blocked", "stage": exc.gate.to_stage, "message": str(exc),
+            "items": [to_json(i) for i in exc.items]}})
 
     @app.exception_handler(ValueError)
     async def _value_error(_request: Request, exc: ValueError) -> JSONResponse:

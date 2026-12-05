@@ -90,8 +90,8 @@ def test_initialise_reports_skipped_types(empty: Path) -> None:
 def test_initialise_and_list_as_json(loop: Path) -> None:
     result = runner.invoke(app, ["--json", "interpret", "initialise"])
     sections = json.loads(result.output)["result"]["sections"]
-    assert sections and {"section", "title", "claims", "prose", "state", "stale"} <= set(sections[0])
-    listed = json.loads(runner.invoke(app, ["--json", "interpret", "list"]).output)["result"]
+    assert sections and {"section_type", "title", "claims", "prose", "generation_state", "stale"} <= set(sections[0])
+    listed = json.loads(runner.invoke(app, ["--json", "interpret", "list"]).output)["result"]["sections"]
     assert len(listed) == len(sections)
     out = runner.invoke(app, ["interpret", "list"]).output
     assert "claims=" in out and "prose=0c" in out
@@ -104,7 +104,7 @@ def test_show_and_set_prose(loop: Path) -> None:
 
     result = runner.invoke(app, ["interpret", "set-prose", sec.id, "My words.", "--by", "robot"])
     assert result.exit_code == 2
-    assert "--by must be 'human' or 'ai'" in result.output
+    assert "'robot' is not one of 'human', 'ai'" in result.output
 
     result = runner.invoke(app, ["interpret", "set-prose", sec.id, "My words."])
     assert result.exit_code == 0, result.output
@@ -214,7 +214,7 @@ def test_generate_prose_applies_the_completeness_gate_like_the_server(loop: Path
     assert result.exit_code != 0
     assert "The gate into interpret is closed" in result.output
 
-    resp = TestClient(create_app(project_root=loop)).post(f"/api/interpret/generate-prose/{sec.id}")
+    resp = TestClient(create_app(project_root=loop)).post(f"/api/interpret/sections/{sec.id}/generate-prose")
     assert resp.status_code == 409
     detail = resp.json()["detail"]
     assert detail["error"] == "gate_blocked" and detail["stage"] == "interpret"
