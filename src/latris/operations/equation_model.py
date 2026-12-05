@@ -41,6 +41,7 @@ from latris.operations._view_store import ViewStore, replace_entry, resolve_fact
 from latris.operations.commit import auto_commit
 from latris.operations.equation_model_scenarios import chain
 from latris.operations.scenarios import gone_with, kept_id
+from latris.operations.uncertainty_problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, Substrate, new_id
@@ -1063,68 +1064,50 @@ def record_sweep(payload: dict[str, Any], *, root: Path | None = None) -> tuple[
 # ── analysis: Monte Carlo ────────────────────────────────────────────
 
 
-def _summary(values: list[float], point: float) -> dict[str, Any]:
-    s = sorted(values)
-    mean = math.fsum(s) / len(s)
-    return {"point": point, "mean": mean, "p5": smp.percentile(s, 5), "p50": smp.percentile(s, 50),
-            "p95": smp.percentile(s, 95), "min": s[0], "max": s[-1],
-            "mean_over_point": mean / point if point > 0 else None,
-            "share_above_point": sum(1 for v in s if v > point) / len(s)}
+def uncertainty_problem(paths) -> Problem:  # noqa: ANN001
+    """The model as an uncertainty problem: its ranged inputs and parameters, and the formulas from them to
+    each output (by label). A draw the formulas can't take raises :class:`EquationError`."""
+    m = _ready(paths.root)
+    ranges = {i: e for i, e in specs(paths).items() if i in m.values}
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        values = compute(m, x)
+        return {m.labels[o]: values[o] for o in m.outputs}
+
+    return Problem(keys=_by_label(ranges, m.labels), labels=m.labels, specs=ranges,
+                   points={k: m.values[k].value for k in ranges}, evaluate=evaluate,
+                   primary=m.labels[_pick(m, None, m.outputs, "output")],
+                   fixed=sorted(m.labels[i] for i in m.values if i not in ranges), units="value")
 
 
 def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", target: str | None = None,
                 root: Path | None = None) -> dict[str, Any]:
-    """Sample every input and parameter that has a range; summarise each output and rank what drives it.
+    """Sample every input and parameter that has a range; summarise each output and rank what drives it
+    (``operations/monte_carlo.py``), with each input's units and how often its draws leave its valid range.
 
     ``target`` picks the output to headline (default: the first). A draw the formulas can't be evaluated
     at (a negative under a square root) is left out and counted.
     """
-    if not 10 <= runs <= MAX_RUNS:
-        raise ValueError(f"runs must be between 10 and {MAX_RUNS}")
+    from latris.operations import monte_carlo as mc
+
+    mc.check_runs(runs, MAX_RUNS)
     paths = require_project(root)
     m = _ready(paths.root)
-    primary = _pick(m, target, m.outputs, "output")
-    ranges = {i: e for i, e in specs(paths).items() if i in m.values}
-    if not ranges:
-        raise ValueError("no input or parameter has an uncertainty range yet; give some a distribution first "
-                         "(e.g. `latris eq uncertainty <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)")
-    draws = smp.sample(ranges, runs, seed=seed, method=sampling)
-    point = compute(m)
-    outputs: dict[str, list[float]] = {i: [] for i in m.outputs}
-    kept: list[dict[str, float]] = []
-    for d in draws:
-        try:
-            values = compute(m, d)
-        except EquationError:
-            continue
-        kept.append(d)
-        for i in m.outputs:
-            outputs[i].append(values[i])
-    if len(kept) < max(10, runs // 2):
-        raise ValueError(f"the formulas could be evaluated for only {len(kept)} of {runs} draws; the ranges reach "
-                         "values the formulas can't take")
-    keys = _by_label(ranges, m.labels)
-    correlations = {m.labels[o]: {m.labels[k]: smp.spearman([d[k] for d in kept], vals) for k in keys}
-                    for o, vals in outputs.items()}
-    drivers: list[dict[str, Any]] = []
-    for k in keys:
-        e, v = ranges[k], m.values[k]
-        sampler = smp.Sampler(e)
-        drivers.append({"input": m.labels[k], "role": m.roles[k], "units": v.units, "point": v.value,
-                        "distribution": e.distribution, "params": e.params, "reason": e.rationale, "origin": e.origin,
-                        "source": e.source_id, "weak": e.checked is None or e.contested,
-                        "p5": sampler.quantile(0.05), "p95": sampler.quantile(0.95),
-                        "outside_valid": sum(1 for d in kept if v.outside(d[k])) / len(kept),
-                        "spearman": correlations[m.labels[primary]][m.labels[k]]})
-    drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
-    return {
-        "model_type": MODEL_TYPE, "quantity": "value", "primary": m.labels[primary],
-        "runs": runs, "seed": seed, "sampling": sampling, "evaluated": len(kept),
-        "outputs": [{"output": m.labels[i], "units": m.quantity_units(i), **_summary(v, point[i])}
-                    for i, v in outputs.items()],
-        "drivers": drivers, "correlations": correlations,
-        "fixed": sorted(m.labels[i] for i in m.values if i not in ranges),
-    }
+    prob = uncertainty_problem(paths)
+
+    def extra(k: str, kept: list[dict[str, float]]) -> dict[str, Any]:
+        v = m.values[k]
+        return {"role": m.roles[k], "units": v.units,
+                "outside_valid": sum(1 for d in kept if v.outside(d[k])) / len(kept)}
+
+    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling,
+               output=m.labels[_pick(m, target, m.outputs, "output")] if target else None, skip=(EquationError,),
+               no_ranges="no input or parameter has an uncertainty range yet; give some a distribution first "
+                         "(e.g. `latris eq uncertainty <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)",
+               driver_extra=extra)
+    units = {m.labels[o]: m.quantity_units(o) for o in m.outputs}
+    p["outputs"] = [{**o, "units": units[o["output"]]} for o in p["outputs"]]
+    return {"model_type": MODEL_TYPE, "quantity": prob.units, **p}
 
 
 def describe_monte_carlo(p: dict[str, Any]) -> str:

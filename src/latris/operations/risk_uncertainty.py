@@ -264,71 +264,32 @@ _RANGE_HOW = {"fault_tree": ("ft", "event"), "bow_tie": ("bowtie", "barrier or t
               "event_tree": ("et", "heading or initiating event")}
 
 
-def _summary(values: list[float], point: float) -> dict[str, Any]:
-    s = sorted(values)
-    mean = math.fsum(s) / len(s)
-    return {"point": point, "mean": mean, "p5": smp.percentile(s, 5), "p50": smp.percentile(s, 50),
-            "p95": smp.percentile(s, 95), "min": s[0], "max": s[-1],
-            "mean_over_point": mean / point if point > 0 else None,
-            "share_above_point": sum(1 for v in s if v > point) / len(s)}
-
-
 def _is_probability(key: str) -> bool:
     return not key.split("|", 1)[1].endswith(":frequency")
 
 
 def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
                 output: str | None = None, root: Path | None = None) -> dict[str, Any]:
-    """Sample every input with a distribution; summarise each output and rank what drives it.
+    """Sample every input with a distribution; summarise each output and rank what drives it
+    (``operations/monte_carlo.py``, on the type's uncertainty problem).
 
     ``output`` picks the headline result (an event tree's end state, a bow-tie's consequence); by default the
     top event, or an event tree's rarest end state.
     """
+    from latris.operations import formalisms
+    from latris.operations import monte_carlo as mc
+
     if model_type not in _BUILD:
         raise ValueError(f"Monte Carlo here is for {', '.join(MODEL_TYPES)}")
-    if not 10 <= runs <= MAX_RUNS:
-        raise ValueError(f"runs must be between 10 and {MAX_RUNS}")
+    mc.check_runs(runs, MAX_RUNS)
     paths = require_project(root)
-    model = _BUILD[model_type](paths)
-    ranges = {k: v for k, v in specs(model_type, paths).items() if k in model.inputs}
-    if not ranges:
-        cmd, what = _RANGE_HOW[model_type]
-        raise ValueError("no input has an uncertainty range yet; give some a distribution first "
+    prob = formalisms.get(model_type).problem.build(paths, {})  # type: ignore[union-attr]
+    cmd, what = _RANGE_HOW[model_type]
+    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling, output=output,
+               no_ranges="no input has an uncertainty range yet; give some a distribution first "
                          f"(e.g. `latris {cmd} uncertainty <{what}> lognormal --median 1e-3 --error-factor 3`)")
-    draws = smp.sample(ranges, runs, seed=seed, method=sampling)
-    point_out = model.evaluate(model.inputs)
-    outputs: dict[str, list[float]] = {n: [] for n in point_out}
-    for d in draws:
-        x = {**model.inputs, **{k: min(max(v, 0.0), 1.0) if _is_probability(k) else max(v, 0.0)
-                                for k, v in d.items()}}
-        for n, v in model.evaluate(x).items():
-            outputs[n].append(v)
-    primary = model.primary
-    if output:
-        match = [n for n in outputs if n.casefold().startswith(output.casefold())]
-        if len(match) != 1:
-            raise ValueError(f"no single output matches {output!r}; outputs: {', '.join(outputs)}")
-        primary = match[0]
-    keys = sorted(ranges, key=lambda k: model.labels[k])
-    correlations = {n: {model.labels[k]: smp.spearman([d[k] for d in draws], v) for k in keys}
-                    for n, v in outputs.items()}
-    drivers: list[dict[str, Any]] = []
-    for k in keys:
-        rho = correlations[primary][model.labels[k]]
-        e = ranges[k]
-        drivers.append({"input": model.labels[k], "point": model.inputs[k], "distribution": e.distribution,
-                        "params": e.params, "reason": e.rationale, "origin": e.origin, "source": e.source_id,
-                        "weak": e.checked is None or e.contested,
-                        "p5": smp.Sampler(e).quantile(0.05), "p95": smp.Sampler(e).quantile(0.95),
-                        "spearman": rho})
-    drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
-    fixed = sorted(model.labels[k] for k in model.inputs if k not in ranges)
-    return {
-        "model_type": model_type, "quantity": model.quantity, "primary": primary,
-        "runs": runs, "seed": seed, "sampling": sampling,
-        "outputs": [{"output": n, **_summary(v, point_out[n])} for n, v in outputs.items()],
-        "drivers": drivers, "correlations": correlations, "fixed": fixed,
-    }
+    p.pop("evaluated")
+    return {"model_type": model_type, "quantity": prob.units, **p}
 
 
 def _g(x: float | None) -> str:

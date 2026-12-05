@@ -1,9 +1,11 @@
 """What a model type gives an uncertainty analysis: its uncertain inputs and a function from them to outputs.
 
 Each model type whose values can carry a range declares a :class:`ProblemSource` on its formalism
-(``Formalism.problem``); the analyses read it from there and name no type themselves. Today global
-sensitivity (``operations/global_sensitivity.py``) reads it; latris#151 moves Monte Carlo and the
-one-at-a-time tornado onto it too.
+(``Formalism.problem``); the analyses read it from there and name no type themselves. Global
+sensitivity (``operations/global_sensitivity.py``) and Monte Carlo (``operations/monte_carlo.py``) read
+it; latris#151 moves the one-at-a-time tornado onto it too. (The equation model builds its problem in
+``operations/equation_model.uncertainty_problem`` and doesn't declare it yet: global sensitivity would then
+be offered for it, which needs its own result kind.)
 """
 
 from __future__ import annotations
