@@ -118,6 +118,13 @@ the original itself hasn't been read.
 | `texaco-pennzoil` | Decision tree | Not yet read: Clemen & Reilly's case as commonly cited; values exact |
 | `van-evera-tests` | Theory of change | Not yet read: Van Evera (1997) and Bennett (2015) as commonly cited; values exact |
 
+### The risk and safety replications
+
+The evidence base for the risk types (ROADMAP.md → "The shape of it"): fault trees `nureg-pressure-tank`
+and `nureg-three-motor`; event trees `ngnp-hx-leak` and `nasa-lunar-base-smoldering`; bow-ties with LOPA
+`harsono-lopa-drainage` and `hse-tank-overfill-lopa`. The gaps they exposed are under "Gaps in Latris
+the replications exposed".
+
 ## Errors found in the sources
 
 Comparing Latris with the printed numbers turned up these. Each is recorded in its replication's

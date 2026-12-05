@@ -1,7 +1,9 @@
 # Argument map — design
 
-*Status: built 2026-11-22 (roadmap #12). GSN (#12's follow-on) is a
-specialisation of this, still on the roadmap.*
+*Status: built 2026-11-22 (roadmap #12). GSN (#12's follow-on,
+[#46](https://github.com/Shannon-Bengtson/latris/issues/46)) is a
+specialisation of this: on the roadmap, not placed in the order of work yet
+(ROADMAP.md).*
 
 ## The question it answers
 
