@@ -51,7 +51,14 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   process lifecycle for dev), `bump-version.sh` (version + tag),
   `health_report.py` (the weekly health check; see TESTING.md → "Weekly"),
   `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
-  track" index; the places guard checks it).
+  track" index; the places guard checks it), `check_public_content.py` (the
+  scan for private terms; see "This repo is public"), `mutation_report.py`
+  (the weekly mutation report; TESTING.md → "Weekly").
+- [`.claude/skills/`](./.claude/skills/) — the repeated recipes as skills an
+  agent runs: `add-formalism`, `add-replication`, `add-cli-command`,
+  `pr-ready` (the "Done means" check before a commit or pull request) and
+  `take-agent-ready-issue`. Each points at the design doc it follows; when
+  the doc changes, change the skill in the same commit.
 
 ## This repo is public
 
@@ -64,6 +71,16 @@ internal plans.
 Those live in the private app repo. If a change seems to need them, write only
 the engineering or user-facing part, or ask the founder. Commit messages and
 pull-request text are public too.
+
+A machine checks the part it can: `scripts/check_public_content.py` scans a
+change (added lines, file names, commit messages, a pull request's title and
+description) for the terms on a private list, and the Public content workflow
+runs it on every pull request, `[skip ci]` ones included. The list isn't in
+this repository: CI reads it from the `PUBLIC_CONTENT_DENYLIST` secret, and a
+checkout of the app repository beside this one is read directly. A finding
+names the place and the term's line number in the list, never the term. Run
+it before you push when you have the list. It matches terms only: strategy
+written in prose is still yours to keep out.
 
 ## Working principles
 
@@ -124,6 +141,10 @@ tested, every command in the worked example — their gap lists only shrink), th
 section says how to make it faster without testing less: a fixture that builds a
 project uses `built_once`, a costly module fixture an `xdist_group`.
 
+Numeric kernels also have property tests (Hypothesis; `tests/properties.py`),
+and a weekly mutation report (`scripts/mutation_report.py`) lists changes to
+them no test catches; see TESTING.md → "Property tests" and "Weekly".
+
 **No CI for doc fixes.** A change that only touches documentation (Markdown
 docs, help topics, `llms.txt`, these notes) doesn't run CI: put `[skip ci]` in
 every commit message on its branch and in the squash-merge commit title, so
@@ -139,6 +160,14 @@ only, see "This repo is public"). Design docs and the roadmap hold reasoning
 and order, linking to issues; they don't keep their own to-do lists or
 status. When you find a new task, open an issue; when you finish one, close
 it. Scoping a piece of work in a temporary Markdown plan is fine.
+
+The label `agent-ready` marks an issue an agent can take without asking:
+clear done-criteria, no open design decision. The founder applies it; an
+agent proposes it in a comment. A scheduled agent takes one a week to a
+draft pull request on branch `agent/issue-<n>` (the `take-agent-ready-issue`
+skill); it never merges. The weekly health report is also written to the
+open issue labelled `health-report`, where a scheduled triage agent reads it
+and opens issues for what needs doing.
 
 ## Keep the notes current
 

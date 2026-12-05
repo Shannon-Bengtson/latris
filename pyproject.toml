@@ -90,6 +90,8 @@ dev = [
     "pytest-cov>=5.0",
     "pytest-xdist>=3.5",
     "pytest-rerunfailures>=14",
+    # Property-based tests (tests/properties.py): rules held for generated inputs, the same ones every run.
+    "hypothesis>=6.100",
     "ruff>=0.4",
     "build>=1.2",
     # Exact: the type-check guard (tests/test_type_check_guard.py) counts errors per file, and another
@@ -171,3 +173,29 @@ show_missing = true
 # raise it. See docs/engineering/TESTING.md ("Ratchets").
 fail_under = 92
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:"]
+
+[tool.mutmut]
+# Mutation testing (weekly, .github/workflows/mutation.yml; docs/engineering/TESTING.md → "Weekly"):
+# mutmut changes the code one small way at a time (a `<` to `<=`, a `+` to `-`, a constant) and runs the
+# tests that reach that function. A change no test notices is a "survivor": the line is run by the suite
+# but nothing checks what it computes. Scoped to the numeric kernels, where a wrong number is the failure
+# that matters and the tests are quick; `python scripts/mutation_report.py --help` runs it by hand.
+source_paths = ["src/latris"]
+only_mutate = [
+    "src/latris/operations/_ft_engine.py",
+    "src/latris/operations/_sampling.py",
+    "src/latris/operations/_bn_canonical.py",
+    "src/latris/operations/_sd_delays.py",
+    "src/latris/operations/fcm_inference.py",
+]
+# The tests that reach those kernels without building a project per test (the stats run executes all of
+# them once, then each mutant only the tests that reached its function).
+pytest_add_cli_args_test_selection = [
+    "tests/operations/test_numeric_properties.py",
+    "tests/operations/test_ft_engine.py",
+    "tests/operations/test_bn_canonical.py",
+    "tests/operations/test_sd_delays.py",
+    "tests/operations/test_fcm_inference.py",
+]
+# One process per mutant, so no xdist inside it (the suite's own addopts ask for -n auto).
+pytest_add_cli_args = ["-n0", "-p", "no:cacheprovider", "-q"]

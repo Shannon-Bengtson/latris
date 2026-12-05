@@ -1,0 +1,52 @@
+name: Public content
+
+# This repository is public, so a pull request must not name anything on the private list (server
+# addresses, names, figures): scripts/check_public_content.py scans the lines it adds, its file
+# names, its commit messages, and its title and description. The list is the
+# PUBLIC_CONTENT_DENYLIST secret; without it the check says so and passes.
+#
+# `pull_request_target`, not `pull_request`, for two reasons: a `[skip ci]` commit (every docs-only
+# change) doesn't skip it, and docs are where such text would turn up; and a pull request from a
+# fork is checked too. It is safe here because nothing from the pull request runs: the script is
+# the base branch's, and the pull request's commits are only fetched and read as text.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:  # every tracked file, e.g. after the list gains a term
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-content-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: nothing from the private list
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (the base branch)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan the pull request
+        if: github.event_name == 'pull_request_target'
+        env:
+          PUBLIC_CONTENT_DENYLIST: ${{ secrets.PUBLIC_CONTENT_DENYLIST }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --quiet origin "refs/pull/${PR_NUMBER}/head"
+          python3 scripts/check_public_content.py --base "$BASE_SHA" --head FETCH_HEAD
+
+      - name: Scan every file
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PUBLIC_CONTENT_DENYLIST: ${{ secrets.PUBLIC_CONTENT_DENYLIST }}
+        run: python3 scripts/check_public_content.py --all

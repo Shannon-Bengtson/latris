@@ -18,7 +18,8 @@ latris's OpenAPI, so a schema change here shows up there as a type error.
 | **CLI** | typer CliRunner | Parsing, flags, error paths | `tests/cli/` |
 | **Acceptance** | the worked example | The whole CLI, end to end, as a person would use it | `worked_example/`, `tests/test_worked_example.py --slow` |
 | **Replications** | pytest + `latris replicate` | The engines reproduce textbook models' known results (published, closed form or exact), each expected value recomputed without Latris; sources and findings in [REPLICATIONS.md](REPLICATIONS.md) | `src/latris/replications/`, `tests/operations/test_replications.py` |
-| **Guards** | pytest | The rules below hold across the codebase | named `*guard*`, `test_routes_are_tested.py`, `test_worked_example_coverage.py`, `test_formalisms.py`, `test_no_type_branches.py` |
+| **Properties** | pytest + Hypothesis | The numeric kernels and the YAML round trip keep their rules for any input, not only the examples someone thought of (see [Property tests](#property-tests)) | `tests/operations/test_numeric_properties.py`, `tests/schema/test_round_trip_properties.py` |
+| **Guards** | pytest | The rules below hold across the codebase | named `*guard*`, `test_routes_are_tested.py`, `test_worked_example_coverage.py`, `test_formalisms.py`, `test_no_type_branches.py`, `test_help_covers_model_types.py` |
 
 ## Hermetic
 
@@ -32,6 +33,35 @@ still be writing in a repository a test is copying);
 `LATRIS_AI_MOCK=1` swaps the LLM for a mock; each test works on its own project in
 `tmp_path`; the suite runs in parallel (`pytest-xdist`). The worked example writes its transcript outside
 `tmp_path`, so it is `@pytest.mark.slow` and serialised.
+
+## Property tests
+
+An example test says "this model gives this number". A property test says what must be true of *any*
+model, and Hypothesis generates the models, looking for one that breaks the rule and shrinking it to the
+smallest that does. They cover what examples and replications can't reach: the input nobody thought of.
+
+- `tests/operations/test_numeric_properties.py` — the kernels, without a project or git, so hundreds of
+  generated models cost what one project fixture does: a fault tree's exact top-event probability agrees
+  with enumeration, never falls when an event gets likelier, and sits under its cut-set bounds; MCDA
+  values run from 0 to 1 and ignore a criterion's units, and a reported rank reversal is a real tie; a
+  decision tree's rollback is optimal and perfect information is never worth less than nothing; a Markov
+  matrix's rows are distributions and the cohort is conserved; FCM activations stay in [0, 1]; quantiles
+  rise, Latin hypercube fills every stratum, sampling repeats for a seed; Bayesian-network posteriors sum
+  to 1 and average back to the prior.
+- `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
+  uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
+  quotes, line breaks, other scripts) and whatever floats.
+
+Settings are shared (`tests/properties.py`): the same examples on every run (`derandomize`, no example
+database), so CI and your machine fail on the same input and a run never fails for an input no other run
+saw; no deadline. A new numeric kernel gets its properties here: ask what must hold for every input (a
+bound, a sum, a symmetry, agreement with a slower exact method) and write the generator for its inputs.
+
+When a property finds a real bug, don't narrow the generator to hide it. Fix it, or keep the smallest
+failing case as its own test marked `xfail(strict=True)` with the reason and open an issue; the strict
+mark fails the suite the day the bug is fixed, so the test gets its mark taken off. One stands now: a
+"next line" character (U+0085) in any text is read back as a space
+(`test_next_line_character_round_trips`).
 
 ## Guards
 
@@ -62,12 +92,15 @@ what to do.
 | `tests/operations/test_every_entry_every_target.py` | Every entry on every target: for each kind of entry and each kind of target, the entry is added by the name a person types, resolves, is in the thing's block and the register, is beside the thing in the report, shows in the diff naming it, and is kept or removed with it. The kinds the report has no place for are listed with why; the list only shrinks. |
 | `tests/operations/test_one_ladder.py` | One ladder: no stored model keeps a rung or an approval flag (the exceptions are listed with what they say instead); only a person checks; only `operations/maturity.py` works out a rung; a person's citation check is the check, and any other change of verdict clears it. |
 | `tests/schema/test_one_block.py` | One block and one name: a stored schema model that declares `origin`, `source_id`, `checked` or `rationale` inherits `Provenanced` (the exceptions are listed there with their reasons; the list only shrinks), and the names the block replaced (`authored_by`, `reason`, `informants`, `maturity`, …) stay out of the schema. |
+| `tests/test_help_covers_model_types.py` | Every stable model type in the registry has a help topic of its own (category `model-types`, the type named in its title) and an entry in the overview topic's list of current types; no topic stands for two types, and the overview lists nothing that isn't one. |
+| `tests/test_public_content_check.py` | The public-content scanner (`scripts/check_public_content.py`, run on every pull request by `public-content.yml` against a private list) finds a listed term in added lines, file names and commit messages, and never prints the term. |
+| `tests/test_wording_guard.py` | What a person or a prompt reads (help topics; the strings and pydantic descriptions in `ai/prompts/`, `ai/context/`, `ai/proposals/`) says "model map", never "substrate" (code, paths and anything in backticks are left alone); the help topic of a model type whose links aren't causes says "causal" only to name a causal type; nothing describes Latris itself as a causal-modelling tool. |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
 
 ### Ratchets
 
-Four guards started with existing gaps. Rather than fail from day one, each lists today's gaps in a file
+Five guards started with existing gaps. Rather than fail from day one, each lists today's gaps in a file
 that **only shrinks**:
 
 - `tests/server/untested_routes.txt` — routes with no test yet. Empty since 2026-11-28: every route has a
@@ -80,9 +113,12 @@ that **only shrinks**:
   function must not grow; split it into smaller ones and take it off.
 - `tests/type_errors.txt` — type errors per file. A file not listed has none; a listed file must not
   gain any, and when its errors are fixed its count comes down.
+- `tests/wording_exceptions.txt` — wording the wording guard would refuse, per rule and file ("substrate"
+  where a reader meets it; "causal" in a non-causal type's topic). Counted the same way: reword, then
+  lower the count.
 
-A new route, command, over-complex function or type error can't join a list: write the test, add the
-command to the worked example, split the function, or fix the types. A listed one that is put right (or
+A new route, command, over-complex function, type error or wording slip can't join a list: write the test,
+add the command to the worked example, split the function, fix the types, or reword. A listed one that is put right (or
 removed) must come off — the guard fails until it does, so the list stays true.
 
 The coverage floor works the same way: `fail_under` in `pyproject.toml` sits a point under measured
@@ -97,7 +133,8 @@ command's own branches (its flags, its error messages) still want a test under `
 A change to latris is done when:
 
 1. **Schema** changes have a round-trip test; **operations** a test in `tests/operations/`; **routes** a
-   test in `tests/server/` (the route guard checks); **CLI commands** a step in the worked example (the
+   test in `tests/server/` (the route guard checks); a **numeric kernel** properties in
+   `tests/operations/test_numeric_properties.py`; **CLI commands** a step in the worked example (the
    coverage guard checks), with the transcript regenerated and committed. A new **command, route or help
    topic** declares its place in the workflow (the places guard checks).
 2. A user-facing change updates its **help topic** (its file in `src/latris/server/help_topics/`).
@@ -148,6 +185,7 @@ python -m pytest --cov --cov-report=term-missing    # with coverage (CI enforces
 python -m pytest tests/test_worked_example.py --slow  # regenerate the worked-example transcript
 python -m ruff check src tests                      # lint, as CI does
 python -m mypy                                      # type-check (the guard runs it in the suite)
+python scripts/mutation_report.py "latris.operations._ft_engine*"  # mutation-test one kernel (needs mutmut)
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, the suite with coverage (on Python 3.14, see "Speed"), and the
@@ -157,7 +195,7 @@ fails the first time, so a flaky test shows up instead of passing on a retry.
 
 ## Weekly
 
-Two scheduled runs look at what a push doesn't:
+Three scheduled runs look at what a push doesn't:
 
 - **Health check** (`.github/workflows/health.yml`, Monday morning in Australia): `scripts/health_report.py`
   runs the suite against today's releases of every dependency (with coverage, and the ten least-covered
@@ -166,11 +204,27 @@ Two scheduled runs look at what a push doesn't:
   (radon), size, dead code (vulture), duplication (jscpd), lint beyond the project's rules, and the length
   of each ratchet list. The report is the run's summary page, kept as an artifact for 90 days. It fails
   only on a known vulnerability or a failing test; then it opens an issue labelled `health-check` (or
-  comments on the open one) and closes it when a run passes. Try it locally with
+  comments on the open one) and closes it when a run passes. Each run also rewrites one open issue labelled
+  `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
+  what needs doing. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
 - **The full matrix**: CI (`ci.yml`) runs on all three operating systems and three Python versions (3.11,
   3.12, 3.14) on the same morning, which pushes don't. It starts mypy from cold, so its cache can't hide
   a type error for more than a week.
+
+- **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
+  run, not that anything checked what it computed. `scripts/mutation_report.py` runs
+  [mutmut](https://mutmut.readthedocs.io), which changes the numeric kernels one small way at a time (a
+  `<` to `<=`, a `+` to `-`, an argument to `None`) and runs the tests that reach each change. A change
+  the tests pass with is a *survivor*: behaviour no test holds in place. The report (the run's summary
+  page, kept as an artifact for 90 days) gives the share caught per module and each survivor's diff. It
+  never fails on a survivor, only if mutmut can't run. The modules changed and the tests that judge them
+  are in `pyproject.toml` (`[tool.mutmut]`): pure kernels with quick tests, because every mutant runs
+  the tests that reach it. To look at another module, add it there with its tests and run the workflow
+  by hand (it takes globs on mutant names), or locally: `pip install mutmut==3.10.0`, then
+  `python scripts/mutation_report.py "latris.operations._ft_engine*"`. mutmut works in `mutants/` (not
+  committed). Read survivors as a list of candidate tests: some are harmless (the change leaves the
+  result the same), the rest say which check is missing — often a property.
 
 Scheduled runs start from the default branch, and GitHub pauses them in a repository with no activity for
 60 days; re-enable them from the Actions tab.

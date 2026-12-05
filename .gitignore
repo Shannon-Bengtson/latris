@@ -55,8 +55,9 @@ htmlcov/
 .pytest-tmp-*/
 pytest-cache-files-*/
 
-# Claude Code local settings
-.claude/
+# Claude Code: local settings stay out; the project's skills are shared
+.claude/*
+!.claude/skills/
 
 # Demo / scratch modelling projects (each has its own git repo)
 projects/
@@ -74,3 +75,7 @@ layout/*.layout.yaml
 # git-tracked record of when/where it was fetched.
 ai/reference-extracts/
 .health-coverage.json
+
+# Hypothesis and mutmut working folders
+.hypothesis/
+mutants/
