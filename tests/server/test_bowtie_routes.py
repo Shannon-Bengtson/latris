@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from latris.operations import bow_tie as bt
 from latris.operations import nodes as node_ops
-from latris.operations import risk_uncertainty as ru
+from latris.operations import ranges
 from latris.operations.analysis_results import list_results
 from latris.operations.build import build_from_spec, load_spec
 from latris.operations.init import init_project
@@ -38,7 +38,7 @@ def _id(root: Path, label: str) -> str:
 
 
 def _ranges(root: Path) -> dict[str, dict[str, float]]:
-    return {k.split("|")[0]: e.params for k, e in ru.specs("bow_tie", require_project(root)).items()}
+    return {k.split("|")[0]: e.params for k, e in ranges.by_key("bow_tie", require_project(root)).items()}
 
 
 def test_element(client: TestClient, project: Path) -> None:

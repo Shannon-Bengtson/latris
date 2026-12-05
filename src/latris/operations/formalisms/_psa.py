@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
 
 _ANALYSIS = {"decision_tree": "dt_psa", "markov": "markov_psa"}
@@ -230,10 +231,9 @@ def spec_check_correlations(where: str, entries, known) -> list[str]:
 
 
 def spec_apply_correlations(model_type: str, entries, verified_by: str, root: Path) -> int:
-    from latris.operations import psa
 
     for c in entries:
-        psa.set_correlation(model_type, c.target, c.other, c.rho, quantity=c.quantity,
+        ranges.set_correlation(model_type, c.target, c.other, c.rho, quantity=c.quantity,
                             other_quantity=c.other_quantity, strategy=c.strategy, other_strategy=c.other_strategy,
                             rationale=c.rationale, source_id=c.source, origin=c.origin or default_origin(verified_by),
                             checked=spec_checked(c, verified_by), root=root)
@@ -279,10 +279,9 @@ def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> 
 
 
 def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
-    from latris.operations import psa
 
     for r in entries:
-        psa.set_range(model_type, r.target, r.distribution, dict(r.params), quantity=r.quantity,
+        ranges.set_range(model_type, r.target, r.distribution, dict(r.params), quantity=r.quantity,
                       strategy=r.strategy, rationale=r.rationale, source_id=r.source,
                       origin=r.origin or default_origin(verified_by),
                       checked=spec_checked(r, verified_by), root=root)
@@ -297,7 +296,7 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
 
     ends = {e.id: (e.from_id, e.to_id) for e in load_model(Substrate, paths.conceptual_yaml).edges}
     out = []
-    for e in psa.ranges(model_type, paths):
+    for e in ranges.entries(model_type, paths):
         quantity, sid = psa.describe_cell(e.parameter_cell_id or "")
         if e.target_id in ends:
             a, b = ends[e.target_id]

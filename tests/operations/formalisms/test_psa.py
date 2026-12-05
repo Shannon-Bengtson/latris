@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from latris.operations import edges as edge_ops
-from latris.operations import formalisms, markov, psa
+from latris.operations import formalisms, markov, psa, ranges
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import get_result
 from latris.operations.formalisms import _psa
@@ -66,9 +66,9 @@ def _claims(p):
 
 
 def test_decision_tree_section_and_claims(dt_project):
-    psa.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, rationale="sales | survey",
+    ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, rationale="sales | survey",
                   root=dt_project)
-    psa.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 60}, root=dt_project)
+    ranges.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 60}, root=dt_project)
     p = psa.dt_psa(runs=2000, root=dt_project)
     text = "\n".join(_kind("dt_psa").render(p))
     assert text.startswith(psa.describe(p).replace("|", "\\|") + ".")
@@ -99,7 +99,7 @@ def test_decision_tree_section_and_claims(dt_project):
 
 
 def test_no_single_input_worth_learning(dt_project):
-    psa.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
+    ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
     p = psa.dt_psa(runs=500, root=dt_project)
     assert p["evpi"] > 0
     p["evppi"] = [{**r, "evppi": 0.0} for r in p["evppi"]]  # each within noise of zero
@@ -110,7 +110,7 @@ def test_no_single_input_worth_learning(dt_project):
 
 
 def test_decision_tree_definition_reruns(dt_project):
-    psa.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
+    ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
     p = psa.dt_psa(runs=300, seed=7, sampling="random", root=dt_project)
     assert "300 runs, random sampling, seed 7." in "\n".join(_kind("dt_psa").render(p))
     a = _kind("dt_psa").definition(p)
@@ -120,10 +120,10 @@ def test_decision_tree_definition_reruns(dt_project):
 
 
 def test_markov_section_and_claims(mk_project):
-    psa.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.10, "sd": 0.02}, root=mk_project)
-    psa.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
+    ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.10, "sd": 0.02}, root=mk_project)
+    ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
                   root=mk_project)
-    psa.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=mk_project)
+    ranges.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=mk_project)
     p = psa.markov_psa(runs=500, root=mk_project)
     text = "\n".join(_kind("markov_psa").render(p))
     assert "| Strategy | Mean cost | Cost, 90% of runs | Mean QALY | QALY, 90% of runs |" in text
@@ -143,10 +143,10 @@ def test_markov_section_and_claims(mk_project):
 
 
 def test_correlated_inputs_are_not_said_to_be_sampled_independently(mk_project):
-    psa.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.10, "sd": 0.02}, root=mk_project)
-    psa.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
+    ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.10, "sd": 0.02}, root=mk_project)
+    ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
                   root=mk_project)
-    psa.set_correlation("markov", "Healthy -> Sick", "Healthy -> Sick", 0.8, other_strategy="New drug",
+    ranges.set_correlation("markov", "Healthy -> Sick", "Healthy -> Sick", 0.8, other_strategy="New drug",
                         rationale="same registry cohort", root=mk_project)
     p = psa.markov_psa(runs=200, root=mk_project)
     text = "\n".join(_kind("markov_psa").render(p))
@@ -168,8 +168,8 @@ def test_markov_one_strategy_and_rescaled_runs(tmp_path, git_identity, monkeypat
     markov.set_transition("Healthy -> Sick", 0.5, root=root)
     markov.set_transition("Healthy -> Dead", 0.45, root=root)
     markov.set_start("Healthy", 1, root=root)
-    psa.set_range("markov", "Healthy -> Sick", "uniform", {"min": 0.3, "max": 0.7}, root=root)
-    psa.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.25, "max": 0.65}, root=root)
+    ranges.set_range("markov", "Healthy -> Sick", "uniform", {"min": 0.3, "max": 0.7}, root=root)
+    ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.25, "max": 0.65}, root=root)
     p = psa.markov_psa(runs=200, root=root)
     assert p["rescaled_runs"] > 0
     text = "\n".join(_kind("markov_psa").render(p))
@@ -183,12 +183,12 @@ def test_markov_one_strategy_and_rescaled_runs(tmp_path, git_identity, monkeypat
 
 
 def test_spec_export_leaves_out_what_the_labels_dont_name(mk_project):
-    psa.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
+    ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
                   root=mk_project)
-    psa.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=mk_project)
-    psa.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.10, "sd": 0.02}, root=mk_project)
-    psa.set_correlation("markov", "Healthy -> Sick", "Sick", 0.3, other_quantity="cost", root=mk_project)
-    psa.set_correlation("markov", "Healthy -> Sick", "Healthy -> Sick", 0.5, other_strategy="New drug",
+    ranges.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=mk_project)
+    ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.10, "sd": 0.02}, root=mk_project)
+    ranges.set_correlation("markov", "Healthy -> Sick", "Sick", 0.3, other_quantity="cost", root=mk_project)
+    ranges.set_correlation("markov", "Healthy -> Sick", "Healthy -> Sick", 0.5, other_strategy="New drug",
                         root=mk_project)
     paths = ProjectPaths(mk_project)
     from latris.repo.yaml_io import load_model

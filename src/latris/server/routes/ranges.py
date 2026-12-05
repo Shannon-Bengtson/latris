@@ -25,8 +25,8 @@ class Names(BaseModel):
     strategy: str | None = None
     row: str | None = None  # Bayesian network: "Parent=state,Other=state"
 
-    def options(self) -> rg.RangeOptions:
-        return rg.RangeOptions(quantity=self.quantity, given=self.given, strategy=self.strategy, row=self.row)
+    def names(self, prefix: str = "") -> dict[str, Any]:
+        return {f"{prefix}{o}": getattr(self, o) for o in rg.OPTIONS}
 
 
 class RangeRequest(Names):
@@ -68,7 +68,7 @@ def list_ranges(root: Root, model_type: str | None = Query(None)) -> dict[str, A
 def set_range(body: RangeRequest, root: Root) -> dict[str, Any]:
     """Give a value a distribution, replacing any earlier one on it."""
     entry, sha = rg.set_range(active_model_type(body.model_type, root=root), body.target, body.distribution,
-                              body.params, options=body.options(), rationale=body.rationale,
+                              body.params, **body.names(), rationale=body.rationale,
                               source_id=body.source_id, origin=body.origin,  # type: ignore[arg-type]
                               checked=body.checked, root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
@@ -77,7 +77,7 @@ def set_range(body: RangeRequest, root: Root) -> dict[str, Any]:
 @router.post("/clear")
 def clear_range(body: ClearRequest, root: Root) -> dict[str, Any]:
     """Hold a value fixed again: remove its range and any correlation it was in."""
-    sha = rg.clear_range(active_model_type(body.model_type, root=root), body.target, options=body.options(),
+    sha = rg.clear_range(active_model_type(body.model_type, root=root), body.target, **body.names(),
                          root=root)
     return {"result": {"cleared": body.target}, "commit_sha": sha}
 
@@ -87,7 +87,7 @@ def set_correlation(body: CorrelationRequest, root: Root) -> dict[str, Any]:
     """Say two ranged values move together (a rank correlation), for the types whose uncertainty analysis
     samples them together."""
     entry, sha = rg.set_correlation(active_model_type(body.model_type, root=root), body.target, body.other,
-                                    body.rho, options=body.names.options(), other_options=body.other_names.options(),
+                                    body.rho, **body.names.names(), **body.other_names.names("other_"),
                                     rationale=body.rationale, source_id=body.source_id,
                                     origin=body.origin,  # type: ignore[arg-type]
                                     checked=body.checked, root=root)
@@ -97,5 +97,5 @@ def set_correlation(body: CorrelationRequest, root: Root) -> dict[str, Any]:
 @router.post("/correlation/clear")
 def clear_correlation(body: CorrelationRequest, root: Root) -> dict[str, Any]:
     sha = rg.clear_correlation(active_model_type(body.model_type, root=root), body.target, body.other,
-                               options=body.names.options(), other_options=body.other_names.options(), root=root)
+                               root=root, **body.names.names(), **body.other_names.names("other_"))
     return {"result": {"cleared": [body.target, body.other]}, "commit_sha": sha}

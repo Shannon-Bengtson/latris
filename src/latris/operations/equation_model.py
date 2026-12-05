@@ -45,7 +45,6 @@ from latris.operations.uncertainty_problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, Substrate, new_id
-from latris.schema.attributes import ParameterUncertainty
 from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.equation_model import (
     EQUATION_ROLES,
@@ -569,7 +568,7 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
                 add(EquationProblem(o.target_id, "eq_scenario_invalid",
                                     f"Scenario '{s.name}' gives {name} in {o.units}, but it is in {entry.units} now; "
                                     f"save the scenario again with a value in {entry.units}."))
-    for i, r in sorted(specs(paths).items()):
+    for i, r in sorted(_ranges(paths).items()):
         entry = m.values.get(i)
         if entry is None:
             continue
@@ -627,7 +626,7 @@ def snapshot(*, root: Path | None = None) -> dict[str, Any]:
     paths = require_project(root)
     m = load(root=paths.root)
     values = compute(m) if not m.problems else {i: v.value for i, v in m.values.items()}
-    ranges = specs(paths)
+    ranges = _ranges(paths)
     rows = []
     for role in EQUATION_ROLES:
         for i in _by_label((k for k in m.roles if m.roles[k] == role), m.labels):
@@ -798,37 +797,11 @@ def remove_scenario(name: str, *, root: Path | None = None) -> str:
 # ── uncertainty ──────────────────────────────────────────────────────
 
 
-def specs(paths) -> dict[str, ParameterUncertainty]:
+def _ranges(paths) -> dict:  # noqa: ANN001
     """The ranges on this model's values, by factor id."""
-    return {e.target_id: e for e in unc.load(paths).entries
-            if e.parameter_cell_id == CELL and e.distribution != "unknown"}
+    from latris.operations import ranges as rg
 
-
-def set_uncertainty(
-    target: str,
-    distribution: str,
-    params: dict[str, float],
-    *,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    checked: bool = False,
-    root: Path | None = None,
-) -> tuple[ParameterUncertainty, str]:
-    """Give an input or parameter a distribution over its value, in its units (replacing any earlier one).
-
-    ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
-    """
-    from latris.operations.ranges import set_range
-
-    return set_range(MODEL_TYPE, target, distribution, params, rationale=rationale, source_id=source_id,
-                     origin=origin, checked=checked, root=root)
-
-
-def clear_uncertainty(target: str, *, root: Path | None = None) -> str:
-    from latris.operations.ranges import clear_range
-
-    return clear_range(MODEL_TYPE, target, root=root)
+    return rg.by_target(MODEL_TYPE, paths)
 
 
 # ── analysis: evaluate ───────────────────────────────────────────────
@@ -1068,7 +1041,7 @@ def uncertainty_problem(paths) -> Problem:  # noqa: ANN001
     """The model as an uncertainty problem: its ranged inputs and parameters, and the formulas from them to
     each output (by label). A draw the formulas can't take raises :class:`EquationError`."""
     m = _ready(paths.root)
-    ranges = {i: e for i, e in specs(paths).items() if i in m.values}
+    ranges = {i: e for i, e in _ranges(paths).items() if i in m.values}
 
     def evaluate(x: dict[str, float]) -> dict[str, float]:
         values = compute(m, x)

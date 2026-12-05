@@ -13,6 +13,7 @@ import pytest
 from latris.operations import datasets, markov, psa, survival
 from latris.operations import edges as edge_ops
 from latris.operations import nodes as node_ops
+from latris.operations import ranges as rg
 from latris.operations.init import init_project
 
 
@@ -137,9 +138,9 @@ def test_applying_a_fit_writes_the_hazard_ratios_and_correlated_ranges(project):
         assert by[name]["outcome"] == pytest.approx(years, rel=1e-12)
     from latris.repo.layout import ProjectPaths
 
-    cells = {r.parameter_cell_id.split(":")[1] for r in psa.ranges("markov", ProjectPaths(project))}
+    cells = {r.parameter_cell_id.split(":")[1] for r in rg.entries("markov", ProjectPaths(project))}
     assert cells == {"rate", "shape", "hazard_ratio"}
-    corr = psa.correlations("markov", paths=ProjectPaths(project))
+    corr = rg.correlations("markov", paths=ProjectPaths(project))
     assert corr and all(-1 < r < 1 for r in corr.values())
     # The lognormal on log λ keeps its median at the estimate.
     out = psa.markov_psa(runs=300, seed=1, root=project)

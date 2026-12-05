@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -315,7 +316,7 @@ def _problem(paths, opts) -> Problem:
     m = markov.load(root=paths.root)
     if m.problems:
         raise ValueError("the Markov model is incomplete; `latris markov check` lists what's missing")
-    scalar, sets, labels, points, _leaving, apply = psa._mk_inputs(m, psa.ranges("markov", paths))
+    scalar, sets, labels, points, _leaving, apply = psa._mk_inputs(m, rg.entries("markov", paths))
     s = m.settings
     strategies = m.strategy_names()
     names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]
@@ -347,7 +348,7 @@ def _problem(paths, opts) -> Problem:
     return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
                    {k: points[k] for k in keys}, evaluate, primary, [], ignored_correlations("markov", paths, labels),
                    units=s.cost_units if pair else ou, groups=set_groups(sets),
-                   correlations=psa.correlations("markov", paths=paths))
+                   correlations=rg.correlations("markov", paths=paths))
 
 
 register(Formalism(

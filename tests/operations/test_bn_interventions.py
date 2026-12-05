@@ -11,9 +11,8 @@ from __future__ import annotations
 import pytest
 
 from latris.operations import bn as bn_ops
-from latris.operations import bn_sensitivity
+from latris.operations import bn_sensitivity, ranges
 from latris.operations.bn_explain import explain
-from latris.operations.bn_uncertainty import set_table_uncertainty
 
 from .test_bn_sensitivity import project  # noqa: F401 - the A → T project fixture
 from .test_bn_soft_explain_psa import S, cpts, joint
@@ -94,8 +93,8 @@ def test_monte_carlo_with_a_cause_set_holds_its_table(project):  # noqa: F811
     root, a_id, t_id, _ = project
     # Both tables uncertain. Asked plainly, A's prior drives the spread; with A set to a0, A's table is
     # held (it no longer counts), the answer centres on the a0 row's 0.9 and only T's table drives it.
-    set_table_uncertainty("A", 10, root=root)
-    set_table_uncertainty("T", 50, root=root)
+    ranges.set_range("bn", "A", "dirichlet", {"n": 10}, root=root)
+    ranges.set_range("bn", "T", "dirichlet", {"n": 50}, root=root)
     plain = bn_ops.run_monte_carlo("T", state="t0", runs=200, root=root)
     assert plain["by_state"]["t0"]["point"] == pytest.approx(0.5)
     assert a_id in {d["node"] for d in plain["drivers"]}
@@ -112,7 +111,7 @@ def test_monte_carlo_with_a_cause_set_holds_its_table(project):  # noqa: F811
 
 def test_monte_carlo_says_when_only_set_tables_are_uncertain(project):  # noqa: F811
     root, *_ = project
-    set_table_uncertainty("A", 10, root=root)
+    ranges.set_range("bn", "A", "dirichlet", {"n": 10}, root=root)
     with pytest.raises(ValueError, match="belong to factors that are set"):
         bn_ops.run_monte_carlo("T", state="t0", interventions={"A": "a0"}, runs=20, root=root)
 
@@ -134,7 +133,7 @@ def test_routes_take_interventions(project):  # noqa: F811
         "target": "T", "state": "t0", "interventions": {"A": "a1"}}})
     assert r.status_code == 200, r.text
     assert r.json()["result"]["result"]["baseline"] == pytest.approx(0.1)
-    set_table_uncertainty("T", 10, root=root)
+    ranges.set_range("bn", "T", "dirichlet", {"n": 10}, root=root)
     r = client.post("/api/analysis/uncertainty", json={"model_type": "bn", "options": {
         "target": "T", "state": "t0", "interventions": {"A": "a0"}, "runs": 50}})
     assert r.status_code == 200, r.text
@@ -151,7 +150,7 @@ def test_spec_analyses_take_interventions_and_give_them_back(project):  # noqa: 
     from latris.schema.build_spec import make_analysis
 
     root, a_id, t_id, _ = project
-    set_table_uncertainty("T", 10, root=root)
+    ranges.set_range("bn", "T", "dirichlet", {"n": 10}, root=root)
     explained = make_analysis(kind="bn_explain", interventions={"A": "a1"})
     sampled = make_analysis(kind="bn_monte_carlo", target="T", state="t0", interventions={"A": "a0"}, runs=50)
     for a in (explained, sampled):

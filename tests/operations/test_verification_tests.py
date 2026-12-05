@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from latris.operations import equation_model as eq
-from latris.operations import formalisms, model_tests, test_kinds
+from latris.operations import formalisms, model_tests, ranges, test_kinds
 from latris.operations import nodes as node_ops
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
@@ -225,7 +225,7 @@ def _channel(root: Path) -> Path:
     eq.set_value("Width", 8, "m", role="input", root=root)
     eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
     eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
-    eq.set_uncertainty("Depth", "uniform", {"min": 1.0, "max": 2.0}, rationale="The gauge's range.", root=root)
+    ranges.set_range("equation_model", "Depth", "uniform", {"min": 1.0, "max": 2.0}, rationale="The gauge's range.", root=root)
     return root
 
 

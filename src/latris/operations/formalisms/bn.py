@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import bn_uncertainty
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -592,10 +593,9 @@ def _apply(block, verified_by: str, root: Path) -> int:
                             root=root)  # type: ignore[arg-type]
         n += 1
     n += _apply_learn(block.learn, root)
-    from latris.operations import bn_uncertainty
 
     for u in block.uncertainty:
-        bn_uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, rationale=u.rationale, source_id=u.source,
+        rg.set_range("bn", u.node, "dirichlet", {"n": float(u.n)}, row=u.row, rationale=u.rationale, source_id=u.source,
                                           origin=u.origin or origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations import bn_scenarios

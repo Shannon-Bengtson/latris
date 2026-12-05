@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -212,7 +213,7 @@ def _claims(paths, section: str) -> list[str]:
         claims.append("; ".join(f"{lab[i]} = {_v(values[i], m.quantity_units(i))}" for i in m.outputs)
                       + " at the reference values.")
     elif section == "sensitivity":
-        ranges = eq.specs(paths)
+        ranges = rg.by_target("equation_model", paths)
         claims.append(f"{len(ranges)} of {len(m.values)} input(s) and parameter(s) carry an uncertainty range."
                       if ranges else "No input or parameter carries an uncertainty range yet.")
     elif section == "implications":
@@ -335,9 +336,8 @@ def _apply(block: Any, verified_by: str, root: Path) -> int:
                        source_id=f.source, checked=spec_checked(f, verified_by), root=root)
         n += 1
     for u in block.uncertainty:
-        eq.set_uncertainty(u.node, u.distribution, dict(u.params), rationale=u.rationale, source_id=u.source,
-                           origin=u.origin or origin, checked=spec_checked(u, verified_by),
-                           root=root)
+        rg.set_range("equation_model", u.node, u.distribution, dict(u.params), rationale=u.rationale,
+                     source_id=u.source, origin=u.origin or origin, checked=spec_checked(u, verified_by), root=root)
         n += 1
     for s in block.scenarios:
         eq.set_scenario(s.name, list(s.set), description=s.description, rationale=s.rationale,
@@ -372,7 +372,7 @@ def _export(paths, labels: dict[str, str]):
     ranges = [SpecEquationUncertainty(node=labels[e.target_id], distribution=e.distribution,  # type: ignore[arg-type]
                                       params=dict(e.params), rationale=e.rationale, source=e.source_id, origin=e.origin,
                                       **spec_checks(e))
-              for e in eq.specs(paths).values() if e.target_id in roles]
+              for e in rg.by_target("equation_model", paths).values() if e.target_id in roles]
     scenarios = [SpecEquationScenario(name=s.name, description=s.description, rationale=s.rationale, source=s.source_id,
                                       origin=s.origin, **spec_checks(s),
                                       set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides])

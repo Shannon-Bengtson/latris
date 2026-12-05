@@ -6,12 +6,9 @@ Set and cleared through ``operations/ranges.py`` like every type's; stored with 
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from latris.operations.uncertainty import load
 from latris.repo.layout import ProjectPaths
 from latris.schema.attributes import ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin
 
 BN_TABLE = "bn:cpt"
 
@@ -30,30 +27,3 @@ def bn_specs(paths: ProjectPaths) -> dict[str, dict[str, ParameterUncertainty]]:
     return out
 
 
-def set_table_uncertainty(
-    node: str,
-    n: float,
-    *,
-    row: str | None = None,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    root: Path | None = None,
-) -> tuple[ParameterUncertainty, str]:
-    """Say a probability table (or one row of it) is "worth about ``n`` observations".
-
-    Monte Carlo then samples each row from a Dirichlet centred on its current
-    probabilities: small ``n`` is a rough guess, large ``n`` a well-founded table.
-    ``row`` ("Rain=yes,Sprinkler=no", by label) narrows it to one parent combination.
-    """
-    from latris.operations.ranges import RangeOptions, set_range
-
-    return set_range("bn", node, "dirichlet", {"n": float(n)}, options=RangeOptions(row=row), rationale=rationale,
-                     source_id=source_id, origin=origin, root=root)
-
-
-def clear_table_uncertainty(node: str, *, row: str | None = None, root: Path | None = None) -> str:
-    """Hold a table fixed again: its whole-table range and every row's, or just ``row``'s."""
-    from latris.operations import ranges
-
-    return ranges.clear_range("bn", node, options=ranges.RangeOptions(row=row), root=root)

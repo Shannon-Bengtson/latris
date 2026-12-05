@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from latris.operations import sd_uncertainty
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -30,6 +30,9 @@ from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin
 
 _MAX_ROWS = 8  # rows a result table shows before folding the rest (as exporters.results)
 
+
+# Where an SD range sits: a constant's value, or a stock's initial value.
+SD_CELLS = {"constant": "sd:constant", "stock": "sd:initial_value"}
 
 def _f(x: Any) -> str:
     from latris.exporters.results import _f as f
@@ -429,7 +432,7 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
                          origin=t.origin or default_origin, source_id=t.source, root=root)
         n += 1
     for u in sd.uncertainty:
-        sd_uncertainty.set_uncertainty(u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
+        rg.set_range("sd", u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
                                     origin=u.origin or default_origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations.build import _parents_first
@@ -479,7 +482,7 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
               for e in sd_ops.get_tables(root=paths.root).entries if named(e.target_id)]
     ranges = [SpecUncertainty(node=labels[e.target_id], distribution=e.distribution, params=e.params,
                               rationale=e.rationale, origin=e.origin, source=e.source_id)
-              for e in sd_uncertainty.sd_specs(paths).values() if named(e.target_id)]
+              for e in rg.by_target("sd", paths).values() if named(e.target_id)]
     scenarios = [
         SpecScenario(
             name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
@@ -744,7 +747,7 @@ def _problem(paths, opts: dict[str, Any]) -> Problem:
     variable = opts.get("variable")
     (vid,) = resolve_variables(model, [variable] if variable else None)[:1]
     kind, at = parse_metric(opts.get("metric") or "final")
-    specs = {k: v for k, v in sd_uncertainty.sd_specs(paths).items()
+    specs = {k: v for k, v in rg.by_target("sd", paths).items()
              if (k in model.constants or k in model.stock_units) and k not in model.hidden}
     keys = sorted(specs, key=lambda k: model.labels.get(k, k))
     reference = simulate(model)
@@ -768,7 +771,6 @@ def _range_slot(paths, target: str, _options) -> Any:  # noqa: ANN001
     """A constant's value or a stock's initial value, in its units (``operations/ranges.py``)."""
     from latris.operations import sd as sd_ops
     from latris.operations.ranges import InputSlot
-    from latris.operations.sd_uncertainty import SD_CELLS
 
     _, tid, label = sd_ops._resolve(paths, target)
     role = sd_ops._require_role(paths, tid, label, ("constant", "stock"), "an uncertainty range")

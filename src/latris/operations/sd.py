@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from latris.operations import sd_inference, sd_scenarios, sd_uncertainty
+from latris.operations import ranges, sd_inference, sd_scenarios
 from latris.operations._resolve import resolve_entity
 from latris.operations._sd_eval import parse, slugify
 from latris.operations._units import parse_unit
@@ -667,7 +667,7 @@ def run_monte_carlo(
     model, world, fixed = _with_world(model, apply_to_all, paths)
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_montecarlo.monte_carlo(
-        model, {k: v for k, v in sd_uncertainty.sd_specs(paths).items() if k not in fixed}, runs=runs, seed=seed,
+        model, {k: v for k, v in ranges.by_target("sd", paths).items() if k not in fixed}, runs=runs, seed=seed,
         sampling=sampling, variables=variables, scenario=chosen, max_seconds=max_seconds,
     )
     if world:
@@ -728,7 +728,7 @@ def run_sensitivity(
     model, world, _ = _with_world(model, apply_to_all, paths)
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_sensitivity.tornado(
-        model, variable, metric=metric, specs=sd_uncertainty.sd_specs(paths), provenance=_provenance(paths),
+        model, variable, metric=metric, specs=ranges.by_target("sd", paths), provenance=_provenance(paths),
         pct=pct, scenario=chosen,
     )
     if world:
@@ -796,7 +796,7 @@ def run_compare(
     model, world, fixed = _with_world(model, apply_to_all, paths)
     options = [sd_scenarios.get(n, paths) for n in dict.fromkeys(scenarios)]
     payload = sd_montecarlo.compare_options(
-        model, {k: v for k, v in sd_uncertainty.sd_specs(paths).items() if k not in fixed}, options,
+        model, {k: v for k, v in ranges.by_target("sd", paths).items() if k not in fixed}, options,
         variable=variable, metric=metric, runs=runs, seed=seed, sampling=sampling, max_seconds=max_seconds,
         reference=reference,
     )

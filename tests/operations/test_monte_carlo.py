@@ -16,8 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from latris.operations import bn, bn_scenarios, library, psa, sd, sd_scenarios
-from latris.operations import bn_uncertainty as bu
+from latris.operations import bn, bn_scenarios, library, psa, ranges, sd, sd_scenarios
 from latris.operations import decision_tree as dt
 from latris.operations import equation_model as em
 from latris.operations import monte_carlo as mc
@@ -68,12 +67,12 @@ def _examples(base: Path) -> dict[str, Path]:
     _drop(r, "decision_tree:probability")
     t = dt.load_tree(root=r)
     chance = next(n for n in t.children if n in t.uncertainty)
-    psa.set_range("decision_tree", chance, "dirichlet", {"n": 40}, quantity="probabilities", root=r)
-    psa.set_correlation("decision_tree", "Launched, high demand", "Launched, low demand", 0.6, root=r)
+    ranges.set_range("decision_tree", chance, "dirichlet", {"n": 40}, quantity="probabilities", root=r)
+    ranges.set_correlation("decision_tree", "Launched, high demand", "Launched, low demand", 0.6, root=r)
     roots["markov_sets"] = r = build_example("markov", base / "markov_sets")
     _drop(r, "markov:transition")
-    psa.set_range("markov", "Healthy", "dirichlet", {"n": 60}, quantity="leaving", root=r)
-    psa.set_correlation("markov", "Sick", "Sick", -0.5, quantity="cost", other_quantity="utility", root=r)
+    ranges.set_range("markov", "Healthy", "dirichlet", {"n": 60}, quantity="leaving", root=r)
+    ranges.set_correlation("markov", "Sick", "Sick", -0.5, quantity="cost", other_quantity="utility", root=r)
     return roots
 
 
@@ -107,10 +106,10 @@ def test_the_psa_gives_what_it_gave(examples, case, model_type, sampling):
 
 def _asia(root: Path) -> Path:
     library.new_project("asia", root)
-    bu.set_table_uncertainty("Lung cancer", 20, root=root)
-    bu.set_table_uncertainty("Bronchitis", 50, root=root)
-    bu.set_table_uncertainty("Tuberculosis", 5, row="Visit to Asia=yes", root=root)
-    bu.set_table_uncertainty("Tuberculosis or cancer", 30, root=root)  # a deterministic OR: rows of 0 and 1
+    ranges.set_range("bn", "Lung cancer", "dirichlet", {"n": 20}, root=root)
+    ranges.set_range("bn", "Bronchitis", "dirichlet", {"n": 50}, root=root)
+    ranges.set_range("bn", "Tuberculosis", "dirichlet", {"n": 5}, row="Visit to Asia=yes", root=root)
+    ranges.set_range("bn", "Tuberculosis or cancer", "dirichlet", {"n": 30}, root=root)  # a deterministic OR: rows of 0 and 1
     return root
 
 
@@ -126,7 +125,7 @@ def _networks(base: Path) -> dict[str, Path]:
     dump_model(cpts, bn._cpt_path(paths))
     bn.set_noisy_or("Dyspnoea", 0.1, [("Tuberculosis or cancer", "yes", 0.8), ("Bronchitis", "yes", 0.7)],
                     active="yes", root=noisy)
-    bu.set_table_uncertainty("Dyspnoea", 25, root=noisy)
+    ranges.set_range("bn", "Dyspnoea", "dirichlet", {"n": 25}, root=noisy)
     edges = base / "edges"
     shutil.copytree(noisy, edges)
     bn.set_noisy_or("Dyspnoea", 0.0, [("Tuberculosis or cancer", "yes", 1.0), ("Bronchitis", "yes", 0.7)],

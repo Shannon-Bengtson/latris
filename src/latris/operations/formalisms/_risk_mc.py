@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
 from latris.operations.uncertainty_problem import Problem, ProblemSource
 
@@ -118,21 +119,19 @@ def spec_check(where: str, entries, known) -> list[str]:
 
 
 def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
-    from latris.operations import risk_uncertainty as ru
 
     for u in entries:
-        ru.set_uncertainty(model_type, u.node, u.distribution, dict(u.params), given=list(u.given.items()) or None,
+        rg.set_range(model_type, u.node, u.distribution, dict(u.params), given=list(u.given.items()) or None,
                            rationale=u.rationale, source_id=u.source, origin=u.origin or default_origin(verified_by),
                            checked=spec_checked(u, verified_by), root=root)
     return len(entries)
 
 
 def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
-    from latris.operations import risk_uncertainty as ru
     from latris.schema.build_spec import SpecRiskUncertainty
 
     out = []
-    for e in ru.specs(model_type, paths).values():
+    for e in rg.by_key(model_type, paths).values():
         if e.target_id not in labels:
             continue
         parts = (e.parameter_cell_id or "").split(":", 2)
@@ -153,7 +152,7 @@ def _risk_problem(model_type: str, paths, _opts) -> Problem:
     from latris.operations import risk_uncertainty as ru
 
     model = ru._BUILD[model_type](paths)
-    ranges = {k: v for k, v in ru.specs(model_type, paths).items() if k in model.inputs}
+    ranges = {k: v for k, v in rg.by_key(model_type, paths).items() if k in model.inputs}
     keys = sorted(ranges, key=lambda k: model.labels[k])
 
     def evaluate(x: dict[str, float]) -> dict[str, float]:

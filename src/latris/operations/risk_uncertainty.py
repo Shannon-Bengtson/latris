@@ -35,14 +35,11 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
-from latris.operations import uncertainty as unc
 from latris.operations._resolve import resolve_entity
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Entity, Substrate
-from latris.schema.attributes import ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPES = ("fault_tree", "bow_tie", "event_tree")
 KINDS = {"fault_tree": "ft-monte-carlo", "bow_tie": "bt-monte-carlo", "event_tree": "et-monte-carlo"}
@@ -152,43 +149,6 @@ def _bounded(distribution: str, params: dict[str, float], quantity: str) -> dict
     if distribution == "beta" and not (lo <= p.get("min", 0.0) and p.get("max", 1.0) <= hi):
         raise ValueError(f"a {quantity} must lie in [{lo:g}, {hi:g}]; this range goes outside it")
     return p
-
-
-def set_uncertainty(
-    model_type: str,
-    target: str,
-    distribution: str,
-    params: dict[str, float],
-    *,
-    given: list[tuple[str, str]] | None = None,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    checked: bool = False,
-    root: Path | None = None,
-) -> tuple[ParameterUncertainty, str]:
-    """Give a risk model's probability or frequency a distribution (replacing any previous one).
-
-    ``params`` may be ``{"median": m, "error_factor": ef}`` for a lognormal, converted to mean and sd, or
-    ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
-    """
-    from latris.operations.ranges import RangeOptions, set_range
-
-    return set_range(model_type, target, distribution, params, options=RangeOptions(given=given),
-                     rationale=rationale, source_id=source_id, origin=origin, checked=checked, root=root)
-
-
-def clear_uncertainty(model_type: str, target: str, *, given: list[tuple[str, str]] | None = None,
-                      root: Path | None = None) -> str:
-    from latris.operations.ranges import RangeOptions, clear_range
-
-    return clear_range(model_type, target, options=RangeOptions(given=given), root=root)
-
-
-def specs(model_type: str, paths) -> dict[str, ParameterUncertainty]:
-    """This type's ranges by cell key ``<target id>|<cell>``."""
-    return {f"{e.target_id}|{e.parameter_cell_id}": e for e in unc.load(paths).entries
-            if (e.parameter_cell_id or "").startswith(f"{model_type}:") and e.distribution != "unknown"}
 
 
 # ── the models, as functions of their inputs ─────────────────────────

@@ -48,10 +48,8 @@ def _given(given: list[str]) -> list[tuple[str, str]] | None:
     return cond or None  # type: ignore[return-value]
 
 
-def _options(quantity: str | None, given: list[str], strategy: str | None, row: str | None):  # noqa: ANN202
-    from latris.operations.ranges import RangeOptions
-
-    return RangeOptions(quantity=quantity, given=_given(given), strategy=strategy, row=row)
+def _names(quantity: str | None, given: list[str], strategy: str | None, row: str | None) -> dict:
+    return {"quantity": quantity, "given": _given(given), "strategy": strategy, "row": row}
 
 
 @app.command("set")
@@ -106,7 +104,7 @@ def set_(
            "max": max_, "alpha": alpha, "beta": beta, "shape": shape, "scale": scale, "n": n}
     params = {k: v for k, v in raw.items() if v is not None}
     entry, sha = ranges.set_range(_type(model_type), target, distribution, params,
-                                  options=_options(quantity, given, strategy, row), rationale=reason,
+                                  **_names(quantity, given, strategy, row), rationale=reason,
                                   source_id=source, origin=origin,  # type: ignore[arg-type]
                                   checked=verified)
     pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
@@ -132,7 +130,7 @@ def clear(
     """
     from latris.operations import ranges
 
-    sha = ranges.clear_range(_type(model_type), target, options=_options(quantity, given, strategy, row))
+    sha = ranges.clear_range(_type(model_type), target, **_names(quantity, given, strategy, row))
     emit({"cleared": target}, human=lambda: console.print(f"[green]cleared[/green] {escape(target)} · "
                                                            f"commit [cyan]{sha[:10]}[/cyan]"), commit_sha=sha)
 
@@ -194,15 +192,15 @@ def correlate(
     from latris.operations import ranges
 
     mt = _type(model_type)
-    a = ranges.RangeOptions(quantity=quantity, strategy=strategy)
-    b = ranges.RangeOptions(quantity=other_quantity, strategy=other_strategy)
+    names = {"quantity": quantity, "strategy": strategy, "other_quantity": other_quantity,
+             "other_strategy": other_strategy}
     if clear_:
-        sha = ranges.clear_correlation(mt, target, other, options=a, other_options=b)
+        sha = ranges.clear_correlation(mt, target, other, **names)
         emit({"cleared": [target, other]},
              human=lambda: console.print(f"[green]cleared[/green] {escape(target)} ~ {escape(other)} · "
                                          f"commit [cyan]{sha[:10]}[/cyan]"), commit_sha=sha)
         return
-    entry, sha = ranges.set_correlation(mt, target, other, rho, options=a, other_options=b, rationale=reason,
+    entry, sha = ranges.set_correlation(mt, target, other, rho, **names, rationale=reason,
                                         source_id=source, origin=origin,  # type: ignore[arg-type]
                                         checked=verified)
     emit(entry.model_dump(mode="json"),

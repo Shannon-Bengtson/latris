@@ -117,14 +117,18 @@ def set_range(
     distribution: str | None,
     params: dict[str, float],
     *,
-    options: RangeOptions | None = None,
+    quantity: str | None = None,
+    given: list[tuple[str, str]] | None = None,
+    strategy: str | None = None,
+    row: str | None = None,
     rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ParameterUncertainty, str]:
-    """Give a value a distribution, replacing any earlier one on it.
+    """Give a value a distribution, replacing any earlier one on it. ``quantity``, ``given``, ``strategy`` and
+    ``row`` name the value further, where its type reads them (``Formalism.range_options``).
 
     ``distribution`` may be left out where the parameters say it (``distribution_for``). ``params`` may be
     ``{"median": m, "error_factor": ef}`` for a lognormal, or ``{"mean": m, "sd": s}`` for a
@@ -133,7 +137,8 @@ def set_range(
     """
     distribution = distribution_for(distribution, params)
     paths = require_project(root)
-    s = slot(model_type, target, options, root=paths.root)
+    names = RangeOptions(quantity=quantity, given=given, strategy=strategy, row=row)
+    s = slot(model_type, target, names, root=paths.root)
     if s.probability_set:
         if distribution != "dirichlet" or set(params) != {"n"}:
             raise ValueError(f"{s.label}: a set of probabilities takes a Dirichlet worth n observations "
@@ -167,11 +172,13 @@ def set_range(
     return entry, sha
 
 
-def clear_range(model_type: str, target: str, *, options: RangeOptions | None = None,
+def clear_range(model_type: str, target: str, *, quantity: str | None = None,
+                given: list[tuple[str, str]] | None = None, strategy: str | None = None, row: str | None = None,
                 root: Path | None = None) -> str:
     """Take a value's range away, and any correlation it was in (a correlation needs both ranges)."""
     paths = require_project(root)
-    s = slot(model_type, target, options, root=paths.root)
+    names = RangeOptions(quantity=quantity, given=given, strategy=strategy, row=row)
+    s = slot(model_type, target, names, root=paths.root)
     store = unc.load(paths)
 
     def mine(e: ParameterUncertainty) -> bool:
@@ -265,24 +272,32 @@ def set_correlations(
     return entries, sha
 
 
-def set_correlation(model_type: str, target: str, other: str, rho: float, *,
-                    options: RangeOptions | None = None, other_options: RangeOptions | None = None,
-                    rationale: str = "", source_id: str | None = None, origin: ProvenanceOrigin = "human-direct",
-                    checked: bool = False, root: Path | None = None) -> tuple[ParameterCorrelation, str]:
-    """Say two ranged values move together: rank correlation ``rho`` (e.g. two estimates from one study)."""
-    pair = {"target": target, "other": other, "rho": rho,
-            **{o: getattr(options or RangeOptions(), o) for o in OPTIONS},
-            **{f"other_{o}": getattr(other_options or RangeOptions(), o) for o in OPTIONS}}
+def _names(names: dict[str, object]) -> dict[str, object]:
+    """The range options naming a correlation's two values: ``quantity``, ``strategy``, ... for the first,
+    ``other_quantity``, ``other_strategy``, ... for the second."""
+    unknown = set(names) - {*OPTIONS, *(f"other_{o}" for o in OPTIONS)}
+    if unknown:
+        raise TypeError(f"unexpected names: {', '.join(sorted(unknown))}")
+    return names
+
+
+def set_correlation(model_type: str, target: str, other: str, rho: float, *, rationale: str = "",
+                    source_id: str | None = None, origin: ProvenanceOrigin = "human-direct", checked: bool = False,
+                    root: Path | None = None, **names: object) -> tuple[ParameterCorrelation, str]:
+    """Say two ranged values move together: rank correlation ``rho`` (e.g. two estimates from one study).
+    ``names`` name either value further (``quantity=``, ``other_strategy=``, ...)."""
+    pair = {"target": target, "other": other, "rho": rho, **_names(names)}
     entries, sha = set_correlations(model_type, [pair], rationale=rationale, source_id=source_id, origin=origin,
                                     checked=checked, root=root)
     return entries[0], sha
 
 
-def clear_correlation(model_type: str, target: str, other: str, *, options: RangeOptions | None = None,
-                      other_options: RangeOptions | None = None, root: Path | None = None) -> str:
+def clear_correlation(model_type: str, target: str, other: str, *, root: Path | None = None,
+                      **names: object) -> str:
     paths = require_project(root)
-    a = slot(model_type, target, options, root=paths.root)
-    b = slot(model_type, other, other_options, root=paths.root)
+    pair = _names(names)
+    a = slot(model_type, target, _options(pair), root=paths.root)
+    b = slot(model_type, other, _options(pair, "other_"), root=paths.root)
     store = unc.load(paths)
     kept = [c for c in store.correlations if {c.a, c.b} != {a.key, b.key}]
     if len(kept) == len(store.correlations):
@@ -306,6 +321,16 @@ def entries(model_type: str, paths) -> list[ParameterUncertainty]:  # noqa: ANN0
     """``model_type``'s ranges (each type's cells start with its name)."""
     return [e for e in unc.load(paths).entries
             if (e.parameter_cell_id or "").startswith(f"{model_type}:") and e.distribution != "unknown"]
+
+
+def by_key(model_type: str, paths) -> dict[str, ParameterUncertainty]:  # noqa: ANN001
+    """``model_type``'s ranges by the key of the value each is on, ``<target id>|<cell>``."""
+    return {f"{e.target_id}|{e.parameter_cell_id}": e for e in entries(model_type, paths)}
+
+
+def by_target(model_type: str, paths) -> dict[str, ParameterUncertainty]:  # noqa: ANN001
+    """``model_type``'s ranges by the thing each is on, for a type whose things hold one ranged value each."""
+    return {e.target_id: e for e in entries(model_type, paths)}
 
 
 def list_ranges(model_type: str, *, root: Path | None = None) -> dict:

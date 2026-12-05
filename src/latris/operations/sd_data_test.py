@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from latris.operations import sd_calibration, sd_uncertainty
+from latris.operations import ranges, sd_calibration
 from latris.operations.test_kinds.data import Evaluation, Observed
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
@@ -66,7 +66,7 @@ def _intervals(paths: ProjectPaths, model: Any, target_id: str, times: Any) -> l
 
     from latris.operations import monte_carlo, sd_montecarlo
 
-    base, uncertain, _ = sd_montecarlo._uncertain(model, sd_uncertainty.sd_specs(paths), None)
+    base, uncertain, _ = sd_montecarlo._uncertain(model, ranges.by_target("sd", paths), None)
     reference = sd_montecarlo.simulate(base)
     if not reference.success:
         raise ValueError(f"the model can't be run: {reference.message}")

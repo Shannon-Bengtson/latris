@@ -47,13 +47,13 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
+from latris.operations import ranges as rg
 from latris.operations import uncertainty as unc
 from latris.operations._resolve import resolve_target
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.attributes import ParameterCorrelation, ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin
+from latris.schema.attributes import ParameterUncertainty
 from latris.schema.markov import HAZARD_WORDS
 
 MODEL_TYPES = ("decision_tree", "markov")
@@ -217,85 +217,6 @@ def _bounded(distribution: str, params: dict[str, float], probability: bool) -> 
     return p
 
 
-def set_range(
-    model_type: str,
-    target: str,
-    distribution: str,
-    params: dict[str, float],
-    *,
-    quantity: str | None = None,
-    strategy: str | None = None,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    checked: bool = False,
-    root: Path | None = None,
-) -> tuple[ParameterUncertainty, str]:
-    """Give a decision tree's or Markov model's input a distribution for PSA (replacing any previous one).
-
-    ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments);
-    a Dirichlet takes ``{"n": observations}`` and goes on a chance node or a state's transitions out.
-    """
-    from latris.operations import ranges
-
-    return ranges.set_range(model_type, target, distribution, params,
-                            options=ranges.RangeOptions(quantity=quantity, strategy=strategy), rationale=rationale,
-                            source_id=source_id, origin=origin, checked=checked, root=root)
-
-
-def clear_range(model_type: str, target: str, *, quantity: str | None = None, strategy: str | None = None,
-                root: Path | None = None) -> str:
-    from latris.operations import ranges
-
-    return ranges.clear_range(model_type, target, options=ranges.RangeOptions(quantity=quantity, strategy=strategy),
-                              root=root)
-
-
-def _names(quantity: str | None, strategy: str | None):  # noqa: ANN202
-    from latris.operations.ranges import RangeOptions
-
-    return RangeOptions(quantity=quantity, strategy=strategy)
-
-
-def set_correlation(
-    model_type: str,
-    target: str,
-    other: str,
-    rho: float,
-    *,
-    quantity: str | None = None,
-    other_quantity: str | None = None,
-    strategy: str | None = None,
-    other_strategy: str | None = None,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    checked: bool = False,
-    root: Path | None = None,
-) -> tuple[ParameterCorrelation, str]:
-    """Say two ranged values move together (``operations/ranges.set_correlation``)."""
-    from latris.operations import ranges as rg
-
-    return rg.set_correlation(model_type, target, other, rho, options=_names(quantity, strategy),
-                              other_options=_names(other_quantity, other_strategy), rationale=rationale,
-                              source_id=source_id, origin=origin, checked=checked, root=root)
-
-
-def set_correlations(model_type: str, pairs: list[dict[str, Any]], **kwargs: Any
-                     ) -> tuple[list[ParameterCorrelation], str]:
-    """Several correlations at once, in one commit (``operations/ranges.set_correlations``)."""
-    from latris.operations import ranges as rg
-
-    return rg.set_correlations(model_type, pairs, **kwargs)
-
-
-def correlations(model_type: str, store=None, paths=None) -> dict[tuple[str, str], float]:
-    """This type's correlations, by the keys of the two ranges they join."""
-    from latris.operations import ranges as rg
-
-    return rg.correlations(model_type, store, paths)
-
-
 def _correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[dict[str, Any]]:
     """The correlations a run used, by input label (both ends must be inputs of this run)."""
     store = unc.load(paths)
@@ -303,13 +224,6 @@ def _correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[di
     return [{"a": labels[c.a], "b": labels[c.b], "rho": c.rho, "reason": c.rationale,
              "weak": c.checked is None}
             for c in store.correlations if prefix in c.a and c.a in labels and c.b in labels]
-
-
-def ranges(model_type: str, paths) -> list[ParameterUncertainty]:
-    """This type's PSA ranges."""
-    from latris.operations import ranges as rg
-
-    return rg.entries(model_type, paths)
 
 
 def describe_cell(cell: str) -> tuple[str, str | None]:
@@ -522,7 +436,7 @@ def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
     t = dt.load_tree(root=paths.root)
     if t.problems or t.root is None:  # a tree without problems has its root
         raise ValueError("the decision tree is incomplete; `latris dt check` lists what's missing")
-    scalar, sets, labels, points, _ = _dt_inputs(t, ranges("decision_tree", paths))
+    scalar, sets, labels, points, _ = _dt_inputs(t, rg.entries("decision_tree", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "
                          "(e.g. `latris range set 'Launched, high demand' normal --mean 500 --sd 100`)")
@@ -573,7 +487,7 @@ def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
 
         nb = sign * np.array([values[o] for o in order], dtype=float).T
         evppi_rows = _evppi_rows(draws, sorted([*scalar, *sets], key=lambda k: labels[k]), labels, nb,
-                                 correlations("decision_tree", paths=paths))
+                                 rg.correlations("decision_tree", paths=paths))
     return {
         "model_type": "decision_tree", "quantity": "expected value", "objective": t.settings.objective,
         "units": t.settings.units,
@@ -774,7 +688,7 @@ def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
     m = markov.load(root=paths.root)
     if m.problems:
         raise ValueError("the Markov model is incomplete; `latris markov check` lists what's missing")
-    scalar, sets, labels, points, leaving, _ = _mk_inputs(m, ranges("markov", paths))
+    scalar, sets, labels, points, leaving, _ = _mk_inputs(m, rg.entries("markov", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "
                          "(e.g. `latris range set 'Healthy -> Sick' beta --mean 0.1 --sd 0.02`)")
@@ -804,7 +718,7 @@ def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
 
     def evppi(nmb: Any) -> list[dict[str, Any]]:
         return _evppi_rows(draws, sorted([*scalar, *sets], key=lambda k: labels[k]), labels, nmb,
-                           correlations("markov", paths=paths))
+                           rg.correlations("markov", paths=paths))
 
     target, driver_target = _mk_decision(payload, names, cost, out, s.wtp, s.outcome_units, evppi)
     drivers = _mk_drivers(m, scalar, sets, labels, points, leaving, draws, [float(v) for v in target])

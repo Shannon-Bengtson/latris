@@ -8,6 +8,7 @@ import pytest
 
 from latris.operations import equation_model as eq
 from latris.operations import nodes as node_ops
+from latris.operations import ranges
 from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, FUNCTIONS, EquationError, parse
 from latris.operations._units import display, with_units
 from latris.operations.init import init_project
@@ -263,10 +264,10 @@ def test_uncertainty_and_monte_carlo(project):
     with pytest.raises(ValueError, match="no input or parameter has an uncertainty range"):
         eq.monte_carlo(root=project)
     with pytest.raises(ValueError, match="lies outside this distribution"):
-        eq.set_uncertainty("Roughness", "uniform", {"min": 0.04, "max": 0.05}, root=project)
+        ranges.set_range("equation_model", "Roughness", "uniform", {"min": 0.04, "max": 0.05}, root=project)
     with pytest.raises(ValueError, match="an uncertainty range belongs to"):
-        eq.set_uncertainty("Velocity", "uniform", {"min": 0, "max": 1}, root=project)
-    eq.set_uncertainty("Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, rationale="by eye",
+        ranges.set_range("equation_model", "Velocity", "uniform", {"min": 0, "max": 1}, root=project)
+    ranges.set_range("equation_model", "Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, rationale="by eye",
                        root=project)
     p = eq.monte_carlo(runs=300, seed=3, root=project)
     out = p["outputs"][0]
@@ -281,27 +282,27 @@ def test_uncertainty_and_monte_carlo(project):
     with pytest.raises(ValueError, match="runs must be"):
         eq.monte_carlo(runs=5, root=project)
     assert eq.record_monte_carlo(p, root=project)[1]
-    eq.clear_uncertainty("Roughness", root=project)
+    ranges.clear_range("equation_model", "Roughness", root=project)
     with pytest.raises(ValueError, match="no uncertainty range to clear"):
-        eq.clear_uncertainty("Roughness", root=project)
+        ranges.clear_range("equation_model", "Roughness", root=project)
 
 
 def test_draws_the_formulas_cannot_take_are_left_out(project):
     _build(project)
-    eq.set_uncertainty("Slope", "uniform", {"min": -0.0002, "max": 0.002}, root=project)
+    ranges.set_range("equation_model", "Slope", "uniform", {"min": -0.0002, "max": 0.002}, root=project)
     p = eq.monte_carlo(runs=200, root=project)
     assert 150 < p["evaluated"] < 200
-    eq.set_uncertainty("Slope", "uniform", {"min": -0.02, "max": 0.002}, root=project)
+    ranges.set_range("equation_model", "Slope", "uniform", {"min": -0.02, "max": 0.002}, root=project)
     with pytest.raises(ValueError, match="could be evaluated for only"):
         eq.monte_carlo(runs=200, root=project)
 
 
 def test_removing_a_quantity_takes_its_rows_and_range(project):
     _build(project)
-    eq.set_uncertainty("Roughness", "uniform", {"min": 0.03, "max": 0.04}, root=project)
+    ranges.set_range("equation_model", "Roughness", "uniform", {"min": 0.03, "max": 0.04}, root=project)
     _, removed, _ = eq.remove("Roughness", root=project)
     assert removed == 3  # role, value, range
-    assert not eq.specs(eq.require_project(project)) and "Roughness" in {n.label for n in node_ops.list_nodes(
+    assert not ranges.by_target("equation_model", eq.require_project(project)) and "Roughness" in {n.label for n in node_ops.list_nodes(
         root=project)}
 
 
@@ -536,10 +537,10 @@ def test_a_formula_with_no_real_value_is_a_problem_not_a_crash(small):
     assert eq.load(root=small).problems == []
     swept = eq.sweep(input="X", low=-8, high=8, steps=5, root=small)
     assert swept["failed"] == [-8, -4] and swept["series"]["Y"][:2] == [None, None]  # the point is marked
-    eq.set_uncertainty("X", "uniform", {"min": -2, "max": 10}, root=small)
+    ranges.set_range("equation_model", "X", "uniform", {"min": -2, "max": 10}, root=small)
     mc = eq.monte_carlo(runs=200, root=small)
     assert 150 < mc["evaluated"] < 200  # the draws below zero are left out and counted
-    eq.clear_uncertainty("X", root=small)
+    ranges.clear_range("equation_model", "X", root=small)
     eq.set_value("X", -8, "m**3", root=small)
     problems = eq.load(root=small).problems  # reported, not raised
     assert [p.gap_type for p in problems] == ["eq_units"] and "can't be evaluated" in problems[0].message
@@ -577,11 +578,11 @@ def test_changing_a_values_units_carries_what_was_said_in_the_old_ones(small):
     eq.set_value("X", 3, "m", role="input", root=small)
     eq.set_formula("Y", "x * 2", "m", role="output", root=small)
     eq.set_scenario("High", ["X=4 m"], root=small)
-    eq.set_uncertainty("X", "triangular", {"min": 2, "mode": 3, "max": 4}, root=small)
+    ranges.set_range("equation_model", "X", "triangular", {"min": 2, "mode": 3, "max": 4}, root=small)
     paths = eq.require_project(small)
 
     eq.set_value("X", 300, "cm", root=small)  # the same length, re-entered in other units
-    (r,) = eq.specs(paths).values()
+    (r,) = ranges.by_target("equation_model", paths).values()
     assert r.params == pytest.approx({"min": 200, "mode": 300, "max": 400})  # still 2–4 m, not 2–4 cm
     assert eq.load(root=small).problems == []
     arms = eq.evaluate(root=small)["arms"]
@@ -590,7 +591,7 @@ def test_changing_a_values_units_carries_what_was_said_in_the_old_ones(small):
     with pytest.raises(ValueError, match="different kind of quantity.*scenario 'High'.*uncertainty range"):
         eq.set_value("X", 3, "s", root=small)  # another dimension: refused while they stand
     assert eq.get_values(root=small).entries[0].units == "cm"
-    eq.clear_uncertainty("X", root=small)
+    ranges.clear_range("equation_model", "X", root=small)
     eq.remove_scenario("High", root=small)
     eq.set_value("X", 3, "s", root=small)
     assert eq.get_values(root=small).entries[0].units == "s"
@@ -602,7 +603,7 @@ def test_a_stale_scenario_or_range_is_a_problem_not_a_raw_error(small):
 
     eq.set_value("X", 3, "m", role="input", root=small)
     eq.set_formula("Y", "x * 2", "m", role="output", root=small)
-    eq.set_uncertainty("X", "uniform", {"min": 2, "max": 4}, root=small)
+    ranges.set_range("equation_model", "X", "uniform", {"min": 2, "max": 4}, root=small)
     paths = eq.require_project(small)
     # A file written by an older version, or by hand: a scenario in units of another kind.
     dump_model(EquationScenarioSet(scenarios=[EquationScenario(id="scenario_1", name="Odd", overrides=[

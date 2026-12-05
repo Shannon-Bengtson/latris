@@ -7,8 +7,8 @@ import json
 import pytest
 
 from latris.exporters import markdown
+from latris.operations import ranges, sd_scenarios
 from latris.operations import sd as sd_ops
-from latris.operations import sd_scenarios, sd_uncertainty
 from latris.repo.project import require_project
 
 pytest.importorskip("scipy")
@@ -21,7 +21,7 @@ def _record_everything(root):
                               rationale="plumber's quote", origin="ai-proposed", root=root)
     payload, runs = sd_ops.simulate_scenarios(["Faster drain"], [], **SETTINGS, root=root)
     sd_ops.record_comparison(payload, runs, root=root)
-    sd_uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, origin="ai-proposed",
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, origin="ai-proposed",
                                 root=root)
     sd_ops.record_monte_carlo(sd_ops.run_monte_carlo(runs=40, settings=SETTINGS, root=root), root=root)
     sd_ops.record_sensitivity(sd_ops.run_sensitivity("Water", settings=SETTINGS, root=root), root=root)
