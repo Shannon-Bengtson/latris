@@ -307,7 +307,9 @@ _CHAT_OPS = (
 # ── its uncertainty problem (operations/uncertainty_problem.py) ──
 
 
-def _problem(paths, _opts) -> Problem:
+def _problem(paths, opts) -> Problem:
+    """``opts["rescaled"]``, a list, if given, gets one entry for each evaluation in which a strategy's
+    sampled transitions out of a state summed past 1 and were rescaled."""
     from latris.operations import markov, psa
 
     m = markov.load(root=paths.root)
@@ -328,9 +330,13 @@ def _problem(paths, _opts) -> Problem:
     def evaluate(x: dict[str, Any]) -> dict[str, float]:
         mi = apply(first_parts(x, sets))
         out: dict[str, float] = {}
+        rescaled = False
         for n, st in zip(names, strategies, strict=True):
-            c, o, _ = markov.totals(mi, st, rescale=True)
+            c, o, r = markov.totals(mi, st, rescale=True)
             out[f"{n} cost"], out[f"{n} {ou}"] = c, o
+            rescaled = rescaled or r
+        if rescaled and "rescaled" in opts:
+            opts["rescaled"].append(1)
         if pair:
             a, b, label = pair
             out[label] = (s.wtp * out[f"{a} {ou}"] - out[f"{a} cost"]) - (s.wtp * out[f"{b} {ou}"] - out[f"{b} cost"])
@@ -340,7 +346,8 @@ def _problem(paths, _opts) -> Problem:
     primary = pair[2] if pair else f"{names[0]} {ou}"
     return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
                    {k: points[k] for k in keys}, evaluate, primary, [], ignored_correlations("markov", paths, labels),
-                   units=s.cost_units if pair else ou, groups=set_groups(sets))
+                   units=s.cost_units if pair else ou, groups=set_groups(sets),
+                   correlations=psa.correlations("markov", paths=paths))
 
 
 register(Formalism(

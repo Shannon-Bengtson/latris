@@ -7,7 +7,7 @@ from statistics import NormalDist
 
 import pytest
 
-from latris.operations import markov, psa
+from latris.operations import formalisms, markov, monte_carlo, psa
 from latris.repo.layout import ProjectPaths
 from tests.operations import test_decision_tree as DT
 from tests.operations import test_markov as MK
@@ -398,10 +398,9 @@ def test_correlated_ranges(mk_project):
                                          "rho": 0.8, "reason": "same registry cohort", "weak": True}]
     # Sampled together, the drug's advantage is surer: the rates' noise largely cancels in the difference.
     assert together["p_cost_effective"] > apart["p_cost_effective"]
-    m = MK.markov.load(root=root)
-    scalar, sets, *_ = psa._mk_inputs(m, psa.ranges("markov", ProjectPaths(root)))
-    draws = psa._draws(scalar, sets, 2000, 1, "lhs", psa.correlations("markov", paths=ProjectPaths(root)))
-    a, b = sorted(k for k in scalar if "transition" in k)
+    prob = formalisms.get("markov").problem.build(ProjectPaths(root), {})
+    draws = monte_carlo.draw(prob, 2000, seed=1, sampling="lhs")
+    a, b = sorted(k for k in prob.keys if "transition" in k)
     assert spearman([d[a] for d in draws], [d[b] for d in draws]) == pytest.approx(0.8, abs=0.05)
 
     with pytest.raises(ValueError, match="positive definite"):  # an impossible set is refused

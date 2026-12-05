@@ -287,10 +287,17 @@ def dirichlet(rng: random.Random, probs: Sequence[float], n: float) -> list[floa
 
     Zero cells stay exactly zero (a structural impossibility isn't made possible by sampling).
     """
-    draws = [rng.gammavariate(n * p, 1.0) if p > 0 else 0.0 for p in probs]
+    return dirichlet_alpha(rng, [n * p if p > 0 else 0.0 for p in probs], fallback=probs)
+
+
+def dirichlet_alpha(rng: random.Random, alpha: Sequence[float], fallback: Sequence[float] | None = None
+                    ) -> list[float]:
+    """One draw from Dirichlet(alpha); a zero alpha stays exactly zero. If every positive alpha drew ~0 (tiny
+    concentrations), the draw falls back to the mean (``fallback``, default alpha normalised)."""
+    draws = [rng.gammavariate(a, 1.0) if a > 0 else 0.0 for a in alpha]
     total = sum(draws)
-    if total <= 0:  # every positive alpha drew ~0 (tiny n): fall back to the point
-        return list(probs)
+    if total <= 0:
+        return list(fallback) if fallback is not None else [a / sum(alpha) for a in alpha]
     return [d / total for d in draws]
 
 

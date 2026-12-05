@@ -34,6 +34,9 @@ class Problem:
     # node's branches, a state's transitions out, each row of a Bayesian-network table). Such an input is
     # one group of columns, decoded through gamma quantiles; ``evaluate`` gets its parts' probabilities.
     groups: dict[str, list[list[float]]] = field(default_factory=dict)
+    # Rank correlations a person set between two single-valued inputs, by their keys. Monte Carlo honours
+    # them; global sensitivity can't (its indices need independent inputs) and says so in ``notes``.
+    correlations: dict[tuple[str, str], float] = field(default_factory=dict)
 
     def point_values(self) -> dict[str, Any]:
         out: dict[str, Any] = {}

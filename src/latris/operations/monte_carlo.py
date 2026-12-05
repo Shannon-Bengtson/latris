@@ -7,14 +7,18 @@ compares with the point (for skewed inputs the mean is higher: the point estimat
 value). The inputs are ranked by how strongly they drive the headline output (Spearman rank correlation),
 and an input whose range nobody has checked, or that is contested, is flagged.
 
-A type's own Monte Carlo calls :func:`run` with its problem and adds what is its alone (an equation
-model's units and valid ranges, a risk model's quantity). The types ported so far: the risk types and
-the equation model.
+Three steps, each usable alone: :func:`draw` (correlated where the problem says; a set of probabilities
+as a Dirichlet draw), :func:`evaluate`, and :func:`run`, which summarises. A type's own Monte Carlo calls
+:func:`run` with its problem and adds what is its alone (an equation model's units and valid ranges, a
+risk model's quantity); a decision's probabilistic sensitivity analysis (``operations/psa.py``: EVPI,
+EVPPI, the CEAC) draws and evaluates here and summarises its own way. The types ported so far: the risk
+types, the equation model, decision trees and Markov models.
 """
 
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Callable
 from typing import Any
 
@@ -37,6 +41,46 @@ def check_runs(runs: int, max_runs: int) -> None:
         raise ValueError(f"runs must be between 10 and {max_runs}")
 
 
+GROUP_SEED = 7919  # a set of probabilities is drawn from its own stream, seeded this far from the inputs'
+
+
+def draw(prob: Problem, runs: int, *, seed: int, sampling: str) -> list[dict[str, Any]]:
+    """``runs`` joint draws of ``prob``'s inputs: a value for each single-valued input (Latin hypercube or
+    random, rank-correlated where ``prob.correlations`` says), and for each set of probabilities one
+    Dirichlet draw per part (``[[p, ...], ...]``)."""
+    single = {k: e for k, e in prob.specs.items() if k not in prob.groups}
+    corr = {p: r for p, r in prob.correlations.items() if p[0] in single and p[1] in single}
+    base = (smp.sample(single, runs, seed=seed, method=sampling, correlations=corr or None) if single
+            else [{} for _ in range(runs)])
+    if not prob.groups:
+        return list(base)
+    rng = random.Random(seed + GROUP_SEED)
+    out: list[dict[str, Any]] = []
+    for sampled in base:
+        d: dict[str, Any] = dict(sampled)
+        for k in sorted(prob.groups):
+            d[k] = [smp.dirichlet_alpha(rng, alpha) for alpha in prob.groups[k]]
+        out.append(d)
+    return out
+
+
+def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exception], ...] = ()
+             ) -> tuple[list[dict[str, Any]], dict[str, list[float]]]:
+    """Each draw through the model: the draws kept (one raising an exception in ``skip`` is left out) and
+    each output's values over them, in the order of the outputs at the first draw."""
+    outputs: dict[str, list[float]] = {}
+    kept: list[dict[str, Any]] = []
+    for d in draws:
+        try:
+            values = prob.evaluate(d)
+        except skip:
+            continue
+        kept.append(d)
+        for n, v in values.items():
+            outputs.setdefault(n, []).append(v)
+    return kept, outputs
+
+
 def run(prob: Problem, *, runs: int, seed: int, sampling: str, output: str | None = None,
         skip: tuple[type[Exception], ...] = (), no_ranges: str = "no input has an uncertainty range yet",
         driver_extra: Callable[[str, list[dict[str, float]]], dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -47,21 +91,13 @@ def run(prob: Problem, *, runs: int, seed: int, sampling: str, output: str | Non
     is refused. ``driver_extra(key, kept draws)`` adds a type's own columns to an input's row.
     """
     if prob.groups:
-        raise ValueError("this Monte Carlo samples single values; a set of probabilities isn't ported yet")
+        raise ValueError("this summary ranks single values; a type with sets of probabilities adds its own rows "
+                         "on draw and evaluate")
     if not prob.keys:
         raise ValueError(no_ranges)
-    draws = smp.sample(prob.specs, runs, seed=seed, method=sampling)
     point = prob.evaluate(prob.point_values())
-    outputs: dict[str, list[float]] = {n: [] for n in point}
-    kept: list[dict[str, float]] = []
-    for d in draws:
-        try:
-            values = prob.evaluate(d)
-        except skip:
-            continue
-        kept.append(d)
-        for n in outputs:
-            outputs[n].append(values[n])
+    kept, got = evaluate(prob, draw(prob, runs, seed=seed, sampling=sampling), skip=skip)
+    outputs = {n: got.get(n, []) for n in point}
     if skip and len(kept) < max(10, runs // 2):
         raise ValueError(f"the model could be evaluated for only {len(kept)} of {runs} draws; the ranges reach "
                          "values it can't take")

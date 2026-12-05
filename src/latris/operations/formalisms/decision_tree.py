@@ -292,7 +292,8 @@ def _problem(paths, _opts) -> Problem:
     return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
                    {k: points[k] for k in keys}, evaluate, gap or f"{order[0]} (expected value)",
                    psa._dt_fixed(t, set(scalar)), ignored_correlations("decision_tree", paths, labels),
-                   units=t.settings.units, groups=set_groups(sets))
+                   units=t.settings.units, groups=set_groups(sets),
+                   correlations=psa.correlations("decision_tree", paths=paths))
 
 
 register(Formalism(

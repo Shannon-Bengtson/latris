@@ -1,0 +1,3088 @@
+{
+ "decision_tree-lhs": {
+  "best": "License",
+  "correlations": [],
+  "decision": "Strategy",
+  "driver_target": "advantage of License over Launch",
+  "drivers": [
+   {
+    "distribution": "beta",
+    "input": "P(Demand = High)",
+    "origin": "human-direct",
+    "p5": 0.24033021136785357,
+    "p95": 0.5697750675413205,
+    "params": {
+     "alpha": 9.199999999999998,
+     "beta": 13.799999999999995
+    },
+    "point": 0.4,
+    "reason": "mean 0.4, sd 0.1; market survey, 200 respondents",
+    "source": "market-survey-2026",
+    "spearman": -0.7205164501827798,
+    "weak": true
+   },
+   {
+    "distribution": "normal",
+    "input": "Launched, high demand (payoff)",
+    "origin": "human-direct",
+    "p5": 335.5146373048527,
+    "p95": 664.4853626951472,
+    "params": {
+     "mean": 500.0,
+     "sd": 100.0
+    },
+    "point": 500.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.42015089056545074,
+    "weak": true
+   },
+   {
+    "distribution": "normal",
+    "input": "Launched, low demand (payoff)",
+    "origin": "human-direct",
+    "p5": -298.69121761708834,
+    "p95": -101.30878238291167,
+    "params": {
+     "mean": -200.0,
+     "sd": 60.0
+    },
+    "point": -200.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.4102552250580562,
+    "weak": true
+   }
+  ],
+  "evpi": 25.702083504414944,
+  "evppi": [
+   {
+    "evppi": 15.30017927942341,
+    "input": "P(Demand = High)"
+   },
+   {
+    "evppi": 6.906330854029772,
+    "input": "Launched, low demand (payoff)"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Launched, high demand (payoff)"
+   }
+  ],
+  "fixed": [
+   "Do nothing (payoff)",
+   "Licensed, high demand (payoff)",
+   "Licensed, low demand (payoff)"
+  ],
+  "model_type": "decision_tree",
+  "objective": "maximise",
+  "outputs": [
+   {
+    "max": 118.25741165382857,
+    "mean": 89.9970478498754,
+    "mean_over_point": 0.9999671983319489,
+    "min": 65.26619988475466,
+    "output": "License",
+    "p5": 74.10990964871974,
+    "p50": 89.70263887667494,
+    "p95": 106.74569303491442,
+    "p_best": 0.5533333333333333,
+    "point": 90.0
+   },
+   {
+    "max": 356.7917307680873,
+    "mean": 79.33305324466899,
+    "mean_over_point": 0.9916631655583623,
+    "min": -157.2326241847565,
+    "output": "Launch",
+    "p5": -61.639097883521416,
+    "p50": 80.90802935731313,
+    "p95": 215.91945205215984,
+    "p_best": 0.44666666666666666,
+    "point": 80.0
+   },
+   {
+    "max": 0.0,
+    "mean": 0.0,
+    "mean_over_point": 1.0,
+    "min": 0.0,
+    "output": "Do nothing",
+    "p5": 0.0,
+    "p50": 0.0,
+    "p95": 0.0,
+    "p_best": 0.0,
+    "point": 0.0
+   }
+  ],
+  "p_best": 0.5533333333333333,
+  "point_best": "License",
+  "primary": "License",
+  "quantity": "expected value",
+  "rival": "Launch",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7,
+  "units": "$k"
+ },
+ "decision_tree-random": {
+  "best": "License",
+  "correlations": [],
+  "decision": "Strategy",
+  "driver_target": "advantage of License over Launch",
+  "drivers": [
+   {
+    "distribution": "beta",
+    "input": "P(Demand = High)",
+    "origin": "human-direct",
+    "p5": 0.24033021136785357,
+    "p95": 0.5697750675413205,
+    "params": {
+     "alpha": 9.199999999999998,
+     "beta": 13.799999999999995
+    },
+    "point": 0.4,
+    "reason": "mean 0.4, sd 0.1; market survey, 200 respondents",
+    "source": "market-survey-2026",
+    "spearman": -0.6872809697885532,
+    "weak": true
+   },
+   {
+    "distribution": "normal",
+    "input": "Launched, high demand (payoff)",
+    "origin": "human-direct",
+    "p5": 335.5146373048527,
+    "p95": 664.4853626951472,
+    "params": {
+     "mean": 500.0,
+     "sd": 100.0
+    },
+    "point": 500.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.44496627740308226,
+    "weak": true
+   },
+   {
+    "distribution": "normal",
+    "input": "Launched, low demand (payoff)",
+    "origin": "human-direct",
+    "p5": -298.69121761708834,
+    "p95": -101.30878238291167,
+    "params": {
+     "mean": -200.0,
+     "sd": 60.0
+    },
+    "point": -200.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.4323870265225169,
+    "weak": true
+   }
+  ],
+  "evpi": 24.899884165539675,
+  "evppi": [
+   {
+    "evppi": 16.35903306262502,
+    "input": "P(Demand = High)"
+   },
+   {
+    "evppi": 8.240880130624737,
+    "input": "Launched, low demand (payoff)"
+   },
+   {
+    "evppi": 5.268672540079528,
+    "input": "Launched, high demand (payoff)"
+   }
+  ],
+  "fixed": [
+   "Do nothing (payoff)",
+   "Licensed, high demand (payoff)",
+   "Licensed, low demand (payoff)"
+  ],
+  "model_type": "decision_tree",
+  "objective": "maximise",
+  "outputs": [
+   {
+    "max": 115.22218144760893,
+    "mean": 89.5775933840922,
+    "mean_over_point": 0.99530659315658,
+    "min": 61.12456628861205,
+    "output": "License",
+    "p5": 74.34752425781352,
+    "p50": 89.15682211443513,
+    "p95": 106.76737685060301,
+    "p_best": 0.59,
+    "point": 90.0
+   },
+   {
+    "max": 316.1732363700124,
+    "mean": 72.10502173587976,
+    "mean_over_point": 0.901312771698497,
+    "min": -179.3119015852672,
+    "output": "Launch",
+    "p5": -53.7517202053952,
+    "p50": 72.2846934766973,
+    "p95": 218.224230143549,
+    "p_best": 0.41,
+    "point": 80.0
+   },
+   {
+    "max": 0.0,
+    "mean": 0.0,
+    "mean_over_point": 1.0,
+    "min": 0.0,
+    "output": "Do nothing",
+    "p5": 0.0,
+    "p50": 0.0,
+    "p95": 0.0,
+    "p_best": 0.0,
+    "point": 0.0
+   }
+  ],
+  "p_best": 0.59,
+  "point_best": "License",
+  "primary": "License",
+  "quantity": "expected value",
+  "rival": "Launch",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7,
+  "units": "$k"
+ },
+ "decision_tree_sets-lhs": {
+  "best": "License",
+  "correlations": [
+   {
+    "a": "Launched, high demand (payoff)",
+    "b": "Launched, low demand (payoff)",
+    "reason": "",
+    "rho": 0.6,
+    "weak": true
+   }
+  ],
+  "decision": "Strategy",
+  "driver_target": "advantage of License over Launch",
+  "drivers": [
+   {
+    "distribution": "normal",
+    "input": "Launched, low demand (payoff)",
+    "origin": "human-direct",
+    "p5": -298.69121761708834,
+    "p95": -101.30878238291167,
+    "params": {
+     "mean": -200.0,
+     "sd": 60.0
+    },
+    "point": -200.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.7397526639184879,
+    "weak": true
+   },
+   {
+    "distribution": "normal",
+    "input": "Launched, high demand (payoff)",
+    "origin": "human-direct",
+    "p5": 335.5146373048527,
+    "p95": 664.4853626951472,
+    "params": {
+     "mean": 500.0,
+     "sd": 100.0
+    },
+    "point": 500.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.7068274091934355,
+    "weak": true
+   },
+   {
+    "distribution": "dirichlet",
+    "input": "P(Demand = High)",
+    "origin": "human-direct",
+    "p5": 0.2931099503749579,
+    "p95": 0.521659535437788,
+    "params": {
+     "n": 40.0
+    },
+    "point": 0.4,
+    "reason": "",
+    "source": null,
+    "spearman": -0.5278911987910977,
+    "weak": true
+   }
+  ],
+  "evpi": 28.706934827974933,
+  "evppi": [
+   {
+    "evppi": 23.13853712271301,
+    "input": "Launched, high demand (payoff) and Launched, low demand (payoff) together",
+    "pair": true
+   },
+   {
+    "evppi": 19.19722671959606,
+    "input": "Launched, low demand (payoff)"
+   },
+   {
+    "evppi": 17.62555487295391,
+    "input": "Launched, high demand (payoff)"
+   },
+   {
+    "evppi": 12.062778088482037,
+    "input": "Demand (branch probabilities)"
+   }
+  ],
+  "fixed": [
+   "Do nothing (payoff)",
+   "Licensed, high demand (payoff)",
+   "Licensed, low demand (payoff)"
+  ],
+  "model_type": "decision_tree",
+  "objective": "maximise",
+  "outputs": [
+   {
+    "max": 111.00101749008043,
+    "mean": 90.40357651077026,
+    "mean_over_point": 1.004484183453003,
+    "min": 73.34294102235475,
+    "output": "License",
+    "p5": 79.31099503749577,
+    "p50": 90.13042121249364,
+    "p95": 102.1659535437788,
+    "p_best": 0.54,
+    "point": 90.0
+   },
+   {
+    "max": 379.40965113026414,
+    "mean": 82.4152488425052,
+    "mean_over_point": 1.030190610531315,
+    "min": -151.38745953403583,
+    "output": "Launch",
+    "p5": -56.22963529272154,
+    "p50": 79.55485929280673,
+    "p95": 232.7681660410405,
+    "p_best": 0.46,
+    "point": 80.0
+   },
+   {
+    "max": 0.0,
+    "mean": 0.0,
+    "mean_over_point": 1.0,
+    "min": 0.0,
+    "output": "Do nothing",
+    "p5": 0.0,
+    "p50": 0.0,
+    "p95": 0.0,
+    "p_best": 0.0,
+    "point": 0.0
+   }
+  ],
+  "p_best": 0.54,
+  "point_best": "License",
+  "primary": "License",
+  "quantity": "expected value",
+  "rival": "Launch",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7,
+  "units": "$k"
+ },
+ "decision_tree_sets-random": {
+  "best": "License",
+  "correlations": [
+   {
+    "a": "Launched, high demand (payoff)",
+    "b": "Launched, low demand (payoff)",
+    "reason": "",
+    "rho": 0.6,
+    "weak": true
+   }
+  ],
+  "decision": "Strategy",
+  "driver_target": "advantage of License over Launch",
+  "drivers": [
+   {
+    "distribution": "normal",
+    "input": "Launched, low demand (payoff)",
+    "origin": "human-direct",
+    "p5": -298.69121761708834,
+    "p95": -101.30878238291167,
+    "params": {
+     "mean": -200.0,
+     "sd": 60.0
+    },
+    "point": -200.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.7488078756430627,
+    "weak": true
+   },
+   {
+    "distribution": "normal",
+    "input": "Launched, high demand (payoff)",
+    "origin": "human-direct",
+    "p5": 335.5146373048527,
+    "p95": 664.4853626951472,
+    "params": {
+     "mean": 500.0,
+     "sd": 100.0
+    },
+    "point": 500.0,
+    "reason": "finance model scenarios",
+    "source": "finance-model",
+    "spearman": -0.712829253658374,
+    "weak": true
+   },
+   {
+    "distribution": "dirichlet",
+    "input": "P(Demand = High)",
+    "origin": "human-direct",
+    "p5": 0.2931099503749579,
+    "p95": 0.521659535437788,
+    "params": {
+     "n": 40.0
+    },
+    "point": 0.4,
+    "reason": "",
+    "source": null,
+    "spearman": -0.5160097334414827,
+    "weak": true
+   }
+  ],
+  "evpi": 27.418420077884946,
+  "evppi": [
+   {
+    "evppi": 21.7093396261518,
+    "input": "Launched, high demand (payoff) and Launched, low demand (payoff) together",
+    "pair": true
+   },
+   {
+    "evppi": 18.203950167663905,
+    "input": "Launched, low demand (payoff)"
+   },
+   {
+    "evppi": 17.677944031508908,
+    "input": "Launched, high demand (payoff)"
+   },
+   {
+    "evppi": 10.683749954385766,
+    "input": "Demand (branch probabilities)"
+   }
+  ],
+  "fixed": [
+   "Do nothing (payoff)",
+   "Licensed, high demand (payoff)",
+   "Licensed, low demand (payoff)"
+  ],
+  "model_type": "decision_tree",
+  "objective": "maximise",
+  "outputs": [
+   {
+    "max": 111.00101749008043,
+    "mean": 90.40357651077026,
+    "mean_over_point": 1.004484183453003,
+    "min": 73.34294102235475,
+    "output": "License",
+    "p5": 79.31099503749577,
+    "p50": 90.13042121249364,
+    "p95": 102.1659535437788,
+    "p_best": 0.5566666666666666,
+    "point": 90.0
+   },
+   {
+    "max": 386.3697865097505,
+    "mean": 78.01471562440565,
+    "mean_over_point": 0.9751839453050707,
+    "min": -160.06192160718626,
+    "output": "Launch",
+    "p5": -62.73189142090025,
+    "p50": 74.79257278255491,
+    "p95": 231.9045385476225,
+    "p_best": 0.44333333333333336,
+    "point": 80.0
+   },
+   {
+    "max": 0.0,
+    "mean": 0.0,
+    "mean_over_point": 1.0,
+    "min": 0.0,
+    "output": "Do nothing",
+    "p5": 0.0,
+    "p50": 0.0,
+    "p95": 0.0,
+    "p_best": 0.0,
+    "point": 0.0
+   }
+  ],
+  "p_best": 0.5566666666666666,
+  "point_best": "License",
+  "primary": "License",
+  "quantity": "expected value",
+  "rival": "Launch",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7,
+  "units": "$k"
+ },
+ "markov-lhs": {
+  "ceac": {
+   "evpi": [
+    -1.8189894035458565e-12,
+    -9.094947017729282e-13,
+    99.06040411481808,
+    1124.0357268504958,
+    1697.24285312117,
+    1397.0583463523217,
+    1223.363527726513,
+    1125.4363015148556,
+    1073.024546841436,
+    1041.9110389259004,
+    1038.4924389060325,
+    1038.8721530040202,
+    1045.4573091311468,
+    1057.908336194465,
+    1077.756832650106,
+    1099.8282596590288,
+    1124.11972352452,
+    1151.4609712728125,
+    1179.474003301555,
+    1207.4870353299484,
+    1235.5000673588074,
+    1263.5130993874918,
+    1291.5261314162053,
+    1319.5391634446569,
+    1347.552195473283,
+    1375.7080410420313,
+    1405.3827922634664,
+    1435.30763299315,
+    1465.5510105226422,
+    1496.342889025691,
+    1527.929846345156,
+    1559.516803664912,
+    1591.1037609843188,
+    1622.8473684892524,
+    1655.1471101911156,
+    1687.4468518937356,
+    1719.7465935958899,
+    1752.046335297986,
+    1784.3460770003148,
+    1816.645818701887,
+    1848.9455604048562
+   ],
+   "frontier": [
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug"
+   ],
+   "p": [
+    [
+     0.0,
+     0.0,
+     0.08,
+     0.38333333333333336,
+     0.5933333333333334,
+     0.6966666666666667,
+     0.74,
+     0.8,
+     0.8166666666666667,
+     0.8533333333333334,
+     0.8666666666666667,
+     0.8666666666666667,
+     0.8766666666666667,
+     0.89,
+     0.8966666666666666,
+     0.9,
+     0.9033333333333333,
+     0.91,
+     0.91,
+     0.91,
+     0.91,
+     0.91,
+     0.91,
+     0.91,
+     0.91,
+     0.9133333333333333,
+     0.9166666666666666,
+     0.9166666666666666,
+     0.92,
+     0.9233333333333333,
+     0.9233333333333333,
+     0.9233333333333333,
+     0.9233333333333333,
+     0.9266666666666666,
+     0.9266666666666666,
+     0.9266666666666666,
+     0.9266666666666666,
+     0.9266666666666666,
+     0.9266666666666666,
+     0.9266666666666666,
+     0.9266666666666666
+    ],
+    [
+     1.0,
+     1.0,
+     0.92,
+     0.6166666666666667,
+     0.4066666666666667,
+     0.30333333333333334,
+     0.26,
+     0.2,
+     0.18333333333333332,
+     0.14666666666666667,
+     0.13333333333333333,
+     0.13333333333333333,
+     0.12333333333333334,
+     0.11,
+     0.10333333333333333,
+     0.1,
+     0.09666666666666666,
+     0.09,
+     0.09,
+     0.09,
+     0.09,
+     0.09,
+     0.09,
+     0.09,
+     0.09,
+     0.08666666666666667,
+     0.08333333333333333,
+     0.08333333333333333,
+     0.08,
+     0.07666666666666666,
+     0.07666666666666666,
+     0.07666666666666666,
+     0.07666666666666666,
+     0.07333333333333333,
+     0.07333333333333333,
+     0.07333333333333333,
+     0.07333333333333333,
+     0.07333333333333333,
+     0.07333333333333333,
+     0.07333333333333333,
+     0.07333333333333333
+    ]
+   ],
+   "strategies": [
+    "New drug",
+    "Standard care"
+   ],
+   "wtp": [
+    0.0,
+    1250.0,
+    2500.0,
+    3750.0,
+    5000.0,
+    6250.0,
+    7500.0,
+    8750.0,
+    10000.0,
+    11250.0,
+    12500.0,
+    13750.0,
+    15000.0,
+    16250.0,
+    17500.0,
+    18750.0,
+    20000.0,
+    21250.0,
+    22500.0,
+    23750.0,
+    25000.0,
+    26250.0,
+    27500.0,
+    28750.0,
+    30000.0,
+    31250.0,
+    32500.0,
+    33750.0,
+    35000.0,
+    36250.0,
+    37500.0,
+    38750.0,
+    40000.0,
+    41250.0,
+    42500.0,
+    43750.0,
+    45000.0,
+    46250.0,
+    47500.0,
+    48750.0,
+    50000.0
+   ]
+  },
+  "choice": "New drug",
+  "correlations": [],
+  "cost_units": "\u00a3",
+  "driver_target": "net monetary benefit of New drug over Standard care",
+  "drivers": [
+   {
+    "distribution": "beta",
+    "input": "P(Healthy \u2192 Sick) under New drug",
+    "origin": "human-direct",
+    "p5": 0.037483097385447896,
+    "p95": 0.08652082447210545,
+    "params": {
+     "alpha": 14.979999999999997,
+     "beta": 234.6866666666666
+    },
+    "point": 0.06,
+    "reason": "mean 0.06, sd 0.015; trial arm, 95% CI 0.03\u20130.09",
+    "source": "phase-3-trial",
+    "spearman": -0.741952688363204,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "P(Healthy \u2192 Sick)",
+    "origin": "human-direct",
+    "p5": 0.06924826365705682,
+    "p95": 0.13481510796271368,
+    "params": {
+     "alpha": 22.400000000000006,
+     "beta": 201.60000000000002
+    },
+    "point": 0.1,
+    "reason": "mean 0.1, sd 0.02; registry, 5-year follow-up",
+    "source": "disease-registry",
+    "spearman": 0.6752772808586762,
+    "weak": true
+   },
+   {
+    "distribution": "gamma",
+    "input": "Sick cost",
+    "origin": "human-direct",
+    "p5": 2085.855101010105,
+    "p95": 4050.288392972472,
+    "params": {
+     "scale": 120.0,
+     "shape": 25.0
+    },
+    "point": 3000.0,
+    "reason": "mean 3000, sd 600; NHS reference costs",
+    "source": null,
+    "spearman": 0.08572584139823776,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "Sick utility",
+    "origin": "human-direct",
+    "p5": 0.516511695143709,
+    "p95": 0.6810813124162547,
+    "params": {
+     "alpha": 56.99999999999998,
+     "beta": 37.99999999999999
+    },
+    "point": 0.6,
+    "reason": "mean 0.6, sd 0.05; EQ-5D survey",
+    "source": null,
+    "spearman": -0.05802464471827465,
+    "weak": true
+   }
+  ],
+  "evpi": 1124.11972352452,
+  "evppi": [
+   {
+    "evppi": 440.0351577950857,
+    "input": "P(Healthy \u2192 Sick) under New drug"
+   },
+   {
+    "evppi": 0.0,
+    "input": "P(Healthy \u2192 Sick)"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick cost"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick utility"
+   }
+  ],
+  "fixed": [
+   "P(Healthy \u2192 Dead)",
+   "P(Sick \u2192 Dead)",
+   "Dead cost",
+   "Dead utility",
+   "Healthy cost",
+   "Healthy cost under New drug",
+   "Healthy utility"
+  ],
+  "incremental": [
+   {
+    "cost": 12120.015735722269,
+    "icer": null,
+    "outcome": 8.09132724988108,
+    "status": "frontier",
+    "strategy": "Standard care",
+    "versus": null
+   },
+   {
+    "cost": 20530.045984316912,
+    "icer": 4359.8747619873575,
+    "outcome": 10.02028867829631,
+    "status": "frontier",
+    "strategy": "New drug",
+    "versus": "Standard care"
+   }
+  ],
+  "model_type": "markov",
+  "outcome_units": "QALY",
+  "p_cost_effective": 0.9033333333333333,
+  "rescaled_runs": 0,
+  "rival": "Standard care",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7,
+  "strategies": [
+   {
+    "cost": {
+     "max": 24994.757031908484,
+     "mean": 20530.045984316912,
+     "min": 15940.242453429666,
+     "p5": 17564.581432282164,
+     "p50": 20509.06873444926,
+     "p95": 23286.106626026376,
+     "point": 20489.17116174999
+    },
+    "nmb": {
+     "max": 229556.08839701343,
+     "mean": 179875.7275816093,
+     "min": 132719.43489714025,
+     "p5": 151530.08974832948,
+     "p50": 179613.63529868668,
+     "p95": 208602.64659687664,
+     "point": 178107.14354878583
+    },
+    "outcome": {
+     "max": 12.668514814573376,
+     "mean": 10.02028867829631,
+     "min": 7.585644605865357,
+     "p5": 8.561468574941332,
+     "p50": 10.023984935106302,
+     "p95": 11.487887051598804,
+     "point": 9.929815735526791
+    },
+    "strategy": "New drug"
+   },
+   {
+    "cost": {
+     "max": 18127.896749589087,
+     "mean": 12120.015735722269,
+     "min": 7968.922211879485,
+     "p5": 9467.243593195117,
+     "p50": 12039.905353073362,
+     "p95": 15244.16971057485,
+     "point": 12159.948048922603
+    },
+    "nmb": {
+     "max": 196110.38130059294,
+     "mean": 149706.52926189936,
+     "min": 114475.95932151386,
+     "p5": 125370.6117985735,
+     "p50": 149149.69494690973,
+     "p95": 175749.31165051824,
+     "point": 147977.64206345537
+    },
+    "outcome": {
+     "max": 10.447879713156368,
+     "mean": 8.09132724988108,
+     "min": 6.382840127320864,
+     "p5": 6.903733860234682,
+     "p50": 8.060929040954836,
+     "p95": 9.365610329883038,
+     "point": 8.0068795056189
+    },
+    "strategy": "Standard care"
+   }
+  ],
+  "wtp": 20000.0
+ },
+ "markov-random": {
+  "ceac": {
+   "evpi": [
+    0.0,
+    0.0,
+    98.88906030957878,
+    1202.8385806198312,
+    1816.020521543891,
+    1531.5444223280283,
+    1355.9656721880237,
+    1255.2375979060016,
+    1186.6922518372448,
+    1158.2658784193918,
+    1146.4165556491207,
+    1148.0443131393986,
+    1163.8137214929739,
+    1182.8527554573666,
+    1205.6280952796224,
+    1229.347208938998,
+    1254.7389330475708,
+    1280.1399955350498,
+    1307.1176597857266,
+    1334.175199226127,
+    1361.536276820174,
+    1389.8377507376717,
+    1418.1392246554315,
+    1447.7737872357247,
+    1479.7712715283851,
+    1511.7687558208709,
+    1543.7662401138805,
+    1575.8368268900667,
+    1609.5425562153687,
+    1644.1507214736775,
+    1679.0713688126998,
+    1713.9920161513146,
+    1748.9126634910353,
+    1783.833310829592,
+    1818.7539581689052,
+    1853.6746055076947,
+    1888.595252847008,
+    1923.515900185681,
+    1958.4365475254017,
+    1993.357194864133,
+    2028.867923162703
+   ],
+   "frontier": [
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug"
+   ],
+   "p": [
+    [
+     0.0,
+     0.0,
+     0.09333333333333334,
+     0.41333333333333333,
+     0.5866666666666667,
+     0.6633333333333333,
+     0.7233333333333334,
+     0.7666666666666667,
+     0.8066666666666666,
+     0.83,
+     0.85,
+     0.87,
+     0.88,
+     0.8866666666666667,
+     0.89,
+     0.89,
+     0.8933333333333333,
+     0.8933333333333333,
+     0.8966666666666666,
+     0.8966666666666666,
+     0.9,
+     0.9,
+     0.9,
+     0.91,
+     0.91,
+     0.91,
+     0.91,
+     0.9133333333333333,
+     0.9166666666666666,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.92,
+     0.9233333333333333
+    ],
+    [
+     1.0,
+     1.0,
+     0.9066666666666666,
+     0.5866666666666667,
+     0.41333333333333333,
+     0.33666666666666667,
+     0.27666666666666667,
+     0.23333333333333334,
+     0.19333333333333333,
+     0.17,
+     0.15,
+     0.13,
+     0.12,
+     0.11333333333333333,
+     0.11,
+     0.11,
+     0.10666666666666667,
+     0.10666666666666667,
+     0.10333333333333333,
+     0.10333333333333333,
+     0.1,
+     0.1,
+     0.1,
+     0.09,
+     0.09,
+     0.09,
+     0.09,
+     0.08666666666666667,
+     0.08333333333333333,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.07666666666666666
+    ]
+   ],
+   "strategies": [
+    "New drug",
+    "Standard care"
+   ],
+   "wtp": [
+    0.0,
+    1250.0,
+    2500.0,
+    3750.0,
+    5000.0,
+    6250.0,
+    7500.0,
+    8750.0,
+    10000.0,
+    11250.0,
+    12500.0,
+    13750.0,
+    15000.0,
+    16250.0,
+    17500.0,
+    18750.0,
+    20000.0,
+    21250.0,
+    22500.0,
+    23750.0,
+    25000.0,
+    26250.0,
+    27500.0,
+    28750.0,
+    30000.0,
+    31250.0,
+    32500.0,
+    33750.0,
+    35000.0,
+    36250.0,
+    37500.0,
+    38750.0,
+    40000.0,
+    41250.0,
+    42500.0,
+    43750.0,
+    45000.0,
+    46250.0,
+    47500.0,
+    48750.0,
+    50000.0
+   ]
+  },
+  "choice": "New drug",
+  "correlations": [],
+  "cost_units": "\u00a3",
+  "driver_target": "net monetary benefit of New drug over Standard care",
+  "drivers": [
+   {
+    "distribution": "beta",
+    "input": "P(Healthy \u2192 Sick) under New drug",
+    "origin": "human-direct",
+    "p5": 0.037483097385447896,
+    "p95": 0.08652082447210545,
+    "params": {
+     "alpha": 14.979999999999997,
+     "beta": 234.6866666666666
+    },
+    "point": 0.06,
+    "reason": "mean 0.06, sd 0.015; trial arm, 95% CI 0.03\u20130.09",
+    "source": "phase-3-trial",
+    "spearman": -0.7691849909443438,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "P(Healthy \u2192 Sick)",
+    "origin": "human-direct",
+    "p5": 0.06924826365705682,
+    "p95": 0.13481510796271368,
+    "params": {
+     "alpha": 22.400000000000006,
+     "beta": 201.60000000000002
+    },
+    "point": 0.1,
+    "reason": "mean 0.1, sd 0.02; registry, 5-year follow-up",
+    "source": "disease-registry",
+    "spearman": 0.6527921421349127,
+    "weak": true
+   },
+   {
+    "distribution": "gamma",
+    "input": "Sick cost",
+    "origin": "human-direct",
+    "p5": 2085.855101010105,
+    "p95": 4050.288392972472,
+    "params": {
+     "scale": 120.0,
+     "shape": 25.0
+    },
+    "point": 3000.0,
+    "reason": "mean 3000, sd 600; NHS reference costs",
+    "source": null,
+    "spearman": -0.030733230369226323,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "Sick utility",
+    "origin": "human-direct",
+    "p5": 0.516511695143709,
+    "p95": 0.6810813124162547,
+    "params": {
+     "alpha": 56.99999999999998,
+     "beta": 37.99999999999999
+    },
+    "point": 0.6,
+    "reason": "mean 0.6, sd 0.05; EQ-5D survey",
+    "source": null,
+    "spearman": -0.009435660396226625,
+    "weak": true
+   }
+  ],
+  "evpi": 1254.7389330475708,
+  "evppi": [
+   {
+    "evppi": 0.0,
+    "input": "P(Healthy \u2192 Sick)"
+   },
+   {
+    "evppi": 0.0,
+    "input": "P(Healthy \u2192 Sick) under New drug"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick cost"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick utility"
+   }
+  ],
+  "fixed": [
+   "P(Healthy \u2192 Dead)",
+   "P(Sick \u2192 Dead)",
+   "Dead cost",
+   "Dead utility",
+   "Healthy cost",
+   "Healthy cost under New drug",
+   "Healthy utility"
+  ],
+  "incremental": [
+   {
+    "cost": 12031.088376253465,
+    "icer": null,
+    "outcome": 8.12036582324246,
+    "status": "frontier",
+    "strategy": "Standard care",
+    "versus": null
+   },
+   {
+    "cost": 20558.779609645928,
+    "icer": 4341.781285141102,
+    "outcome": 10.08446550338453,
+    "status": "frontier",
+    "strategy": "New drug",
+    "versus": "Standard care"
+   }
+  ],
+  "model_type": "markov",
+  "outcome_units": "QALY",
+  "p_cost_effective": 0.8933333333333333,
+  "rescaled_runs": 0,
+  "rival": "Standard care",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7,
+  "strategies": [
+   {
+    "cost": {
+     "max": 25299.99212204851,
+     "mean": 20558.779609645928,
+     "min": 15733.011848839002,
+     "p5": 17866.23917735676,
+     "p50": 20517.47776863388,
+     "p95": 23232.926568960727,
+     "point": 20489.17116174999
+    },
+    "nmb": {
+     "max": 234225.80077602988,
+     "mean": 181130.53045804464,
+     "min": 135529.0530087906,
+     "p5": 150558.85119866236,
+     "p50": 180628.0160967958,
+     "p95": 210933.17265799385,
+     "point": 178107.14354878583
+    },
+    "outcome": {
+     "max": 12.812802155397604,
+     "mean": 10.084465503384529,
+     "min": 7.6000310588424815,
+     "p5": 8.584098006261591,
+     "p50": 10.067455102502901,
+     "p95": 11.677769636909964,
+     "point": 9.929815735526791
+    },
+    "strategy": "New drug"
+   },
+   {
+    "cost": {
+     "max": 17698.84187791105,
+     "mean": 12031.088376253465,
+     "min": 7136.485308774083,
+     "p5": 9289.812724617776,
+     "p50": 11613.87070686293,
+     "p95": 15249.00780385584,
+     "point": 12159.948048922603
+    },
+    "nmb": {
+     "max": 206728.11802136182,
+     "mean": 150376.22808859573,
+     "min": 113496.75110626224,
+     "p5": 125489.40920341488,
+     "p50": 150754.18552845038,
+     "p95": 175659.8142052917,
+     "point": 147977.64206345537
+    },
+    "outcome": {
+     "max": 10.963694280215023,
+     "mean": 8.12036582324246,
+     "min": 6.358887718925176,
+     "p5": 6.929108494793755,
+     "p50": 8.108357783502846,
+     "p95": 9.348441935018583,
+     "point": 8.0068795056189
+    },
+    "strategy": "Standard care"
+   }
+  ],
+  "wtp": 20000.0
+ },
+ "markov_sets-lhs": {
+  "ceac": {
+   "evpi": [
+    0.0,
+    -1.5916157281026244e-12,
+    286.809628564617,
+    1534.199218771355,
+    3296.133685653429,
+    3421.0729295706333,
+    3414.6905798112202,
+    3471.959732613017,
+    3576.8662387466757,
+    3711.669059441352,
+    3862.0896253812098,
+    4022.272305376944,
+    4190.169912331636,
+    4363.55948742319,
+    4547.581113069638,
+    4739.11926840691,
+    4934.5703048692085,
+    5131.093541123817,
+    5327.716840675013,
+    5526.05683550064,
+    5726.911551202589,
+    5931.189386688144,
+    6136.764442221698,
+    6342.491645484522,
+    6549.380335478752,
+    6756.269025472575,
+    6964.931695954932,
+    7174.727434183238,
+    7385.921607910888,
+    7597.404426357185,
+    7808.887244803191,
+    8020.37006324908,
+    8231.852881694795,
+    8443.335700141033,
+    8654.818518586399,
+    8866.30133703287,
+    9077.784155478876,
+    9289.26697392494,
+    9500.749792370596,
+    9712.232610816427,
+    9923.715429262491
+   ],
+   "frontier": [
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug"
+   ],
+   "p": [
+    [
+     0.0,
+     0.0,
+     0.15,
+     0.38666666666666666,
+     0.4766666666666667,
+     0.5766666666666667,
+     0.6233333333333333,
+     0.66,
+     0.7033333333333334,
+     0.72,
+     0.73,
+     0.7466666666666667,
+     0.75,
+     0.76,
+     0.78,
+     0.79,
+     0.7933333333333333,
+     0.7933333333333333,
+     0.7966666666666666,
+     0.8,
+     0.8066666666666666,
+     0.8133333333333334,
+     0.8133333333333334,
+     0.8166666666666667,
+     0.8166666666666667,
+     0.8166666666666667,
+     0.8233333333333334,
+     0.8266666666666667,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83,
+     0.83
+    ],
+    [
+     1.0,
+     1.0,
+     0.85,
+     0.6133333333333333,
+     0.5233333333333333,
+     0.42333333333333334,
+     0.37666666666666665,
+     0.34,
+     0.2966666666666667,
+     0.28,
+     0.27,
+     0.25333333333333335,
+     0.25,
+     0.24,
+     0.22,
+     0.21,
+     0.20666666666666667,
+     0.20666666666666667,
+     0.20333333333333334,
+     0.2,
+     0.19333333333333333,
+     0.18666666666666668,
+     0.18666666666666668,
+     0.18333333333333332,
+     0.18333333333333332,
+     0.18333333333333332,
+     0.17666666666666667,
+     0.17333333333333334,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17,
+     0.17
+    ]
+   ],
+   "strategies": [
+    "New drug",
+    "Standard care"
+   ],
+   "wtp": [
+    0.0,
+    1250.0,
+    2500.0,
+    3750.0,
+    5000.0,
+    6250.0,
+    7500.0,
+    8750.0,
+    10000.0,
+    11250.0,
+    12500.0,
+    13750.0,
+    15000.0,
+    16250.0,
+    17500.0,
+    18750.0,
+    20000.0,
+    21250.0,
+    22500.0,
+    23750.0,
+    25000.0,
+    26250.0,
+    27500.0,
+    28750.0,
+    30000.0,
+    31250.0,
+    32500.0,
+    33750.0,
+    35000.0,
+    36250.0,
+    37500.0,
+    38750.0,
+    40000.0,
+    41250.0,
+    42500.0,
+    43750.0,
+    45000.0,
+    46250.0,
+    47500.0,
+    48750.0,
+    50000.0
+   ]
+  },
+  "choice": "New drug",
+  "correlations": [
+   {
+    "a": "Sick cost",
+    "b": "Sick utility",
+    "reason": "",
+    "rho": -0.5,
+    "weak": true
+   }
+  ],
+  "cost_units": "\u00a3",
+  "driver_target": "net monetary benefit of New drug over Standard care",
+  "drivers": [
+   {
+    "distribution": "dirichlet",
+    "input": "P(Healthy \u2192 Sick)",
+    "origin": "human-direct",
+    "p5": 0.046271078160898496,
+    "p95": 0.16687186883868887,
+    "params": {
+     "n": 60.0
+    },
+    "point": 0.1,
+    "reason": "",
+    "source": null,
+    "spearman": 0.8310425671396349,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "P(Healthy \u2192 Sick) under New drug",
+    "origin": "human-direct",
+    "p5": 0.037483097385447896,
+    "p95": 0.08652082447210545,
+    "params": {
+     "alpha": 14.979999999999997,
+     "beta": 234.6866666666666
+    },
+    "point": 0.06,
+    "reason": "mean 0.06, sd 0.015; trial arm, 95% CI 0.03\u20130.09",
+    "source": "phase-3-trial",
+    "spearman": -0.49086456516183513,
+    "weak": true
+   },
+   {
+    "distribution": "dirichlet",
+    "input": "P(Healthy \u2192 Dead)",
+    "origin": "human-direct",
+    "p5": 0.00016105519027557482,
+    "p95": 0.03868241766035211,
+    "params": {
+     "n": 60.0
+    },
+    "point": 0.01,
+    "reason": "",
+    "source": null,
+    "spearman": -0.10220513561261792,
+    "weak": true
+   },
+   {
+    "distribution": "gamma",
+    "input": "Sick cost",
+    "origin": "human-direct",
+    "p5": 2085.855101010105,
+    "p95": 4050.288392972472,
+    "params": {
+     "scale": 120.0,
+     "shape": 25.0
+    },
+    "point": 3000.0,
+    "reason": "mean 3000, sd 600; NHS reference costs",
+    "source": null,
+    "spearman": -0.062280247558306204,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "Sick utility",
+    "origin": "human-direct",
+    "p5": 0.516511695143709,
+    "p95": 0.6810813124162547,
+    "params": {
+     "alpha": 56.99999999999998,
+     "beta": 37.99999999999999
+    },
+    "point": 0.6,
+    "reason": "mean 0.6, sd 0.05; EQ-5D survey",
+    "source": null,
+    "spearman": 0.04245291614351271,
+    "weak": true
+   }
+  ],
+  "evpi": 4934.5703048692085,
+  "evppi": [
+   {
+    "evppi": 4040.755144616737,
+    "input": "Leaving Healthy"
+   },
+   {
+    "evppi": 0.0,
+    "input": "P(Healthy \u2192 Sick) under New drug"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick cost"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick utility"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick cost and Sick utility together",
+    "pair": true
+   }
+  ],
+  "fixed": [
+   "P(Sick \u2192 Dead)",
+   "Dead cost",
+   "Dead utility",
+   "Healthy cost",
+   "Healthy cost under New drug",
+   "Healthy utility"
+  ],
+  "incremental": [
+   {
+    "cost": 11956.073050196934,
+    "icer": null,
+    "outcome": 8.329882173734648,
+    "status": "frontier",
+    "strategy": "Standard care",
+    "versus": null
+   },
+   {
+    "cost": 20500.30144526208,
+    "icer": 5143.358456435763,
+    "outcome": 9.991097985822167,
+    "status": "frontier",
+    "strategy": "New drug",
+    "versus": "Standard care"
+   }
+  ],
+  "model_type": "markov",
+  "outcome_units": "QALY",
+  "p_cost_effective": 0.7933333333333333,
+  "rescaled_runs": 0,
+  "rival": "Standard care",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7,
+  "strategies": [
+   {
+    "cost": {
+     "max": 26593.091091200487,
+     "mean": 20500.30144526208,
+     "min": 12065.647111268672,
+     "p5": 16142.88513018778,
+     "p50": 20704.16789804092,
+     "p95": 24635.923700635853,
+     "point": 20489.17116174999
+    },
+    "nmb": {
+     "max": 238992.15163760746,
+     "mean": 179321.65827118122,
+     "min": 88584.84136647946,
+     "p5": 139505.7237770187,
+     "p50": 179629.2602284871,
+     "p95": 219253.21837683665,
+     "point": 178107.14354878583
+    },
+    "outcome": {
+     "max": 13.188560176375665,
+     "mean": 9.991097985822167,
+     "min": 5.0325244238874065,
+     "p5": 7.8641806375958705,
+     "p50": 10.053468859995622,
+     "p95": 12.100584440331675,
+     "point": 9.929815735526791
+    },
+    "strategy": "New drug"
+   },
+   {
+    "cost": {
+     "max": 18421.91310493327,
+     "mean": 11956.073050196934,
+     "min": 6927.749250697973,
+     "p5": 8907.261398424927,
+     "p50": 11825.297018346373,
+     "p95": 15820.474353300564,
+     "point": 12159.948048922603
+    },
+    "nmb": {
+     "max": 286662.94437605096,
+     "mean": 154641.57042449602,
+     "min": 82274.26275391947,
+     "p5": 111471.45399937838,
+     "p50": 152111.13039252374,
+     "p95": 217362.70197653235,
+     "point": 147977.64206345537
+    },
+    "outcome": {
+     "max": 14.878764424795431,
+     "mean": 8.329882173734648,
+     "min": 4.556056088819775,
+     "p5": 6.161033946099873,
+     "p50": 8.200803718854734,
+     "p95": 11.407367590650258,
+     "point": 8.0068795056189
+    },
+    "strategy": "Standard care"
+   }
+  ],
+  "wtp": 20000.0
+ },
+ "markov_sets-random": {
+  "ceac": {
+   "evpi": [
+    1.8189894035458565e-12,
+    4.547473508864641e-13,
+    273.5538919434857,
+    1532.6915661943385,
+    3260.479652368056,
+    3100.925468668698,
+    3091.757244838802,
+    3132.941459087029,
+    3218.0650028832897,
+    3329.152705645756,
+    3461.8568627458444,
+    3601.02877032799,
+    3748.279381845816,
+    3900.151129239908,
+    4055.3783081563015,
+    4212.849271877203,
+    4374.983679392288,
+    4540.904358478903,
+    4707.631779285177,
+    4875.566661338467,
+    5046.734131189878,
+    5218.011322401522,
+    5390.840555025992,
+    5564.229592805379,
+    5738.462566626782,
+    5912.695540448243,
+    6086.9285142699955,
+    6261.161488091748,
+    6435.394461912976,
+    6609.842390261125,
+    6785.99801681703,
+    6962.1536433734,
+    7138.309269929538,
+    7314.464896485675,
+    7490.620523041347,
+    7666.776149597601,
+    7842.931776153855,
+    8019.087402709876,
+    8195.24302926648,
+    8371.398655822268,
+    8547.554282378464
+   ],
+   "frontier": [
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug"
+   ],
+   "p": [
+    [
+     0.0,
+     0.0,
+     0.13666666666666666,
+     0.36666666666666664,
+     0.5133333333333333,
+     0.5933333333333334,
+     0.6533333333333333,
+     0.68,
+     0.72,
+     0.7433333333333333,
+     0.7566666666666667,
+     0.7633333333333333,
+     0.7733333333333333,
+     0.78,
+     0.7866666666666666,
+     0.79,
+     0.7966666666666666,
+     0.8033333333333333,
+     0.8033333333333333,
+     0.81,
+     0.8133333333333334,
+     0.8133333333333334,
+     0.8166666666666667,
+     0.82,
+     0.82,
+     0.82,
+     0.82,
+     0.82,
+     0.82,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667,
+     0.8266666666666667
+    ],
+    [
+     1.0,
+     1.0,
+     0.8633333333333333,
+     0.6333333333333333,
+     0.4866666666666667,
+     0.4066666666666667,
+     0.3466666666666667,
+     0.32,
+     0.28,
+     0.25666666666666665,
+     0.24333333333333335,
+     0.23666666666666666,
+     0.22666666666666666,
+     0.22,
+     0.21333333333333335,
+     0.21,
+     0.20333333333333334,
+     0.19666666666666666,
+     0.19666666666666666,
+     0.19,
+     0.18666666666666668,
+     0.18666666666666668,
+     0.18333333333333332,
+     0.18,
+     0.18,
+     0.18,
+     0.18,
+     0.18,
+     0.18,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334,
+     0.17333333333333334
+    ]
+   ],
+   "strategies": [
+    "New drug",
+    "Standard care"
+   ],
+   "wtp": [
+    0.0,
+    1250.0,
+    2500.0,
+    3750.0,
+    5000.0,
+    6250.0,
+    7500.0,
+    8750.0,
+    10000.0,
+    11250.0,
+    12500.0,
+    13750.0,
+    15000.0,
+    16250.0,
+    17500.0,
+    18750.0,
+    20000.0,
+    21250.0,
+    22500.0,
+    23750.0,
+    25000.0,
+    26250.0,
+    27500.0,
+    28750.0,
+    30000.0,
+    31250.0,
+    32500.0,
+    33750.0,
+    35000.0,
+    36250.0,
+    37500.0,
+    38750.0,
+    40000.0,
+    41250.0,
+    42500.0,
+    43750.0,
+    45000.0,
+    46250.0,
+    47500.0,
+    48750.0,
+    50000.0
+   ]
+  },
+  "choice": "New drug",
+  "correlations": [
+   {
+    "a": "Sick cost",
+    "b": "Sick utility",
+    "reason": "",
+    "rho": -0.5,
+    "weak": true
+   }
+  ],
+  "cost_units": "\u00a3",
+  "driver_target": "net monetary benefit of New drug over Standard care",
+  "drivers": [
+   {
+    "distribution": "dirichlet",
+    "input": "P(Healthy \u2192 Sick)",
+    "origin": "human-direct",
+    "p5": 0.046271078160898496,
+    "p95": 0.16687186883868887,
+    "params": {
+     "n": 60.0
+    },
+    "point": 0.1,
+    "reason": "",
+    "source": null,
+    "spearman": 0.8105841176013067,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "P(Healthy \u2192 Sick) under New drug",
+    "origin": "human-direct",
+    "p5": 0.037483097385447896,
+    "p95": 0.08652082447210545,
+    "params": {
+     "alpha": 14.979999999999997,
+     "beta": 234.6866666666666
+    },
+    "point": 0.06,
+    "reason": "mean 0.06, sd 0.015; trial arm, 95% CI 0.03\u20130.09",
+    "source": "phase-3-trial",
+    "spearman": -0.4386902076689741,
+    "weak": true
+   },
+   {
+    "distribution": "dirichlet",
+    "input": "P(Healthy \u2192 Dead)",
+    "origin": "human-direct",
+    "p5": 0.00016105519027557482,
+    "p95": 0.03868241766035211,
+    "params": {
+     "n": 60.0
+    },
+    "point": 0.01,
+    "reason": "",
+    "source": null,
+    "spearman": -0.18452160579561996,
+    "weak": true
+   },
+   {
+    "distribution": "gamma",
+    "input": "Sick cost",
+    "origin": "human-direct",
+    "p5": 2085.855101010105,
+    "p95": 4050.288392972472,
+    "params": {
+     "scale": 120.0,
+     "shape": 25.0
+    },
+    "point": 3000.0,
+    "reason": "mean 3000, sd 600; NHS reference costs",
+    "source": null,
+    "spearman": -0.04647651640573784,
+    "weak": true
+   },
+   {
+    "distribution": "beta",
+    "input": "Sick utility",
+    "origin": "human-direct",
+    "p5": 0.516511695143709,
+    "p95": 0.6810813124162547,
+    "params": {
+     "alpha": 56.99999999999998,
+     "beta": 37.99999999999999
+    },
+    "point": 0.6,
+    "reason": "mean 0.6, sd 0.05; EQ-5D survey",
+    "source": null,
+    "spearman": -0.02174201935577062,
+    "weak": true
+   }
+  ],
+  "evpi": 4374.983679392288,
+  "evppi": [
+   {
+    "evppi": 3003.498962833509,
+    "input": "Leaving Healthy"
+   },
+   {
+    "evppi": 0.0,
+    "input": "P(Healthy \u2192 Sick) under New drug"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick cost"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick utility"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Sick cost and Sick utility together",
+    "pair": true
+   }
+  ],
+  "fixed": [
+   "P(Sick \u2192 Dead)",
+   "Dead cost",
+   "Dead utility",
+   "Healthy cost",
+   "Healthy cost under New drug",
+   "Healthy utility"
+  ],
+  "incremental": [
+   {
+    "cost": 11844.193484177795,
+    "icer": null,
+    "outcome": 8.323232816014873,
+    "status": "frontier",
+    "strategy": "Standard care",
+    "versus": null
+   },
+   {
+    "cost": 20492.048872169547,
+    "icer": 4968.2347036302335,
+    "outcome": 10.063862215361256,
+    "status": "frontier",
+    "strategy": "New drug",
+    "versus": "Standard care"
+   }
+  ],
+  "model_type": "markov",
+  "outcome_units": "QALY",
+  "p_cost_effective": 0.7966666666666666,
+  "rescaled_runs": 0,
+  "rival": "Standard care",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7,
+  "strategies": [
+   {
+    "cost": {
+     "max": 27940.668906838993,
+     "mean": 20492.048872169547,
+     "min": 12278.592233849984,
+     "p5": 15743.664350645464,
+     "p50": 20613.352017399448,
+     "p95": 24542.53464861933,
+     "point": 20489.17116174999
+    },
+    "nmb": {
+     "max": 248925.5809531322,
+     "mean": 180785.1954350556,
+     "min": 79432.82401629214,
+     "p5": 135378.83604149852,
+     "p50": 182304.76046511997,
+     "p95": 223574.53239296348,
+     "point": 178107.14354878583
+    },
+    "outcome": {
+     "max": 13.655643208882848,
+     "mean": 10.063862215361256,
+     "min": 4.592377104670928,
+     "p5": 7.600114584532701,
+     "p50": 10.139172557739874,
+     "p95": 12.314661768753064,
+     "point": 9.929815735526791
+    },
+    "strategy": "New drug"
+   },
+   {
+    "cost": {
+     "max": 18975.33246256011,
+     "mean": 11844.193484177797,
+     "min": 6728.4716577022855,
+     "p5": 8724.250546642104,
+     "p50": 11694.746168559699,
+     "p95": 15831.848262503976,
+     "point": 12159.948048922603
+    },
+    "nmb": {
+     "max": 286643.25753046834,
+     "mean": 154620.46283611964,
+     "min": 82349.06229210758,
+     "p5": 111434.15146211004,
+     "p50": 152149.07663178217,
+     "p95": 217084.8225054947,
+     "point": 147977.64206345537
+    },
+    "outcome": {
+     "max": 14.876702572494972,
+     "mean": 8.32323281601487,
+     "min": 4.553697534694215,
+     "p5": 6.166622643281388,
+     "p50": 8.179555915151752,
+     "p95": 11.406017608927044,
+     "point": 8.0068795056189
+    },
+    "strategy": "Standard care"
+   }
+  ],
+  "wtp": 20000.0
+ },
+ "markov_survival-lhs": {
+  "ceac": {
+   "evpi": [
+    -3.637978807091713e-12,
+    9.094947017729282e-13,
+    3.637978807091713e-12,
+    3.637978807091713e-12,
+    7.275957614183426e-12,
+    -2.1827872842550278e-11,
+    47.785503186954884,
+    288.5136213943915,
+    796.9967373639229,
+    1582.066190819649,
+    2539.448859573109,
+    3647.0135146930115,
+    3786.50112820958,
+    3481.8392910877883,
+    3227.1820547113603,
+    3034.8225621325546,
+    2882.7356465089542,
+    2759.2779536323796,
+    2666.5338923691306,
+    2587.897023416561,
+    2522.4536198205315,
+    2468.2273939794395,
+    2423.9188338394742,
+    2386.4015775539447,
+    2356.831498440588,
+    2333.1479994833353,
+    2311.604249082913,
+    2296.881692670984,
+    2286.709690033749,
+    2277.9669143641368,
+    2270.7705731012393,
+    2266.219209568284,
+    2263.2552216954064,
+    2263.8537796206074,
+    2265.1018290761276,
+    2267.4531258608913,
+    2271.5100404551486,
+    2276.4727387422463,
+    2283.3150046566734,
+    2291.290439922712,
+    2301.257484948146
+   ],
+   "frontier": [
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug"
+   ],
+   "p": [
+    [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.02666666666666667,
+     0.12,
+     0.21666666666666667,
+     0.32,
+     0.4,
+     0.4866666666666667,
+     0.5433333333333333,
+     0.58,
+     0.6266666666666667,
+     0.6566666666666666,
+     0.6933333333333334,
+     0.7233333333333334,
+     0.74,
+     0.7566666666666667,
+     0.77,
+     0.7866666666666666,
+     0.8,
+     0.8033333333333333,
+     0.8166666666666667,
+     0.8233333333333334,
+     0.8266666666666667,
+     0.84,
+     0.8433333333333334,
+     0.8466666666666667,
+     0.85,
+     0.8533333333333334,
+     0.8566666666666667,
+     0.8633333333333333,
+     0.8633333333333333,
+     0.8666666666666667,
+     0.87,
+     0.8733333333333333,
+     0.8766666666666667,
+     0.8833333333333333,
+     0.8833333333333333
+    ],
+    [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     0.9733333333333334,
+     0.88,
+     0.7833333333333333,
+     0.68,
+     0.6,
+     0.5133333333333333,
+     0.45666666666666667,
+     0.42,
+     0.37333333333333335,
+     0.3433333333333333,
+     0.30666666666666664,
+     0.27666666666666667,
+     0.26,
+     0.24333333333333335,
+     0.23,
+     0.21333333333333335,
+     0.2,
+     0.19666666666666666,
+     0.18333333333333332,
+     0.17666666666666667,
+     0.17333333333333334,
+     0.16,
+     0.15666666666666668,
+     0.15333333333333332,
+     0.15,
+     0.14666666666666667,
+     0.14333333333333334,
+     0.13666666666666666,
+     0.13666666666666666,
+     0.13333333333333333,
+     0.13,
+     0.12666666666666668,
+     0.12333333333333334,
+     0.11666666666666667,
+     0.11666666666666667
+    ]
+   ],
+   "strategies": [
+    "New drug",
+    "Standard care"
+   ],
+   "wtp": [
+    0.0,
+    2500.0,
+    5000.0,
+    7500.0,
+    10000.0,
+    12500.0,
+    15000.0,
+    17500.0,
+    20000.0,
+    22500.0,
+    25000.0,
+    27500.0,
+    30000.0,
+    32500.0,
+    35000.0,
+    37500.0,
+    40000.0,
+    42500.0,
+    45000.0,
+    47500.0,
+    50000.0,
+    52500.0,
+    55000.0,
+    57500.0,
+    60000.0,
+    62500.0,
+    65000.0,
+    67500.0,
+    70000.0,
+    72500.0,
+    75000.0,
+    77500.0,
+    80000.0,
+    82500.0,
+    85000.0,
+    87500.0,
+    90000.0,
+    92500.0,
+    95000.0,
+    97500.0,
+    100000.0
+   ]
+  },
+  "choice": "Standard care",
+  "correlations": [
+   {
+    "a": "Progression-free \u2192 Progressed hazard rate",
+    "b": "Progression-free \u2192 Progressed hazard shape",
+    "reason": "from the weibull fit to trial",
+    "rho": -0.7331,
+    "weak": true
+   },
+   {
+    "a": "Progression-free \u2192 Progressed hazard rate",
+    "b": "Progression-free \u2192 Progressed hazard ratio under New drug",
+    "reason": "from the weibull fit to trial",
+    "rho": -0.3794,
+    "weak": true
+   },
+   {
+    "a": "Progression-free \u2192 Progressed hazard shape",
+    "b": "Progression-free \u2192 Progressed hazard ratio under New drug",
+    "reason": "from the weibull fit to trial",
+    "rho": -0.0245,
+    "weak": true
+   }
+  ],
+  "cost_units": "\u00a3",
+  "driver_target": "net monetary benefit of Standard care over New drug",
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Progression-free \u2192 Progressed hazard ratio under New drug",
+    "origin": "data-derived",
+    "p5": 0.5236121082064071,
+    "p95": 1.0113423277457576,
+    "params": {
+     "mean": 0.7424185798541517,
+     "sd": 0.15006033635037222
+    },
+    "point": 0.7277026098272091,
+    "reason": "from the weibull fit to trial",
+    "source": "analysis-run_01M92JB979GSF51EFXEWP3MKYF",
+    "spearman": 0.9822913587928754,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Progression-free \u2192 Progressed hazard rate",
+    "origin": "data-derived",
+    "p5": 0.07153191648067336,
+    "p95": 0.13306013766620756,
+    "params": {
+     "mean": 0.09931235458841464,
+     "sd": 0.01890488969181659
+    },
+    "point": 0.0975604769076395,
+    "reason": "from the weibull fit to trial",
+    "source": "analysis-run_01M92JB979GSF51EFXEWP3MKYF",
+    "spearman": -0.22418293536594852,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Progression-free \u2192 Progressed hazard shape",
+    "origin": "data-derived",
+    "p5": 1.0341029031811964,
+    "p95": 1.37562584188357,
+    "params": {
+     "mean": 1.1971983497387786,
+     "sd": 0.10404987405107087
+    },
+    "point": 1.1927022582282962,
+    "reason": "from the weibull fit to trial",
+    "source": "analysis-run_01M92JB979GSF51EFXEWP3MKYF",
+    "spearman": -0.19754619495772174,
+    "weak": true
+   }
+  ],
+  "evpi": 796.9967373639229,
+  "evppi": [
+   {
+    "evppi": 796.5840786371595,
+    "input": "Progression-free \u2192 Progressed hazard shape and Progression-free \u2192 Progressed hazard ratio under New drug together",
+    "pair": true
+   },
+   {
+    "evppi": 778.3214391704261,
+    "input": "Progression-free \u2192 Progressed hazard ratio under New drug"
+   },
+   {
+    "evppi": 777.5279415229077,
+    "input": "Progression-free \u2192 Progressed hazard rate and Progression-free \u2192 Progressed hazard ratio under New drug together",
+    "pair": true
+   },
+   {
+    "evppi": 0.0,
+    "input": "Progression-free \u2192 Progressed hazard rate"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Progression-free \u2192 Progressed hazard shape"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Progression-free \u2192 Progressed hazard rate and Progression-free \u2192 Progressed hazard shape together",
+    "pair": true
+   }
+  ],
+  "fixed": [
+   "P(Progressed \u2192 Dead)",
+   "P(Progression-free \u2192 Dead)",
+   "Dead cost",
+   "Dead utility",
+   "Progressed cost",
+   "Progressed utility",
+   "Progression-free cost",
+   "Progression-free cost under New drug",
+   "Progression-free utility"
+  ],
+  "incremental": [
+   {
+    "cost": 18747.252370071474,
+    "icer": null,
+    "outcome": 5.197942564167265,
+    "status": "frontier",
+    "strategy": "Standard care",
+    "versus": null
+   },
+   {
+    "cost": 36865.08279978655,
+    "icer": 28307.365287996523,
+    "outcome": 5.837982011335376,
+    "status": "frontier",
+    "strategy": "New drug",
+    "versus": "Standard care"
+   }
+  ],
+  "model_type": "markov",
+  "outcome_units": "QALY",
+  "p_cost_effective": 0.7833333333333333,
+  "rescaled_runs": 0,
+  "rival": "New drug",
+  "runs": 300,
+  "sampling": "lhs",
+  "seed": 7,
+  "strategies": [
+   {
+    "cost": {
+     "max": 42408.4662603877,
+     "mean": 36865.08279978655,
+     "min": 32379.793394782107,
+     "p5": 33928.74849272166,
+     "p50": 36799.084253684036,
+     "p95": 40037.59765044395,
+     "point": 36939.88610719423
+    },
+    "nmb": {
+     "max": 109411.24650484207,
+     "mean": 79894.55742692098,
+     "min": 59054.3245220436,
+     "p5": 65688.96739701953,
+     "p50": 79126.39158860152,
+     "p95": 96241.46658008805,
+     "point": 79939.05127957743
+    },
+    "outcome": {
+     "max": 7.587906567158547,
+     "mean": 5.837982011335376,
+     "min": 4.571705895841285,
+     "p5": 4.980486833152269,
+     "p50": 5.793729615269477,
+     "p95": 6.8139532115266,
+     "point": 5.843946869338583
+    },
+    "strategy": "New drug"
+   },
+   {
+    "cost": {
+     "max": 19783.957473784812,
+     "mean": 18747.25237007147,
+     "min": 16938.034605497807,
+     "p5": 17759.573060787432,
+     "p50": 18817.327376089102,
+     "p95": 19508.20815712618,
+     "point": 18815.77814475672
+    },
+    "nmb": {
+     "max": 108197.50637527675,
+     "mean": 85211.59891327382,
+     "min": 65207.55293469576,
+     "p5": 72331.97470335322,
+     "p50": 84933.35289192363,
+     "p95": 98931.76441015408,
+     "point": 84956.98799194118
+    },
+    "outcome": {
+     "max": 6.256777049038727,
+     "mean": 5.197942564167265,
+     "min": 4.249575520424029,
+     "p5": 4.5920091430239705,
+     "p50": 5.1875340134006365,
+     "p95": 5.834566873547076,
+     "point": 5.188638306834895
+    },
+    "strategy": "Standard care"
+   }
+  ],
+  "wtp": 20000.0
+ },
+ "markov_survival-random": {
+  "ceac": {
+   "evpi": [
+    7.275957614183426e-12,
+    0.0,
+    4.547473508864641e-12,
+    3.637978807091713e-12,
+    0.0,
+    2.2902580156587646,
+    59.39174760120659,
+    311.78286630645744,
+    873.3893758460763,
+    1716.6776792780875,
+    2719.210810676872,
+    3876.9374139212596,
+    3700.605497332086,
+    3418.135492065485,
+    3203.004445565719,
+    3026.45607215949,
+    2891.806470856478,
+    2783.856408651074,
+    2689.737006954296,
+    2601.3861702517315,
+    2523.936020627967,
+    2458.0595385942725,
+    2404.67702791543,
+    2361.160749797069,
+    2325.075732975325,
+    2297.0077083354117,
+    2274.8961304379627,
+    2257.2060421606875,
+    2244.456183840579,
+    2233.094284194114,
+    2223.844511505624,
+    2215.5881518773967,
+    2211.0672048037522,
+    2206.7050005968194,
+    2204.527967520291,
+    2203.4012344609364,
+    2203.621093526075,
+    2205.6472936962964,
+    2212.681200651976,
+    2219.9720442862017,
+    2227.2628879197873
+   ],
+   "frontier": [
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "Standard care",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug",
+    "New drug"
+   ],
+   "p": [
+    [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0033333333333333335,
+     0.03,
+     0.13,
+     0.2633333333333333,
+     0.33666666666666667,
+     0.4166666666666667,
+     0.5,
+     0.56,
+     0.6066666666666667,
+     0.6466666666666666,
+     0.6833333333333333,
+     0.7133333333333334,
+     0.7333333333333333,
+     0.74,
+     0.75,
+     0.7633333333333333,
+     0.7733333333333333,
+     0.7933333333333333,
+     0.8,
+     0.8166666666666667,
+     0.8233333333333334,
+     0.83,
+     0.8366666666666667,
+     0.8433333333333334,
+     0.8466666666666667,
+     0.85,
+     0.85,
+     0.8566666666666667,
+     0.86,
+     0.8633333333333333,
+     0.8633333333333333,
+     0.8666666666666667,
+     0.88,
+     0.8833333333333333,
+     0.8833333333333333,
+     0.8833333333333333
+    ],
+    [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     0.9966666666666667,
+     0.97,
+     0.87,
+     0.7366666666666667,
+     0.6633333333333333,
+     0.5833333333333334,
+     0.5,
+     0.44,
+     0.3933333333333333,
+     0.35333333333333333,
+     0.31666666666666665,
+     0.2866666666666667,
+     0.26666666666666666,
+     0.26,
+     0.25,
+     0.23666666666666666,
+     0.22666666666666666,
+     0.20666666666666667,
+     0.2,
+     0.18333333333333332,
+     0.17666666666666667,
+     0.17,
+     0.16333333333333333,
+     0.15666666666666668,
+     0.15333333333333332,
+     0.15,
+     0.15,
+     0.14333333333333334,
+     0.14,
+     0.13666666666666666,
+     0.13666666666666666,
+     0.13333333333333333,
+     0.12,
+     0.11666666666666667,
+     0.11666666666666667,
+     0.11666666666666667
+    ]
+   ],
+   "strategies": [
+    "New drug",
+    "Standard care"
+   ],
+   "wtp": [
+    0.0,
+    2500.0,
+    5000.0,
+    7500.0,
+    10000.0,
+    12500.0,
+    15000.0,
+    17500.0,
+    20000.0,
+    22500.0,
+    25000.0,
+    27500.0,
+    30000.0,
+    32500.0,
+    35000.0,
+    37500.0,
+    40000.0,
+    42500.0,
+    45000.0,
+    47500.0,
+    50000.0,
+    52500.0,
+    55000.0,
+    57500.0,
+    60000.0,
+    62500.0,
+    65000.0,
+    67500.0,
+    70000.0,
+    72500.0,
+    75000.0,
+    77500.0,
+    80000.0,
+    82500.0,
+    85000.0,
+    87500.0,
+    90000.0,
+    92500.0,
+    95000.0,
+    97500.0,
+    100000.0
+   ]
+  },
+  "choice": "Standard care",
+  "correlations": [
+   {
+    "a": "Progression-free \u2192 Progressed hazard rate",
+    "b": "Progression-free \u2192 Progressed hazard shape",
+    "reason": "from the weibull fit to trial",
+    "rho": -0.7331,
+    "weak": true
+   },
+   {
+    "a": "Progression-free \u2192 Progressed hazard rate",
+    "b": "Progression-free \u2192 Progressed hazard ratio under New drug",
+    "reason": "from the weibull fit to trial",
+    "rho": -0.3794,
+    "weak": true
+   },
+   {
+    "a": "Progression-free \u2192 Progressed hazard shape",
+    "b": "Progression-free \u2192 Progressed hazard ratio under New drug",
+    "reason": "from the weibull fit to trial",
+    "rho": -0.0245,
+    "weak": true
+   }
+  ],
+  "cost_units": "\u00a3",
+  "driver_target": "net monetary benefit of Standard care over New drug",
+  "drivers": [
+   {
+    "distribution": "lognormal",
+    "input": "Progression-free \u2192 Progressed hazard ratio under New drug",
+    "origin": "data-derived",
+    "p5": 0.5236121082064071,
+    "p95": 1.0113423277457576,
+    "params": {
+     "mean": 0.7424185798541517,
+     "sd": 0.15006033635037222
+    },
+    "point": 0.7277026098272091,
+    "reason": "from the weibull fit to trial",
+    "source": "analysis-run_01M92JB979GSF51EFXEWP3MKYF",
+    "spearman": 0.9818731319236881,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Progression-free \u2192 Progressed hazard rate",
+    "origin": "data-derived",
+    "p5": 0.07153191648067336,
+    "p95": 0.13306013766620756,
+    "params": {
+     "mean": 0.09931235458841464,
+     "sd": 0.01890488969181659
+    },
+    "point": 0.0975604769076395,
+    "reason": "from the weibull fit to trial",
+    "source": "analysis-run_01M92JB979GSF51EFXEWP3MKYF",
+    "spearman": -0.22510561228458095,
+    "weak": true
+   },
+   {
+    "distribution": "lognormal",
+    "input": "Progression-free \u2192 Progressed hazard shape",
+    "origin": "data-derived",
+    "p5": 1.0341029031811964,
+    "p95": 1.37562584188357,
+    "params": {
+     "mean": 1.1971983497387786,
+     "sd": 0.10404987405107087
+    },
+    "point": 1.1927022582282962,
+    "reason": "from the weibull fit to trial",
+    "source": "analysis-run_01M92JB979GSF51EFXEWP3MKYF",
+    "spearman": -0.19910799008877877,
+    "weak": true
+   }
+  ],
+  "evpi": 873.3893758460763,
+  "evppi": [
+   {
+    "evppi": 870.2054929352381,
+    "input": "Progression-free \u2192 Progressed hazard shape and Progression-free \u2192 Progressed hazard ratio under New drug together",
+    "pair": true
+   },
+   {
+    "evppi": 866.1813781481582,
+    "input": "Progression-free \u2192 Progressed hazard ratio under New drug"
+   },
+   {
+    "evppi": 859.6499010898337,
+    "input": "Progression-free \u2192 Progressed hazard rate and Progression-free \u2192 Progressed hazard ratio under New drug together",
+    "pair": true
+   },
+   {
+    "evppi": 0.0,
+    "input": "Progression-free \u2192 Progressed hazard rate"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Progression-free \u2192 Progressed hazard shape"
+   },
+   {
+    "evppi": 0.0,
+    "input": "Progression-free \u2192 Progressed hazard rate and Progression-free \u2192 Progressed hazard shape together",
+    "pair": true
+   }
+  ],
+  "fixed": [
+   "P(Progressed \u2192 Dead)",
+   "P(Progression-free \u2192 Dead)",
+   "Dead cost",
+   "Dead utility",
+   "Progressed cost",
+   "Progressed utility",
+   "Progression-free cost",
+   "Progression-free cost under New drug",
+   "Progression-free utility"
+  ],
+  "incremental": [
+   {
+    "cost": 18713.756793174787,
+    "icer": null,
+    "outcome": 5.2170238959606605,
+    "status": "frontier",
+    "strategy": "Standard care",
+    "versus": null
+   },
+   {
+    "cost": 36982.435883111146,
+    "icer": 27790.019740270276,
+    "outcome": 5.874406627627575,
+    "status": "frontier",
+    "strategy": "New drug",
+    "versus": "Standard care"
+   }
+  ],
+  "model_type": "markov",
+  "outcome_units": "QALY",
+  "p_cost_effective": 0.7366666666666667,
+  "rescaled_runs": 0,
+  "rival": "New drug",
+  "runs": 300,
+  "sampling": "random",
+  "seed": 7,
+  "strategies": [
+   {
+    "cost": {
+     "max": 43222.84627074318,
+     "mean": 36982.43588311114,
+     "min": 32374.6471525437,
+     "p5": 33780.28160924206,
+     "p50": 36991.14339221016,
+     "p95": 40188.197318530954,
+     "point": 36939.88610719423
+    },
+    "nmb": {
+     "max": 113733.00063643008,
+     "mean": 80505.69666944037,
+     "min": 59030.40192319595,
+     "p5": 65231.244036535485,
+     "p50": 80144.70047809552,
+     "p95": 96869.16131289571,
+     "point": 79939.05127957743
+    },
+    "outcome": {
+     "max": 7.847792345358663,
+     "mean": 5.874406627627575,
+     "min": 4.570252453786982,
+     "p5": 4.950431290050625,
+     "p50": 5.855161972787837,
+     "p95": 6.851141247780106,
+     "point": 5.843946869338583
+    },
+    "strategy": "New drug"
+   },
+   {
+    "cost": {
+     "max": 19801.04961471605,
+     "mean": 18713.756793174787,
+     "min": 16315.677987369756,
+     "p5": 17667.31136149464,
+     "p50": 18701.716004221642,
+     "p95": 19537.2236921801,
+     "point": 18815.77814475672
+    },
+    "nmb": {
+     "max": 114757.58881798938,
+     "mean": 85626.72112603842,
+     "min": 64704.592568766806,
+     "p5": 71663.38577520504,
+     "p50": 86660.18584087142,
+     "p95": 100019.53902987037,
+     "point": 84956.98799194118
+    },
+    "outcome": {
+     "max": 6.553663340267956,
+     "mean": 5.2170238959606605,
+     "min": 4.225282109174143,
+     "p5": 4.560030473369257,
+     "p50": 5.268095092254653,
+     "p95": 5.884342519568251,
+     "point": 5.188638306834895
+    },
+    "strategy": "Standard care"
+   }
+  ],
+  "wtp": 20000.0
+ }
+}
