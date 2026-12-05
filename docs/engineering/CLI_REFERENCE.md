@@ -1148,6 +1148,10 @@ latris completeness dismiss <item>       # dismiss a gate item
 latris completeness mark-added <item>    # mark a flagged gap as addressed
 ```
 
+With `completeness_gate_blocking` on in `ai_config.yaml` (off by default), AI prose for Interpret
+(`interpret generate-prose` / `generate-all`, and the app's Generate) is refused while a required
+gap is open: the CLI exits with an error, the server answers 409 `completeness_gate_blocked`.
+
 ## Findings
 
 ```bash

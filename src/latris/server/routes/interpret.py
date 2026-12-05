@@ -112,83 +112,28 @@ def refresh_all_claims(root: Root) -> dict[str, Any]:
 
 @router.post("/generate-prose/{section_id}")
 def generate_prose(section_id: str, root: Root) -> dict[str, Any]:
-    """Run AI prompt to generate interpretation prose for a section."""
+    """Run AI prompt to generate interpretation prose for a section.
+
+    409 ``completeness_gate_blocked`` when the completeness gate is blocking and required gaps are open.
+    """
     from fastapi import HTTPException
 
-    from latris.ai import config as ai_config
-    from latris.ai.call import run_call
-    from latris.ai.render import render as ai_render
-    from latris.operations.completeness import load_report
-    from latris.operations.interpret import (
-        _find_section,
-        load_interpretation,
-        update_prose,
-    )
-    from latris.operations.interpret_registry import get_section_spec
-    from latris.repo import git
-    from latris.repo.layout import ProjectPaths
-    from latris.schema.common import HumanActor
+    from latris.operations.completeness import CompletenessGateBlockedError
+    from latris.operations.interpret import generate_prose as _generate
 
-    store = load_interpretation(root=root)
-    section = _find_section(store, section_id)
-    spec = get_section_spec(section.section_type)
-
-    # AI interrogation Phase 2c — blocking-mode gate check. When the
-    # project's ai_config sets completeness_gate_blocking=True AND the
-    # current report has any `severity=required` entry with status
-    # `open`, refuse to generate prose. Default config keeps this off
-    # (warn-only) until the gate is calibrated.
-    paths = ProjectPaths(root)
-    cfg = ai_config.load(paths)
-    if cfg.completeness_gate_blocking and section.model_type:
-        report = load_report(section.model_type, root=root)
-        blocking = [
-            mv.id
-            for mv in report.entries
-            if mv.severity == "required" and mv.disposition == "open"
-        ]
-        if blocking:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "error": "completeness_gate_blocked",
-                    "model_type": section.model_type,
-                    "blocking_missing_variable_ids": blocking,
-                },
-            )
-
-    # Get approver from git identity
-    name, email = git.ensure_identity(root)
-    approver = HumanActor(name=name, email=email)
-
-    def _render(parsed):
-        return ai_render(spec.prompt_name, parsed)
-
-    # Call AI with claims as context. Pass root explicitly so the call does
-    # not depend on process cwd (FastAPI serves from a threadpool).
-    outcome = run_call(
-        prompt_name=spec.prompt_name,
-        inputs={
-            "section_type": section.section_type,
-            "model_type": section.model_type,
-            "claims": section.claims,
-            "_prompt_name": spec.prompt_name,
-        },
-        approver=approver,
-        confirm=lambda _r, _p: True,
-        render=_render,
-        preview_only=False,
-        root=root,
-        surface="server",
-    )
-
-    # outcome.rendered contains the prose (via the render function)
-    prose = outcome.rendered or ""
-
-    # Save prose with AI source
-    section, sha = update_prose(section_id, prose, source="ai", root=root)
-    decorated = _decorate_with_hedge_signals([section], root)[0]
-    return {"section": decorated, "commit_sha": sha}
+    try:
+        out = _generate(section_id, surface="server", root=root)
+    except CompletenessGateBlockedError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "completeness_gate_blocked",
+                "model_type": exc.model_type,
+                "blocking_missing_variable_ids": exc.blocking_ids,
+            },
+        ) from exc
+    decorated = _decorate_with_hedge_signals([out.section], root)[0]
+    return {"section": decorated, "commit_sha": out.commit_sha}
 
 
 @router.patch("/{section_id}/prose")

@@ -6,6 +6,7 @@ CRUD for interpretation sections (editable AI prose with version history).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from latris.operations import formalisms
@@ -13,6 +14,7 @@ from latris.operations.commit import auto_commit
 from latris.operations.interpret_registry import (
     MODEL_WIDE,
     MODEL_WIDE_SECTIONS,
+    get_section_spec,
     get_sections_for_model_types,
 )
 from latris.operations.maturity import Ladder
@@ -299,6 +301,63 @@ def _prose_verb(source: str, written_by_agent: bool) -> str:
     if source != "ai":
         return "Edit"
     return "Write (AI agent)" if written_by_agent else "Generate"
+
+
+@dataclass
+class GeneratedProse:
+    """What ``generate_prose`` wrote: the section, its commit (None when the AI returned no prose), and the call."""
+
+    section: InterpretSection
+    commit_sha: str | None
+    interaction_id: str | None
+    cost_usd: float | None
+
+
+def generate_prose(
+    section_id: str,
+    *,
+    model: str | None = None,
+    surface: str | None = None,
+    root: Path | None = None,
+) -> GeneratedProse:
+    """Generate a section's prose with its AI prompt and save it: the one path every surface takes.
+
+    The completeness gate applies first (``completeness.enforce_gate``), so the CLI and the server
+    refuse in the same cases. The person approving is the git identity; interpret prompts only read,
+    so the call is confirmed without asking.
+    """
+    from latris.ai.call import run_call
+    from latris.ai.render import render as ai_render
+    from latris.operations.completeness import enforce_gate
+    from latris.schema.common import HumanActor
+
+    paths = require_project(root)
+    section = _find_section(load_interpretation(root=paths.root), section_id)
+    spec = get_section_spec(section.section_type)
+    enforce_gate(section.model_type, root=paths.root)
+
+    name, email = git.ensure_identity(paths.root)
+    outcome = run_call(
+        prompt_name=spec.prompt_name,
+        inputs={
+            "section_type": section.section_type,
+            "model_type": section.model_type,
+            "claims": section.claims,
+            "_prompt_name": spec.prompt_name,
+        },
+        model_override=model,
+        approver=HumanActor(name=name, email=email),
+        confirm=lambda _r, _p: True,
+        render=lambda parsed: ai_render(spec.prompt_name, parsed),
+        preview_only=False,
+        root=paths.root,
+        surface=surface,
+    )
+    prose = outcome.rendered or ""
+    sha: str | None = None
+    if prose:
+        section, sha = update_prose(section_id, prose, source="ai", root=paths.root)
+    return GeneratedProse(section, sha, outcome.interaction_id, outcome.cost_usd)
 
 
 def update_prose(

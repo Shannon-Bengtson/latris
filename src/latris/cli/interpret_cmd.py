@@ -203,49 +203,10 @@ def refresh_claims(
 def _generate_one(section_id: str, *, model: str | None) -> tuple[str, str | None, float | None]:
     """Generate AI prose for one section and persist it. Returns
     (section_type, interaction_id, cost_usd)."""
-    from latris.ai.call import run_call
-    from latris.ai.render import render as ai_render
-    from latris.operations.interpret import (
-        _find_section,
-        load_interpretation,
-        update_prose,
-    )
-    from latris.operations.interpret_registry import get_section_spec
-    from latris.repo import git
-    from latris.repo.project import require_project
-    from latris.schema.common import HumanActor
+    from latris.operations.interpret import generate_prose as _generate
 
-    paths = require_project()
-    store = load_interpretation(root=paths.root)
-    section = _find_section(store, section_id)
-    spec = get_section_spec(section.section_type)
-
-    name, email = git.ensure_identity(paths.root)
-    approver = HumanActor(name=name, email=email)
-
-    def _render(parsed):
-        return ai_render(spec.prompt_name, parsed)
-
-    outcome = run_call(
-        prompt_name=spec.prompt_name,
-        inputs={
-            "section_type": section.section_type,
-            "model_type": section.model_type,
-            "claims": section.claims,
-            "_prompt_name": spec.prompt_name,
-        },
-        model_override=model,
-        approver=approver,
-        confirm=lambda _r, _p: True,
-        render=_render,
-        preview_only=False,
-        root=paths.root,
-    )
-
-    prose = outcome.rendered or ""
-    if prose:
-        update_prose(section_id, prose, source="ai", root=paths.root)
-    return section.section_type, outcome.interaction_id, outcome.cost_usd
+    out = _generate(section_id, model=model)
+    return out.section.section_type, out.interaction_id, out.cost_usd
 
 
 @app.command("generate-prose")
