@@ -53,9 +53,9 @@ def test_reproduces(rep_id: str, git_identity: tuple[str, str]) -> None:
 
 
 def test_keep_builds_a_project(tmp_path: Path, git_identity: tuple[str, str]) -> None:
-    report = ops.check_replication("system-archetypes", root=tmp_path / "arch")
-    assert report.passed and report.root == str(tmp_path / "arch")
-    assert (tmp_path / "arch" / "project.yaml").is_file()
+    report = ops.check_replication("kn-earthquake", root=tmp_path / "quake")
+    assert report.passed and report.root == str(tmp_path / "quake")
+    assert (tmp_path / "quake" / "project.yaml").is_file()
 
 
 def test_unknown_replication() -> None:
@@ -64,13 +64,13 @@ def test_unknown_replication() -> None:
 
 
 def test_a_wrong_expectation_fails(monkeypatch: pytest.MonkeyPatch, git_identity: tuple[str, str]) -> None:
-    rep = REPS["system-archetypes"]
+    rep = REPS["kn-earthquake"]  # a quick one: this tests the checking, not the model
     check = rep.checks[0]
     wrong = rep.model_copy(update={"checks": [check.model_copy(update={"expected": check.expected + 3})]})
     monkeypatch.setattr(ops, "get_replication", lambda _id: wrong)
-    report = ops.check_replication("system-archetypes")
+    report = ops.check_replication("kn-earthquake")
     assert not report.passed
-    assert report.outcomes[0].actual == check.expected
+    assert report.outcomes[0].actual == pytest.approx(check.expected, abs=check.abs_tol)  # the right answer
 
 
 def test_a_failed_analysis_refuses(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, git_identity: tuple[str, str]) -> None:
