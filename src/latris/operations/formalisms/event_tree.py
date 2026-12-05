@@ -353,6 +353,7 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=lambda paths, entities, edges: _mermaid(paths),
+    problem=_risk_mc.problem("event_tree", "latris et uncertainty"),
     cli=("latris.cli.et_cmd", "et"),
     routes="latris.server.routes.et",
 ))

@@ -23,6 +23,7 @@ from latris.operations.formalisms import (
     register,
     spec_check_of,
 )
+from latris.operations.uncertainty_problem import Problem, ProblemSource
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 # ── results: render ──────────────────────────────────────────────────
@@ -811,6 +812,90 @@ _CHAT_OPS = (
         'query_bn(scenario), monte_carlo_bn(scenario) and compare_bn_options.'),
 )
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, opts: dict[str, Any]) -> Problem:
+    """Each table with a stated uncertainty ("worth n observations") is one input: a group of its rows'
+    Dirichlets (a Noisy-OR table: a Beta around each cause's strength and the leak)."""
+    from latris.operations import _bn_engine, bn, uncertainty
+    from latris.operations._bn_canonical import expand_noisy_or
+    from latris.operations._resolve import resolve_target
+    from latris.operations.bn_inference import applied_likelihood
+    from latris.operations.bn_montecarlo import _row_n
+    from latris.operations.uncertainty import BN_TABLE
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+    from latris.schema.attributes import ParameterUncertainty as PU
+
+    variable = opts.get("variable")
+    if not variable:
+        raise ValueError("say which factor's probability to explain (variable), and optionally its state")
+    sub = load_model(Substrate, paths.conceptual_yaml)
+    labels = {e.id: e.label for e in sub.entities}
+    ss_map = {e.target_id: e.states for e in bn._load_state_spaces(paths).entries}
+    noisy = {e.target_id: e for e in bn._load_noisy_or(paths).entries}
+    cpts = bn._effective_cpt_map(paths)
+    target = resolve_target(variable, sub)
+    if target not in cpts:
+        raise ValueError(f"{labels.get(target, variable)} is not in the network")
+    evidence = {resolve_target(k, sub): v for k, v in (opts.get("evidence") or {}).items()}
+    if target in evidence:
+        raise ValueError(f"{labels[target]} is observed; ask about a factor that isn't")
+    states = ss_map[target]
+    state = opts.get("state") or states[0]
+    if state not in states:
+        raise ValueError(f"{state!r} is not a state of {labels[target]} (states: {', '.join(states)})")
+    specs = {k: v for k, v in uncertainty.bn_specs(paths).items() if k in cpts}
+    groups: dict[str, list[list[float]]] = {}
+    shown: dict[str, PU] = {}
+    rows_of: dict[str, list[int]] = {}
+    for node, node_specs in specs.items():
+        if node in noisy:
+            n = node_specs[BN_TABLE].params["n"]
+            ne = noisy[node]
+            groups[node] = [[n * ne.leak, n * (1 - ne.leak)]] + [[n * lk.prob, n * (1 - lk.prob)] for lk in ne.links]
+        else:
+            entry = cpts[node]
+            parts, idx = [], []
+            for j, row in enumerate(entry.rows):
+                rn = _row_n(node_specs, entry.parents, row.parent_states)
+                if rn:
+                    parts.append([rn * p for p in row.p])
+                    idx.append(j)
+            if not parts:
+                continue
+            groups[node], rows_of[node] = parts, idx
+        shown[node] = node_specs.get(BN_TABLE) or next(iter(node_specs.values()))
+    given = ", ".join(f"{labels.get(k, k)} = {v}" for k, v in evidence.items())
+    names = [f"P({labels[target]} = {st}" + (f" | {given})" if given else ")") for st in states]
+
+    def evaluate(x: dict[str, Any]) -> dict[str, float]:
+        tables = dict(cpts)
+        for node, parts in x.items():
+            if node in noisy:
+                ne = noisy[node]
+                drawn = ne.model_copy(update={"leak": parts[0][0], "links": [
+                    lk.model_copy(update={"prob": p[0]}) for lk, p in zip(ne.links, parts[1:], strict=True)]})
+                tables[node] = expand_noisy_or(drawn, ss_map)
+            else:
+                entry = cpts[node]
+                rows = list(entry.rows)
+                for j, p in zip(rows_of[node], parts, strict=True):
+                    rows[j] = rows[j].model_copy(update={"p": p})
+                tables[node] = entry.model_copy(update={"rows": rows})
+        network = _bn_engine.build_network(ss_map, tables)
+        applied = applied_likelihood(network, ss_map, evidence, {}, {})
+        marg = _bn_engine.query_marginals(network, [target], evidence, likelihood=applied or None)[target]
+        return {nm: marg[st] for nm, st in zip(names, states, strict=True)}
+
+    keys = sorted(groups, key=lambda k: labels.get(k, k))
+    fixed = sorted(labels.get(k, k) for k in cpts if k not in groups)
+    return Problem(keys, {k: f"{labels.get(k, k)} (probability table)" for k in keys}, shown,
+                   dict.fromkeys(keys), evaluate, names[states.index(state)], fixed, units="probability",
+                   groups=groups)
+
+
 register(Formalism(
     model_type="bn",
     predictor="latris.operations.predictors.bn",
@@ -871,6 +956,9 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    # A BN query is quick, but each table is a group of many columns; recorded per question asked.
+    problem=ProblemSource(_problem, "latris bn set-uncertainty", options=frozenset({"variable", "state", "evidence"}),
+                          default_n=(256, 20), keyed_by_output=True),
     cli=("latris.cli.bn_cmd", "bn"),
     routes="latris.server.routes.bn",
 ))

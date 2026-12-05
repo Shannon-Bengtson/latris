@@ -238,6 +238,9 @@ class Formalism:
     # ↑ paths → (group order, group names, entity id → group): columns for the generic diagram
 
     # ── surfaces (module paths; the CLI and server layers import them) ──
+    # Its uncertainty problem (``operations/uncertainty_problem.ProblemSource``): its values that can carry a
+    # range and a function from them to its outputs. Global sensitivity reads it (latris#151).
+    problem: Any = None
     cli: tuple[str, str] | None = None  # (module, command name), e.g. ("latris.cli.ft_cmd", "ft")
     routes: str | None = None  # module with a FastAPI ``router``
 

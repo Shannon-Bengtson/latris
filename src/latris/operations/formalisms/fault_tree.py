@@ -298,6 +298,7 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    problem=_risk_mc.problem("fault_tree", "latris ft uncertainty"),
     cli=("latris.cli.ft_cmd", "ft"),
     routes="latris.server.routes.ft",
 ))

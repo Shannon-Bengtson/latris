@@ -24,6 +24,7 @@ from latris.operations.formalisms import (
     register,
     spec_check_of,
 )
+from latris.operations.uncertainty_problem import Problem, ProblemSource
 from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin
 
 _MAX_ROWS = 8  # rows a result table shows before folding the rest (as exporters.results)
@@ -729,6 +730,39 @@ def _verify_step_size(paths) -> tuple[str, str]:  # noqa: ANN001
     return "passed", f"{step} moved no stock's final value by more than {max(moved, 0):.2%} of its largest value."
 
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, opts: dict[str, Any]) -> Problem:
+    from latris.operations import sd, uncertainty
+    from latris.operations.sd_inference import simulate
+    from latris.operations.sd_montecarlo import _with_draw, baseline_value, resolve_variables
+    from latris.operations.sd_sensitivity import measure, metric_label, parse_metric
+
+    model = sd.compile_project(root=paths.root)
+    variable = opts.get("variable")
+    (vid,) = resolve_variables(model, [variable] if variable else None)[:1]
+    kind, at = parse_metric(opts.get("metric") or "final")
+    specs = {k: v for k, v in uncertainty.sd_specs(paths).items()
+             if (k in model.constants or k in model.stock_units) and k not in model.hidden}
+    keys = sorted(specs, key=lambda k: model.labels.get(k, k))
+    reference = simulate(model)
+    if not reference.success:
+        raise ValueError(f"the baseline run failed: {reference.message}")
+    name = f"{model.labels[vid]} ({metric_label(kind, at, reference.time_units)})"
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        res = simulate(_with_draw(model, x))
+        if not res.success:
+            raise ValueError(f"a run failed: {res.message}")
+        return {name: measure(res.times, res.series[vid], kind, at)}
+
+    fixed = sorted(model.labels.get(k, k) for k in model.constants if k not in specs and k not in model.hidden)
+    return Problem(keys, {k: model.labels.get(k, k) for k in keys}, specs,
+                   {k: baseline_value(model, k) for k in keys}, evaluate, name, fixed,
+                   units=model.unit_text.get(vid, ""))
+
+
 register(Formalism(
     model_type="sd",
     # SD roles are one per factor (stock, flow, ...), so the outcome is kept with the SD settings.
@@ -786,6 +820,9 @@ register(Formalism(
     spec_info=_info,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    # SD runs are slower, so fewer by default; each variable and metric is its own result.
+    problem=ProblemSource(_problem, "latris sd set-uncertainty", options=frozenset({"variable", "metric"}),
+                          default_n=(128, 10), keyed_by_output=True),
     cli=("latris.cli.sd_cmd", "sd"),
     routes="latris.server.routes.sd",
 ))
