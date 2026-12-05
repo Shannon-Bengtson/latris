@@ -474,10 +474,4 @@ def test_every_api_schema_has_a_name_of_its_own() -> None:
     from latris.server.app import create_app
 
     names = create_app(project_root=None).openapi()["components"]["schemas"]
-    qualified = {n.rsplit("__", 1)[-1] if not n[-1].isdigit() else n for n in names if n.startswith("latris__")}
-    assert sorted(qualified - QUALIFIED_LEFT) == []
-    assert sorted(QUALIFIED_LEFT - qualified) == [], "gone now: take them off QUALIFIED_LEFT"
-
-
-# Request models of routes not yet built from specs; this only shrinks.
-QUALIFIED_LEFT = {"TestRequest"}
+    assert sorted(n for n in names if n.startswith("latris__")) == []
