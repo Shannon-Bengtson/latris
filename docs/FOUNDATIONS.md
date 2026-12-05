@@ -598,6 +598,54 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   independent of each other. Feedback within a programme (a ToC is kept
   acyclic) belongs in a CLD on the same model map.
 
+## Model testing
+
+- **Lineage.** The kinds of test are the ones the modelling fields already
+  separate: verification, face validity, cross validity, external validity
+  and predictive validity in health modelling (Eddy et al. 2012, the
+  ISPOR-SMDM task force), and tests of structure and of behaviour in system
+  dynamics (Forrester & Senge 1980; Sterman 2000, ch. 21). Testing a causal
+  DAG's implied independences against data follows DAGitty (Textor et al.
+  2016).
+- **Implemented** (`latris test …`; the Test stage). A test is written down
+  with its criterion, run on the model, and held to every later version;
+  a failure stays on the record until the model changes or a person accepts
+  it with a reason.
+  - *Behaviour tests*, for the ten model types with a forward calculation
+    (equation model, system dynamics, Bayesian network, fault tree, bow-tie,
+    event tree, decision tree, Markov, MCDA, fuzzy cognitive map):
+    `direction`, `magnitude`, `monotonic`, `response-size`,
+    `extreme-condition`, `limiting-case` and `ordering`. A causal loop
+    diagram has `direction`, read from the signs its links carry.
+  - *Tests against data* (`held-out-fit`). Rows are held out by time, as a
+    share, k-fold, leave-one-out or by group; fitting for the test sees the
+    training rows only. System dynamics: RMSE, mean absolute error, bias,
+    out-of-sample R² and the coverage of the model's 90% interval, with
+    Theil's split of the squared error into bias, unequal variation and
+    unequal covariation (Sterman 1984). Bayesian networks: log loss, the
+    Brier score and accuracy for a factor predicted from the others. Markov:
+    a strategy's share still in a state against the Kaplan–Meier curve of a
+    dataset. Each measure is reported beside a naive forecast.
+  - *A causal DAG against data.* `implied-independence` measures the partial
+    correlation (linear or rank) of two factors the graph says are
+    independent given others, with its 95% interval; `latris test implied`
+    lists every such independence and which are tested. `refutation`
+    estimates an effect again under a placebo treatment or a
+    negative-control outcome (the estimate must vanish), or with a random
+    common cause or a random subset of rows (it must not move).
+  - *Verification, comparison and outcomes*: units, conservation and
+    integration checks Latris makes itself; a result held to someone else's
+    (a library model's first tests are the results its source reports); and
+    claims written before the outcome is known, scored when it arrives.
+- **Limits.** Latris ships no thresholds: the criterion is the person's, and
+  a data test with none asks only that the model beat the naive forecast,
+  and says so. A passed test is not a proof, and an estimate that survives
+  its refuters is not proved. No AUROC, reliability diagram or calibration
+  slope; no PIT histogram or CRPS; a survival model is tested as it stands
+  (no split, no concordance). The independence test can miss a dependence
+  that rises and then falls. Causal DAGs, theories of change, competing
+  hypotheses and argument maps have no behaviour tests.
+
 ## The evidence discipline
 
 - **Lineage.** The evidence layer's vocabulary — claims, warrants, rebuttals — is
@@ -776,10 +824,17 @@ the code it describes win, and this page is wrong.
   Analysis*, 25(3), 363–380.
 - Fenton, N., & Neil, M. (2018). *Risk Assessment and Decision Analysis with
   Bayesian Networks* (2nd ed.). CRC Press.
+- Eddy, D. M., Hollingworth, W., Caro, J. J., Tsevat, J., McDonald, K. M., &
+  Wong, J. B. (2012). "Model transparency and validation: a report of the
+  ISPOR-SMDM Modeling Good Research Practices Task Force-7." *Value in
+  Health*, 15(6), 843–850.
 - Fenwick, E., Claxton, K., & Sculpher, M. (2001). "Representing
   uncertainty: the role of cost-effectiveness acceptability curves."
   *Health Economics*, 10(8), 779–787.
 - Forrester, J. W. (1961). *Industrial Dynamics*. MIT Press.
+- Forrester, J. W., & Senge, P. M. (1980). "Tests for building confidence in
+  system dynamics models." *TIMS Studies in the Management Sciences*, 14,
+  209–228.
 - Fussell, J. B. (1975). "How to Hand-Calculate System Reliability and
   Safety Characteristics." *IEEE Transactions on Reliability*, R-24(3),
   169–174.
@@ -892,6 +947,8 @@ the code it describes win, and this page is wrong.
 - Stamatelatos, M., & Dezfuli, H. (eds.) (2011). *Probabilistic Risk
   Assessment Procedures Guide for NASA Managers and Practitioners* (2nd
   ed., NASA/SP-2011-3421). National Aeronautics and Space Administration.
+- Sterman, J. D. (1984). "Appropriate summary statistics for evaluating the
+  historical fit of system dynamics models." *Dynamica*, 10(2), 51–66.
 - Sterman, J. D. (2000). *Business Dynamics: Systems Thinking and Modeling
   for a Complex World*. Irwin/McGraw-Hill.
 - Strong, M., Oakley, J. E., & Brennan, A. (2014). "Estimating
@@ -901,6 +958,10 @@ the code it describes win, and this page is wrong.
 - Stylios, C. D., & Groumpos, P. P. (2000). "Fuzzy Cognitive Maps in Modeling
   Supervisory Control Systems." *Journal of Intelligent & Fuzzy Systems*,
   8(2), 83–98.
+- Textor, J., van der Zander, B., Gilthorpe, M. S., Liśkiewicz, M., &
+  Ellison, G. T. H. (2016). "Robust causal inference using directed acyclic
+  graphs: the R package 'dagitty'." *International Journal of Epidemiology*,
+  45(6), 1887–1894.
 - Tian, J., Paz, A., & Pearl, J. (1998). "Finding Minimal D-separators."
   Technical Report R-254, Cognitive Systems Laboratory, UCLA, February 1998.
 - Toulmin, S. E. (1958). *The Uses of Argument*. Cambridge University Press.
