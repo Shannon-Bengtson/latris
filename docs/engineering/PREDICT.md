@@ -1,7 +1,6 @@
 # Contract and predict — design
 
-*Status: built for every model type with a forward calculation (roadmap #17; how the last seven were added:
-[PREDICT_NEXT.md](PREDICT_NEXT.md)). The code is the truth for details: `schema/contract.py`,
+*Status: built for every model type with a forward calculation (roadmap #17). The code is the truth for details: `schema/contract.py`,
 `operations/contract.py`, `operations/predict.py`, `operations/predictors/`, `api.py`.*
 
 ## What it is for
@@ -101,6 +100,22 @@ refuses a value outside the model's range instead of warning about it.
 converted (`contract.units_compatible`, `contract.convert`).
 
 Never: CLDs, DAGs, theory of change, ACH and argument maps, which have no forward calculation.
+
+**What each predictor holds to:**
+
+- With no inputs, a predictor gives the point estimate its type's own analysis gives
+  (`tests/operations/test_predict_risk.py`, `test_predict_decisions.py`).
+- A given value is never quietly repaired. A decision-tree chance node with more than two branches must
+  still sum to 1, and is refused, naming the node, when it doesn't: rescaling would hide the caller's
+  mistake. A Markov model's starting shares must sum to 1, and its number of cycles is a whole number.
+- An undefined result is `None` with a warning, never ±inf: a Markov ICER when the incremental outcome is
+  0; EVPI when it can't be computed.
+- MCDA weights are normalised to sum to 1. A criterion with no fixed scale is scaled to the options' own
+  range, so changing one option's score on it moves every option's value: a run that does so warns and
+  points at `latris mcda criterion --worst --best`. It is a warning, not a `contract check` problem,
+  because a problem would stop the contract running at all.
+- An FCM's activations are relative: compare scenarios, don't read absolute levels. A map that doesn't
+  settle returns where it stopped, with a warning.
 
 ## Predict
 
@@ -204,4 +219,8 @@ recorded by an earlier latris differs from the one computed now for the same con
 - **Uncertainty bands** on a prediction, from the model's stated ranges.
 - **A hosted endpoint.** Pipelines clone the project and call the library. A hosted one needs API keys
   and read-only project access, neither of which exists.
+- **Outputs that are analyses, not predictions:** fault-tree importance measures, the thresholds where a
+  decision flips, rankings (ask for each option's value instead).
+- **Changing a model's shape per call:** adding or removing MCDA options; an FCM's transfer function and
+  steepness; a bow-tie barrier's effectiveness, which stays a model judgement.
 - **Git tags for milestones.** A milestone is still a record in the project; `--milestone` (or `--ref`) finds it by name.

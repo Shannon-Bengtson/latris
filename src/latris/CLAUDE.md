@@ -103,8 +103,8 @@ new kind of target is a registry entry, a way to find it in
 `tests/operations/test_every_entry_every_target.py` names what is missing. A writer of one passes what it was given
 through `operations/targets.py::resolve` and stores the ID; never store
 the text a caller typed, and never resolve a target any other way
-(`tests/operations/test_targets.py` checks). Design and the remaining
-steps: `docs/engineering/PROVENANCE.md`.
+(`tests/operations/test_targets.py` checks). Design, and what is still
+open: `docs/engineering/PROVENANCE.md`.
 
 ## What produced a thing
 

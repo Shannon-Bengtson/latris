@@ -390,3 +390,27 @@ def test_the_file_map_is_the_layout() -> None:
         if not is_dir and path not in named:
             wrong.append(f"repo/layout.py makes {path}; the file map leaves it out")
     assert wrong == [], "SCHEMA_NOTES.md → Entity → file map:\n" + "\n".join(wrong)
+
+
+def _has_section(doc: Path, title: str) -> bool:
+    """A heading, or a paragraph that opens with the title in bold (`**The model map is formalism-free; ...**`)."""
+    text = _prose(_text(doc))
+    headings = {m.strip().strip("*`").lower() for m in re.findall(r"^#{1,6}\s+(.*?)\s*#*$", text, re.M)}
+    return title.lower() in headings or re.search(rf"^\*\*{re.escape(title)}", text, re.M | re.I) is not None
+
+
+def test_sections_cited_by_name_exist() -> None:
+    """Code and docs cite a section as `DOC.md → "Heading"`; a rewrite that renames the heading orphans them."""
+    by_name: dict[str, list[Path]] = {}
+    for p in sorted(ROOT.rglob("*.md")):
+        if not {".venv", "node_modules", ".git"} & set(p.parts):
+            by_name.setdefault(p.name, []).append(p)
+    sources = [*DOCS, *PKG.rglob("*.py"), *(ROOT / "tests").rglob("*.py"), *(ROOT / "scripts").glob("*.py")]
+    wrong = []
+    for src in sources:
+        for i, line in enumerate(_text(src).splitlines(), 1):
+            for name, heading in re.findall(r"\b([A-Za-z_-]+\.md)\s*→\s*\"([^\"]+)\"", line):
+                docs = by_name.get(name)
+                if docs and not any(_has_section(d, heading) for d in docs):
+                    wrong.append(f"{_rel(src)}:{i}: {name} has no section \"{heading}\"")
+    assert wrong == [], "sections cited by name that aren't there:\n" + "\n".join(wrong)

@@ -285,10 +285,8 @@ def implied(
 @app.command("add")
 @handle_cli_errors
 def add(
-    kind: str = typer.Argument(..., help="The kind of test: direction, monotonic, magnitude, response-size, "
-                                         "extreme-condition, limiting-case, ordering, published-value, "
-                                         "agreement, held-out-fit, implied-independence or refutation "
-                                         "(`latris test kinds`)."),
+    kind: str = typer.Argument(..., help="The kind of test, e.g. direction or held-out-fit "
+                                         "(`latris test kinds` lists every one)."),
     statement: str = typer.Argument(None, help="What the test says, in a sentence (written for you when left out)."),
     observe: str = typer.Option(..., "--observe", help="The output the test reads: a factor's label or ID."),
     cell: str = typer.Option(None, "--cell", help="Which of the factor's results, when it has several."),
