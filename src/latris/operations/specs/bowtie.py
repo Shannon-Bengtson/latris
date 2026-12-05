@@ -15,20 +15,20 @@ from latris.schema.common import ProvenanceOrigin
 ORIGIN_HELP = "Where the value comes from (human-direct, human-elicited, data-derived, literature, ai-proposed, …)."
 
 
-class ElementInput(BaseModel):
+class BowtieElementInput(BaseModel):
     target: str = Arg(help="Node ID, ID prefix, or label.")
     element: BTElement = Arg(help="hazard | top_event | threat | consequence | barrier | escalation_factor")
 
 
-class Element(BaseModel):
+class BowtieElementSet(BaseModel):
     target_id: str
     element: str
 
 
 @operation("bowtie.element", cli="bowtie element", route=("POST", "/api/bowtie/element"),
-           step="formalise.definitions", mutates=True, output=Element,
+           step="formalise.definitions", mutates=True, output=BowtieElementSet,
            examples=[{"target": "Tank overflows", "element": "top_event"}])
-def element(inp: ElementInput, ctx: OpContext) -> Done[Element]:
+def element(inp: BowtieElementInput, ctx: OpContext) -> Done[BowtieElementSet]:
     """Give a factor its place in the bow-tie.
 
     The top event is the moment control of the hazard is lost. Threats cause it; consequences follow it. Draw
@@ -39,10 +39,10 @@ def element(inp: ElementInput, ctx: OpContext) -> Done[Element]:
     from latris.operations import bow_tie as bt
 
     target_id, sha = bt.set_element(inp.target, inp.element, root=ctx.root)
-    return Done(Element(target_id=target_id, element=inp.element), sha)
+    return Done(BowtieElementSet(target_id=target_id, element=inp.element), sha)
 
 
-class BarrierInput(BaseModel):
+class BowtieBarrierInput(BaseModel):
     target: str = Arg(help="A barrier.")
     barrier_type: BarrierType | None = Opt(None, "--type", help="passive_hardware | active_hardware | "
                                                                "active_hardware_human | human")
@@ -60,7 +60,7 @@ class BarrierInput(BaseModel):
            step="formalise.definitions", mutates=True, output=BTBarrierEntry,
            examples=[{"target": "High-level alarm", "barrier_type": "active_hardware_human", "pfd": 0.1,
                       "owner": "Operations"}])
-def barrier(inp: BarrierInput, ctx: OpContext) -> Done[BTBarrierEntry]:
+def barrier(inp: BowtieBarrierInput, ctx: OpContext) -> Done[BTBarrierEntry]:
     """Set a barrier's type, status, owner, failure probability or provenance (only what you give changes)."""
     from latris.operations import bow_tie as bt
 
@@ -68,7 +68,7 @@ def barrier(inp: BarrierInput, ctx: OpContext) -> Done[BTBarrierEntry]:
     return Done(entry, sha)
 
 
-class FrequencyInput(BaseModel):
+class BowtieFrequencyInput(BaseModel):
     target: str = Arg(help="A threat.")
     frequency: float = Arg(help="How often it occurs, per year.", metavar="PER_YEAR")
     source_id: str | None = Opt(None, "--source", help="Where it came from (a reference key, a fault-tree run, …).")
@@ -80,7 +80,7 @@ class FrequencyInput(BaseModel):
 @operation("bowtie.frequency", cli="bowtie frequency", route=("POST", "/api/bowtie/frequency"),
            step="formalise.values", mutates=True, output=BTFrequencyEntry,
            examples=[{"target": "Inflow left on", "frequency": 0.5, "notes": "Shift logs."}])
-def frequency(inp: FrequencyInput, ctx: OpContext) -> Done[BTFrequencyEntry]:
+def frequency(inp: BowtieFrequencyInput, ctx: OpContext) -> Done[BTFrequencyEntry]:
     """Set how often a threat occurs, with its provenance."""
     from latris.operations import bow_tie as bt
 
@@ -89,7 +89,7 @@ def frequency(inp: FrequencyInput, ctx: OpContext) -> Done[BTFrequencyEntry]:
     return Done(entry, sha)
 
 
-class BowTie(BaseModel):
+class BowtieView(BaseModel):
     """What the bow-tie is made of (``elements``; ``barriers`` and ``frequencies`` as stored, by ID), and the
     bow-tie line by line as the analysis reads it (``lines``), unrecorded."""
 
@@ -100,12 +100,12 @@ class BowTie(BaseModel):
 
 
 @operation("bowtie.show", cli="bowtie show", route=("GET", "/api/bowtie/elements"), step="formalise",
-           output=BowTie, examples=[{}])
-def show(inp: NoInput, ctx: OpContext) -> BowTie:
+           output=BowtieView, examples=[{}])
+def show(inp: NoInput, ctx: OpContext) -> BowtieView:
     """The bow-tie line by line: each threat's and consequence's barriers, and the escalation factors."""
     from latris.operations import bow_tie as bt
 
-    return BowTie(elements=bt.get_elements(root=ctx.root), barriers=bt.get_barriers(root=ctx.root).entries,
+    return BowtieView(elements=bt.get_elements(root=ctx.root), barriers=bt.get_barriers(root=ctx.root).entries,
                   frequencies=bt.get_frequencies(root=ctx.root).entries, lines=bt.analyse(root=ctx.root))
 
 

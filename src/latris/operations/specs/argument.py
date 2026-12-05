@@ -22,27 +22,27 @@ from latris.schema.common import ProvenanceOrigin
 ORIGIN_HELP = "Where it comes from (human-direct, human-elicited, literature, ai-proposed, …)."
 
 
-class ElementInput(BaseModel):
+class ArgumentElementInput(BaseModel):
     target: str = Arg(help="Node ID, ID prefix, or label.")
     element: ArgumentElement = Arg(help="conclusion | claim | question")
 
 
-class Element(BaseModel):
+class ArgumentElementSet(BaseModel):
     target_id: str
     element: str
 
 
 @operation("argument.element", cli="argument element", route=("POST", "/api/argument/element"),
-           step="formalise.definitions", mutates=True, output=Element,
+           step="formalise.definitions", mutates=True, output=ArgumentElementSet,
            examples=[{"target": "Rota is fair", "element": "claim"}])
-def element(inp: ElementInput, ctx: OpContext) -> Done[Element]:
+def element(inp: ArgumentElementInput, ctx: OpContext) -> Done[ArgumentElementSet]:
     """Make a factor the conclusion (what is argued for), a claim (a premise, objection or answer) or the
     question the conclusion answers. A claim's grounds are its citations: `latris evidence add <claim>
     description <key>`."""
     from latris.operations import argument_map as am
 
     target_id, sha = am.set_element(inp.target, inp.element, root=ctx.root)
-    return Done(Element(target_id=target_id, element=inp.element), sha)
+    return Done(ArgumentElementSet(target_id=target_id, element=inp.element), sha)
 
 
 class ArgumentLinkInput(BaseModel):
@@ -78,7 +78,7 @@ def link(inp: ArgumentLinkInput, ctx: OpContext) -> Done[ArgumentLinkEntry]:
     return Done(entry, sha)
 
 
-class ClaimInput(BaseModel):
+class ArgumentClaimInput(BaseModel):
     target: str = Arg(help="A claim.")
     assessment: str | None = Arg(None, help="accepted | rejected | none (clear it).")
     rationale: str | None = Opt(None, "--rationale", help="Why.")
@@ -99,7 +99,7 @@ class ClaimInput(BaseModel):
 @operation("argument.claim", cli="argument claim", route=("POST", "/api/argument/claim"),
            step="formalise.values", mutates=True, output=ArgumentClaimEntry,
            examples=[{"target": "Volunteers can cope", "assessment": "accepted", "rationale": "The survey says so."}])
-def claim(inp: ClaimInput, ctx: OpContext) -> Done[ArgumentClaimEntry]:
+def claim(inp: ArgumentClaimInput, ctx: OpContext) -> Done[ArgumentClaimEntry]:
     """A person's assessment of a claim the map takes as given: accepted, or rejected (it then counts as
     defeated)."""
     from latris.operations import argument_map as am
@@ -108,7 +108,7 @@ def claim(inp: ClaimInput, ctx: OpContext) -> Done[ArgumentClaimEntry]:
     return Done(entry, sha)
 
 
-class ClaimRow(BaseModel):
+class ArgumentClaimRow(BaseModel):
     claim: str
     role: str
     status: str | None  # in | out | undecided; none while the map has problems
@@ -123,7 +123,7 @@ class ArgumentMap(BaseModel):
     elements: dict[str, str]
     links: list[ArgumentLinkEntry]
     claims: list[ArgumentClaimEntry]
-    rows: list[ClaimRow]
+    rows: list[ArgumentClaimRow]
     problems: list[str]
 
 
@@ -135,7 +135,7 @@ def show(inp: NoInput, ctx: OpContext) -> ArgumentMap:
 
     m = am.load(root=ctx.root)
     status = am.label(m) if not m.problems else {}
-    rows = [ClaimRow(claim=m.labels[c], role=m.kind[c], status=status.get(c),
+    rows = [ArgumentClaimRow(claim=m.labels[c], role=m.kind[c], status=status.get(c),
                      supports=[" + ".join(m.labels[ln.premise] for ln in g) for g in m.reasons(c).values()],
                      attacks=[m.labels[ln.premise] for ln in m.attacks(c)]) for c in m.claims]
     return ArgumentMap(elements=am.get_elements(root=ctx.root), links=am.get_links(root=ctx.root).entries,
