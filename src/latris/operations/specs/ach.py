@@ -77,7 +77,7 @@ def rate(inp: RateInput, ctx: OpContext) -> Done[ACHRatingEntry]:
     return Done(entry, sha)
 
 
-class Problem(BaseModel):
+class MatrixProblem(BaseModel):
     target_id: str | None
     message: str
 
@@ -92,7 +92,7 @@ class Matrix(BaseModel):
     hypotheses: list[str]
     item_ids: list[str]
     labels: dict[str, str]
-    problems: list[Problem]
+    problems: list[MatrixProblem]
 
 
 @operation("ach.show", cli="ach show", route=("GET", "/api/ach/matrix"), step="formalise", output=Matrix,
@@ -106,7 +106,7 @@ def show(inp: NoInput, ctx: OpContext) -> Matrix:
     return Matrix(elements=ach.get_elements(root=ctx.root), items=ach.get_items(root=ctx.root).entries,
                   ratings=ach.get_ratings(root=ctx.root).entries, hypotheses=m.hypotheses, item_ids=m.items,
                   labels={k: v for k, v in m.labels.items() if k in shown},
-                  problems=[Problem(target_id=p.target_id, message=p.message) for p in m.problems])
+                  problems=[MatrixProblem(target_id=p.target_id, message=p.message) for p in m.problems])
 
 
 analyse_op("ach", "ach", model_type="ach", doc="Rank hypotheses by the evidence against them, find the linchpins, "

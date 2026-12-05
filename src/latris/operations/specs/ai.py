@@ -472,7 +472,7 @@ def interactions_show(inp: InteractionInput, ctx: OpContext) -> dict[str, Any]:
 # ── settings ───────────────────────────────────────────────────────────────────────────────────────────
 
 
-class Settings(BaseModel):
+class AiSettings(BaseModel):
     default_model: str
     temperature: float
     max_tokens: int
@@ -480,16 +480,16 @@ class Settings(BaseModel):
     stored: bool  # the project has its own settings file (otherwise these are the defaults)
 
 
-def _settings(ctx: OpContext) -> Settings:
+def _settings(ctx: OpContext) -> AiSettings:
     from latris.ai import config
     from latris.repo.project import require_project
 
     paths = require_project(ctx.root)
-    return Settings(**config.load(paths).model_dump(), stored=config.config_path(paths).exists())
+    return AiSettings(**config.load(paths).model_dump(), stored=config.config_path(paths).exists())
 
 
 @operation("ai.config.show", cli="ai config show", route=("GET", "/api/ai/config"), step=STEP, examples=[{}])
-def config_show(inp: NoInput, ctx: OpContext) -> Settings:
+def config_show(inp: NoInput, ctx: OpContext) -> AiSettings:
     """The project's AI settings (the defaults where it has none)."""
     return _settings(ctx)
 
@@ -501,8 +501,8 @@ class ConfigSetInput(BaseModel):
 
 
 @operation("ai.config.set", cli="ai config set", route=("PUT", "/api/ai/config"), step=STEP, mutates=True,
-           output=Settings, examples=[{"key": "temperature", "value": "0.2"}])
-def config_set(inp: ConfigSetInput, ctx: OpContext) -> Done[Settings]:
+           output=AiSettings, examples=[{"key": "temperature", "value": "0.2"}])
+def config_set(inp: ConfigSetInput, ctx: OpContext) -> Done[AiSettings]:
     """Change one of the project's AI settings (`.graph-tooling/ai_config.yaml`).
 
     API keys never go here: `latris ai key set PROVIDER` keeps them in the OS keyring.

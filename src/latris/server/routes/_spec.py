@@ -9,6 +9,7 @@ when the path names none of its fields). A read answers its result; a change ans
 from __future__ import annotations
 
 import inspect
+import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Path, Query
@@ -29,7 +30,9 @@ def _fields_model(op: Operation, names: list[str], suffix: str) -> type[BaseMode
         return type(op.inputs.__name__, (op.inputs,), {"model_config": {**op.inputs.model_config, **strict},
                                                        "__module__": op.inputs.__module__})
     fields = {n: (op.inputs.model_fields[n].annotation, op.inputs.model_fields[n]) for n in names}
-    return create_model(f"{op.inputs.__name__}{suffix}", __config__=strict, **fields)  # type: ignore[call-overload]
+    # Named for the operation (NodeRetypeBody), not its inputs model, which several groups may name alike.
+    name = "".join(w.title() for w in re.split(r"[.\-]", op.name)) + suffix
+    return create_model(name, __config__=strict, **fields)  # type: ignore[call-overload]
 
 
 def endpoint(op: Operation) -> Any:

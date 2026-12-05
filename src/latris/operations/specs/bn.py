@@ -452,28 +452,28 @@ def explain(inp: ExplainInput, ctx: OpContext) -> Done[Explanation]:
 # ── scenarios and options ──────────────────────────────────────────────────────────────────────────────
 
 
-class ScenarioView(BNScenario):
+class BnScenarioView(BNScenario):
     changes: list[str]  # what it changes, in words
 
 
-class Scenarios(BaseModel):
-    scenarios: list[ScenarioView]
+class BnScenarios(BaseModel):
+    scenarios: list[BnScenarioView]
     count: int
 
 
 @operation("bn.scenarios", cli="bn scenarios", route=("GET", "/api/bn/scenarios"), step="formalise.scenarios",
            examples=[{}])
-def scenarios(inp: NoInput, ctx: OpContext) -> Scenarios:
+def scenarios(inp: NoInput, ctx: OpContext) -> BnScenarios:
     """The saved BN scenarios and what each one changes."""
     from latris.operations import bn_scenarios
 
     labels = _labels(ctx)
-    rows = [ScenarioView(**s.model_dump(), changes=bn_scenarios.describe_changes(s, labels))
+    rows = [BnScenarioView(**s.model_dump(), changes=bn_scenarios.describe_changes(s, labels))
             for s in bn_scenarios.list_scenarios(root=ctx.root)]
-    return Scenarios(scenarios=rows, count=len(rows))
+    return BnScenarios(scenarios=rows, count=len(rows))
 
 
-class SetScenarioInput(BaseModel):
+class BnSetScenarioInput(BaseModel):
     name: str = Arg(help="Scenario name, e.g. 'Barrier upgraded' or 'Hot week'.")
     observe: list[str] = Opt([], "--observe", "-e", help="Observed 'Node=state' (repeatable).")
     soft: list[str] = Opt([], "--soft", "-s", help="Soft evidence 'Node=state:0.8' (repeatable).")
@@ -491,9 +491,9 @@ class SetScenarioInput(BaseModel):
 
 
 @operation("bn.set-scenario", cli="bn set-scenario", route=("POST", "/api/bn/scenario"),
-           step="formalise.scenarios", mutates=True, output=ScenarioView,
+           step="formalise.scenarios", mutates=True, output=BnScenarioView,
            examples=[{"name": "Dry", "tables": ["Rain=0.05,0.95"], "description": "A drought"}])
-def set_scenario(inp: SetScenarioInput, ctx: OpContext) -> Done[ScenarioView]:
+def set_scenario(inp: BnSetScenarioInput, ctx: OpContext) -> Done[BnScenarioView]:
     """Save a named BN what-if: observations, settings and table overrides, without changing the model.
 
     Use it to test a barrier upgrade or a policy (--table, --set) or to define a situation (--observe):
@@ -507,27 +507,27 @@ def set_scenario(inp: SetScenarioInput, ctx: OpContext) -> Done[ScenarioView]:
         tables=inp.tables, extends=inp.extends, description=inp.description, rationale=inp.rationale,
         source_id=inp.source_id, origin=inp.origin, root=ctx.root,  # type: ignore[arg-type]
     )
-    return Done(ScenarioView(**s.model_dump(), changes=bn_scenarios.describe_changes(s, _labels(ctx))), sha)
+    return Done(BnScenarioView(**s.model_dump(), changes=bn_scenarios.describe_changes(s, _labels(ctx))), sha)
 
 
 class RemoveScenarioInput(BaseModel):
     name: str = Arg(help="Scenario name.")
 
 
-class Removed(BaseModel):
+class BnRemoved(BaseModel):
     removed: str
 
 
 @operation("bn.remove-scenario", cli="bn remove-scenario", route=("DELETE", "/api/bn/scenario/{name}"),
-           step="formalise.scenarios", mutates=True, output=Removed, examples=[{"name": "Wet week"}])
-def remove_scenario(inp: RemoveScenarioInput, ctx: OpContext) -> Done[Removed]:
+           step="formalise.scenarios", mutates=True, output=BnRemoved, examples=[{"name": "Wet week"}])
+def remove_scenario(inp: RemoveScenarioInput, ctx: OpContext) -> Done[BnRemoved]:
     """Remove a saved BN scenario (not one another scenario extends)."""
     from latris.operations import bn_scenarios
 
-    return Done(Removed(removed=inp.name), bn_scenarios.remove_scenario(inp.name, root=ctx.root))
+    return Done(BnRemoved(removed=inp.name), bn_scenarios.remove_scenario(inp.name, root=ctx.root))
 
 
-class CompareInput(Evidence):
+class BnCompareInput(Evidence):
     target: str = Arg(help="The node whose probability the options are compared on.")
     scenarios: list[str] = Opt(..., "--scenario", "-S", help="A saved BN scenario (an option); repeat.")
     state: str | None = Opt(None, "--state", help="The state to compare (default: the first state).")
@@ -548,7 +548,7 @@ class Comparison(BaseModel):
 @operation("bn.compare", cli="bn compare", route=("POST", "/api/bn/compare"), step="analyse.options",
            mutates=True, output=Comparison,
            examples=[{"target": "Wet", "scenarios": ["Wet week"], "runs": 0, "record": False}])
-def compare(inp: CompareInput, ctx: OpContext) -> Done[Comparison]:
+def compare(inp: BnCompareInput, ctx: OpContext) -> Done[Comparison]:
     """Compare options: P(target = state) under the baseline network and each saved BN scenario.
 
     With table uncertainty (`latris range set`), every option is asked on the same draws of the tables, so each

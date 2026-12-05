@@ -71,15 +71,15 @@ class SetRoleInput(BaseModel):
         help="stock | flow | auxiliary | constant | source_sink")
 
 
-class RoleSet(BaseModel):
+class SdRoleSet(BaseModel):
     target_id: str
     label: str
     role: str
 
 
 @operation("sd.set-role", cli="sd set-role", route=("POST", "/api/sd/role"), step="formalise.definitions",
-           mutates=True, output=RoleSet, examples=[{"node": "Workload", "role": "auxiliary"}])
-def set_role(inp: SetRoleInput, ctx: OpContext) -> Done[RoleSet]:
+           mutates=True, output=SdRoleSet, examples=[{"node": "Workload", "role": "auxiliary"}])
+def set_role(inp: SetRoleInput, ctx: OpContext) -> Done[SdRoleSet]:
     """Classify a node for System Dynamics.
 
     Stocks accumulate; flows fill or drain stocks (connect them with flow edges, stock → flow → stock);
@@ -88,7 +88,7 @@ def set_role(inp: SetRoleInput, ctx: OpContext) -> Done[RoleSet]:
     from latris.operations import sd
 
     target_id, sha = sd.set_role(inp.node, inp.role, root=ctx.root)
-    return Done(RoleSet(target_id=target_id, label=_labels(ctx).get(target_id, target_id), role=inp.role), sha)
+    return Done(SdRoleSet(target_id=target_id, label=_labels(ctx).get(target_id, target_id), role=inp.role), sha)
 
 
 class UnsetRoleInput(BaseModel):
@@ -333,22 +333,22 @@ class Clock(BaseModel):
     integration_method: str
 
 
-class Settings(BaseModel):
+class SdSettings(BaseModel):
     stored: SDStoredSettings  # what the model holds
     effective: Clock  # what a run uses: the stored settings, then the defaults for anything unset
 
 
-def _settings(stored: SDStoredSettings) -> Settings:
+def _settings(stored: SDStoredSettings) -> SdSettings:
     from latris.operations import sd
 
     eff = sd.build_settings(base=stored)
-    return Settings(stored=stored, effective=Clock(**eff.model_dump(
+    return SdSettings(stored=stored, effective=Clock(**eff.model_dump(
         include={"time_units", "initial_time", "final_time", "dt", "saveper", "integration_method"})))
 
 
 @operation("sd.settings", cli="sd settings", route=("GET", "/api/sd/settings"), step="formalise.definitions",
            examples=[{}])
-def settings(inp: NoInput, ctx: OpContext) -> Settings:
+def settings(inp: NoInput, ctx: OpContext) -> SdSettings:
     """The model's stored clock and run settings, and the defaults used for anything unset."""
     from latris.operations import sd
 
@@ -365,9 +365,9 @@ class SetSettingsInput(BaseModel):
 
 
 @operation("sd.set-settings", cli="sd set-settings", route=("POST", "/api/sd/settings"),
-           step="formalise.definitions", mutates=True, output=Settings,
+           step="formalise.definitions", mutates=True, output=SdSettings,
            examples=[{"time_units": "month", "final_time": 36}])
-def set_settings(inp: SetSettingsInput, ctx: OpContext) -> Done[Settings]:
+def set_settings(inp: SetSettingsInput, ctx: OpContext) -> Done[SdSettings]:
     """Store the model's clock and run settings, so every run (and anyone opening it) uses them.
 
     Example for a monthly model over three years: sd set-settings --time-units month --final-time 36
@@ -450,7 +450,7 @@ def simulate(inp: SimulateInput, ctx: OpContext) -> Done[Simulation]:
     return Done(out, sha)
 
 
-class CompareInput(RunClock):
+class SdCompareInput(RunClock):
     variable: str = Arg(help="The result to compare the options on: a stock, flow or auxiliary.")
     scenarios: list[str] = Opt(..., "--scenario", "-s", help="A saved scenario (an option); repeat.")
     reference: str | None = Opt(
@@ -474,7 +474,7 @@ class Comparison(BaseModel):
 
 @operation("sd.compare", cli="sd compare", route=("POST", "/api/sd/compare"), step="analyse.options", mutates=True,
            output=Comparison, examples=[{"variable": "Water", "scenarios": ["Slow"], "runs": 4}])
-def compare(inp: CompareInput, ctx: OpContext) -> Done[Comparison]:
+def compare(inp: SdCompareInput, ctx: OpContext) -> Done[Comparison]:
     """Compare options under uncertainty: the baseline and each scenario on the same sampled draws.
 
     Each option's result (median, 95% of draws, the central-value run) and its difference from its reference,
@@ -571,33 +571,33 @@ class Change(BaseModel):
     units: str
 
 
-class ScenarioView(SDScenario):
+class SdScenarioView(SDScenario):
     changes: list[Change]  # its overrides, by factor label
 
 
-class Scenarios(BaseModel):
-    scenarios: list[ScenarioView]
+class SdScenarios(BaseModel):
+    scenarios: list[SdScenarioView]
     count: int
 
 
-def _scenario_view(s: SDScenario, labels: dict[str, str]) -> ScenarioView:
-    return ScenarioView(**s.model_dump(), changes=[
+def _scenario_view(s: SDScenario, labels: dict[str, str]) -> SdScenarioView:
+    return SdScenarioView(**s.model_dump(), changes=[
         Change(variable=labels.get(o.target_id, o.target_id), attribute=o.attribute, value=o.value, units=o.units)
         for o in s.overrides])
 
 
 @operation("sd.scenarios", cli="sd scenarios", route=("GET", "/api/sd/scenarios"), step="formalise.scenarios",
            examples=[{}])
-def scenarios(inp: NoInput, ctx: OpContext) -> Scenarios:
+def scenarios(inp: NoInput, ctx: OpContext) -> SdScenarios:
     """The saved scenarios and what each one changes."""
     from latris.operations import sd_scenarios
 
     labels = _labels(ctx)
     rows = [_scenario_view(s, labels) for s in sd_scenarios.list_scenarios(root=ctx.root)]
-    return Scenarios(scenarios=rows, count=len(rows))
+    return SdScenarios(scenarios=rows, count=len(rows))
 
 
-class SetScenarioInput(BaseModel):
+class SdSetScenarioInput(BaseModel):
     name: str = Arg(help="Scenario name, e.g. 'Congestion charge'.")
     assignments: list[str] = Opt(
         ..., "--set", help="'Variable=value [units]' for a constant or a stock's initial value (repeatable).")
@@ -611,9 +611,9 @@ class SetScenarioInput(BaseModel):
 
 
 @operation("sd.set-scenario", cli="sd set-scenario", route=("POST", "/api/sd/scenario"), step="formalise.scenarios",
-           mutates=True, output=ScenarioView,
+           mutates=True, output=SdScenarioView,
            examples=[{"name": "Fast", "assignments": ["Drain rate=0.5"], "description": "A faster drain"}])
-def set_scenario(inp: SetScenarioInput, ctx: OpContext) -> Done[ScenarioView]:
+def set_scenario(inp: SdSetScenarioInput, ctx: OpContext) -> Done[SdScenarioView]:
     """Save a named what-if: the model with some constants or initial values changed.
 
     Values are unit-checked: a delay declared in years can be set as '6 month', but not as '6 person'. Run it
@@ -632,14 +632,14 @@ class RemoveScenarioInput(BaseModel):
     name: str = Arg(help="Scenario name.")
 
 
-class Removed(BaseModel):
+class SdRemoved(BaseModel):
     removed: str
 
 
 @operation("sd.remove-scenario", cli="sd remove-scenario", route=("DELETE", "/api/sd/scenario/{name}"),
-           step="formalise.scenarios", mutates=True, output=Removed, examples=[{"name": "Slow"}])
-def remove_scenario(inp: RemoveScenarioInput, ctx: OpContext) -> Done[Removed]:
+           step="formalise.scenarios", mutates=True, output=SdRemoved, examples=[{"name": "Slow"}])
+def remove_scenario(inp: RemoveScenarioInput, ctx: OpContext) -> Done[SdRemoved]:
     """Delete a saved scenario."""
     from latris.operations import sd_scenarios
 
-    return Done(Removed(removed=inp.name), sd_scenarios.remove_scenario(inp.name, root=ctx.root))
+    return Done(SdRemoved(removed=inp.name), sd_scenarios.remove_scenario(inp.name, root=ctx.root))

@@ -12,7 +12,7 @@ STEP = "build.structure"
 QUERY_HELP = "Node ID, ID prefix, or label."
 
 
-class AddInput(BaseModel):
+class NodeAddInput(BaseModel):
     label: str = Arg(help="Human-readable label for the node.")
     kind: EntityKind = Opt("concept", "--kind", "-k", help="concept | variable | event | actor | state | decision "
                                                            "| hazard")
@@ -20,7 +20,7 @@ class AddInput(BaseModel):
 
 @operation("node.add", cli="node add", route=("POST", "/api/nodes"), step=STEP, mutates=True, output=Entity,
            examples=[{"label": "Morale", "kind": "state"}])
-def add(inp: AddInput, ctx: OpContext) -> Done[Entity]:
+def add(inp: NodeAddInput, ctx: OpContext) -> Done[Entity]:
     """Add a node (a factor) to the model map."""
     from latris.operations.nodes import add_node
 

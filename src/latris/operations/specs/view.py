@@ -115,7 +115,7 @@ class RoleInput(BaseModel):
     role: str = Arg(help="Role in that view, e.g. outcome (`latris capabilities <type>` lists them).")
 
 
-class RoleSet(BaseModel):
+class RoleAssigned(BaseModel):
     target_id: str
     model_type: str
     role: str
@@ -129,8 +129,8 @@ def _role_examples() -> list[dict[str, Any]]:
 
 
 @operation("view.role", cli="view role", route=("PUT", "/api/views/{model_type}/roles/{target}"),
-           step="formalise.definitions", mutates=True, output=RoleSet, examples=_role_examples)
-def role(inp: RoleInput, ctx: OpContext) -> Done[RoleSet]:
+           step="formalise.definitions", mutates=True, output=RoleAssigned, examples=_role_examples)
+def role(inp: RoleInput, ctx: OpContext) -> Done[RoleAssigned]:
     """Give a factor a role in a view, e.g. mark the outcome the model explains.
 
     Marking the outcome keeps it out of the intervention points the report suggests.
@@ -138,4 +138,4 @@ def role(inp: RoleInput, ctx: OpContext) -> Done[RoleSet]:
     from latris.operations.view_roles import set_role
 
     target_id, sha = set_role(inp.target, inp.model_type, inp.role, root=ctx.root)
-    return Done(RoleSet(target_id=target_id, model_type=inp.model_type, role=inp.role), sha)
+    return Done(RoleAssigned(target_id=target_id, model_type=inp.model_type, role=inp.role), sha)

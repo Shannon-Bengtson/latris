@@ -15,7 +15,7 @@ KIND_HELP = ("relation (a general link) | causal | dependency | temporal | decom
              "informational | flow | support | logical | association.")
 
 
-class AddInput(BaseModel):
+class EdgeAddInput(BaseModel):
     from_node: str = Arg(help="Source: node ID, prefix, or label.", metavar="FROM")
     to_node: str = Arg(help="Target: node ID, prefix, or label.", metavar="TO")
     kind: EdgeKind | None = Opt(None, "--kind", "-k", help=KIND_HELP + " Default: a general link, until the "
@@ -27,7 +27,7 @@ class AddInput(BaseModel):
 @operation("edge.add", cli="edge add", route=("POST", "/api/edges"), step=STEP, mutates=True, output=Edge,
            examples=[{"from_node": "Burnout", "to_node": "Season"},
                      {"from_node": "Rain", "to_node": "Season", "kind": "association"}])
-def add(inp: AddInput, ctx: OpContext) -> Done[Edge]:
+def add(inp: EdgeAddInput, ctx: OpContext) -> Done[Edge]:
     """Link two nodes."""
     from latris.operations.edges import add_edge
 

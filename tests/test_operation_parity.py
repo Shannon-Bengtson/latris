@@ -300,3 +300,19 @@ def test_no_new_private_imports_from_the_surfaces() -> None:
     found = _private_imports()
     assert found - PRIVATE_IMPORTS_LEFT == set(), "new private imports from cli/ or server/"
     assert PRIVATE_IMPORTS_LEFT - found == set(), "gone: take them off PRIVATE_IMPORTS_LEFT"
+
+
+def test_every_api_schema_has_a_name_of_its_own() -> None:
+    """Two models with one name come out of the OpenAPI document under their module paths
+    (``latris__operations__specs__sd__Removed``), which is what the app's generated types are called by.
+    Name each one for what it is (``SdRemoved``) so the names stay readable and stable."""
+    from latris.server.app import create_app
+
+    names = create_app(project_root=None).openapi()["components"]["schemas"]
+    qualified = {n.rsplit("__", 1)[-1] if not n[-1].isdigit() else n for n in names if n.startswith("latris__")}
+    assert sorted(qualified - QUALIFIED_LEFT) == []
+    assert sorted(QUALIFIED_LEFT - qualified) == [], "gone now: take them off QUALIFIED_LEFT"
+
+
+# Request models of routes not yet built from specs; this only shrinks.
+QUALIFIED_LEFT = {"AnalyseRequest", "ProbabilityRequest", "TestRequest"}
