@@ -392,7 +392,7 @@ canned `ChatResult`s via `MockAdapter.shared().register_default(...)`.
 No network, no keys, deterministic.
 
 CI runs with mock mode enabled and the full suite stays green across
-Win/Mac/Linux × py3.11/3.12.
+Win/Mac/Linux × py3.11/3.12/3.14.
 
 ## Trying a real call
 
