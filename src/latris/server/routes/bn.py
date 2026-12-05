@@ -13,7 +13,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from latris.operations import bn as bn_ops
-from latris.operations import bn_uncertainty
 from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
 
@@ -31,17 +30,13 @@ PLACE = {
     "learn": "formalise.values",
     "set_weighted": "formalise.values",
     "check": "checks",
-    "sensitivity": "analyse.sensitivity",
     "query": "analyse.base_case",
     "explain": "analyse.base_case",
     "marginals": "analyse.base_case",
-    "monte_carlo": "analyse.uncertainty",
     "list_scenarios": "formalise.scenarios",
     "set_scenario": "formalise.scenarios",
     "remove_scenario": "formalise.scenarios",
     "compare": "analyse.options",
-    "list_uncertainty": "formalise.ranges",
-    "set_uncertainty": "formalise.ranges",
 }
 
 
@@ -198,30 +193,6 @@ def check(root: Root) -> dict[str, Any]:
 # ── sensitivity ──────────────────────────────────────────────────────
 
 
-class SensitivityRequest(BaseModel):
-    target: str
-    state: str
-    evidence: dict[str, str] | None = None
-    interventions: dict[str, str] | None = None  # factors SET to a state (do-operator)
-    top: int | None = 15
-    record: bool = True
-
-
-@router.post("/sensitivity")
-def sensitivity(body: SensitivityRequest, root: Root) -> dict[str, Any]:
-    from latris.operations import bn_sensitivity
-
-    result = bn_sensitivity.sensitivity(
-        body.target, body.state, evidence=body.evidence, interventions=body.interventions, top=body.top, root=root
-    )
-    out = result.model_dump(mode="json")
-    if body.record:
-        sha, run_id = bn_sensitivity.record_sensitivity(result, root=root)
-        out["commit_sha"] = sha
-        out["run_id"] = run_id
-    return out
-
-
 # ── inference ────────────────────────────────────────────────────────
 
 
@@ -260,25 +231,6 @@ class ExplainRequest(EvidenceRequest):
     interventions: dict[str, str] | None = None  # factors SET to a state (do-operator)
 
 
-class MonteCarloRequest(EvidenceRequest):
-    target: str
-    interventions: dict[str, str] | None = None  # factors SET to a state (do-operator)
-    state: str | None = None
-    runs: int = 500
-    seed: int = 1234
-    max_seconds: float = 60.0
-    scenario: str | None = None
-
-
-class TableUncertaintyRequest(BaseModel):
-    node: str
-    n: float
-    row: str | None = None
-    rationale: str = ""
-    source_id: str | None = None
-    origin: str = "human-direct"
-
-
 @router.post("/explain")
 def explain(body: ExplainRequest, root: Root) -> dict[str, Any]:
     out = bn_ops.explain(over=body.over, evidence=body.evidence, soft=body.soft, likelihood=body.likelihood,
@@ -286,19 +238,6 @@ def explain(body: ExplainRequest, root: Root) -> dict[str, Any]:
     resp: dict[str, Any] = {"result": out}
     if body.record:
         resp["commit_sha"], resp["run_id"] = bn_ops.record_explanation(out, root=root)
-    return resp
-
-
-@router.post("/monte-carlo")
-def monte_carlo(body: MonteCarloRequest, root: Root) -> dict[str, Any]:
-    out = bn_ops.run_monte_carlo(
-        body.target, state=body.state, evidence=body.evidence, soft=body.soft, likelihood=body.likelihood,
-        interventions=body.interventions, runs=body.runs, seed=body.seed, max_seconds=body.max_seconds,
-        scenario=body.scenario, root=root,
-    )
-    resp: dict[str, Any] = {"result": out}
-    if body.record:
-        resp["commit_sha"], resp["run_id"] = bn_ops.record_monte_carlo(out, root=root)
     return resp
 
 
@@ -368,26 +307,6 @@ def compare(body: CompareRequest, root: Root) -> dict[str, Any]:
     if body.record:
         resp["commit_sha"], resp["run_id"] = bn_ops.record_compare(out, root=root)
     return resp
-
-
-@router.get("/uncertainty")
-def list_uncertainty(root: Root) -> dict[str, Any]:
-    from latris.operations import bn_uncertainty
-    from latris.repo.project import require_project
-
-    specs = bn_uncertainty.bn_specs(require_project(root))
-    rows = [{"node": node, **e.model_dump(mode="json")} for node, cells in specs.items() for e in cells.values()]
-    return {"uncertainty": rows, "count": len(rows)}
-
-
-@router.post("/uncertainty")
-def set_uncertainty(body: TableUncertaintyRequest, root: Root) -> dict[str, Any]:
-
-    entry, sha = bn_uncertainty.set_table_uncertainty(
-        body.node, body.n, row=body.row, rationale=body.rationale, source_id=body.source_id,
-        origin=body.origin, root=root,  # type: ignore[arg-type]
-    )
-    return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
 @router.get("/marginals")

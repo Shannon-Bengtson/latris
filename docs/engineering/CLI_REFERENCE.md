@@ -26,16 +26,16 @@ one are by command group.
 | Frame: Model type selection | `project choose`, `project select-models` |
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node rename`, `node show`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
-| Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt uncertainty`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
+| Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
 | Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
-| Formalise: Ranges | `bn clear-uncertainty`, `bn set-uncertainty`, `bn uncertainty`, `bowtie uncertainty`, `dt correlate`, `dt range`, `eq uncertainty`, `et uncertainty`, `ft uncertainty`, `markov correlate`, `markov range`, `sd clear-uncertainty`, `sd set-uncertainty`, `sd uncertainty` |
+| Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
 | Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc check` |
 | Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
-| Analyse: Uncertainty analysis | `bn monte-carlo`, `bowtie monte-carlo`, `dt psa`, `eq monte-carlo`, `et monte-carlo`, `ft monte-carlo`, `markov psa`, `sd monte-carlo` |
-| Analyse: Sensitivity analysis | `analyse global-sensitivity`, `analyse tornado`, `bn sensitivity`, `eq sweep`, `sd sensitivity` |
+| Analyse: Uncertainty analysis | `analyse uncertainty` |
+| Analyse: Sensitivity analysis | `analyse sensitivity` |
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | **Test** | `test add`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
@@ -469,6 +469,31 @@ hosted copy of the report in the footer; it defaults to the link recorded
 when the project was shared, if any. `--no-ai` writes the narrative
 preamble without attempting an AI call.
 
+## Ranges
+
+How uncertain a value is, for any type that computes a result from values
+(fault trees, bow-ties, event trees, decision trees, Markov, SD, Bayesian
+networks, equation models): one command for all of them
+(`operations/ranges.py`). What a target names is the type's own; `--type`
+picks the type (default: the project's first). Ranges feed `analyse
+uncertainty` and `analyse sensitivity` (Graph Analysis, below).
+
+```bash
+latris range set <target> [<distribution>] [--type T] [--quantity Q] [--given "Heading=yes|no" ...] [--strategy S] [--row "Parent=state,..."]
+                 [--median M --error-factor EF] [--mean M --sd S] [--min] [--mode] [--max] [--alpha] [--beta]
+                 [--shape] [--scale] [--n N] [--rationale] [--source] [--origin] [--verified]
+    # lognormal by median and error factor; beta and gamma by mean and sd (method of moments); a set of
+    # probabilities (a chance node's branches, a state's transitions out, a BN table) a Dirichlet worth n
+    # observations. The distribution may be left out with --n alone or --median/--error-factor. The range
+    # must include the current value; probabilities are kept within [0, 1]. Replaces an earlier range.
+latris range clear <target> [--type T] [--quantity Q] [--given ...] [--strategy S] [--row ...]
+    # the value is held fixed again; its correlations go too (a BN table's rows' ranges too)
+latris range list [--type T]                   # the type's ranges and correlations
+latris range correlate <target> <other> <rho> [--type T] [--quantity Q] [--other-quantity Q] [--strategy S]
+                       [--other-strategy S] [--rationale] [--source] [--verified] [--clear]
+    # two ranged values sampled together (rank correlation); decision trees and Markov models
+```
+
 ## Graph Analysis
 
 ```bash
@@ -478,16 +503,22 @@ latris analyse d-sep <x> <y> [--given <z1,z2,...>]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
-latris analyse global-sensitivity <fault_tree|bow_tie|event_tree|decision_tree|markov|sd|bn>
-    [--method sobol|morris] [-n N] [--seed S] [--output R] [--variable V --metric M (SD)]
-    [--variable F --state S -e "Factor=state" ... (BN)] [--no-record]
-    # Sobol S1/ST with bootstrap 95% (n base samples, a power of two) or Morris μ*/σ (n trajectories),
-    # over every input with a range; recorded (ft-gsa, bt-gsa, et-gsa, dt-gsa, markov-gsa, sd-gsa, bn-gsa)
-latris analyse tornado <fault_tree|bow_tie|event_tree|decision_tree|markov> [--output R] [--no-record]
-    # each input with a range swung over its 5th–95th percentile, the rest at their points, ranked by
-    # how far the result moves; unchecked ranges flagged; a set of probabilities is held. Recorded
-    # (ft-tornado, bt-tornado, et-tornado, dt-tornado, markov-tornado). SD and BN: `sd sensitivity`,
-    # `bn sensitivity`
+latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|random] [--target R]
+    [--state S -e "Factor=state" ... (BN)] [--variable V ... (SD)] [--scenario NAME] [--set "name=value" (SD settings)]
+    [--option "name=value" ...] [--no-record]
+    # how sure the result is: every value with a range (`range set`) sampled together, the model rerun each
+    # time. The type's own analysis: a Monte Carlo (ft-, bt-, et-, eq-, sd-, bn-monte-carlo) or, for a decision
+    # tree or Markov model, a PSA (dt-psa, markov-psa). --option passes any other option of it
+    # (`GET /api/analyses` lists them), JSON where it parses
+latris analyse sensitivity [--type T] --method sobol|morris|tornado|sweep [-n N] [--seed S] [--output R]
+    [--target R] [--variable V --metric M --pct P (SD)] [--state S -e "Factor=state" ... (BN)]
+    [--input I --low X --high X --steps N (equation model sweep)] [--set ...] [--option ...] [--no-record]
+    # which inputs the result depends on. sobol: S1/ST with bootstrap 95% (n base samples, a power of two);
+    # morris: μ*/σ (n trajectories) — ft-, bt-, et-, dt-, markov-, sd-, bn-gsa. tornado: each input with a
+    # range swung over its 5th–95th percentile, the rest at their points, ranked by how far the result
+    # moves, unchecked ranges flagged — ft-, bt-, et-, dt-, markov-tornado, and SD's and BN's own
+    # (sd-sensitivity, bn-sensitivity). sweep: an equation model's one input across a range (eq-sweep).
+    # --method may be left out where the type offers one
 latris analyse estimate <treatment> <outcome> --dataset NAME [--adjust F ...] [--no-adjust]
                         [--column "Factor=column" ...] [--model auto|linear|logistic] [--se hc3|model]
                         [--no-record]
@@ -572,10 +603,8 @@ latris bn query [-q node] [-e node=state] [-s "node=state:0.8"] [--likelihood "n
                                                # --set is an intervention (do-operator), --scenario a saved BN scenario
 latris bn explain [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [--over node ...]
                                                # most likely explanation (MPE / MAP), recorded
-latris bn set-uncertainty <node> --n 20 [--row "Parent=state,..."] [--rationale] [--source]
-latris bn uncertainty | clear-uncertainty <node>
-latris bn monte-carlo <target> [--state s] [-e ...] [-s ...] [--likelihood ...] [--set node=state] [--runs 500] [--seed 1234] [--max-seconds 60] [--scenario NAME]
-latris bn sensitivity <target>                 # provenance-aware sensitivity analysis
+latris range set <node> --n 20 [--row "Parent=state,..."]   # how well a table is known; then `analyse uncertainty --target <node>`
+                                               # and `analyse sensitivity -m tornado --target <node> --state s` (see Ranges)
 latris bn set-scenario NAME [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [-t "Node[Parent=state]=0.1,0.9"]
                             [--extends NAME] [-d DESCRIPTION] [--rationale] [--source] [--origin]
                                                # a named what-if: observations, settings and table overrides; the model is unchanged
@@ -587,7 +616,7 @@ latris bn compare <target> -S NAME [-S NAME ...] [--state s] [--reference baseli
 
 A BN scenario tests a barrier upgrade or a policy (`--table`, `--set`) or
 defines a situation (`--observe`) without editing the network. `bn query`
-and `bn monte-carlo` take one with `--scenario`; evidence given in the call
+and `analyse uncertainty` take one with `--scenario`; evidence given in the call
 about a factor replaces the scenario's. A factor can be set or observed, not
 both, and a set factor must be in the network — both commands refuse
 otherwise. `bn compare` measures each option against its reference draw by
@@ -620,18 +649,16 @@ latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--rat
 latris sd scenarios | remove-scenario NAME
 latris scenario list                      # every saved scenario of every model type, with its ID and whether it is checked
 latris scenario rename NAME NEW_NAME      # entries about it and the results that ran it stay with it
-latris sd set-uncertainty <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [--min --mode --max --mean --sd --alpha --beta --shape --scale] [--rationale] [--source]   # beta and gamma also take --mean --sd (method of moments)
-latris sd uncertainty | clear-uncertainty <node>
-latris sd monte-carlo [--runs 200] [--seed 1234] [--sampling lhs|random] [--var V ...] [--scenario NAME] [--max-seconds 60]
-latris sd sensitivity <variable> [--metric final|peak|peak-time|min|mean|at:T] [--pct 10] [--scenario NAME]
+latris range set <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [...]   # see Ranges; then
+                                               # `analyse uncertainty` (bands) and `analyse sensitivity -m tornado --variable V`
 latris sd compare <variable> -s NAME [-s NAME ...] [--reference baseline|NAME] [--metric final|peak|peak-time|min|mean|total|at:T]
                             [--apply-to-all "Var=value [units]" ...] [--runs 200] [--seed 1234] [--sampling lhs|random] [--max-seconds 60]
                                                # the baseline and each scenario on the same sampled draws
 latris sd loops [--scenario NAME] [--from T] [--to T]          # loop dominance (Loops That Matter)
 ```
 
-Simulate, monte-carlo, sensitivity, compare and loops take the run settings
-(`--final-time`, `--dt`, `--method`) and record their result
+Simulate, compare and loops take the run settings
+(`--final-time`, `--dt`, `--method`; `analyse uncertainty|sensitivity` take them as `--set final_time=…`) and record their result
 (`--no-record` to skip).
 
 ## ToC (Theory of Change)
@@ -677,8 +704,7 @@ latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--verified] 
 latris ft show                                        # the tree from the top event down
 latris ft check                                       # structure; exits 1 until complete
 latris ft analyse [--max-order N] [--no-record]       # cut sets, SPOFs, exact P(top), importance
-latris ft uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear]
-latris ft monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
+# ranges and Monte Carlo: `latris range set <target> --median M --error-factor EF`, then `latris analyse uncertainty` (see Ranges)
 ```
 
 ## Bow-tie
@@ -696,8 +722,7 @@ latris bowtie frequency <threat> <per_year> [--source] [--origin] [--verified] [
 latris bowtie show                                    # line by line
 latris bowtie check                                   # structure; exits 1 until complete
 latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier
-latris bowtie uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear]
-latris bowtie monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
+# ranges and Monte Carlo: `latris range set <target> --median M --error-factor EF`, then `latris analyse uncertainty` (see Ranges)
 ```
 
 ## Event tree
@@ -716,8 +741,7 @@ latris et frequency <initiating_event> <per_year> [--source] [--origin] [--verif
 latris et show                                        # sequences table (· = not asked)
 latris et check                                       # complete tree? exits 1 until it is
 latris et analyse [--no-record]                       # sequence and end-state probabilities / frequencies
-latris et uncertainty <target> [lognormal --median M --error-factor EF | uniform --min --max | …] [--rationale] [--source] [--clear] [--given "Heading=no"]
-latris et monte-carlo [--runs N] [--seed S] [--sampling lhs|random] [--output R] [--no-record]   # percentiles, mean vs point, drivers
+# ranges and Monte Carlo: `latris range set <target> --median M --error-factor EF`, then `latris analyse uncertainty` (see Ranges)
 ```
 
 ## MCDA (multi-criteria decision analysis)
@@ -756,32 +780,28 @@ latris ach analyse [--no-record]                      # ranking by evidence agai
 Decision, chance and terminal nodes (view roles); branches are ordinary
 links, each node with one parent. Branch labels, probabilities, values and
 payoffs are stored with provenance. `dt analyse` is recorded (`dt-analysis`);
-`dt psa` samples the ranges `dt range` sets (`dt-psa`).
+`analyse uncertainty` samples the ranges `range set` gives it (a PSA, `dt-psa`).
 
 ```bash
 latris dt element <node> <decision|chance|terminal>
 latris dt branch "Parent -> Child" [--label L] [-p P] [--value V] [--source] [--origin] [--verified]
 latris dt payoff <terminal> <value> [--source] [--origin] [--verified] [--notes]
-latris dt uncertainty <chance node> <name>             # same name: one uncertainty under different choices
+latris dt share-chance <chance node> <name>            # same name: one uncertainty under different choices
 latris dt settings [--objective maximise|minimise] [--units U]
 latris dt show                                         # the tree with expected values; → marks best choices
 latris dt check                                        # one root, a tree, payoffs, probabilities sum to 1
 latris dt analyse [--no-record]                        # best strategy, EVPI, probability thresholds
-latris dt range <target> <distribution> [--quantity payoff|value|probability|probabilities] [--mean M --sd S]
-                [--min] [--mode] [--max] [--alpha] [--beta] [--shape] [--scale] [--n N] [--rationale] [--source]
-                [--origin] [--verified] [--clear]   # a terminal, a branch "Parent -> Child", or a chance node (dirichlet)
-latris dt correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--rationale] [--source] [--verified]
-                    [--clear]                    # two ranged values sampled together (rank correlation)
-latris dt psa [--runs 2000] [--seed 1234] [--sampling lhs|random] [--no-record]   # spread, how often best, EVPI,
-                                                 # partial EVPI per input, drivers
+# ranges and the PSA: `latris range set <target> <distribution> [--quantity payoff|value|probability|probabilities]`
+# (a terminal, a branch "Parent -> Child", or a chance node: dirichlet --n N), `latris range correlate A B rho`,
+# then `latris analyse uncertainty` (spread, how often best, EVPI, partial EVPI per input, drivers). See Ranges.
 ```
 
 ## Markov cohort model
 
 States and strategies (view roles); transitions are ordinary links between
 states. Probabilities, costs, utilities and the start are stored with
-provenance. `markov analyse` is recorded (`markov-analysis`); `markov psa`
-samples the ranges `markov range` sets (`markov-psa`); `markov fit-survival` is
+provenance. `markov analyse` is recorded (`markov-analysis`); `analyse uncertainty`
+samples the ranges `range set` gives it (a PSA, `markov-psa`); `markov fit-survival` is
 recorded (`markov-survival`).
 
 ```bash
@@ -799,12 +819,9 @@ latris markov settings [--cycles N] [--cycle-length L] [--time-units years] [--d
                        [--half-cycle/--no-half-cycle] [--count-at start|end] [--state-time-limit N] [--wtp W] [--cost-units U] [--outcome-units U]
 latris markov show | check
 latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominance, the choice at the WTP
-latris markov range <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio] [--strategy S]
-                    [--mean M --sd S] [--n N] [...as dt range]   # a transition "From -> To", or a state
-latris markov correlate <target> <other> <rho> [--quantity Q] [--other-quantity Q] [--strategy S]
-                        [--other-strategy S] [--rationale] [--source] [--verified] [--clear]
-latris markov psa [--runs 1000] [--seed 1234] [--sampling lhs|random] [--no-record]   # CEAC, EVPI, partial
-                                                 # EVPI per input, drivers
+# ranges and the PSA: `latris range set <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio]
+# [--strategy S]` (a transition "From -> To", or a state), `latris range correlate A B rho [--other-strategy S]`,
+# then `latris analyse uncertainty` (CEAC, EVPI, partial EVPI, drivers). See Ranges.
 ```
 
 ## Argument map
@@ -830,8 +847,8 @@ latris argument analyse [--no-record]          # stands / defeated / undecided, 
 Quantities joined by sourced formulas, with units and no clock. Inputs,
 parameters, computed quantities and outputs are view roles; a formula names
 other quantities by slugified label and adds the links it reads. Values can
-state a valid range; analyses report values outside it. `evaluate`, `sweep`
-and `monte-carlo` are recorded (`eq-evaluation`, `eq-sweep`,
+state a valid range; analyses report values outside it. `evaluate`, the sweep
+(`analyse sensitivity`) and the Monte Carlo (`analyse uncertainty`) are recorded (`eq-evaluation`, `eq-sweep`,
 `eq-monte-carlo`). Design: [EQUATION_MODEL.md](EQUATION_MODEL.md).
 
 ```bash
@@ -843,11 +860,10 @@ latris eq remove <node>                        # out of the equation model; the 
 latris eq show | check
 latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--rationale] [--source] [--remove]
 latris eq scenarios
-latris eq uncertainty <node> [triangular|uniform|normal|lognormal|beta|gamma] [--min --mode --max --mean --sd …]
-                      [--rationale] [--source] [--verified] [--clear]
 latris eq evaluate [--scenario NAME …] [--set "Quantity=value"] [--no-record]
-latris eq sweep [--input NODE] [--target OUTPUT] [--low X] [--high X] [--steps 25] [--no-record]
-latris eq monte-carlo [--runs 2000] [--seed 1234] [--sampling lhs|random] [--target OUTPUT] [--no-record]
+# a range on an input or parameter: `latris range set <node> triangular --min --mode --max`; the sweep:
+# `latris analyse sensitivity --input NODE [--target OUTPUT] [--low X] [--high X] [--steps 25]`; the Monte Carlo:
+# `latris analyse uncertainty [--runs 2000] [--target OUTPUT]`. See Ranges.
 ```
 
 ## Contract and predict

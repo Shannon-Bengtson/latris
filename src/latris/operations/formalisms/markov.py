@@ -384,7 +384,7 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
-    problem=ProblemSource(_problem, "latris markov range"),
+    problem=ProblemSource(_problem, "latris range set", correlated=True),
     range_slot=_psa.range_slot("markov"),
     range_options=frozenset({"quantity", "strategy"}),
     cli=("latris.cli.markov_cmd", "markov"),

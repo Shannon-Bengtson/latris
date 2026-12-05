@@ -506,7 +506,7 @@ register(Formalism(
                    tool=ChatTool(*_TOOLS["eq-sweep"]), kind="eq-sweep", title="Equation model: response to an input",
                    render=_render_sweep, analysis="eq_sweep", run=_run_sweep, definition=_def_sweep,
                    claims=_claims_sweep, charts=lambda p: [("eq-response", {})], chart_kinds=("eq-response",),
-                   subtitle=lambda p: f"{p['target']} against {p['input']}"),
+                   subtitle=lambda p: f"{p['target']} against {p['input']}", methods=("sweep",)),
         ResultKind(step="analyse.uncertainty", tool=ChatTool(*_TOOLS["eq-monte-carlo"]), kind="eq-monte-carlo",
                    title="Equation model: uncertainty (Monte Carlo)", render=_render_monte_carlo,
                    analysis="eq_monte_carlo", run=_run_monte_carlo, definition=_def_monte_carlo,

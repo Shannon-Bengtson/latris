@@ -28,11 +28,11 @@ Each analysis below is recorded for the report with a chart, and goes out of dat
 
 ## Uncertainty analysis (Monte Carlo)
 
-`latris eq monte-carlo` answers "how sure is the result?": give inputs and parameters a range (`latris eq uncertainty Roughness triangular --min 0.025 --mode 0.035 --max 0.05 --rationale "range across the cited channels"`; a beta or gamma also takes `--mean --sd`), and it samples them, recomputes, and reports each output's spread and which values drive it.
+`latris analyse uncertainty` answers "how sure is the result?": give inputs and parameters a range (`latris range set Roughness triangular --min 0.025 --mode 0.035 --max 0.05 --rationale "range across the cited channels"`; a beta or gamma also takes `--mean --sd`), and it samples them, recomputes, and reports each output's spread and which values drive it.
 
 ## Sensitivity analysis (one input at a time)
 
-`latris eq sweep --input Depth` moves one input across a range (by default its valid range), holding the rest, and gives the output's curve, whether it rises or falls throughout, and how many percent the output changes for a one percent change in the input.
+`latris analyse sensitivity --method sweep --input Depth` moves one input across a range (by default its valid range), holding the rest, and gives the output's curve, whether it rises or falls throughout, and how many percent the output changes for a one percent change in the input.
 
 ## In the app
 

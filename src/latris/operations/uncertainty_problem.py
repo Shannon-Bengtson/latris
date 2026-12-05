@@ -71,6 +71,7 @@ class ProblemSource:
     # a state and evidence
     default_n: tuple[int, int] = (512, 20)  # (Sobol base samples, Morris trajectories)
     keyed_by_output: bool = False  # recorded per output (SD: one result per variable and metric)
+    correlated: bool = False  # its Monte Carlo samples correlated ranges together (`latris range correlate`)
 
 
 # ── helpers the probabilistic sensitivity analyses' problems share ──

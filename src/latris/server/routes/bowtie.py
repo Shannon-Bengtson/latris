@@ -28,7 +28,6 @@ PLACE = {
 }
 
 
-
 class ElementRequest(BaseModel):
     node: str
     element: str
@@ -51,7 +50,6 @@ class BarrierRequest(BaseModel):
 class FrequencyRequest(ProvenanceFields):
     node: str
     frequency: float
-
 
 
 @router.get("/elements")
@@ -80,11 +78,6 @@ def set_barrier(body: BarrierRequest, root: Root) -> dict[str, Any]:
 def set_frequency(body: FrequencyRequest, root: Root) -> dict[str, Any]:
     entry, sha = bt.set_frequency(body.node, body.frequency, **body.provenance(), root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
-
-
-from latris.server.routes import _risk_mc  # noqa: E402
-
-_risk_mc.add_routes(router, "bow_tie")
 
 
 _formalism.add_check_route(router, "bow_tie")

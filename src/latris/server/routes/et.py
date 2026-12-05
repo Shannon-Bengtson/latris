@@ -30,7 +30,6 @@ PLACE = {
 }
 
 
-
 class Answer(BaseModel):
     heading: str
     answer: Literal["yes", "no"]
@@ -65,10 +64,8 @@ class FrequencyRequest(ProvenanceFields):
     frequency: float
 
 
-
 def _pairs(answers: list[Answer]) -> list[tuple[str, str]]:
     return [(a.heading, a.answer) for a in answers]
-
 
 
 @router.get("/tree")
@@ -115,11 +112,6 @@ def set_probability(body: ProbabilityRequest, root: Root) -> dict[str, Any]:
 def set_frequency(body: FrequencyRequest, root: Root) -> dict[str, Any]:
     entry, sha = et.set_frequency(body.node, body.frequency, **body.provenance(), root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
-
-
-from latris.server.routes import _risk_mc  # noqa: E402
-
-_risk_mc.add_routes(router, "event_tree")
 
 
 _formalism.add_check_route(router, "event_tree")

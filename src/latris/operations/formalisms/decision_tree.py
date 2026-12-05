@@ -152,7 +152,7 @@ def _check(block, known, outcome: str | None) -> list[str]:
 
     problems = [f"dt node: no factor named {x.node!r}" for x in block.elements if not known(x.node)]
     problems += [f"dt payoff: no factor named {x.node!r}" for x in block.payoffs if not known(x.node)]
-    problems += [f"dt uncertainty: no factor named {x.node!r}" for x in block.uncertainties if not known(x.node)]
+    problems += [f"dt share-chance: no factor named {x.node!r}" for x in block.uncertainties if not known(x.node)]
     for b in block.branches:
         ends = split_link(b.link)
         if ends is None:
@@ -325,7 +325,7 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
-    problem=ProblemSource(_problem, "latris dt range"),
+    problem=ProblemSource(_problem, "latris range set", correlated=True),
     range_slot=_psa.range_slot("decision_tree"),
     range_options=frozenset({"quantity"}),
     cli=("latris.cli.dt_cmd", "dt"),

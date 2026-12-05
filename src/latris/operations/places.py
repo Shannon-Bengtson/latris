@@ -46,7 +46,7 @@ def place_of(func: Callable[..., Any]) -> str:
 
 
 def cli_places() -> list[tuple[str, str | None]]:
-    """(command path, declared place) for every CLI command, e.g. ("sd monte-carlo", "analyse.uncertainty")."""
+    """(command path, declared place) for every CLI command, e.g. ("analyse uncertainty", "analyse.uncertainty")."""
     from typer.main import get_command
 
     from latris.cli.app import app

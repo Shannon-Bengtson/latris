@@ -10,7 +10,6 @@ from rich.table import Table
 from latris.cli._errors import handle_cli_errors
 from latris.cli._options import ORIGIN_HELP
 from latris.cli._output import emit, json_mode
-from latris.operations import bn_uncertainty
 
 app = typer.Typer(help="Bayesian Network operations.", no_args_is_help=True)
 
@@ -28,11 +27,6 @@ PLACE = {
     "marginals": "analyse.base_case",
     "query": "analyse.base_case",
     "explain": "analyse.base_case",
-    "set_uncertainty": "formalise.ranges",
-    "list_uncertainty": "formalise.ranges",
-    "clear_uncertainty": "formalise.ranges",
-    "monte_carlo": "analyse.uncertainty",
-    "sensitivity": "analyse.sensitivity",
     "set_scenario": "formalise.scenarios",
     "scenarios": "formalise.scenarios",
     "remove_scenario": "formalise.scenarios",
@@ -498,218 +492,6 @@ def explain(
         console.print(f"\n[green]recorded[/green] · run [cyan]{run_id[:18]}…[/cyan] · commit [cyan]{sha[:10]}[/cyan]")
 
 
-@app.command("set-uncertainty")
-@handle_cli_errors
-def set_uncertainty(
-    node: str = typer.Argument(..., help="The node whose probability table is uncertain."),
-    n: float = typer.Option(..., "--n", help="How many observations the table is worth (small = a rough guess)."),
-    row: str | None = typer.Option(None, "--row", help="Just one row: 'Parent=state,Other=state'."),
-    reason: str = typer.Option("", "--rationale", help="Why this much confidence (e.g. 'elicited from two experts')."),
-    source: str | None = typer.Option(None, "--source", help="Source ID backing it."),
-    origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
-) -> None:
-    """Say how well a probability table is known: "worth about n observations".
-
-    `bn monte-carlo` then samples each row around its current values (a Dirichlet):
-    n = 5 is a rough expert guess, n = 500 a table learned from plenty of data.
-    """
-    from latris.operations import bn_uncertainty
-
-    entry, sha = bn_uncertainty.set_table_uncertainty(node, n, row=row, rationale=reason, source_id=source,
-                                                   origin=origin)  # type: ignore[arg-type]
-    label = _labels().get(entry.target_id, entry.target_id)
-    if json_mode():
-        emit({"node": label, "n": n, "row": row, "origin": entry.origin}, human=lambda: None, commit_sha=sha)
-        return
-    where = f" (row {escape(row)})" if row else ""
-    console.print(f"[green]uncertainty[/green] {escape(label)}{where}: worth {n:g} observations · "
-                  f"commit [cyan]{sha[:10]}[/cyan]")
-
-
-@app.command("uncertainty")
-@handle_cli_errors
-def list_uncertainty() -> None:
-    """List how well each probability table is known (tables not listed are held fixed)."""
-    from latris.repo.project import require_project
-
-    specs = bn_uncertainty.bn_specs(require_project(None))
-    labels = _labels()
-    rows = [{"node": labels.get(node, node), "cell": cell, "n": e.params["n"], "reason": e.rationale,
-             "origin": e.origin, "checked": e.checked is not None}
-            for node, cells in specs.items() for cell, e in cells.items()]
-    if json_mode():
-        emit(rows, human=lambda: None)
-        return
-    if not rows:
-        console.print("No table uncertainty yet. Add one with `latris bn set-uncertainty <node> --n 20`.")
-        return
-    table = Table(show_header=True, header_style="bold")
-    for col in ("Node", "Applies to", "Worth n", "Origin", "Reason"):
-        table.add_column(col)
-    for r in rows:
-        where = "whole table" if r["cell"] == "bn:cpt" else r["cell"].split(":", 2)[-1]
-        table.add_row(escape(r["node"]), escape(where), f"{r['n']:g}", r["origin"], escape(r["reason"]))
-    console.print(table)
-
-
-@app.command("clear-uncertainty")
-@handle_cli_errors
-def clear_uncertainty(node: str = typer.Argument(..., help="Node ID, prefix or label.")) -> None:
-    """Hold a table fixed again in Monte Carlo runs."""
-
-    sha = bn_uncertainty.clear_table_uncertainty(node)
-    if json_mode():
-        emit({"cleared": node}, human=lambda: None, commit_sha=sha)
-        return
-    console.print(f"[green]cleared[/green] uncertainty on {escape(node)} · commit [cyan]{sha[:10]}[/cyan]")
-
-
-@app.command("monte-carlo")
-@handle_cli_errors
-def monte_carlo(
-    target: str = typer.Argument(..., help="The node whose probability you want to stress-test."),
-    state: str | None = typer.Option(None, "--state", help="The state to report on (default: the first state)."),
-    evidence: list[str] | None = typer.Option(None, "--evidence", "-e", help="Observed node=state (repeatable)."),
-    soft: list[str] | None = typer.Option(None, "--soft", "-s", help="Soft evidence 'Node=state:0.8' (repeatable)."),
-    likelihood: list[str] | None = typer.Option(None, "--likelihood", help="Likelihood evidence 'Node=yes:4,no:1'."),
-    set_: list[str] | None = typer.Option(
-        None, "--set", help="An intervention 'Node=state': SET it (do-operator) before asking (repeatable)."),
-    runs: int = typer.Option(500, "--runs", "-n", help="Number of draws (2–2000)."),
-    seed: int = typer.Option(1234, "--seed", help="Random seed; the same seed gives the same draws."),
-    max_seconds: float = typer.Option(60.0, "--max-seconds", help="Stop early if the draws would take longer."),
-    scenario: str | None = typer.Option(
-        None, "--scenario", "-S", help="Apply a saved BN scenario; its overridden rows and set factors are held "
-        "at its values."),
-    record: bool = typer.Option(True, "--record/--no-record", help="Save the result for reports + log a run."),
-) -> None:
-    """How sure is this probability? Re-asks the query while sampling the uncertain tables.
-
-    Tables given an uncertainty with `bn set-uncertainty` are sampled around their
-    values; the rest stay fixed. Shows the point estimate, the median and the range
-    95% of draws fall in, and which tables drive the spread.
-    """
-    from latris.operations import bn as bn_ops
-    from latris.operations.bn_montecarlo import describe
-
-    out = bn_ops.run_monte_carlo(target, state=state, evidence=_evidence(evidence) or None, soft=_dists(soft) or None,
-                                 likelihood=_dists(likelihood) or None, interventions=_evidence(set_) or None,
-                                 runs=runs, seed=seed,
-                                 max_seconds=max_seconds, scenario=scenario)
-    recorded = bn_ops.record_monte_carlo(out) if record else None
-    if json_mode():
-        emit({
-            "summary": describe(out), "runs": out["runs"], "seed": out["seed"],
-            "states": {s: out["by_state"][s] for s in out["states"]},
-            "tables": [{k: v for k, v in t.items() if k != "node"} for t in out["tables"]],
-            "drivers": [{"table": d["label"], "rank_correlation": d["rho"]} for d in out["drivers"]],
-            "run_id": recorded[1] if recorded else None,
-        }, human=lambda: None, commit_sha=recorded[0] if recorded else None)
-        return
-    on = f" — scenario {out['scenario']}" if out.get("scenario") else ""
-    console.print(f"[bold]{escape(describe(out))}{escape(on)}[/bold]\n")
-    table = Table(show_header=True, header_style="bold")
-    for col, justify in (("State", "left"), ("Point", "right"), ("Median", "right"), ("50% of draws", "right"),
-                         ("95% of draws", "right")):
-        table.add_column(col, justify=justify)  # type: ignore[arg-type]
-    for st in out["states"]:
-        b = out["by_state"][st]
-        table.add_row(escape(st), f"{b['point']:.1%}", f"{b['p50']:.1%}", f"{b['p25']:.1%}–{b['p75']:.1%}",
-                      f"{b['p2.5']:.1%}–{b['p97.5']:.1%}")
-    console.print(table)
-    for t in out["tables"]:
-        if t["fixed"]:
-            continue
-        flag = "" if t["checked"] else f" [yellow]({t['origin']}, unverified)[/yellow]"
-        n = f"worth {t['n']:g}" if t["n"] else "row overrides only"
-        console.print(f"  {escape(t['label'])}: {n}{flag}" + (f" — {escape(t['reason'])}" if t["reason"] else ""))
-    fixed = [t["label"] for t in out["tables"] if t["fixed"]]
-    if fixed:
-        console.print(f"  [dim]held fixed: {escape(', '.join(fixed))}[/dim]")
-    drivers = [d for d in out["drivers"] if d["rho"] is not None][:3]
-    if drivers:
-        console.print("  driven by: " + ", ".join(f"{escape(d['label'])} (ρ={d['rho']:+.2f})" for d in drivers))
-    if recorded:
-        sha, run_id = recorded
-        console.print(f"\n[green]recorded[/green] · run [cyan]{run_id[:18]}…[/cyan] · commit [cyan]{sha[:10]}[/cyan]")
-
-
-@app.command("sensitivity")
-@handle_cli_errors
-def sensitivity(
-    target: str = typer.Argument(..., help="Target node ID, prefix, or label."),
-    state: str = typer.Option(..., "--state", "-s", help="Target state to analyse."),
-    evidence: list[str] | None = typer.Option(None, "--evidence", "-e", help="Observed node=state (repeatable)."),
-    set_: list[str] | None = typer.Option(
-        None, "--set", help="An intervention 'Node=state': SET it (do-operator) before asking (repeatable)."),
-    top: int = typer.Option(15, "--top", help="Show the N most influential parameters."),
-    record: bool = typer.Option(True, "--record/--no-record", help="Log an AnalysisRun + artifact."),
-) -> None:
-    """Rank CPT parameters by their influence on P(target=state), with provenance.
-
-    Each conditional is swept over its range; the tornado shows which parameters
-    move the conclusion — and flags those a person hasn't checked, so you see
-    when the answer hinges on weakly-grounded cells.
-    """
-    from latris.operations import bn_sensitivity
-
-    ev: dict[str, str] = {}
-    for item in evidence or []:
-        if "=" not in item:
-            raise typer.BadParameter(f"Evidence must be 'node=state', got {item!r}")
-        name, st = item.rsplit("=", 1)
-        ev[name.strip()] = st.strip()
-
-    result = bn_sensitivity.sensitivity(target, state, evidence=ev or None, interventions=_evidence(set_) or None,
-                                        top=top)
-    labels = _labels()
-    if json_mode():
-        payload = {
-            "target": labels.get(result.target_id, result.target_id), "state": result.target_state,
-            "baseline": round(result.baseline, 4),
-            "given": {labels.get(k, k): v for k, v in (result.evidence or {}).items()},
-            "parameters": [
-                {"node": labels.get(f.node_id, f.node_id),
-                 "given": {labels.get(k, k): v for k, v in f.parent_states.items()},
-                 "state": f.state, "influence": round(f.influence, 4), "origin": f.origin,
-                 "human_verified": f.checked is not None, "weakly_grounded": bool(f.weak)}
-                for f in result.findings
-            ],
-        }
-        sha = bn_sensitivity.record_sensitivity(result)[0] if record else None
-        emit(payload, human=lambda: None, commit_sha=sha)
-        return
-    cond = ""
-    if result.evidence:
-        given = ", ".join(f"{labels.get(k, k[:8])}={v}" for k, v in result.evidence.items())
-        cond = f"  (given {given})"
-    console.print(
-        f"[bold]Sensitivity[/bold] of P({labels.get(result.target_id, result.target_id[:12])}"
-        f"={result.target_state}) = [cyan]{result.baseline:.3f}[/cyan]{cond}\n"
-    )
-    table = Table(show_header=True, header_style="bold")
-    table.add_column("Parameter")
-    table.add_column("Cell")
-    table.add_column("Influence", justify="right")
-    table.add_column("Origin")
-    table.add_column("Verified")
-    for f in result.findings:
-        node = labels.get(f.node_id, f.node_id[:12])
-        cond_str = ", ".join(f"{labels.get(k, k[:8])}={v}" for k, v in f.parent_states.items()) or "(prior)"
-        param = f"{node} | {cond_str}"
-        verified = "✓" if f.checked is not None else ("[yellow]⚠ weak[/yellow]" if f.weak else "")
-        infl = f"{f.influence:.3f}"
-        if f.weak and f.influence > 0:
-            infl = f"[yellow]{infl}[/yellow]"
-        table.add_row(param, f.state, infl, f.origin, verified)
-    console.print(table)
-
-    if record:
-        sha, run_id = bn_sensitivity.record_sensitivity(result)
-        console.print(
-            f"\n[green]recorded[/green] · run [cyan]{run_id[:18]}…[/cyan] · commit [cyan]{sha[:10]}[/cyan]"
-        )
-
-
 def _print_marginals(
     result, *, header: str, evidence: dict[str, str] | None = None, recorded: tuple[str, str] | None = None
 ) -> None:
@@ -773,7 +555,7 @@ def set_scenario(
     """Save a named BN what-if: observations, settings and table overrides, without changing the model.
 
     Use it to test a barrier upgrade or a policy (--table, --set) or to define a situation (--observe):
-    `bn query --scenario NAME`, `bn monte-carlo --scenario NAME`, and `bn compare` to compare options.
+    `bn query --scenario NAME`, `latris analyse uncertainty --scenario NAME`, and `bn compare` to compare options.
     """
     from latris.operations import bn_scenarios
 
@@ -851,7 +633,7 @@ def compare(
 ) -> None:
     """Compare options: P(target = state) under the baseline network and each saved BN scenario.
 
-    With table uncertainty (`bn set-uncertainty`), every option is asked on the same draws of the
+    With table uncertainty (`latris range set`), every option is asked on the same draws of the
     tables, so each difference is measured draw by draw. Each row names its reference: an option
     that extends a compared scenario is measured against it, the rest against the baseline (the
     network with no scenario changes).

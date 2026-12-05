@@ -245,7 +245,7 @@ def _carry_range(paths, tid: str, label: str, previous: EquationValueEntry | Non
     if not is_compatible(old, new):
         blockers = ([f"scenario {', '.join(repr(n) for n in scenarios)} "
                      f"(`latris eq scenario <name> --remove`, or save it again without {label})"] if scenarios else [])
-        blockers += [f"its uncertainty range (`latris eq uncertainty \"{label}\" --clear`)"] if mine else []
+        blockers += [f"its uncertainty range (`latris range clear \"{label}\"`)"] if mine else []
         if blockers:
             raise ValueError(f"{label} is in {previous.units}; {entry.units} is a different kind of quantity, so what "
                              f"was said about it in {previous.units} would no longer mean anything. Remove first: "
@@ -260,7 +260,7 @@ def _carry_range(paths, tid: str, label: str, previous: EquationValueEntry | Non
         linear = False
     if not linear:
         raise ValueError(f"{label}'s uncertainty range is in {previous.units} and can't be carried over to "
-                         f"{entry.units}; clear it first (`latris eq uncertainty \"{label}\" --clear`) and set it "
+                         f"{entry.units}; clear it first (`latris range clear \"{label}\"`) and set it "
                          "again")
     for e in mine:
         e.params = {k: (v * factor if k in _UNIT_PARAMS else v) for k, v in e.params.items()}
@@ -582,7 +582,7 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
             add(EquationProblem(i, "eq_range_invalid",
                                 f"Its value {entry.value:g} {display_units(entry.units)} lies outside its uncertainty "
                                 f"range ({lo:.3g} to {hi:.3g}, read in the same units); set the range again "
-                                f"(`latris eq uncertainty`) or clear it (`--clear`)."))
+                                f"(`latris range set`) or clear it (`latris range clear`)."))
 
 
 def _order(m: Model) -> list[str]:
@@ -1103,7 +1103,7 @@ def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", ta
     p = mc.run(prob, runs=runs, seed=seed, sampling=sampling,
                output=m.labels[_pick(m, target, m.outputs, "output")] if target else None, skip=(EquationError,),
                no_ranges="no input or parameter has an uncertainty range yet; give some a distribution first "
-                         "(e.g. `latris eq uncertainty <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)",
+                         "(e.g. `latris range set <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)",
                driver_extra=extra)
     units = {m.labels[o]: m.quantity_units(o) for o in m.outputs}
     p["outputs"] = [{**o, "units": units[o["output"]]} for o in p["outputs"]]

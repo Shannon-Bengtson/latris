@@ -65,6 +65,7 @@ from latris.server.routes import (
     model_types,
     nodes,
     provenance,
+    ranges,
     readiness,
     references,
     report_config,
@@ -318,6 +319,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(references.router)
     app.include_router(evidence.router)
     app.include_router(provenance.router)
+    app.include_router(ranges.router)
     app.include_router(challenges.router)
     app.include_router(views.router)
     app.include_router(view_attributes.router)

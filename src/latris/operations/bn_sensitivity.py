@@ -63,7 +63,7 @@ def sensitivity(
 
     Each row's most influential cell is swept across a range: the 5th–95th
     percentile of its uncertainty when the table has one ("worth n observations",
-    ``bn set-uncertainty``), otherwise the whole of 0 to 1 — said so in
+    ``latris range set``), otherwise the whole of 0 to 1 — said so in
     ``range_source``, because a 0-to-1 swing overstates what's plausible.
     """
     from latris.operations import bn_uncertainty

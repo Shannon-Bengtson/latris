@@ -5,10 +5,8 @@ ai/context/_shared.py 1
 ai/context/model.py 3
 ai/prompts/_spec.py 2
 ai/proposals/_shared.py 1
-cli/_psa.py 10
-cli/_risk_mc.py 4
-cli/eq_cmd.py 1
 cli/export_cmd.py 2
+cli/range_cmd.py 1
 exporters/dot.py 2
 exporters/markdown.py 1
 exporters/narrative.py 1
@@ -32,7 +30,7 @@ operations/foundations.py 30
 operations/global_sensitivity.py 7
 operations/impact.py 1
 operations/process_tracing.py 1
-operations/psa.py 31
+operations/psa.py 30
 operations/readiness.py 1
 operations/risk_uncertainty.py 19
 operations/share_link.py 3

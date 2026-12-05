@@ -816,7 +816,7 @@ register(Formalism(
                    kind="sd-sensitivity", title="Sensitivity", render=_sensitivity, analysis="sensitivity",
                    run=_run_sensitivity, definition=_def_sensitivity, definition_reads_run=True,
                    claims=_claims("_sensitivity"), charts=lambda p: [("tornado", {})], chart_kinds=("tornado",),
-                   subtitle=_subtitle("sd-sensitivity"), title_for=_sensitivity_title),
+                   subtitle=_subtitle("sd-sensitivity"), title_for=_sensitivity_title, methods=("tornado",)),
         ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['sd-loops']),
                    kind="sd-loops", title="Feedback loop dominance", render=_loops, analysis="loops",
                    run=_run_loops, definition=_def_loops, definition_reads_run=True, claims=_claims("_loops"),
@@ -838,7 +838,7 @@ register(Formalism(
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
     # SD runs are slower, so fewer by default; each variable and metric is its own result.
-    problem=ProblemSource(_problem, "latris sd set-uncertainty", options=frozenset({"variable", "metric"}),
+    problem=ProblemSource(_problem, "latris range set", options=frozenset({"variable", "metric"}),
                           default_n=(128, 10), keyed_by_output=True),
     range_slot=_range_slot,
     cli=("latris.cli.sd_cmd", "sd"),

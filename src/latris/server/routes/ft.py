@@ -27,7 +27,6 @@ PLACE = {
 }
 
 
-
 class EventRequest(BaseModel):
     node: str
     event_type: str
@@ -79,11 +78,6 @@ def set_probability(body: ProbabilityRequest, root: Root) -> dict[str, Any]:
         body.node, body.probability, **body.provenance(), root=root,
     )
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
-
-
-from latris.server.routes import _risk_mc  # noqa: E402
-
-_risk_mc.add_routes(router, "fault_tree")
 
 
 _formalism.add_check_route(router, "fault_tree")

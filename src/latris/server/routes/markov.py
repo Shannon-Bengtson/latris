@@ -80,8 +80,6 @@ class StartRequest(BaseModel):
     proportion: float
 
 
-
-
 @router.get("/model")
 def model(root: Root) -> dict[str, Any]:
     """Everything the model is made of: states and strategies, transitions (by edge id), costs and utilities,
@@ -172,11 +170,6 @@ def set_settings(body: dict[str, Any], root: Root) -> dict[str, Any]:
 
 _formalism.add_check_route(router, "markov")
 _formalism.add_analyse_route(router, markov, model_type="markov")
-
-
-from latris.server.routes import _psa  # noqa: E402
-
-_psa.add_routes(router, "markov")
 
 
 class FitSurvivalRequest(BaseModel):

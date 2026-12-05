@@ -84,7 +84,7 @@ def _uncertain(model: SDModel, specs: dict[str, ParameterUncertainty], scenario:
     if not uncertain:
         raise ValueError(
             "no uncertain values to sample — give constants or initial values a range first, "
-            "e.g. `latris sd set-uncertainty 'Emission Rate' triangular --min 80 --mode 120 --max 150`"
+            "e.g. `latris range set 'Emission Rate' triangular --min 80 --mode 120 --max 150`"
         )
     return base, uncertain, skipped
 

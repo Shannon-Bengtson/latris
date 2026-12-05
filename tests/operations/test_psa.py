@@ -207,14 +207,14 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     root = dt_project
     DT._build(root)
     runner = CliRunner()
-    r = runner.invoke(app, ["dt", "range", "Demand if launched -> Launched, high", "beta", "--mean", "0.4",
+    r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Demand if launched -> Launched, high", "beta", "--mean", "0.4",
                             "--sd", "0.1", "--rationale", "survey of 200"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["dt", "range", "Launched, high", "normal", "--mean", "500", "--sd", "100", "--verified"])
+    r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Launched, high", "normal", "--mean", "500", "--sd", "100", "--verified"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["dt", "psa", "--runs", "500"])
+    r = runner.invoke(app, ["analyse", "uncertainty", "-t", "decision_tree", "--runs", "500"])
     assert r.exit_code == 0, r.output
-    assert "What drives the advantage of License over Launch" in r.output
+    assert "dt-psa" in r.output and "License" in r.output
 
     md = render(ProjectPaths(root), model_type="decision_tree", ai=False)
     assert "Decision tree: probabilistic sensitivity analysis" in md and "Best in" in md
@@ -241,22 +241,27 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     assert len(psa.ranges("decision_tree", ProjectPaths(other))) == 3
 
     client = TestClient(create_app(project_root=root))
-    r = client.post("/api/dt/range", json={"target": "Launched, low", "distribution": "normal",
-                                           "params": {"mean": 100, "sd": 5}})
+    r = client.post("/api/ranges", json={"model_type": "decision_tree", "target": "Launched, low",
+                                         "distribution": "normal", "params": {"mean": 100, "sd": 5}})
     assert r.status_code == 422 and "lies outside" in r.json()["detail"]
-    r = client.post("/api/dt/range", json={"target": "Licensed, high", "distribution": "gamma",
-                                           "params": {"mean": 150, "sd": 30}})
+    r = client.post("/api/ranges", json={"model_type": "decision_tree", "target": "Licensed, high",
+                                         "distribution": "gamma", "params": {"mean": 150, "sd": 30}})
     assert r.status_code == 200 and set(r.json()["result"]["params"]) == {"shape", "scale"}
-    assert client.get("/api/dt/range").json()["count"] == 4
-    assert client.get("/api/markov/range").json()["count"] == 0  # each type lists only its own
-    res = client.post("/api/dt/psa", json={"runs": 100, "record": False}).json()
-    assert res["commit_sha"] is None and len(res["result"]["outputs"]) == 3
-    r = client.post("/api/dt/range", json={"target": "Licensed, high", "clear": True})
-    assert r.status_code == 200 and client.get("/api/dt/range").json()["count"] == 3
-    r = client.post("/api/dt/correlation", json={"target": "Launched, high", "other": "Launched, low", "rho": 0.5,
-                                                 "rationale": "one finance model"})
+    def count(mt: str) -> int:
+        return len(client.get("/api/ranges", params={"model_type": mt}).json()["ranges"])
+
+    assert count("decision_tree") == 4
+    assert count("markov") == 0  # each type lists only its own
+    psa_body = {"model_type": "decision_tree", "options": {"runs": 100}, "record": False}
+    res = client.post("/api/analysis/uncertainty", json=psa_body).json()
+    assert res["commit_sha"] is None and len(res["result"]["result"]["outputs"]) == 3
+    r = client.post("/api/ranges/clear", json={"model_type": "decision_tree", "target": "Licensed, high"})
+    assert r.status_code == 200 and count("decision_tree") == 3
+    r = client.post("/api/ranges/correlation", json={"model_type": "decision_tree", "target": "Launched, high",
+                                                     "other": "Launched, low", "rho": 0.5,
+                                                     "rationale": "one finance model"})
     assert r.status_code == 200 and r.json()["result"]["rho"] == 0.5
-    p = client.post("/api/dt/psa", json={"runs": 100, "record": False}).json()["result"]
+    p = client.post("/api/analysis/uncertainty", json=psa_body).json()["result"]["result"]
     assert p["correlations"][0]["reason"] == "one finance model" and p["evppi"]
 
 
@@ -272,14 +277,14 @@ def test_markov_report_cli_and_routes(mk_project):
     root = mk_project
     MK._full(root)
     runner = CliRunner()
-    r = runner.invoke(app, ["markov", "range", "Healthy -> Sick", "beta", "--mean", "0.06", "--sd", "0.015",
+    r = runner.invoke(app, ["range", "set", "-t", "markov", "Healthy -> Sick", "beta", "--mean", "0.06", "--sd", "0.015",
                             "--strategy", "New drug"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["markov", "range", "Sick", "gamma", "-q", "cost", "--mean", "3000", "--sd", "600"])
+    r = runner.invoke(app, ["range", "set", "-t", "markov", "Sick", "gamma", "-q", "cost", "--mean", "3000", "--sd", "600"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["markov", "psa", "--runs", "200"])
+    r = runner.invoke(app, ["analyse", "uncertainty", "-t", "markov", "--runs", "200"])
     assert r.exit_code == 0, r.output
-    assert "Probability cost-effective" in r.output
+    assert "markov-psa" in r.output and "acceptability curve" in r.output
 
     md = render(ProjectPaths(root), model_type="markov", ai=False)
     assert "Markov cohort model: probabilistic sensitivity analysis" in md and "acceptability curve" in md
@@ -288,14 +293,14 @@ def test_markov_report_cli_and_routes(mk_project):
     assert any("most cost-effective in" in c for c in extract_claims("sensitivity", "markov", root=root))
 
     client = TestClient(create_app(project_root=root))
-    r = client.post("/api/markov/range", json={"target": "Sick", "quantity": "utility", "distribution": "beta",
-                                               "params": {"mean": 0.6, "sd": 0.05}})
+    r = client.post("/api/ranges", json={"model_type": "markov", "target": "Sick", "quantity": "utility",
+                                         "distribution": "beta", "params": {"mean": 0.6, "sd": 0.05}})
     assert r.status_code == 200
-    assert client.get("/api/markov/range").json()["count"] == 3
-    res = client.post("/api/markov/psa", json={"runs": 50}).json()
+    assert len(client.get("/api/ranges", params={"model_type": "markov"}).json()["ranges"]) == 3
+    res = client.post("/api/analysis/uncertainty", json={"model_type": "markov", "options": {"runs": 50}}).json()
     assert res["commit_sha"] and res["result"]["run_id"]
-    assert client.post("/api/markov/range", json={"target": "Sick", "quantity": "utility",
-                                                  "clear": True}).status_code == 200
+    assert client.post("/api/ranges/clear", json={"model_type": "markov", "target": "Sick",
+                                                  "quantity": "utility"}).status_code == 200
 
 
 def test_partial_evpi_matches_the_closed_form(dt_project):
@@ -389,7 +394,7 @@ def test_correlated_ranges(mk_project):
     (run,) = [x.run for x in report_results(root=root) if x.run.result_kind == "markov-psa"]
 
     # Both rates come from one registry: a cohort that progresses faster does so on either strategy.
-    r = CliRunner().invoke(app, ["markov", "correlate", "Healthy -> Sick", "Healthy -> Sick", "0.8",
+    r = CliRunner().invoke(app, ["range", "correlate", "-t", "markov", "Healthy -> Sick", "Healthy -> Sick", "0.8",
                                  "--other-strategy", "New drug", "--rationale", "same registry cohort"])
     assert r.exit_code == 0, r.output
     assert is_stale(run, ProjectPaths(root))  # a correlation ages the PSA
@@ -419,13 +424,15 @@ def test_correlated_ranges(mk_project):
     assert any("is ignored" in note for note in g["notes"])
 
     client = TestClient(create_app(project_root=root))
-    listed = client.get("/api/markov/range").json()
+    listed = client.get("/api/ranges", params={"model_type": "markov"}).json()
     assert len(listed["correlations"]) >= 1
-    res = client.post("/api/markov/correlation", json={"target": "Healthy -> Sick", "other": "Healthy -> Sick",
-                                                       "other_strategy": "New drug", "clear": True})
+    res = client.post("/api/ranges/correlation/clear", json={"model_type": "markov", "target": "Healthy -> Sick",
+                                                             "other": "Healthy -> Sick",
+                                                             "other_names": {"strategy": "New drug"}})
     assert res.status_code == 200
-    bad = client.post("/api/markov/correlation", json={"target": "Healthy -> Sick", "other": "Sick", "rho": 1.5,
-                                                       "other_quantity": "cost"})
+    bad = client.post("/api/ranges/correlation", json={"model_type": "markov", "target": "Healthy -> Sick",
+                                                       "other": "Sick", "rho": 1.5,
+                                                       "other_names": {"quantity": "cost"}})
     assert bad.status_code == 422
     # Clearing a range takes its correlations with it.
     psa.set_correlation("markov", "Healthy -> Sick", "Sick", 0.3, other_quantity="cost", root=root)

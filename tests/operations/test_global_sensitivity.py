@@ -158,9 +158,9 @@ def test_surfaces(dt_project):
     psa.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=root)
     psa.set_range("decision_tree", "Demand if launched -> Launched, high", "beta", {"mean": 0.4, "sd": 0.1},
                   root=root)
-    r = CliRunner().invoke(app, ["analyse", "global-sensitivity", "decision_tree", "-n", "64"])
+    r = CliRunner().invoke(app, ["analyse", "sensitivity", "--type", "decision_tree", "-m", "sobol", "-n", "64"])
     assert r.exit_code == 0, r.output
-    assert "Global sensitivity of advantage of License over Launch" in r.output and "Total (ST)" in r.output
+    assert "dt-gsa" in r.output and "advantage of License over Launch" in r.output
 
     md = render(ProjectPaths(root), model_type="decision_tree", ai=False, chart_markers=True)
     assert "Decision tree: global sensitivity of advantage of License over Launch" in md
@@ -178,10 +178,11 @@ def test_surfaces(dt_project):
     assert any(x.startswith("analysis-run") for x in build_from_spec(spec, root=other).analyses)
 
     client = TestClient(create_app(project_root=root))
-    res = client.post("/api/analysis/global-sensitivity", json={"model_type": "decision_tree", "method": "morris",
-                                                                "n": 4, "record": False})
-    assert res.status_code == 200 and res.json()["result"]["method"] == "morris" and res.json()["commit_sha"] is None
-    bad = client.post("/api/analysis/global-sensitivity", json={"model_type": "cld"})
+    res = client.post("/api/analysis/sensitivity", json={"model_type": "decision_tree", "method": "morris",
+                                                         "options": {"n": 4}, "record": False})
+    assert res.status_code == 200 and res.json()["commit_sha"] is None
+    assert res.json()["result"]["result"]["method"] == "morris"
+    bad = client.post("/api/analysis/sensitivity", json={"model_type": "cld", "method": "sobol"})
     assert bad.status_code == 422
 
 

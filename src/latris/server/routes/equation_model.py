@@ -27,11 +27,7 @@ PLACE = {
     "remove": "formalise.definitions",
     "set_scenario": "formalise.scenarios",
     "remove_scenario": "formalise.scenarios",
-    "set_uncertainty": "formalise.ranges",
-    "clear_uncertainty": "formalise.ranges",
     "evaluate": "analyse.base_case",
-    "sweep": "analyse.sensitivity",
-    "monte_carlo": "analyse.uncertainty",
 }
 
 
@@ -71,36 +67,9 @@ class ScenarioRequest(BaseModel):
     checked: bool = False
 
 
-class UncertaintyRequest(BaseModel):
-    node: str
-    distribution: str
-    params: dict[str, float]
-    rationale: str = ""
-    origin: ProvenanceOrigin = "human-direct"
-    source_id: str | None = None
-    checked: bool = False
-
-
 class EvaluateRequest(BaseModel):
     scenarios: list[str] | None = None  # None: every saved scenario
     set: list[str] = Field(default_factory=list)
-    record: bool = True
-
-
-class SweepRequest(BaseModel):
-    input: str | None = None
-    target: str | None = None
-    low: float | None = None
-    high: float | None = None
-    steps: int = 25
-    record: bool = True
-
-
-class MonteCarloRequest(BaseModel):
-    runs: int = 2000
-    seed: int = 1234
-    sampling: Literal["lhs", "random"] = "lhs"
-    target: str | None = None
     record: bool = True
 
 
@@ -149,19 +118,6 @@ def remove_scenario(name: str, root: Root) -> dict[str, Any]:
     return {"result": {"removed": name}, "commit_sha": eq.remove_scenario(name, root=root)}
 
 
-@router.post("/uncertainty")
-def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
-    entry, sha = eq.set_uncertainty(body.node, body.distribution, body.params, rationale=body.rationale,
-                                    origin=body.origin, source_id=body.source_id, checked=body.checked,
-                                    root=root)
-    return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
-
-
-@router.post("/uncertainty/clear")
-def clear_uncertainty(body: NodeRequest, root: Root) -> dict[str, Any]:
-    return {"result": {"cleared": body.node}, "commit_sha": eq.clear_uncertainty(body.node, root=root)}
-
-
 _formalism.add_check_route(router, "equation_model")
 
 
@@ -175,22 +131,3 @@ def evaluate(root: Root, body: EvaluateRequest | None = None) -> dict[str, Any]:
     return {"result": payload, "commit_sha": sha}
 
 
-@router.post("/sweep")
-def sweep(root: Root, body: SweepRequest | None = None) -> dict[str, Any]:
-    body = body or SweepRequest()
-    payload = eq.sweep(input=body.input, target=body.target, low=body.low, high=body.high, steps=body.steps,
-                       root=root)
-    sha = None
-    if body.record:
-        sha, payload["run_id"] = eq.record_sweep(payload, root=root)
-    return {"result": payload, "commit_sha": sha}
-
-
-@router.post("/monte-carlo")
-def monte_carlo(root: Root, body: MonteCarloRequest | None = None) -> dict[str, Any]:
-    body = body or MonteCarloRequest()
-    payload = eq.monte_carlo(runs=body.runs, seed=body.seed, sampling=body.sampling, target=body.target, root=root)
-    sha = None
-    if body.record:
-        sha, payload["run_id"] = eq.record_monte_carlo(payload, root=root)
-    return {"result": payload, "commit_sha": sha}

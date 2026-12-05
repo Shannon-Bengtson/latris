@@ -574,8 +574,8 @@ def test_hazard_ratio_cli(project):
                               "New drug"])
     assert out.exit_code == 0, out.output
     assert "hazard ratio 0.4" in runner.invoke(app, ["markov", "show"]).output
-    out = runner.invoke(app, ["markov", "range", "Healthy -> Dead", "lognormal", "--quantity", "rate", "--mean",
-                              "0.02", "--sd", "0.004"])
+    out = runner.invoke(app, ["range", "set", "--type", "markov", "Healthy -> Dead", "lognormal", "--quantity", "rate",
+                              "--mean", "0.02", "--sd", "0.004"])
     assert out.exit_code == 0, out.output
 
 

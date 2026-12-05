@@ -88,8 +88,9 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
     post = _json("bn", "query", "-e", "Rain=yes", "-q", "Wet")["result"]
     assert post["given"] == {"Rain": "yes"} and post["marginals"]["Wet"]["yes"] == pytest.approx(0.9)
     assert _json("bn", "marginals")["result"]["marginals"]["Rain"]["yes"] == pytest.approx(0.2)
-    sens = _json("bn", "sensitivity", "Wet", "--state", "yes", "--no-record")["result"]
-    assert sens["target"] == "Wet" and sens["parameters"]
+    sens = _json("analyse", "sensitivity", "--type", "bn", "-m", "tornado", "--target", "Wet", "--state", "yes",
+                 "--no-record")["result"]
+    assert sens["result_kind"] == "bn-sensitivity" and sens["result"]["findings"]
 
     # Queries are recorded: the latest of each (query, evidence) shows in reports, with its priors.
     _json("bn", "query", "-e", "Rain=yes", "-q", "Wet")

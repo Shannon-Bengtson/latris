@@ -85,7 +85,7 @@ def test_payoff_errors(staged: TestClient, project: Path) -> None:
 
 
 def test_uncertainty(staged: TestClient, project: Path) -> None:
-    r = staged.post("/api/dt/uncertainty", json={"node": "Market", "uncertainty": " Demand "})
+    r = staged.post("/api/dt/share-chance", json={"node": "Market", "uncertainty": " Demand "})
     assert r.status_code == 200 and r.json()["result"]["uncertainty"] == "Demand"
     assert r.json()["commit_sha"] == git.head_sha(project)
     assert [(e.target_id, e.uncertainty) for e in dt.get_chances(root=project).entries] == [
@@ -93,11 +93,11 @@ def test_uncertainty(staged: TestClient, project: Path) -> None:
 
 
 def test_uncertainty_errors(staged: TestClient, project: Path) -> None:
-    blank = staged.post("/api/dt/uncertainty", json={"node": "Market", "uncertainty": "  "})
+    blank = staged.post("/api/dt/share-chance", json={"node": "Market", "uncertainty": "  "})
     assert blank.status_code == 422 and "give the uncertainty a name" in blank.json()["detail"]
-    assert staged.post("/api/dt/uncertainty", json={"node": "Good", "uncertainty": "Demand"}).status_code == 422
-    assert staged.post("/api/dt/uncertainty", json={"node": "Nope", "uncertainty": "Demand"}).status_code == 404
-    assert staged.post("/api/dt/uncertainty", json={"node": "Market"}).status_code == 422
+    assert staged.post("/api/dt/share-chance", json={"node": "Good", "uncertainty": "Demand"}).status_code == 422
+    assert staged.post("/api/dt/share-chance", json={"node": "Nope", "uncertainty": "Demand"}).status_code == 404
+    assert staged.post("/api/dt/share-chance", json={"node": "Market"}).status_code == 422
     assert dt.get_chances(root=project).entries == []
 
 

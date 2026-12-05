@@ -29,13 +29,13 @@ Each is `latris sd …` on the command line (e.g. `latris sd check`, `latris sd 
 - **`sd set-table <node> -p x:y -p x:y … --x-units … --y-units …`** — a piecewise-linear lookup the node's equation calls as `TABLE(x)`; typically elicited from experts as a curve.
 - **`sd check`** — readiness: classification, stock-flow plumbing, no algebraic loops among flows/auxiliaries, equations match the diagram's links (no hidden or unused dependencies), values and tables present, and full dimensional consistency.
 - **`sd set-scenario NAME --set "Variable=value [units]" …`** — a named what-if saved with the model, with `--description`, `--rationale`, `--source`. Values replace constants or initial values and are unit-checked (a delay in years can be set as `6 month`, not `6 person`). `--extends OTHER` builds on another saved scenario: its values apply first and this one's on top, so "Programme delayed 1 year" can extend "Programme" and change only the start year. `sd scenarios`, `sd remove-scenario` (a scenario others extend can't be removed until they are). `latris scenario rename NAME NEW_NAME` renames one and keeps what is recorded about it and the results that ran it; a saved scenario can be checked, signed off and written about like a factor (`--target "scenario:NAME"`, see *Provenance Records*).
-- **`sd set-uncertainty <node> <distribution> …`** — how uncertain a constant or initial value is, in its own units: uniform (`--min --max`), triangular (`--min --mode --max`), normal/lognormal (`--mean --sd`, optional `--min/--max` truncation), beta (`--alpha --beta`, scaled to min..max), gamma (`--shape --scale`); a beta or gamma also takes the `--mean --sd` a study reports, converted to its own parameters; with `--rationale`/`--source`/`--origin`. `sd uncertainty`, `sd clear-uncertainty`.
+- **`latris range set <node> <distribution> …`** — how uncertain a constant or initial value is, in its own units: uniform (`--min --max`), triangular (`--min --mode --max`), normal/lognormal (`--mean --sd`, optional `--min/--max` truncation), beta (`--alpha --beta`, scaled to min..max), gamma (`--shape --scale`); a beta or gamma also takes the `--mean --sd` a study reports, converted to its own parameters; with `--rationale`/`--source`/`--origin`. `latris range list`, `latris range clear`.
 - **`sd roles` / `sd equations` / `sd stocks` / `sd constants` / `sd tables`** — listings (`sd roles` gives each variable's name in equations).
 
 ## Base-case analysis
 
 - **`sd simulate`** — a deterministic run (`--final-time`, `--dt`, `--saveper`, `--method euler|rk2|rk4|adaptive`, `--time-units`). `--scenario NAME` (repeatable) and `--set "Variable=value [units]"` add what-ifs, each compared with the baseline (end, peak, change). The result is recorded and shows in reports; `--json` prints the full series.
-- **`--apply-to-all "Variable=value"`** on `sd simulate`, `sd monte-carlo`, `sd compare` and `sd sensitivity` — values that hold in every run, the baseline included (a high-load world, say). `--set` instead adds an unsaved what-if as one more scenario.
+- **`--apply-to-all "Variable=value"`** on `sd simulate` and `sd compare` (and `--option apply_to_all=…` on `analyse uncertainty` and `analyse sensitivity`) — values that hold in every run, the baseline included (a high-load world, say). `--set` instead adds an unsaved what-if as one more scenario.
 - **`sd loops`** — which feedback loop drives the behaviour, and when (Loops That Matter, with the 2023 flow-to-stock revision): loops through the stocks and equations are scored at each step, and a loop (or the fewest loops) holding half the score dominates. Dominant loops built on unsourced or contested links are flagged. Scores are zero when the stocks stop changing — the method explains change, not equilibrium.
 
 ## Option comparison
@@ -44,12 +44,12 @@ Each is `latris sd …` on the command line (e.g. `latris sd check`, `latris sd 
 
 ## Uncertainty analysis (Monte Carlo)
 
-- **`sd monte-carlo`** — samples every value that has a range (Latin hypercube by default, `--seed` for repeatability, `--runs` up to 1000) and reports each variable's percentile bands over time (50/75/95/100% of runs) and which uncertain values drive the spread (rank correlation).
+- **`latris analyse uncertainty`** — samples every value that has a range (`latris range set`) (Latin hypercube by default, `--seed` for repeatability, `--runs` up to 1000) and reports each variable's percentile bands over time (50/75/95/100% of runs) and which uncertain values drive the spread (rank correlation).
 
 ## Sensitivity analysis
 
-- **`analyse global-sensitivity sd --variable <variable> [--metric …] [--method sobol|morris]`** — every ranged value varied at once: each one's share of the result's variance, alone and through interactions (see the Analyse Canvas topic). Needs two or more ranges.
-- **`sd sensitivity <variable>`** — a tornado: each constant and initial value swung across its range's 5th–95th percentile (or ±10%), ranked by how far it moves one result (`--metric final|peak|peak-time|min|mean|total|at:T`); values with a stated range rank apart from ±10% probes, values with no effect in the run are marked inactive, and values no person has checked are flagged.
+- **`analyse sensitivity --type sd --method sobol|morris --variable <variable> [--metric …]`** — every ranged value varied at once: each one's share of the result's variance, alone and through interactions (see the Analyse Canvas topic). Needs two or more ranges.
+- **`latris analyse sensitivity --method tornado --variable <variable>`** — a tornado: each constant and initial value swung across its range's 5th–95th percentile (or ±10%), ranked by how far it moves one result (`--metric final|peak|peak-time|min|mean|total|at:T`); values with a stated range rank apart from ±10% probes, values with no effect in the run are marked inactive, and values no person has checked are flagged.
 
 ## Estimation from data (calibration)
 

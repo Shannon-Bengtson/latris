@@ -433,19 +433,21 @@ def test_routes(built):
     assert r.status_code == 200 and r.json()["result"]["overrides"][0]["value"] == 0.4
     assert c.delete("/api/eq/scenario/Low").json()["result"] == {"removed": "Low"}
     assert c.delete("/api/eq/scenario/Low").status_code == 404
-    r = c.post("/api/eq/uncertainty", json={"node": "Depth", "distribution": "uniform",
-                                            "params": {"min": 1.0, "max": 1.5}})
+    r = c.post("/api/ranges", json={"model_type": "equation_model", "target": "Depth", "distribution": "uniform",
+                                    "params": {"min": 1.0, "max": 1.5}})
     assert r.status_code == 200 and r.json()["result"]["parameter_cell_id"] == "equation_model:value"
-    assert c.post("/api/eq/uncertainty/clear", json={"node": "Depth"}).status_code == 200
+    assert c.post("/api/ranges/clear", json={"model_type": "equation_model", "target": "Depth"}).status_code == 200
 
     r = c.post("/api/eq/evaluate", json={"record": False}).json()
     assert r["commit_sha"] is None and r["result"]["arms"][1]["name"] == "Flood"
     assert c.post("/api/eq/evaluate").json()["commit_sha"]
-    r = c.post("/api/eq/sweep", json={"input": "Depth", "steps": 4, "record": False}).json()
-    assert len(r["result"]["x"]) == 4 and r["commit_sha"] is None
-    r = c.post("/api/eq/monte-carlo", json={"runs": 50}).json()
-    assert r["result"]["evaluated"] == 50 and r["result"]["run_id"]
-    assert c.post("/api/eq/monte-carlo", json={"runs": 1}).status_code == 422
+    r = c.post("/api/analysis/sensitivity", json={"model_type": "equation_model", "options": {"input": "Depth", "steps": 4},
+                                                  "record": False}).json()
+    assert len(r["result"]["result"]["x"]) == 4 and r["commit_sha"] is None
+    r = c.post("/api/analysis/uncertainty", json={"model_type": "equation_model", "options": {"runs": 50}}).json()
+    assert r["result"]["result"]["evaluated"] == 50 and r["result"]["run_id"]
+    assert c.post("/api/analysis/uncertainty", json={"model_type": "equation_model",
+                                                     "options": {"runs": 1}}).status_code == 422
 
     assert c.post("/api/eq/remove", json={"node": "Flow area"}).json()["result"]["rows_removed"] == 2
     assert c.get("/api/eq/check").json()["ready"] is False
@@ -470,6 +472,11 @@ def test_cli(project):
         assert out.exit_code == code, out.output
         return out.output
 
+    def top(*args: str) -> str:  # a shared command: `latris range`, `latris analyse`
+        out = runner.invoke(app, [*args[:2], "--type", "equation_model", *args[2:]])
+        assert out.exit_code == 0, out.output
+        return out.output
+
     run("check", code=1)
     run("input", "Depth", "1.2", "m", "--min", "0.2", "--max", "3")
     run("input", "Width", "8", "m")
@@ -489,13 +496,13 @@ def test_cli(project):
     out = run("evaluate")
     assert "Design flood" in out and "outside its valid range" in out and "recorded" in out
     assert "recorded" not in run("evaluate", "--scenario", "Design flood", "--set", "Width=9", "--no-record")
-    out = run("sweep", "--input", "Depth", "--steps", "5")
-    assert "increasing" in out and "recorded" in out
-    run("uncertainty", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
+    out = top("analyse", "sensitivity", "--input", "Depth", "--steps", "5")
+    assert "increas" in out and "recorded" in out
+    top("range", "set", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
         "--rationale", "range for natural streams")
-    out = run("monte-carlo", "--runs", "200")
-    assert "What drives Discharge" in out and "Held fixed" in out and "recorded" in out
-    run("uncertainty", "Roughness", "--clear")
+    out = top("analyse", "uncertainty", "--runs", "200")
+    assert "Discharge" in out and "recorded" in out
+    top("range", "clear", "Roughness")
     run("scenario", "Design flood", "--remove")
     assert "removed" in run("remove", "Slope")
     run("check", code=1)

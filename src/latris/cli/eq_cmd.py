@@ -25,10 +25,7 @@ PLACE = {
     "check": "checks",
     "scenario": "formalise.scenarios",
     "scenarios": "formalise.scenarios",
-    "uncertainty": "formalise.ranges",
     "evaluate": "analyse.base_case",
-    "sweep": "analyse.sensitivity",
-    "monte_carlo": "analyse.uncertainty",
 }
 console = Console()
 
@@ -247,49 +244,6 @@ def scenarios() -> None:
     emit(data, human=human)
 
 
-@app.command("uncertainty")
-@handle_cli_errors
-def uncertainty(
-    target: str = typer.Argument(..., help="An input or a parameter."),
-    distribution: str = typer.Argument("triangular", help="triangular (default) | uniform | normal | lognormal | "
-                                                          "beta | gamma"),
-    min_: float | None = typer.Option(None, "--min"),
-    mode: float | None = typer.Option(None, "--mode"),
-    max_: float | None = typer.Option(None, "--max"),
-    mean: float | None = typer.Option(None, "--mean"),
-    sd: float | None = typer.Option(None, "--sd"),
-    alpha: float | None = typer.Option(None, "--alpha"),
-    beta: float | None = typer.Option(None, "--beta"),
-    shape: float | None = typer.Option(None, "--shape"),
-    scale: float | None = typer.Option(None, "--scale"),
-    reason: str = typer.Option("", "--rationale", help="Why this range (e.g. 'the spread across the cited studies')."),
-    source: str | None = typer.Option(None, "--source", help="Source ID backing the range."),
-    origin: str = typer.Option("human-direct", "--origin", help=ORIGIN_HELP),
-    verified: bool = typer.Option(False, "--verified", help="Mark the range as checked by a person."),
-    clear: bool = typer.Option(False, "--clear", help="Remove the range instead."),
-) -> None:
-    """Say how uncertain an input's or parameter's value is, in its own units, for `monte-carlo`.
-
-    The range must include the current value.
-    """
-    from latris.operations import equation_model as eq
-
-    if clear:
-        sha = eq.clear_uncertainty(target)
-        emit({"cleared": target}, human=lambda: console.print(f"[green]cleared[/green] {escape(target)} · {_sha(sha)}"),
-             commit_sha=sha)
-        return
-    raw = {"min": min_, "mode": mode, "max": max_, "mean": mean, "sd": sd, "alpha": alpha, "beta": beta,
-           "shape": shape, "scale": scale}
-    entry, sha = eq.set_uncertainty(target, distribution, {k: v for k, v in raw.items() if v is not None},
-                                    rationale=reason, source_id=source, origin=origin,  # type: ignore[arg-type]
-                                    checked=verified)
-    pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
-    emit(entry.model_dump(mode="json"),
-         human=lambda: console.print(f"[green]uncertainty[/green] {escape(target)} ~ {entry.distribution}({pretty}) · "
-                                     f"{_sha(sha)}"), commit_sha=sha)
-
-
 def _warn_outside(arms: list[dict]) -> None:
     for a in arms:
         for o in a["outside"]:
@@ -336,82 +290,3 @@ def evaluate(
     emit(payload, human=human, commit_sha=sha)
 
 
-@app.command("sweep")
-@handle_cli_errors
-def sweep(
-    input_: str = typer.Option(None, "--input", "-i", help="The input or parameter to vary (default: the first)."),
-    target: str = typer.Option(None, "--target", "-t", help="The output to follow (default: the first output)."),
-    low: float = typer.Option(None, "--low", help="Where the sweep starts (default: the bottom of the valid range)."),
-    high: float = typer.Option(None, "--high", help="Where it ends (default: the top of the valid range)."),
-    steps: int = typer.Option(25, "--steps", help="Number of points."),
-    no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it for reports."),
-) -> None:
-    """How does an output respond as one input moves across a range, everything else held?"""
-    from latris.operations import equation_model as eq
-
-    payload = eq.sweep(input=input_, target=target, low=low, high=high, steps=steps)
-    sha = None
-    if not no_record:
-        sha, payload["run_id"] = eq.record_sweep(payload)
-
-    def human() -> None:
-        console.print(escape(eq.describe_sweep(payload)) + ".\n")
-        t = Table(show_header=True, header_style="bold")
-        t.add_column(f"{payload['input']} ({_u(payload['input_units']) or '–'})", justify="right")
-        t.add_column(f"{payload['target']} ({_u(payload['target_units']) or '–'})", justify="right")
-        xs, ys = payload["x"], payload["series"][payload["target"]]
-        step = max(1, (len(xs) - 1) // 9)
-        for i in sorted(set(range(0, len(xs), step)) | {len(xs) - 1}):
-            t.add_row(_g(xs[i]), _g(ys[i]))
-        console.print(t)
-        if sha:
-            console.print(f"\nrecorded · {_sha(sha)}")
-
-    emit(payload, human=human, commit_sha=sha)
-
-
-@app.command("monte-carlo")
-@handle_cli_errors
-def monte_carlo(
-    runs: int = typer.Option(2000, "--runs", "-n", help="Number of sampled runs."),
-    seed: int = typer.Option(1234, "--seed", help="The same seed gives the same runs."),
-    sampling: str = typer.Option("lhs", "--sampling", help="lhs (Latin hypercube) | random."),
-    target: str = typer.Option(None, "--target", "-t", help="The output to headline (default: the first output)."),
-    no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it for reports."),
-) -> None:
-    """How sure is the result? Sample every input and parameter that has a range and recompute.
-
-    Gives each output's 5th–95th percentile, median and mean beside its
-    value at the reference inputs, and ranks the uncertain values by how
-    strongly they drive the headline output. Values without a range are
-    held fixed and listed.
-    """
-    from latris.operations import equation_model as eq
-
-    payload = eq.monte_carlo(runs=runs, seed=seed, sampling=sampling, target=target)
-    sha = None
-    if not no_record:
-        sha, payload["run_id"] = eq.record_monte_carlo(payload)
-
-    def human() -> None:
-        console.print(escape(eq.describe_monte_carlo(payload)) + ".\n")
-        t = Table(show_header=True, header_style="bold")
-        for c in ("Output", "Reference", "Mean", "5th pct", "Median", "95th pct"):
-            t.add_column(c, justify="left" if c == "Output" else "right")
-        for o in payload["outputs"]:
-            t.add_row(f"{escape(o['output'])} ({_u(o['units']) or '–'})", _g(o["point"]), _g(o["mean"]), _g(o["p5"]),
-                      _g(o["p50"]), _g(o["p95"]))
-        console.print(t)
-        d = Table(show_header=True, header_style="bold", title=f"What drives {payload['primary']}")
-        for c in ("Value", "Range (5th–95th)", "Rank correlation"):
-            d.add_column(c)
-        for r in payload["drivers"]:
-            d.add_row(escape(r["input"]), f"{_g(r['p5'])} – {_v(r['p95'], r['units'])}",
-                      "—" if r["spearman"] is None else f"{r['spearman']:+.2f}")
-        console.print(d)
-        if payload["fixed"]:
-            console.print(f"[dim]Held fixed (no range): {escape(', '.join(payload['fixed']))}[/dim]")
-        if sha:
-            console.print(f"\nrecorded · {_sha(sha)}")
-
-    emit(payload, human=human, commit_sha=sha)

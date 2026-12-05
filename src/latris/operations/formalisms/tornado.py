@@ -78,7 +78,8 @@ def _kind(model_type: str) -> ResultKind:
                       kind=kind, title=f"{what}: tornado",
                       title_for=lambda p: f"{what}: what moves {p['primary']}",
                       render=_render, analysis=analysis, run=run, definition=definition, claims=_claims,
-                      charts=lambda p: [("tornado", {})] if p.get("parameters") else [], chart_kinds=("tornado",))
+                      charts=lambda p: [("tornado", {})] if p.get("parameters") else [], chart_kinds=("tornado",),
+                      methods=("tornado",))
 
 
 def _register() -> None:

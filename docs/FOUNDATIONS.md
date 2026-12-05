@@ -106,8 +106,8 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   human-elicited rows protected from overwrite and learned rows marked
   `data-derived`; one-way (tornado) sensitivity of a target node over CPT
   cells, with a provenance overlay; probabilistic sensitivity analysis by
-  Monte Carlo over uncertain CPT rows (`bn set-uncertainty --n` with
-  `bn monte-carlo`); interventions (`--set`): setting a factor to a state
+  Monte Carlo over uncertain CPT rows (`range set <node> --n` with
+  `analyse uncertainty`); interventions (`--set`): setting a factor to a state
   by Pearl's (2009) do-operator — its table becomes certainty in that state,
   cutting the links from its causes — taken by query, explanation,
   sensitivity and Monte Carlo; saved scenarios (changed table rows,
@@ -249,12 +249,12 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   reading of those distributions is Apostolakis (1990). Latin hypercube
   sampling follows McKay, Beckman & Conover (1979) and Helton & Davis
   (2003).
-- **Implemented.** `latris ft|bowtie|et uncertainty` gives a basic event's
+- **Implemented.** `latris range set` gives a basic event's
   probability, a barrier's PFD, a threat's or initiator's frequency, or a
   heading's (conditional) P(yes) a distribution — lognormal by median and
   error factor, or uniform, triangular, normal, beta, gamma — kept within
   [0, 1] for probabilities, with provenance and a reason; the range must
-  include the current value. `monte-carlo` samples them (seeded Latin
+  include the current value. `analyse uncertainty` samples them (seeded Latin
   hypercube by default) through the type's own calculation — the fault
   tree's exact decision diagram, the bow-tie's line combination, the event
   tree's sequence products — and reports each result's 5th, 50th and 95th

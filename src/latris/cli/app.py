@@ -43,6 +43,7 @@ from latris.cli import (  # noqa: E402
     node_cmd,
     project_cmd,
     provenance_cmd,
+    range_cmd,
     ref_cmd,
     replicate_cmd,
     results_cmd,
@@ -95,6 +96,7 @@ app.add_typer(view_cmd.app, name="view")
 app.add_typer(export_cmd.app, name="export")
 app.add_typer(sync_cmd.app, name="sync")
 app.add_typer(ai_cmd.app, name="ai")
+app.add_typer(range_cmd.app, name="range")
 app.add_typer(analyse_cmd.app, name="analyse")
 app.add_typer(check_cmd.app, name="check")
 app.add_typer(checkpoint_cmd.app, name="checkpoint")

@@ -469,11 +469,12 @@ Tips for agents:
 - **Quantified answers carry their evidence.** For system dynamics: save
   what-ifs (`latris sd set-scenario "Low emissions" --set "Emission Rate=80"`)
   and compare them (`sd simulate --scenario ...`); give uncertain values a
-  range (`sd set-uncertainty "Emission Rate" triangular --min 90 --mode 120
-  --max 140 --rationale "..."`), then `sd monte-carlo` (how sure: bands),
+  range (`range set "Emission Rate" triangular --min 90 --mode 120
+  --max 140 --rationale "..."`), then `analyse uncertainty` (how sure: bands),
   `sd compare <variable> -s A -s B` (which option, on the same draws, with
   paired differences; `--metric total` sums over the run),
-  `sd sensitivity <variable>` (which values matter, flagging unreviewed ones)
+  `analyse sensitivity -m tornado --variable <variable>` (which values matter,
+  flagging unreviewed ones)
   and `sd loops` (which feedback loop drives it). `--apply-to-all
   "Variable=value"` holds a value in every run (a "world"); the clock is
   yours (`sd set-settings --dt 0.02` for seasons in a yearly model, with
@@ -487,7 +488,7 @@ Tips for agents:
   `bn query --set "Levee=raised"` (an intervention: what if we make it so),
   `bn set-weighted` (a table from a weight per parent state),
   `bn explain -e "Road Closed=yes"` (the most likely combination of causes),
-  and `bn set-uncertainty Flood --n 10` + `bn monte-carlo Flood` (how sure
+  and `range set Flood --n 10` + `analyse uncertainty --target Flood` (how sure
   the probability is when the tables are estimates) — all recorded.
 - **Running a model on someone's numbers: `predict`, not an analysis.** An
   analysis (`sd simulate`, `bn query`, `eq evaluate`) is recorded for the

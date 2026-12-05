@@ -268,8 +268,8 @@ What each kind means for types whose output is not one number:
   comparison tests and tests against outcomes they do have and says plainly that the
   type has no behaviour tests.
 
-A `monotonic` test and a one-at-a-time sweep (`eq sweep`, `sd
-sensitivity`) are the same computation. The sweep reports the curve; the
+A `monotonic` test and a one-at-a-time sweep (`analyse sensitivity`: an
+equation model's sweep, SD's tornado) are the same computation. The sweep reports the curve; the
 test holds it to an expectation and records whether it held.
 
 ### 3. Tests against data

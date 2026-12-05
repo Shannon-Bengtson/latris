@@ -1276,6 +1276,7 @@ class BnSensitivityAnalysis(_Target):
 
     kind: Literal["bn_sensitivity"]
     evidence: dict[str, str] = Field(default_factory=dict)
+    interventions: dict[str, str] = Field(default_factory=dict)  # factors SET to a state (the do-operator)
 
 
 class TocCheckAnalysis(_Analysis):

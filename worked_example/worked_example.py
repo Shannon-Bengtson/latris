@@ -1201,8 +1201,8 @@ def build_example(ex: WorkedExample) -> None:
         "anything here yet, so every influential parameter is flagged weak — "
         "the ranking tells you which to check first. Read-only on the CPTs.",
     )
-    ex.run(["bn", "sensitivity", "Respiratory Health", "--state", "poor",
-            "--top", "8", "--no-record"])
+    ex.run(["analyse", "sensitivity", "--type", "bn", "--method", "tornado", "--target", "Respiratory Health",
+            "--state", "poor", "--no-record"])
 
     # ── 7.7 BN parameter learning ─────────────────────────────────────
     ex.section(
@@ -1294,22 +1294,22 @@ def build_example(ex: WorkedExample) -> None:
         "one clinician (worth about 10 observations); the air-quality table was "
         "learned from 180 monitoring rows. The other tables stay fixed."
     )
-    ex.run(["bn", "set-uncertainty", "Respiratory Health", "--n", "10",
+    ex.run(["range", "set", "--type", "bn", "Respiratory Health", "--n", "10",
             "--rationale", "Elicited from one clinician"])
-    ex.run(["bn", "set-uncertainty", "Air Quality Index", "--n", "180",
+    ex.run(["range", "set", "--type", "bn", "Air Quality Index", "--n", "180",
             "--rationale", "Learned from 180 monitoring rows"])
-    ex.run(["bn", "set-uncertainty", "Vehicle Emissions", "--n", "40", "--rationale", "First guess"])
-    ex.run(["bn", "uncertainty"])
+    ex.run(["range", "set", "--type", "bn", "Vehicle Emissions", "--n", "40", "--rationale", "First guess"])
+    ex.run(["range", "list", "--type", "bn"])
     ex.note("A range set in error comes off again; the table keeps its values.")
-    ex.run(["bn", "clear-uncertainty", "Vehicle Emissions"])
-    ex.run(["bn", "monte-carlo", "Respiratory Health", "--state", "poor",
+    ex.run(["range", "clear", "--type", "bn", "Vehicle Emissions"])
+    ex.run(["analyse", "uncertainty", "--type", "bn", "--target", "Respiratory Health", "--state", "poor",
             "--evidence", "Transport Policy=strict", "--runs", "300"])
     ex.note(
         "Which table's uncertainty matters more for that answer? Global sensitivity treats each table as one "
         "input — all its rows sampled together — and gives its share of the answer's variance."
     )
-    ex.run(["analyse", "global-sensitivity", "bn", "--variable", "Respiratory Health", "--state", "poor",
-            "--evidence", "Transport Policy=strict", "-n", "64"])
+    ex.run(["analyse", "sensitivity", "--type", "bn", "--method", "sobol", "--variable", "Respiratory Health",
+            "--state", "poor", "--evidence", "Transport Policy=strict", "-n", "64"])
 
     # ── 7.8c BN interventions and weighted tables ─────────────────────
     ex.section(
@@ -1326,8 +1326,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["bn", "query", "--query", "Air Quality Index", "--no-record"])
     ex.run(["bn", "query", "--set", "Respiratory Health=poor", "--query", "Air Quality Index"])
     ex.note(
-        "The other analyses (explain, sensitivity, monte-carlo) take --set too. Explaining poor health that "
-        "we *made* so leaves the air and its causes at the states their priors favour."
+        "Explain takes --set too, and the uncertainty and sensitivity analyses take it as an option. Explaining "
+        "poor health that we *made* so leaves the air and its causes at the states their priors favour."
     )
     ex.run(["bn", "explain", "--set", "Respiratory Health=poor", "--no-record"])
     ex.run(["node", "add", "Clinic Visits", "--kind", "variable"])
@@ -1490,6 +1490,7 @@ def build_example(ex: WorkedExample) -> None:
 
     # ── 7.11 SD scenarios ─────────────────────────────────────────────
     _sd_run = ["--final-time", "10", "--dt", "0.05", "--method", "euler"]
+    _sd_settings = ["--set", "final_time=10", "--set", "dt=0.05", "--set", "method=euler"]  # the same, for `analyse`
     ex.section(
         "System Dynamics — Scenarios",
         "A scenario is the baseline with some values changed, saved with the model "
@@ -1523,19 +1524,19 @@ def build_example(ex: WorkedExample) -> None:
         "for its range. Monte Carlo samples them (Latin hypercube, seeded, so the run "
         "repeats exactly) and reports the spread of outcomes and what drives it.",
     )
-    ex.run(["sd", "set-uncertainty", "Emission Rate", "triangular", "--min", "90", "--mode", "120",
+    ex.run(["range", "set", "--type", "sd", "Emission Rate", "triangular", "--min", "90", "--mode", "120",
             "--max", "140", "--rationale", "Inventory reports 90–140 t/yr"])
-    ex.run(["sd", "set-uncertainty", "Dispersal Rate", "lognormal", "--mean", "2", "--sd", "0.4",
+    ex.run(["range", "set", "--type", "sd", "Dispersal Rate", "lognormal", "--mean", "2", "--sd", "0.4",
             "--rationale", "Wind-speed variability across years"])
-    ex.run(["sd", "uncertainty"])
+    ex.run(["range", "list", "--type", "sd"])
     ex.note("A range on the starting load, then taken off again: the initial value stays fixed.")
-    ex.run(["sd", "set-uncertainty", "PM2.5 Load", "uniform", "--min", "15", "--max", "25"])
-    ex.run(["sd", "clear-uncertainty", "PM2.5 Load"])
+    ex.run(["range", "set", "--type", "sd", "PM2.5 Load", "uniform", "--min", "15", "--max", "25"])
+    ex.run(["range", "clear", "--type", "sd", "PM2.5 Load"])
     ex.note("A beta or gamma also takes the mean and standard deviation a study reports, converted to its "
             "own parameters (the method of moments), with the mean and sd as given kept in the reason.")
-    ex.run(["sd", "set-uncertainty", "PM2.5 Load", "gamma", "--mean", "20", "--sd", "2",
+    ex.run(["range", "set", "--type", "sd", "PM2.5 Load", "gamma", "--mean", "20", "--sd", "2",
             "--rationale", "Monitoring network's reported spread"])
-    ex.run(["sd", "clear-uncertainty", "PM2.5 Load"])
+    ex.run(["range", "clear", "--type", "sd", "PM2.5 Load"])
     ex.note("Units that parse but are almost certainly a slip get a warning when a build applies them: "
             "`megametre ** 3` reads like megalitres and is a cube a thousand kilometres a side. The value is "
             "still set, so the factor is taken out again here.")
@@ -1547,7 +1548,7 @@ def build_example(ex: WorkedExample) -> None:
         """))
     ex.run(["sd", "unset-role", "Airshed volume"])
     ex.run(["node", "remove", "Airshed volume"])
-    ex.run(["sd", "monte-carlo", "--runs", "100", *_sd_run, "--saveper", "0.5"])
+    ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5"])
 
     # ── 7.13 SD sensitivity ───────────────────────────────────────────
     ex.section(
@@ -1556,7 +1557,8 @@ def build_example(ex: WorkedExample) -> None:
         "without one), ranked by how far it moves a result. Values nobody has "
         "reviewed are flagged: here every one of them.",
     )
-    ex.run(["sd", "sensitivity", "PM2.5 Load", "--metric", "final", *_sd_run])
+    ex.run(["analyse", "sensitivity", "--type", "sd", "--method", "tornado", "--variable", "PM2.5 Load",
+            "--metric", "final", *_sd_settings])
 
     # ── 7.14 SD loop dominance ────────────────────────────────────────
     ex.section(
@@ -2175,16 +2177,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("How sure is that probability? Give the uncertain values a range. Risk assessments usually state a "
             "lognormal by its median and error factor (95th percentile ÷ median): the AI-proposed control fault "
             "is known only to within a factor of ten.")
-    ex.run(["ft", "uncertainty", "Control fault", "--median", "0.0005", "--error-factor", "10",
+    ex.run(["range", "set", "--type", "fault_tree", "Control fault", "--median", "0.0005", "--error-factor", "10",
             "--rationale", "AI-proposed point value; no data yet"])
-    ex.run(["ft", "uncertainty", "Pump A mechanical failure", "--median", "0.02", "--error-factor", "3",
+    ex.run(["range", "set", "--type", "fault_tree",
+            "Pump A mechanical failure", "--median", "0.02", "--error-factor", "3",
             "--source", "pumpdata", "--rationale", "generic pump data, site not specific"])
-    ex.run(["ft", "uncertainty", "Pump B mechanical failure", "--median", "0.02", "--error-factor", "3",
+    ex.run(["range", "set", "--type", "fault_tree",
+            "Pump B mechanical failure", "--median", "0.02", "--error-factor", "3",
             "--source", "pumpdata", "--rationale", "generic pump data, site not specific"])
     ex.note("The Monte Carlo reruns the exact calculation for each sample. The mean sits above the point "
             "estimate — skewed ranges pull it up — and the control fault's wide range drives most of the spread. "
             "The supplies have no range, so they are held fixed and listed.")
-    ex.run(["ft", "monte-carlo", "--runs", "5000"])
+    ex.run(["analyse", "uncertainty", "--type", "fault_tree", "--runs", "5000"])
     ex.note("A quantified fault tree can be called like any model with a contract (see Contract and Predict "
             "below): the basic events' probabilities go in, the top event's probability comes out. A "
             "probability above 1 is impossible, so it is refused rather than reported as an extrapolation.")
@@ -2262,12 +2266,13 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["bowtie", "analyse"])
     ex.note("Generic LOPA values are order-of-magnitude: give the barriers and threats ranges and see how wide the "
             "frequencies really are. The relief valve sits on one line but carries the overpressure threat alone.")
-    ex.run(["bowtie", "uncertainty", "Pressure relief valve", "--median", "0.01", "--error-factor", "10",
+    ex.run(["range", "set", "--type", "bow_tie", "Pressure relief valve", "--median", "0.01", "--error-factor", "10",
             "--rationale", "generic LOPA value; site test records not reviewed"])
-    ex.run(["bowtie", "uncertainty", "Overpressure", "triangular", "--min", "0.2", "--mode", "0.5", "--max", "1",
+    ex.run(["range", "set", "--type", "bow_tie",
+            "Overpressure", "triangular", "--min", "0.2", "--mode", "0.5", "--max", "1",
             "--source", "site-incident-log", "--verified"])
-    ex.run(["bowtie", "uncertainty", "Gas detection", "--median", "0.1", "--error-factor", "3"])
-    ex.run(["bowtie", "monte-carlo", "--runs", "5000"])
+    ex.run(["range", "set", "--type", "bow_tie", "Gas detection", "--median", "0.1", "--error-factor", "3"])
+    ex.run(["analyse", "uncertainty", "--type", "bow_tie", "--runs", "5000"])
     ex.note("Called through a contract, the bow-tie answers 'what if?' directly. A barrier holds two inputs "
             "(its failure probability and its status), so the status is named by its cell: here, what if gas "
             "detection is out?")
@@ -2318,10 +2323,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["et", "analyse"])
     ex.note("Uncertainty on a conditional branch and on the initiating frequency; the Monte Carlo headlines the "
             "jet fire.")
-    ex.run(["et", "uncertainty", "Ignition", "beta", "--alpha", "3", "--beta", "7", "--given", "Gas detected=no",
+    ex.run(["range", "set", "--type", "event_tree",
+            "Ignition", "beta", "--alpha", "3", "--beta", "7", "--given", "Gas detected=no",
             "--rationale", "elicited: 'about 30%, could be 10–60%'"])
-    ex.run(["et", "uncertainty", "Loss of containment", "--median", "0.02", "--error-factor", "5"])
-    ex.run(["et", "monte-carlo", "--runs", "5000", "--output", "Jet fire"])
+    ex.run(["range", "set", "--type", "event_tree", "Loss of containment", "--median", "0.02", "--error-factor", "5"])
+    ex.run(["analyse", "uncertainty", "--type", "event_tree", "--runs", "5000", "--target", "Jet fire"])
     ex.note("Each branch probability is an input of its own: ignition has one value after detection and "
             "another when the gas goes undetected. The project now has two contracts, so say which to run.")
     ex.run(["contract", "init", "event_tree"])
@@ -2583,8 +2589,8 @@ def build_example(ex: WorkedExample) -> None:
         ex.run(["dt", "payoff", _n, "--source", "finance-model", "--", _v])
     ex.note("Demand is the same uncertainty whether we launch or license; naming it once lets the tree price "
             "knowing it before choosing.")
-    ex.run(["dt", "uncertainty", "Demand if launched", "Demand"])
-    ex.run(["dt", "uncertainty", "Demand if licensed", "Demand"])
+    ex.run(["dt", "share-chance", "Demand if launched", "Demand"])
+    ex.run(["dt", "share-chance", "Demand if licensed", "Demand"])
     ex.run(["dt", "settings", "--objective", "maximise", "--units", "$k"])
     ex.run(["dt", "check"])
     ex.run(["dt", "show"])
@@ -2595,20 +2601,22 @@ def build_example(ex: WorkedExample) -> None:
             "survey's estimate of high demand as a beta by its mean and standard error, the launch payoffs the "
             "finance model's spread — and rolls the tree back for every sample. Demand is one uncertainty, so "
             "licensing takes the same sampled probability as launching.")
-    ex.run(["dt", "range", "Demand if launched -> Launched, high demand", "beta", "--mean", "0.4", "--sd", "0.1",
+    ex.run(["range", "set", "--type", "decision_tree",
+            "Demand if launched -> Launched, high demand", "beta", "--mean", "0.4", "--sd", "0.1",
             "--source", "market-survey-2026", "--rationale", "survey of 200 firms"])
-    ex.run(["dt", "range", "Launched, high demand", "normal", "--mean", "500", "--sd", "100",
+    ex.run(["range", "set", "--type", "decision_tree",
+            "Launched, high demand", "normal", "--mean", "500", "--sd", "100",
             "--source", "finance-model", "--rationale", "finance model's optimistic and pessimistic cases"])
-    ex.run(["dt", "range", "Launched, low demand", "normal", "--mean", "-200", "--sd", "60",
+    ex.run(["range", "set", "--type", "decision_tree", "Launched, low demand", "normal", "--mean", "-200", "--sd", "60",
             "--source", "finance-model"])
     ex.note("Both launch payoffs come out of one finance model: if it is optimistic about one, it is about the "
             "other. Correlating them makes the PSA sample them together.")
-    ex.run(["dt", "correlate", "Launched, high demand", "Launched, low demand", "0.6",
+    ex.run(["range", "correlate", "--type", "decision_tree", "Launched, high demand", "Launched, low demand", "0.6",
             "--rationale", "both from the same finance model"])
     ex.note("Licensing stays best on average, but launching wins in about four runs in ten: the evidence doesn't "
             "settle the choice. The partial EVPI prices each uncertainty on its own: any one of them is worth about "
             "two thirds of resolving everything, so a single good study would do most of the work.")
-    ex.run(["dt", "psa", "--runs", "2000"])
+    ex.run(["analyse", "uncertainty", "--type", "decision_tree", "--runs", "2000"])
     ex.note("As a call: payoffs and Demand's probability go in (once, though it recurs under both options), each "
             "option's expected value and the best option come out. The payoffs are in $k, which has no unit "
             "conversion, so a value in another currency is refused rather than converted.")
@@ -2618,11 +2626,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Rank correlations say which input moves with the result; global sensitivity apportions the result's "
             "variance among the inputs, varied together. Sobol indices: each input's share alone and with its "
             "interactions, so a range that doesn't matter can be left alone.")
-    ex.run(["analyse", "global-sensitivity", "decision_tree", "-n", "256"])
+    ex.run(["analyse", "sensitivity", "--type", "decision_tree", "--method", "sobol", "-n", "256"])
     ex.note("A tornado is the one-at-a-time view: each range swung from its 5th to its 95th percentile while the "
             "others stay at their point values, ranked by how far the advantage moves. Cheaper and plainer; it "
             "doesn't see what inputs do together.")
-    ex.run(["analyse", "tornado", "decision_tree"])
+    ex.run(["analyse", "sensitivity", "--type", "decision_tree", "--method", "tornado"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "implications", "--model-type", "decision_tree"])
     os.chdir(ex.root)
@@ -2688,23 +2696,26 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for "
             "probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — "
             "go through a probabilistic sensitivity analysis: the cohort reruns for every sample.")
-    ex.run(["markov", "range", "Healthy -> Sick", "beta", "--mean", "0.10", "--sd", "0.02",
+    ex.run(["range", "set", "--type", "markov", "Healthy -> Sick", "beta", "--mean", "0.10", "--sd", "0.02",
             "--source", "disease-registry"])
-    ex.run(["markov", "range", "Healthy -> Sick", "beta", "--mean", "0.06", "--sd", "0.015", "--strategy", "New drug",
+    ex.run(["range", "set", "--type", "markov",
+            "Healthy -> Sick", "beta", "--mean", "0.06", "--sd", "0.015", "--strategy", "New drug",
             "--source", "phase-3-trial", "--rationale", "trial arm, 95% CI 0.03–0.09"])
-    ex.run(["markov", "range", "Sick", "gamma", "--quantity", "cost", "--mean", "3000", "--sd", "600"])
-    ex.run(["markov", "range", "Sick", "beta", "--quantity", "utility", "--mean", "0.6", "--sd", "0.05"])
+    ex.run(["range", "set", "--type", "markov", "Sick", "gamma", "--quantity", "cost", "--mean", "3000", "--sd", "600"])
+    ex.run(["range", "set", "--type", "markov",
+            "Sick", "beta", "--quantity", "utility", "--mean", "0.6", "--sd", "0.05"])
     ex.note("The two progression rates come from the same registry cohort, so they are sampled together. Then "
             "their errors largely cancel in the comparison: the drug comes out cost-effective in almost every run, "
             "and so little value is left (an EVPI of a few pounds) that no input's partial EVPI can be told from "
             "zero.")
-    ex.run(["markov", "correlate", "Healthy -> Sick", "Healthy -> Sick", "0.8", "--other-strategy", "New drug",
+    ex.run(["range", "correlate", "--type", "markov",
+            "Healthy -> Sick", "Healthy -> Sick", "0.8", "--other-strategy", "New drug",
             "--rationale", "both estimated in the same registry cohort"])
     ex.note("The acceptability curve gives, at each willingness to pay, the chance each strategy is the most "
             "cost-effective; the EVPI is the most further research could be worth per person.")
-    ex.run(["markov", "psa", "--runs", "1000"])
+    ex.run(["analyse", "uncertainty", "--type", "markov", "--runs", "1000"])
     ex.note("Morris screening ranks the same inputs in far fewer runs: μ* for influence, σ for interaction.")
-    ex.run(["analyse", "global-sensitivity", "markov", "--method", "morris", "-n", "10"])
+    ex.run(["analyse", "sensitivity", "--type", "markov", "--method", "morris", "-n", "10"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "sensitivity", "--model-type", "markov"])
     ex.note("Survival extrapolation. The progression rates were typed in, but the trial behind them followed 400 "
@@ -2851,13 +2862,14 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "scenarios"])
     ex.run(["eq", "evaluate"])
     ex.note("How the output responds as one input moves across its valid range, everything else held.")
-    ex.run(["eq", "sweep", "--input", "Flow depth", "--steps", "15"])
+    ex.run(["analyse", "sensitivity", "--type", "equation_model", "--input", "Flow depth", "--steps", "15"])
     ex.note("How sure is the result? Give the uncertain values a range and sample them.")
-    ex.run(["eq", "uncertainty", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
+    ex.run(["range", "set", "--type", "equation_model",
+            "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
             "--rationale", "Range for natural streams of this kind.", "--source", "chow1959"])
-    ex.run(["eq", "uncertainty", "Bed slope", "uniform", "--min", "0.0008", "--max", "0.0012",
+    ex.run(["range", "set", "--type", "equation_model", "Bed slope", "uniform", "--min", "0.0008", "--max", "0.0012",
             "--rationale", "Survey accuracy."])
-    ex.run(["eq", "monte-carlo", "--runs", "1000"])
+    ex.run(["analyse", "uncertainty", "--type", "equation_model", "--runs", "1000"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "evidence_gaps", "--model-type", "equation_model"])
 

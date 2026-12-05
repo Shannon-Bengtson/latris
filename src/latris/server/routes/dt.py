@@ -24,7 +24,7 @@ PLACE = {
     "set_element": "formalise.definitions",
     "set_branch": "formalise.values",
     "set_payoff": "formalise.values",
-    "set_uncertainty": "formalise.definitions",
+    "share_chance": "formalise.definitions",
     "set_settings": "formalise.definitions",
 }
 
@@ -62,8 +62,6 @@ class SettingsRequest(BaseModel):
     units: str | None = None
 
 
-
-
 @router.get("/tree")
 def tree(root: Root) -> dict[str, Any]:
     """Everything the tree is made of: node elements, branches (by edge id), payoffs, chance names, settings."""
@@ -94,8 +92,8 @@ def set_payoff(body: PayoffRequest, root: Root) -> dict[str, Any]:
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
-@router.post("/uncertainty")
-def set_uncertainty(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
+@router.post("/share-chance")
+def share_chance(body: UncertaintyRequest, root: Root) -> dict[str, Any]:
     entry, sha = dt.set_uncertainty(body.node, body.uncertainty, root=root)
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
@@ -108,8 +106,3 @@ def set_settings(body: SettingsRequest, root: Root) -> dict[str, Any]:
 
 _formalism.add_check_route(router, "decision_tree")
 _formalism.add_analyse_route(router, dt, model_type="decision_tree")
-
-
-from latris.server.routes import _psa  # noqa: E402
-
-_psa.add_routes(router, "decision_tree")

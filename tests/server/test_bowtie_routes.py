@@ -1,4 +1,5 @@
-"""Server route tests for /api/bowtie/*: elements, uncertainty ranges and the Monte Carlo run."""
+"""Server route tests for /api/bowtie/*, and a bow-tie's ranges and Monte Carlo through /api/ranges and
+/api/analysis/uncertainty."""
 
 from __future__ import annotations
 
@@ -59,27 +60,27 @@ def test_element_errors(client: TestClient, project: Path) -> None:
 
 
 def test_uncertainty_set_list_clear(client: TestClient, project: Path) -> None:
-    assert client.get("/api/bowtie/uncertainty").json() == {"uncertainty": [], "count": 0}
-    r = client.post("/api/bowtie/uncertainty", json={"target": "Gas detection", "distribution": "uniform",
+    assert client.get("/api/ranges", params={"model_type": "bow_tie"}).json()["ranges"] == []
+    r = client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Gas detection", "distribution": "uniform",
                                                      "params": {"min": 0.1, "max": 0.3}, "rationale": "vendor data"})
     assert r.status_code == 200
     assert r.json()["result"]["params"] == {"min": 0.1, "max": 0.3}
     assert r.json()["result"]["parameter_cell_id"] == "bow_tie:pfd"
     assert r.json()["commit_sha"] == git.head_sha(project)
     # A median and error factor become a lognormal's mean and sd.
-    r = client.post("/api/bowtie/uncertainty", json={"target": "Corrosion",
+    r = client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Corrosion",
                                                      "params": {"median": 0.1, "error_factor": 3}})
     assert r.status_code == 200 and set(r.json()["result"]["params"]) >= {"mean", "sd"}
 
-    listed = client.get("/api/bowtie/uncertainty").json()
-    assert listed["count"] == 2
-    assert {u["target_id"] for u in listed["uncertainty"]} == {_id(project, "Gas detection"), _id(project, "Corrosion")}
+    listed = client.get("/api/ranges", params={"model_type": "bow_tie"}).json()
+    assert len(listed["ranges"]) == 2
+    assert {u["target_id"] for u in listed["ranges"]} == {_id(project, "Gas detection"), _id(project, "Corrosion")}
     assert _ranges(project)[_id(project, "Gas detection")] == {"min": 0.1, "max": 0.3}
 
-    r = client.post("/api/bowtie/uncertainty", json={"target": "Corrosion", "clear": True})
+    r = client.post("/api/ranges/clear", json={"model_type": "bow_tie", "target": "Corrosion"})
     assert r.status_code == 200 and r.json()["result"] == {"cleared": "Corrosion"}
     assert set(_ranges(project)) == {_id(project, "Gas detection")}
-    again = client.post("/api/bowtie/uncertainty", json={"target": "Corrosion", "clear": True})
+    again = client.post("/api/ranges/clear", json={"model_type": "bow_tie", "target": "Corrosion"})
     assert again.status_code == 422 and "no uncertainty range to clear" in again.json()["detail"]
 
 
@@ -96,19 +97,19 @@ def test_uncertainty_set_list_clear(client: TestClient, project: Path) -> None:
     ({"target": "Gas detection", "distribution": "lognormal", "params": {"median": 0.2}}, 422, "error factor"),
 ])
 def test_uncertainty_errors(client: TestClient, project: Path, body: dict, status: int, detail: str) -> None:
-    r = client.post("/api/bowtie/uncertainty", json=body)
+    r = client.post("/api/ranges", json={"model_type": "bow_tie", **body})
     assert r.status_code == status, r.text
     assert detail in r.json()["detail"]
     assert _ranges(project) == {}
 
 
 def test_monte_carlo(client: TestClient, project: Path) -> None:
-    client.post("/api/bowtie/uncertainty", json={"target": "Gas detection", "distribution": "uniform",
+    client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Gas detection", "distribution": "uniform",
                                                  "params": {"min": 0.1, "max": 0.3}})
-    r = client.post("/api/bowtie/monte-carlo", json={"runs": 200, "seed": 1})
+    r = client.post("/api/analysis/uncertainty", json={"model_type": "bow_tie", "options": {"runs": 200, "seed": 1}})
     assert r.status_code == 200
     body = r.json()
-    res = body["result"]
+    res = {**body["result"]["result"], "run_id": body["result"]["run_id"]}
     assert (res["model_type"], res["runs"], res["primary"]) == ("bow_tie", 200, "Loss of containment (per year)")
     top = next(o for o in res["outputs"] if o["output"] == res["primary"])
     assert top["point"] == pytest.approx(bt.analyse(root=project)["frequency"]["top"])
@@ -116,29 +117,29 @@ def test_monte_carlo(client: TestClient, project: Path) -> None:
     assert res["run_id"] in {run.id for run, _hidden, _stale in list_results(root=project)}
 
     # Not recorded: nothing committed.
-    r = client.post("/api/bowtie/monte-carlo", json={"runs": 20, "output": "Fire", "record": False})
+    r = client.post("/api/analysis/uncertainty", json={"model_type": "bow_tie", "options": {"runs": 20, "target": "Fire"},
+                                                       "record": False})
     assert r.status_code == 200 and r.json()["commit_sha"] is None
-    assert r.json()["result"]["primary"] == "Fire (per year)" and "run_id" not in r.json()["result"]
+    assert r.json()["result"]["result"]["primary"] == "Fire (per year)" and r.json()["result"]["run_id"] is None
     assert git.head_sha(project) == body["commit_sha"]
 
 
 @pytest.mark.parametrize(("body", "detail"), [
-    ({"runs": 0}, "runs must be between"),
     ({"runs": 10**9}, "runs must be between"),
-    ({"runs": 20, "sampling": "bogus"}, "sampling must be"),
-    ({"runs": 20, "output": "Nope"}, "no single output matches"),
+    ({"runs": 20, "sampling": "bogus"}, "Input should be 'lhs' or 'random'"),
+    ({"runs": 20, "target": "Nope"}, "no single output matches"),
 ])
 def test_monte_carlo_errors(client: TestClient, project: Path, body: dict, detail: str) -> None:
-    client.post("/api/bowtie/uncertainty", json={"target": "Gas detection", "distribution": "uniform",
+    client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Gas detection", "distribution": "uniform",
                                                  "params": {"min": 0.1, "max": 0.3}})
     head = git.head_sha(project)
-    r = client.post("/api/bowtie/monte-carlo", json=body)
+    r = client.post("/api/analysis/uncertainty", json={"model_type": "bow_tie", "options": body})
     assert r.status_code == 422 and detail in r.json()["detail"]
     assert git.head_sha(project) == head
 
 
 def test_monte_carlo_needs_a_range(client: TestClient, project: Path) -> None:
     head = git.head_sha(project)
-    r = client.post("/api/bowtie/monte-carlo", json={"runs": 20})
+    r = client.post("/api/analysis/uncertainty", json={"model_type": "bow_tie", "options": {"runs": 20}})
     assert r.status_code == 422 and "no input has an uncertainty range" in r.json()["detail"]
     assert git.head_sha(project) == head

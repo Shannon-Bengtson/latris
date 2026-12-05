@@ -342,11 +342,12 @@ which is what keeps these models inside the inspectability test (see
 annotates any such cell with a distribution; **Monte Carlo / PSA / EVPI**
 is a cross-cutting *analysis layer* that propagates those uncertainties
 over any parameterized model (BN, regression, SD, …) — it is not itself a
-model type or a parameter file. Built for SD (`sd monte-carlo`,
-`sd sensitivity`), BN tables (`bn monte-carlo`) and the risk types (`ft`/`bowtie`/`et
-monte-carlo`, cells `fault_tree:probability`, `bow_tie:pfd`, `bow_tie:frequency`,
+model type or a parameter file. Ranges are set the same way for every type
+(`latris range set`, `operations/ranges.py`) and analysed with `latris analyse
+uncertainty|sensitivity` (`operations/analyse_step.py`). Built for SD (cells
+`sd:constant`, `sd:initial_value`), BN tables (`bn:cpt[:<row>]`) and the risk types (cells `fault_tree:probability`, `bow_tie:pfd`, `bow_tie:frequency`,
 `event_tree:probability[:<heading>=<answer>,…]`, `event_tree:frequency`), and decision trees
-and Markov models (`dt`/`markov psa`, cells `decision_tree:payoff|value|probability|probabilities`,
+and Markov models (their PSA, cells `decision_tree:payoff|value|probability|probabilities`,
 `markov:transition|cost|utility|leaving[:<strategy id>]`). See the PARAMETERS design spec (held in the private design docs).
 
 ## The ladder

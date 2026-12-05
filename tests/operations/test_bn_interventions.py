@@ -130,13 +130,15 @@ def test_routes_take_interventions(project):  # noqa: F811
     r = client.post("/api/bn/explain", json={"interventions": {"A": "a1"}, "record": True})
     assert r.status_code == 200, r.text
     assert r.json()["result"]["assignment"][t_id] == "t1" and a_id not in r.json()["result"]["assignment"]
-    r = client.post("/api/bn/sensitivity", json={"target": "T", "state": "t0", "interventions": {"A": "a1"}})
+    r = client.post("/api/analysis/sensitivity", json={"model_type": "bn", "method": "tornado", "options": {
+        "target": "T", "state": "t0", "interventions": {"A": "a1"}}})
     assert r.status_code == 200, r.text
-    assert r.json()["baseline"] == pytest.approx(0.1)
+    assert r.json()["result"]["result"]["baseline"] == pytest.approx(0.1)
     set_table_uncertainty("T", 10, root=root)
-    r = client.post("/api/bn/monte-carlo", json={"target": "T", "state": "t0", "interventions": {"A": "a0"}, "runs": 50})
+    r = client.post("/api/analysis/uncertainty", json={"model_type": "bn", "options": {
+        "target": "T", "state": "t0", "interventions": {"A": "a0"}, "runs": 50}})
     assert r.status_code == 200, r.text
-    assert r.json()["result"]["by_state"]["t0"]["point"] == pytest.approx(0.9)
+    assert r.json()["result"]["result"]["by_state"]["t0"]["point"] == pytest.approx(0.9)
 
 
 # ── build specs (latris#66) ──────────────────────────────────────────

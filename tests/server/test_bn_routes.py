@@ -128,12 +128,13 @@ def test_learn_route_preview_and_apply(client: TestClient, project: Path, tmp_pa
 
 def test_sensitivity_route(client: TestClient):
     _quantify(client)
-    resp = client.post("/api/bn/sensitivity", json={"target": "Wet", "state": "yes"})
+    resp = client.post("/api/analysis/sensitivity", json={"model_type": "bn", "method": "tornado",
+                                                          "options": {"target": "Wet", "state": "yes"}})
     assert resp.status_code == 200, resp.text
-    data = resp.json()
-    assert data["target_state"] == "yes"
-    assert data["findings"]  # ranked parameters
-    assert data["run_id"] and data["commit_sha"]  # recorded by default
+    out = resp.json()["result"]
+    assert out["result"]["target_state"] == "yes"
+    assert out["result"]["findings"]  # ranked parameters
+    assert out["run_id"] and resp.json()["commit_sha"]  # recorded by default
 
 
 def test_query_with_evidence(client: TestClient):
@@ -161,11 +162,14 @@ def test_soft_evidence_explain_and_monte_carlo_routes(tmp_path, git_identity):
     assert rain["yes"] == pytest.approx(0.8) and "run_id" not in soft  # the GUI's query doesn't record
     explained = client.post("/api/bn/explain", json={"evidence": {"Road Closed": "yes"}}).json()
     assert explained["result"]["kind"] == "MPE" and explained["run_id"]
-    assert client.post("/api/bn/monte-carlo", json={"target": "Flood"}).status_code == 422  # no uncertainty yet
-    assert client.post("/api/bn/uncertainty", json={"node": "Flood", "n": 10}).status_code == 200
-    assert client.get("/api/bn/uncertainty").json()["count"] == 1
-    mc = client.post("/api/bn/monte-carlo", json={"target": "Flood", "runs": 40, "record": False}).json()
-    assert mc["result"]["runs"] == 40 and "run_id" not in mc
+    mc_body = {"model_type": "bn", "options": {"target": "Flood"}}
+    assert client.post("/api/analysis/uncertainty", json=mc_body).status_code == 422  # no uncertainty yet
+    assert client.post("/api/ranges", json={"model_type": "bn", "target": "Flood",
+                                            "params": {"n": 10}}).status_code == 200
+    assert len(client.get("/api/ranges", params={"model_type": "bn"}).json()["ranges"]) == 1
+    mc = client.post("/api/analysis/uncertainty", json={"model_type": "bn", "options": {"target": "Flood", "runs": 40},
+                                                        "record": False}).json()
+    assert mc["result"]["result"]["runs"] == 40 and mc["result"]["run_id"] is None
 
 
 def test_list_cpts(client: TestClient, project: Path):

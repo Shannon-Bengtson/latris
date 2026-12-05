@@ -258,7 +258,7 @@ def _uncertain_tables(
     if not uncertain:
         raise ValueError(
             "no probability table has an uncertainty yet — say how many observations one is worth, "
-            "e.g. `latris bn set-uncertainty Flood --n 20`"
+            "e.g. `latris range set Flood --n 20`"
         )
     return uncertain
 

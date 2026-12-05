@@ -19,7 +19,7 @@ PLACE = {
     "element": "formalise.definitions",
     "branch": "formalise.values",
     "payoff": "formalise.values",
-    "uncertainty": "formalise.definitions",
+    "share_chance": "formalise.definitions",
     "settings": "formalise.definitions",
     "show": "formalise",
     "check": "checks",
@@ -94,9 +94,9 @@ def payoff(
          commit_sha=sha)
 
 
-@app.command("uncertainty")
+@app.command("share-chance")
 @handle_cli_errors
-def uncertainty(
+def share_chance(
     target: str = typer.Argument(..., help="A chance node."),
     name: str = typer.Argument(..., help="The uncertainty it resolves, e.g. 'Demand'."),
 ) -> None:
@@ -229,9 +229,3 @@ def analyse(
             console.print(f"\nrecorded · {_sha(sha)}")
 
     emit(payload, human=human, commit_sha=sha)
-
-
-from latris.cli import _psa as _psa_cmds  # noqa: E402
-
-_psa_cmds.register(app, "decision_tree")
-_psa_cmds.register_correlate(app, "decision_tree")

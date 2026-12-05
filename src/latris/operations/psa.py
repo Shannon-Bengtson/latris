@@ -48,11 +48,9 @@ from typing import Any
 
 from latris.operations import _sampling as smp
 from latris.operations import uncertainty as unc
-from latris.operations._actor import check
 from latris.operations._resolve import resolve_target
-from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
 from latris.schema.attributes import ParameterCorrelation, ParameterUncertainty
 from latris.schema.common import ProvenanceOrigin
@@ -116,7 +114,7 @@ def _dt_target(target: str, quantity: str | None, paths) -> dict[str, Any]:
         if len(t.children.get(a, [])) != 2:
             raise ValueError(f"{t.labels[a]} has {len(t.children.get(a, []))} branches; a range on one branch's "
                              "probability needs exactly two (the other takes the rest). For more, give the chance "
-                             "node a Dirichlet: `latris dt range <chance node> dirichlet --n 50`")
+                             "node a Dirichlet: `latris range set <chance node> dirichlet --n 50`")
         if br is None or br.probability is None:
             raise ValueError(f"{label} has no probability yet; set one (`latris dt branch -p`) first")
         return {"id": edge.id, "label": f"P({t.uncertainty[a]} = {t.branch_label(edge.id, b)})",
@@ -253,16 +251,10 @@ def clear_range(model_type: str, target: str, *, quantity: str | None = None, st
                               root=root)
 
 
-def _ranged(model_type: str, target: str, quantity: str | None, strategy: str | None, paths) -> dict[str, Any]:
-    t = _target(model_type, target, quantity, strategy, paths)
-    t["key"] = f"{t['id']}|{t['cell']}"
-    e = next((x for x in ranges(model_type, paths) if f"{x.target_id}|{x.parameter_cell_id}" == t["key"]), None)
-    if e is None:
-        raise ValueError(f"{t['label']} has no range yet; give it one (`latris "
-                         f"{'dt' if model_type == 'decision_tree' else model_type} range`) before correlating it")
-    if e.distribution == "dirichlet":
-        raise ValueError(f"{t['label']} is a set of probabilities (a Dirichlet); correlate single values")
-    return t
+def _names(quantity: str | None, strategy: str | None):  # noqa: ANN202
+    from latris.operations.ranges import RangeOptions
+
+    return RangeOptions(quantity=quantity, strategy=strategy)
 
 
 def set_correlation(
@@ -281,75 +273,27 @@ def set_correlation(
     checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ParameterCorrelation, str]:
-    """Say two ranged values move together — rank correlation ``rho`` (e.g. two estimates from one study)."""
-    pair = {"target": target, "other": other, "rho": rho, "quantity": quantity, "other_quantity": other_quantity,
-            "strategy": strategy, "other_strategy": other_strategy}
-    entries, sha = set_correlations(model_type, [pair], rationale=rationale, source_id=source_id, origin=origin,
-                                    checked=checked, root=root)
-    return entries[0], sha
+    """Say two ranged values move together (``operations/ranges.set_correlation``)."""
+    from latris.operations import ranges as rg
+
+    return rg.set_correlation(model_type, target, other, rho, options=_names(quantity, strategy),
+                              other_options=_names(other_quantity, other_strategy), rationale=rationale,
+                              source_id=source_id, origin=origin, checked=checked, root=root)
 
 
-def set_correlations(
-    model_type: str,
-    pairs: list[dict[str, Any]],
-    *,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    checked: bool = False,
-    root: Path | None = None,
-) -> tuple[list[ParameterCorrelation], str]:
-    """Several correlations at once, checked together (one commit): a set that holds jointly can fail as soon as
-    any one of it is added alone. Each pair holds ``target``, ``other``, ``rho`` and optionally ``quantity``,
-    ``other_quantity``, ``strategy`` and ``other_strategy``."""
-    paths = require_project(root)
-    s = unc.load(paths)
-    entries, labels = [], []
-    for p in pairs:
-        a = _ranged(model_type, p["target"], p.get("quantity"), p.get("strategy"), paths)
-        b = _ranged(model_type, p["other"], p.get("other_quantity"), p.get("other_strategy"), paths)
-        entry = ParameterCorrelation(target_id=a["id"], a=a["key"], b=b["key"], rho=p["rho"], rationale=rationale,
-                                     source_id=source_id, origin=origin, checked=check(paths.root, checked))
-        s.correlations = [c for c in s.correlations if {c.a, c.b} != {a["key"], b["key"]}] + [entry]
-        entries.append(entry)
-        labels.append((a, b, p["rho"]))
-    mine = correlations(model_type, s)
-    smp.correlation_matrix(sorted({k for p in mine for k in p}), mine)  # refuses an impossible set
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    if len(labels) == 1:
-        a, b, rho = labels[0]
-        subject = f"Correlate {a['label']} with {b['label']}: rank correlation {rho:g}"
-    else:
-        subject = f"Correlate {len(labels)} pairs of ranged values"
-    body = "".join(f"a: {a['key']}\nb: {b['key']}\nrho: {rho}\n" for a, b, rho in labels)
-    sha = auto_commit(paths.root, subject=subject,
-                      body=f"{body}origin: {origin}\nsource_id: {source_id}\nreason: {rationale}",
-                      paths=[paths.parameter_uncertainty_yaml])
-    return entries, sha
+def set_correlations(model_type: str, pairs: list[dict[str, Any]], **kwargs: Any
+                     ) -> tuple[list[ParameterCorrelation], str]:
+    """Several correlations at once, in one commit (``operations/ranges.set_correlations``)."""
+    from latris.operations import ranges as rg
 
-
-def clear_correlation(model_type: str, target: str, other: str, *, quantity: str | None = None,
-                      other_quantity: str | None = None, strategy: str | None = None,
-                      other_strategy: str | None = None, root: Path | None = None) -> str:
-    paths = require_project(root)
-    a = _target(model_type, target, quantity, strategy, paths)
-    b = _target(model_type, other, other_quantity, other_strategy, paths)
-    keys = {f"{a['id']}|{a['cell']}", f"{b['id']}|{b['cell']}"}
-    s = unc.load(paths)
-    kept = [c for c in s.correlations if {c.a, c.b} != keys]
-    if len(kept) == len(s.correlations):
-        raise ValueError(f"{a['label']} and {b['label']} aren't correlated")
-    s.correlations = kept
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    return auto_commit(paths.root, subject=f"Clear the correlation of {a['label']} with {b['label']}",
-                       paths=[paths.parameter_uncertainty_yaml])
+    return rg.set_correlations(model_type, pairs, **kwargs)
 
 
 def correlations(model_type: str, store=None, paths=None) -> dict[tuple[str, str], float]:
     """This type's correlations, by the keys of the two ranges they join."""
-    store = store if store is not None else unc.load(paths)
-    prefix = f"|{model_type}:"
-    return {(c.a, c.b): c.rho for c in store.correlations if prefix in c.a and prefix in c.b}
+    from latris.operations import ranges as rg
+
+    return rg.correlations(model_type, store, paths)
 
 
 def _correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[dict[str, Any]]:
@@ -363,8 +307,9 @@ def _correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[di
 
 def ranges(model_type: str, paths) -> list[ParameterUncertainty]:
     """This type's PSA ranges."""
-    return [e for e in unc.load(paths).entries
-            if (e.parameter_cell_id or "").startswith(f"{model_type}:") and e.distribution != "unknown"]
+    from latris.operations import ranges as rg
+
+    return rg.entries(model_type, paths)
 
 
 def describe_cell(cell: str) -> tuple[str, str | None]:
@@ -580,7 +525,7 @@ def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
     scalar, sets, labels, points, _ = _dt_inputs(t, ranges("decision_tree", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "
-                         "(e.g. `latris dt range 'Launched, high demand' normal --mean 500 --sd 100`)")
+                         "(e.g. `latris range set 'Launched, high demand' normal --mean 500 --sd 100`)")
     sign = t.sign
     point = _dt_options(t, dt.rollback(t)[0])
     prob = formalisms.get("decision_tree").problem.build(paths, {})  # type: ignore[union-attr]
@@ -832,7 +777,7 @@ def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
     scalar, sets, labels, points, leaving, _ = _mk_inputs(m, ranges("markov", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "
-                         "(e.g. `latris markov range 'Healthy -> Sick' beta --mean 0.1 --sd 0.02`)")
+                         "(e.g. `latris range set 'Healthy -> Sick' beta --mean 0.1 --sd 0.02`)")
     s = m.settings
     strategies = m.strategy_names()
     names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]

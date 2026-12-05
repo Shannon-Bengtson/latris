@@ -402,7 +402,8 @@ def _run_sensitivity(a, root: Path) -> str:
 
     if not a.target or not a.state:
         raise ValueError("a BN sensitivity analysis needs a target and a state")
-    result = bn_sensitivity.sensitivity(a.target, a.state, evidence=a.evidence or None, root=root)
+    result = bn_sensitivity.sensitivity(a.target, a.state, evidence=a.evidence or None,
+                                        interventions=a.interventions or None, root=root)
     return bn_sensitivity.record_sensitivity(result, root=root)[1]
 
 
@@ -483,6 +484,7 @@ def _def_sensitivity(p: dict[str, Any]):
     return make_analysis(
         kind="bn_sensitivity", target=labels.get(p["target_id"], p["target_id"]), state=p["target_state"],
         evidence={labels.get(k, k): v for k, v in (p.get("evidence") or {}).items()},
+        interventions={labels.get(k, k): v for k, v in (p.get("interventions") or {}).items()},
     )
 
 
@@ -866,7 +868,8 @@ def _range_slot(paths, node: str, options) -> Any:  # noqa: ANN001
         raise ValueError(f"{label} has no probability table yet; set one before describing its uncertainty")
     row = options.row
     if not row:
-        return InputSlot(node_id, f"{label}'s probabilities", BN_TABLE, None, probability_set=True)
+        return InputSlot(node_id, f"{label}'s probabilities", BN_TABLE, None, probability_set=True,
+                         clears_parts=True)
     if node_id in noisy:
         raise ValueError(f"{label} is a Noisy-OR; its uncertainty applies to the whole table, not one row")
     table = tables[node_id]
@@ -935,7 +938,7 @@ register(Formalism(
                    kind="bn-sensitivity", title="Probability sensitivity", render=_render_sensitivity,
                    analysis="bn_sensitivity", run=_run_sensitivity, definition=_def_sensitivity,
                    claims=_claims_sensitivity, charts=lambda p: [("bn-tornado", {})], chart_kinds=("bn-tornado",),
-                   subtitle=_subtitle_target),
+                   subtitle=_subtitle_target, methods=("tornado",)),
     ),
     scope_noun="network",
     source_label="Network",
@@ -951,7 +954,7 @@ register(Formalism(
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
     # A BN query is quick, but each table is a group of many columns; recorded per question asked.
-    problem=ProblemSource(_problem, "latris bn set-uncertainty", options=frozenset({"variable", "state", "evidence"}),
+    problem=ProblemSource(_problem, "latris range set", options=frozenset({"variable", "state", "evidence"}),
                           default_n=(256, 20), keyed_by_output=True),
     range_slot=_range_slot,
     range_options=frozenset({"row"}),

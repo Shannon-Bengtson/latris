@@ -112,6 +112,11 @@ class ResultKind:
     # compares options → options; varies inputs one by one or apportions → sensitivity; samples the inputs
     # together → uncertainty; otherwise → base_case). Required: construction fails without one.
     step: str = ""
+    # The methods it offers at its step, which `latris analyse <step> --method` picks between: a sensitivity
+    # analysis is a "tornado" (one input at a time over its range), a "sweep" (one input over a grid) or
+    # global ("sobol", "morris"; the method is then one of its options). Every one at analyse.sensitivity
+    # declares at least one (``operations/analyse_step.py``).
+    methods: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         require_step(self.step, "analyse")

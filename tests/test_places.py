@@ -51,13 +51,13 @@ def test_every_help_topic_has_a_place() -> None:
         ("node add", "build.structure"),
         ("project choose", "frame.model_type"),
         ("sd set-constant", "formalise.values"),
-        ("sd set-uncertainty", "formalise.ranges"),
+        ("range set", "formalise.ranges"),
         ("sd set-scenario", "formalise.scenarios"),
-        ("dt uncertainty", "formalise.definitions"),  # names which chance nodes share an uncertainty
+        ("dt share-chance", "formalise.definitions"),  # names which chance nodes share an uncertainty
         ("bn learn", "formalise.values"),  # writes values from data: Formalise, not Analyse
         ("sd loops", "analyse.base_case"),
         ("analyse loops", "analyse.structural"),
-        ("dt psa", "analyse.uncertainty"),
+        ("analyse uncertainty", "analyse.uncertainty"),
         ("mcda analyse", "analyse.options"),
         ("toc impact", "analyse.estimation"),
         ("ft check", "checks"),
@@ -87,9 +87,11 @@ def test_cli_and_routes_agree_on_shared_operations(routes) -> None:
     by_route = {(m, p): place for m, p, place in routes}
     cli = dict(cli_places())
     for command, method, path in [
-        ("sd monte-carlo", "POST", "/api/sd/monte-carlo"),
+        ("analyse uncertainty", "POST", "/api/analysis/uncertainty"),
+        ("analyse sensitivity", "POST", "/api/analysis/sensitivity"),
+        ("range set", "POST", "/api/ranges"),
+        ("range correlate", "POST", "/api/ranges/correlation"),
         ("bn compare", "POST", "/api/bn/compare"),
-        ("eq sweep", "POST", "/api/eq/sweep"),
         ("contract check", "GET", "/api/contract/check"),
         ("export md", "GET", "/api/export/markdown"),
         ("fcm set-weight", "POST", "/api/fcm/weight"),
@@ -151,7 +153,7 @@ def test_capabilities_list_commands_with_their_place() -> None:
     from latris.operations.capabilities import build_capability_manifest
 
     commands = {c["command"]: c["place"] for c in build_capability_manifest()["commands"]}
-    assert commands["sd monte-carlo"] == "analyse.uncertainty"
+    assert commands["analyse uncertainty"] == "analyse.uncertainty"
     assert commands == dict(cli_places())
 
 
@@ -164,7 +166,7 @@ def test_openapi_carries_each_routes_place(tmp_path: Path) -> None:
         paths = app_module.create_app(project_root=tmp_path).openapi()["paths"]
     finally:
         app_module._register_plugins = saved
-    assert paths["/api/sd/monte-carlo"]["post"]["x-latris-place"] == "analyse.uncertainty"
+    assert paths["/api/analysis/uncertainty"]["post"]["x-latris-place"] == "analyse.uncertainty"
     assert paths["/api/mcda/analyse"]["post"]["x-latris-place"] == "analyse.options"
     missing = [(p, m) for p, ops in paths.items() for m, op in ops.items() if "x-latris-place" not in op]
     assert missing == []

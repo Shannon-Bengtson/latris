@@ -47,10 +47,30 @@ def _fails(*args: str) -> str:
     return result.output
 
 
+def _top(*args: str) -> str:
+    """A shared command (``latris range``, ``latris analyse``) on this model."""
+    result = runner.invoke(app, [*args[:2], "--type", "sd", *args[2:]])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def _top_json(*args: str):
+    result = runner.invoke(app, ["--json", *args[:2], "--type", "sd", *args[2:]])
+    assert result.exit_code == 0, result.output
+    return json.loads(result.output)
+
+
+def _top_fails(*args: str) -> str:
+    result = runner.invoke(app, [*args[:2], "--type", "sd", *args[2:]])
+    assert result.exit_code != 0, result.output
+    return result.output
+
+
 def test_empty_listings(diagram) -> None:
     assert "no SD roles" in _ok("roles")
-    for cmd in ("equations", "stocks", "constants", "scenarios", "uncertainty"):
+    for cmd in ("equations", "stocks", "constants", "scenarios"):
         assert "(no" in _ok(cmd).lower() or _ok(cmd).strip(), cmd
+    assert "No ranges yet" in _top("range", "list")
 
 
 def test_json_listings_and_role_edits(bathtub) -> None:
@@ -100,7 +120,7 @@ def test_scenarios_compare_and_remove(bathtub) -> None:
     out = _ok("simulate", "-s", "Low drain", "--final-time", "20", "--no-record")
     assert "Low drain" in out
 
-    _ok("set-uncertainty", "Inflow Rate", "uniform", "--min", "4", "--max", "6")
+    _top("range", "set", "Inflow Rate", "uniform", "--min", "4", "--max", "6")
     out = _ok("compare", "Water", "-s", "Low drain", "-s", "Lower drain", "--runs", "4", "--final-time", "10",
               "--dt", "1", "--no-record")
     assert "Low drain" in out
@@ -117,37 +137,40 @@ def test_scenarios_compare_and_remove(bathtub) -> None:
 
 
 def test_uncertainty_monte_carlo_and_sensitivity(bathtub) -> None:
-    assert "error" in _fails("set-uncertainty", "Drain Rate", "uniform")  # no bounds
-    _ok("set-uncertainty", "Drain Rate", "uniform", "--min", "0.05", "--max", "0.15", "--rationale", "inventory")
-    _ok("set-uncertainty", "Inflow Rate", "triangular", "--min", "4", "--mode", "5", "--max", "6")
-    _ok("set-uncertainty", "Water", "normal", "--mean", "100", "--sd", "5")
-    listed = _ok("uncertainty")
+    assert "error" in _top_fails("range", "set", "Drain Rate", "uniform")  # no bounds
+    _top("range", "set", "Drain Rate", "uniform", "--min", "0.05", "--max", "0.15", "--rationale", "inventory")
+    _top("range", "set", "Inflow Rate", "triangular", "--min", "4", "--mode", "5", "--max", "6")
+    _top("range", "set", "Water", "normal", "--mean", "100", "--sd", "5")
+    listed = _top("range", "list")
     assert "uniform" in listed and "triangular" in listed and "normal" in listed
-    assert len(_json("uncertainty")["result"]) == 3
+    assert len(_top_json("range", "list")["result"]["ranges"]) == 3
 
-    out = _ok("monte-carlo", "--runs", "6", "--seed", "7", "--final-time", "10", "--dt", "1", "-v", "Water",
-              "--sampling", "random", "--no-record")
+    mc = ("analyse", "uncertainty")
+    out = _top(*mc, "--runs", "6", "--seed", "7", "--set", "final_time=10", "--set", "dt=1", "--variable", "Water",
+               "--sampling", "random", "--no-record")
     assert "Water" in out
-    payload = _json("monte-carlo", "--runs", "4", "--final-time", "5", "--dt", "1", "--method", "euler",
-                    "--saveper", "1", "--no-record")
-    assert payload["result"]
-    assert "error" in _fails("monte-carlo", "--runs", "1", "--no-record")
+    payload = _top_json(*mc, "--runs", "4", "--set", "final_time=5", "--set", "dt=1", "--set", "method=euler",
+                        "--set", "saveper=1", "--no-record")
+    assert payload["result"]["result_kind"] == "sd-monte-carlo"
+    assert "error" in _top_fails(*mc, "--runs", "1", "--no-record")
 
-    out = _ok("sensitivity", "Water", "--final-time", "10", "--dt", "1", "--top", "2", "--pct", "20", "--no-record")
+    tornado = ("analyse", "sensitivity", "--method", "tornado", "--variable", "Water")
+    out = _top(*tornado, "--set", "final_time=10", "--set", "dt=1", "--pct", "20", "--no-record")
     assert "Drain Rate" in out or "Inflow Rate" in out
-    payload = _json("sensitivity", "Water", "--metric", "peak", "--final-time", "5", "--dt", "1",
-                    "--method", "euler", "--no-record")
-    assert payload["result"]
-    assert "error" in _fails("sensitivity", "Water", "--metric", "loudest", "--no-record")
+    payload = _top_json(*tornado, "--metric", "peak", "--set", "final_time=5", "--set", "dt=1",
+                        "--set", "method=euler", "--no-record")
+    assert payload["result"]["result_kind"] == "sd-sensitivity"
+    assert "error" in _top_fails(*tornado, "--metric", "loudest", "--no-record")
 
-    assert "cleared" in _ok("clear-uncertainty", "Water").lower()
-    assert "error" in _fails("clear-uncertainty", "Water")
+    assert "cleared" in _top("range", "clear", "Water").lower()
+    assert "error" in _top_fails("range", "clear", "Water")
 
 
 def test_recorded_runs(bathtub) -> None:
-    _ok("set-uncertainty", "Drain Rate", "uniform", "--min", "0.05", "--max", "0.15")
-    assert "recorded" in _ok("monte-carlo", "--runs", "4", "--final-time", "5", "--dt", "1")
-    assert "recorded" in _ok("sensitivity", "Water", "--final-time", "5", "--dt", "1")
+    _top("range", "set", "Drain Rate", "uniform", "--min", "0.05", "--max", "0.15")
+    assert "recorded" in _top("analyse", "uncertainty", "--runs", "4", "--set", "final_time=5", "--set", "dt=1")
+    assert "recorded" in _top("analyse", "sensitivity", "-m", "tornado", "--variable", "Water",
+                              "--set", "final_time=5", "--set", "dt=1")
 
 
 def test_loops(bathtub) -> None:

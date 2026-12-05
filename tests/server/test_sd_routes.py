@@ -114,19 +114,24 @@ def test_scenarios_and_results(client):
 
 def test_uncertainty_monte_carlo_and_sensitivity(client):
     pytest.importorskip("scipy")
-    bad = client.post("/api/sd/uncertainty", json={"target": "Drain Rate", "distribution": "uniform",
-                                                   "params": {"min": 1, "max": 2}})
+    bad = client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
+                                           "params": {"min": 1, "max": 2}})
     assert bad.status_code == 422
-    ok = client.post("/api/sd/uncertainty", json={"target": "Drain Rate", "distribution": "uniform",
-                                                  "params": {"min": 0.05, "max": 0.2}})
+    ok = client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
+                                          "params": {"min": 0.05, "max": 0.2}})
     assert ok.status_code == 200
-    assert client.get("/api/sd/uncertainty").json()["count"] == 1
-    mc = client.post("/api/sd/monte-carlo", json={"runs": 20, "final_time": 5, "method": "euler"}).json()
-    assert mc["result"]["succeeded"] == 20 and mc["run_id"]
-    sens = client.post("/api/sd/sensitivity", json={"variable": "Water", "final_time": 5, "record": False}).json()
-    assert sens["result"]["parameters"][0]["label"] == "Drain Rate" and "run_id" not in sens
-    assert client.post("/api/sd/sensitivity", json={"variable": "Nope"}).status_code == 422
-    assert client.delete("/api/sd/uncertainty/Drain Rate").status_code == 200
+    assert len(client.get("/api/ranges", params={"model_type": "sd"}).json()["ranges"]) == 1
+    settings = {"final_time": 5, "method": "euler"}
+    mc = client.post("/api/analysis/uncertainty", json={"model_type": "sd",
+                                                        "options": {"runs": 20, "settings": settings}}).json()
+    assert mc["result"]["result"]["succeeded"] == 20 and mc["result"]["run_id"]
+    sens = client.post("/api/analysis/sensitivity", json={
+        "model_type": "sd", "method": "tornado", "options": {"variable": "Water", "settings": {"final_time": 5}},
+        "record": False}).json()
+    assert sens["result"]["result"]["parameters"][0]["label"] == "Drain Rate" and sens["result"]["run_id"] is None
+    assert client.post("/api/analysis/sensitivity", json={"model_type": "sd", "method": "tornado",
+                                                          "options": {"variable": "Nope"}}).status_code == 422
+    assert client.post("/api/ranges/clear", json={"model_type": "sd", "target": "Drain Rate"}).status_code == 200
 
 
 def test_loops_route(client):
@@ -181,12 +186,12 @@ def test_clear_uncertainty(client, sd_bathtub_root):
     from latris.repo.layout import ProjectPaths
 
     drain = _node_id(sd_bathtub_root, "Drain Rate")
-    assert client.post("/api/sd/uncertainty", json={"target": "Drain Rate", "distribution": "uniform",
-                                                    "params": {"min": 0.05, "max": 0.2}}).status_code == 200
-    r = client.delete(f"/api/sd/uncertainty/{drain}")
+    assert client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
+                                            "params": {"min": 0.05, "max": 0.2}}).status_code == 200
+    r = client.post("/api/ranges/clear", json={"model_type": "sd", "target": drain})
     assert r.status_code == 200 and r.json()["result"] == {"cleared": drain}
     assert r.json()["commit_sha"] == git.head_sha(sd_bathtub_root)
     assert uncertainty.load(ProjectPaths(sd_bathtub_root)).entries == []
-    again = client.delete(f"/api/sd/uncertainty/{drain}")
+    again = client.post("/api/ranges/clear", json={"model_type": "sd", "target": drain})
     assert again.status_code == 422 and "no uncertainty range to clear" in again.json()["detail"]
-    assert client.delete("/api/sd/uncertainty/Nope").status_code == 404
+    assert client.post("/api/ranges/clear", json={"model_type": "sd", "target": "Nope"}).status_code == 404

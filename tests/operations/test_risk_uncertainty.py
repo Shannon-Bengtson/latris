@@ -278,15 +278,15 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
 
     root = release
     runner = CliRunner()
-    r = runner.invoke(app, ["et", "uncertainty", "Ignition", "--given", "Gas detected=no", "--median", "0.3",
+    r = runner.invoke(app, ["range", "set", "-t", "event_tree", "Ignition", "--given", "Gas detected=no", "--median", "0.3",
                             "--error-factor", "2"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["et", "uncertainty", "Gas release", "uniform", "--min", "0.01", "--max", "0.04",
+    r = runner.invoke(app, ["range", "set", "-t", "event_tree", "Gas release", "uniform", "--min", "0.01", "--max", "0.04",
                             "--verified"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["et", "monte-carlo", "--runs", "500", "--output", "Fire"])
+    r = runner.invoke(app, ["analyse", "uncertainty", "-t", "event_tree", "--runs", "500", "--target", "Fire"])
     assert r.exit_code == 0, r.output
-    assert "What drives Fire (per year)" in r.output
+    assert "et-monte-carlo" in r.output and "Fire (per year)" in r.output
 
     md = render(ProjectPaths(root), model_type="event_tree", ai=False)
     assert "Event tree: uncertainty (Monte Carlo)" in md and "Rank correlation" in md
@@ -313,15 +313,17 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
     assert len(ru.specs("event_tree", ProjectPaths(other))) == 2
 
     client = TestClient(create_app(project_root=root))
-    r = client.post("/api/et/uncertainty", json={"target": "Ignition", "distribution": "uniform",
+    r = client.post("/api/ranges", json={"model_type": "event_tree", "target": "Ignition", "distribution": "uniform",
                                                  "params": {"min": 0.0, "max": 0.05}})
     assert r.status_code == 422 and "lies outside" in r.json()["detail"]
-    r = client.post("/api/et/uncertainty", json={"target": "Ignition", "params": {"median": 0.1,
+    r = client.post("/api/ranges", json={"model_type": "event_tree", "target": "Ignition", "params": {"median": 0.1,
                                                                                     "error_factor": 3}})
     assert r.status_code == 200 and r.json()["result"]["distribution"] == "lognormal"
-    listed = client.get("/api/et/uncertainty").json()
-    assert listed["count"] == 3 and {u["distribution"] for u in listed["uncertainty"]} >= {"lognormal"}
-    assert client.get("/api/ft/uncertainty").json()["count"] == 0  # each type lists only its own
-    r = client.post("/api/et/monte-carlo", json={"runs": 300, "record": False})
+    listed = client.get("/api/ranges", params={"model_type": "event_tree"}).json()
+    assert len(listed["ranges"]) == 3 and {u["distribution"] for u in listed["ranges"]} >= {"lognormal"}
+    assert client.get("/api/ranges", params={"model_type": "fault_tree"}).json()["ranges"] == []  # only its own
+    r = client.post("/api/analysis/uncertainty", json={"model_type": "event_tree", "options": {"runs": 300},
+                                                       "record": False})
     assert r.status_code == 200 and r.json()["commit_sha"] is None
-    assert client.post("/api/ft/monte-carlo", json={"runs": 300}).status_code == 422  # no fault tree here
+    assert client.post("/api/analysis/uncertainty", json={"model_type": "fault_tree",
+                                                          "options": {"runs": 300}}).status_code == 422

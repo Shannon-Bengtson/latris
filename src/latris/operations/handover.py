@@ -342,7 +342,7 @@ def _stale_results(project: _Project) -> list[HandoverItem]:
         f"{len(out_of_date)} result{'s' if len(out_of_date) != 1 else ''} in the report "
         f"{'were' if len(out_of_date) != 1 else 'was'} computed before the model last changed",
         fix="run each analysis again, or leave it out of the report",
-        command="re-run it (e.g. `latris sd simulate`, `latris sd monte-carlo`), or `latris results hide <run>`",
+        command="re-run it (e.g. `latris sd simulate`, `latris analyse uncertainty`), or `latris results hide <run>`",
         area="results",
         examples=[r.run.output_summary[:120] for r in out_of_date[:5]],
     )]

@@ -1,5 +1,5 @@
 """Graph analysis routes — loops, propagation, d-separation, blanket, paths, effect estimates (and their
-hand-off: a brief out, an external estimate back), global sensitivity."""
+hand-off: a brief out, an external estimate back), and each type's uncertainty and sensitivity analysis."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "*": "analyse.structural",
-    "global_sensitivity": "analyse.sensitivity",
-    "tornado": "analyse.sensitivity",
+    "uncertainty": "analyse.uncertainty",
+    "sensitivity": "analyse.sensitivity",
     "estimation_brief": "analyse.estimation",
     "record_external_estimate": "analyse.estimation",
     "review_external_estimate": "analyse.estimation",
@@ -127,49 +127,33 @@ def adjustment_sets_route(
     }
 
 
-class GlobalSensitivityRequest(BaseModel):
-    model_type: str
-    method: str = "sobol"
-    n: int | None = None
-    seed: int = 1234
-    output: str | None = None
-    variable: str | None = None  # SD: the variable; BN: the factor asked about
-    metric: str | None = None  # SD only
-    state: str | None = None  # BN only
-    evidence: dict[str, str] = {}  # BN only
+class StepRequest(BaseModel):
+    model_type: str | None = None  # default: the project's first
+    method: str | None = None  # sensitivity: sobol | morris | tornado | sweep, where the type offers several
+    options: dict[str, Any] = {}  # the type's analysis options (`GET /api/analyses` lists them)
     record: bool = True
 
 
-@router.post("/global-sensitivity")
-def global_sensitivity(body: GlobalSensitivityRequest, root: Root) -> dict[str, Any]:
-    """Sobol indices or Morris screening over every input with a range (operations/global_sensitivity.py)."""
-    from latris.operations import global_sensitivity as gs
+def _step(step: str, body: StepRequest, root: Any) -> dict[str, Any]:
+    from latris.operations import analyse_step
 
-    payload = gs.analyse(body.model_type, method=body.method, n=body.n, seed=body.seed, output=body.output,
-                         variable=body.variable, metric=body.metric, state=body.state,
-                         evidence=body.evidence or None, root=root)
-    sha = None
-    if body.record:
-        sha, payload["run_id"] = gs.record(payload, root=root)
-    return {"result": payload, "commit_sha": sha}
+    out = analyse_step.analyse(step, model_type=body.model_type, method=body.method, options_given=body.options,
+                               record=body.record, root=root)
+    return {"result": out, "commit_sha": out["commit_sha"]}
 
 
-class TornadoRequest(BaseModel):
-    model_type: str
-    output: str | None = None
-    record: bool = True
+@router.post("/uncertainty")
+def uncertainty(body: StepRequest, root: Root) -> dict[str, Any]:
+    """The type's uncertainty analysis: a Monte Carlo over every value with a range (for a decision tree or
+    Markov model, its PSA). Returns the result kind, its payload and the recorded run (operations/analyse_step.py)."""
+    return _step("uncertainty", body, root)
 
 
-@router.post("/tornado")
-def tornado(body: TornadoRequest, root: Root) -> dict[str, Any]:
-    """Each input with a range swung over its 5th–95th percentile, the rest at their points (operations/tornado.py)."""
-    from latris.operations import tornado as t
-
-    payload = t.analyse(body.model_type, output=body.output, root=root)
-    sha = None
-    if body.record:
-        sha, payload["run_id"] = t.record(payload, root=root)
-    return {"result": payload, "commit_sha": sha}
+@router.post("/sensitivity")
+def sensitivity(body: StepRequest, root: Root) -> dict[str, Any]:
+    """The type's sensitivity analysis by ``method``: a tornado, Sobol indices, Morris screening or an equation
+    model's sweep (operations/analyse_step.py)."""
+    return _step("sensitivity", body, root)
 
 
 @router.get("/estimation-brief")

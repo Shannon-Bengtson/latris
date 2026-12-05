@@ -19,8 +19,8 @@ PLACE = {
     "brief_cmd": "analyse.estimation",
     "record_estimate_cmd": "analyse.estimation",
     "review_estimate_cmd": "analyse.estimation",
-    "global_sensitivity_cmd": "analyse.sensitivity",
-    "tornado_cmd": "analyse.sensitivity",
+    "uncertainty_cmd": "analyse.uncertainty",
+    "sensitivity_cmd": "analyse.sensitivity",
 }
 console = Console()
 
@@ -358,135 +358,148 @@ def estimate_cmd(
     emit(payload, human=human, commit_sha=sha)
 
 
-@app.command("global-sensitivity")
+def _pairs(items: list[str], flag: str) -> dict[str, str]:
+    out = {}
+    for item in items:
+        if "=" not in item:
+            raise typer.BadParameter(f"{flag} takes 'Name=value', not {item!r}")
+        k, v = item.split("=", 1)
+        out[k.strip()] = v.strip()
+    return out
+
+
+def _option_values(items: list[str]) -> dict[str, object]:
+    """``--option name=value``: an option this command has no flag for, its value read as JSON where it parses
+    (``soft={"Rain": {"yes": 0.7, "no": 0.3}}``) and as text otherwise."""
+    import json
+
+    out: dict[str, object] = {}
+    for k, v in _pairs(items, "--option").items():
+        try:
+            out[k] = json.loads(v)
+        except ValueError:
+            out[k] = v
+    return out
+
+
+def _settings(items: list[str]) -> dict[str, float | str]:
+    out: dict[str, float | str] = {}
+    for k, v in _pairs(items, "--set").items():
+        try:
+            out[k] = float(v)
+        except ValueError:
+            out[k] = v
+    return out
+
+
+def _run_step(step: str, model_type: str | None, method: str | None, given: dict, no_record: bool) -> None:
+    from rich.markdown import Markdown
+    from rich.markup import escape
+
+    from latris.operations import analyse_step
+
+    out = analyse_step.analyse(step, model_type=model_type, method=method, options_given=given,
+                               record=not no_record)
+
+    def human() -> None:
+        console.print(f"[bold]{escape(out['result_kind'])}[/bold]\n")
+        console.print(Markdown("\n".join(analyse_step.render(out))))
+        if out["commit_sha"]:
+            console.print(f"\nrecorded · run [cyan]{out['run_id'][:18]}…[/cyan] · commit "
+                          f"[cyan]{out['commit_sha'][:10]}[/cyan]")
+
+    emit(out, human=human, commit_sha=out["commit_sha"])
+
+
+TYPE_HELP = "The model type (default: the project's first)."
+TARGET_HELP = ("What to analyse, where the type asks: a fault tree's, bow-tie's or event tree's result, a "
+               "Bayesian network's factor, an equation model's output.")
+EVIDENCE_HELP = "Bayesian network: an observed state, 'Factor=state' (repeatable)."
+OPTION_HELP = "Any other option of the type's analysis, 'name=value' (JSON where it parses; repeatable)."
+SET_HELP = "System dynamics: a setting for the run, 'Name=value' (repeatable)."
+
+
+@app.command("uncertainty")
 @handle_cli_errors
-def global_sensitivity_cmd(
-    model_type: str = typer.Argument(...,
-                                     help="fault_tree | bow_tie | event_tree | decision_tree | markov | sd | bn"),
-    method: str = typer.Option("sobol", "--method", help="sobol (variance shares) | morris (a cheaper screen)."),
+def uncertainty_cmd(
+    model_type: str | None = typer.Option(None, "--type", "-t", help=TYPE_HELP),
+    runs: int | None = typer.Option(None, "--runs", "-n", help="Number of sampled runs (default: the type's)."),
+    seed: int | None = typer.Option(None, "--seed", help="The same seed gives the same runs."),
+    sampling: str | None = typer.Option(None, "--sampling", help="lhs (Latin hypercube, the default) | random."),
+    target: str | None = typer.Option(None, "--target", help=TARGET_HELP),
+    state: str | None = typer.Option(None, "--state", help="Bayesian network: the state of --target."),
+    evidence: list[str] = typer.Option([], "--evidence", "-e", help=EVIDENCE_HELP),
+    variables: list[str] = typer.Option([], "--variable", help="System dynamics: a variable to follow "
+                                                                "(repeatable; default every stock)."),
+    scenario: str | None = typer.Option(None, "--scenario", help="A saved scenario to run under."),
+    settings: list[str] = typer.Option([], "--set", help=SET_HELP),
+    option: list[str] = typer.Option([], "--option", help=OPTION_HELP),
+    no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it."),
+) -> None:
+    """How sure is the result, given how sure its inputs are?
+
+    Samples every value with a range (`latris range set`) together, many
+    times, and runs the model each time: a Monte Carlo for every type, which
+    for a decision tree or Markov model is a probabilistic sensitivity
+    analysis (PSA: the chance each option is best, the expected value of
+    perfect information, and for a Markov model the cost-effectiveness
+    acceptability curve). A value with no range is held at its value.
+    """
+    given = {"runs": runs, "seed": seed, "sampling": sampling, "target": target, "state": state,
+             "evidence": _pairs(evidence, "--evidence"), "variables": variables, "scenario": scenario,
+             "settings": _settings(settings), **_option_values(option)}
+    _run_step("uncertainty", model_type, None, given, no_record)
+
+
+@app.command("sensitivity")
+@handle_cli_errors
+def sensitivity_cmd(
+    model_type: str | None = typer.Option(None, "--type", "-t", help=TYPE_HELP),
+    method: str | None = typer.Option(None, "--method", "-m", help="sobol (variance shares) | morris (a cheaper "
+                                                                  "screen) | tornado (one input at a time) | "
+                                                                  "sweep (equation models: one input across a "
+                                                                  "range). Required where the type offers "
+                                                                  "several."),
     n: int | None = typer.Option(None, "-n", help="Sobol: base samples, a power of two (default 512; SD 128). "
                                                    "Morris: trajectories (default 20; SD 10)."),
-    seed: int = typer.Option(1234, "--seed", help="The same seed gives the same runs."),
+    seed: int | None = typer.Option(None, "--seed", help="The same seed gives the same runs."),
     output: str | None = typer.Option(None, "--output", help="The result to headline (default: the model's main "
-                                                             "one — the top event, the best option's advantage, "
+                                                             "one: the top event, the best option's advantage, "
                                                              "the net benefit at the willingness to pay)."),
-    variable: str | None = typer.Option(None, "--variable", help="SD: the variable (default: the first stock). "
-                                                                  "BN: the factor whose probability to explain."),
-    state: str | None = typer.Option(None, "--state", help="BN: the state of --variable (default: its first)."),
-    evidence: list[str] = typer.Option([], "--evidence", "-e", help="BN: an observed state, 'Factor=state' "
-                                                                     "(repeatable)."),
+    target: str | None = typer.Option(None, "--target", help=TARGET_HELP),
+    variable: str | None = typer.Option(None, "--variable", help="System dynamics: the variable (default: the "
+                                                                  "first stock)."),
     metric: str | None = typer.Option(None, "--metric",
-                                      help="SD: final | peak | peak-time | min | mean | total | at:T."),
+                                      help="System dynamics: final | peak | peak-time | min | mean | total | at:T."),
+    state: str | None = typer.Option(None, "--state", help="Bayesian network: the state (default: its first)."),
+    evidence: list[str] = typer.Option([], "--evidence", "-e", help=EVIDENCE_HELP),
+    swing_input: str | None = typer.Option(None, "--input", help="Equation model sweep: the input to vary."),
+    low: float | None = typer.Option(None, "--low", help="Equation model sweep: the low end."),
+    high: float | None = typer.Option(None, "--high", help="Equation model sweep: the high end."),
+    steps: int | None = typer.Option(None, "--steps", help="Equation model sweep: how many points."),
+    pct: float | None = typer.Option(None, "--pct", help="System dynamics tornado: swing each value ±pct% where "
+                                                         "it has no range."),
+    scenario: str | None = typer.Option(None, "--scenario", help="A saved scenario to run under."),
+    settings: list[str] = typer.Option([], "--set", help=SET_HELP),
+    option: list[str] = typer.Option([], "--option", help=OPTION_HELP),
     no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it."),
 ) -> None:
-    """Which uncertain inputs does the result depend on, alone and through interactions?
+    """Which uncertain inputs does the result depend on?
 
-    Varies every input that has a range (`ft|bowtie|et uncertainty`, `dt|markov
-    range`, `sd set-uncertainty`, `bn set-uncertainty`) together over its
-    distribution; a set of probabilities (a Bayesian-network table, a chance
-    node's branches) counts as one input. Sobol
-    indices give the share of the result's variance each input explains on
-    its own (S1) and with its interactions (ST); an input with ST near 0
-    could be fixed anywhere in its range. Morris screening ranks inputs in
-    far fewer runs (μ*), with σ flagging interactions or non-linearity.
+    A tornado swings each input with a range from its 5th to its 95th
+    percentile, the rest at their values, and ranks the inputs by how far the
+    result moves: two runs per input, and the easiest to read. Sobol indices
+    (global sensitivity) vary every input together and give the share of the
+    result's variance each explains alone (S1) and with its interactions
+    (ST); Morris screening ranks them in far fewer runs. A set of
+    probabilities moves as a whole: the tornado holds it, Sobol and Morris
+    count it as one input.
     """
-    from rich.markup import escape
-
-    from latris.operations import global_sensitivity as gs
-
-    ev = {}
-    for e in evidence:
-        if "=" not in e:
-            raise typer.BadParameter(f"--evidence takes 'Factor=state', not {e!r}")
-        k, v = e.split("=", 1)
-        ev[k.strip()] = v.strip()
-    payload = gs.analyse(model_type, method=method, n=n, seed=seed, output=output, variable=variable, metric=metric,
-                         state=state, evidence=ev or None)
-    sha = None
-    if not no_record:
-        sha, payload["run_id"] = gs.record(payload)
-
-    def g(x, pct=False) -> str:
-        return "—" if x is None else (f"{x:.0%}" if pct else f"{x:.3g}")
-
-    def human() -> None:
-        console.print(escape(gs.describe(payload)) + ".\n")
-        main = next(o for o in payload["outputs"] if o["output"] == payload["primary"])
-        t = Table(show_header=True, header_style="bold", title=f"Global sensitivity of {payload['primary']}")
-        if payload["method"] == "sobol":
-            for col in ("Input", "Total (ST)", "Alone (S1)", "Range checked"):
-                t.add_column(col, justify="left" if col == "Input" else "right")
-            for r in main["indices"]:
-                t.add_row(escape(r["input"]), f"{g(r['ST'], True)} ± {g(r['ST_conf'], True)}",
-                          f"{g(r['S1'], True)} ± {g(r['S1_conf'], True)}",
-                          "[yellow]no[/yellow]" if r["weak"] else "yes")
-        else:
-            for col in ("Input", "μ*", "± (95%)", "σ", "Range checked"):
-                t.add_column(col, justify="left" if col == "Input" else "right")
-            for r in main["indices"]:
-                t.add_row(escape(r["input"]), g(r["mu_star"]), g(r["mu_star_conf"]), g(r["sigma"]),
-                          "[yellow]no[/yellow]" if r["weak"] else "yes")
-        console.print(t)
-        for note in payload["notes"]:
-            console.print(f"[dim]{escape(note)}[/dim]")
-        if payload["fixed"]:
-            console.print("[dim]Held at their value (no range): " + escape(", ".join(payload["fixed"])) + "[/dim]")
-        console.print(f"[dim]{payload['runs']} model runs, seed {payload['seed']}[/dim]")
-        if sha:
-            console.print(f"\nrecorded · commit [cyan]{sha[:10]}[/cyan]")
-
-    emit(payload, human=human, commit_sha=sha)
-
-
-@app.command("tornado")
-@handle_cli_errors
-def tornado_cmd(
-    model_type: str = typer.Argument(..., help="fault_tree | bow_tie | event_tree | decision_tree | markov"),
-    output: str | None = typer.Option(None, "--output", help="The result to headline (default: the model's main "
-                                                             "one — the top event, the best option's advantage, "
-                                                             "the net benefit at the willingness to pay)."),
-    no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it."),
-) -> None:
-    """Which single uncertain input moves the result most?
-
-    Swings each input with a range from its 5th to its 95th percentile while
-    the others stay at their point values, and ranks the inputs by how far
-    the result moves. Two runs per input; what inputs do together is
-    `analyse global-sensitivity`'s. A set of probabilities moves as a whole,
-    so it is held. (SD and BN have their own: `sd sensitivity`, `bn
-    sensitivity`.)
-    """
-    from rich.markup import escape
-
-    from latris.operations import tornado
-
-    payload = tornado.analyse(model_type, output=output)
-    sha = None
-    if not no_record:
-        sha, payload["run_id"] = tornado.record(payload)
-
-    def g(x) -> str:
-        return "—" if x is None else f"{x:.4g}"
-
-    def human() -> None:
-        console.print(escape(tornado.describe(payload)) + ".\n")
-        t = Table(show_header=True, header_style="bold", title=f"What moves {payload['primary']}")
-        for col in ("Input", "Range (5th–95th)", "Result", "Swing", "Range checked"):
-            t.add_column(col, justify="left" if col == "Input" else "right")
-        for r in payload["parameters"]:
-            t.add_row(escape(r["label"]), f"{g(r['low'])} – {g(r['high'])}",
-                      f"{g(r['result_low'])} – {g(r['result_high'])}", g(r["swing"]),
-                      "[yellow]no[/yellow]" if r["weak"] else "yes" if r["checked"] else "—")
-        console.print(t)
-        if payload["held"]:
-            console.print("[dim]Held (a set of probabilities): " + escape(", ".join(payload["held"])) + "[/dim]")
-        if payload["fixed"]:
-            console.print("[dim]No range, not swung: " + escape(", ".join(payload["fixed"])) + "[/dim]")
-        console.print(f"[dim]{payload['runs']} model runs[/dim]")
-        if sha:
-            console.print(f"\nrecorded · commit [cyan]{sha[:10]}[/cyan]")
-
-    emit(payload, human=human, commit_sha=sha)
+    given = {"n": n, "seed": seed, "output": output, "target": target, "variable": variable, "metric": metric,
+             "state": state, "evidence": _pairs(evidence, "--evidence"), "input": swing_input, "low": low,
+             "high": high, "steps": steps, "pct": pct, "scenario": scenario, "settings": _settings(settings),
+             **_option_values(option)}
+    _run_step("sensitivity", model_type, method, given, no_record)
 
 
 def _column_map(column: list[str] | None) -> dict[str, str]:

@@ -70,9 +70,9 @@ def test_surfaces(ft, monkeypatch):
 
     root = ft
     monkeypatch.chdir(root)
-    r = CliRunner().invoke(app, ["analyse", "tornado", "fault_tree"])
+    r = CliRunner().invoke(app, ["analyse", "sensitivity", "--method", "tornado"])
     assert r.exit_code == 0, r.output
-    assert "What moves Loss of cooling" in r.output and "Control fault" in r.output
+    assert "ft-tornado" in r.output and "Control fault" in r.output
 
     md = render(ProjectPaths(root), model_type="fault_tree", ai=False, chart_markers=True)
     assert "Fault Tree: what moves Loss of cooling" in md and "One-at-a-time sensitivity on the ranges" in md
@@ -88,7 +88,7 @@ def test_surfaces(ft, monkeypatch):
     assert any(x.startswith("analysis-run") for x in build_from_spec(spec, root=other).analyses)
 
     client = TestClient(create_app(project_root=root))
-    res = client.post("/api/analysis/tornado", json={"model_type": "fault_tree", "record": False})
+    res = client.post("/api/analysis/sensitivity", json={"method": "tornado", "record": False})
     assert res.status_code == 200 and res.json()["commit_sha"] is None
-    assert res.json()["result"]["parameters"][0]["label"] == "Control fault"
-    assert client.post("/api/analysis/tornado", json={"model_type": "sd"}).status_code == 422
+    assert res.json()["result"]["result"]["parameters"][0]["label"] == "Control fault"
+    assert client.post("/api/analysis/sensitivity", json={"model_type": "mcda", "method": "tornado"}).status_code == 422

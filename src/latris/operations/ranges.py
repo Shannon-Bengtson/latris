@@ -24,7 +24,7 @@ from latris.operations._actor import check
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model
-from latris.schema.attributes import ParameterUncertainty
+from latris.schema.attributes import ParameterCorrelation, ParameterUncertainty
 from latris.schema.common import ProvenanceOrigin
 
 OPTIONS = ("quantity", "given", "strategy", "row")
@@ -45,6 +45,9 @@ class InputSlot:
     noun: str = "value"  # how the check names the value: "probability", "frequency", "value"
     units: str | None = None
     probability_set: bool = False  # a set of probabilities: a Dirichlet worth n observations, and nothing else
+    # Clearing it also clears the ranges of its parts, whose cells start with ``<cell>:`` (a Bayesian network's
+    # table and each of its rows' ranges).
+    clears_parts: bool = False
     # The type's own truncation: a probability kept within [0, 1], a frequency non-negative.
     bound: Callable[[str, dict[str, float]], dict[str, float]] = field(default=_as_given)
 
@@ -96,10 +99,22 @@ def _lognormal(distribution: str, params: dict[str, float], rationale: str) -> t
     return p, f"median {m:g}, error factor {ef:g}" + (f"; {rationale}" if rationale else "")
 
 
+def distribution_for(distribution: str | None, params: dict[str, float]) -> str:
+    """The distribution named, or the one the parameters can only mean: ``n`` alone a Dirichlet, a median
+    and error factor a lognormal."""
+    if distribution:
+        return distribution
+    if set(params) == {"n"}:
+        return "dirichlet"
+    if {"median", "error_factor"} & set(params):
+        return "lognormal"
+    raise ValueError("say which distribution: beta | gamma | normal | lognormal | uniform | triangular | dirichlet")
+
+
 def set_range(
     model_type: str,
     target: str,
-    distribution: str,
+    distribution: str | None,
     params: dict[str, float],
     *,
     options: RangeOptions | None = None,
@@ -111,10 +126,12 @@ def set_range(
 ) -> tuple[ParameterUncertainty, str]:
     """Give a value a distribution, replacing any earlier one on it.
 
-    ``params`` may be ``{"median": m, "error_factor": ef}`` for a lognormal, or ``{"mean": m, "sd": s}`` for a
+    ``distribution`` may be left out where the parameters say it (``distribution_for``). ``params`` may be
+    ``{"median": m, "error_factor": ef}`` for a lognormal, or ``{"mean": m, "sd": s}`` for a
     beta or gamma (converted by the method of moments). A set of probabilities takes ``dirichlet`` with
     ``{"n": observations}``: how many observations it is worth.
     """
+    distribution = distribution_for(distribution, params)
     paths = require_project(root)
     s = slot(model_type, target, options, root=paths.root)
     if s.probability_set:
@@ -156,10 +173,159 @@ def clear_range(model_type: str, target: str, *, options: RangeOptions | None = 
     paths = require_project(root)
     s = slot(model_type, target, options, root=paths.root)
     store = unc.load(paths)
-    kept = [e for e in store.entries if not (e.target_id == s.id and e.parameter_cell_id == s.cell)]
-    if len(kept) == len(store.entries):
+
+    def mine(e: ParameterUncertainty) -> bool:
+        cell = e.parameter_cell_id or ""
+        return e.target_id == s.id and (cell == s.cell or (s.clears_parts and cell.startswith(f"{s.cell}:")))
+
+    gone = {f"{e.target_id}|{e.parameter_cell_id}" for e in store.entries if mine(e)}
+    if not gone:
         raise ValueError(f"{s.label} has no uncertainty range to clear")
-    store.entries = kept
-    store.correlations = [c for c in store.correlations if s.key not in (c.a, c.b)]
+    store.entries = [e for e in store.entries if not mine(e)]
+    store.correlations = [c for c in store.correlations if not gone & {c.a, c.b}]
     dump_model(store, paths.parameter_uncertainty_yaml)
     return auto_commit(paths.root, subject=f"Clear uncertainty on {s.label}", paths=[paths.parameter_uncertainty_yaml])
+
+
+# ── correlations: two ranged values that move together ───────────────
+
+
+def _options(pair: dict, prefix: str = "") -> RangeOptions:
+    return RangeOptions(**{o: pair.get(prefix + o) for o in OPTIONS})
+
+
+def correlates(model_type: str) -> bool:
+    """Whether ``model_type``'s uncertainty analysis samples correlated ranges together."""
+    from latris.operations import formalisms
+
+    plugin = formalisms.get(model_type)
+    return bool(plugin and plugin.problem and plugin.problem.correlated)
+
+
+def _ranged(model_type: str, target: str, options: RangeOptions, paths) -> InputSlot:  # noqa: ANN001
+    s = slot(model_type, target, options, root=paths.root)
+    e = next((x for x in unc.load(paths).entries if x.target_id == s.id and x.parameter_cell_id == s.cell), None)
+    if e is None:
+        raise ValueError(f"{s.label} has no range yet; give it one (`latris range set`) before correlating it")
+    if e.distribution == "dirichlet":
+        raise ValueError(f"{s.label} is a set of probabilities (a Dirichlet); correlate single values")
+    return s
+
+
+def correlations(model_type: str, store=None, paths=None) -> dict[tuple[str, str], float]:  # noqa: ANN001
+    """This type's correlations, by the keys of the two ranges they join."""
+    store = store if store is not None else unc.load(paths)
+    prefix = f"|{model_type}:"
+    return {(c.a, c.b): c.rho for c in store.correlations if prefix in c.a and prefix in c.b}
+
+
+def set_correlations(
+    model_type: str,
+    pairs: list[dict],
+    *,
+    rationale: str = "",
+    source_id: str | None = None,
+    origin: ProvenanceOrigin = "human-direct",
+    checked: bool = False,
+    root: Path | None = None,
+) -> tuple[list[ParameterCorrelation], str]:
+    """Say pairs of ranged values move together, checked together in one commit (a set that holds jointly can
+    fail as soon as any one of it is added alone). Each pair holds ``target``, ``other`` and ``rho`` (a rank
+    correlation), and may name either value further with the range options (``quantity``, ``strategy``, ...,
+    and ``other_quantity``, ``other_strategy``, ... for the second)."""
+    from latris.schema.model_types import get_model_type
+
+    if not correlates(model_type):
+        typed = [mt for mt in _types() if correlates(mt)]
+        raise ValueError(f"a {get_model_type(model_type).display_name}'s uncertainty analysis samples its inputs "
+                         f"independently; correlations are for {', '.join(typed)}")
+    paths = require_project(root)
+    store = unc.load(paths)
+    entries, named = [], []
+    for p in pairs:
+        a = _ranged(model_type, p["target"], _options(p), paths)
+        b = _ranged(model_type, p["other"], _options(p, "other_"), paths)
+        entry = ParameterCorrelation(target_id=a.id, a=a.key, b=b.key, rho=p["rho"], rationale=rationale,
+                                     source_id=source_id, origin=origin, checked=check(paths.root, checked))
+        store.correlations = [c for c in store.correlations if {c.a, c.b} != {a.key, b.key}] + [entry]
+        entries.append(entry)
+        named.append((a, b, p["rho"]))
+    mine = correlations(model_type, store)
+    smp.correlation_matrix(sorted({k for pair in mine for k in pair}), mine)  # refuses an impossible set
+    dump_model(store, paths.parameter_uncertainty_yaml)
+    if len(named) == 1:
+        a, b, rho = named[0]
+        subject = f"Correlate {a.label} with {b.label}: rank correlation {rho:g}"
+    else:
+        subject = f"Correlate {len(named)} pairs of ranged values"
+    body = "".join(f"a: {a.key}\nb: {b.key}\nrho: {rho}\n" for a, b, rho in named)
+    sha = auto_commit(paths.root, subject=subject,
+                      body=f"{body}origin: {origin}\nsource_id: {source_id}\nreason: {rationale}",
+                      paths=[paths.parameter_uncertainty_yaml])
+    return entries, sha
+
+
+def set_correlation(model_type: str, target: str, other: str, rho: float, *,
+                    options: RangeOptions | None = None, other_options: RangeOptions | None = None,
+                    rationale: str = "", source_id: str | None = None, origin: ProvenanceOrigin = "human-direct",
+                    checked: bool = False, root: Path | None = None) -> tuple[ParameterCorrelation, str]:
+    """Say two ranged values move together: rank correlation ``rho`` (e.g. two estimates from one study)."""
+    pair = {"target": target, "other": other, "rho": rho,
+            **{o: getattr(options or RangeOptions(), o) for o in OPTIONS},
+            **{f"other_{o}": getattr(other_options or RangeOptions(), o) for o in OPTIONS}}
+    entries, sha = set_correlations(model_type, [pair], rationale=rationale, source_id=source_id, origin=origin,
+                                    checked=checked, root=root)
+    return entries[0], sha
+
+
+def clear_correlation(model_type: str, target: str, other: str, *, options: RangeOptions | None = None,
+                      other_options: RangeOptions | None = None, root: Path | None = None) -> str:
+    paths = require_project(root)
+    a = slot(model_type, target, options, root=paths.root)
+    b = slot(model_type, other, other_options, root=paths.root)
+    store = unc.load(paths)
+    kept = [c for c in store.correlations if {c.a, c.b} != {a.key, b.key}]
+    if len(kept) == len(store.correlations):
+        raise ValueError(f"{a.label} and {b.label} aren't correlated")
+    store.correlations = kept
+    dump_model(store, paths.parameter_uncertainty_yaml)
+    return auto_commit(paths.root, subject=f"Clear the correlation of {a.label} with {b.label}",
+                       paths=[paths.parameter_uncertainty_yaml])
+
+
+# ── what has a range ──────────────────────────────────────────────────
+
+
+def _types() -> list[str]:
+    from latris.operations import formalisms
+
+    return [f.model_type for f in formalisms.all_formalisms() if f.range_slot is not None]
+
+
+def entries(model_type: str, paths) -> list[ParameterUncertainty]:  # noqa: ANN001
+    """``model_type``'s ranges (each type's cells start with its name)."""
+    return [e for e in unc.load(paths).entries
+            if (e.parameter_cell_id or "").startswith(f"{model_type}:") and e.distribution != "unknown"]
+
+
+def list_ranges(model_type: str, *, root: Path | None = None) -> dict:
+    """``model_type``'s ranges and correlations, each named by its thing's label."""
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    if model_type not in _types():
+        raise ValueError(f"ranges are for {', '.join(_types())}")
+    paths = require_project(root)
+    sub = load_model(Substrate, paths.conceptual_yaml)
+    labels = {e.id: e.label for e in sub.entities}
+    labels.update({e.id: f"{labels.get(e.from_id, e.from_id)} -> {labels.get(e.to_id, e.to_id)}"
+                   for e in sub.edges})
+    rows = [{"target_id": e.target_id, "label": labels.get(e.target_id, e.target_id), "cell": e.parameter_cell_id,
+             "distribution": e.distribution, "params": dict(e.params), "rationale": e.rationale,
+             "source_id": e.source_id, "origin": e.origin, "checked": e.checked is not None}
+            for e in entries(model_type, paths)]
+    by_key = {f"{r['target_id']}|{r['cell']}": r["label"] for r in rows}
+    corr = [{"a": by_key.get(c.a, c.a), "b": by_key.get(c.b, c.b), "rho": c.rho, "rationale": c.rationale,
+             "origin": c.origin, "checked": c.checked is not None}
+            for c in unc.load(paths).correlations if c.a in by_key and c.b in by_key]
+    return {"model_type": model_type, "ranges": rows, "correlations": corr, "correlates": correlates(model_type)}
