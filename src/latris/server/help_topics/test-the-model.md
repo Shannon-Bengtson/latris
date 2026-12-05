@@ -23,7 +23,7 @@ The stage has five steps, one for each thing a model can be held against:
 - **Comparison tests:** a result from somewhere else (a publication, another model, another version).
 - **Tests against outcomes:** an outcome that has not happened yet.
 
-Verification, behaviour tests and tests against outcomes are available now. The report lists the steps with no test, so a reader can see what was not done.
+All five are available now. The report lists the steps with no test, so a reader can see what was not done.
 
 ## Verification
 

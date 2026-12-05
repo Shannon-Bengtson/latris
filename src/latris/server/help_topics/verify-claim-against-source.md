@@ -28,8 +28,8 @@ After a reference has a `source_snapshot` (abstract or full text). If the snapsh
 ## How it flows in the GUI
 
 1. Open the inspector for the node or edge that carries the evidence link.
-2. Click the **Verify** button next to the link (disabled with a tooltip if no snapshot is set or the link is already verified).
-3. Type the specific claim being verified — the AI gets it as input alongside the source snapshot.
+2. Click **Ask AI** next to the link. With no saved text for the source it says to save what you read first (References).
+3. Type the specific claim being verified — the AI gets it as input alongside the source snapshot — and click **Check it against the saved text** (disabled once the link is already checked).
 4. The proposal lands in the Adversarial Review Tray. Approve to apply.
 
 ## CLI alternative

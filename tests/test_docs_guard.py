@@ -311,3 +311,17 @@ def test_every_doc_is_in_the_docs_index() -> None:
     linked = {(index.parent / t.partition("#")[0]).resolve() for t in LINK.findall(_text(index))}
     missing = [_rel(p) for p in sorted((ROOT / "docs").rglob("*.md")) if p != index and p.resolve() not in linked]
     assert missing == [], "docs not linked from docs/README.md:\n" + "\n".join(missing)
+
+
+def test_help_topics_refer_to_topics_by_their_titles() -> None:
+    """A topic points at another as "see *Its Title*"; a renamed topic leaves that pointing nowhere."""
+    from latris.server.help import HELP_TOPICS
+
+    titles = {t.title for t in HELP_TOPICS}
+    wrong = [
+        f"{t.id}: see *{ref}*"
+        for t in HELP_TOPICS
+        for ref in re.findall(r"\b[Ss]ee \*([^*]+)\*", t.body)
+        if ref not in titles
+    ]
+    assert wrong == [], "help topics that point at no topic's title:\n" + "\n".join(wrong)

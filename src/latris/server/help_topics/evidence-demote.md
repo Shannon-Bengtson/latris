@@ -18,5 +18,5 @@ EvidenceDemote does NOT promote a verdict to `supports`. Promotion to `supports`
 
 ## How it flows
 
-1. In the inspector, find the evidence entry on a node or edge, click "AI demote" — queues to the Adversarial Review Tray.
+1. In the inspector, find the evidence entry on a node or edge, click "Ask AI", then "Argue it doesn't hold" — queues to the Adversarial Review Tray.
 2. Review the AI's reasoning. Verdict change applies via the new `set_evidence_support_verdict` operation.
