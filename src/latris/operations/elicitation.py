@@ -92,6 +92,18 @@ def start_session(
     return session, sha
 
 
+def session_file(paths, entry: ElicitationIndexEntry) -> Path:
+    """Where an index entry's session is: its ``file_path`` is relative to the project root."""
+    return paths.root / entry.file_path
+
+
+def load_sessions(paths) -> list[ElicitationSession]:
+    """Every recorded session, in index order: what a report lists. A session whose file is missing is left out."""
+    log = load_model_or_default(ElicitationLog, paths.elicitations_yaml)
+    files = (session_file(paths, entry) for entry in log.entries)
+    return [load_model(ElicitationSession, f) for f in files if f.exists()]
+
+
 def _load_session(session_id: str, root: Path | None = None) -> tuple:
     """Load a session by ID via the index. Returns (paths, session, session_file)."""
     paths = require_project(root)
@@ -104,9 +116,8 @@ def _load_session(session_id: str, root: Path | None = None) -> tuple:
     if len(matches) > 1:
         raise ValueError(f"Elicitation session id {session_id!r} is ambiguous; give more of it.")
     if matches:
-        session_file = paths.root / matches[0].file_path
-        session = load_model(ElicitationSession, session_file)
-        return paths, session, session_file
+        path = session_file(paths, matches[0])
+        return paths, load_model(ElicitationSession, path), path
     raise ValueError(f"Elicitation session not found: {session_id!r}")
 
 

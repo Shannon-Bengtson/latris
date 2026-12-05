@@ -31,7 +31,6 @@ from latris.schema import (
     DatasetLibrary,
     DecisionLog,
     DescriptionSet,
-    ElicitationLog,
     ElicitationSession,
     EvidenceLog,
     ExclusionLog,
@@ -251,12 +250,9 @@ def render(
     predictions = load_model(PredictionLog, paths.predictions_yaml).entries
     challenges = load_model(ChallengeLog, paths.challenges_yaml).entries
     datasets = load_model(DatasetLibrary, paths.data_datasets_yaml).entries
-    elicit_index = load_model(ElicitationLog, paths.elicitations_yaml)
-    elicit_sessions: list[ElicitationSession] = []
-    for entry in elicit_index.entries:
-        session_path = paths.elicitations_dir / entry.file_path
-        if session_path.exists():
-            elicit_sessions.append(load_model(ElicitationSession, session_path))
+    from latris.operations.elicitation import load_sessions
+
+    elicit_sessions: list[ElicitationSession] = load_sessions(paths)
     from latris.schema.findings import Finding
 
     analysis_runs = list(iter_jsonl(AnalysisRun, paths.analysis_runs_jsonl))
