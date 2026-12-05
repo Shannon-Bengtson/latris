@@ -117,9 +117,8 @@ def test_state_space_edits(net: Path) -> None:
     assert len(_json("state-spaces")) == 3
 
 
-def test_cpts_and_check_json(net: Path) -> None:
+def test_cpts_json(net: Path) -> None:
     assert len(_json("cpts")) == 3
-    assert _json("check")
 
 
 def test_query_options(net: Path) -> None:

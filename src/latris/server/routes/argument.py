@@ -80,5 +80,4 @@ def set_claim(body: ClaimRequest, root: Root) -> dict[str, Any]:
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
-_formalism.add_check_route(router, "argument_map")
 _formalism.add_analyse_route(router, am, model_type="argument_map")

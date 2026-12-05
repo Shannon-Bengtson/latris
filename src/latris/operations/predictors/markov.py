@@ -43,7 +43,7 @@ class MarkovPredictor:
 
         self._mk = markov
         self.m = m
-        self.problems = ["the Markov model is incomplete; `latris markov check` lists what's missing"] \
+        self.problems = ["the Markov model is incomplete; run `latris check structure --type markov`"] \
             if m.problems else []
         s = m.settings
         self.cost_units = s.cost_units or "dimensionless"

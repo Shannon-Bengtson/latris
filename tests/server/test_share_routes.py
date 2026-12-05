@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from latris.operations import build as build_ops
-from latris.operations.handover import handover_check
+from latris.operations.gates import gate
 from latris.operations.init import init_project
 from latris.server.app import create_app
 
@@ -34,7 +34,7 @@ def client(tmp_path: Path, git_identity) -> TestClient:
 
 
 def _kinds(client: TestClient) -> dict[str, dict]:
-    return {i["kind"]: i for i in client.get("/api/checks/handover").json()["items"]}
+    return {i["kind"]: i for i in client.get("/api/gates/communicate").json()["items"]}
 
 
 def test_handover_names_the_sources(client: TestClient) -> None:
@@ -83,7 +83,7 @@ def test_fix_removes_leftover_rows(client: TestClient, tmp_path: Path) -> None:
     data.setdefault("entries", []).append({"target_id": "node_01GHOST0000000000000000000", "attribute": "description",
                                            "value": "left behind"})
     dump_raw(data, paths.descriptions_yaml)
-    assert "integrity" in {i.kind for i in handover_check(root=paths.root).items}
+    assert "integrity" in {i.kind for i in gate("communicate", root=paths.root).items}
     r = client.post("/api/checks/integrity/fix").json()
     assert r["removed"] >= 1 and r["commit_sha"] and r["remaining"] == []
 

@@ -11,10 +11,10 @@ role (``latris view role <type> <factor> outcome``). DAG's effect estimation is 
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from latris.operations.checks.problem import Problem
 from latris.operations.formalisms import Formalism, register
 
 
@@ -40,25 +40,17 @@ def _set_outcome(model_type: str):  # noqa: ANN202
     return set_outcome
 
 
-@dataclass(frozen=True)
-class _Problem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
 def _problems(model_type: str):  # noqa: ANN202
-    def problems(root: Path) -> list[_Problem]:
-        """The readiness gaps of this view; an empty model is one problem (it isn't a complete one)."""
-        from latris.operations.readiness import assess_readiness
+    def problems(root: Path) -> list[Problem]:
+        """The structure check's gaps for this view; an empty model is one problem (it isn't a complete one)."""
+        from latris.operations.checks.structure import structure
         from latris.repo.layout import ProjectPaths
         from latris.repo.yaml_io import load_model
         from latris.schema import Substrate
 
         if not load_model(Substrate, ProjectPaths(root).conceptual_yaml).entities:
-            return [_Problem(None, "empty_model", "The model has no factors yet.")]
-        return [_Problem(g.element_id or None, g.gap_type, g.message)
-                for g in assess_readiness(model_type, root=root).gaps]
+            return [Problem(None, "empty_model", "The model has no factors yet.")]
+        return structure(model_type, root=root).gaps
 
     return problems
 

@@ -17,7 +17,7 @@ app = typer.Typer(help="Theory of Change (results chain) operations.", no_args_i
 PLACE = {
     "level": "formalise.definitions",
     "levels": "formalise.definitions",
-    "check": "analyse.structural",
+    "analyse": "analyse.structural",
     "prior": "formalise.values",
     "test_link": "formalise.values",
     "trace": "analyse.base_case",
@@ -89,9 +89,9 @@ def levels() -> None:
     emit({"levels": rows, "no_level": unset}, human=human)
 
 
-@app.command("check")
+@app.command("analyse")
 @handle_cli_errors
-def check(
+def analyse(
     no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it for reports."),
 ) -> None:
     """Lay out every pathway from an activity to an impact and what holds each link up.
@@ -103,7 +103,7 @@ def check(
     """
     from latris.operations import toc
 
-    payload, sha = toc.check(record=not no_record)
+    payload, sha = toc.pathways(record=not no_record)
 
     def human() -> None:
         problems = payload["problems"]

@@ -32,6 +32,7 @@ from latris.operations._sd_eval import (
     slugify,
 )
 from latris.operations._units import Quantity, UnitError, describe, is_compatible, parse_unit
+from latris.operations.checks.problem import Problem
 from latris.schema import Substrate
 from latris.schema.roles import RoleSet
 from latris.schema.sd import (
@@ -67,15 +68,6 @@ ADVISORY_WHEN_SHARED = frozenset({"stock_causal_input", "unused_information_link
 UNIT_GAPS = frozenset({
     "units_invalid", "flow_units_incompatible", "units_mismatch", "evaluation_error", "settings_invalid",
 })
-
-
-@dataclass(frozen=True)
-class SDProblem:
-    target_id: str
-    gap_type: str
-    message: str
-    # "gap" blocks a run; "advisory" doesn't (a diagram-only link in a model shared with a loop map).
-    severity: str = "gap"
 
 
 @dataclass(frozen=True)
@@ -140,22 +132,22 @@ def role_map(roles: RoleSet) -> dict[str, str]:
     return {e.target_id: e.value for e in roles.entries if e.value in ROLES}
 
 
-def _settings_problems(settings: SDSettings) -> list[SDProblem]:
+def _settings_problems(settings: SDSettings) -> list[Problem]:
     out = []
     if settings.final_time <= settings.initial_time:
-        out.append(SDProblem("", "settings_invalid", "final time must be after initial time"))
+        out.append(Problem("", "settings_invalid", "final time must be after initial time"))
     if settings.dt <= 0:
-        out.append(SDProblem("", "settings_invalid", "dt must be positive"))
+        out.append(Problem("", "settings_invalid", "dt must be positive"))
     elif settings.dt > settings.final_time - settings.initial_time > 0:
-        out.append(SDProblem("", "settings_invalid", "dt is longer than the whole simulation"))
+        out.append(Problem("", "settings_invalid", "dt is longer than the whole simulation"))
     if settings.saveper is not None and settings.saveper <= 0:
-        out.append(SDProblem("", "settings_invalid", "the reporting interval must be positive"))
+        out.append(Problem("", "settings_invalid", "the reporting interval must be positive"))
     try:
         unit = parse_unit(settings.time_units)
         if not is_compatible(unit, parse_unit("second")):
-            out.append(SDProblem("", "settings_invalid", f"time units {settings.time_units!r} are not a time"))
+            out.append(Problem("", "settings_invalid", f"time units {settings.time_units!r} are not a time"))
     except UnitError as exc:
-        out.append(SDProblem("", "settings_invalid", f"time units: {exc}"))
+        out.append(Problem("", "settings_invalid", f"time units: {exc}"))
     return out
 
 
@@ -171,7 +163,7 @@ def analyse(
     entity_ids: list[str] | None = None,
     edge_ids: list[str] | None = None,
     lenient: bool = False,
-) -> tuple[SDModel | None, list[SDProblem]]:
+) -> tuple[SDModel | None, list[Problem]]:
     """Check an SD model end to end; return the compiled model (if sound) and every problem.
 
     SMOOTH / DELAY calls are expanded into hidden stocks and flows first (``_sd_delays``).
@@ -201,7 +193,7 @@ def _analyse_with_delays(
     entity_ids: list[str] | None,
     edge_ids: list[str] | None,
     lenient: bool = False,
-) -> tuple[SDModel | None, list[SDProblem]]:
+) -> tuple[SDModel | None, list[Problem]]:
     from latris.operations import _sd_delays
 
     settings = settings or SDSettings()
@@ -223,7 +215,7 @@ def _analyse_with_delays(
         stand_in, calls = rewritten("stand-in")
     except (ValueError, SyntaxError) as exc:
         owner = next((e.target_id for e in equations.entries if _sd_delays.uses_delays([e.expression])), "")
-        return None, [SDProblem(owner, "equation_invalid", str(exc))]
+        return None, [Problem(owner, "equation_invalid", str(exc))]
 
     first, problems = _analyse_core(substrate, roles, stand_in, stocks, constants, tables, settings,
                                     entity_ids=entity_ids, edge_ids=edge_ids, lenient=lenient)
@@ -248,14 +240,14 @@ def _analyse_with_delays(
             call.x_units, call.x0 = "dimensionless", float(x)
         if isinstance(t, Quantity):
             if not is_compatible(t.units, first.time_unit):
-                return None, [SDProblem(call.owner, "units_mismatch",
+                return None, [Problem(call.owner, "units_mismatch",
                                         f"the delay time in {call.fname}({call.x}, {call.t}) is in "
                                         f"{describe(t.units)}; it must be a time")]
             call.t0 = float(t.to(first.time_unit).magnitude)
         else:
             call.t_bare, call.t0 = True, float(t)
         if call.t0 <= 0:
-            return None, [SDProblem(call.owner, "evaluation_error",
+            return None, [Problem(call.owner, "evaluation_error",
                                     f"the delay time in {call.fname}({call.x}, {call.t}) must be positive")]
 
     expanded_eqs, _ = rewritten("expanded", first.labels)
@@ -289,7 +281,7 @@ def _analyse_core(
     entity_ids: list[str] | None = None,
     edge_ids: list[str] | None = None,
     lenient: bool = False,
-) -> tuple[SDModel | None, list[SDProblem]]:
+) -> tuple[SDModel | None, list[Problem]]:
     check = _Analysis(substrate, roles, settings or SDSettings(), entity_ids, edge_ids, lenient)
     check.classification()
     check.plumbing()
@@ -343,17 +335,17 @@ class _Analysis:
             causal = [e for e in causal if e.from_id in members]
         self.causal = causal
         self.nodes = members | {e.from_id for e in causal}
-        self.problems: list[SDProblem] = []
-        self.advisories: list[SDProblem] = []
+        self.problems: list[Problem] = []
+        self.advisories: list[Problem] = []
 
     def name(self, i: str) -> str:
         return self.labels.get(i, i)
 
     def add(self, target: str, gap: str, msg: str) -> None:
         if self.lenient and gap in ADVISORY_WHEN_SHARED:
-            self.advisories.append(SDProblem(target, gap, msg, "advisory"))
+            self.advisories.append(Problem(target, gap, msg, "advisory"))
         else:
-            self.problems.append(SDProblem(target, gap, msg))
+            self.problems.append(Problem(target, gap, msg))
 
     def classification(self) -> None:
         """1. Every node has an SD role, and there is a stock."""
@@ -584,7 +576,7 @@ class _Analysis:
                              f"{name(s)} ({stock_text}), so it must be in stock units per time unit, "
                              f"e.g. ({stock_text})/{describe(time_unit)}.")
 
-    def compile(self) -> tuple[SDModel | None, list[SDProblem]]:
+    def compile(self) -> tuple[SDModel | None, list[Problem]]:
         """9. Compile, and evaluate once at the initial time."""
         from latris.operations.graph_analysis import topological_sort
 
@@ -689,12 +681,12 @@ def _evaluate(model: SDModel, v: str, names: dict[str, Any]) -> Any:
     return _coerce(model, v, raw)
 
 
-def _trial(model: SDModel) -> list[SDProblem]:
+def _trial(model: SDModel) -> list[Problem]:
     """Evaluate every equation once at the initial time, reporting each failure."""
     y0 = [model.initial[s] for s in model.stocks]
     names = _base_names(model, model.settings.initial_time, y0)
     failed: set[str] = set()
-    out: list[SDProblem] = []
+    out: list[Problem] = []
     for v in model.order:
         if any(d in failed for d in _deps(model, v)):
             failed.add(v)
@@ -703,10 +695,10 @@ def _trial(model: SDModel) -> list[SDProblem]:
             names[model.slugs[v]] = _evaluate(model, v, names)
         except _UnitsMismatch as exc:
             failed.add(v)
-            out.append(SDProblem(v, "units_mismatch", str(exc)))
+            out.append(Problem(v, "units_mismatch", str(exc)))
         except EquationError as exc:
             failed.add(v)
-            out.append(SDProblem(v, "evaluation_error", str(exc)))
+            out.append(Problem(v, "evaluation_error", str(exc)))
     return out
 
 
@@ -725,13 +717,13 @@ def build_model(*args: Any, **kwargs: Any) -> SDModel:
         labels.update({e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}"
                        for e in substrate.edges})
 
-        def text(p: SDProblem) -> str:
+        def text(p: Problem) -> str:
             who = labels.get(p.target_id)
             return f"{who}: {p.message.rstrip('.')}" if who and who not in p.message else p.message.rstrip(".")
 
         shown = "; ".join(text(p) for p in gaps[:3])
         more = f" (+{len(gaps) - 3} more)" if len(gaps) > 3 else ""
-        raise EquationError(f"SD model is not ready to simulate: {shown}{more}. Run `sd check` for the full list.")
+        raise EquationError(f"SD model is not ready to simulate: {shown}{more}. See `check structure --type sd`.")
     return model
 
 

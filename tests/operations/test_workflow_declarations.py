@@ -139,11 +139,12 @@ def test_a_link_attribute_needs_its_step() -> None:
     assert "x_no_step" not in formalisms.FORMALISMS and "x_bad_step" not in formalisms.FORMALISMS
 
 
-def test_readiness_transitions_use_registry_stages(empty_project_root) -> None:
-    """Readiness names stages by registry id: the first gate is Frame → Build."""
-    from latris.operations.readiness import assess_transition_readiness
+def test_gates_use_registry_stages(empty_project_root) -> None:
+    """The gates name stages by registry id, in the registry's order: the first is Frame → Build."""
+    from latris.operations.gates import gates
 
-    phases = {
-        p for t in assess_transition_readiness(root=empty_project_root).transitions for p in (t.from_phase, t.to_phase)
-    }
-    assert phases <= set(wf.STAGE_IDS)
+    found = gates(root=empty_project_root)
+    assert {p for g in found for p in (g.from_stage, g.to_stage)} <= set(wf.STAGE_IDS)
+    order = list(wf.STAGE_IDS)
+    assert all(order.index(g.from_stage) < order.index(g.to_stage) for g in found)
+    assert found[0].from_stage == order[0]

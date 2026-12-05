@@ -20,11 +20,11 @@ from latris.operations import (
     checkpoints,
     elicitation,
     imports,
-    integrity,
     nodes,
     origins,
     provenance,
 )
+from latris.operations.checks import integrity
 from latris.operations.init import init_project
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, dump_raw, load_raw

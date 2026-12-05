@@ -96,8 +96,8 @@ add stages or tracks.
 
 The Checks track was called "Verification and validation" (`validation`)
 until the Test stage existed. It never held validation: it holds what is
-needed while building, at every stage (a type's `check`, coherence,
-integrity, readiness). Holding the model against a criterion and recording
+needed while building, at every stage (the structure check, coherence,
+integrity, the gates). Holding the model against a criterion and recording
 whether it held is the Test stage. Place ids are declared in code and not
 stored in projects, so the rename needs no migration; an app reading an
 older latris treats `validation` as `checks`.
@@ -341,7 +341,7 @@ fails for anything that doesn't, or that uses an id not in the registry.
    subject. Model-type topics are at model type selection, where people read
    what each type is for. The older free-text `category` stays until the app
    groups by place.
-6. **Checkpoints and readiness.** Both read stages from the registry. The
+6. **Checkpoints and gates.** Both read stages from the registry. The
    values checkpoint finds sensitivity analyses by step (fixes #61).
 7. **Capabilities.** `latris capabilities` and `GET /api/analyses` serve the
    place with each entry, and the registry itself, so a surface generating

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from latris.operations import sd as sd_ops
+from latris.operations.checks.structure import structure
 from latris.repo.layout import ProjectPaths
 from tests.conftest import build_with_template_identity, clone_project
 from tests.mixed_model import build_mixed_model
@@ -49,21 +50,21 @@ def test_each_type_is_made_of_its_own_factors(mixed_root):
 
 
 def test_loop_map_links_into_the_simulation_dont_block_it(mixed_root):
-    assert sd_ops.check(root=mixed_root) == []
+    assert structure("sd", root=mixed_root).gaps == []
     result = sd_ops.simulate(final_time=10, root=mixed_root)
     assert result.success
 
 
 def test_loop_map_links_are_reported_as_advisories(mixed_root):
-    advisories = [g for g in sd_ops.check(advisories=True, root=mixed_root) if g.severity == "advisory"]
-    kinds = {(g.gap_type, g.element_label) for g in advisories}
+    advisories = [g for g in structure("sd", root=mixed_root).problems if g.severity == "advisory"]
+    kinds = {(g.kind, g.label) for g in advisories}
     assert ("outside_link", "Catchment load → Water-column phosphorus") in kinds
     assert ("outside_link", "Bottom-water anoxia → Internal P release") in kinds
     assert ("stock_causal_input", "Internal P release → Water-column phosphorus") in kinds
 
 
 def test_an_sd_only_model_still_flags_unclassified_parents(sd_diagram_root):
-    gaps = {g.gap_type for g in sd_ops.check(root=sd_diagram_root)}
+    gaps = {g.kind for g in structure("sd", root=sd_diagram_root).gaps}
     assert "unclassified" in gaps
 
 
@@ -79,11 +80,11 @@ def test_not_ready_error_names_the_factor(mixed_root):
 
 
 def test_loop_map_cycles_dont_make_the_network_unready(mixed_root):
-    from latris.operations.readiness import assess_readiness
+    from latris.operations.checks.structure import structure
 
-    r = assess_readiness("bn", root=mixed_root)
+    r = structure("bn", root=mixed_root)
     assert r.score > 0, r.gaps
-    assert "cycle_detected" not in {g.gap_type for g in r.gaps}
+    assert "cycle_detected" not in {g.kind for g in r.gaps}
 
 
 def test_interpretation_has_sections_for_every_type(mixed_root):
@@ -95,11 +96,11 @@ def test_interpretation_has_sections_for_every_type(mixed_root):
 
 
 def test_empty_network_sharing_a_loop_map_says_so(tmp_path, git_identity):
+    from latris.operations.checks.structure import structure
     from latris.operations.edges import add_edge
     from latris.operations.init import init_project
     from latris.operations.nodes import add_node
     from latris.operations.project import update_selected_models
-    from latris.operations.readiness import assess_readiness
 
     root = tmp_path / "proj"
     init_project(root, statement="Q?")
@@ -108,9 +109,9 @@ def test_empty_network_sharing_a_loop_map_says_so(tmp_path, git_identity):
     add_edge(a.id, b.id, kind="causal", root=root)
     add_edge(b.id, a.id, kind="causal", root=root)
     update_selected_models(["cld", "bn"], root=root)
-    r = assess_readiness("bn", root=root)
+    r = structure("bn", root=root)
     assert r.score == 0
-    assert [g.gap_type for g in r.gaps] == ["empty_network"]
+    assert [g.kind for g in r.gaps] == ["empty_network"]
 
 
 # ── staleness ────────────────────────────────────────────────────────
@@ -156,10 +157,10 @@ def test_unset_role_keeps_the_factor_and_its_links(mixed_root):
     from latris.operations.nodes import list_nodes
 
     sd_ops.set_role("Treatment cost", "auxiliary", root=mixed_root)
-    assert sd_ops.check(root=mixed_root)  # an auxiliary with no equation
+    assert structure("sd", root=mixed_root).gaps  # an auxiliary with no equation
     _, removed, _ = sd_ops.unset_role("Treatment cost", root=mixed_root)
     assert removed == 1
-    assert sd_ops.check(root=mixed_root) == []
+    assert structure("sd", root=mixed_root).gaps == []
     assert "Treatment cost" in {n.label for n in list_nodes(mixed_root)}
     assert "Treatment cost" not in _labels(mixed_root, members(ProjectPaths(mixed_root), "sd").entity_ids)
 
@@ -244,10 +245,10 @@ def test_scoped_claims_describe_the_simulation_not_the_map(mixed_root):
 
 
 def test_handover_checks_every_model_type(mixed_root):
-    from latris.operations.handover import handover_check
+    from latris.operations.gates import gate
 
     sd_ops.set_role("Treatment cost", "auxiliary", root=mixed_root)  # an SD gap
-    report = handover_check(root=mixed_root)
+    report = gate("communicate", root=mixed_root)
     assert report.model_types == ["cld", "sd", "bn"]
     kinds = {i.kind: i for i in report.items}
     waiting = kinds["unapproved_findings"]
@@ -256,20 +257,20 @@ def test_handover_checks_every_model_type(mixed_root):
 
 
 def test_handover_flags_findings_about_removed_factors(mixed_root):
-    from latris.operations.handover import handover_check
+    from latris.operations.gates import gate
     from latris.operations.nodes import remove_node
 
     remove_node("Bottom-water anoxia", root=mixed_root)
-    kinds = {i.kind for i in handover_check(root=mixed_root).items}
+    kinds = {i.kind for i in gate("communicate", root=mixed_root).items}
     assert "findings_about_removed" in kinds
 
 
 def test_handover_flags_an_unsaved_what_if_in_the_report(mixed_root):
-    from latris.operations.handover import handover_check
+    from latris.operations.gates import gate
 
     payload, runs = sd_ops.simulate_scenarios(assignments=["Release rate=0.3"], final_time=5, root=mixed_root)
     sd_ops.record_comparison(payload, runs, root=mixed_root)
-    kinds = {i.kind for i in handover_check(root=mixed_root).items}
+    kinds = {i.kind for i in gate("communicate", root=mixed_root).items}
     assert "exploratory_results" in kinds
 
 

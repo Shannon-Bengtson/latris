@@ -37,7 +37,7 @@ def test_duplicate_registration_refused():
 
 @pytest.mark.parametrize("f", PLUGINS, ids=IDS)
 def test_readiness_validators_match_the_spec(f):
-    from latris.operations.readiness import STRUCTURAL_VALIDATORS
+    from latris.operations.checks.structure import STRUCTURAL_VALIDATORS
 
     spec = get_model_type(f.model_type)
     assert f.structure_problems is not None

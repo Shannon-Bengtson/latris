@@ -257,7 +257,8 @@ src/latris/
 │   ├── mappings.py, lineage.py, elicitation.py
 │   ├── datasets.py    # upload, apply_operation, versioning, preview
 │   ├── references.py  # CRUD, BibTeX import, DOI import, Semantic Scholar search
-│   ├── readiness.py   # per-model-type readiness assessment
+│   ├── checks/        # facts, no stage: structure.py (each type's problems + score), integrity.py, coherence.py
+│   ├── gates/         # stage gates: what moving on to each stage asks (stages.py), the handover list (communicate.py)
 │   ├── graph_analysis.py # pure CLD loop / DAG structural analysis algorithms
 │   ├── activation.py  # registry-driven model type dispatch
 │   ├── _activations.py # model type registrations (CLD, DAG)
@@ -314,7 +315,7 @@ declares a `Formalism` with the hooks the shared code calls:
 
 | Hook | Used by |
 |---|---|
-| `structure_problems`, `validators` (name → gap types), `whole_label` | readiness (`STRUCTURAL_VALIDATORS`, which adds the two shared graph checks, `acyclicity` and `loops_present`) |
+| `structure_problems`, `validators` (name → problem kinds), `advisories`, `whole_label` | the structure check (`checks/structure.py`: `STRUCTURAL_VALIDATORS`, which adds the two shared graph checks, `acyclicity` and `loops_present`; advisories never block) |
 | `outcome_role`, `outcome_refusal`, `outcome_ids`, `set_outcome` | `view_roles.set_role`, interpretation, `build --spec` `outcome:` |
 | `claims(paths, section)`, `centrality`, `own_implications`, `sensitivity_fallback` | interpretation claims |
 | `results` (`ResultKind`: kind, title, `render`, analysis, `run`, `definition`), `fingerprint_files` | `analysis_results` (report order, staleness; an estimate that writes its values into the model records them as `fitted`, and its fingerprint leaves them out), the report's Results section, `analysis_replay` (build-spec analyses and share links) |
@@ -325,7 +326,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `spec_info` | what applying the values tells the author (`build`'s `info`, e.g. which factors an SD equation reads), shown in chat after the operation |
 | `mermaid` (full diagram) or `mermaid_groups` (columns) | the report's diagram |
 | `cli` (module, command), `routes` (module) | `cli/app.py`, `server/app.py` |
-| `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), Build's connectivity gate, readiness |
+| `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check |
 | `source_label`, `scope_noun`, `loop_claims`, `acyclicity_claims`, `feedback_via_stocks`, `findings_priority` | interpretation wording and claims |
 | `link_attribute` (the value its links carry: CLD polarity, FCM weight) and `link_attribute_step` (where setting it sits: polarity `build.structure`, weight `formalise.values`) | the AI context; the surface manifest's `link_attribute`; `formalisms.attribute_home("polarity")` tells exporters where polarity is stored |
 | `diagram_direction`, `polarity_labels` | the generic Mermaid and DOT sketches |
@@ -467,6 +468,29 @@ schema migration. See `SCHEMA_NOTES.md` → "Extensibility hypothesis"
 for per-formalism fit notes and the open design question
 (assumption-as-node vs assumption-as-log) that GSN would force.
 
+## Checks and gates
+
+Three answers to "is this model OK?", each with one module and one surface:
+
+1. **Checks** (`operations/checks/`): is the model well-formed? Facts about its files and structure, with no
+   stage and no judgement. `structure.py` runs each model type's formalism hooks (`Formalism.validators`
+   over `structure_problems`, plus `acyclicity` and `loops_present` where a type names them), the link
+   values it requires, and its `advisories`; every problem is one `checks/problem.Problem` (target, kind,
+   message, severity, label, fix), and the 0–100 score is derived from them. `integrity.py` (references
+   between files resolve) and `coherence.py` (stores that contradict each other) sit beside it.
+   `latris check structure|integrity|coherence`, `/api/checks*`.
+2. **Gates** (`operations/gates/`): can the model move from one stage to the next, and what is left? One
+   function per gate, keyed by the stage it leads into (`stages.py`), composing the checks with what the stage
+   before should leave: a question, a connected map, link values, recorded results, tests, the completeness
+   check's open variables, an interpretation. The gate into Communicate is the handover list
+   (`communicate.py`). Each item says what to do; an item that blocks turns the gate red, and a red gate holds
+   the rest red. `gates.enforce` is how a stage refuses: prose generation calls it, so the CLI and the server
+   refuse alike. `latris gate [<stage>]`, `/api/gates*`.
+3. **The ladder** (`operations/maturity.py`): has a person checked or signed off this thing?
+
+Dependencies run one way: gates read checks and the interpretation; checks read the formalisms; nothing but
+surfaces and checkpoints reads gates. Checkpoints (what to ask the person) stay separate, and read gates.
+
 ## Built and future modules beyond the original M0–M10 plan
 
 Several modules that were originally planned as future namespaces have
@@ -478,10 +502,11 @@ been built:
 | `operations/references.py` | **built** | CRUD, BibTeX import, DOI import, Semantic Scholar search |
 | `operations/lineage.py` | **built** | Milestones, alternatives, version tree |
 | `operations/elicitation.py` | **built** | Session lifecycle, basic Q&A protocol |
-| `operations/readiness.py` | **built** | Per-model-type readiness with structural validators |
+| `operations/checks/` | **built** | Checks: each model type's structure (its formalism's validators, the link values it requires, a score), integrity, coherence |
+| `operations/gates/` | **built** | Stage gates composed from the checks; the gate into Communicate is the handover list |
 | `operations/graph_analysis.py` | **built** | CLD loop analysis + DAG structural analysis (pure algorithms) |
 | `operations/activation.py` + `_activations.py` | **built** | Registry-driven model type dispatch; single-call registration |
-| `operations/formalisms/` | **built** | Formalism plugins: everything a newer model type adds (readiness, outcome, claims, results, build spec, share link, diagram, CLI and routes) in one module each |
+| `operations/formalisms/` | **built** | Formalism plugins: everything a newer model type adds (structure check, outcome, claims, results, build spec, share link, diagram, CLI and routes) in one module each |
 | `operations/view_roles.py` + `schema/roles.py` | **built** | Formalism-specific entity role assignments |
 | `schema/settings.py` | **built** | Per-model-type settings schemas (SD, FCM, Markov) |
 | `operations/compose.py` | **built** | Gather→Build bridge: node/edge suggestions from data, refs, AI |
@@ -653,8 +678,7 @@ function calls. In practice, the server also owns:
   and pushes `state_changed` via WebSocket.
 - **Layout persistence** — `GET/PUT /api/layout` stores canvas positions
   (separate from the git-tracked model data).
-- **Readiness computation** — `GET /api/readiness` and
-  `GET /api/model-types/readiness` compute scores from current state.
+- **Checks and gates** — `GET /api/checks*` and `GET /api/gates*` compute them from current state.
 
 ---
 

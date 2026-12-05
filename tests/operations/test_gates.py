@@ -1,4 +1,4 @@
-"""Tests for readiness assessment operations."""
+"""Tests for the structure check (``operations/checks/structure.py``) and the stage gates (``operations/gates``)."""
 
 from __future__ import annotations
 
@@ -9,17 +9,19 @@ import pytest
 from latris.operations import edges as edge_ops
 from latris.operations import nodes as node_ops
 from latris.operations import view_attributes as view_attr_ops
+from latris.operations.checks.structure import all_structures, structure
 from latris.operations.findings import record_new_finding
+from latris.operations.gates import gates
 from latris.operations.init import init_project
 from latris.operations.interpret import save_interpretation
 from latris.operations.project import add_model_choice, update_selected_models
-from latris.operations.readiness import (
-    assess_all_readiness,
-    assess_readiness,
-    assess_transition_readiness,
-)
 from latris.schema.ids import new_id
 from latris.schema.interpretation import InterpretationStore, InterpretSection
+
+
+def _details(gate) -> list[str]:
+    """What each item says, with its fix and command."""
+    return [f"{i.message} {i.fix} {i.command}" for i in gate.items]
 
 
 @pytest.fixture
@@ -44,19 +46,19 @@ def test_cld_readiness_requires_loops(project):
     loops were marked ready."""
     root, _, _, _ = project
     # Project fixture has one edge A→B and no loop yet.
-    r = assess_readiness("cld", root=root)
+    r = structure("cld", root=root)
     assert r.score == 0
-    assert r.can_switch is False
-    assert any(g.gap_type == "no_loops" for g in r.gaps)
+    assert r.ready is False
+    assert any(g.kind == "no_loops" for g in r.gaps)
 
 
 def test_cld_readiness_passes_with_loop(project):
     """Once a loop exists the CLD readiness clears."""
     root, a, b, _ = project
     edge_ops.add_edge(b.id, a.id, kind="causal", root=root)
-    r = assess_readiness("cld", root=root)
+    r = structure("cld", root=root)
     assert r.score == 100
-    assert r.can_switch is True
+    assert r.ready is True
 
 
 def test_cld_readiness_ignores_decision_rule_loops(project):
@@ -67,10 +69,10 @@ def test_cld_readiness_ignores_decision_rule_loops(project):
     root, a, b, _ = project
     # Close the loop with a decision_rule edge — should NOT count.
     edge_ops.add_edge(b.id, a.id, kind="decision_rule", root=root)
-    r = assess_readiness("cld", root=root)
+    r = structure("cld", root=root)
     assert r.score == 0
-    assert r.can_switch is False
-    assert any(g.gap_type == "no_loops" for g in r.gaps)
+    assert r.ready is False
+    assert any(g.kind == "no_loops" for g in r.gaps)
 
 
 def test_dag_readiness_ignores_decision_rule_cycles(project):
@@ -82,16 +84,16 @@ def test_dag_readiness_ignores_decision_rule_cycles(project):
     # closes a non-causal "cycle" that must be ignored.
     edge_ops.add_edge(b.id, c.id, kind="causal", root=root)
     edge_ops.add_edge(c.id, a.id, kind="governance", root=root)
-    r = assess_readiness("dag", root=root)
+    r = structure("dag", root=root)
     assert r.score == 100
-    assert r.can_switch is True
+    assert r.ready is True
 
 
 def test_dag_readiness_acyclic(project):
     root, _, _, _ = project
-    r = assess_readiness("dag", root=root)
+    r = structure("dag", root=root)
     assert r.score == 100
-    assert r.can_switch is True
+    assert r.ready is True
 
 
 def test_dag_readiness_with_cycle(project):
@@ -99,24 +101,24 @@ def test_dag_readiness_with_cycle(project):
     c, _ = node_ops.add_node("Revenue", kind="variable", root=root)
     edge_ops.add_edge(b.id, c.id, kind="causal", root=root)
     edge_ops.add_edge(c.id, a.id, kind="causal", root=root)
-    r = assess_readiness("dag", root=root)
+    r = structure("dag", root=root)
     assert r.score == 0
-    assert r.can_switch is False
-    assert any(g.gap_type == "cycle_detected" for g in r.gaps)
+    assert r.ready is False
+    assert any(g.kind == "cycle_detected" for g in r.gaps)
 
 
 def test_planned_type_always_zero(project):
     root, _, _, _ = project
-    r = assess_readiness("influence_diagram", root=root)
+    r = structure("influence_diagram", root=root)
     assert r.score == 0
-    assert r.can_switch is False
+    assert r.ready is False
     assert r.availability == "planned"
 
 
-def test_assess_all_readiness(project):
+def test_all_structures(project):
     root, _, _, _ = project
-    results = assess_all_readiness(root=root, include_planned=True)
-    ids = {r.model_type_id for r in results}
+    results = all_structures(root=root, include_planned=True)
+    ids = {r.model_type for r in results}
     assert "cld" in ids
     assert "dag" in ids
     assert "bn" in ids
@@ -124,8 +126,8 @@ def test_assess_all_readiness(project):
 
 def test_assess_all_excludes_planned(project):
     root, _, _, _ = project
-    results = assess_all_readiness(root=root, include_planned=False)
-    ids = {r.model_type_id for r in results}
+    results = all_structures(root=root, include_planned=False)
+    ids = {r.model_type for r in results}
     assert "cld" in ids
     assert "dag" in ids
     assert "bn" in ids  # BN is now a stable, switchable formalism
@@ -139,10 +141,10 @@ def test_empty_graph_cld_not_ready(tmp_path: Path, git_identity, monkeypatch):
     root = tmp_path / "empty"
     init_project(root, statement="Q?")
     monkeypatch.chdir(root)
-    r = assess_readiness("cld", root=root)
+    r = structure("cld", root=root)
     assert r.score == 0
-    assert r.can_switch is False
-    assert any(g.gap_type == "no_loops" for g in r.gaps)
+    assert r.ready is False
+    assert any(g.kind == "no_loops" for g in r.gaps)
 
 
 # ---------------------------------------------------------------------------
@@ -176,10 +178,10 @@ class TestHomeToBuild:
         root = tmp_path / "proj"
         init_project(root, statement="")
         monkeypatch.chdir(root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[0]
-        assert gate.from_phase == "frame"
-        assert gate.to_phase == "build"
+        t = gates(root=root)
+        gate = t[0]
+        assert gate.from_stage == "frame"
+        assert gate.to_stage == "build"
         assert gate.light == "red"
 
     def test_green_with_statement(self, tmp_path: Path, git_identity, monkeypatch):
@@ -188,8 +190,8 @@ class TestHomeToBuild:
         root = tmp_path / "proj"
         init_project(root, statement="Does X cause Y?")
         monkeypatch.chdir(root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[0]
+        t = gates(root=root)
+        gate = t[0]
         assert gate.light == "green"
 
 
@@ -205,12 +207,12 @@ class TestBuildToFormalise:
         monkeypatch.chdir(root)
         node_ops.add_node("A", kind="variable", root=root)
         node_ops.add_node("B", kind="variable", root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[1]
-        assert gate.from_phase == "build"
-        assert gate.to_phase == "formalise"
+        t = gates(root=root)
+        gate = t[1]
+        assert gate.from_stage == "build"
+        assert gate.to_stage == "formalise"
         assert gate.light == "red"
-        assert any("at least 3 nodes" in d.lower() for d in gate.details)
+        assert any("at least 3 factors" in d.lower() for d in _details(gate))
 
     def test_red_no_edges(self, tmp_path: Path, git_identity, monkeypatch):
         """3 nodes but no edges → red (nothing is connected)."""
@@ -220,10 +222,10 @@ class TestBuildToFormalise:
         node_ops.add_node("A", kind="variable", root=root)
         node_ops.add_node("B", kind="variable", root=root)
         node_ops.add_node("C", kind="variable", root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[1]
+        t = gates(root=root)
+        gate = t[1]
         assert gate.light == "red"
-        assert any("edge" in d.lower() for d in gate.details)
+        assert any("link" in d.lower() for d in _details(gate))
 
     def test_red_orphan_node(self, tmp_path: Path, git_identity, monkeypatch):
         """3 nodes but one is disconnected → red, naming the orphan."""
@@ -234,10 +236,10 @@ class TestBuildToFormalise:
         b, _ = node_ops.add_node("B", kind="variable", root=root)
         node_ops.add_node("Lonely", kind="variable", root=root)
         edge_ops.add_edge(a.id, b.id, kind="causal", root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[1]
+        t = gates(root=root)
+        gate = t[1]
         assert gate.light == "red"
-        assert any("Lonely" in d for d in gate.details)
+        assert any("Lonely" in d for d in _details(gate))
 
     def test_green_unlinked_for_matrix_types(self, tmp_path: Path, git_identity, monkeypatch):
         """MCDA/ACH factors have no links: when only such types are selected, no network is required."""
@@ -249,11 +251,11 @@ class TestBuildToFormalise:
         add_model_choice("mcda", "", root=root)
         add_model_choice("ach", "", root=root)
         add_model_choice("event_tree", "", root=root)
-        gate = assess_transition_readiness(root=root).transitions[1]
+        gate = gates(root=root)[1]
         assert gate.light == "green"
         # …but a type that lives on the network brings the gate back.
         add_model_choice("cld", "", root=root)
-        gate = assess_transition_readiness(root=root).transitions[1]
+        gate = gates(root=root)[1]
         assert gate.light == "red"
 
     def test_link_free_elements_are_not_orphans_in_a_mixed_project(self, tmp_path: Path, git_identity, monkeypatch):
@@ -271,9 +273,9 @@ class TestBuildToFormalise:
         node_ops.add_node("North site", kind="variable", root=root)
         add_model_choice("cld", "", root=root)
         add_model_choice("mcda", "", root=root)
-        assert assess_transition_readiness(root=root).transitions[1].light == "red"  # North site: an orphan
+        assert gates(root=root)[1].light == "red"  # North site: an orphan
         mcda.set_element("North site", "option", root=root)
-        assert assess_transition_readiness(root=root).transitions[1].light == "green"
+        assert gates(root=root)[1].light == "green"
 
         from fastapi.testclient import TestClient
 
@@ -293,11 +295,11 @@ class TestBuildToFormalise:
         add_model_choice("sd", "", root=root)
         node_ops.add_node("Rain", kind="variable", root=root)
         node_ops.add_node("Snow", kind="variable", root=root)
-        assert assess_transition_readiness(root=root).transitions[1].light == "red"  # two unconnected factors
+        assert gates(root=root)[1].light == "red"  # two unconnected factors
         sd_ops.set_role("Rain", "auxiliary", root=root)
         sd_ops.set_role("Snow", "auxiliary", root=root)
-        assert assess_transition_readiness(root=root).transitions[1].light == "green"
-        assert any(g.element_label == "Rain" for g in sd_ops.check(root=root))  # SD still flags it
+        assert gates(root=root)[1].light == "green"
+        assert any(g.label == "Rain" for g in structure("sd", root=root).problems)  # SD still flags it
 
     def test_roles_never_disconnect_a_connected_map(self, tmp_path: Path, git_identity, monkeypatch):
         """Giving two factors of a connected loop their SD roles leaves it connected: the others are still
@@ -314,18 +316,18 @@ class TestBuildToFormalise:
             edge_ops.add_edge(ids[a], ids[b], kind="causal", root=root)
         for t in ("cld", "dag", "sd"):
             add_model_choice(t, "", root=root)
-        assert assess_transition_readiness(root=root).transitions[1].light == "green"
+        assert gates(root=root)[1].light == "green"
         sd_ops.set_role("Workload", "stock", root=root)
-        assert assess_transition_readiness(root=root).transitions[1].light == "green"
+        assert gates(root=root)[1].light == "green"
         sd_ops.set_role("Departures", "flow", root=root)
-        gate = assess_transition_readiness(root=root).transitions[1]
-        assert gate.light == "green", gate.details
+        gate = gates(root=root)[1]
+        assert gate.light == "green", _details(gate)
 
     def test_green_connected(self, project):
         """Fixture is Price→Demand→Quantity — ≥3 nodes, single network."""
         root, _, _, _ = project
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[1]
+        t = gates(root=root)
+        gate = t[1]
         assert gate.light == "green"
 
 
@@ -337,10 +339,10 @@ class TestBuildToFormalise:
 class TestFormaliseToAnalyse:
     def test_red_no_model_types(self, project):
         root, _, _, _ = project
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[2]
-        assert gate.from_phase == "formalise"
-        assert gate.to_phase == "analyse"
+        t = gates(root=root)
+        gate = t[2]
+        assert gate.from_stage == "formalise"
+        assert gate.to_stage == "analyse"
         assert gate.light == "red"
 
     def test_red_cld_no_polarity(self, project):
@@ -348,8 +350,8 @@ class TestFormaliseToAnalyse:
         root, a, b, _ = project
         edge_ops.add_edge(b.id, a.id, kind="causal", root=root)  # close the loop
         update_selected_models(["cld"], root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[2]
+        t = gates(root=root)
+        gate = t[2]
         assert gate.light == "red"
 
     def test_green_cld_fully_parameterised(self, project):
@@ -358,16 +360,16 @@ class TestFormaliseToAnalyse:
         edge_ops.add_edge(b.id, a.id, kind="causal", root=root)  # close the loop
         update_selected_models(["cld"], root=root)
         _polarise_all_causal(root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[2]
+        t = gates(root=root)
+        gate = t[2]
         assert gate.light == "green"
 
     def test_green_dag(self, project):
         """DAG has no model_attributes — an acyclic structure is enough."""
         root, _, _, _ = project
         update_selected_models(["dag"], root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[2]
+        t = gates(root=root)
+        gate = t[2]
         assert gate.light == "green"
 
     def test_yellow_mixed(self, project):
@@ -376,8 +378,8 @@ class TestFormaliseToAnalyse:
         edge_ops.add_edge(b.id, a.id, kind="causal", root=root)  # loop: CLD ok, DAG cyclic
         update_selected_models(["cld", "dag"], root=root)
         _polarise_all_causal(root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[2]
+        t = gates(root=root)
+        gate = t[2]
         assert gate.light == "yellow"
 
 
@@ -392,14 +394,14 @@ class TestAnalyseToTest:
         result has been recorded."""
         root, _, _, _ = project
         update_selected_models(["dag"], root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[3]
-        assert gate.from_phase == "analyse"
-        assert gate.to_phase == "test"
+        t = gates(root=root)
+        gate = t[3]
+        assert gate.from_stage == "analyse"
+        assert gate.to_stage == "test"
         assert gate.light == "yellow"
-        assert any("finding add" in d for d in gate.details)
+        assert any("finding add" in d for d in _details(gate))
         # Yellow does not block the next gate.
-        assert t.transitions[5].summary != "Blocked by an earlier phase."
+        assert t[5].summary != "Blocked by an earlier stage."
 
     def test_green_once_a_finding_is_recorded(self, project):
         root, a, b, _ = project
@@ -411,8 +413,8 @@ class TestAnalyseToTest:
             target_ids=[a.id, b.id],
             root=root,
         )
-        t = assess_transition_readiness(root=root)
-        assert t.transitions[3].light == "green"
+        t = gates(root=root)
+        assert t[3].light == "green"
 
 
 # ---------------------------------------------------------------------------
@@ -424,14 +426,14 @@ class TestTestToInterpret:
     def test_yellow_and_says_so_when_no_tests_are_recorded(self, project):
         root, _, _, _ = project
         update_selected_models(["dag"], root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[4]
-        assert (gate.from_phase, gate.to_phase) == ("test", "interpret")
+        t = gates(root=root)
+        gate = t[4]
+        assert (gate.from_stage, gate.to_stage) == ("test", "interpret")
         assert gate.light == "yellow"
         assert gate.summary == "No tests recorded."
-        assert any("latris test add" in d for d in gate.details)
+        assert any("latris test add" in d for d in _details(gate))
         # Nothing is refused for want of a test.
-        assert t.transitions[5].summary != "Blocked by an earlier phase."
+        assert t[5].summary != "Blocked by an earlier stage."
 
 
 # ---------------------------------------------------------------------------
@@ -449,9 +451,9 @@ class TestInterpretToCommunicate:
     def test_red_no_sections(self, project):
         root, _, _, _ = project
         self._pass_earlier_gates(root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[5]
-        assert gate.from_phase == "interpret"
+        t = gates(root=root)
+        gate = t[5]
+        assert gate.from_stage == "interpret"
         assert gate.light == "red"
 
     def test_yellow_structural_only(self, project):
@@ -463,13 +465,13 @@ class TestInterpretToCommunicate:
             ]
         )
         save_interpretation(store, root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[5]
+        t = gates(root=root)
+        gate = t[5]
         assert gate.light == "yellow"
 
     def test_green_only_when_nothing_is_left_to_hand_over(self, project, monkeypatch):
         """Past the structural summary the light is the handover check, so the two never disagree."""
-        from latris.operations import handover
+        from latris.operations.gates import communicate
 
         root, _, _, _ = project
         self._pass_earlier_gates(root)
@@ -480,12 +482,14 @@ class TestInterpretToCommunicate:
             ]
         )
         save_interpretation(store, root=root)
-        left = handover.handover_check(root=root)
-        gate = assess_transition_readiness(root=root).transitions[5]
-        assert not left.ready and gate.light == "yellow"
-        assert gate.details == [i.message for i in left.items]
-        monkeypatch.setattr(handover, "handover_check", lambda **_: handover.HandoverReport("dag", True, []))
-        assert assess_transition_readiness(root=root).transitions[5].light == "green"
+        from latris.repo.layout import ProjectPaths
+
+        gate = gates(root=root)[5]
+        left = communicate.items(ProjectPaths(root), gate.model_types)
+        assert left and gate.light == "yellow"
+        assert [i.message for i in gate.items] == [i.message for i in left]
+        monkeypatch.setattr(communicate, "items", lambda *_: [])
+        assert gates(root=root)[5].light == "green"
 
     def test_yellow_when_model_rationale_missing(self, project):
         """A formalism selected without a recorded rationale is on the handover list, so it yellows the
@@ -499,10 +503,10 @@ class TestInterpretToCommunicate:
             ]
         )
         save_interpretation(store, root=root)
-        t = assess_transition_readiness(root=root)
-        gate = t.transitions[5]
+        t = gates(root=root)
+        gate = t[5]
         assert gate.light == "yellow"
-        assert any("no reason recorded for choosing" in d for d in gate.details)
+        assert any("no reason recorded for choosing" in d for d in _details(gate))
 
 
 # ---------------------------------------------------------------------------
@@ -513,9 +517,9 @@ class TestInterpretToCommunicate:
 def test_transition_readiness_returns_five(project):
     """assess_transition_readiness returns exactly 6 TransitionStatus entries."""
     root, _, _, _ = project
-    t = assess_transition_readiness(root=root)
-    assert len(t.transitions) == 6
-    phases = [(s.from_phase, s.to_phase) for s in t.transitions]
+    t = gates(root=root)
+    assert len(t) == 6
+    phases = [(s.from_stage, s.to_stage) for s in t]
     assert phases == [
         ("frame", "build"),
         ("build", "formalise"),
@@ -531,7 +535,7 @@ def test_cascade_red_propagates(tmp_path: Path, git_identity, monkeypatch):
     root = tmp_path / "proj"
     init_project(root, statement="")  # no question → home red
     monkeypatch.chdir(root)
-    t = assess_transition_readiness(root=root)
-    assert all(tr.light == "red" for tr in t.transitions)
+    t = gates(root=root)
+    assert all(tr.light == "red" for tr in t)
     # Subsequent gates should say they're blocked by an earlier phase
-    assert "earlier" in t.transitions[1].summary.lower()
+    assert "earlier" in t[1].summary.lower()

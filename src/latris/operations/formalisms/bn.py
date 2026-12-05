@@ -907,7 +907,7 @@ register(Formalism(
         "cpt_complete": ("cpt_conflict", "missing_cpt", "cpt_incomplete", "cpt_unnormalised"),
     },
     verification={
-        "conservation": Verification(gap_types=("cpt_unnormalised",),
+        "conservation": Verification(kinds=("cpt_unnormalised",),
                                      passed="Every row of every probability table sums to one."),
     },
     claims=_claims,

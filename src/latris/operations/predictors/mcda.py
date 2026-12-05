@@ -25,7 +25,7 @@ class MCDAPredictor:
 
         self._mcda = mcda
         self.m = m = mcda.load(root=paths.root)
-        self.problems = ["the MCDA is incomplete; `latris mcda check` lists what's missing"] if m.problems else []
+        self.problems = ["the MCDA is incomplete; run `latris check structure --type mcda`"] if m.problems else []
 
     def _units(self, c: str) -> str:
         return self.m.settings[c].units or "dimensionless"

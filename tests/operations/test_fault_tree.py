@@ -10,8 +10,8 @@ from latris.operations import edges as edge_ops
 from latris.operations import fault_tree as ft
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import report_results
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 # Loss of cooling = (Pump A fails AND Pump B fails) OR Power lost; power lost = 2-of-3 supplies.
 EVENTS = {
@@ -62,19 +62,19 @@ def _classify(root, *, gates=True, probs=True):
 
 
 def test_readiness_gaps_then_ready(project):
-    r = assess_readiness("fault_tree", root=project)
-    assert not r.can_switch and {g.gap_type for g in r.gaps} == {"ft_no_top"}
+    r = structure("fault_tree", root=project)
+    assert not r.ready and {g.kind for g in r.gaps} == {"ft_no_top"}
     _classify(project, gates=False, probs=False)
-    r = assess_readiness("fault_tree", root=project)
-    assert {g.gap_type for g in r.gaps} == {"ft_no_gate"}
+    r = structure("fault_tree", root=project)
+    assert {g.kind for g in r.gaps} == {"ft_no_gate"}
     _classify(project, probs=False)
-    assert assess_readiness("fault_tree", root=project).can_switch  # probabilities aren't needed to be ready
+    assert structure("fault_tree", root=project).ready  # probabilities aren't needed to be ready
 
 
 def test_structure_problems(project):
     _classify(project, probs=False)
     edge_ops.add_edge("Loss of cooling", "Pump A fails", kind="logical", root=project)  # loop + leaf with input
-    kinds = {p.gap_type for p in ft.structure_problems(root=project)}
+    kinds = {p.kind for p in ft.structure_problems(root=project)}
     assert {"ft_cycle", "ft_leaf_has_inputs"} <= kinds
 
 
@@ -83,13 +83,13 @@ def test_vote_k_too_big_and_orphan(project):
     ft.set_gate("Power lost", "vote", k=4, root=project)
     node_ops.add_node("Valve stuck", kind="event", root=project)
     ft.set_event("Valve stuck", "basic_event", root=project)
-    kinds = {p.gap_type for p in ft.structure_problems(root=project)}
+    kinds = {p.kind for p in ft.structure_problems(root=project)}
     assert {"ft_vote_k", "ft_not_in_tree"} <= kinds
 
 
 def _problems(root) -> list[tuple[str | None, str]]:
     t = ft.load_tree(root=root)
-    return [(t.labels.get(p.target_id or "", None), p.gap_type) for p in t.problems]
+    return [(t.labels.get(p.target_id or "", None), p.kind) for p in t.problems]
 
 
 def test_structure_problems_in_order(project):
@@ -304,7 +304,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/ft/check").json()["ready"] is True
+    assert c.get("/api/checks/structure/fault_tree").json()["ready"] is True
     assert len(c.get("/api/ft/tree").json()["events"]) == 5
     assert c.post("/api/ft/gate", json={"node": "Both pumps fail", "gate": "vote"}).status_code == 422
     assert c.post("/api/ft/probability", json={"node": "Loss of cooling", "probability": 0.1}).status_code == 422
@@ -320,13 +320,13 @@ def test_cli(project):
     from latris.cli.app import app
 
     runner = CliRunner()
-    assert runner.invoke(app, ["ft", "check"]).exit_code == 1
+    assert runner.invoke(app, ["check", "structure", "--type", "fault_tree"]).exit_code == 1
     for label, t in EVENTS.items():
         assert runner.invoke(app, ["ft", "event", label, t]).exit_code == 0
     assert runner.invoke(app, ["ft", "gate", "Loss of cooling", "or"]).exit_code == 0
     assert runner.invoke(app, ["ft", "gate", "Both pumps fail", "and"]).exit_code == 0
     assert runner.invoke(app, ["ft", "gate", "Power lost", "vote", "--k", "2"]).exit_code == 0
-    out = runner.invoke(app, ["ft", "check"])
+    out = runner.invoke(app, ["check", "structure", "--type", "fault_tree"])
     assert out.exit_code == 0, out.output
     for label in ("Pump A fails", "Pump B fails", "Supply 1 fails", "Supply 2 fails", "Supply 3 fails"):
         assert runner.invoke(app, ["ft", "probability", label, "0.01", "--source", "oreda"]).exit_code == 0

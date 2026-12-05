@@ -80,5 +80,4 @@ def set_frequency(body: FrequencyRequest, root: Root) -> dict[str, Any]:
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
-_formalism.add_check_route(router, "bow_tie")
 _formalism.add_analyse_route(router, bt, model_type="bow_tie")

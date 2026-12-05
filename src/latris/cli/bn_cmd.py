@@ -23,7 +23,6 @@ PLACE = {
     "set_noisy_or": "formalise.values",
     "learn": "formalise.values",
     "cpts": "formalise.values",
-    "check": "checks",
     "marginals": "analyse.base_case",
     "query": "analyse.base_case",
     "explain": "analyse.base_case",
@@ -326,35 +325,6 @@ def cpts() -> None:
             dist = ", ".join(f"{s}:{p:.3f}" for s, p in zip(cpt.states, row.p, strict=True))
             table.add_row(node_label, kind, cond, dist, row.origin)
     console.print(table)
-
-
-@app.command("check")
-@handle_cli_errors
-def check() -> None:
-    """Check BN readiness: state spaces defined, CPTs complete + normalised."""
-    from latris.operations import bn as bn_ops
-
-    gaps = bn_ops.check()
-    if json_mode():
-        labels = _labels()
-        emit({"ready": not gaps, "gaps": [
-            {"node": labels.get(g.element_id, g.element_label or g.element_id), "gap": g.gap_type, "detail": g.message}
-            for g in gaps
-        ]}, human=lambda: None)
-        return
-    if not gaps:
-        console.print("[green]✓[/green] BN is fully quantified and ready to compute.")
-        return
-    labels = _labels()
-    table = Table(show_header=True, header_style="bold")
-    table.add_column("Node")
-    table.add_column("Gap")
-    table.add_column("Detail")
-    for g in gaps:
-        node = labels.get(g.element_id, g.element_label or g.element_id[:12])
-        table.add_row(node, g.gap_type, g.message)
-    console.print(table)
-    raise typer.Exit(code=1)
 
 
 @app.command("marginals")

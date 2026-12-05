@@ -9,8 +9,8 @@ import pytest
 from latris.operations import argument_map as am
 from latris.operations import edges as edge_ops
 from latris.operations import nodes as node_ops
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 # Fund the drug, because it works and we can afford it (one reason), and because patients want it (another).
 # "The trial was small" objects to "it works"; "a second trial confirmed it" answers that objection.
@@ -48,13 +48,13 @@ def _build(root):
 
 
 def test_readiness(project):
-    assert {g.gap_type for g in assess_readiness("argument_map", root=project).gaps} >= {"am_no_conclusion"}
+    assert {g.kind for g in structure("argument_map", root=project).gaps} >= {"am_no_conclusion"}
     am.set_element("Fund the drug", "conclusion", root=project)
-    assert "am_no_reasons" in {p.gap_type for p in am.structure_problems(root=project)}
+    assert "am_no_reasons" in {p.kind for p in am.structure_problems(root=project)}
     _build(project)
-    assert assess_readiness("argument_map", root=project).can_switch
+    assert structure("argument_map", root=project).ready
     am.set_element("Patients want it", "conclusion", root=project)
-    assert "am_many_conclusions" in {p.gap_type for p in am.structure_problems(root=project)}
+    assert "am_many_conclusions" in {p.kind for p in am.structure_problems(root=project)}
 
 
 def test_labelling(project):
@@ -153,7 +153,7 @@ def test_surfaces(project):
     r = runner.invoke(app, ["argument", "link", "Patients want it -> Fund the drug", "--warrant",
                             "Patient preference is a funding criterion", "--qualifier", "probably"])
     assert r.exit_code == 0, r.output
-    assert runner.invoke(app, ["argument", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "argument_map"]).exit_code == 0
     r = runner.invoke(app, ["argument", "show"])
     assert r.exit_code == 0 and "Fund the drug" in r.output
     r = runner.invoke(app, ["argument", "analyse"])
@@ -191,7 +191,7 @@ def test_surfaces(project):
     assert r.status_code == 200 and r.json()["result"]["warrant"] == "Patient preference is a funding criterion"
     r = client.post("/api/argument/claim", json={"node": "We can afford it", "assessment": "accepted"})
     assert r.status_code == 200
-    assert client.get("/api/argument/check").json()["ready"]
+    assert client.get("/api/checks/structure/argument_map").json()["ready"]
     res = client.post("/api/argument/analyse", json={"record": False}).json()
     assert res["result"]["status"] == "in"
 
@@ -222,13 +222,13 @@ def test_problem_payload_and_more_structure_problems(project):
     node_ops.add_node("Is it safe?", root=project)
     am.set_element("Is it worth it?", "question", root=project)
     am.set_element("Is it safe?", "question", root=project)
-    kinds = [p.gap_type for p in am.structure_problems(root=project)]
+    kinds = [p.kind for p in am.structure_problems(root=project)]
     assert kinds == ["am_many_questions"]
     p = am.analyse(root=project)
     assert list(p) == ["problems"] and p["problems"][0]["label"] == "Is it worth it?"
     am.set_element("Is it safe?", "claim", root=project)
     edge_ops.add_edge("Fund the drug", "Is it safe?", root=project)
-    kinds = [p.gap_type for p in am.structure_problems(root=project)]
+    kinds = [p.kind for p in am.structure_problems(root=project)]
     assert kinds == ["am_conclusion_not_top"]
 
 

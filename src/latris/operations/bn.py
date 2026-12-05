@@ -15,7 +15,6 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import math
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +22,7 @@ from latris.operations import bn_uncertainty
 from latris.operations._bn_canonical import effective_cpt_map
 from latris.operations._resolve import resolve_target
 from latris.operations.bn_inference import BNInferenceResult, bn_infer
+from latris.operations.checks.problem import Problem
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -43,7 +43,7 @@ from latris.schema.substrate import MECHANISM_EDGE_KINDS
 _MODEL_TYPE = "bn"
 
 if TYPE_CHECKING:
-    from latris.operations.readiness import ReadinessGap, ValidationContext
+    from latris.operations.checks.structure import ValidationContext
 
 
 # ── storage helpers ──────────────────────────────────────────────────
@@ -408,9 +408,8 @@ def effective_cpts(*, root: Path | None = None) -> dict[str, CPTEntry]:
 # ── structure check ──────────────────────────────────────────────────
 
 
-def state_space_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
+def state_space_gaps(ctx: ValidationContext) -> list[Problem]:
     """Every chance node in the BN must declare a discrete state space."""
-    from latris.operations.readiness import ReadinessGap
     from latris.repo.yaml_io import load_model_or_default
     from latris.schema.bn import StateSpaceSet
 
@@ -420,21 +419,21 @@ def state_space_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
 
     nodes, _ = bn_structure(ctx.substrate, set(ctx.view_edge_ids))
     labels = {e.id: e.label for e in ctx.substrate.entities}
-    gaps: list[ReadinessGap] = []
+    gaps: list[Problem] = []
     for nid in sorted(nodes):
         if nid not in have:
             gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="missing_state_space",
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="missing_state_space",
                     message="Node has no state space. Define its discrete states (e.g. 'low,high').",
                 )
             )
     return gaps
 
 
-def cpt_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
+def cpt_gaps(ctx: ValidationContext) -> list[Problem]:
     """Every BN node needs a CPT covering all parent-state combinations,
     with each conditional distribution normalised to 1 (±1e-6).
 
@@ -444,7 +443,6 @@ def cpt_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
     import itertools
 
     from latris.operations._bn_canonical import expand_noisy_or
-    from latris.operations.readiness import ReadinessGap
     from latris.repo.yaml_io import load_model_or_default
     from latris.schema.bn import CPTSet, NoisyOrSet, StateSpaceSet
 
@@ -473,15 +471,15 @@ def cpt_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
 
     nodes, parent_map = bn_structure(ctx.substrate, set(ctx.view_edge_ids))
     labels = {e.id: e.label for e in ctx.substrate.entities}
-    gaps: list[ReadinessGap] = []
+    gaps: list[Problem] = []
 
     for nid in sorted(nodes):
         if nid in canonical_problems:
             gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="cpt_conflict",
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="cpt_conflict",
                     message=canonical_problems[nid],
                 )
             )
@@ -489,10 +487,10 @@ def cpt_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
         cpt = cpt_map.get(nid)
         if cpt is None:
             gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="missing_cpt",
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="missing_cpt",
                     message="Node has no conditional probability table.",
                 )
             )
@@ -517,31 +515,31 @@ def cpt_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
         missing = expected - seen
         if missing:
             gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="cpt_incomplete",
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="cpt_incomplete",
                     message=f"CPT is missing {len(missing)} of {len(expected)} parent-state combination(s).",
                 )
             )
         if unnormalised:
             gaps.append(
-                ReadinessGap(
-                    element_id=nid,
-                    element_label=labels.get(nid, nid),
-                    gap_type="cpt_unnormalised",
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="cpt_unnormalised",
                     message="A CPT row for this node does not sum to 1.0.",
                 )
             )
     return gaps
 
 
-def check(*, root: Path | None = None):
+def _gaps(*, root: Path | None = None) -> list[Problem]:
     """The BN view's structural gaps: a cycle, a node without states, a table missing or not summing to 1.
 
     In a model sharing its map, only the factors with states (and the links among them) are checked."""
+    from latris.operations.checks.structure import ValidationContext, check_acyclicity
     from latris.operations.membership import check_scope
-    from latris.operations.readiness import ValidationContext, check_acyclicity
     from latris.schema.model_types import get_model_type
     from latris.schema.roles import RoleSet
 
@@ -559,42 +557,30 @@ def check(*, root: Path | None = None):
     return [*check_acyclicity(ctx), *state_space_gaps(ctx), *cpt_gaps(ctx)]
 
 
-@dataclass(frozen=True)
-class BNProblem:
-    """One structural problem of the BN view (a readiness gap, without the label)."""
-
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-def structure_problems(*, root: Path | None = None) -> list[BNProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     """The BN view's structural problems: cycles, missing state spaces, incomplete CPTs.
 
-    Readiness reports them through the formalism plugin's validators; the
+    The structure check reports them through the formalism plugin's validators; the
     interpretation's claims quote them. A model with no BN nodes yet reports
     one problem — an empty network is not a complete one.
     """
-    problems = [
-        BNProblem(target_id=g.element_id or None, gap_type=g.gap_type, message=g.message)
-        for g in check(root=root)
-    ]
+    problems = _gaps(root=root)
     from latris.operations.membership import check_scope
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     scope = check_scope(paths, _MODEL_TYPE)
     if scope is not None and not scope.entity_ids:
-        problems.append(BNProblem(
+        problems.append(Problem(
             target_id=None,
-            gap_type="bn_no_nodes",
+            kind="bn_no_nodes",
             message="No factor is in the Bayesian network yet — a factor joins it when it gets states; "
             "the rest stay in the model map, outside the network.",
         ))
     elif not any(e.kind in MECHANISM_EDGE_KINDS for e in substrate.edges):
-        problems.append(BNProblem(
+        problems.append(Problem(
             target_id=None,
-            gap_type="bn_no_nodes",
+            kind="bn_no_nodes",
             message="No Bayesian-network nodes yet — a BN node is a factor on a link; "
             "add factors, link them, then give each a state space.",
         ))

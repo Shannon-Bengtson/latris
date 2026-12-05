@@ -36,6 +36,7 @@ from latris.operations import _ft_engine as engine
 from latris.operations._actor import check, with_check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -163,13 +164,6 @@ def set_frequency(
 
 
 @dataclass
-class BTProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Line:
     start: str  # threat (left), top event (right) or escalation factor
     end: str  # top event (left), consequence (right) or the barrier degraded
@@ -187,7 +181,7 @@ class BowTie:
     left: list[Line] = field(default_factory=list)
     right: list[Line] = field(default_factory=list)
     escalation: list[Line] = field(default_factory=list)
-    problems: list[BTProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
     outside_inputs: list[tuple[str, str]] = field(default_factory=list)
     truncated: bool = False
 
@@ -233,11 +227,11 @@ def _cycle(members: list[str], out: dict[str, list[str]]) -> str | None:
 
 
 def _bow_tie_links(substrate: Substrate, el: dict[str, str]
-                   ) -> tuple[dict[str, list[str]], list[tuple[str, str]], list[BTProblem]]:
+                   ) -> tuple[dict[str, list[str]], list[tuple[str, str]], list[Problem]]:
     """The links between bow-tie elements (``out``), links in from outside it, and links of the wrong kind."""
     out: dict[str, list[str]] = defaultdict(list)
     outside: list[tuple[str, str]] = []
-    problems: list[BTProblem] = []
+    problems: list[Problem] = []
     for e in substrate.edges:
         if e.kind not in EDGE_KINDS or e.to_id not in el:
             continue
@@ -246,7 +240,7 @@ def _bow_tie_links(substrate: Substrate, el: dict[str, str]
             continue
         pair = (el[e.from_id], el[e.to_id])
         if pair not in _ALLOWED:
-            problems.append(BTProblem(e.id, "bt_bad_link", (
+            problems.append(Problem(e.id, "bt_bad_link", (
                 f"{a_or_an(ELEMENT_NAMES[pair[0]].lower()).capitalize()} can't lead to "
                 f"{a_or_an(ELEMENT_NAMES[pair[1]].lower())}. Lines run "
                 "threat → barriers → top event → barriers → consequence; an escalation factor leads to a barrier."
@@ -257,22 +251,22 @@ def _bow_tie_links(substrate: Substrate, el: dict[str, str]
     return out, outside, problems
 
 
-def _element_problems(of: dict[str, list[str]]) -> list[BTProblem]:
+def _element_problems(of: dict[str, list[str]]) -> list[Problem]:
     """Problems with how many of each element there are: one top event, at most one hazard, a threat and a
     consequence."""
-    problems: list[BTProblem] = []
+    problems: list[Problem] = []
     tops = of["top_event"]
     if not tops:
-        problems.append(BTProblem(None, "bt_no_top", "No top event: say what moment of lost control the bow-tie "
+        problems.append(Problem(None, "bt_no_top", "No top event: say what moment of lost control the bow-tie "
                                                      "is about."))
     for t in tops[1:]:
-        problems.append(BTProblem(t, "bt_many_tops", "A bow-tie has one top event; build one bow-tie per top event."))
+        problems.append(Problem(t, "bt_many_tops", "A bow-tie has one top event; build one bow-tie per top event."))
     for h in of["hazard"][1:]:
-        problems.append(BTProblem(h, "bt_many_hazards", "A bow-tie has at most one hazard."))
+        problems.append(Problem(h, "bt_many_hazards", "A bow-tie has at most one hazard."))
     if not of["threat"]:
-        problems.append(BTProblem(None, "bt_no_threat", "No threat: say what could cause the top event."))
+        problems.append(Problem(None, "bt_no_threat", "No threat: say what could cause the top event."))
     if not of["consequence"]:
-        problems.append(BTProblem(None, "bt_no_consequence", "No consequence: say what could follow the top event."))
+        problems.append(Problem(None, "bt_no_consequence", "No consequence: say what could follow the top event."))
     return problems
 
 
@@ -281,19 +275,19 @@ def _trace_main_lines(bt: BowTie, top: str, of: dict[str, list[str]]) -> None:
     problems, el = bt.problems, bt.elements
     for h in of["hazard"]:
         if top not in bt.out.get(h, []):
-            problems.append(BTProblem(h, "bt_hazard_unlinked", "Link the hazard to the top event."))
+            problems.append(Problem(h, "bt_hazard_unlinked", "Link the hazard to the top event."))
     for t in of["threat"]:
         lines, trunc = _lines(t, {top}, bt.out, el)
         bt.left += lines
         bt.truncated |= trunc
         if not lines:
-            problems.append(BTProblem(t, "bt_threat_unlinked", "No line to the top event (through barriers only)."))
+            problems.append(Problem(t, "bt_threat_unlinked", "No line to the top event (through barriers only)."))
     right, trunc = _lines(top, set(of["consequence"]), bt.out, el)
     bt.right, bt.truncated = right, bt.truncated or trunc
     reached = {ln.end for ln in right}
     for c in of["consequence"]:
         if c not in reached:
-            problems.append(BTProblem(c, "bt_consequence_unlinked", "No line from the top event (through barriers "
+            problems.append(Problem(c, "bt_consequence_unlinked", "No line from the top event (through barriers "
                                                                     "only)."))
 
 
@@ -307,11 +301,11 @@ def _trace_escalation(bt: BowTie, of: dict[str, list[str]]) -> None:
         bt.escalation += lines
         bt.truncated |= trunc
         if not lines:
-            problems.append(BTProblem(f, "bt_escalation_unlinked", "Link it to the barrier it degrades."))
+            problems.append(Problem(f, "bt_escalation_unlinked", "Link it to the barrier it degrades."))
     ef_b = {b for ln in bt.escalation for b in ln.barriers}
     for b in of["barrier"]:
         if b not in main and b not in ef_b:
-            problems.append(BTProblem(b, "bt_barrier_off_line", "Not on any line: put it between a threat and the "
+            problems.append(Problem(b, "bt_barrier_off_line", "Not on any line: put it between a threat and the "
                                                                 "top event, the top event and a consequence, or an "
                                                                 "escalation factor and the barrier it degrades."))
 
@@ -333,7 +327,7 @@ def load_bow_tie(*, root: Path | None = None) -> BowTie:
     problems += _element_problems(of)
     cyc = _cycle(list(el), bt.out)
     if cyc:
-        problems.append(BTProblem(cyc, "bt_cycle", "The lines loop back through this element."))
+        problems.append(Problem(cyc, "bt_cycle", "The lines loop back through this element."))
     if bt.top is None or cyc:
         return bt
     _trace_main_lines(bt, bt.top, of)
@@ -341,7 +335,7 @@ def load_bow_tie(*, root: Path | None = None) -> BowTie:
     return bt
 
 
-def structure_problems(*, root: Path | None = None) -> list[BTProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load_bow_tie(root=root).problems
 
 
@@ -468,7 +462,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
         "top": lab.get(bt.top) if bt.top else None,
         "hazard": next((lab[k] for k, v in bt.elements.items() if v == "hazard"), None),
         "counts": counts,
-        "problems": [{"label": lab.get(p.target_id or "", "(bow-tie)"), "gap_type": p.gap_type,
+        "problems": [{"label": lab.get(p.target_id or "", "(bow-tie)"), "kind": p.kind,
                       "message": p.message} for p in bt.problems],
         "outside_inputs": [f"{lab.get(a, a)} → {lab.get(b, b)}" for a, b in bt.outside_inputs],
         "lines": [], "barriers": [], "escalation": [], "truncated": bt.truncated,

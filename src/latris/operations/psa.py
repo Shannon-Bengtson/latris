@@ -423,7 +423,7 @@ def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
     paths = require_project(root)
     t = dt.load_tree(root=paths.root)
     if t.problems or t.root is None:  # a tree without problems has its root
-        raise ValueError("the decision tree is incomplete; `latris dt check` lists what's missing")
+        raise ValueError("the decision tree is incomplete; run `latris check structure --type decision_tree`")
     scalar, sets, labels, points, _ = _dt_inputs(t, rg.entries("decision_tree", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "
@@ -674,7 +674,7 @@ def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
     paths = require_project(root)
     m = markov.load(root=paths.root)
     if m.problems:
-        raise ValueError("the Markov model is incomplete; `latris markov check` lists what's missing")
+        raise ValueError("the Markov model is incomplete; run `latris check structure --type markov`")
     scalar, sets, labels, points, leaving, _ = _mk_inputs(m, rg.entries("markov", paths))
     if not scalar and not sets:
         raise ValueError("no input has a range yet; give some a distribution first "

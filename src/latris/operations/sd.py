@@ -24,6 +24,7 @@ from latris.operations import ranges, sd_inference, sd_scenarios
 from latris.operations._resolve import resolve_entity
 from latris.operations._sd_eval import parse, slugify
 from latris.operations._units import parse_unit
+from latris.operations.checks.problem import Problem
 from latris.operations.commit import auto_commit
 from latris.operations.sd_inference import SDSimulationResult
 from latris.repo.project import require_project
@@ -47,7 +48,7 @@ from latris.schema.sd import (
 from latris.schema.settings import SDSettings
 
 if TYPE_CHECKING:
-    from latris.operations.readiness import ReadinessGap, ValidationContext
+    from latris.operations.checks.structure import ValidationContext
 
 _MODEL_TYPE = "sd"
 
@@ -145,7 +146,7 @@ def set_equation(
 
     Variables are referenced by slugified label (``Birth Rate`` → ``birth_rate``)
     and must already be classified. Syntax, names and units are checked now;
-    dimensional consistency across the model is checked by ``sd check``.
+    dimensional consistency across the model is checked by ``latris check structure --type sd``.
     """
     paths = require_project(root)
     substrate, vid, label = _resolve(paths, target)
@@ -318,11 +319,11 @@ def get_tables(*, root: Path | None = None) -> SDTableSet:
     return _load(require_project(root), SDTableSet, "table")
 
 
-# ── readiness check ──────────────────────────────────────────────────
+# ── the structure check ──────────────────────────────────────────────────
 
 
 def _validation_context(paths, substrate) -> ValidationContext:
-    from latris.operations.readiness import ValidationContext
+    from latris.operations.checks.structure import ValidationContext
 
     entity_ids, edge_ids = _scope_ids(paths, substrate)
     return ValidationContext(
@@ -345,13 +346,12 @@ def _all_gap_categories() -> frozenset[str]:
 
 # One analysis (operations/sd_inference.analyse) produces every SD problem, tagged by category; the
 # formalism's validators (operations/formalisms/sd.py) each report some categories. That keeps a
-# single definition of "well-formed SD model" shared by readiness, `sd check`,
+# single definition of "well-formed SD model" shared by the structure check (`latris check structure`),
 # and the simulator, which refuses to compile while any problem remains.
 
 
-def problems_in(ctx: ValidationContext, categories: frozenset[str]) -> list[ReadinessGap]:
+def problems_in(ctx: ValidationContext, categories: frozenset[str]) -> list[Problem]:
     from latris.operations import sd_inference
-    from latris.operations.readiness import ReadinessGap
     from latris.repo.yaml_io import load_model_or_default
     from latris.schema.sd import SDConstantSet, SDEquationSet, SDStockSet, SDTableSet
 
@@ -377,14 +377,9 @@ def problems_in(ctx: ValidationContext, categories: frozenset[str]) -> list[Read
         {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
     )
     return [
-        ReadinessGap(
-            element_id=p.target_id,
-            element_label=labels.get(p.target_id, p.target_id or "(model)"),
-            gap_type=p.gap_type,
-            message=p.message,
-        )
+        Problem(p.target_id, p.kind, p.message, label=labels.get(p.target_id, p.target_id or "(model)"))
         for p in problems
-        if p.gap_type in categories
+        if p.kind in categories
     ]
 
 
@@ -394,34 +389,38 @@ def _shares_map(ctx: ValidationContext) -> bool:
     return shares_map(ctx.paths, ctx.spec.id)  # type: ignore[arg-type]
 
 
-def advisory_gaps(ctx: ValidationContext) -> list[ReadinessGap]:
-    """What a run ignores but a reader should know: loop-map links into the simulation, and (in a model
-    sharing its map with a loop map) links into stocks or that no equation uses. Never blocks a run."""
+def advisories(root: Path) -> list[Problem]:
+    """What a run ignores but a reader should know: loop-map links into the simulation, (in a model
+    sharing its map with a loop map) links into stocks or that no equation uses, and what compiling the
+    model notes (the clock disagreeing with the flows). Never blocks a run."""
     from latris.operations.membership import outside_links
-    from latris.operations.readiness import ReadinessGap
 
+    paths = require_project(root)
+    ctx = _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
     problems_in(ctx, frozenset())  # fills the cache
     labels = {e.id: e.label for e in ctx.substrate.entities}
     labels.update(
         {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
     )
     out = [
-        ReadinessGap(p.target_id, labels.get(p.target_id, p.target_id), p.gap_type, p.message, "advisory")
+        Problem(p.target_id, p.kind, p.message, "advisory", label=labels.get(p.target_id, p.target_id))
         for p in ctx.cache["sd_problems"] if p.severity == "advisory"
     ]
     out += [
-        ReadinessGap(edge_id, f"{a} → {b}", "outside_link",
-                     f"{a} → {b} stays in the model map, outside the simulation: {a} has no SD role, so the "
-                     "simulation doesn't use it.",
-                     "advisory")
+        Problem(edge_id, "outside_link",
+                f"{a} → {b} stays in the model map, outside the simulation: {a} has no SD role, so the "
+                "simulation doesn't use it.",
+                "advisory", label=f"{a} → {b}")
         for edge_id, a, b in outside_links(ctx.paths, "sd")  # type: ignore[arg-type]
     ]
+    if not any(p.severity == "gap" for p in ctx.cache["sd_problems"]):
+        out += [Problem(None, "note", n, "advisory", label="(model)") for n in notes(root=paths.root)]
     return out
 
 
-def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None = None) -> list[ReadinessGap]:
+def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None = None) -> list[Problem]:
     """Every structural gap in the SD model (severity ``gap``), labelled — the one analysis the
-    formalism plugin's readiness validators partition by gap type, and ``sd check`` prints.
+    formalism plugin's validators partition by kind.
 
     Scoped by ``operations/membership.py``: in a model that shares its map with a loop map only the
     factors with an SD role (and the links among them) are checked; otherwise the whole map is.
@@ -431,23 +430,6 @@ def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None =
     paths = require_project(root)
     ctx = _ctx or _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
     return problems_in(ctx, _all_gap_categories())
-
-
-def check(*, root: Path | None = None, advisories: bool = False):
-    """Run every SD structural validator and return the gaps (with ``advisories``, those too).
-
-    The validators are the formalism plugin's (``operations/formalisms/sd.py``), in its order.
-    """
-    from latris.operations import formalisms
-
-    paths = require_project(root)
-    ctx = _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
-    all_gaps = structure_gaps(root=paths.root, _ctx=ctx)
-    plugin = formalisms.get(_MODEL_TYPE)
-    gaps = [g for gap_types in plugin.validators.values() for g in all_gaps if g.gap_type in gap_types]
-    if advisories:
-        gaps.extend(advisory_gaps(ctx))
-    return gaps
 
 
 def _scope_ids(paths, substrate) -> tuple[list[str], list[str]]:

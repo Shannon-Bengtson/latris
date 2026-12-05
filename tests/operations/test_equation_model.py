@@ -11,8 +11,8 @@ from latris.operations import nodes as node_ops
 from latris.operations import ranges
 from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, FUNCTIONS, EquationError, parse
 from latris.operations._units import display, with_units
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 # Manning's equation for uniform flow in a rectangular channel.
 LABELS = ("Depth", "Width", "Slope", "Roughness", "Hydraulic radius", "Velocity", "Discharge")
@@ -63,10 +63,10 @@ def _build(root: Path) -> None:
     eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
 
 
-def test_readiness_and_the_kernel(project):
-    assert {"eq_no_output"} <= {g.gap_type for g in assess_readiness("equation_model", root=project).gaps}
+def test_structure_and_the_kernel(project):
+    assert {"eq_no_output"} <= {g.kind for g in structure("equation_model", root=project).gaps}
     _build(project)
-    assert assess_readiness("equation_model", root=project).can_switch
+    assert structure("equation_model", root=project).ready
     m = eq.load(root=project)
     by = {m.labels[i]: v for i, v in eq.compute(m).items()}
     assert by["Hydraulic radius"] == pytest.approx(R) and by["Velocity"] == pytest.approx(V)
@@ -78,12 +78,11 @@ def test_readiness_and_the_kernel(project):
 
 
 def test_build_does_not_ask_for_links_the_formulas_will_add(project):
+    from latris.operations import gates
     from latris.operations.project import update_selected_models
-    from latris.operations.readiness import assess_transition_readiness
 
     def gate() -> str:
-        return next(t.light for t in assess_transition_readiness(root=project).transitions
-                    if t.to_phase == "formalise")
+        return gates.gate("formalise", root=project).light
 
     assert gate() == "red"  # unlinked factors, no model type chosen
     update_selected_models(["equation_model"], root=project)
@@ -139,11 +138,11 @@ def test_structure_problems(project):
     _build(project)
 
     def gaps() -> set[str]:
-        return {p.gap_type for p in eq.structure_problems(root=project)}
+        return {p.kind for p in eq.structure_problems(root=project)}
 
     eq.set_formula("Velocity", "hydraulic_radius * SQRT(slope) / roughness", "m/s", root=project)  # wrong dimensions
     problems = eq.structure_problems(root=project)
-    assert [p.gap_type for p in problems] == ["eq_units"] and "declared units are m/s" in problems[0].message
+    assert [p.kind for p in problems] == ["eq_units"] and "declared units are m/s" in problems[0].message
     eq.set_role("Discharge", "computed", root=project)  # units are checked before the model has an output
     assert gaps() == {"eq_no_output", "eq_units"}
     eq.set_role("Discharge", "output", root=project)
@@ -413,7 +412,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/eq/check").json()["ready"] is True
+    assert c.get("/api/checks/structure/equation_model").json()["ready"] is True
     model = c.get("/api/eq/model").json()
     by = {q["quantity"]: q for q in model["quantities"]}
     assert by["Discharge"]["value"] == pytest.approx(8.64) and by["Discharge"]["reads"] == ["Flow area", "Velocity"]
@@ -451,7 +450,7 @@ def test_routes(built):
                                                      "options": {"runs": 1}}).status_code == 422
 
     assert c.post("/api/eq/remove", json={"node": "Flow area"}).json()["result"]["rows_removed"] == 2
-    assert c.get("/api/eq/check").json()["ready"] is False
+    assert c.get("/api/checks/structure/equation_model").json()["ready"] is False
 
     # The generic analysis surface (the app's forms) lists and runs this type's analyses too.
     kinds = {a["analysis"] for a in c.get("/api/analyses", params={"model_type": "equation_model"}).json()["analyses"]}
@@ -473,12 +472,17 @@ def test_cli(project):
         assert out.exit_code == code, out.output
         return out.output
 
+    def check(code: int = 0) -> str:
+        out = runner.invoke(app, ["check", "structure", "--type", "equation_model"])
+        assert out.exit_code == code, out.output
+        return out.output
+
     def top(*args: str) -> str:  # a shared command: `latris range`, `latris analyse`
         out = runner.invoke(app, [*args[:2], "--type", "equation_model", *args[2:]])
         assert out.exit_code == 0, out.output
         return out.output
 
-    run("check", code=1)
+    check(code=1)
     run("input", "Depth", "1.2", "m", "--min", "0.2", "--max", "3")
     run("input", "Width", "8", "m")
     run("input", "Slope", "0.001", "dimensionless")
@@ -486,9 +490,9 @@ def test_cli(project):
     run("formula", "Hydraulic radius", "width * depth / (width + 2 * depth)", "m")
     run("formula", "Velocity", "hydraulic_radius ** (2/3) * SQRT(slope) / roughness", "m/s", "--source", "manning1891")
     assert "(in m³/s)" in run("formula", "Discharge", "velocity * width * depth", "m**3/s")
-    assert "No output" in run("check", code=1)
+    assert "No output" in check(code=1)
     run("role", "Discharge", "output")
-    assert "complete" in run("check")
+    assert "complete" in check()
     shown = run("show")
     assert "Roughness" in shown and "s/m^(1/3)" in shown and "chow1959" in shown
     assert "No scenarios saved" in run("scenarios")
@@ -506,11 +510,11 @@ def test_cli(project):
     top("range", "clear", "Roughness")
     run("scenario", "Design flood", "--remove")
     assert "removed" in run("remove", "Slope")
-    run("check", code=1)
+    check(code=1)
 
     data = json.loads(runner.invoke(app, ["--json", "eq", "show"]).stdout)["result"]
     assert {q["role"] for q in data["quantities"]} == {"input", "parameter", "computed", "output"}
-    assert data["problems"][0]["gap_type"] == "eq_unknown_reference"
+    assert data["problems"][0]["kind"] == "eq_unknown_reference"
 
 
 # ── regressions ──────────────────────────────────────────────────────
@@ -528,7 +532,7 @@ def small(tmp_path: Path, git_identity, monkeypatch):
 
 def _gaps(root: Path) -> list[tuple[str, str]]:
     m = eq.load(root=root)
-    return [(m.labels.get(p.target_id or "", ""), p.gap_type) for p in m.problems]
+    return [(m.labels.get(p.target_id or "", ""), p.kind) for p in m.problems]
 
 
 def test_a_formula_with_no_real_value_is_a_problem_not_a_crash(small):
@@ -543,7 +547,7 @@ def test_a_formula_with_no_real_value_is_a_problem_not_a_crash(small):
     ranges.clear_range("equation_model", "X", root=small)
     eq.set_value("X", -8, "m**3", root=small)
     problems = eq.load(root=small).problems  # reported, not raised
-    assert [p.gap_type for p in problems] == ["eq_units"] and "can't be evaluated" in problems[0].message
+    assert [p.kind for p in problems] == ["eq_units"] and "can't be evaluated" in problems[0].message
     assert eq.snapshot(root=small)["problems"]
 
 
@@ -568,8 +572,8 @@ def test_a_linked_factor_with_no_role_is_unclassified(small):
     assert _gaps(small) == []  # Z has no role, but isn't linked into the model
     add_edge("Z", "Y", root=small)
     problems = eq.load(root=small).problems
-    assert [p.gap_type for p in problems] == ["eq_unclassified"] and "Linked to Y" in problems[0].message
-    assert "eq_unclassified" in {g.gap_type for g in assess_readiness("equation_model", root=small).gaps}
+    assert [p.kind for p in problems] == ["eq_unclassified"] and "Linked to Y" in problems[0].message
+    assert "eq_unclassified" in {g.kind for g in structure("equation_model", root=small).gaps}
     remove_edge("Z -> Y", root=small)
     assert _gaps(small) == []
 
@@ -610,12 +614,12 @@ def test_a_stale_scenario_or_range_is_a_problem_not_a_raw_error(small):
         EquationOverride(target_id=eq.get_values(root=small).entries[0].target_id, value=5, units="s")])]),
         eq._store.path(paths, "scenarios"))
     problems = eq.load(root=small).problems
-    assert [p.gap_type for p in problems] == ["eq_scenario_invalid"] and "Odd" in problems[0].message
+    assert [p.kind for p in problems] == ["eq_scenario_invalid"] and "Odd" in problems[0].message
     assert eq.evaluate(root=small)["problems"]  # no pint error escapes
-    assert "eq_scenario_invalid" in {g.gap_type for g in assess_readiness("equation_model", root=small).gaps}
+    assert "eq_scenario_invalid" in {g.kind for g in structure("equation_model", root=small).gaps}
     eq.remove_scenario("Odd", root=small)
     eq.set_value("X", 30, "m", root=small)  # the value has left its own range
-    assert [p.gap_type for p in eq.load(root=small).problems] == ["eq_range_invalid"]
+    assert [p.kind for p in eq.load(root=small).problems] == ["eq_range_invalid"]
 
 
 def test_scenario_overrides_go_with_the_quantity(small):
@@ -656,7 +660,7 @@ def test_a_stored_formula_that_no_longer_parses_or_reads_itself(small):
     assert [g for _, g in _gaps(small)] == ["eq_formula_invalid"]
     _edit_formula(small, "Y", expression="y + x", units="m")
     problems = eq.load(root=small).problems
-    assert [(p.gap_type, p.message) for p in problems] == [("eq_unknown_reference", "The formula refers to itself.")]
+    assert [(p.kind, p.message) for p in problems] == [("eq_unknown_reference", "The formula refers to itself.")]
     m = eq.load(root=small)
     assert m.parsed == {} and m.order == []
 
@@ -669,4 +673,4 @@ def test_a_link_drawn_as_a_cause_still_counts_for_a_formula(project):
     _build(project)
     kinds = {e.kind for e in list_edges(root=project)}
     assert kinds == {"causal", "dependency"} and len(list_edges(root=project)) == 8
-    assert not [p for p in eq.load(root=project).problems if p.gap_type in ("eq_unused_link", "eq_unclassified")]
+    assert not [p for p in eq.load(root=project).problems if p.kind in ("eq_unused_link", "eq_unclassified")]

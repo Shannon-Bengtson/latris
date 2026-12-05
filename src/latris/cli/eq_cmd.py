@@ -22,7 +22,6 @@ PLACE = {
     "role": "formalise.definitions",
     "remove": "formalise.definitions",
     "show": "formalise",
-    "check": "checks",
     "scenario": "formalise.scenarios",
     "scenarios": "formalise.scenarios",
     "evaluate": "analyse.base_case",
@@ -177,26 +176,6 @@ def show() -> None:
             console.print(f"[yellow]![/yellow] {escape(p['label'])}: {escape(p['message'])}")
 
     emit(data, human=human)
-
-
-@app.command("check")
-@handle_cli_errors
-def check() -> None:
-    """Check every quantity has a value or formula, the formulas resolve, and the units agree. Exits 1 until so."""
-    from latris.operations.readiness import assess_readiness
-
-    r = assess_readiness("equation_model")
-    gaps = [{"element": g.element_label, "gap_type": g.gap_type, "message": g.message} for g in r.gaps]
-
-    def human() -> None:
-        if r.can_switch:
-            console.print("[green]The equation model is complete and its units agree.[/green]")
-        for g in gaps:
-            console.print(f"  - {escape(g['element'])}: {escape(g['message'])}")
-
-    emit({"ready": r.can_switch, "gaps": gaps}, human=human)
-    if not r.can_switch:
-        raise typer.Exit(1)
 
 
 @app.command("scenario")

@@ -29,14 +29,16 @@ def test_reads(client):
 
 
 def test_check_ready(client):
-    assert client.get("/api/sd/check").json() == {"ready": True, "gaps": []}
+    body = client.get("/api/checks/structure/sd").json()
+    assert body["ready"] is True and [p for p in body["problems"] if p["severity"] == "gap"] == []
 
 
 def test_check_not_ready(diagram_client):
-    body = diagram_client.get("/api/sd/check").json()
+    body = diagram_client.get("/api/checks/structure/sd").json()
     assert body["ready"] is False
-    assert {g["gap_type"] for g in body["gaps"]} == {"unclassified", "no_stocks"}
-    assert all(g["element_label"] for g in body["gaps"])
+    gaps = [p for p in body["problems"] if p["severity"] == "gap"]
+    assert {g["kind"] for g in gaps} == {"unclassified", "no_stocks"}
+    assert all(g["label"] for g in gaps)
 
 
 def test_mutations(diagram_client):

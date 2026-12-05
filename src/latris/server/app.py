@@ -54,6 +54,7 @@ from latris.server.routes import (
     evidence,
     export,
     findings,
+    gates,
     history,
     interpret,
     layout,
@@ -66,7 +67,6 @@ from latris.server.routes import (
     nodes,
     provenance,
     ranges,
-    readiness,
     references,
     report_config,
     results,
@@ -312,7 +312,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(analysis.router)
     app.include_router(annotations.router)
     app.include_router(checks.router)
-    app.include_router(readiness.router)
+    app.include_router(gates.router)
     app.include_router(nodes.router)
     app.include_router(edges.router)
     app.include_router(attributes.router)

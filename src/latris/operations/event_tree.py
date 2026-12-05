@@ -29,6 +29,7 @@ from typing import Any
 from latris.operations._actor import check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -230,13 +231,6 @@ def set_frequency(
 
 
 @dataclass
-class ETProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Tree:
     labels: dict[str, str]
     elements: dict[str, str]
@@ -244,7 +238,7 @@ class Tree:
     probabilities: list[ETProbabilityEntry]
     frequency: ETFrequencyEntry | None
     initiator: str | None
-    problems: list[ETProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
 
     def answer_text(self, steps) -> str:
         return ", ".join(f"{self.labels.get(s[0], s[0])}={s[1]}" for s in steps) or "(start)"
@@ -261,12 +255,12 @@ def _check_tree(tree: Tree) -> None:
         if len(group) == 1 and not group[0][0]:
             return
         if any(not rest for rest, _ in group):
-            problems.append(ETProblem(None, "et_overlap", f"After {tree.answer_text(prefix)}, one sequence ends "
+            problems.append(Problem(None, "et_overlap", f"After {tree.answer_text(prefix)}, one sequence ends "
                                                           "while others ask more questions."))
             return
         nexts = {rest[0][0] for rest, _ in group}
         if len(nexts) > 1:
-            problems.append(ETProblem(None, "et_inconsistent", f"After {tree.answer_text(prefix)}, sequences ask "
+            problems.append(Problem(None, "et_inconsistent", f"After {tree.answer_text(prefix)}, sequences ask "
                                       f"different next questions: {', '.join(sorted(lab.get(n, n) for n in nexts))}."))
             return
         h = nexts.pop()
@@ -274,73 +268,73 @@ def _check_tree(tree: Tree) -> None:
             sub = [(rest[1:], end) for rest, end in group if rest[0][1] == ans]
             branch = prefix + [(h, ans)]
             if not sub:
-                problems.append(ETProblem(h, "et_missing_branch",
+                problems.append(Problem(h, "et_missing_branch",
                                           f"No sequence for {tree.answer_text(branch)}: say where that branch ends."))
             else:
                 check(sub, branch)
 
     if not seqs:
-        problems.append(ETProblem(None, "et_no_sequences", "No sequences yet: add each path through the tree "
+        problems.append(Problem(None, "et_no_sequences", "No sequences yet: add each path through the tree "
                                                            "and its end state (`latris et sequence`)."))
         return
     keys = [tuple(p) for p, _ in seqs]
     if len(set(keys)) != len(keys):
-        problems.append(ETProblem(None, "et_duplicate", "Two sequences give the same answers."))
+        problems.append(Problem(None, "et_duplicate", "Two sequences give the same answers."))
         return
     check(seqs, [])
 
 
-def _element_problems(of: dict[str, list[str]]) -> list[ETProblem]:
-    problems: list[ETProblem] = []
+def _element_problems(of: dict[str, list[str]]) -> list[Problem]:
+    problems: list[Problem] = []
     if not of["initiating_event"]:
-        problems.append(ETProblem(None, "et_no_initiator", "No initiating event: say what starts the sequence."))
+        problems.append(Problem(None, "et_no_initiator", "No initiating event: say what starts the sequence."))
     for x in of["initiating_event"][1:]:
-        problems.append(ETProblem(x, "et_many_initiators", "An event tree has one initiating event; build one tree "
+        problems.append(Problem(x, "et_many_initiators", "An event tree has one initiating event; build one tree "
                                                            "per initiating event."))
     if not of["end_state"]:
-        problems.append(ETProblem(None, "et_no_end_state", "No end state: say where the sequences can end."))
+        problems.append(Problem(None, "et_no_end_state", "No end state: say where the sequences can end."))
     return problems
 
 
-def _order_problems(tree: Tree, of: dict[str, list[str]]) -> list[ETProblem]:
+def _order_problems(tree: Tree, of: dict[str, list[str]]) -> list[Problem]:
     """The heading order holds every heading and nothing else."""
-    problems: list[ETProblem] = []
+    problems: list[Problem] = []
     labels, order = tree.labels, tree.structure.headings
     for h in order:
         if tree.elements.get(h) != "functional_event":
-            problems.append(ETProblem(h if h in labels else None, "et_bad_heading",
+            problems.append(Problem(h if h in labels else None, "et_bad_heading",
                                       f"{labels.get(h, 'A removed factor')} is in the heading order but isn't a "
                                       "heading."))
     for h in of["functional_event"]:
         if h not in order:
-            problems.append(ETProblem(h, "et_heading_unordered", "Not in the heading order (`latris et order`)."))
+            problems.append(Problem(h, "et_heading_unordered", "Not in the heading order (`latris et order`)."))
     return problems
 
 
-def _sequence_problems(tree: Tree) -> list[ETProblem]:
+def _sequence_problems(tree: Tree) -> list[Problem]:
     """Sequences that skip back in the heading order or don't end in an end state."""
-    problems: list[ETProblem] = []
+    problems: list[Problem] = []
     pos = {h: i for i, h in enumerate(tree.structure.headings)}
     for q in tree.structure.sequences:
         idx = [pos.get(s.heading) for s in q.path]
         known = [i for i in idx if i is not None]
         if tree.elements.get(q.end_state) != "end_state" or len(known) < len(idx) or known != sorted(set(known)):
-            problems.append(ETProblem(q.end_state if q.end_state in tree.labels else None, "et_bad_sequence",
+            problems.append(Problem(q.end_state if q.end_state in tree.labels else None, "et_bad_sequence",
                                       f"The sequence {tree.answer_text([(s.heading, s.answer) for s in q.path])} "
                                       "doesn't follow the heading order or doesn't end in an end state."))
     return problems
 
 
-def _unused_problems(tree: Tree, of: dict[str, list[str]]) -> list[ETProblem]:
+def _unused_problems(tree: Tree, of: dict[str, list[str]]) -> list[Problem]:
     """Headings no sequence asks and end states none reaches (once there are sequences)."""
     structure = tree.structure
     if not structure.sequences:
         return []
     asked = {s.heading for q in structure.sequences for s in q.path}
-    problems = [ETProblem(h, "et_heading_unused", "No sequence asks this heading.")
+    problems = [Problem(h, "et_heading_unused", "No sequence asks this heading.")
                 for h in structure.headings if h in tree.elements and h not in asked]
     reached = {q.end_state for q in structure.sequences}
-    problems += [ETProblem(e, "et_end_state_unused", "No sequence ends here.")
+    problems += [Problem(e, "et_end_state_unused", "No sequence ends here.")
                  for e in of["end_state"] if e not in reached]
     return problems
 
@@ -367,7 +361,7 @@ def load_tree(*, root: Path | None = None) -> Tree:
     return tree
 
 
-def structure_problems(*, root: Path | None = None) -> list[ETProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load_tree(root=root).problems
 
 
@@ -448,7 +442,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
         "initiator": lab.get(tree.initiator) if tree.initiator else None,
         "headings": [lab.get(h, h) for h in tree.structure.headings],
         "counts": {t: sum(1 for v in tree.elements.values() if v == t) for t in ET_ELEMENTS},
-        "problems": [{"label": lab.get(p.target_id or "", "(tree)"), "gap_type": p.gap_type, "message": p.message}
+        "problems": [{"label": lab.get(p.target_id or "", "(tree)"), "kind": p.kind, "message": p.message}
                      for p in tree.problems],
         "sequences": [], "end_states": [], "missing": [], "quantified": False,
         "frequency": None, "values": [],

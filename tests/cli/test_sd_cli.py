@@ -32,7 +32,7 @@ def _ok(args: list[str]):
 
 
 def test_full_workflow_from_diagram_to_simulation(diagram):
-    before = runner.invoke(app, ["sd", "check"])
+    before = runner.invoke(app, ["check", "structure", "--type", "sd"])
     assert before.exit_code == 1
     assert "unclassified" in before.stdout
 
@@ -44,8 +44,8 @@ def test_full_workflow_from_diagram_to_simulation(diagram):
     _ok(["set-equation", "Inflow", "inflow_rate", "-u", "liter/year"])
     _ok(["set-equation", "Outflow", "water * drain_rate", "-u", "liter/year"])
 
-    after = _ok(["check"])
-    assert "ready to simulate" in after.stdout
+    after = runner.invoke(app, ["check", "structure", "--type", "sd"])
+    assert after.exit_code == 0 and "complete" in after.stdout
 
 
 def test_listings(bathtub):
@@ -70,7 +70,7 @@ def test_equation_errors_are_reported(diagram):
 
 def test_check_reports_unit_errors(bathtub):
     _ok(["set-equation", "Inflow", "inflow_rate", "-u", "liter"])
-    r = runner.invoke(app, ["sd", "check"])
+    r = runner.invoke(app, ["check", "structure", "--type", "sd"])
     assert r.exit_code == 1
     assert "flow_units_incompatible" in r.stdout
     flat = "".join(r.stdout.split()).replace("│", "")  # undo rich's table wrapping
@@ -80,12 +80,12 @@ def test_check_reports_unit_errors(bathtub):
 def test_table_round_trip(bathtub):
     # Equations have no unit literals: a unit-bearing number is a named, sourced constant.
     _ok(["set-equation", "Outflow", "water * drain_rate * TABLE(water / water)", "-u", "liter/year"])
-    r = runner.invoke(app, ["sd", "check"])
+    r = runner.invoke(app, ["check", "structure", "--type", "sd"])
     assert r.exit_code == 1 and "missing_table" in r.stdout
 
     _ok(["set-table", "Outflow", "-p", "0:0", "-p", "1:0.2", "--x-units", "dimensionless", "--y-units", "dimensionless"])
     assert "(0, 0), (1, 0.2)" in _ok(["tables"]).stdout
-    _ok(["check"])
+    assert runner.invoke(app, ["check", "structure", "--type", "sd"]).exit_code == 0
 
 
 def test_set_table_validates_points(bathtub):

@@ -104,5 +104,4 @@ def set_settings(body: SettingsRequest, root: Root) -> dict[str, Any]:
     return {"result": s.model_dump(mode="json"), "commit_sha": sha}
 
 
-_formalism.add_check_route(router, "decision_tree")
 _formalism.add_analyse_route(router, dt, model_type="decision_tree")

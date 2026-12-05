@@ -33,6 +33,7 @@ from latris.cli import (  # noqa: E402
     export_cmd,
     findings_cmd,
     foundations_cmd,
+    gate_cmd,
     history_cmd,
     interpret_cmd,
     lineage_cmd,
@@ -99,6 +100,7 @@ app.add_typer(ai_cmd.app, name="ai")
 app.add_typer(range_cmd.app, name="range")
 app.add_typer(analyse_cmd.app, name="analyse")
 app.add_typer(check_cmd.app, name="check")
+app.command("gate")(gate_cmd.gate)
 app.add_typer(checkpoint_cmd.app, name="checkpoint")
 app.add_typer(findings_cmd.app, name="finding")
 app.add_typer(interpret_cmd.app, name="interpret")

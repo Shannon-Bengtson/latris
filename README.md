@@ -289,7 +289,7 @@ asks for it. Unless the request already says, ask the person, in one message
 of at most three short questions: the background (what's happening, and what
 decision this informs), who will read it, and what they expect the answer to
 be. Add anything they share as sources. Then, as you build, `latris checkpoint
-show` (also printed after `build` and `check handover`) gives the next
+show` (also printed after `build` and `gate communicate`) gives the next
 checkpoint — the structure once the map is connected, the values that matter
 most, whether the result surprises them, the report's reader — with questions
 built from the model. Ask, end your turn, and record their words with `latris
@@ -462,7 +462,7 @@ Tips for agents:
   view — set FCM weights or BN probability tables on the diagram you already
   have instead of starting again. A factor joins a simulation when it gets an
   SD role and a network when it gets states; the rest stays in the model map,
-  and the CLD's links into them need no parameters (`sd check` lists them as
+  and the CLD's links into them need no parameters (`check structure --type sd` lists them as
   advisories). Convert factors in place rather than duplicating them;
   `sd unset-role` / `bn remove-states` take one back out. A model of several
   types gets one answer in its report, with claims labelled by source.
@@ -561,7 +561,8 @@ Tips for agents:
 - **For a person, give them the client report** (`--pack client`) with the
   interpretation sections written — that's the board-ready version. It has the
   diagram, each link's reason, the evidence and the sources, without internal IDs.
-- **Before handing over, run `latris check handover`.** It lists what's
+- **Before handing over, run `latris gate communicate`** (the gate into Communicate; `latris gate`
+  shows every stage's gate, `latris check structure` each model type's problems). It lists what's
   left — links with no source, citations not checked against their source,
   cited sources with nothing on file showing they were read, checks whose
   quote isn't in the stored text, findings no person has checked, sections

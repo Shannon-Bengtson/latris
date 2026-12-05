@@ -22,7 +22,6 @@ PLACE = {
     "share_chance": "formalise.definitions",
     "settings": "formalise.definitions",
     "show": "formalise",
-    "check": "checks",
     "analyse": "analyse.options",
 }
 console = Console()
@@ -155,26 +154,6 @@ def show() -> None:
             _print_tree(payload["tree"], 0, payload["units"])
 
     emit(payload.get("tree") or payload, human=human)
-
-
-@app.command("check")
-@handle_cli_errors
-def check() -> None:
-    """Check the tree is complete: one root, a tree, payoffs and probabilities summing to 1. Exits 1 until so."""
-    from latris.operations.readiness import assess_readiness
-
-    r = assess_readiness("decision_tree")
-    gaps = [{"element": g.element_label, "gap_type": g.gap_type, "message": g.message} for g in r.gaps]
-
-    def human() -> None:
-        if r.can_switch:
-            console.print("[green]The decision tree is complete.[/green]")
-        for g in gaps:
-            console.print(f"  - {escape(g['element'])}: {escape(g['message'])}")
-
-    emit({"ready": r.can_switch, "gaps": gaps}, human=human)
-    if not r.can_switch:
-        raise typer.Exit(1)
 
 
 @app.command("analyse")

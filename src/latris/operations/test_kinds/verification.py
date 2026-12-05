@@ -293,7 +293,7 @@ def _run(name: str):  # noqa: ANN202
             return Measured(outcome, detail)  # type: ignore[arg-type]
         assert plugin.structure_problems is not None
         problems = plugin.structure_problems(paths.root)
-        found = [p for p in problems if p.gap_type in check.gap_types]
+        found = [p for p in problems if p.kind in check.kinds]
         if not found and problems:
             # Nothing of this kind is wrong, but what is missing hasn't been checked: not a pass.
             n = len(problems)

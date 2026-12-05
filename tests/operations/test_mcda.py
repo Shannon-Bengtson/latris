@@ -8,8 +8,8 @@ import pytest
 
 from latris.operations import mcda
 from latris.operations import nodes as node_ops
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 # Choosing a site: cost (lower better, $m), travel time (lower better, min), capacity (higher better, beds).
 SCORES = {
@@ -54,9 +54,9 @@ def _build(root, *, weights=(50, 30, 20)):
 
 def test_readiness(project):
     assert {"mcda_too_few_options", "mcda_no_criterion"} <= {
-        g.gap_type for g in assess_readiness("mcda", root=project).gaps}
+        g.kind for g in structure("mcda", root=project).gaps}
     _build(project)
-    assert assess_readiness("mcda", root=project).can_switch
+    assert structure("mcda", root=project).ready
 
 
 def test_ranking_and_contributions(project):
@@ -101,7 +101,7 @@ def test_missing_score_blocks(project):
     node_ops.add_node("Site D", root=project)
     mcda.set_element("Site D", "option", root=project)
     p = mcda.analyse(root=project)
-    assert {x["gap_type"] for x in p["problems"]} == {"mcda_missing_score"}
+    assert {x["kind"] for x in p["problems"]} == {"mcda_missing_score"}
 
 
 SPEC = """
@@ -182,7 +182,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/mcda/check").json()["ready"] is True
+    assert c.get("/api/checks/structure/mcda").json()["ready"] is True
     r = c.post("/api/mcda/criterion", json={"node": "Travel time", "weight": 10})
     assert r.status_code == 200 and r.json()["result"]["direction"] == "lower"
     assert c.post("/api/mcda/score", json={"option": "Cost", "criterion": "Cost", "value": 1}).status_code == 422
@@ -196,7 +196,7 @@ def test_cli(project):
     from latris.cli.app import app
 
     runner = CliRunner()
-    assert runner.invoke(app, ["mcda", "check"]).exit_code == 1
+    assert runner.invoke(app, ["check", "structure", "--type", "mcda"]).exit_code == 1
     for o in SCORES:
         assert runner.invoke(app, ["mcda", "element", o, "option"]).exit_code == 0
     for c, w, d in (("Cost", "50", "lower"), ("Travel time", "30", "lower"), ("Capacity", "20", "higher")):
@@ -206,7 +206,7 @@ def test_cli(project):
     for o, row in SCORES.items():
         for c, x in row.items():
             assert runner.invoke(app, ["mcda", "score", o, c, str(x)]).exit_code == 0
-    assert runner.invoke(app, ["mcda", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "mcda"]).exit_code == 0
     assert "Site A" in runner.invoke(app, ["mcda", "show"]).output
     out = runner.invoke(app, ["mcda", "analyse"])
     assert out.exit_code == 0, out.output

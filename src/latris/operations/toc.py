@@ -31,6 +31,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 
@@ -94,13 +95,6 @@ class ToCPathway:
 
 
 @dataclass
-class ToCProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class ToCAnalysis:
     levels: dict[str, str]  # entity id → level
     counts: dict[str, int]  # level → number of factors
@@ -109,7 +103,7 @@ class ToCAnalysis:
     pathways_truncated: bool
     dead_ends: list[str]  # factors (not impacts) with no route to an impact
     unreached_impacts: list[str]  # impacts no activity leads to
-    problems: list[ToCProblem]
+    problems: list[Problem]
 
     def link(self, edge_id: str) -> ToCLink:
         return next(lk for lk in self.links if lk.edge_id == edge_id)
@@ -131,7 +125,7 @@ def _reaches(start: set[str], adj: dict[str, list[str]]) -> set[str]:
 
 
 def _links(edges: list[Any], levels: dict[str, str], confidence: dict[str, str],
-           assumption_targets: Sequence[str | None], problems: list[ToCProblem]) -> list[ToCLink]:
+           assumption_targets: Sequence[str | None], problems: list[Problem]) -> list[ToCLink]:
     """One link per edge, with its levels, assumptions, confidence and whether it leaps; a link that runs
     backwards is a problem."""
     n_assumptions: dict[str, int] = defaultdict(int)
@@ -148,7 +142,7 @@ def _links(edges: list[Any], levels: dict[str, str], confidence: dict[str, str],
         if fl and tl:
             gap = _RANK[tl] - _RANK[fl]
             if gap < 0:
-                problems.append(ToCProblem(
+                problems.append(Problem(
                     e.id, "toc_backward_link",
                     f"Runs backwards, from {LEVEL_NAMES[fl].lower()} to {LEVEL_NAMES[tl].lower()}. A results chain "
                     "runs from activities towards the impact; reverse the link or change a level.",
@@ -172,7 +166,7 @@ def _count_sources(evidence: Sequence[Any], by_id: dict[str, ToCLink]) -> None:
 
 
 def _reach_problems(entity_ids: list[str], levels: dict[str, str], activities: list[str], impacts: list[str],
-                    edges: list[Any], problems: list[ToCProblem]) -> tuple[list[str], list[str]]:
+                    edges: list[Any], problems: list[Problem]) -> tuple[list[str], list[str]]:
     """An activity and an impact to start and end at; factors that lead to no impact (dead ends) and impacts
     no activity reaches."""
     fwd: dict[str, list[str]] = defaultdict(list)
@@ -181,11 +175,11 @@ def _reach_problems(entity_ids: list[str], levels: dict[str, str], activities: l
         fwd[e.from_id].append(e.to_id)
         rev[e.to_id].append(e.from_id)
     if not activities:
-        problems.append(ToCProblem(
+        problems.append(Problem(
             None, "toc_no_activity", "No activity: a theory of change starts from what the intervention does."
         ))
     if not impacts:
-        problems.append(ToCProblem(
+        problems.append(Problem(
             None, "toc_no_impact", "No impact: say what long-term change the intervention is for."
         ))
     reach_impact = _reaches(set(impacts), rev)
@@ -196,11 +190,11 @@ def _reach_problems(entity_ids: list[str], levels: dict[str, str], activities: l
     ]
     unreached = [eid for eid in impacts if activities and eid not in reached_from_activity]
     for eid in dead_ends:
-        problems.append(ToCProblem(
+        problems.append(Problem(
             eid, "toc_dead_end", "Leads to no impact. Link it on towards the impact, or leave it out."
         ))
     for eid in unreached:
-        problems.append(ToCProblem(eid, "toc_unreached_impact", "No activity leads to this impact."))
+        problems.append(Problem(eid, "toc_unreached_impact", "No activity leads to this impact."))
     return dead_ends, unreached
 
 
@@ -264,7 +258,7 @@ def analyse(
     """
     entity_set = set(entity_ids)
     edges = [e for e in edges if e.from_id in entity_set and e.to_id in entity_set]
-    problems = [ToCProblem(eid, "toc_no_level", "No theory-of-change level. Give it one with `latris toc level`.")
+    problems = [Problem(eid, "toc_no_level", "No theory-of-change level. Give it one with `latris toc level`.")
                 for eid in entity_ids if eid not in levels]
     links = _links(edges, levels, confidence or {}, assumption_targets, problems)
     by_id = {lk.edge_id: lk for lk in links}
@@ -327,7 +321,7 @@ def load_analysis(*, root: Path | None = None) -> tuple[ToCAnalysis, Any]:
     return result, substrate
 
 
-def structure_problems(*, root: Path | None = None) -> list[ToCProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     """What stops the theory of change being complete (the readiness gate)."""
     return load_analysis(root=root)[0].problems
 
@@ -386,7 +380,7 @@ def describe(payload: dict[str, Any]) -> str:
     )
 
 
-def check(*, record: bool = True, root: Path | None = None) -> tuple[dict[str, Any], str | None]:
+def pathways(*, record: bool = True, root: Path | None = None) -> tuple[dict[str, Any], str | None]:
     """Analyse the theory of change and (by default) record it for reports.
 
     Returns (payload, commit_sha); the sha is ``None`` when not recorded.

@@ -19,8 +19,8 @@ adds that as a stage of its own, **Test**, between Analyse and Interpret.
 What exists today, and where it stops:
 
 - **The "Verification and validation" track only verifies.** Its commands
-  are the per-type `check`s (`bn check`, `sd check`, `eq check`…), `check
-  coherence | integrity | handover`, `contract check` and `completeness`.
+  are `check structure` (each model type's structure; it replaced the per-type `check`s), `check
+  coherence | integrity`, the stage gates (`gate`), `contract check` and `completeness`.
   Each asks whether the model is well-formed and ready to run. The track's
   description also names "fit to data" and "refutation", and nothing in the
   track does either.
@@ -224,7 +224,7 @@ person, so every model that can have them has them without being asked.
 | `conservation` | Quantities that must be conserved are: cohort proportions sum to one, a stock declared non-negative stays so, a probability table's rows sum to one, an event tree's sequences sum to one | Markov, system dynamics, Bayesian network, event tree |
 | `reproduces` | Re-running a recorded result from the recorded inputs gives the recorded numbers | Every type with recorded results |
 
-Dimensional consistency is computed today inside `sd check` and `eq check`,
+Dimensional consistency is computed today inside `check structure --type sd` and `check structure --type equation_model`,
 where a mismatch stops the model running. That stays: it is one
 computation with two readers. The check refuses the run; the stage reports
 "units: consistent across 14 equations" as a test the model passed.
@@ -413,8 +413,8 @@ only that the outcome has not arrived yet.
 | Today | After | Why |
 |---|---|---|
 | Track "Verification and validation" (`validation`) | Track **Checks** (`checks`): "Whether the model is well-formed and ready to run" | It never held validation. Place ids are declared in code, not stored in projects; an app reading an older latris treats `validation` as `checks` |
-| Per-type `check`, `check coherence`, `check integrity`, `check handover`, `contract check`, `completeness`, `finding check-stale` | Stay in Checks | Needed at every stage, while building |
-| Dimensional consistency inside `sd check`, `eq check` | Still refuses a run there; also reported as a Verification test | One computation, two readers |
+| `check structure`, `check coherence`, `check integrity`, the gates (`gate`), `contract check`, `completeness`, `finding check-stale` | Stay in Checks | Needed at every stage, while building |
+| Dimensional consistency inside `check structure --type sd`, `check structure --type equation_model` | Still refuses a run there; also reported as a Verification test | One computation, two readers |
 | In-sample fit statistics (`sd-calibration` RMSE and R², `dag-estimate` and `toc-impact` R², `markov-survival` AIC and BIC) | Stay on their results; also listed in the report's testing section under "Fit to the data used for fitting", never counted as a test passed | They are true and useful, and they are not tests |
 | `prediction add` (Evidence track) | Test › Tests against outcomes | A test whose data has not arrived |
 | Refutation tests (#54), a path model's fit statistics ([#47](https://github.com/Shannon-Bengtson/latris/issues/47)) | Test › Tests against data | Were assigned to the track |

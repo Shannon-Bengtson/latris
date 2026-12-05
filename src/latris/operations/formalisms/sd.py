@@ -9,11 +9,11 @@ SD's interpretation claims about the live model are composed by the generic sect
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from latris.operations import ranges as rg
+from latris.operations.checks.problem import Problem as CheckProblem
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -524,20 +524,19 @@ def _parameterised_nodes(paths: Any) -> set[str]:
     return nodes
 
 
-@dataclass(frozen=True)
-class _Problem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-def _problems(root: Path) -> list[_Problem]:
+def _problems(root: Path) -> list[CheckProblem]:
     from latris.operations import sd as sd_ops
 
-    return [_Problem(g.element_id or None, g.gap_type, g.message) for g in sd_ops.structure_gaps(root=root)]
+    return sd_ops.structure_gaps(root=root)
 
 
-# Readiness validator name → the gap types it reports. The sets are sd_inference's
+def _advisories(root: Path) -> list[CheckProblem]:
+    from latris.operations import sd as sd_ops
+
+    return sd_ops.advisories(root)
+
+
+# Validator name → the problem kinds it reports. The sets are sd_inference's
 # CLASSIFICATION_GAPS, FLOW_GAPS, … written out so importing this plugin stays cheap
 # (sd_inference pulls in the unit machinery); the drift guard in
 # tests/operations/test_sd_formalism.py keeps the two in step.
@@ -791,8 +790,9 @@ register(Formalism(
     set_outcome=_set_outcome,
     structure_problems=_problems,
     validators=_VALIDATORS,
+    advisories=_advisories,
     verification={
-        "units": Verification(gap_types=("units_invalid", "flow_units_incompatible", "units_mismatch"),
+        "units": Verification(kinds=("units_invalid", "flow_units_incompatible", "units_mismatch"),
                               passed="Every equation and every flow into a stock is dimensionally consistent."),
         "conservation": Verification(run=_verify_non_negative, applies=_has_non_negative),
         "step-size": Verification(run=_verify_step_size, applies=_fixed_step),

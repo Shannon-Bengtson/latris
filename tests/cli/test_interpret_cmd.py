@@ -212,9 +212,11 @@ def test_generate_prose_applies_the_completeness_gate_like_the_server(loop: Path
 
     result = runner.invoke(app, ["interpret", "generate-prose", sec.id])
     assert result.exit_code != 0
-    assert "CompletenessGate blocking" in result.output
+    assert "The gate into interpret is closed" in result.output
 
     resp = TestClient(create_app(project_root=loop)).post(f"/api/interpret/generate-prose/{sec.id}")
     assert resp.status_code == 409
-    assert resp.json()["detail"]["error"] == "completeness_gate_blocked"
+    detail = resp.json()["detail"]
+    assert detail["error"] == "gate_blocked" and detail["stage"] == "interpret"
+    assert [i["kind"] for i in detail["items"]] == ["missing_variables"]
     assert load_interpretation(root=loop).sections[0].prose != "Should not be written."

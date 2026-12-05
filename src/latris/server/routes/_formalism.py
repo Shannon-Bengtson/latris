@@ -1,4 +1,4 @@
-"""Pieces every formalism router shares: provenance fields, `/check` and `/analyse`."""
+"""Pieces every formalism router shares: provenance fields and `/analyse`."""
 
 from __future__ import annotations
 
@@ -11,11 +11,6 @@ from pydantic import BaseModel
 
 from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
-
-# Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = {
-    "check": "checks",
-}
 
 
 class ProvenanceFields(BaseModel):
@@ -38,20 +33,6 @@ class AnalyseRequest(BaseModel):
 
 def _no_problems(payload: dict[str, Any]) -> bool:
     return not payload["problems"]
-
-
-def add_check_route(router: APIRouter, model_type: str) -> None:
-    """``GET /check``: whether the model is ready, and the gaps if not."""
-    from latris.operations.readiness import assess_readiness
-
-    @router.get("/check")
-    def check(root: Root) -> dict[str, Any]:
-        r = assess_readiness(model_type, root=root)
-        return {"ready": r.can_switch, "gaps": [
-            {"element_id": g.element_id, "element_label": g.element_label, "gap_type": g.gap_type,
-             "message": g.message}
-            for g in r.gaps
-        ]}
 
 
 def add_analyse_route(

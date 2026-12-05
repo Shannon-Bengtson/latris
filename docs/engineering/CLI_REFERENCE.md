@@ -31,7 +31,7 @@ one are by command group.
 | Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
-| Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc check` |
+| Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc analyse` |
 | Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `analyse uncertainty` |
@@ -50,7 +50,7 @@ one are by command group.
 | *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
 | *Data* (track) | `data add`, `data list`, `data show` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
-| *Checks* (track) | `ach check`, `argument check`, `bn check`, `bowtie check`, `check coherence`, `check handover`, `check integrity`, `contract check`, `dt check`, `eq check`, `et check`, `finding check-stale`, `ft check`, `markov check`, `mcda check`, `sd check` |
+| *Checks* (track) | `check coherence`, `check integrity`, `check structure`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
 | *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
 | Composite | `build` |
@@ -88,11 +88,11 @@ mutations (the server routes' shape) and `{"result": [...]}` for listings.
 Errors print `{"error": ..., "type": ...}` with the usual exit codes (1 for
 not-found / git / sync errors, 2 for invalid input). Supported today:
 `node add|list|show|rename|remove`, `edge add|list|remove`, `attr set`,
-`view set|role`, `ref add|list`, `evidence add|check`, `check coherence|handover|integrity`, `build`, `init`, `docs`,
+`view set|role`, `ref add|list`, `evidence add|check`, `check coherence|integrity|structure`, `gate`, `build`, `init`, `docs`,
 `analyse loops|propagate|paths|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose`,
-`bn` (setters, `state-spaces`, `cpts`, `check`, `marginals`, `query`, `sensitivity`), `sd` (setters, listings,
-`check`, `simulate` — a compact summary; its own `--json` still prints the full series) and `fcm`
-(`set-weight`, `weights`, `infer`). In JSON mode `bn check` and `sd check` report `ready` and exit 0.
+`bn` (setters, `state-spaces`, `cpts`, `marginals`, `query`, `sensitivity`), `sd` (setters, listings,
+`simulate` — a compact summary; its own `--json` still prints the full series) and `fcm`
+(`set-weight`, `weights`, `infer`). `check structure` and `gate` keep their exit codes in JSON mode (1 while something is left).
 
 `latris foundations` prints the methods-and-foundations registry — the same
 registry that generates the report's Methods and foundations section and the
@@ -368,7 +368,7 @@ latris checkpoint pace just-build          # the person said carry on alone: sto
 ```
 
 Checkpoints: framing, structure, values, surprise, testing, audience. An agent
-driving the CLI also sees the open one after `build` and `check handover`.
+driving the CLI also sees the open one after `build` and `gate communicate`.
 
 ## Challenges
 
@@ -596,7 +596,7 @@ latris bn remove-states <node>                 # take a factor out of the networ
 latris bn learn <dataset>                      # learn parameters from data (provenance-protecting merge); in a spec: bn.learn
 latris bn state-spaces                         # list defined state spaces
 latris bn cpts                                 # list defined CPTs
-latris bn check                                # validate state-space / CPT completeness
+latris check structure --type bn               # validate state-space / CPT completeness
 latris bn marginals                            # compute prior marginals (recorded; --no-record)
 latris bn query [-q node] [-e node=state] [-s "node=state:0.8"] [--likelihood "node=a:4,b:1"] [--set node=state] [--scenario NAME]
                                                # posterior query under hard / soft / likelihood evidence (recorded);
@@ -628,7 +628,7 @@ against the baseline (`--reference` overrides).
 Stock-and-flow models on the shared substrate: SD meaning is a view role,
 material moves along `flow` edges (`stock → flow → stock`), and `causal`
 edges are information links. Every stock, constant and equation carries
-units and per-parameter provenance; `sd check` enforces structure, the
+units and per-parameter provenance; `check structure --type sd` enforces structure, the
 diagram/equation correspondence, and full dimensional consistency.
 Simulations are logged as `AnalysisRun` records (`purpose: simulation`).
 
@@ -642,7 +642,7 @@ latris sd set-constant <node> <value> --units <u>
 latris sd set-equation <flow|aux> "<expression>" --units <u>   # names = slugified labels; TIME; MIN MAX ABS IF_THEN_ELSE STEP TABLE EXP LN SQRT
 latris sd set-table <flow|aux> -p x:y -p x:y ... --x-units <u> --y-units <u> [--extrapolate clamp|linear]
 latris sd roles | equations | stocks | constants | tables   # listings
-latris sd check                                # readiness incl. dimensional consistency
+latris check structure --type sd               # readiness incl. dimensional consistency
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--json] [--no-record]
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--rationale] [--source] [--origin]
@@ -671,7 +671,7 @@ and the impact is the outcome of interest. The check is recorded as an
 ```bash
 latris toc level <node> <input|activity|output|short_term_outcome|long_term_outcome|impact>
 latris toc levels                              # factors by level, and any without one
-latris toc check [--no-record]                 # pathways activity → impact; per-link evidence status + assumptions
+latris toc analyse [--no-record]                 # pathways activity → impact; per-link evidence status + assumptions
 latris assumption add "<why the step happens>" --target "From -> To"   # counted per link by the check
 latris toc prior "From -> To" <p> [--source ID] [--origin …] [--verified] [--notes …]   # process tracing: prior (default 0.5)
 latris toc test "From -> To" <name> --if-true <P(E|holds)> --if-false <P(E|doesn't)> [--found|--not-found]
@@ -702,7 +702,7 @@ latris ft event <node> <top_event|intermediate_event|basic_event|undeveloped_eve
 latris ft gate <event> <and|or|vote> [--k K]          # vote: at least K of the inputs
 latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--verified] [--notes]
 latris ft show                                        # the tree from the top event down
-latris ft check                                       # structure; exits 1 until complete
+latris check structure --type fault_tree              # structure; exits 1 until complete
 latris ft analyse [--max-order N] [--no-record]       # cut sets, SPOFs, exact P(top), importance
 # ranges and Monte Carlo: `latris range set <target> --median M --error-factor EF`, then `latris analyse uncertainty` (see Ranges)
 ```
@@ -720,7 +720,7 @@ latris bowtie barrier <barrier> [--type passive_hardware|active_hardware|active_
                       [--status in_place|degraded|not_in_place] [--owner] [--pfd P] [--source] [--origin] [--verified]
 latris bowtie frequency <threat> <per_year> [--source] [--origin] [--verified] [--notes]
 latris bowtie show                                    # line by line
-latris bowtie check                                   # structure; exits 1 until complete
+latris check structure --type bow_tie                 # structure; exits 1 until complete
 latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier
 # ranges and Monte Carlo: `latris range set <target> --median M --error-factor EF`, then `latris analyse uncertainty` (see Ranges)
 ```
@@ -739,7 +739,7 @@ latris et remove-sequence "Heading=yes" ...
 latris et probability <heading> <p_yes> [--given "Heading=no" ...] [--source] [--origin] [--verified]
 latris et frequency <initiating_event> <per_year> [--source] [--origin] [--verified]
 latris et show                                        # sequences table (· = not asked)
-latris et check                                       # complete tree? exits 1 until it is
+latris check structure --type event_tree              # complete tree? exits 1 until it is
 latris et analyse [--no-record]                       # sequence and end-state probabilities / frequencies
 # ranges and Monte Carlo: `latris range set <target> --median M --error-factor EF`, then `latris analyse uncertainty` (see Ranges)
 ```
@@ -756,7 +756,7 @@ latris mcda criterion <criterion> [--weight W] [--direction higher|lower] [--wor
                       [--source] [--origin] [--verified] [--notes]      # only what you give changes
 latris mcda score <option> <criterion> <value> [--source] [--origin] [--verified] [--notes]
 latris mcda show                                      # options × criteria matrix with weights
-latris mcda check                                     # weights, directions, every score; exits 1 until complete
+latris check structure --type mcda                    # weights, directions, every score; exits 1 until complete
 latris mcda analyse [--no-record]                     # ranking, contributions, dominance, weight thresholds
 ```
 
@@ -771,7 +771,7 @@ latris ach element <node> <hypothesis|evidence_item>
 latris ach item <item> [--credibility high|medium|low] [--relevance high|medium|low] [--notes]
 latris ach rate <item> <hypothesis> <CC|C|N|I|II> [--rationale] [--origin] [--verified]
 latris ach show                                       # items × hypotheses matrix
-latris ach check                                      # every pair rated? exits 1 until so
+latris check structure --type ach                     # every pair rated? exits 1 until so
 latris ach analyse [--no-record]                      # ranking by evidence against, linchpins, non-diagnostic items
 ```
 
@@ -789,7 +789,7 @@ latris dt payoff <terminal> <value> [--source] [--origin] [--verified] [--notes]
 latris dt share-chance <chance node> <name>            # same name: one uncertainty under different choices
 latris dt settings [--objective maximise|minimise] [--units U]
 latris dt show                                         # the tree with expected values; → marks best choices
-latris dt check                                        # one root, a tree, payoffs, probabilities sum to 1
+latris check structure --type decision_tree            # one root, a tree, payoffs, probabilities sum to 1
 latris dt analyse [--no-record]                        # best strategy, EVPI, probability thresholds
 # ranges and the PSA: `latris range set <target> <distribution> [--quantity payoff|value|probability|probabilities]`
 # (a terminal, a branch "Parent -> Child", or a chance node: dirichlet --n N), `latris range correlate A B rho`,
@@ -1145,21 +1145,36 @@ latris results hide <run>        # leave it out of reports (stays in the log)
 latris results unhide <run>
 ```
 
-## Check (coherence)
+## Checks and gates
+
+Checks are facts about the model, with no stage: is it well-formed? A gate is what a stage asks before the
+model moves on, composed from the checks and what the stage before it should leave behind
+(ARCHITECTURE.md → "Checks and gates").
 
 ```bash
-latris check coherence    # cross-artefact coherence checks over the project
-latris check handover     # ready for a board? what's left, each with its fix (exit 1 until clear)
-latris check integrity    # does every reference between files resolve? (exit 1 on errors)
-latris check integrity --fix   # first remove rows left by deleted nodes/links, and point records whose
-                               # target was kept as text at the factor or link it names; --all also lists history notes
+latris check structure [--type T]   # each model type's problems (gaps block; advisories never do) and score
+                                    # (default: every model type the project is); exit 1 while one isn't ready
+latris check coherence              # links whose description and polarity tell opposite stories
+latris check integrity              # does every reference between files resolve? (exit 1 on errors)
+latris check integrity --fix        # first remove rows left by deleted nodes/links, and point records whose
+                                    # target was kept as text at the factor or link it names; --all also lists history notes
+latris gate                         # every gate's light and what's left, in stage order (exit 1 while one is red)
+latris gate <stage> [-m TYPE]       # the gate into build|formalise|analyse|test|interpret|communicate
+latris gate communicate             # the handover check: ready for a board? what's left, each with its fix
+                                    # (exit 1 until clear)
 ```
+
+A gate's light: green, nothing left; yellow, items left, none blocking; red, an item blocks (or an earlier gate
+is red). Prose generation (`interpret generate-prose`) refuses while the gate into Interpret has a blocking item:
+required variables the completeness check found missing, where the project's `ai_config.yaml` sets
+`completeness_gate_blocking`.
 
 `check integrity` is listed in SCHEMA_NOTES.md § Invariants.
 
 ## Completeness
 
-Completeness gating for advancing a model through the workflow.
+Variables the modelling question needs that the model lacks, found by an AI check; the open required ones
+are items of the gate into Interpret (`latris gate interpret`).
 
 ```bash
 latris completeness check                # assess completeness against gate criteria
@@ -1171,7 +1186,8 @@ latris completeness mark-added <item>    # mark a flagged gap as addressed
 
 With `completeness_gate_blocking` on in `ai_config.yaml` (off by default), AI prose for Interpret
 (`interpret generate-prose` / `generate-all`, and the app's Generate) is refused while a required
-gap is open: the CLI exits with an error, the server answers 409 `completeness_gate_blocked`.
+gap is open (the gate into Interpret is red): the CLI exits with an error, the server answers 409
+`gate_blocked` with the blocking items.
 
 ## Findings
 

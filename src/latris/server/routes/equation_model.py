@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field
 from latris.operations import equation_model as eq
 from latris.schema.common import ProvenanceOrigin
 from latris.server.deps import Root
-from latris.server.routes import _formalism
 from latris.server.routes._formalism import ProvenanceFields
 
 router = APIRouter(prefix="/api/eq", tags=["equation_model"])
@@ -118,7 +117,6 @@ def remove_scenario(name: str, root: Root) -> dict[str, Any]:
     return {"result": {"removed": name}, "commit_sha": eq.remove_scenario(name, root=root)}
 
 
-_formalism.add_check_route(router, "equation_model")
 
 
 @router.post("/evaluate")

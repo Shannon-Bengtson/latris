@@ -564,7 +564,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   short-term outcome, long-term outcome, impact (the outcome of interest).
   Readiness requires a level on every factor, no link back to an earlier
   level, an activity and an impact, every impact reached from an activity and
-  no dead ends. `latris toc check` enumerates every simple pathway from an
+  no dead ends. `latris toc analyse` enumerates every simple pathway from an
   activity to an impact (up to 200) and gives each link an evidence status —
   *checked* (a source read and found to support it), *cited* (a source not yet
   checked), *untested* (none) or *contested* (a source against it) — with its

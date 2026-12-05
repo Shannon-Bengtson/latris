@@ -38,6 +38,7 @@ from latris.operations._units import Quantity, UnitError, is_compatible, parse_u
 from latris.operations._units import describe as describe_unit
 from latris.operations._units import display as display_units
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
+from latris.operations.checks.problem import Problem as CheckProblem
 from latris.operations.commit import auto_commit
 from latris.operations.equation_model_scenarios import chain
 from latris.operations.scenarios import gone_with, kept_id
@@ -368,13 +369,6 @@ def set_formula(
 
 
 @dataclass
-class EquationProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Model:
     """A loaded equation model: what :func:`compute` runs on."""
 
@@ -387,7 +381,7 @@ class Model:
     reads: dict[str, list[str]]  # computed quantity → the quantities its formula reads
     order: list[str]  # the computed quantities, each after everything it reads
     outputs: list[str]
-    problems: list[EquationProblem] = field(default_factory=list)
+    problems: list[CheckProblem] = field(default_factory=list)
 
     def quantity_units(self, i: str) -> str:
         return self.values[i].units if i in self.values else self.formulas[i].units
@@ -397,7 +391,7 @@ def _by_label(ids, labels: dict[str, str]) -> list[str]:
     return sorted(ids, key=lambda i: (labels[i].casefold(), i))
 
 
-_Add = Callable[[EquationProblem], None]
+_Add = Callable[[CheckProblem], None]
 
 
 def _name_problems(m: Model, add: _Add) -> dict[str, list[str]]:
@@ -408,7 +402,7 @@ def _name_problems(m: Model, add: _Add) -> dict[str, list[str]]:
     for s, ids in sorted(by_name.items()):
         if len(ids) > 1:
             for i in ids:
-                add(EquationProblem(i, "eq_name_collision", f"The formula name '{s}' is shared by "
+                add(CheckProblem(i, "eq_name_collision", f"The formula name '{s}' is shared by "
                                     f"{', '.join(m.labels[x] for x in _by_label(ids, m.labels))}; rename one."))
     return by_name
 
@@ -418,9 +412,9 @@ def _definition_problems(m: Model, add: _Add) -> None:
     for i in _by_label(m.roles, m.labels):
         role = m.roles[i]
         if role in VALUE_ROLES and i not in m.values:
-            add(EquationProblem(i, "eq_no_value", f"No value (`latris eq {role} <factor> <value> <units>`)."))
+            add(CheckProblem(i, "eq_no_value", f"No value (`latris eq {role} <factor> <value> <units>`)."))
         if role in FORMULA_ROLES and i not in m.formulas:
-            add(EquationProblem(i, "eq_no_formula", "No formula (`latris eq formula <factor> \"<formula>\" <units>`)."))
+            add(CheckProblem(i, "eq_no_formula", "No formula (`latris eq formula <factor> \"<formula>\" <units>`)."))
 
 
 def _formula_reads(m: Model, i: str, p: ParsedEquation, by_name: dict[str, list[str]], resolve: dict[str, str],
@@ -434,14 +428,14 @@ def _formula_reads(m: Model, i: str, p: ParsedEquation, by_name: dict[str, list[
         if ref is None or ref == i:
             ok = False
             if name not in by_name:
-                add(EquationProblem(i, "eq_unknown_reference", f"The formula refers to '{name}', which is not "
+                add(CheckProblem(i, "eq_unknown_reference", f"The formula refers to '{name}', which is not "
                                     f"in the equation model. Known: {', '.join(sorted(resolve)) or '(none)'}."))
             elif ref == i:
-                add(EquationProblem(i, "eq_unknown_reference", "The formula refers to itself."))
+                add(CheckProblem(i, "eq_unknown_reference", "The formula refers to itself."))
             continue
         deps.append(ref)
         if (ref, i) not in linked:
-            add(EquationProblem(i, "eq_missing_link", f"The formula uses {labels[ref]} but the map has no link "
+            add(CheckProblem(i, "eq_missing_link", f"The formula uses {labels[ref]} but the map has no link "
                                 f"{labels[ref]} → {labels[i]}; set the formula again to add it."))
     return deps if ok else None
 
@@ -454,7 +448,7 @@ def _parse_formulas(m: Model, by_name: dict[str, list[str]], linked: set[tuple[s
             p = _parse(m.formulas[i].expression)
             parse_unit(m.formulas[i].units)
         except (EquationError, UnitError) as exc:
-            add(EquationProblem(i, "eq_formula_invalid", str(exc)))
+            add(CheckProblem(i, "eq_formula_invalid", str(exc)))
             continue
         deps = _formula_reads(m, i, p, by_name, resolve, linked, add)
         if deps is not None:
@@ -466,10 +460,10 @@ def _unused_links(m: Model, causal: list[Any], add: _Add) -> None:
     labels, roles = m.labels, m.roles
     for e in causal:
         if e.to_id in m.reads and e.from_id not in m.reads[e.to_id]:
-            add(EquationProblem(e.id, "eq_unused_link", f"The map says {labels[e.from_id]} → {labels[e.to_id]}, but "
+            add(CheckProblem(e.id, "eq_unused_link", f"The map says {labels[e.from_id]} → {labels[e.to_id]}, but "
                                 f"{labels[e.to_id]}'s formula doesn't use {labels[e.from_id]}."))
         elif roles[e.to_id] in VALUE_ROLES:
-            add(EquationProblem(e.id, "eq_unused_link", f"{labels[e.to_id]} is {_an(roles[e.to_id])}: it is given, "
+            add(CheckProblem(e.id, "eq_unused_link", f"{labels[e.to_id]} is {_an(roles[e.to_id])}: it is given, "
                                 f"not computed, so the link from {labels[e.from_id]} means nothing here."))
 
 
@@ -484,7 +478,7 @@ def _unclassified(m: Model, substrate: Substrate, add: _Add) -> None:
                 strays.setdefault(outside, set()).add(inside)
     for i in _by_label(strays, labels):
         near = ", ".join(labels[x] for x in _by_label(strays[i], labels))
-        add(EquationProblem(i, "eq_unclassified", f"Linked to {near} "
+        add(CheckProblem(i, "eq_unclassified", f"Linked to {near} "
                             "but has no role in the equation model: make it an input, a parameter, a computed "
                             "quantity or an output, or remove the link."))
 
@@ -505,7 +499,7 @@ def load(*, root: Path | None = None, check_units: bool = True) -> Model:
               order=[], outputs=_by_label((i for i, r in roles.items() if r == "output"), labels))
     add = m.problems.append
     if not m.outputs:
-        add(EquationProblem(None, "eq_no_output", "No output: say which quantity the model is for "
+        add(CheckProblem(None, "eq_no_output", "No output: say which quantity the model is for "
                                                   "(`latris eq formula <factor> \"<formula>\" <units> --output`)."))
     by_name = _name_problems(m, add)
     _definition_problems(m, add)
@@ -516,14 +510,14 @@ def load(*, root: Path | None = None, check_units: bool = True) -> Model:
     # A formula left out of the order is waiting on something upstream that has its own problem (no value, no
     # formula); only one that reads itself through other formulas is circular.
     for i in _by_label((i for i in set(m.reads) - set(m.order) if _reads_itself(m, i)), labels):
-        add(EquationProblem(i, "eq_circular", "Its formula depends on itself through other formulas; simultaneous "
+        add(CheckProblem(i, "eq_circular", "Its formula depends on itself through other formulas; simultaneous "
                                               "equations aren't solved here."))
     if not shares_map(paths, MODEL_TYPE):  # on a shared map, a link to a loop-map factor is the loop map's
         _unclassified(m, substrate, add)
     _check_scenarios_and_ranges(paths, m)
     # The units are checked as soon as every formula can be evaluated: a model with no output yet, or a
     # link out of step with a formula, still computes.
-    if check_units and not {p.gap_type for p in m.problems} - _COMPUTABLE_WITH:
+    if check_units and not {p.kind for p in m.problems} - _COMPUTABLE_WITH:
         m.problems += _trial(m)
     return m
 
@@ -555,7 +549,7 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
             name = m.labels.get(o.target_id, o.target_id)
             entry = m.values.get(o.target_id)
             if entry is None:
-                add(EquationProblem(o.target_id if o.target_id in m.labels else None, "eq_scenario_invalid",
+                add(CheckProblem(o.target_id if o.target_id in m.labels else None, "eq_scenario_invalid",
                                     f"Scenario '{s.name}' changes {name}, which has no value in the model any more; "
                                     f"save the scenario again without it, or remove it "
                                     f"(`latris eq scenario \"{s.name}\" --remove`)."))
@@ -565,7 +559,7 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
             except UnitError:
                 continue  # the value's own units are reported by the units check
             if not fits:
-                add(EquationProblem(o.target_id, "eq_scenario_invalid",
+                add(CheckProblem(o.target_id, "eq_scenario_invalid",
                                     f"Scenario '{s.name}' gives {name} in {o.units}, but it is in {entry.units} now; "
                                     f"save the scenario again with a value in {entry.units}."))
     for i, r in sorted(_ranges(paths).items()):
@@ -578,7 +572,7 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
         except (ValueError, KeyError, RuntimeError, ZeroDivisionError):
             continue
         if not lo <= entry.value <= hi:
-            add(EquationProblem(i, "eq_range_invalid",
+            add(CheckProblem(i, "eq_range_invalid",
                                 f"Its value {entry.value:g} {display_units(entry.units)} lies outside its uncertainty "
                                 f"range ({lo:.3g} to {hi:.3g}, read in the same units); set the range again "
                                 f"(`latris range set`) or clear it (`latris range clear`)."))
@@ -601,21 +595,21 @@ def _order(m: Model) -> list[str]:
     return done
 
 
-def _trial(m: Model) -> list[EquationProblem]:
+def _trial(m: Model) -> list[CheckProblem]:
     """Evaluate every formula once at the reference values, reporting each that fails."""
     for i, v in m.values.items():
         try:
             parse_unit(v.units)
         except UnitError as exc:
-            return [EquationProblem(i, "eq_units", str(exc))]
+            return [CheckProblem(i, "eq_units", str(exc))]
     try:
         compute(m)
     except EquationError as exc:
-        return [EquationProblem(exc.target_id, "eq_units", str(exc))]
+        return [CheckProblem(exc.target_id, "eq_units", str(exc))]
     return []
 
 
-def structure_problems(*, root: Path | None = None) -> list[EquationProblem]:
+def structure_problems(*, root: Path | None = None) -> list[CheckProblem]:
     return load(root=root).problems
 
 
@@ -651,7 +645,7 @@ def snapshot(*, root: Path | None = None) -> dict[str, Any]:
                                    for o in s.overrides]}
                       for s in get_scenarios(root=paths.root).scenarios],
         "problems": [{"id": p.target_id, "label": m.labels.get(p.target_id or "", "(model)"),
-                      "gap_type": p.gap_type, "message": p.message} for p in m.problems],
+                      "kind": p.kind, "message": p.message} for p in m.problems],
     }
 
 
@@ -714,7 +708,7 @@ def _ready(root: Path | None) -> Model:
         first = m.problems[0]
         raise ValueError(f"the equation model is incomplete ({len(m.problems)} problem(s), e.g. "
                          f"{m.labels.get(first.target_id or '', 'the model')}: {first.message}); "
-                         "`latris eq check` lists them")
+                         "`latris check structure --type equation_model` lists them")
     return m
 
 
@@ -808,7 +802,7 @@ def _ranges(paths) -> dict:  # noqa: ANN001
 
 
 def _problem_rows(m: Model) -> list[dict[str, Any]]:
-    return [{"label": m.labels.get(p.target_id or "", "(model)"), "gap_type": p.gap_type, "message": p.message}
+    return [{"label": m.labels.get(p.target_id or "", "(model)"), "kind": p.kind, "message": p.message}
             for p in m.problems]
 
 

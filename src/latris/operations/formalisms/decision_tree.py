@@ -276,7 +276,7 @@ def _problem(paths, _opts) -> Problem:
 
     t = dt.load_tree(root=paths.root)
     if t.problems:
-        raise ValueError("the decision tree is incomplete; `latris dt check` lists what's missing")
+        raise ValueError("the decision tree is incomplete; run `latris check structure --type decision_tree`")
     scalar, sets, labels, points, apply = psa._dt_inputs(t, rg.entries("decision_tree", paths))
     point = psa._dt_options(t, dt.rollback(t)[0])
     order = sorted(point, key=lambda o: (-t.sign * point[o], list(point).index(o)))

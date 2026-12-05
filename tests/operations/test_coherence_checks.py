@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from latris.operations.coherence_checks import (
+from latris.operations.checks.coherence import (
     CoherenceFinding,
     check_polarity_description_coherence,
 )

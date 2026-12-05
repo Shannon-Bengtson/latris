@@ -315,7 +315,7 @@ def _problem(paths, opts) -> Problem:
 
     m = markov.load(root=paths.root)
     if m.problems:
-        raise ValueError("the Markov model is incomplete; `latris markov check` lists what's missing")
+        raise ValueError("the Markov model is incomplete; run `latris check structure --type markov`")
     scalar, sets, labels, points, _leaving, apply = psa._mk_inputs(m, rg.entries("markov", paths))
     s = m.settings
     strategies = m.strategy_names()
@@ -367,7 +367,7 @@ register(Formalism(
     },
     verification={
         "conservation": Verification(
-            gap_types=("mk_prob_sum", "mk_start_sum"),
+            kinds=("mk_prob_sum", "mk_start_sum"),
             passed="The starting cohort sums to one, and no state's transition probabilities exceed one."),
     },
     claims=_claims,

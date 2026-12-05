@@ -284,9 +284,9 @@ def test_generate_prose_blocked_by_completeness_gate(
     resp = client.post(f"/api/interpret/generate-prose/{section_id}")
     assert resp.status_code == 409
     detail = resp.json()["detail"]
-    assert detail["error"] == "completeness_gate_blocked"
-    assert detail["model_type"] == mt
-    assert detail["blocking_missing_variable_ids"]
+    assert detail["error"] == "gate_blocked" and detail["stage"] == "interpret"
+    [item] = detail["items"]
+    assert item["kind"] == "missing_variables" and item["model_type"] == mt and item["blocks"]
 
 
 def test_generate_prose_blocking_mode_passes_when_no_required_gaps(

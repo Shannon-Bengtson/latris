@@ -22,7 +22,6 @@ PLACE = {
     "probability": "formalise.values",
     "frequency": "formalise.values",
     "show": "formalise",
-    "check": "checks",
     "analyse": "analyse.base_case",
 }
 console = Console()
@@ -191,26 +190,6 @@ def show() -> None:
             console.print(_sequence_table(payload, f"From {payload['initiator']}"))
 
     emit(payload, human=human)
-
-
-@app.command("check")
-@handle_cli_errors
-def check() -> None:
-    """Check the tree is complete — every branch covered once. Exits 1 until it is."""
-    from latris.operations.readiness import assess_readiness
-
-    r = assess_readiness("event_tree")
-    gaps = [{"element": g.element_label, "gap_type": g.gap_type, "message": g.message} for g in r.gaps]
-
-    def human() -> None:
-        if r.can_switch:
-            console.print("[green]The event tree is complete.[/green]")
-        for g in gaps:
-            console.print(f"  - {escape(g['element'])}: {escape(g['message'])}")
-
-    emit({"ready": r.can_switch, "gaps": gaps}, human=human)
-    if not r.can_switch:
-        raise typer.Exit(1)
 
 
 @app.command("analyse")

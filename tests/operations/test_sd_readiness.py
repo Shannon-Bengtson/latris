@@ -1,8 +1,8 @@
 """SD readiness validators and operations against a real project.
 
-Validators are exercised through ``operations.sd.check()``, directly via a
+Validators are exercised through the structure check (``checks.structure.structure("sd")``), directly via a
 hand-built ValidationContext (mirroring test_bn_readiness.py), and through the
-registry-driven ``assess_readiness("sd")`` now that SD is stable.
+registry-driven ``structure("sd")`` now that SD is stable.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from latris.operations import edges as edge_ops
 from latris.operations import formalisms
 from latris.operations import nodes as node_ops
 from latris.operations import sd as sd_ops
-from latris.operations.readiness import STRUCTURAL_VALIDATORS, ValidationContext
+from latris.operations.checks.structure import STRUCTURAL_VALIDATORS, ValidationContext, structure
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -25,35 +25,35 @@ from tests.conftest import SD_BATHTUB_ROLES
 
 
 def _gap_types(root: Path) -> set[str]:
-    return {g.gap_type for g in sd_ops.check(root=root)}
+    return {g.kind for g in structure("sd", root=root).gaps}
 
 
 def test_unparameterised_model_reports_classification_gaps(sd_diagram_root):
     root = sd_diagram_root
-    gaps = sd_ops.check(root=root)
-    assert {g.gap_type for g in gaps} == {"unclassified", "no_stocks"}
-    assert {g.element_label for g in gaps if g.gap_type == "unclassified"} == {"Water", "Inflow", "Outflow", "Inflow Rate", "Drain Rate", "Tap",
+    gaps = structure("sd", root=root).gaps
+    assert {g.kind for g in gaps} == {"unclassified", "no_stocks"}
+    assert {g.label for g in gaps if g.kind == "unclassified"} == {"Water", "Inflow", "Outflow", "Inflow Rate", "Drain Rate", "Tap",
                                                "Drain"}
 
 
 def test_complete_model_passes(sd_bathtub_root):
     root = sd_bathtub_root
-    assert sd_ops.check(root=root) == []
+    assert structure("sd", root=root).problems == []
 
 
 def test_assess_readiness_complete_model_can_switch(sd_bathtub_root):
-    from latris.operations.readiness import assess_readiness
+    from latris.operations.checks.structure import structure
 
-    ready = assess_readiness("sd", root=sd_bathtub_root)
-    assert ready.score == 100 and ready.can_switch
+    ready = structure("sd", root=sd_bathtub_root)
+    assert ready.score == 100 and ready.ready
 
 
 def test_assess_readiness_incomplete_model(sd_diagram_root):
-    from latris.operations.readiness import assess_readiness
+    from latris.operations.checks.structure import structure
 
-    not_ready = assess_readiness("sd", root=sd_diagram_root)
-    assert not_ready.score == 0 and not not_ready.can_switch
-    assert {g.gap_type for g in not_ready.gaps} == {"unclassified", "no_stocks"}
+    not_ready = structure("sd", root=sd_diagram_root)
+    assert not_ready.score == 0 and not not_ready.ready
+    assert {g.kind for g in not_ready.gaps} == {"unclassified", "no_stocks"}
 
 
 def test_validators_registered_and_wired_to_registry():
@@ -77,7 +77,7 @@ def test_each_validator_reports_only_its_category(sd_bathtub_root):
         paths=paths,
     )
     by_validator = {name: STRUCTURAL_VALIDATORS[name](ctx) for name in formalisms.get("sd").validators}
-    assert [g.gap_type for g in by_validator["sd_dimensional_consistency"]] == ["units_mismatch"]
+    assert [g.kind for g in by_validator["sd_dimensional_consistency"]] == ["units_mismatch"]
     assert all(not gaps for name, gaps in by_validator.items() if name != "sd_dimensional_consistency")
 
 

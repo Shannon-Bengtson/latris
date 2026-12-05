@@ -60,14 +60,14 @@ def test_cpt_shape_error(client: TestClient):
 
 
 def test_check_then_ready(client: TestClient):
-    before = client.get("/api/bn/check").json()
+    before = client.get("/api/checks/structure/bn").json()
     assert before["ready"] is False
-    assert before["gaps"]
+    assert before["problems"]
 
     _quantify(client)
-    after = client.get("/api/bn/check").json()
+    after = client.get("/api/checks/structure/bn").json()
     assert after["ready"] is True
-    assert after["gaps"] == []
+    assert after["problems"] == []
 
 
 def test_marginals(client: TestClient):
@@ -97,7 +97,7 @@ def test_noisy_or_route_roundtrip_and_infer(client: TestClient, project: Path):
     listed = client.get("/api/bn/noisy-or").json()
     assert listed["count"] == 1
 
-    assert client.get("/api/bn/check").json()["ready"] is True
+    assert client.get("/api/checks/structure/bn").json()["ready"] is True
     # P(Wet=yes) = P(Rain=yes)·(1-(1-.05)(1-.8)) + P(Rain=no)·.05
     #            = 0.2·0.81 + 0.8·0.05 = 0.202
     data = client.get("/api/bn/marginals").json()
@@ -123,7 +123,7 @@ def test_learn_route_preview_and_apply(client: TestClient, project: Path, tmp_pa
     applied = client.post("/api/bn/learn", json={"dataset": "rw", "estimator": "mle", "apply": True}).json()
     assert applied["applied"] is True
     assert applied["commit_sha"] and applied["run_id"]
-    assert client.get("/api/bn/check").json()["ready"] is True
+    assert client.get("/api/checks/structure/bn").json()["ready"] is True
 
 
 def test_sensitivity_route(client: TestClient):

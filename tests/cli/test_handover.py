@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from latris.cli.app import app
 from latris.operations import build as build_ops
-from latris.operations.handover import handover_check
+from latris.operations.gates import gate
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.repo.layout import ProjectPaths
@@ -47,7 +47,7 @@ def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
 
 
 def _kinds(root: Path) -> dict[str, int]:
-    return {i.kind: i.count for i in handover_check(root=root).items}
+    return {i.kind: i.count for i in gate("communicate", root=root).items}
 
 
 def test_handover_lists_what_is_left(project: Path) -> None:
@@ -58,10 +58,10 @@ def test_handover_lists_what_is_left(project: Path) -> None:
     assert kinds["unapproved_findings"] == 1
     assert kinds["missing_prose"] == 1
 
-    result = CliRunner().invoke(app, ["check", "handover"])
+    result = CliRunner().invoke(app, ["gate", "communicate"])
     assert result.exit_code == 1
-    assert "Ready to hand over: no" in result.output and "Burnout → Departures" in result.output
-    data = json.loads(CliRunner().invoke(app, ["--json", "check", "handover"]).output)
+    assert "interpret → communicate" in result.output and "Burnout → Departures" in result.output
+    data = json.loads(CliRunner().invoke(app, ["--json", "gate", "communicate"]).output)
     assert data["result"]["ready"] is False
 
 
@@ -190,7 +190,7 @@ def test_record_listings_speak_json(project: Path) -> None:
 def test_items_say_what_to_do_where_and_to_what(project: Path) -> None:
     from latris.operations.nodes import list_nodes
 
-    items = {i.kind: i for i in handover_check(root=project).items}
+    items = {i.kind: i for i in gate("communicate", root=project).items}
     unsourced = items["unsourced_links"]
     assert unsourced.area == "links" and "`" not in unsourced.fix and "latris evidence add" in unsourced.command
     labels = {n.id: n.label for n in list_nodes(root=project)}
@@ -207,14 +207,14 @@ def test_handover_route(project: Path) -> None:
     from latris.server.app import create_app
 
     client = TestClient(create_app(project_root=project))
-    body = client.get("/api/checks/handover").json()
+    body = client.get("/api/gates/communicate").json()
     assert body["ready"] is False
     item = next(i for i in body["items"] if i["kind"] == "unsourced_links")
     assert set(item) >= {"fix", "command", "area", "target_ids", "examples", "model_type"}
 
 
 def test_choosing_a_model_type_with_a_reason_clears_its_item(project: Path) -> None:
-    item = next(i for i in handover_check(root=project).items if i.kind == "missing_rationale")
+    item = next(i for i in gate("communicate", root=project).items if i.kind == "missing_rationale")
     assert item.area == "approach" and "latris project choose" in item.command
     out = CliRunner().invoke(app, ["project", "choose", "cld", "--rationale", "Feedback between workload and departures."])
     assert out.exit_code == 0, out.output
@@ -233,7 +233,7 @@ links:
   - {from: Support, to: Stress, polarity: "+", rationale: Peers help., description: Good support reduces stress.}
 """
     build_ops.build_from_spec(build_ops.load_spec(spec), root=root)
-    item = next(i for i in handover_check(root=root).items if i.kind == "contradictions")
+    item = next(i for i in gate("communicate", root=root).items if i.kind == "contradictions")
     assert item.count == 1 and item.area == "links" and len(item.target_ids) == 1
     assert item.examples == ["Support → Stress"]
 

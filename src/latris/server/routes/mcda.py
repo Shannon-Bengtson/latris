@@ -82,5 +82,4 @@ def set_score(body: ScoreRequest, root: Root) -> dict[str, Any]:
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
-_formalism.add_check_route(router, "mcda")
 _formalism.add_analyse_route(router, mcda, model_type="mcda")

@@ -56,7 +56,7 @@ def get_tree(root: Root) -> dict[str, Any]:
         "inputs": tree.inputs,
         "gates": ft.get_gates(root=root).model_dump(mode="json")["entries"],
         "probabilities": ft.get_probabilities(root=root).model_dump(mode="json")["entries"],
-        "problems": [{"target_id": p.target_id, "gap_type": p.gap_type, "message": p.message} for p in tree.problems],
+        "problems": [{"target_id": p.target_id, "kind": p.kind, "message": p.message} for p in tree.problems],
     }
 
 
@@ -80,7 +80,6 @@ def set_probability(body: ProbabilityRequest, root: Root) -> dict[str, Any]:
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
-_formalism.add_check_route(router, "fault_tree")
 _formalism.add_analyse_route(
     router, ft, model_type="fault_tree", request=AnalyseRequest, options=lambda b: {"max_order": b.max_order},
     recordable=lambda p: not p["problems"] and not p["error"],

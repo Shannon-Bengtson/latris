@@ -59,7 +59,7 @@ def test_put_and_get_layout_round_trip(client: TestClient) -> None:
 
 
 def _cld(data: dict) -> dict:
-    return next(r for r in data["model_types"] if r["model_type_id"] == "cld")
+    return next(r for r in data["model_types"] if r["model_type"] == "cld")
 
 
 def test_readiness_scores_are_type_free(client: TestClient, project: Path) -> None:
@@ -68,7 +68,7 @@ def test_readiness_scores_are_type_free(client: TestClient, project: Path) -> No
     b, _ = node_ops.add_node("Y", root=project)
     edge_ops.add_edge(a.id, b.id, root=project)
 
-    data = client.get("/api/readiness").json()
+    data = client.get("/api/checks").json()
     assert set(data["scores"]) == {"workshop", "report"}
     assert _cld(data)["score"] == 0  # no feedback loop yet
 
@@ -84,7 +84,7 @@ def test_readiness_cld_score_after_polarity(client: TestClient, project: Path) -
     vattr_ops.set_view_attribute(edge_ab.id, "cld", "polarity", "+", root=project)
     vattr_ops.set_view_attribute(edge_ba.id, "cld", "polarity", "+", root=project)
 
-    data = client.get("/api/readiness").json()
+    data = client.get("/api/checks").json()
     assert _cld(data)["score"] == 100
 
 
@@ -92,7 +92,7 @@ def test_readiness_gaps_structure(client: TestClient, project: Path) -> None:
     """Verify the gaps object has all expected fields."""
     node_ops.add_node("Orphan", root=project)
 
-    data = client.get("/api/readiness").json()
+    data = client.get("/api/checks").json()
     gaps = data["gaps"]
     assert "nodes_without_description" in gaps
     assert "edges_without_polarity" not in gaps
@@ -104,7 +104,7 @@ def test_readiness_gaps_structure(client: TestClient, project: Path) -> None:
 
 def test_readiness_model_types_included(client: TestClient) -> None:
     """Verify the readiness endpoint includes model_types list."""
-    data = client.get("/api/readiness").json()
+    data = client.get("/api/checks").json()
     assert "model_types" in data
     assert isinstance(data["model_types"], list)
 

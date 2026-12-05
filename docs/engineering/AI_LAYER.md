@@ -341,7 +341,7 @@ values — because an agent skips generic questions it thinks it can guess.
   reason (`checkpoint skip`), or `checkpoint pace just-build`. Reads never
   write.
 - **AI-built models only.** None opens when most factors are a person's.
-  The CLI prints the open one after `build` and `check handover` only when
+  The CLI prints the open one after `build` and `gate communicate` only when
   an agent is driving (`cli/_agent.py`); the hosted chat connector returns
   it with every write.
 - **Recorded, not approved.** `provenance/person-input.yaml`

@@ -23,7 +23,6 @@ PLACE = {
     "start": "formalise.values",
     "settings": "formalise.definitions",
     "show": "formalise",
-    "check": "checks",
     "analyse": "analyse.options",
     "fit_survival": "analyse.estimation",
 }
@@ -305,27 +304,6 @@ def show() -> None:
             console.print(f"[yellow]![/yellow] {escape(lab.get(p.target_id or '', '(model)'))}: {escape(p.message)}")
 
     emit(data, human=human)
-
-
-@app.command("check")
-@handle_cli_errors
-def check() -> None:
-    """Check the model: two states or more, a start summing to 1, transitions between states that don't
-    exceed 1 out of any state. Exits 1 until so."""
-    from latris.operations.readiness import assess_readiness
-
-    r = assess_readiness("markov")
-    gaps = [{"element": g.element_label, "gap_type": g.gap_type, "message": g.message} for g in r.gaps]
-
-    def human() -> None:
-        if r.can_switch:
-            console.print("[green]The Markov model is complete.[/green]")
-        for g in gaps:
-            console.print(f"  - {escape(g['element'])}: {escape(g['message'])}")
-
-    emit({"ready": r.can_switch, "gaps": gaps}, human=human)
-    if not r.can_switch:
-        raise typer.Exit(1)
 
 
 @app.command("analyse")

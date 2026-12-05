@@ -41,6 +41,7 @@ from typing import Any
 from latris.operations._actor import check, with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -330,13 +331,6 @@ def set_settings(*, root: Path | None = None, **fields: Any) -> tuple[MarkovSett
 # ── structure ────────────────────────────────────────────────────────
 
 
-@dataclass
-class MKProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
 _Running = tuple[MarkovHazardEntry, float, int]  # a hazard in force, the ratio on it, the cycle of its clock
 
 
@@ -355,7 +349,7 @@ class Model:
     rewards: dict[tuple[str, str | None], MarkovRewardEntry]
     start: dict[str, float]
     settings: MarkovSettings
-    problems: list[MKProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
     # Values for a range of cycles only, by the same keys; ranges for one key don't overlap.
     timed_transitions: dict[tuple[str, str | None], list[MarkovTransitionEntry]] = field(default_factory=dict)
     timed_rewards: dict[tuple[str, str | None], list[MarkovRewardEntry]] = field(default_factory=dict)
@@ -520,13 +514,13 @@ def load(*, root: Path | None = None) -> Model:
     m.start = {s.target_id: s.proportion for s in get_start(root=paths.root).entries if s.target_id in states}
     P = m.problems
     if len(states) < 2:
-        P.append(MKProblem(None, "mk_too_few_states", "A Markov model needs at least two states."))
+        P.append(Problem(None, "mk_too_few_states", "A Markov model needs at least two states."))
     if not m.start:
-        P.append(MKProblem(None, "mk_no_start", "Say where the cohort starts (`latris markov start <state> 1`)."))
+        P.append(Problem(None, "mk_no_start", "Say where the cohort starts (`latris markov start <state> 1`)."))
     elif abs(sum(m.start.values()) - 1) > 1e-6:
-        P.append(MKProblem(None, "mk_start_sum", f"Starting shares sum to {sum(m.start.values()):.4g}, not 1."))
+        P.append(Problem(None, "mk_start_sum", f"Starting shares sum to {sum(m.start.values()):.4g}, not 1."))
     if not m.edges and len(states) >= 2:
-        P.append(MKProblem(None, "mk_no_transitions", "No transitions: nothing would ever change state."))
+        P.append(Problem(None, "mk_no_transitions", "No transitions: nothing would ever change state."))
     _check_sums(m)
     return m
 
@@ -536,11 +530,11 @@ def _load_transitions(m: Model, paths, edge_ends: dict[str, tuple[str, str]], el
     def ok(entry: Any) -> bool:
         ends = edge_ends.get(entry.target_id)
         if not ends or el.get(ends[0]) != "state" or el.get(ends[1]) != "state" or ends[0] == ends[1]:
-            m.problems.append(MKProblem(entry.target_id, "mk_bad_transition",
+            m.problems.append(Problem(entry.target_id, "mk_bad_transition",
                                         "A transition must join two different states."))
             return False
         if entry.strategy is not None and el.get(entry.strategy) != "strategy":
-            m.problems.append(MKProblem(entry.target_id, "mk_bad_transition", "Its strategy is no longer a strategy."))
+            m.problems.append(Problem(entry.target_id, "mk_bad_transition", "Its strategy is no longer a strategy."))
             return False
         m.edges[entry.target_id] = ends
         return True
@@ -556,7 +550,7 @@ def _load_transitions(m: Model, paths, edge_ends: dict[str, tuple[str, str]], el
             m.hazards[(h.target_id, h.strategy)] = h
     for (edge, _), h in m.hazards.items():
         if h.relative and (edge, None) not in m.hazards:
-            m.problems.append(MKProblem(edge, "mk_bad_transition", "A hazard ratio needs a hazard every strategy "
+            m.problems.append(Problem(edge, "mk_bad_transition", "A hazard ratio needs a hazard every strategy "
                                         "shares, on the same link, to multiply (`latris markov hazard` without "
                                         "--strategy)."))
 
@@ -578,7 +572,7 @@ def _check_sums(m: Model) -> None:
                     who = f" under {labels[strat]}" if strat else ""
                     when = f" in cycle {cycle}" if cycle is not None and m.time_varying else ""
                     when += f", cycle {k} in the state" if m.tunnel(a) > 1 else ""
-                    P.append(MKProblem(a, "mk_prob_sum",
+                    P.append(Problem(a, "mk_prob_sum",
                                        f"Probabilities of leaving sum to {total:.4g}{who}{when}; at most 1."))
 
 
@@ -589,13 +583,13 @@ def _check_overlaps(m: Model) -> None:
     groups += [(st, rs) for (st, _), rs in m.timed_rewards.items()]
     for target, entries in groups:
         if len({x.clock for x in entries}) > 1:
-            m.problems.append(MKProblem(target, "mk_overlap", "Some of its values count time since the start and "
+            m.problems.append(Problem(target, "mk_overlap", "Some of its values count time since the start and "
                                         "some time in the state; give them one clock."))
             continue
         ordered = sorted(entries, key=lambda x: x.from_cycle or 1)
         for a, b in zip(ordered, ordered[1:], strict=False):
             if a.to_cycle is None or a.to_cycle >= (b.from_cycle or 1):
-                m.problems.append(MKProblem(target, "mk_overlap",
+                m.problems.append(Problem(target, "mk_overlap",
                                             f"Two values hold in the same cycles ({a.cycles_text()} and "
                                             f"{b.cycles_text()}); give each cycle one value."))
 
@@ -612,14 +606,14 @@ def _check_state_time_limit(m: Model) -> None:
         for x in entries:
             if x.clock == "state" and _last(x) > limit:
                 never = (x.from_cycle or 1) > limit
-                m.problems.append(MKProblem(target, "mk_state_time_limit",
+                m.problems.append(Problem(target, "mk_state_time_limit",
                     f"Its value for {x.cycles_text()} " + ("would never be used" if never
                                                            else "would be held for ever after")
                     + f": only the first {limit} cycle{'' if limit == 1 else 's'} in a state are told apart. Raise "
                     f"the limit to {_last(x)} or more (`latris markov settings --state-time-limit {_last(x)}`)."))
 
 
-def structure_problems(*, root: Path | None = None) -> list[MKProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load(root=root).problems
 
 
@@ -861,7 +855,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "states": [lab[x] for x in m.states], "strategies": [lab[x] for x in m.strategies] or [BASE_CASE],
         "settings": s.model_dump(exclude={"model_type", *PROVENANCE_FIELDS}),
-        "problems": [{"label": lab.get(p.target_id or "", "(model)"), "gap_type": p.gap_type, "message": p.message}
+        "problems": [{"label": lab.get(p.target_id or "", "(model)"), "kind": p.kind, "message": p.message}
                      for p in m.problems],
     }
     if m.problems:

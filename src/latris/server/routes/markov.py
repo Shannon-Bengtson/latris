@@ -168,7 +168,6 @@ def set_settings(body: dict[str, Any], root: Root) -> dict[str, Any]:
     return {"result": s.model_dump(mode="json"), "commit_sha": sha}
 
 
-_formalism.add_check_route(router, "markov")
 _formalism.add_analyse_route(router, markov, model_type="markov")
 
 

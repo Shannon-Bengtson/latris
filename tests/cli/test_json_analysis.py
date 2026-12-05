@@ -76,12 +76,13 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
     edge_ops.add_edge(rain.id, wet.id, kind="causal", root=root)
     monkeypatch.chdir(root)
 
-    assert _json("bn", "check")["result"]["ready"] is False
+    not_ready = runner.invoke(app, ["--json", "check", "structure", "--type", "bn"])
+    assert not_ready.exit_code == 1 and json.loads(not_ready.stdout.strip().splitlines()[-1])["result"]["ready"] is False
     _json("bn", "set-state-space", "Rain", "yes,no")
     _json("bn", "set-state-space", "Wet", "yes,no")
     _json("bn", "set-cpt", "Rain", "--probs", "0.2,0.8")
     assert "commit_sha" in _json("bn", "set-cpt", "Wet", "--parents", "Rain", "--probs", "0.9,0.1,0.1,0.9")
-    assert _json("bn", "check")["result"]["ready"] is True
+    assert _json("check", "structure", "--type", "bn")["result"]["ready"] is True
     assert _json("bn", "state-spaces")["result"][0]["states"] == ["yes", "no"]
     cpts = {c["node"]: c for c in _json("bn", "cpts")["result"]}
     assert cpts["Wet"]["rows"][0]["given"] == {"Rain": "yes"}
@@ -108,7 +109,7 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
 
 def test_sd(sd_bathtub_root, monkeypatch) -> None:
     monkeypatch.chdir(sd_bathtub_root)
-    assert _json("sd", "check")["result"]["ready"] is True
+    assert _json("check", "structure", "--type", "sd")["result"]["ready"] is True
     assert {r["node"]: r["role"] for r in _json("sd", "roles")["result"]}["Water"] == "stock"
     assert _json("sd", "stocks")["result"][0]["initial_value"] == 100
     assert any(e["equation"] == "water * drain_rate" for e in _json("sd", "equations")["result"])

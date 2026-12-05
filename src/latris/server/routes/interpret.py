@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -114,23 +115,21 @@ def refresh_all_claims(root: Root) -> dict[str, Any]:
 def generate_prose(section_id: str, root: Root) -> dict[str, Any]:
     """Run AI prompt to generate interpretation prose for a section.
 
-    409 ``completeness_gate_blocked`` when the completeness gate is blocking and required gaps are open.
+    409 ``gate_blocked`` while the gate into Interpret has an item that blocks (required variables the
+    completeness check found missing, where the project makes that block), with those items.
     """
     from fastapi import HTTPException
 
-    from latris.operations.completeness import CompletenessGateBlockedError
+    from latris.operations.gates import GateBlockedError
     from latris.operations.interpret import generate_prose as _generate
 
     try:
         out = _generate(section_id, surface="server", root=root)
-    except CompletenessGateBlockedError as exc:
+    except GateBlockedError as exc:
         raise HTTPException(
             status_code=409,
-            detail={
-                "error": "completeness_gate_blocked",
-                "model_type": exc.model_type,
-                "blocking_missing_variable_ids": exc.blocking_ids,
-            },
+            detail={"error": "gate_blocked", "stage": exc.gate.to_stage, "message": str(exc),
+                    "items": [asdict(i) for i in exc.items]},
         ) from exc
     decorated = _decorate_with_hedge_signals([out.section], root)[0]
     return {"section": decorated, "commit_sha": out.commit_sha}

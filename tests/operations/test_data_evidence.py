@@ -97,8 +97,8 @@ def test_it_reads_as_evidence_wherever_evidence_is_shown(project_with_dataset) -
 
 
 def test_citation_readers_do_not_mistake_it_for_a_source(project_with_dataset) -> None:
-    from latris.operations.handover import handover_check
-    from latris.operations.integrity import check_integrity
+    from latris.operations.checks.integrity import check_integrity
+    from latris.operations.gates import gate
     from latris.operations.provenance import load_entries
     from latris.repo.project import require_project
     from latris.schema import Evidence
@@ -108,11 +108,11 @@ def test_citation_readers_do_not_mistake_it_for_a_source(project_with_dataset) -
     log = load_entries(require_project(root), Evidence)
     assert log.citations == [] and len(log.from_data) == 1
     assert not [p for p in check_integrity(root=root).problems if p.severity == "error"]
-    handover_check(root=root)  # reads citations; evidence from data has no source to look up
+    gate("communicate", root=root)  # reads citations; evidence from data has no source to look up
 
 
 def test_removing_the_dataset_removes_the_evidence_that_cites_it(project_with_dataset) -> None:
-    from latris.operations.integrity import check_integrity
+    from latris.operations.checks.integrity import check_integrity
     from latris.operations.provenance import load_entries
     from latris.repo.project import require_project
     from latris.schema import Evidence

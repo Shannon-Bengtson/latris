@@ -8,7 +8,7 @@ Severities:
 
 - ``error`` — the project says something that can't be true: a link to a
   node that isn't there, a citation of a source that isn't in the library,
-  two nodes sharing a label. Blocks ``latris check handover``.
+  two nodes sharing a label. Blocks ``latris gate communicate``.
 - ``warning`` — a provenance or audit pointer that doesn't resolve or names
   the wrong kind of record (``source_id`` vs ``origin``), or a stored
   extract over the length limit. Worth fixing; doesn't block.

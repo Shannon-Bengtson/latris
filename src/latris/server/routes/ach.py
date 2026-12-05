@@ -77,5 +77,4 @@ def set_rating(body: RatingRequest, root: Root) -> dict[str, Any]:
     return {"result": entry.model_dump(mode="json"), "commit_sha": sha}
 
 
-_formalism.add_check_route(router, "ach")
 _formalism.add_analyse_route(router, ach, model_type="ach")

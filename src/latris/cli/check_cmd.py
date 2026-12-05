@@ -1,9 +1,6 @@
-"""Coherence-check CLI commands.
-
-Surfaces cross-store contradictions a partner reviewer would catch on
-the second read of the report — e.g. an edge whose description
-and CLD polarity rationale tell opposite causal stories.
-"""
+"""Checks: is the model well-formed? `structure` (each model type's structure), `coherence` (stores that
+contradict each other) and `integrity` (references between files). Facts, with no stage: what a stage asks
+before the model moves on is `latris gate`."""
 
 from __future__ import annotations
 
@@ -15,7 +12,7 @@ from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit, json_mode
 
 app = typer.Typer(
-    help="Checks: `handover` (ready for a board?), `coherence` and `integrity`.", no_args_is_help=True
+    help="Checks: `structure`, `coherence` and `integrity`. What a stage asks is `latris gate`.", no_args_is_help=True
 )
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
@@ -63,55 +60,39 @@ def coherence() -> None:
         raise typer.Exit(code=1)
 
 
-@app.command("handover")
+@app.command("structure")
 @handle_cli_errors
-def handover(
+def structure(
     model_type: str = typer.Option(
-        None, "--model-type", "-m",
-        help="Model type to check (default: every model type the model is).",
+        None, "--type", "-t", help="Model type to check (default: every model type the project is)."
     ),
 ) -> None:
-    """Is the model ready to hand to a board? Lists what's left, and how to fix each.
+    """Is each model type's structure complete? Lists its problems (gaps block; advisories never do) and its score.
 
-    Checks: links with no source, citations nobody has checked against their
-    source, findings no person has checked, report sections without prose, and
-    descriptions that contradict their link's polarity. Exits 1 if anything
-    is left.
+    Exits 1 while a type checked isn't ready.
     """
     from dataclasses import asdict
 
-    from latris.operations.handover import handover_check
+    from rich.markup import escape
 
-    report = handover_check(model_type=model_type)
+    from latris.operations.checks.structure import structures
+
+    found = structures(model_type)
 
     def human() -> None:
-        if report.ready:
-            console.print("[green]Ready to hand over:[/green] every link sourced, every citation checked, "
-                          "findings checked, every section written.")
-            return
-        n = len(report.items)
-        console.print(f"[bold]Ready to hand over: no[/bold] — {n} thing{'s' if n != 1 else ''} to do\n")
-        for i, item in enumerate(report.items, 1):
-            console.print(f"[yellow]{i}.[/yellow] {item.message}", highlight=False)
-            for ex in item.examples:
-                console.print(f"     · {ex}", markup=False, highlight=False)
-            if item.count > len(item.examples) and item.examples:
-                console.print(f"     · … and {item.count - len(item.examples)} more", highlight=False)
-            console.print(f"   [dim]fix: {item.fix} — {item.command}[/dim]\n" if item.command
-                          else f"   [dim]fix: {item.fix}[/dim]\n", highlight=False)
+        if not found:
+            console.print("[dim]No model type chosen: the project is a model map, with no structure of a type to "
+                          "check. `latris project choose <type>` chooses one.[/dim]")
+        for s in found:
+            mark = "[green]✓[/green]" if s.ready else "[yellow]✗[/yellow]"
+            console.print(f"{mark} [bold]{escape(s.display_name)}[/bold] — {s.score}/100. {escape(s.summary)}")
+            for p in s.problems:
+                tag = "[dim]·[/dim]" if p.severity == "advisory" else "  -"
+                who = f"{escape(p.label)}: " if p.label else ""
+                console.print(f"  {tag} {who}{escape(p.message)} [dim]({p.kind})[/dim]", highlight=False)
 
-    from latris.cli.checkpoint_cmd import checkpoint_text, open_checkpoint_for_agent
-
-    checkpoint = open_checkpoint_for_agent()  # an agent is checking: the person may still have a say
-
-    def human_and_checkpoint() -> None:
-        human()
-        if checkpoint:
-            console.print("\n" + checkpoint_text(checkpoint), highlight=False)
-
-    emit({**asdict(report), "checkpoint": asdict(checkpoint)} if checkpoint else asdict(report),
-         human=human_and_checkpoint)
-    if not report.ready:
+    emit([asdict(s) for s in found] if model_type is None else asdict(found[0]), human=human)
+    if not all(s.ready for s in found):
         raise typer.Exit(code=1)
 
 
@@ -141,7 +122,7 @@ def integrity(
     """
     from dataclasses import asdict
 
-    from latris.operations.integrity import check_integrity, remove_dangling_rows, resolve_unknown_targets
+    from latris.operations.checks.integrity import check_integrity, remove_dangling_rows, resolve_unknown_targets
 
     if fix:
         removed, sha = remove_dangling_rows()

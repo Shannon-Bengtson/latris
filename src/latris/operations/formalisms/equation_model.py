@@ -487,7 +487,7 @@ register(Formalism(
         "eq_links_match": ("eq_missing_link", "eq_unused_link"),
     },
     verification={
-        "units": Verification(gap_types=("eq_units",), passed="Every formula is dimensionally consistent."),
+        "units": Verification(kinds=("eq_units",), passed="Every formula is dimensionally consistent."),
     },
     claims=_claims,
     centrality=False,

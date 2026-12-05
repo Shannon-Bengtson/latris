@@ -11,8 +11,8 @@ import pytest
 from latris.operations import edges as edge_ops
 from latris.operations import markov, ranges
 from latris.operations import nodes as node_ops
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 
 def test_incremental_dominance_and_extended_dominance():
@@ -90,11 +90,11 @@ def _full(root):
 
 
 def test_readiness_and_problems(project):
-    assert {"mk_too_few_states", "mk_no_start"} <= {g.gap_type for g in assess_readiness("markov", root=project).gaps}
+    assert {"mk_too_few_states", "mk_no_start"} <= {g.kind for g in structure("markov", root=project).gaps}
     _full(project)
-    assert assess_readiness("markov", root=project).can_switch
+    assert structure("markov", root=project).ready
     markov.set_transition("Healthy -> Dead", 0.95, root=project)
-    assert {p.gap_type for p in markov.structure_problems(root=project)} == {"mk_prob_sum"}
+    assert {p.kind for p in markov.structure_problems(root=project)} == {"mk_prob_sum"}
 
 
 def test_cost_effectiveness(project):
@@ -206,7 +206,7 @@ def test_routes_and_cli(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/markov/check").json()["ready"] is True
+    assert c.get("/api/checks/structure/markov").json()["ready"] is True
     m = c.get("/api/markov/model").json()
     assert "state" in m["elements"].values() and m["transitions"] and m["start"]
     assert c.post("/api/markov/settings", json={"time_units": "fortnights"}).status_code == 422
@@ -216,7 +216,7 @@ def test_routes_and_cli(built):
     assert "Transitions per cycle" in runner.invoke(app, ["markov", "show"]).output
     out = runner.invoke(app, ["markov", "analyse"])
     assert out.exit_code == 0 and "Discounted per person" in out.output and "recorded" in out.output
-    assert runner.invoke(app, ["markov", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "markov"]).exit_code == 0
 
 
 def test_the_horizon_reads_as_a_person_would_say_it():
@@ -277,7 +277,7 @@ def test_overlapping_values_are_a_problem(project):
     _full(project)
     markov.set_transition("Healthy -> Sick", 0.2, from_cycle=1, to_cycle=5, root=project)
     markov.set_transition("Healthy -> Sick", 0.3, from_cycle=4, to_cycle=8, root=project)
-    assert "mk_overlap" in {p.gap_type for p in markov.structure_problems(root=project)}
+    assert "mk_overlap" in {p.kind for p in markov.structure_problems(root=project)}
     with pytest.raises(ValueError, match="before from_cycle"):
         markov.set_transition("Healthy -> Sick", 0.3, from_cycle=4, to_cycle=2, root=project)
 
@@ -287,7 +287,7 @@ def test_leaving_sums_are_checked_in_every_cycle(project):
     markov.set_transition("Healthy -> Sick", 0.2, from_cycle=4, to_cycle=8, root=project)
     markov.set_transition("Healthy -> Dead", 0.95, from_cycle=3, to_cycle=3, root=project)
     problems = markov.structure_problems(root=project)
-    assert {p.gap_type for p in problems} == {"mk_prob_sum"} and len(problems) == 2  # under each strategy
+    assert {p.kind for p in problems} == {"mk_prob_sum"} and len(problems) == 2  # under each strategy
     assert all("in cycle 3" in p.message for p in problems)
 
 
@@ -448,7 +448,7 @@ def test_clocks_cannot_mix_and_hazards_travel_in_specs(built, tmp_path, git_iden
     root, _ = built
     markov.set_transition("Ill -> Dead", 0.3, to_cycle=2, root=root)
     markov.set_transition("Ill -> Dead", 0.4, from_cycle=3, clock="state", root=root)
-    assert "mk_overlap" in {p.gap_type for p in markov.structure_problems(root=root)}
+    assert "mk_overlap" in {p.kind for p in markov.structure_problems(root=root)}
     markov.set_transition("Ill -> Dead", 0.3, to_cycle=2, clock="state", root=root)
     store = markov.get_transitions(root=root)
     store.entries = [e for e in store.entries if not (e.timed and e.clock == "model")]
@@ -530,7 +530,7 @@ def test_a_hazard_ratio_needs_a_strategy_and_a_shared_hazard(project):
         markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, hazard_ratio=-1, strategy="New drug",
                           root=project)
     markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=project)
-    assert "mk_bad_transition" in {p.gap_type for p in markov.structure_problems(root=project)}  # no shared one
+    assert "mk_bad_transition" in {p.kind for p in markov.structure_problems(root=project)}  # no shared one
 
 
 def test_hazard_parameters_take_ranges_and_vary_in_the_psa(project):
@@ -611,8 +611,8 @@ def test_overlapping_values_show_in_readiness(project):
     _two_states(project)
     markov.set_transition("Healthy -> Dead", 0.1, from_cycle=1, to_cycle=5, root=project)
     markov.set_transition("Healthy -> Dead", 0.2, from_cycle=4, to_cycle=8, root=project)
-    r = assess_readiness("markov", root=project)
-    assert not r.can_switch and "mk_overlap" in {g.gap_type for g in r.gaps}
+    r = structure("markov", root=project)
+    assert not r.ready and "mk_overlap" in {g.kind for g in r.gaps}
     assert markov.analyse(root=project)["problems"]
 
 
@@ -672,8 +672,8 @@ def test_a_value_past_the_state_time_limit_is_a_problem(project):
     assert not markov.structure_problems(root=project)
     markov.set_settings(state_time_limit=2, root=project)
     (p,) = markov.structure_problems(root=project)
-    assert p.gap_type == "mk_state_time_limit" and "never be used" in p.message and "limit 4" in p.message
-    assert not assess_readiness("markov", root=project).can_switch
+    assert p.kind == "mk_state_time_limit" and "never be used" in p.message and "limit 4" in p.message
+    assert not structure("markov", root=project).ready
     markov.set_settings(state_time_limit=4, root=project)
     assert not markov.structure_problems(root=project)
     # A value that stops after the limit would be held for ever in the last cycle told apart.

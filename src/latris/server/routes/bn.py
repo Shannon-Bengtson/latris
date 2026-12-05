@@ -170,26 +170,6 @@ def learn(body: LearnRequest, root: Root) -> dict[str, Any]:
     return out
 
 
-# ── readiness ────────────────────────────────────────────────────────
-
-
-@router.get("/check")
-def check(root: Root) -> dict[str, Any]:
-    gaps = bn_ops.check(root=root)
-    return {
-        "ready": not gaps,
-        "gaps": [
-            {
-                "element_id": g.element_id,
-                "element_label": g.element_label,
-                "gap_type": g.gap_type,
-                "message": g.message,
-            }
-            for g in gaps
-        ],
-    }
-
-
 # ── sensitivity ──────────────────────────────────────────────────────
 
 

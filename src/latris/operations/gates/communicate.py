@@ -1,4 +1,4 @@
-"""Is this model ready to hand to a board? One pre-flight list.
+"""What's left before the model is ready to share: the items of the gate into Communicate.
 
 Everything here is already in the project — this only gathers it: links
 nobody has sourced, citations nobody has checked against their source,
@@ -6,7 +6,7 @@ cited sources with nothing on file showing they were read, checks resting
 on a quote that isn't in the source's stored text, findings no person has
 checked, report sections without prose or with prose the model
 has outgrown, descriptions that contradict their link's polarity, and
-broken references between files (``check_integrity``). Each item says how
+broken references between files (``checks/integrity``). Each item says how
 to fix it. Contested links aren't on the list: showing both sides is the
 point, not a gap.
 """
@@ -14,12 +14,11 @@ point, not a gap.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cached_property
-from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
-from latris.repo.project import require_project
+from latris.operations.gates.item import GateItem
 from latris.repo.yaml_io import load_model
 
 if TYPE_CHECKING:
@@ -28,35 +27,9 @@ if TYPE_CHECKING:
     from latris.schema import EvidenceLog, Substrate
     from latris.schema.interpretation import InterpretSection
 
-# Where each item is put right, for a surface to take the reader there: the links' sources, the source
-# library, the findings, the interpretation, the recorded results, a model type's own check, the choice of
-# model types (approach), or the files.
-Area = Literal["links", "sources", "findings", "interpretation", "results", "model", "approach", "files"]
 
-
-@dataclass
-class HandoverItem:
-    # unsourced_links | unchecked_citations | unread_sources | unfound_quotes | unapproved_findings
-    # | findings_about_removed | missing_prose | stale_prose | contradictions | stale_results
-    # | exploratory_results | model_incomplete | no_model_type | missing_rationale | integrity
-    kind: str
-    count: int
-    message: str
-    fix: str  # what to do, in plain words
-    command: str  # how, from the command line
-    area: Area
-    examples: list[str] = field(default_factory=list)
-    target_ids: list[str] = field(default_factory=list)  # the factors and links concerned, every one
-    model_type: str | None = None  # the type whose check it is (model_incomplete)
-    bibkeys: list[str] = field(default_factory=list)  # the sources concerned, every one
-
-
-@dataclass
-class HandoverReport:
-    model_type: str  # the types checked, comma-separated ("cld,sd,bn")
-    ready: bool
-    items: list[HandoverItem]
-    model_types: list[str] = field(default_factory=list)
+def _item(kind: str, count: int, message: str, **kw) -> GateItem:  # noqa: ANN003
+    return GateItem(kind, message, count=count, **kw)
 
 
 @dataclass
@@ -93,26 +66,18 @@ class _Project:
         return report_results(model_types=self.types, root=self.paths.root)
 
 
-def handover_check(*, model_type: str | None = None, root: Path | None = None) -> HandoverReport:
-    """What's left before a board sees the model — for ``model_type``, or every model type it is."""
-    from latris.schema import EvidenceLog, ProjectFoundation, Substrate
+def items(paths: ProjectPaths, types: list[str]) -> list[GateItem]:
+    """What's left before a board sees the model, for these model types (none: the project is a model map
+    and nothing more, and the list says so rather than reading it as a causal loop diagram)."""
+    from latris.schema import EvidenceLog, Substrate
 
-    paths = require_project(root)
-    foundation = load_model(ProjectFoundation, paths.project_yaml)
-    # No model type chosen: the project is a model map and nothing more, and the check says so (it isn't
-    # quietly read as a causal loop diagram).
-    types = [model_type] if model_type else list(foundation.selected_model_types)
     project = _Project(
         paths=paths,
-        types=types,
+        types=list(types),
         substrate=load_model(Substrate, paths.conceptual_yaml),
-        evidence=(
-            load_model(EvidenceLog, paths.evidence_yaml)
-            if paths.evidence_yaml.exists() else EvidenceLog()
-        ),
+        evidence=load_model(EvidenceLog, paths.evidence_yaml) if paths.evidence_yaml.exists() else EvidenceLog(),
     )
-    items = [item for check in _CHECKS for item in check(project)]
-    return HandoverReport(model_type=",".join(types), ready=not items, items=items, model_types=types)
+    return [item for check in _CHECKS for item in check(project)]
 
 
 # The checks. Each takes the project and returns the items it found (usually none or one); the report
@@ -128,27 +93,27 @@ def _link_claim(project: _Project) -> str:
     return "polarity" if signed else "description"
 
 
-def _unsourced_links(project: _Project) -> list[HandoverItem]:
-    from latris.operations.interpret import _coverage_ids, _element_names, _for_ids
+def _unsourced_links(project: _Project) -> list[GateItem]:
+    from latris.operations.interpret import coverage_ids, element_names, for_ids
 
-    covered, noun = _coverage_ids(project.substrate, project.paths)
-    unsourced = sorted(covered - _for_ids(project.evidence))
+    covered, noun = coverage_ids(project.substrate, project.paths)
+    unsourced = sorted(covered - for_ids(project.evidence))
     if not unsourced:
         return []
-    return [HandoverItem(
+    return [_item(
         "unsourced_links", len(unsourced),
         f"{len(unsourced)} of {len(covered)} {noun} {'has' if len(unsourced) == 1 else 'have'} no source",
         fix="cite a source for each, mark one true by definition, or record it as an assumption",
         command=f"`latris evidence add <link> {_link_claim(project)} <key>`; "
         "`latris attr set <link> confidence by-definition`",
         area="links",
-        examples=_element_names(project.substrate, unsourced)[:5],
+        examples=element_names(project.substrate, unsourced)[:5],
         target_ids=unsourced,
     )]
 
 
-def _unchecked_citations(project: _Project) -> list[HandoverItem]:
-    from latris.operations.interpret import _element_names
+def _unchecked_citations(project: _Project) -> list[GateItem]:
+    from latris.operations.interpret import element_names
 
     cited = project.evidence.citations
     unchecked = [e for e in cited if e.support_verdict == "unverified"]
@@ -156,10 +121,10 @@ def _unchecked_citations(project: _Project) -> list[HandoverItem]:
         return []
     names = dict(zip(
         [e.target_id for e in unchecked if e.target_id],
-        _element_names(project.substrate, [e.target_id for e in unchecked if e.target_id]),
+        element_names(project.substrate, [e.target_id for e in unchecked if e.target_id]),
         strict=True,
     ))
-    return [HandoverItem(
+    return [_item(
         "unchecked_citations", len(unchecked),
         f"{len(unchecked)} of {len(cited)} citations {'hasn' if len(unchecked) == 1 else 'haven'}'t been "
         "checked against their source",
@@ -172,7 +137,7 @@ def _unchecked_citations(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _unread_sources(project: _Project) -> list[HandoverItem]:
+def _unread_sources(project: _Project) -> list[GateItem]:
     from latris.operations._quotes import has_stored_text
     from latris.operations.references import load_library
 
@@ -183,7 +148,7 @@ def _unread_sources(project: _Project) -> list[HandoverItem]:
     )
     if not unread:
         return []
-    return [HandoverItem(
+    return [_item(
         "unread_sources", len(unread),
         f"{len(unread)} cited source{'s have' if len(unread) != 1 else ' has'} nothing on file showing "
         "it was read, or that its DOI or URL leads to it",
@@ -198,11 +163,11 @@ def _unread_sources(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _unfound_quotes(project: _Project) -> list[HandoverItem]:
+def _unfound_quotes(project: _Project) -> list[GateItem]:
     unfound = [e for e in project.evidence.citations if e.quote and e.quote_verified is not True]
     if not unfound:
         return []
-    return [HandoverItem(
+    return [_item(
         "unfound_quotes", len(unfound),
         f"{len(unfound)} check{'s rest' if len(unfound) != 1 else ' rests'} on a quote that isn't in the "
         "source's stored text (the report says so)",
@@ -216,7 +181,7 @@ def _unfound_quotes(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _unapproved_findings(project: _Project) -> list[HandoverItem]:
+def _unapproved_findings(project: _Project) -> list[GateItem]:
     from latris.operations.findings import list_findings
     from latris.operations.maturity import Ladder
 
@@ -228,7 +193,7 @@ def _unapproved_findings(project: _Project) -> list[HandoverItem]:
     ]
     if not waiting:
         return []
-    return [HandoverItem(
+    return [_item(
         "unapproved_findings", len(waiting),
         f"{len(waiting)} finding{'s' if len(waiting) != 1 else ''} waiting for a person to check "
         "(the client report leaves them out)",
@@ -240,7 +205,7 @@ def _unapproved_findings(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _findings_about_removed(project: _Project) -> list[HandoverItem]:
+def _findings_about_removed(project: _Project) -> list[GateItem]:
     from latris.operations.findings import list_findings
 
     orphaned = [f for f in list_findings(model_type=None, root=project.paths.root)
@@ -248,7 +213,7 @@ def _findings_about_removed(project: _Project) -> list[HandoverItem]:
                 and any(t not in project.element_ids for t in f.target_ids)]
     if not orphaned:
         return []
-    return [HandoverItem(
+    return [_item(
         "findings_about_removed", len(orphaned),
         f"{len(orphaned)} finding{'s are' if len(orphaned) != 1 else ' is'} about a factor or link that has "
         "since been removed, so the report may describe something no longer in the model",
@@ -267,12 +232,12 @@ def _section_name(section: InterpretSection) -> str:
     return section.section_type
 
 
-def _missing_prose(project: _Project) -> list[HandoverItem]:
+def _missing_prose(project: _Project) -> list[GateItem]:
     from latris.operations.interpret_registry import MODEL_WIDE
 
     sections = project.sections
     if not sections:
-        return [HandoverItem(
+        return [_item(
             "missing_prose", 1, "the interpretation (the answer, implications, confidence) hasn't been started",
             fix="start the interpretation and write each section",
             command="`latris interpret initialise`, then `latris interpret show <section>` and "
@@ -283,7 +248,7 @@ def _missing_prose(project: _Project) -> list[HandoverItem]:
     if not empty:
         return []
     names = [_section_name(s) for s in empty]
-    return [HandoverItem(
+    return [_item(
         "missing_prose", len(empty),
         f"{len(empty)} of {len(sections)} report sections have no prose (readers see raw claims)",
         fix="write each one from its claims",
@@ -295,14 +260,14 @@ def _missing_prose(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _stale_prose(project: _Project) -> list[HandoverItem]:
+def _stale_prose(project: _Project) -> list[GateItem]:
     from latris.operations.interpret import extract_claims
 
     root = project.paths.root
     stale = [s for s in project.sections if s.is_stale(extract_claims(s.section_type, s.model_type, root=root))]
     if not stale:
         return []
-    return [HandoverItem(
+    return [_item(
         "stale_prose", len(stale),
         f"{len(stale)} report section{'s were' if len(stale) != 1 else ' was'} written before the model "
         f"last changed, and the claims behind {'them' if len(stale) != 1 else 'it'} have changed",
@@ -314,30 +279,30 @@ def _stale_prose(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _contradictions(project: _Project) -> list[HandoverItem]:
+def _contradictions(project: _Project) -> list[GateItem]:
     from latris.operations.analysis import run_coherence_check
-    from latris.operations.interpret import _element_names
+    from latris.operations.interpret import element_names
 
     likely = [c for c in run_coherence_check(root=project.paths.root) if c.severity == "likely"]
     if not likely:
         return []
-    return [HandoverItem(
+    return [_item(
         "contradictions", len(likely),
         f"{len(likely)} link{'s' if len(likely) != 1 else ''} where the description and the polarity "
         "tell opposite stories",
         fix="fix the description or the polarity of each",
         command="`latris check coherence` lists them",
         area="links",
-        examples=_element_names(project.substrate, [c.target_id for c in likely])[:5],
+        examples=element_names(project.substrate, [c.target_id for c in likely])[:5],
         target_ids=_unique(c.target_id for c in likely if c.target_id),
     )]
 
 
-def _stale_results(project: _Project) -> list[HandoverItem]:
+def _stale_results(project: _Project) -> list[GateItem]:
     out_of_date = [r for r in project.results if r.stale]
     if not out_of_date:
         return []
-    return [HandoverItem(
+    return [_item(
         "stale_results", len(out_of_date),
         f"{len(out_of_date)} result{'s' if len(out_of_date) != 1 else ''} in the report "
         f"{'were' if len(out_of_date) != 1 else 'was'} computed before the model last changed",
@@ -348,7 +313,7 @@ def _stale_results(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _exploratory_results(project: _Project) -> list[HandoverItem]:
+def _exploratory_results(project: _Project) -> list[GateItem]:
     from latris.operations.sd_scenarios import WHAT_IF
 
     exploratory = [
@@ -356,7 +321,7 @@ def _exploratory_results(project: _Project) -> list[HandoverItem]:
     ]
     if not exploratory:
         return []
-    return [HandoverItem(
+    return [_item(
         "exploratory_results", len(exploratory),
         f"{len(exploratory)} simulation{'s' if len(exploratory) != 1 else ''} in the report "
         f"{'include' if len(exploratory) != 1 else 'includes'} an unsaved what-if",
@@ -367,23 +332,23 @@ def _exploratory_results(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _incomplete_models(project: _Project) -> list[HandoverItem]:
+def _incomplete_models(project: _Project) -> list[GateItem]:
     """One item for each model type that doesn't pass its own check."""
     from latris.operations import formalisms
     from latris.schema import Substrate
     from latris.schema.model_types import get_model_type
 
-    items: list[HandoverItem] = []
+    items: list[GateItem] = []
     for mt in project.types:
         plugin = formalisms.get(mt)
         if not (plugin and plugin.spec_field and plugin.structure_problems):
-            continue  # the causal types' structure is the readiness check's
+            continue  # the causal types' structure is the gate into Analyse's
         problems = plugin.structure_problems(project.paths.root)
         if not problems:
             continue
         labels = formalisms.problem_labels(load_model(Substrate, project.paths.conceptual_yaml))
-        how = f"`latris {plugin.cli[1]} check` lists each gap and how to fix it" if plugin.cli else ""
-        items.append(HandoverItem(
+        how = f"`latris check structure --type {mt}` lists each gap and how to fix it"
+        items.append(_item(
             "model_incomplete", len(problems),
             f"the {get_model_type(mt).display_name} model doesn't pass its check ({len(problems)} gap"
             f"{'s' if len(problems) != 1 else ''})",
@@ -398,10 +363,10 @@ def _incomplete_models(project: _Project) -> list[HandoverItem]:
     return items
 
 
-def _no_model_type(project: _Project) -> list[HandoverItem]:
+def _no_model_type(project: _Project) -> list[GateItem]:
     if project.types:
         return []
-    return [HandoverItem(
+    return [_item(
         "no_model_type", 1,
         "no model type chosen: so far this is a model map (factors and links), with nothing said about how to "
         "read it",
@@ -412,7 +377,7 @@ def _no_model_type(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _missing_rationale(project: _Project) -> list[HandoverItem]:
+def _missing_rationale(project: _Project) -> list[GateItem]:
     from latris.operations.project import current_model_choices
     from latris.schema.model_types import get_model_type
 
@@ -420,7 +385,7 @@ def _missing_rationale(project: _Project) -> list[HandoverItem]:
     unexplained = [m for m in project.types if not (choices.get(m) and choices[m].rationale.strip())]
     if not unexplained:
         return []
-    return [HandoverItem(
+    return [_item(
         "missing_rationale", len(unexplained),
         f"no reason recorded for choosing {len(unexplained)} model type{'s' if len(unexplained) != 1 else ''} "
         "(the report's Modelling Approach section)",
@@ -431,13 +396,13 @@ def _missing_rationale(project: _Project) -> list[HandoverItem]:
     )]
 
 
-def _broken_references(project: _Project) -> list[HandoverItem]:
-    from latris.operations.integrity import check_integrity
+def _broken_references(project: _Project) -> list[GateItem]:
+    from latris.operations.checks.integrity import check_integrity
 
     broken = check_integrity(root=project.paths.root).errors
     if not broken:
         return []
-    return [HandoverItem(
+    return [_item(
         "integrity", len(broken),
         f"{len(broken)} broken reference{'s' if len(broken) != 1 else ''} in the project files "
         "(something points at a node, link, source or dataset that isn't there)",
@@ -449,7 +414,7 @@ def _broken_references(project: _Project) -> list[HandoverItem]:
     )]
 
 
-_CHECKS: tuple[Callable[[_Project], list[HandoverItem]], ...] = (
+_CHECKS: tuple[Callable[[_Project], list[GateItem]], ...] = (
     _unsourced_links,
     _unchecked_citations,
     _unread_sources,

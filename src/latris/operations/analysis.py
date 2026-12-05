@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import graph_analysis as ga
-from latris.operations.coherence_checks import (
+from latris.operations.checks.coherence import (
     CoherenceFinding,
     check_polarity_description_coherence,
 )

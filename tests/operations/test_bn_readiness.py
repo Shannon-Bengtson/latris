@@ -1,6 +1,6 @@
 """Readiness validators for discrete Bayesian Networks.
 
-BN is still "planned", so assess_readiness() short-circuits before running these
+BN is still "planned", so structure() short-circuits before running these
 validators. They are exercised directly here (and via `bn check` later) by
 building a ValidationContext over a real project, exactly as operations/bn.py
 will once it lands.
@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 
 from latris.operations.bn import cpt_gaps, state_space_gaps
+from latris.operations.checks.structure import ValidationContext
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
-from latris.operations.readiness import ValidationContext
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Substrate
@@ -59,7 +59,7 @@ class TestStateSpaceDefined:
     def test_all_missing(self, rain_wet):
         root, _, _ = rain_wet
         gaps = state_space_gaps(_ctx(root))
-        assert {g.gap_type for g in gaps} == {"missing_state_space"}
+        assert {g.kind for g in gaps} == {"missing_state_space"}
         assert len(gaps) == 2  # both nodes
 
     def test_complete(self, rain_wet):
@@ -82,7 +82,7 @@ class TestCptComplete:
         root, rain_id, wet_id = rain_wet
         self._state_spaces(root, rain_id, wet_id)
         gaps = cpt_gaps(_ctx(root))
-        assert {g.gap_type for g in gaps} == {"missing_cpt"}
+        assert {g.kind for g in gaps} == {"missing_cpt"}
         assert len(gaps) == 2
 
     def test_complete_and_normalised(self, rain_wet):
@@ -110,7 +110,7 @@ class TestCptComplete:
             ]),
         ]))
         gaps = cpt_gaps(_ctx(root))
-        assert any(g.gap_type == "cpt_incomplete" and g.element_id == wet_id for g in gaps)
+        assert any(g.kind == "cpt_incomplete" and g.target_id == wet_id for g in gaps)
 
     def test_unnormalised_row(self, rain_wet):
         root, rain_id, wet_id = rain_wet
@@ -124,4 +124,4 @@ class TestCptComplete:
             ]),
         ]))
         gaps = cpt_gaps(_ctx(root))
-        assert any(g.gap_type == "cpt_unnormalised" and g.element_id == rain_id for g in gaps)
+        assert any(g.kind == "cpt_unnormalised" and g.target_id == rain_id for g in gaps)

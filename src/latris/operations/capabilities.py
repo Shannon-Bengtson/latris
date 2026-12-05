@@ -210,7 +210,7 @@ def _report_capabilities() -> dict[str, Any]:
             "on every export. Give the person this link alongside (or instead of) the Markdown."
         ),
         "ready_to_hand_over": (
-            "latris check handover — lists what's left before a board sees it (links with no source, "
+            "latris gate communicate — lists what's left before a board sees it (links with no source, "
             "citations not checked against their source, findings no person has checked, sections without "
             "prose, contradictions), each with how to fix it. Exits 1 until it's clear."
         ),

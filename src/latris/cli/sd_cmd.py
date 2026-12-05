@@ -29,7 +29,6 @@ PLACE = {
     "constants": "formalise.values",
     "set_table": "formalise.values",
     "tables": "formalise.values",
-    "check": "checks",
     "set_settings": "formalise.definitions",
     "settings": "formalise.definitions",
     "simulate": "analyse.base_case",
@@ -350,40 +349,6 @@ def tables() -> None:
         pts = ", ".join(f"({p.x:g}, {p.y:g})" for p in e.points)
         table.add_row(labels.get(e.target_id, e.target_id[:12]), pts, e.x_units, e.y_units, e.extrapolate)
     console.print(table)
-
-
-@app.command("check")
-@handle_cli_errors
-def check() -> None:
-    """Check SD readiness: classification, stock-flow plumbing, equations, values, tables, units."""
-    from latris.operations import sd as sd_ops
-
-    found = sd_ops.check(advisories=True)
-    gaps = [g for g in found if g.severity == "gap"]
-    advisories = [g for g in found if g.severity == "advisory"]
-    notes = sd_ops.notes() if not gaps else []
-    if json_mode():
-        emit({"ready": not gaps, "gaps": [
-            {"element": g.element_label or g.element_id, "gap": g.gap_type, "detail": g.message} for g in gaps
-        ], "advisories": [
-            {"element": g.element_label or g.element_id, "kind": g.gap_type, "detail": g.message} for g in advisories
-        ], "notes": notes}, human=lambda: None)
-        return
-    if not gaps:
-        console.print("[green]✓[/green] SD model is complete, dimensionally consistent, and ready to simulate.")
-        for n in notes:
-            console.print(f"[yellow]⚠ {escape(n)}[/yellow]")
-        for g in advisories:
-            console.print(f"[dim]· {escape(g.message)}[/dim]")
-        return
-    table = Table(show_header=True, header_style="bold")
-    table.add_column("Element")
-    table.add_column("Gap")
-    table.add_column("Detail")
-    for g in gaps:
-        table.add_row(escape(g.element_label or g.element_id[:12]), g.gap_type, escape(g.message))
-    console.print(table)
-    raise typer.Exit(code=1)
 
 
 @app.command("set-settings")

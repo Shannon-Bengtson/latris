@@ -175,7 +175,7 @@ def refresh_claims(
     """Re-extract claims from project state into one or all sections.
 
     Prose written against the old claims is then marked out of date, in
-    `interpret list`/`show`, `check handover` and the report.
+    `interpret list`/`show`, `gate communicate` and the report.
     """
     from latris.operations.interpret import (
         refresh_all_claims as _refresh_all,

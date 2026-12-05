@@ -82,28 +82,28 @@ def initialise_sections(
     Idempotent — existing sections are preserved; only missing ones are
     added.
     """
-    from latris.operations.readiness import assess_readiness
+    from latris.operations.checks.structure import structure
 
     paths = require_project(root)
     foundation = load_model(ProjectFoundation, paths.project_yaml)
     selected = foundation.selected_model_types
 
-    # Filter to structurally-viable model types. The readiness scoring
-    # collapses any structural-validator failure to score=0 (see
-    # readiness.py:224-232), so score>0 ↔ structural_ok. Planned types
+    # Filter to structurally-viable model types. The structure check's score
+    # collapses any structural-validator failure to 0 (operations/checks/
+    # structure.py), so score>0 ↔ structural_ok. Planned types
     # also score 0 — they get skipped here too with their planned
     # status surfaced as the skip reason.
     viable: list[str] = []
     skipped: list[tuple[str, str]] = []
     for mid in selected:
-        r = assess_readiness(mid, root=paths.root)
+        r = structure(mid, root=paths.root)
         if r.score > 0:
             viable.append(mid)
         else:
             # Prefer the first structural gap message; fall back to
             # the readiness summary if no gaps were named.
-            structural_gap_types = {"cycle_detected", "no_loops"}
-            structural_gaps = [g for g in r.gaps if g.gap_type in structural_gap_types]
+            structural_kinds = {"cycle_detected", "no_loops"}
+            structural_gaps = [g for g in r.gaps if g.kind in structural_kinds]
             reason = (
                 structural_gaps[0].message
                 if structural_gaps
@@ -323,19 +323,19 @@ def generate_prose(
 ) -> GeneratedProse:
     """Generate a section's prose with its AI prompt and save it: the one path every surface takes.
 
-    The completeness gate applies first (``completeness.enforce_gate``), so the CLI and the server
+    The gate into Interpret applies first (``gates.enforce``), so the CLI and the server
     refuse in the same cases. The person approving is the git identity; interpret prompts only read,
     so the call is confirmed without asking.
     """
     from latris.ai.call import run_call
     from latris.ai.render import render as ai_render
-    from latris.operations.completeness import enforce_gate
+    from latris.operations import gates
     from latris.schema.common import HumanActor
 
     paths = require_project(root)
     section = _find_section(load_interpretation(root=paths.root), section_id)
     spec = get_section_spec(section.section_type)
-    enforce_gate(section.model_type, root=paths.root)
+    gates.enforce("interpret", model_type=section.model_type, root=paths.root)
 
     name, email = git.ensure_identity(paths.root)
     outcome = run_call(
@@ -452,7 +452,7 @@ def _scoped_substrate(paths, model_type: str | None):
     })
 
 
-def _coverage_ids(substrate, paths=None, model_type: str | None = None) -> tuple[set[str], str]:
+def coverage_ids(substrate, paths=None, model_type: str | None = None) -> tuple[set[str], str]:
     """The elements evidence coverage is measured over, and their name.
 
     Links are the model's claims, so coverage is "how many links have a
@@ -487,7 +487,7 @@ def _by_definition_ids(paths) -> set[str]:
     return {e.target_id for e in load_model(ConfidenceSet, paths.confidence_yaml).entries if e.value == "by-definition"}
 
 
-def _element_names(substrate, ids: list[str]) -> list[str]:
+def element_names(substrate, ids: list[str]) -> list[str]:
     """Readable names for factors and links (``A → B``)."""
     labels = {e.id: e.label for e in substrate.entities}
     edges = {e.id: e for e in substrate.edges}
@@ -508,7 +508,7 @@ def _parameter_sources(paths, model_type: str | None) -> dict[str, bool] | None:
     return plugin.parameter_sources(paths) if plugin and plugin.parameter_sources else None
 
 
-def _for_ids(evidence, paths=None, model_type: str | None = None) -> set[str]:
+def for_ids(evidence, paths=None, model_type: str | None = None) -> set[str]:
     """Targets with at least one source *for* them (contradicting sources don't cover a claim)."""
     own = _parameter_sources(paths, model_type) if paths is not None else None
     return {e.target_id for e in evidence.entries if e.target_id is not None and not e.is_against} | set(own or {})
@@ -530,7 +530,7 @@ def _contested(substrate, evidence) -> list[str]:
     out = []
     for target_id, keys in against.items():
         n_for = sum(1 for e in evidence.entries if e.target_id == target_id and not e.is_against)
-        name = _element_names(substrate, [target_id])[0]
+        name = element_names(substrate, [target_id])[0]
         out.append(
             f"{name}: {n_for} source{'s' if n_for != 1 else ''} for, {len(keys)} against ({', '.join(sorted(keys))})"
         )
@@ -603,12 +603,12 @@ def coverage_ratio(model_type: str, paths) -> tuple[int, int, float]:
         load_model_or_default(EvidenceLog, evidence_path)
     )
 
-    all_ids, _ = _coverage_ids(substrate, paths, model_type)
+    all_ids, _ = coverage_ids(substrate, paths, model_type)
     total = len(all_ids)
     if total == 0:
         return 0, 0, 1.0
 
-    cited_targets = _for_ids(evidence, paths, model_type)
+    cited_targets = for_ids(evidence, paths, model_type)
     cited = len(all_ids & cited_targets)
     return cited, total, cited / total
 
@@ -705,10 +705,9 @@ def _extract_structural_summary(model_type: str, paths) -> list[str]:
     # DAG-specific: confirm acyclicity, or report cycle-detected
     # readiness failure if the substrate isn't projectable to a DAG.
     if _declares(model_type, "acyclicity_claims"):
-        from latris.operations.readiness import assess_readiness
+        from latris.operations.checks.structure import structure
 
-        dag_readiness = assess_readiness(model_type, root=paths.root)
-        cycle_gaps = [g for g in dag_readiness.gaps if g.gap_type == "cycle_detected"]
+        cycle_gaps = [g for g in structure(model_type, root=paths.root).gaps if g.kind == "cycle_detected"]
         if cycle_gaps:
             substrate_loops = find_all_loops(causal_edges(substrate.edges))
             claims.append(
@@ -911,9 +910,9 @@ def _extract_evidence_gaps(model_type: str, paths) -> list[str]:
     evidence_path = paths.evidence_yaml
     evidence = load_model_or_default(EvidenceLog, evidence_path)
 
-    linked_ids = _for_ids(evidence, paths, model_type)
+    linked_ids = for_ids(evidence, paths, model_type)
     supported_ids = _supported_ids(evidence, paths, model_type)
-    all_ids, noun = _coverage_ids(substrate, paths, model_type)
+    all_ids, noun = coverage_ids(substrate, paths, model_type)
 
     total = len(all_ids)
     linked = len(all_ids & linked_ids)
@@ -925,7 +924,7 @@ def _extract_evidence_gaps(model_type: str, paths) -> list[str]:
         f"({supported}/{total} verified as supporting)."
     ]
     if uncited:
-        names = _element_names(substrate, sorted(uncited))
+        names = element_names(substrate, sorted(uncited))
         claims.append(
             f"{noun.capitalize()} without a source: {', '.join(names[:5])}"
             + (f" (+{len(names) - 5} more)" if len(names) > 5 else "")
@@ -943,13 +942,13 @@ def _extract_evidence_coverage(model_type: str, paths) -> list[str]:
     evidence = load_model_or_default(EvidenceLog, evidence_path)
     refs = load_model_or_default(ReferenceLibrary, paths.references_yaml)
 
-    all_ids, noun = _coverage_ids(substrate, paths, model_type)
+    all_ids, noun = coverage_ids(substrate, paths, model_type)
 
     # Elements without evidence — split linked vs supported (verified). A
     # link with support_verdict != "supports" is a proposed citation, not
     # verified backing; report the two figures separately so the partner
     # reviewer knows what proportion of the model is actually grounded.
-    evidence_target_ids = _for_ids(evidence, paths, model_type)
+    evidence_target_ids = for_ids(evidence, paths, model_type)
     supported_target_ids = _supported_ids(evidence, paths, model_type)
     uncited_ids = all_ids - evidence_target_ids
     cited_count = len(all_ids) - len(uncited_ids)
@@ -961,7 +960,7 @@ def _extract_evidence_coverage(model_type: str, paths) -> list[str]:
     ]
 
     if uncited_ids:
-        names = _element_names(substrate, sorted(uncited_ids))
+        names = element_names(substrate, sorted(uncited_ids))
         claims.append(
             f"Uncited {noun}: {', '.join(names[:5])}"
             + (f" (+{len(names) - 5} more)" if len(names) > 5 else "")
@@ -1101,13 +1100,13 @@ def _extract_confidence(model_type: str, paths) -> list[str]:
     evidence_path = paths.evidence_yaml
     evidence = load_model_or_default(EvidenceLog, evidence_path)
 
-    all_ids, noun = _coverage_ids(substrate, paths, model_type)
+    all_ids, noun = coverage_ids(substrate, paths, model_type)
     total_elements = len(all_ids)
     # Links cover an element if at least one Evidence targets it.
     # Supported coverage requires support_verdict == "supports" — i.e. the
     # source was actually read and the claim was backed. Reporting only the
     # linked-percentage rewards title-only citation stuffing.
-    linked_elements = len(all_ids & _for_ids(evidence, paths, model_type))
+    linked_elements = len(all_ids & for_ids(evidence, paths, model_type))
     supported_elements = len(all_ids & _supported_ids(evidence, paths, model_type))
     linked_pct = int(100 * linked_elements / max(total_elements, 1))
     supported_pct = int(100 * supported_elements / max(total_elements, 1))
@@ -1159,7 +1158,7 @@ def _extract_open_questions(model_type: str, paths) -> list[str]:
     if paths.challenges_yaml.exists():
         open_challenges = [c for c in load_model(ChallengeLog, paths.challenges_yaml).entries if c.state == "open"]
         for c in open_challenges[:4]:
-            on = f" ({_element_names(substrate, [c.target_id])[0]})" if c.target_id else ""
+            on = f" ({element_names(substrate, [c.target_id])[0]})" if c.target_id else ""
             claims.append(f"Open challenge{on}: {c.statement}")
     if paths.evidence_yaml.exists():
         for contested in _contested(substrate, load_model(EvidenceLog, paths.evidence_yaml))[:4]:

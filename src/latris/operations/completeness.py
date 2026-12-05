@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from latris.operations._resolve import resolve_entity
 from latris.operations.commit import auto_commit
@@ -32,6 +33,9 @@ from latris.schema import (
     MissingVariable,
     Substrate,
 )
+
+if TYPE_CHECKING:
+    from latris.operations.gates import GateItem
 
 # ── Loading / saving ────────────────────────────────────────────────────
 
@@ -75,16 +79,6 @@ def list_missing_variables(
     if disposition_filter is None:
         return list(report.entries)
     return [mv for mv in report.entries if mv.disposition == disposition_filter]
-
-
-def get_missing_variable(
-    model_type: str, missing_var_id: str, *, root: Path | None = None
-) -> MissingVariable:
-    report = load_report(model_type, root=root)
-    for mv in report.entries:
-        if mv.id == missing_var_id:
-            return mv
-    raise NotFoundError(f"no missing-variable {missing_var_id!r} in {model_type} report")
 
 
 # ── Merging gate results ────────────────────────────────────────────────
@@ -326,39 +320,33 @@ def run_completeness_gate(
     return report, ""
 
 
-# ── Blocking-mode error ─────────────────────────────────────────────────
+# ── What the gate into Interpret reads ──────────────────────────────────
 
 
-class CompletenessGateBlockedError(ValueError):
-    """Raised when the gate is blocking-mode and required gaps are open.
-
-    Carries the offending IDs so the route layer can return a 4xx
-    body the GUI can act on.
-    """
-
-    def __init__(self, model_type: str, blocking_ids: list[str]) -> None:
-        super().__init__(
-            f"CompletenessGate blocking — {len(blocking_ids)} required missing-variable(s) open for "
-            f"{model_type}: {', '.join(blocking_ids)}. Add them to the model, or settle each with "
-            "`latris completeness override` or `dismiss`."
-        )
-        self.model_type = model_type
-        self.blocking_ids = list(blocking_ids)
-
-
-def enforce_gate(model_type: str | None, *, root: Path | None = None) -> None:
-    """Refuse (``CompletenessGateBlockedError``) when the gate is blocking and required gaps are open.
-
-    Blocking is the project's ``ai_config`` ``completeness_gate_blocking`` (off by default: warn-only
-    until the gate is calibrated). Every surface that writes Interpret prose calls this, through
-    ``operations.interpret.generate_prose``.
-    """
+def gate_items(model_types: list[str], *, root: Path | None = None) -> list[GateItem]:
+    """The required variables still open, one item per model type, for the gate into Interpret
+    (``operations/gates``). They block where the project's ``ai_config`` sets
+    ``completeness_gate_blocking`` (off by default: worth doing, never refused, until the check is
+    calibrated); prose generation refuses while one blocks."""
     from latris.ai import config as ai_config
+    from latris.operations.gates import GateItem
 
     paths = require_project(root)
-    if not model_type or not ai_config.load(paths).completeness_gate_blocking:
-        return
-    report = load_report(model_type, root=paths.root)
-    blocking = [mv.id for mv in report.entries if mv.severity == "required" and mv.disposition == "open"]
-    if blocking:
-        raise CompletenessGateBlockedError(model_type, blocking)
+    blocking = ai_config.load(paths).completeness_gate_blocking
+    out: list[GateItem] = []
+    for model_type in model_types:
+        open_rows = [mv for mv in load_report(model_type, root=paths.root).entries
+                     if mv.severity == "required" and mv.disposition == "open"]
+        if not open_rows:
+            continue
+        n = len(open_rows)
+        out.append(GateItem(
+            "missing_variables",
+            f"{model_type}: {n} variable{'s' if n != 1 else ''} the question needs {'is' if n == 1 else 'are'} "
+            "missing from the model.",
+            fix="Add each to the model, or settle it (override with a reason, or dismiss).",
+            command=f"latris completeness list {model_type}",
+            area="model", count=n, examples=[mv.name for mv in open_rows[:5]],
+            model_type=model_type, blocks=blocking,
+        ))
+    return out

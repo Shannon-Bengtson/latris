@@ -1,18 +1,21 @@
-"""Check routes: the handover list (what's left before the model is ready to share), and putting right
-broken references between the project's files."""
+"""Check routes: is the model well-formed? Each model type's structure, references between the project's
+files (and putting right what can be), and stores that contradict each other. Facts, with no stage: what a
+stage asks is ``/api/gates``."""
 
 from __future__ import annotations
+
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from latris.operations.handover import HandoverReport, handover_check
-from latris.operations.integrity import (
+from latris.operations.checks.integrity import (
     IntegrityProblem,
     check_integrity,
     remove_dangling_rows,
     resolve_unknown_targets,
 )
+from latris.operations.checks.structure import Structure, all_structures, project_summary, structure
 from latris.server.deps import Root
 
 router = APIRouter(prefix="/api/checks", tags=["checks"])
@@ -21,11 +24,35 @@ router = APIRouter(prefix="/api/checks", tags=["checks"])
 PLACE = "checks"
 
 
-@router.get("/handover", response_model=HandoverReport)
-def handover(root: Root, model_type: str | None = None) -> HandoverReport:
-    """What's left before the model is ready to share: each item with what to do, where in the model it is,
-    and the factors and links concerned. Ready when the list is empty."""
-    return handover_check(model_type=model_type, root=root)
+@router.get("")
+def summary(root: Root) -> dict[str, Any]:
+    """Two type-free scores (workshop: every factor described; report: every element cited), every model
+    type's structure check, and the project-wide gaps."""
+    return project_summary(root=root)
+
+
+@router.get("/structure", response_model=list[Structure])
+def structures(root: Root) -> list[Structure]:
+    """Every registered model type's structure check: its problems, its score (0–100), whether it's ready."""
+    return all_structures(root=root)
+
+
+@router.get("/structure/{model_type}", response_model=Structure)
+def structure_of(model_type: str, root: Root) -> Structure:
+    """One model type's structure check."""
+    return structure(model_type, root=root)
+
+
+class Integrity(BaseModel):
+    ok: bool  # no errors
+    problems: list[IntegrityProblem]
+
+
+@router.get("/integrity", response_model=Integrity)
+def integrity(root: Root) -> Integrity:
+    """Does every reference between the project's files resolve? Errors and warnings, each with where."""
+    report = check_integrity(root=root)
+    return Integrity(ok=report.ok, problems=report.problems)
 
 
 class IntegrityFix(BaseModel):
@@ -45,3 +72,13 @@ def fix_integrity(root: Root) -> IntegrityFix:
         removed=removed, resolved=resolved, commit_sha=resolved_sha or sha,
         remaining=check_integrity(root=root).errors,
     )
+
+
+@router.get("/coherence")
+def coherence(root: Root) -> list[dict[str, Any]]:
+    """Links whose description and polarity tell opposite stories."""
+    from dataclasses import asdict
+
+    from latris.operations.analysis import run_coherence_check
+
+    return [asdict(f) for f in run_coherence_check(root=root)]

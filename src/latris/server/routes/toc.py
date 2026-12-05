@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/toc", tags=["toc"])
 PLACE = {
     "list_levels": "formalise.definitions",
     "set_level": "formalise.definitions",
-    "check": "analyse.structural",
+    "analyse": "analyse.structural",
     "get_trace": "analyse.base_case",
     "set_prior": "formalise.values",
     "set_test": "formalise.values",
@@ -33,7 +33,7 @@ class SetLevelRequest(BaseModel):
     level: str
 
 
-class CheckRequest(BaseModel):
+class AnalyseRequest(BaseModel):
     record: bool = True
 
 
@@ -49,9 +49,9 @@ def set_level(body: SetLevelRequest, root: Root) -> dict[str, Any]:
     return {"result": {"target_id": target_id, "level": body.level}, "commit_sha": sha}
 
 
-@router.post("/check")
-def check(root: Root, body: CheckRequest | None = None) -> dict[str, Any]:
-    payload, sha = toc.check(record=body.record if body else True, root=root)
+@router.post("/analyse")
+def analyse(root: Root, body: AnalyseRequest | None = None) -> dict[str, Any]:
+    payload, sha = toc.pathways(record=body.record if body else True, root=root)
     return {"result": payload, "commit_sha": sha}
 
 
@@ -115,7 +115,7 @@ def set_test(body: TestRequest, root: Root) -> dict[str, Any]:
 
 
 @router.post("/trace")
-def trace(root: Root, body: CheckRequest | None = None) -> dict[str, Any]:
+def trace(root: Root, body: AnalyseRequest | None = None) -> dict[str, Any]:
     from latris.operations import process_tracing as pt
 
     payload, sha = pt.trace(record=body.record if body else True, root=root)

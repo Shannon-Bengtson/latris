@@ -35,6 +35,7 @@ from typing import Any
 from latris.operations._actor import check, with_check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -145,20 +146,13 @@ def set_rating(
 
 
 @dataclass
-class ACHProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Matrix:
     labels: dict[str, str]
     hypotheses: list[str]
     items: list[str]
     ratings: dict[tuple[str, str], ACHRatingEntry]
     weights: dict[str, ACHItemEntry]
-    problems: list[ACHProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
 
 
 def load(*, root: Path | None = None) -> Matrix:
@@ -173,18 +167,18 @@ def load(*, root: Path | None = None) -> Matrix:
     weights = {i.target_id: i for i in get_items(root=paths.root).entries if i.target_id in items}
     m = Matrix(labels=labels, hypotheses=hyps, items=items, ratings=ratings, weights=weights)
     if len(hyps) < 2:
-        m.problems.append(ACHProblem(None, "ach_too_few_hypotheses", "ACH weighs at least two competing hypotheses."))
+        m.problems.append(Problem(None, "ach_too_few_hypotheses", "ACH weighs at least two competing hypotheses."))
     if not items:
-        m.problems.append(ACHProblem(None, "ach_no_items", "No evidence items: list what you know (facts, reports, "
+        m.problems.append(Problem(None, "ach_no_items", "No evidence items: list what you know (facts, reports, "
                                                            "arguments, absences)."))
     for i in items:
         missing = [labels[h] for h in hyps if (i, h) not in ratings]
         if missing:
-            m.problems.append(ACHProblem(i, "ach_missing_rating", f"Not rated against {', '.join(missing)}."))
+            m.problems.append(Problem(i, "ach_missing_rating", f"Not rated against {', '.join(missing)}."))
     return m
 
 
-def structure_problems(*, root: Path | None = None) -> list[ACHProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load(root=root).problems
 
 
@@ -232,7 +226,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     lab = m.labels
     payload: dict[str, Any] = {
         "hypotheses": [lab[h] for h in m.hypotheses], "items": [lab[i] for i in m.items],
-        "problems": [{"label": lab.get(p.target_id or "", "(matrix)"), "gap_type": p.gap_type, "message": p.message}
+        "problems": [{"label": lab.get(p.target_id or "", "(matrix)"), "kind": p.kind, "message": p.message}
                      for p in m.problems],
     }
     if m.problems:
