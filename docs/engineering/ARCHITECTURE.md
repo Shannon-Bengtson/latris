@@ -343,7 +343,11 @@ outside the type's own modules — add a field here instead: `tests/test_no_type
 whole package apart from each type's own code (its operations, CLI, routes, schema), and
 `tests/operations/test_no_type_branches.py` scans the shared layers (`operations/`, `exporters/`,
 `server/`, `ai/`, `diff/`) with a wider pattern (`mt`, `in (...)` lists). Both read the type ids from the
-registry, so a new type is covered when it is registered.
+registry, so a new type is covered when it is registered. A third, `tests/test_no_type_tables.py`,
+catches a type named without a branch: nothing may default to a type, and type ids written as literals
+in shared code (a dict keyed by type, an `applies_to` tuple) only go down, from the per-module counts in
+`tests/type_literals.txt` (latris#153). A type's CLI and route modules count as its own only when its
+formalism declares them (`cli`, `routes`).
 
 Four things stay central on purpose, because each is a single registry or a
 static schema:

@@ -44,6 +44,7 @@ what to do.
 | `tests/test_worked_example_coverage.py` | Every CLI command appears in the worked example. |
 | `tests/operations/test_formalisms.py` | Every model type is complete: its plugin, spec field, analyses, foundations entry, help topic. |
 | `tests/test_no_type_branches.py`, `tests/operations/test_no_type_branches.py` | Shared code doesn't branch on a model type's name (the first scans the whole package outside each type's own modules; the second the shared layers — operations, exporters, server, ai, diff — with a wider pattern). Both take the type ids from the registry. |
+| `tests/test_no_type_tables.py` | Shared code doesn't *name* a model type either: nothing defaults to a type (`or "cld"`, `.get(…, "cld")`, a parameter or field defaulting to one) except the one exception listed with why, and type ids written as literals in shared code — a dict keyed by type, an `applies_to=(…)` tuple, a data path in a module that isn't the type's — only go down (ratchet below). A module belongs to the types whose formalism declares it as `cli`/`routes`, that it registers, or whose id or command name its path carries. |
 | `tests/operations/test_methods_register.py` | Every analysis names the method it stands on. |
 | `tests/operations/test_workflow_declarations.py` | Every analysis and edit operation declares its step in the workflow structure (`schema/workflow.py`), and the classification is pinned. |
 | `tests/test_places.py` | Every CLI command, server route and help topic declares its place in the workflow structure (`PLACE` in its module, `place:` in a topic's header); composites name what they carry out; the CLI reference's "Commands by stage and track" index is current (`python scripts/gen_cli_index.py`). |
@@ -67,7 +68,7 @@ what to do.
 
 ### Ratchets
 
-Four guards started with existing gaps. Rather than fail from day one, each lists today's gaps in a file
+Five guards started with existing gaps. Rather than fail from day one, each lists today's gaps in a file
 that **only shrinks**:
 
 - `tests/server/untested_routes.txt` — routes with no test yet. Empty since 2026-11-28: every route has a
@@ -78,6 +79,8 @@ that **only shrinks**:
   package and pytest.
 - `tests/complexity_exceptions.txt` — functions past the complexity limit, each with its score. A listed
   function must not grow; split it into smaller ones and take it off.
+- `tests/type_literals.txt` — model-type ids written in shared code, per module (latris#153). Move the
+  table onto the type's formalism, or derive it from the registry, and lower the count.
 - `tests/type_errors.txt` — type errors per file. A file not listed has none; a listed file must not
   gain any, and when its errors are fixed its count comes down.
 
