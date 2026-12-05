@@ -75,7 +75,7 @@ def test_surfaces(ft, monkeypatch):
     assert "ft-tornado" in r.output and "Control fault" in r.output
 
     md = render(ProjectPaths(root), model_type="fault_tree", ai=False, chart_markers=True)
-    assert "Fault Tree: what moves Loss of cooling" in md and "One-at-a-time sensitivity on the ranges" in md
+    assert "Fault Tree: tornado of Loss of cooling" in md and "One-at-a-time sensitivity on the ranges" in md
     assert any(c.startswith("Loss of cooling:") for c in extract_claims("sensitivity", "fault_tree", root=root))
     assert foundation_for_result("ft-tornado", "fault_tree").id == "tornado"
 

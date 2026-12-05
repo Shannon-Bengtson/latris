@@ -76,7 +76,7 @@ def _kind(model_type: str) -> ResultKind:
     tool = ChatTool(f"tornado_{model_type}", _TOOL.format(what=what.lower()))
     return ResultKind(step="analyse.sensitivity", tool=tool,
                       kind=kind, title=f"{what}: tornado",
-                      title_for=lambda p: f"{what}: what moves {p['primary']}",
+                      title_for=lambda p: f"{what}: tornado of {p['primary']}",
                       render=_render, analysis=analysis, run=run, definition=definition, claims=_claims,
                       charts=lambda p: [("tornado", {})] if p.get("parameters") else [], chart_kinds=("tornado",),
                       methods=("tornado",))
