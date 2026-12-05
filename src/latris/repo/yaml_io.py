@@ -113,11 +113,54 @@ def _normalise_for_yaml(data):
     return data
 
 
-def _dump_text(data) -> str:
+def _emit(data) -> str:
     buf = io.StringIO()
     _make_yaml().dump(data, buf)
     text = buf.getvalue()
     return text if text.endswith("\n") else text + "\n"
+
+
+# Emitted text of one entry in a top-level list, by the entry's JSON. A log (evidence, assumptions…) is
+# rewritten whole after each change, so a build citing hundreds of sources re-emitted every earlier
+# entry each time: quadratic in the entries, and ruamel's pure emitter is slow (#163). An entry's text
+# doesn't depend on its neighbours, so each is emitted once and reused.
+_item_cache: OrderedDict[str, str] = OrderedDict()
+_item_cache_lock = threading.Lock()
+_ITEM_CACHE_MAX = 50_000
+
+
+def _item_text(item) -> str:
+    """One top-level list entry's lines (``  - key: …``), as the whole-file dump would write them."""
+    key = json.dumps(item, ensure_ascii=False)
+    with _item_cache_lock:
+        if key in _item_cache:
+            _item_cache.move_to_end(key)
+            return _item_cache[key]
+    text = _emit({"_": [item]}).split("\n", 1)[1]  # drop the "_:" line
+    with _item_cache_lock:
+        _item_cache[key] = text
+        while len(_item_cache) > _ITEM_CACHE_MAX:
+            _item_cache.popitem(last=False)
+    return text
+
+
+def _dump_text(data) -> str:
+    """``data`` as YAML, byte for byte what one pure ruamel dump of it writes.
+
+    A top-level mapping is written key by key, and the entries of a list of mappings one by one
+    through :func:`_item_text`: block style puts each at the same indent whatever surrounds it.
+    ``tests/repo/test_yaml_io.py`` holds this to the single dump.
+    """
+    if not isinstance(data, dict) or not data:
+        return _emit(data)
+    parts = []
+    for k, v in data.items():
+        if isinstance(v, list) and v and all(isinstance(i, dict) and i for i in v):
+            head = _emit({k: [{}]}).split("\n", 1)[0]  # the key's own line, quoted as the dump quotes it
+            parts.append(head + "\n" + "".join(_item_text(i) for i in v))
+        else:
+            parts.append(_emit({k: v}))
+    return "".join(parts)
 
 
 def atomic_write_text(path: Path, text: str) -> None:
