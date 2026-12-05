@@ -596,6 +596,9 @@
    "method": "morris",
    "n": 10,
    "seed": 1234
+  },
+  {
+   "kind": "bt_tornado"
   }
  ]
 }

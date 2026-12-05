@@ -14,7 +14,8 @@ describes win where the two disagree.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cache
 
 from pydantic import BaseModel, Field
 
@@ -39,7 +40,9 @@ class Foundation:
     limits: str | None
 
 
-FOUNDATIONS: tuple[Foundation, ...] = (
+# The entries as written. ``FOUNDATIONS`` (below) is these with each derived ``applies_to`` filled in: an
+# analysis offered to every type that declares something on its formalism names no type here.
+_WRITTEN: tuple[Foundation, ...] = (
     Foundation(
         id="cld-loop-analysis",
         applies_to=("cld",),
@@ -382,7 +385,7 @@ FOUNDATIONS: tuple[Foundation, ...] = (
     ),
     Foundation(
         id="global-sensitivity",
-        applies_to=("fault_tree", "bow_tie", "event_tree", "decision_tree", "markov", "sd", "bn"),
+        applies_to=(),  # derived: every type with an uncertainty problem
         method="Global sensitivity analysis: Sobol indices and Morris screening",
         citation=(
             "Saltelli et al. (2008), *Global Sensitivity Analysis: The Primer*; Sobol (2001), *Mathematics and "
@@ -401,6 +404,21 @@ FOUNDATIONS: tuple[Foundation, ...] = (
             "one input, indexed as a group; indices are estimates — with heavy-tailed inputs or few samples "
             "they can stray below 0 or above 1 (the intervals say how far to trust them); Morris effects are "
             "per unit of an input's quantile, comparable within one result only."
+        ),
+    ),
+    Foundation(
+        id="tornado",
+        applies_to=(),  # derived: every type with an uncertainty problem and no tornado of its own
+        method="One-at-a-time sensitivity on the ranges (a tornado)",
+        citation="Saltelli et al. (2008), *Global Sensitivity Analysis: The Primer*, ch. 1; Howard (1988), "
+                 "*Management Science* 34(6)",
+        used_for=(
+            "swinging each input with a range from its 5th to its 95th percentile, the others at their point "
+            "values, and ranking the inputs by how far the result moves, with whether each range was checked"
+        ),
+        limits=(
+            "One input at a time: what inputs do together (interactions, a joint shift) isn't measured; a set "
+            "of probabilities moves as a whole and is held at its point."
         ),
     ),
     Foundation(
@@ -630,15 +648,52 @@ _ANALYSIS_KIND_TO_ID = {
                                          "bn-gsa")},
 }
 
+_DERIVED_APPLIES_TO = {
+    "global-sensitivity": lambda: tuple(_gsa_types()),
+    "tornado": lambda: tuple(_tornado_types()),
+}
+
+
+def _gsa_types() -> list[str]:
+    from latris.operations.global_sensitivity import model_types
+
+    return model_types()
+
+
+def _tornado_types() -> list[str]:
+    from latris.operations.tornado import model_types
+
+    return model_types()
+
+
+@cache
+def _resolved() -> tuple[Foundation, ...]:
+    return tuple(replace(f, applies_to=_DERIVED_APPLIES_TO[f.id]()) if f.id in _DERIVED_APPLIES_TO else f
+                 for f in _WRITTEN)
+
+
+@cache
+def _kind_to_id() -> dict[str, str]:
+    """Each analysis result kind's entry, the tornado's generated kinds included."""
+    from latris.operations.tornado import kind
+
+    return {**_ANALYSIS_KIND_TO_ID, **{kind(mt): "tornado" for mt in _tornado_types()}}
+
+
+def __getattr__(name: str):  # noqa: ANN202
+    if name == "FOUNDATIONS":
+        return _resolved()
+    raise AttributeError(name)
+
 
 def foundation_for_result(result_kind: str, model_type: str) -> Foundation | None:
     """The method a result kind stands on: its own analysis entry where it has one, else its model type's
     core entry — what a surface shows beside the analysis (method, citation, limits)."""
-    fid = _ANALYSIS_KIND_TO_ID.get(result_kind)
+    fid = _kind_to_id().get(result_kind)
     if fid:
-        return next(f for f in FOUNDATIONS if f.id == fid)
-    analysis_ids = set(_ANALYSIS_KIND_TO_ID.values())
-    return next((f for f in FOUNDATIONS if f.applies_to == (model_type,) and f.id not in analysis_ids), None)
+        return next(f for f in _resolved() if f.id == fid)
+    analysis_ids = set(_kind_to_id().values())
+    return next((f for f in _resolved() if f.applies_to == (model_type,) and f.id not in analysis_ids), None)
 
 
 class _EntriesFile(BaseModel):
@@ -707,12 +762,12 @@ def foundations_for_report(paths: ProjectPaths, *, model_type: str | None = None
 
     out: list[Foundation] = []
     seen: set[str] = set()
-    for f in FOUNDATIONS:
+    for f in _resolved():
         if f.applies_to == ("*",):
             include = _has_evidence_or_references(paths)
-        elif f.id in _ANALYSIS_KIND_TO_ID.values():
+        elif f.id in _kind_to_id().values():
             include = any(
-                kind in present_kinds for kind, fid in _ANALYSIS_KIND_TO_ID.items() if fid == f.id
+                kind in present_kinds for kind, fid in _kind_to_id().items() if fid == f.id
             )
         elif model_type is not None:
             include = f.applies_to == (model_type,)

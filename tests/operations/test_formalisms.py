@@ -138,14 +138,14 @@ def test_hooks_run_on_an_empty_project(f, tmp_path: Path, git_identity):
 @pytest.mark.parametrize("a", formalisms.ANALYSES, ids=[a.result.kind for a in formalisms.ANALYSES])
 def test_analysis_layers_are_registered_everywhere(a):
     from latris.operations.analysis_results import KIND_MODEL_TYPE, KIND_ORDER
-    from latris.operations.foundations import _ANALYSIS_KIND_TO_ID, FOUNDATIONS
+    from latris.operations.foundations import FOUNDATIONS, _kind_to_id
     from latris.schema.build_spec import analysis_kinds
 
     assert get_model_type(a.model_type).availability == "stable"
     r = a.result
     assert r.kind in KIND_ORDER and KIND_MODEL_TYPE[r.kind] == a.model_type
     assert r.analysis in analysis_kinds()
-    assert _ANALYSIS_KIND_TO_ID.get(r.kind) in {fd.id for fd in FOUNDATIONS}, "map the kind to a foundations entry"
+    assert _kind_to_id().get(r.kind) in {fd.id for fd in FOUNDATIONS}, "map the kind to a foundations entry"
 
 
 def test_charts_need_declared_chart_kinds():

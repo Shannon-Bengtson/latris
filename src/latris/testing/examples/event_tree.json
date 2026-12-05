@@ -587,6 +587,9 @@
    "method": "sobol",
    "n": 128,
    "seed": 1234
+  },
+  {
+   "kind": "et_tornado"
   }
  ]
 }

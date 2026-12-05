@@ -56,8 +56,8 @@ report in the app. Send it as it is — no wrapper page or separate document.
   - **Equations:** equation models — sourced formulas with units checked
     and no clock.
 
-  Global sensitivity analysis (Sobol, Morris) runs across the quantitative
-  types. [docs/README.md](docs/README.md) says what each does;
+  Global sensitivity analysis (Sobol, Morris) and a one-at-a-time tornado
+  run across the quantitative types. [docs/README.md](docs/README.md) says what each does;
   <https://latris.app/formalisms/> is the guide to choosing.
 
 Status: **alpha**. Apache-2.0 licensed.

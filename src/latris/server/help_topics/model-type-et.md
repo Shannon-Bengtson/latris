@@ -25,7 +25,7 @@ Give the uncertain numbers a range and sample them: `latris et uncertainty "Gas 
 
 ## Sensitivity analysis (global)
 
-`latris analyse global-sensitivity event_tree` varies every heading probability and initiating frequency that has a range together and gives each one's share of the variance in the result, alone (S1) and through its interactions (ST), from Sobol indices; `--method morris` is a cheaper screen. An input with ST near zero could be fixed anywhere in its range. It needs two or more ranges, and the result is recorded for the report (see the Analyse Canvas topic).
+`latris analyse global-sensitivity event_tree` varies every heading probability and initiating frequency that has a range together and gives each one's share of the variance in the result, alone (S1) and through its interactions (ST), from Sobol indices; `--method morris` is a cheaper screen. An input with ST near zero could be fixed anywhere in its range. It needs two or more ranges, and the result is recorded for the report (see the Analyse Canvas topic). `latris analyse tornado event_tree` is the one-at-a-time view: each input with a range swung over its 5th–95th percentile while the others stay put, ranked by how far the result moves.
 
 ## Calling it from a script (contract and predict)
 

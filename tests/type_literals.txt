@@ -28,7 +28,7 @@ operations/formalisms/__init__.py 12
 operations/formalisms/_psa.py 13
 operations/formalisms/_risk_mc.py 6
 operations/formalisms/global_sensitivity.py 9
-operations/foundations.py 37
+operations/foundations.py 30
 operations/global_sensitivity.py 7
 operations/impact.py 1
 operations/process_tracing.py 1

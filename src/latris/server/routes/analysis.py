@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 PLACE = {
     "*": "analyse.structural",
     "global_sensitivity": "analyse.sensitivity",
+    "tornado": "analyse.sensitivity",
     "estimation_brief": "analyse.estimation",
     "record_external_estimate": "analyse.estimation",
     "review_external_estimate": "analyse.estimation",
@@ -150,6 +151,24 @@ def global_sensitivity(body: GlobalSensitivityRequest, root: Root) -> dict[str, 
     sha = None
     if body.record:
         sha, payload["run_id"] = gs.record(payload, root=root)
+    return {"result": payload, "commit_sha": sha}
+
+
+class TornadoRequest(BaseModel):
+    model_type: str
+    output: str | None = None
+    record: bool = True
+
+
+@router.post("/tornado")
+def tornado(body: TornadoRequest, root: Root) -> dict[str, Any]:
+    """Each input with a range swung over its 5th–95th percentile, the rest at their points (operations/tornado.py)."""
+    from latris.operations import tornado as t
+
+    payload = t.analyse(body.model_type, output=body.output, root=root)
+    sha = None
+    if body.record:
+        sha, payload["run_id"] = t.record(payload, root=root)
     return {"result": payload, "commit_sha": sha}
 
 

@@ -20,6 +20,7 @@ PLACE = {
     "record_estimate_cmd": "analyse.estimation",
     "review_estimate_cmd": "analyse.estimation",
     "global_sensitivity_cmd": "analyse.sensitivity",
+    "tornado_cmd": "analyse.sensitivity",
 }
 console = Console()
 
@@ -431,6 +432,57 @@ def global_sensitivity_cmd(
         if payload["fixed"]:
             console.print("[dim]Held at their value (no range): " + escape(", ".join(payload["fixed"])) + "[/dim]")
         console.print(f"[dim]{payload['runs']} model runs, seed {payload['seed']}[/dim]")
+        if sha:
+            console.print(f"\nrecorded · commit [cyan]{sha[:10]}[/cyan]")
+
+    emit(payload, human=human, commit_sha=sha)
+
+
+@app.command("tornado")
+@handle_cli_errors
+def tornado_cmd(
+    model_type: str = typer.Argument(..., help="fault_tree | bow_tie | event_tree | decision_tree | markov"),
+    output: str | None = typer.Option(None, "--output", help="The result to headline (default: the model's main "
+                                                             "one — the top event, the best option's advantage, "
+                                                             "the net benefit at the willingness to pay)."),
+    no_record: bool = typer.Option(False, "--no-record", help="Show the result without recording it."),
+) -> None:
+    """Which single uncertain input moves the result most?
+
+    Swings each input with a range from its 5th to its 95th percentile while
+    the others stay at their point values, and ranks the inputs by how far
+    the result moves. Two runs per input; what inputs do together is
+    `analyse global-sensitivity`'s. A set of probabilities moves as a whole,
+    so it is held. (SD and BN have their own: `sd sensitivity`, `bn
+    sensitivity`.)
+    """
+    from rich.markup import escape
+
+    from latris.operations import tornado
+
+    payload = tornado.analyse(model_type, output=output)
+    sha = None
+    if not no_record:
+        sha, payload["run_id"] = tornado.record(payload)
+
+    def g(x) -> str:
+        return "—" if x is None else f"{x:.4g}"
+
+    def human() -> None:
+        console.print(escape(tornado.describe(payload)) + ".\n")
+        t = Table(show_header=True, header_style="bold", title=f"What moves {payload['primary']}")
+        for col in ("Input", "Range (5th–95th)", "Result", "Swing", "Range checked"):
+            t.add_column(col, justify="left" if col == "Input" else "right")
+        for r in payload["parameters"]:
+            t.add_row(escape(r["label"]), f"{g(r['low'])} – {g(r['high'])}",
+                      f"{g(r['result_low'])} – {g(r['result_high'])}", g(r["swing"]),
+                      "[yellow]no[/yellow]" if r["weak"] else "yes" if r["checked"] else "—")
+        console.print(t)
+        if payload["held"]:
+            console.print("[dim]Held (a set of probabilities): " + escape(", ".join(payload["held"])) + "[/dim]")
+        if payload["fixed"]:
+            console.print("[dim]No range, not swung: " + escape(", ".join(payload["fixed"])) + "[/dim]")
+        console.print(f"[dim]{payload['runs']} model runs[/dim]")
         if sha:
             console.print(f"\nrecorded · commit [cyan]{sha[:10]}[/cyan]")
 

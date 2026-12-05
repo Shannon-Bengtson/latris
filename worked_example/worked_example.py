@@ -2619,6 +2619,10 @@ def build_example(ex: WorkedExample) -> None:
             "variance among the inputs, varied together. Sobol indices: each input's share alone and with its "
             "interactions, so a range that doesn't matter can be left alone.")
     ex.run(["analyse", "global-sensitivity", "decision_tree", "-n", "256"])
+    ex.note("A tornado is the one-at-a-time view: each range swung from its 5th to its 95th percentile while the "
+            "others stay at their point values, ranked by how far the advantage moves. Cheaper and plainer; it "
+            "doesn't see what inputs do together.")
+    ex.run(["analyse", "tornado", "decision_tree"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "implications", "--model-type", "decision_tree"])
     os.chdir(ex.root)
