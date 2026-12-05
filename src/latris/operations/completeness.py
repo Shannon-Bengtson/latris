@@ -20,6 +20,7 @@ from pathlib import Path
 from latris.operations._resolve import resolve_entity
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
+from latris.operations.project import active_model_type
 from latris.operations.provenance import add_exclusion
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
@@ -148,7 +149,7 @@ def merge_gate_result(
     from latris.operations.interpret import coverage_ratio as _compute_coverage_ratio
 
     paths = require_project(root)
-    model_type = result.model_type or "cld"
+    model_type = active_model_type(result.model_type, root=paths.root)
     existing = load_report(model_type, root=root)
     # Coverage ratio is a deterministic count over the substrate; recompute
     # rather than trusting whatever value the AI returned (the prompt now

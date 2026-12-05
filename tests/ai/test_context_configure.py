@@ -146,3 +146,20 @@ def test_recommend_an_unregistered_candidate_is_described_neutrally(model) -> No
         paths,
     )
     assert "- my-own-method: my-own-method — best for: anything; structural fit: handles feedback loops" in pack.user
+
+
+def test_polarity_context_without_a_model_type_uses_the_projects_first(model) -> None:
+    from latris.operations.project import update_selected_models
+
+    paths, _, _, edge = model
+    update_selected_models(["fcm"], root=paths.root)
+    edges = [{"edge_id": edge.id, "from_label": "Price", "to_label": "Demand"}]
+    pack = build_context("SuggestEdgePolarities", {"edges": edges}, paths)
+    assert "weight" in pack.user  # FCM's link attribute, not CLD polarity
+
+
+def test_polarity_context_without_any_model_type_refuses_rather_than_assuming_cld(model) -> None:
+    paths, _, _, edge = model
+    edges = [{"edge_id": edge.id, "from_label": "Price", "to_label": "Demand"}]
+    with pytest.raises(ValueError, match="no model type yet"):
+        build_context("SuggestEdgePolarities", {"edges": edges}, paths)

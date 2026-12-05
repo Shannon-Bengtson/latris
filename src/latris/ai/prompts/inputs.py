@@ -58,9 +58,12 @@ class AttackThisModelInputs(_In):
 
 
 class FindCounterPathwayInputs(_In):
-    model_type: ModelTypeStr = Field(
-        "cld",
-        description="Active model type — selects framing language for the attack.",
+    model_type: ModelTypeStr | None = Field(
+        None,
+        description=(
+            "Active model type — selects framing language for the attack. "
+            "Default: the project's first selected model type."
+        ),
     )
     scope_node_ids: list[str] = Field(
         default_factory=list,
@@ -166,7 +169,13 @@ class SuggestConnectionsInputs(_In):
 
 
 class SuggestEdgePolaritiesInputs(_In):
-    model_type: ModelTypeStr = Field("cld", description="Model type (cld or fcm).")
+    model_type: ModelTypeStr | None = Field(
+        None,
+        description=(
+            "Model type (cld or fcm). "
+            "Default: the project's first selected model type."
+        ),
+    )
     edges: list[dict] = Field(
         default_factory=list,
         description="Edges to suggest polarities for: [{edge_id, from_label, to_label}].",
@@ -221,9 +230,12 @@ class FindFoundationalReferencesInputs(_In):
 
 
 class ScanEvidenceGapsInputs(_In):
-    model_type: ModelTypeStr = Field(
-        "cld",
-        description="Active model type — gap detection is shaped by the formalism.",
+    model_type: ModelTypeStr | None = Field(
+        None,
+        description=(
+            "Active model type — gap detection is shaped by the formalism. "
+            "Default: the project's first selected model type."
+        ),
     )
 
 
@@ -257,9 +269,12 @@ class ChallengeEdgeInputs(_In):
     """
 
     edge_id: str = Field(..., description="Edge id to challenge.")
-    model_type: ModelTypeStr = Field(
-        "cld",
-        description="Active model type — selects polarity vs weight semantics.",
+    model_type: ModelTypeStr | None = Field(
+        None,
+        description=(
+            "Active model type — selects polarity vs weight semantics. "
+            "Default: the project's first selected model type."
+        ),
     )
 
 
@@ -286,17 +301,24 @@ class EdgeReclassifyInputs(_In):
     feedback-loop counts in the 4DWW capability run.
     """
 
-    model_type: ModelTypeStr = Field(
-        "cld",
-        description="Active model type — reclassify always reasons against the model map, but the framing is per model.",  # noqa: E501
+    model_type: ModelTypeStr | None = Field(
+        None,
+        description=(
+            "Active model type — reclassify always reasons against the model map, but the framing is per model. "
+            "Default: the project's first selected model type."
+        ),
     )
 
 
 class CompletenessGateInputs(_In):
     """Input shape for AI interrogation Phase 2c CompletenessGate."""
 
-    model_type: ModelTypeStr = Field(
-        "cld", description="Active model type — completeness check is per model."
+    model_type: ModelTypeStr | None = Field(
+        None,
+        description=(
+            "Active model type — completeness check is per model. "
+            "Default: the project's first selected model type."
+        )
     )
     claims: list[str] = Field(
         default_factory=list,
