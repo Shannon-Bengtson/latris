@@ -66,13 +66,38 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Skip tests marked @pytest.mark.slow unless --slow is given."""
+    """Group tests marked ``xdist_group``, and skip tests marked @pytest.mark.slow unless --slow is given."""
+    _xdist_groups(config, items)
     if config.getoption("--slow"):
         return
     skip_slow = pytest.mark.skip(reason="use --slow to run")
     for item in items:
         if "slow" in item.keywords:
             item.add_marker(skip_slow)
+
+
+def _xdist_groups(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Make ``@pytest.mark.xdist_group`` work under pytest 9.
+
+    ``--dist loadgroup`` (the default here) sends every test of a group to one worker, so a costly
+    module fixture is built once per run rather than once per worker. xdist does that by adding
+    ``@<group>`` to each marked test's ID on the worker, but xdist 3.8 writes the ID to an attribute
+    pytest 9 no longer reads (``Node._nodeid``; the ID is now ``Node._id``), so every group was
+    silently ignored. This adds the suffix where xdist didn't. Nothing changes when the test ID already
+    carries one (an xdist that works again), on a pytest without structured IDs, or without loadgroup.
+    ``test_examples.py::test_its_tests_share_one_worker`` fails if grouping stops working.
+    """
+    if not getattr(config.option, "loadgroup", False):
+        return
+    try:
+        from _pytest.nodeid import NodeId
+    except ImportError:  # pytest < 9: xdist's own suffix works
+        return
+    for item in items:
+        names = sorted({str(m.args[0] if m.args else m.kwargs.get("name", "default"))
+                        for m in item.iter_markers("xdist_group")})
+        if names and "@" not in item.nodeid and isinstance(getattr(item, "_id", None), NodeId):
+            item._id = NodeId.parse(f"{item.nodeid}@{'_'.join(names)}")
 
 
 @pytest.fixture(autouse=True, scope="session")

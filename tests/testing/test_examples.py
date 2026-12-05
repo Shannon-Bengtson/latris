@@ -15,6 +15,10 @@ from latris.exporters.results import result_charts
 from latris.operations.analysis_results import result_surfaces
 from latris.testing import EXAMPLES, build_example, example_payloads
 
+# The module fixture builds every example (~14s). One xdist worker runs the whole file, so that happens once
+# per run rather than once per worker (docs/engineering/TESTING.md, "Speed").
+pytestmark = pytest.mark.xdist_group("examples")
+
 
 @pytest.fixture(scope="module")
 def payloads(tmp_path_factory: pytest.TempPathFactory) -> dict:
@@ -24,6 +28,12 @@ def payloads(tmp_path_factory: pytest.TempPathFactory) -> dict:
         for k in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
             mp.setenv(k, "test-runner@example.invalid")
         return example_payloads(tmp_path_factory.mktemp("examples"))
+
+
+def test_its_tests_share_one_worker(request: pytest.FixtureRequest) -> None:
+    """Under ``--dist loadgroup`` this file's tests carry their group, so one worker builds the examples."""
+    if getattr(request.config.option, "loadgroup", False):
+        assert request.node.nodeid.endswith("@examples"), request.node.nodeid
 
 
 def test_every_example_has_a_spec_and_its_data():
