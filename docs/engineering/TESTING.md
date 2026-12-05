@@ -26,7 +26,9 @@ Every test runs without a network, real keys or global state (one exception: a r
 can't be shipped, `flexsurv-bc`, fetches them, and its tests skip where they can't be fetched): `git_identity` sets git's identity from
 environment variables; commit signing is off for every test whatever the machine's git config says
 (`tests/conftest.py` sets it through `GIT_CONFIG_*`, which reaches child processes too — a suite makes
-thousands of throwaway commits, and a signing helper can run out of file handles under that load);
+thousands of throwaway commits, and a signing helper can run out of file handles under that load), and
+so is git's background housekeeping (`gc.auto`, `maintenance.auto`: a detached `git maintenance` can
+still be writing in a repository a test is copying);
 `LATRIS_AI_MOCK=1` swaps the LLM for a mock; each test works on its own project in
 `tmp_path`; the suite runs in parallel (`pytest-xdist`). The worked example writes its transcript outside
 `tmp_path`, so it is `@pytest.mark.slow` and serialised.

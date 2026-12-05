@@ -3,7 +3,7 @@
 Hermetic git identity: tests that commit use env-var overrides so they don't
 depend on the developer's global ``~/.gitconfig``. ``GIT_AUTHOR_*`` and
 ``GIT_COMMITTER_*`` are honoured by git directly, ahead of config. Commit
-signing is switched off for every test (see ``_no_commit_signing``).
+signing and git's background housekeeping are switched off for every test (see ``_hermetic_git_config``).
 
 Shared template projects: ``init_project`` plus a handful of nodes/edges is
 ~1.5-2.5s of git work, repeated for every test in many files. The
@@ -34,7 +34,7 @@ os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
 T = TypeVar("T")
 
 
-def _no_commit_signing() -> None:
+def _hermetic_git_config() -> None:
     """Tests never sign their commits, whatever the machine's git config says.
 
     A test commit is throwaway, and a suite makes thousands. Where the global config signs commits
@@ -42,18 +42,24 @@ def _no_commit_signing() -> None:
     helper ran out of file handles part-way through a parallel run and every later commit failed
     ("failed to write commit object"). ``GIT_CONFIG_COUNT``/``KEY_n``/``VALUE_n`` is config git reads
     ahead of every config file, and it reaches every git a test starts, in this process or a child.
+
+    The same config switches off git's automatic housekeeping (``gc.auto``, ``maintenance.auto``). Newer
+    git starts it in the background after commits, and a detached ``git maintenance`` that outlives the
+    command was still writing ``.git/objects/maintenance.lock`` while ``built_once`` copied the project.
+    A throwaway repository never needs it.
     """
     n = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
     have = {os.environ.get(f"GIT_CONFIG_KEY_{i}") for i in range(n)}
-    for key in ("commit.gpgsign", "tag.gpgsign"):
+    for key, value in (("commit.gpgsign", "false"), ("tag.gpgsign", "false"),
+                       ("gc.auto", "0"), ("maintenance.auto", "false")):
         if key not in have:  # xdist workers inherit the controller's environment
             os.environ[f"GIT_CONFIG_KEY_{n}"] = key
-            os.environ[f"GIT_CONFIG_VALUE_{n}"] = "false"
+            os.environ[f"GIT_CONFIG_VALUE_{n}"] = value
             n += 1
     os.environ["GIT_CONFIG_COUNT"] = str(n)
 
 
-_no_commit_signing()
+_hermetic_git_config()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
