@@ -33,7 +33,7 @@ def _id(root: Path, label: str) -> str:
 
 
 def test_element(client: TestClient, project: Path) -> None:
-    r = client.post("/api/mcda/element", json={"node": "Supplier A", "element": "option"})
+    r = client.post("/api/mcda/element", json={"target": "Supplier A", "element": "option"})
     assert r.status_code == 200
     assert r.json()["result"] == {"target_id": _id(project, "Supplier A"), "element": "option"}
     assert r.json()["commit_sha"] == git.head_sha(project)
@@ -41,18 +41,19 @@ def test_element(client: TestClient, project: Path) -> None:
 
 
 def test_element_errors(client: TestClient, project: Path) -> None:
-    bad = client.post("/api/mcda/element", json={"node": "Cost", "element": "bogus"})
-    assert bad.status_code == 422 and "not an MCDA element" in bad.json()["detail"]
-    assert client.post("/api/mcda/element", json={"node": "Nope", "element": "option"}).status_code == 404
+    bad = client.post("/api/mcda/element", json={"target": "Cost", "element": "bogus"})
+    assert bad.status_code == 422 and "criterion" in str(bad.json()["detail"])
+    assert client.post("/api/mcda/element", json={"target": "Nope", "element": "option"}).status_code == 404
     assert client.post("/api/mcda/element", json={"element": "option"}).status_code == 422
     assert mcda.get_elements(root=project) == {}
 
 
 def test_model(client: TestClient, project: Path) -> None:
-    assert client.get("/api/mcda/model").json() == {"elements": {}, "criteria": [], "scores": []}
-    client.post("/api/mcda/element", json={"node": "Supplier A", "element": "option"})
-    client.post("/api/mcda/element", json={"node": "Cost", "element": "criterion"})
-    assert client.post("/api/mcda/criterion", json={"node": "Cost", "weight": 1, "direction": "lower"}).status_code == 200
+    empty = client.get("/api/mcda/model").json()
+    assert (empty["elements"], empty["criteria"], empty["scores"]) == ({}, [], [])
+    client.post("/api/mcda/element", json={"target": "Supplier A", "element": "option"})
+    client.post("/api/mcda/element", json={"target": "Cost", "element": "criterion"})
+    assert client.post("/api/mcda/criterion", json={"target": "Cost", "weight": 1, "direction": "lower"}).status_code == 200
     assert client.post("/api/mcda/score", json={"option": "Supplier A", "criterion": "Cost",
                                                 "value": 3}).status_code == 200
     m = client.get("/api/mcda/model").json()

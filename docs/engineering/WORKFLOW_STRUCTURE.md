@@ -331,9 +331,11 @@ fails for anything that doesn't, or that uses an id not in the registry.
 3. **Edit operations.** `ChatOp` gains a required `step`.
 4. **CLI commands and server routes.** Each module declares `PLACE`: one
    place, or a place per function with a module default
-   (`operations/places.py`). A route built by a shared factory carries its
-   own (`x-latris-place`), so `POST /api/mcda/analyse` is option comparison
-   and `POST /api/ft/analyse` base-case. The server writes every route's
+   (`operations/places.py`). A route built from an operation's spec, or by a
+   shared factory, carries its own (`x-latris-place`): `<type> analyse`
+   (`operations/specs/_formalism.analyse_op`) takes the step of the type's
+   main analysis, so `POST /api/mcda/analyse` is option comparison and
+   `POST /api/ft/analyse` base-case. The server writes every route's
    place into its OpenAPI entry; `latris capabilities` lists every command
    with its place; the CLI reference opens with a generated index by place.
    A composite also declares what it can carry out (`CARRIES`).

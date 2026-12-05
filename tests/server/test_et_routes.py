@@ -37,7 +37,7 @@ def client(project: Path) -> TestClient:
 @pytest.fixture
 def staged(client: TestClient) -> TestClient:
     for label, element in ELEMENTS.items():
-        assert client.post("/api/et/element", json={"node": label, "element": element}).status_code == 200
+        assert client.post("/api/et/element", json={"target": label, "element": element}).status_code == 200
     return client
 
 
@@ -46,7 +46,7 @@ def _id(root: Path, label: str) -> str:
 
 
 def test_element(client: TestClient, project: Path) -> None:
-    r = client.post("/api/et/element", json={"node": "Gas release", "element": "initiating_event"})
+    r = client.post("/api/et/element", json={"target": "Gas release", "element": "initiating_event"})
     assert r.status_code == 200
     assert r.json()["result"] == {"target_id": _id(project, "Gas release"), "element": "initiating_event"}
     assert r.json()["commit_sha"] == git.head_sha(project)
@@ -54,9 +54,9 @@ def test_element(client: TestClient, project: Path) -> None:
 
 
 def test_element_errors(client: TestClient, project: Path) -> None:
-    bad = client.post("/api/et/element", json={"node": "Gas release", "element": "bogus"})
-    assert bad.status_code == 422 and "not an event-tree element" in bad.json()["detail"]
-    assert client.post("/api/et/element", json={"node": "Nope", "element": "end_state"}).status_code == 404
+    bad = client.post("/api/et/element", json={"target": "Gas release", "element": "bogus"})
+    assert bad.status_code == 422 and "initiating_event" in str(bad.json()["detail"])
+    assert client.post("/api/et/element", json={"target": "Nope", "element": "end_state"}).status_code == 404
     assert et.get_elements(root=project) == {}
 
 
@@ -86,7 +86,7 @@ def test_order_must_be_a_list(staged: TestClient) -> None:
 
 
 def test_frequency(staged: TestClient, project: Path) -> None:
-    r = staged.post("/api/et/frequency", json={"node": "Gas release", "frequency": 0.02, "source_id": "log"})
+    r = staged.post("/api/et/frequency", json={"target": "Gas release", "frequency": 0.02, "source_id": "log"})
     assert r.status_code == 200
     assert (r.json()["result"]["frequency"], r.json()["result"]["source_id"]) == (0.02, "log")
     assert r.json()["commit_sha"] == git.head_sha(project)
@@ -95,11 +95,11 @@ def test_frequency(staged: TestClient, project: Path) -> None:
 
 
 @pytest.mark.parametrize(("body", "status", "detail"), [
-    ({"node": "Gas release", "frequency": -1}, 422, "greater than or equal to 0"),
-    ({"node": "Fire", "frequency": 0.02}, 422, "not an initiating event"),
-    ({"node": "Nope", "frequency": 0.02}, 404, "Nope"),
+    ({"target": "Gas release", "frequency": -1}, 422, "greater than or equal to 0"),
+    ({"target": "Fire", "frequency": 0.02}, 422, "not an initiating event"),
+    ({"target": "Nope", "frequency": 0.02}, 404, "Nope"),
 ])
 def test_frequency_errors(staged: TestClient, project: Path, body: dict, status: int, detail: str) -> None:
     r = staged.post("/api/et/frequency", json=body)
-    assert r.status_code == status and detail in r.json()["detail"]
+    assert r.status_code == status and detail in str(r.json()["detail"])
     assert et.get_frequencies(root=project).entries == []

@@ -88,6 +88,74 @@ def _formalisms(root: Path) -> None:
     ach.set_element("Logged hours", "evidence_item", root=root)
     ach.set_element("Recruitment", "hypothesis", root=root)
     ach.set_rating("Logged hours", "Recruitment", "C", root=root)
+    _mcda(root)
+    _dt(root)
+    _et(root)
+
+
+# ── mcda ─────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _mcda(root: Path) -> None:
+    """Two options scored on two criteria; a third factor ("Option East") with no element yet."""
+    from latris.operations import mcda, nodes
+
+    for label in ("Option North", "Option South", "Option East", "Criterion cost", "Criterion access"):
+        nodes.add_node(label, kind="decision" if label.startswith("Option") else "variable", root=root)
+    for label in ("Option North", "Option South"):
+        mcda.set_element(label, "option", root=root)
+    for label in ("Criterion cost", "Criterion access"):
+        mcda.set_element(label, "criterion", root=root)
+    mcda.set_criterion("Criterion cost", weight=2, direction="lower", root=root)
+    mcda.set_criterion("Criterion access", weight=1, direction="higher", root=root)
+    for option, cost, access in (("Option North", 30, 4), ("Option South", 50, 9)):
+        mcda.set_score(option, "Criterion cost", cost, root=root)
+        mcda.set_score(option, "Criterion access", access, root=root)
+
+
+# ── dt ───────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _dt(root: Path) -> None:
+    """Launch (into an uncertain market) or wait; "Tree wait" has no node type yet."""
+    from latris.operations import decision_tree as dt
+    from latris.operations import edges, nodes
+
+    ids = {label: nodes.add_node(label, kind="decision", root=root)[0].id
+           for label in ("Tree launch", "Tree market", "Tree win", "Tree lose", "Tree wait")}
+    for label, kind in (("Tree launch", "decision"), ("Tree market", "chance"), ("Tree win", "terminal"),
+                        ("Tree lose", "terminal")):
+        dt.set_element(label, kind, root=root)
+    for src, dst in (("Tree launch", "Tree market"), ("Tree market", "Tree win"), ("Tree market", "Tree lose")):
+        edges.add_edge(ids[src], ids[dst], kind="conditional", root=root)
+    dt.set_branch("Tree market -> Tree win", probability=0.6, root=root)
+    dt.set_branch("Tree market -> Tree lose", probability=0.4, root=root)
+    dt.set_payoff("Tree win", 100, root=root)
+    dt.set_payoff("Tree lose", -50, root=root)
+
+
+# ── et ───────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _et(root: Path) -> None:
+    """A leak, whether it is detected and whether it ignites; "ET explosion" has no element yet."""
+    from latris.operations import event_tree as et
+    from latris.operations import nodes
+
+    for label in ("ET leak", "ET detected", "ET ignition", "ET safe", "ET fire", "ET explosion"):
+        nodes.add_node(label, kind="event", root=root)
+    et.set_element("ET leak", "initiating_event", root=root)
+    for label in ("ET detected", "ET ignition"):
+        et.set_element(label, "functional_event", root=root)
+    for label in ("ET safe", "ET fire"):
+        et.set_element(label, "end_state", root=root)
+    et.set_order(["ET detected", "ET ignition"], root=root)
+    et.set_sequence("ET safe", [("ET detected", "yes")], root=root)
+    et.set_sequence("ET safe", [("ET detected", "no"), ("ET ignition", "no")], root=root)
+    et.set_sequence("ET fire", [("ET detected", "no"), ("ET ignition", "yes")], root=root)
+    et.set_probability("ET detected", 0.9, root=root)
+    et.set_probability("ET ignition", 0.1, root=root)
+    et.set_frequency("ET leak", 0.01, root=root)
 
 
 def _bn(root: Path) -> None:
