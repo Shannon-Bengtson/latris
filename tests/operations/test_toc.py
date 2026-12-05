@@ -299,9 +299,9 @@ def test_server_routes(built):
     client = TestClient(create_app(project_root=root))
     body = client.get("/api/toc/levels").json()
     assert body["count"] == 4 and body["order"][0] == "input"
-    r = client.post("/api/toc/level", json={"node": "Training sessions", "level": "nonsense"})
+    r = client.post("/api/toc/level", json={"target": "Training sessions", "level": "nonsense"})
     assert r.status_code == 422
-    r = client.post("/api/toc/level", json={"node": "Training sessions", "level": "activity"})
+    r = client.post("/api/toc/level", json={"target": "Training sessions", "level": "activity"})
     assert r.status_code == 200 and r.json()["commit_sha"]
     r = client.post("/api/toc/analyse", json={"record": False})
     assert r.json()["commit_sha"] is None and len(r.json()["result"]["pathways"]) == 1

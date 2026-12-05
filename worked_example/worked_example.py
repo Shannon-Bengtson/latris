@@ -2126,6 +2126,11 @@ def build_example(ex: WorkedExample) -> None:
             "--description", "In exit interviews, students say unprompted that their mentor got them to school."])
     ex.run(["toc", "test", "Grades -> School completion", "completion rises with grades in the cohort",
             "--if-true", "0.85", "--if-false", "0.4", "--not-found"])
+    ex.run(["toc", "test", "Grades -> School completion", "teachers expect it",
+            "--if-true", "0.6", "--if-false", "0.5"])
+    ex.note("A test that couldn't tell the link from its absence is better removed than run.")
+    ex.run(["toc", "remove-test", "Grades -> School completion", "teachers expect it"])
+    ex.run(["toc", "tests"])
     ex.note("A hoop test passed helps a little; a hoop test failed sinks the link. The trace gives each link "
             "its posterior and each pathway its confidence, and ranks the tests still to run — here the "
             "smoking gun (exit interviews) would move its link most.")
@@ -2732,9 +2737,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A value entered for the wrong cycles is taken away with `--remove` and the same cycles (without "
             "them, the value for every cycle).")
     ex.run(["markov", "transition", "Sick -> Dead", "0.25", "--from-cycle", "16"])
-    ex.run(["markov", "transition", "Sick -> Dead", "--from-cycle", "16", "--remove"])
+    ex.run(["markov", "remove-transition", "Sick -> Dead", "--from-cycle", "16"])
     ex.run(["markov", "reward", "Sick", "--cost", "3500", "--from-cycle", "16"])
-    ex.run(["markov", "reward", "Sick", "--from-cycle", "16", "--remove"])
+    ex.run(["markov", "remove-reward", "Sick", "--from-cycle", "16"])
     ex.note("Probabilities can come from a survival distribution instead: death from other causes rising with "
             "age as a Gompertz hazard (a rate of 0.001 a year at the start, growing 9% a year). And time can count "
             "from entering a state rather than from the start: the first year after falling sick is the riskiest, "
@@ -2744,8 +2749,13 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["markov", "transition", "Sick -> Dead", "0.35", "--to-cycle", "1", "--clock", "state",
             "--source", "disease-registry"])
     ex.run(["markov", "start", "Healthy", "1"])
-    ex.run(["markov", "settings", "--cycles", "30", "--discount", "0.035", "--wtp", "20000",
+    ex.run(["markov", "set-settings", "--cycles", "30", "--discount", "0.035", "--wtp", "20000",
             "--cost-units", "£", "--outcome-units", "QALY"])
+    ex.run(["markov", "settings"])
+    ex.note("A hazard can be taken away again, as a value can; here a proportional-hazards one tried for the "
+            "new drug.")
+    ex.run(["markov", "hazard", "Healthy -> Dead", "--hazard-ratio", "0.9", "--strategy", "New drug"])
+    ex.run(["markov", "remove-hazard", "Healthy -> Dead", "--strategy", "New drug"])
     ex.run(["check", "structure", "--type", "markov"])
     ex.run(["markov", "show"])
     ex.run(["markov", "analyse"])
@@ -2921,6 +2931,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "scenario", "Design flood", "--set", "Flow depth=3.5 m", "-d",
             "Bankfull stage in the design event."])
     ex.run(["eq", "scenario", "Low flow", "--set", "Flow depth=40 cm", "-d", "Late-summer stage."])
+    ex.run(["eq", "scenario", "Dry bed", "--set", "Flow depth=0.1 m"])
+    ex.run(["eq", "remove-scenario", "Dry bed"])
     ex.run(["eq", "scenarios"])
     ex.run(["eq", "evaluate"])
     ex.note("How the output responds as one input moves across its valid range, everything else held.")

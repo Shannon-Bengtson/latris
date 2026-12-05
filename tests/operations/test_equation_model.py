@@ -420,14 +420,14 @@ def test_routes(built):
     assert by["Discharge"]["units"] == "m**3/s" and by["Discharge"]["units_display"] == "m³/s"
     assert not model["problems"]
 
-    r = c.post("/api/eq/value", json={"node": "Width", "value": 10, "units": "m", "valid_max": 12})
+    r = c.post("/api/eq/input", json={"target": "Width", "value": 10, "units": "m", "valid_max": 12})
     assert r.status_code == 200 and r.json()["result"]["valid_max"] == 12 and r.json()["commit_sha"]
-    assert c.post("/api/eq/value", json={"node": "Discharge", "value": 1, "units": "m"}).status_code == 422
-    r = c.post("/api/eq/formula", json={"node": "Discharge", "expression": "velocity * flow_area * 1", "units": "m**3/s"})
+    assert c.post("/api/eq/input", json={"target": "Width", "value": 1, "units": "furlongs-ish"}).status_code == 422
+    r = c.post("/api/eq/formula", json={"target": "Discharge", "expression": "velocity * flow_area * 1", "units": "m**3/s"})
     assert r.status_code == 200 and r.json()["result"]["reads"] == {"flow_area": "Flow area", "velocity": "Velocity"}
-    assert c.post("/api/eq/formula", json={"node": "Discharge", "expression": "nope", "units": "m"}).status_code == 422
-    assert c.post("/api/eq/role", json={"node": "Flow area", "role": "output"}).json()["result"]["role"] == "output"
-    assert c.post("/api/eq/role", json={"node": "Flow area", "role": "stock"}).status_code == 422
+    assert c.post("/api/eq/formula", json={"target": "Discharge", "expression": "nope", "units": "m"}).status_code == 422
+    assert c.post("/api/eq/role", json={"target": "Flow area", "role": "output"}).json()["result"]["role"] == "output"
+    assert c.post("/api/eq/role", json={"target": "Flow area", "role": "stock"}).status_code == 422
 
     r = c.post("/api/eq/scenario", json={"name": "Low", "set": ["Depth=0.4 m"]})
     assert r.status_code == 200 and r.json()["result"]["overrides"][0]["value"] == 0.4
@@ -449,7 +449,7 @@ def test_routes(built):
     assert c.post("/api/analysis/uncertainty", json={"model_type": "equation_model",
                                                      "options": {"runs": 1}}).status_code == 422
 
-    assert c.post("/api/eq/remove", json={"node": "Flow area"}).json()["result"]["rows_removed"] == 2
+    assert c.post("/api/eq/remove", json={"target": "Flow area"}).json()["result"]["rows_removed"] == 2
     assert c.get("/api/checks/structure/equation_model").json()["ready"] is False
 
     # The generic analysis surface (the app's forms) lists and runs this type's analyses too.
@@ -508,7 +508,7 @@ def test_cli(project):
     out = top("analyse", "uncertainty", "--runs", "200")
     assert "Discharge" in out and "recorded" in out
     top("range", "clear", "Roughness")
-    run("scenario", "Design flood", "--remove")
+    run("remove-scenario", "Design flood")
     assert "removed" in run("remove", "Slope")
     check(code=1)
 

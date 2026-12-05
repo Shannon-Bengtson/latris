@@ -98,7 +98,7 @@ def test_no_willingness_to_pay_and_a_dominated_strategy(project):
     assert "willingness to pay of" not in text
     impl = _claims(project, "implications")
     assert impl == ["Never cost-effective, whatever the willingness to pay: New drug (dominated).",
-                    "Set a willingness to pay (`latris markov settings --wtp`) to name the strategy to choose."]
+                    "Set a willingness to pay (`latris markov set-settings --wtp`) to name the strategy to choose."]
     assert not any("ICER is the threshold" in c for c in _claims(project, "sensitivity"))
 
 

@@ -610,7 +610,7 @@ def _check_state_time_limit(m: Model) -> None:
                     f"Its value for {x.cycles_text()} " + ("would never be used" if never
                                                            else "would be held for ever after")
                     + f": only the first {limit} cycle{'' if limit == 1 else 's'} in a state are told apart. Raise "
-                    f"the limit to {_last(x)} or more (`latris markov settings --state-time-limit {_last(x)}`)."))
+                    f"the limit to {_last(x)} or more (`latris markov set-settings --state-time-limit {_last(x)}`)."))
 
 
 def structure_problems(*, root: Path | None = None) -> list[Problem]:

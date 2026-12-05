@@ -94,6 +94,9 @@ def _formalisms(root: Path) -> None:
     _argument(root)
     _bowtie(root)
     _ft(root)
+    _toc(root)
+    _markov(root)
+    _eq(root)
 
 
 # ── mcda ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -199,6 +202,57 @@ def _ft(root: Path) -> None:
             edges.add_edge(label, "Pump fails", kind="logical", root=root)
     ft.set_gate("Pump fails", "or", root=root)
     ft.set_probability("Motor burns out", 0.01, root=root)
+
+
+def _toc(root: Path) -> None:
+    """toc: an activity leading to an impact, a prior and two tests on the link, and attendance data."""
+    from latris.operations import edges, nodes, toc
+    from latris.operations import process_tracing as pt
+    from latris.operations.datasets import upload_dataset
+
+    for label, level in (("Mentoring", "activity"), ("Attendance", "impact")):
+        nodes.add_node(label, kind="variable", root=root)
+        toc.set_level(label, level, root=root)
+    edges.add_edge("Mentoring", "Attendance", kind="causal", root=root)
+    pt.set_prior("Mentoring -> Attendance", 0.5, root=root)
+    pt.set_test("Mentoring -> Attendance", "mentor credited", p_if_true=0.8, p_if_false=0.3, root=root)
+    csv = root.parent / "attendance.csv"
+    values = [80, 81, 80, 82, 81, 86, 87, 88, 88, 90, 91, 90]
+    csv.write_text("month,Attendance\n" + "".join(f"{i + 1},{v}\n" for i, v in enumerate(values)))
+    upload_dataset(csv, name="attendance", root=root)
+
+
+def _markov(root: Path) -> None:
+    """markov: Well → Ill → Dead with values, a hazard, a start, and follow-up data to fit survival to."""
+    from latris.operations import edges, markov, nodes
+    from latris.operations.datasets import upload_dataset
+
+    for label in ("Well", "Ill", "Dead"):
+        nodes.add_node(label, kind="state", root=root)
+        markov.set_element(label, "state", root=root)
+    for link in (("Well", "Ill"), ("Ill", "Dead")):
+        edges.add_edge(*link, kind="causal", root=root)
+    markov.set_transition("Well -> Ill", 0.1, root=root)
+    markov.set_hazard("Ill -> Dead", "exponential", 0.2, root=root)
+    markov.set_reward("Well", cost=50, utility=0.95, root=root)
+    markov.set_start("Well", 1, root=root)
+    csv = root.parent / "followup.csv"
+    rows = [(0.5, 1), (1.2, 1), (2.0, 0), (2.5, 1), (3.1, 1), (4.0, 0), (4.4, 1), (5.0, 0), (6.2, 1), (7.0, 0)]
+    csv.write_text("years,ill\n" + "".join(f"{t},{e}\n" for t, e in rows))
+    upload_dataset(csv, name="followup", root=root)
+
+
+def _eq(root: Path) -> None:
+    """eq: area = width × depth, and a scenario that makes it shallow."""
+    from latris.operations import equation_model as eq
+    from latris.operations import nodes
+
+    for label in ("Depth", "Width", "Area"):
+        nodes.add_node(label, kind="variable", root=root)
+    eq.set_value("Depth", 1.2, "m", role="input", root=root)
+    eq.set_value("Width", 8, "m", role="parameter", root=root)
+    eq.set_formula("Area", "width * depth", "m**2", role="computed", root=root)
+    eq.set_scenario("Shallow", ["Depth=0.5 m"], root=root)
 
 
 def _bn(root: Path) -> None:

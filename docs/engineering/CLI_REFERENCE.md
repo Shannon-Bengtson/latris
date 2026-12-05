@@ -26,10 +26,10 @@ one are by command group.
 | Frame: Model type selection | `project choose`, `project retire`, `project revise`, `project select-models` |
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `edge retype`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node remove-many`, `node rename`, `node retype`, `node show`, `view attributes`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
-| Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
-| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
+| Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov set-settings`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
+| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov remove-hazard`, `markov remove-reward`, `markov remove-transition`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc remove-test`, `toc test`, `toc tests` |
 | Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set` |
-| Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
+| Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq remove-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
 | Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc analyse` |
 | Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
@@ -686,7 +686,9 @@ latris toc analyse [--no-record]                 # pathways activity → impact;
 latris assumption add "<why the step happens>" --target "From -> To"   # counted per link by the check
 latris toc prior "From -> To" <p> [--source ID] [--origin …] [--verified] [--notes …]   # process tracing: prior (default 0.5)
 latris toc test "From -> To" <name> --if-true <P(E|holds)> --if-false <P(E|doesn't)> [--found|--not-found]
-               [--description …] [--source ID] [--verified] [--notes …] [--remove]     # add / update / remove a test
+               [--description …] [--source ID] [--verified] [--notes …] [--clear-found]   # add / update a test
+latris toc remove-test "From -> To" <name>
+latris toc tests                               # every link's prior and tests, as recorded
 latris toc trace [--no-record]                 # posterior per link, pathway confidence, most informative next test
 latris toc impact <outcome> --dataset D --time COL --at T [--column C] [--no-record]   # interrupted time series
                  [--impact-model level_and_slope|level|slope] [--family linear|poisson|quasi_poisson]
@@ -818,17 +820,19 @@ recorded (`markov-survival`).
 ```bash
 latris markov element <node> <state|strategy>
 latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--verified]
-latris markov transition "From -> To" --remove [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # the value for exactly these cycles
-latris markov hazard "From -> To" exponential|weibull|gompertz --rate L [--shape G] [--clock model|state] [--strategy S] [--remove] [--source]
+latris markov remove-transition "From -> To" [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # the value for exactly these cycles
+latris markov hazard "From -> To" exponential|weibull|gompertz --rate L [--shape G] [--clock model|state] [--strategy S] [--source]
+latris markov remove-hazard "From -> To" [--strategy S]
 latris markov hazard "From -> To" --hazard-ratio HR --strategy S   # proportional hazards on the shared hazard
 latris markov fit-survival <dataset> --time COL --event COL [--group COL] [--reference G] [--distribution D ...]
                            [--link "From -> To" [--use D] [--strategy "Group=Strategy" ...] [--ranges] [--clock model|state]] [--no-record]
 latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--verified]
-latris markov reward <state> --remove [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # its cost and utility
+latris markov remove-reward <state> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # its cost and utility
 latris markov start <state> <proportion>
-latris markov settings [--cycles N] [--cycle-length L] [--time-units years] [--discount R] [--outcome-discount R]
+latris markov settings                         # the horizon, discounting, counting, WTP and units
+latris markov set-settings [--cycles N] [--cycle-length L] [--time-units years] [--discount R] [--outcome-discount R]
                        [--half-cycle/--no-half-cycle] [--count-at start|end] [--state-time-limit N] [--wtp W] [--cost-units U] [--outcome-units U]
-latris markov show | check
+latris markov show
 latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominance, the choice at the WTP
 # ranges and the PSA: `latris range set <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio]
 # [--strategy S]` (a transition "From -> To", or a state), `latris range correlate A B rho [--other-strategy S]`,
@@ -865,11 +869,12 @@ state a valid range; analyses report values outside it. `evaluate`, the sweep
 ```bash
 latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
 latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
-latris eq formula <node> "<formula>" <units> [--output] [--source] [--origin] [--verified] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
+latris eq formula <node> "<formula>" <units> [--output | --role computed|output] [--source] [--origin] [--verified] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
-latris eq show | check
-latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--rationale] [--source] [--remove]
+latris eq show
+latris eq scenario <name> --set "Quantity=value [units]" [-d DESCRIPTION] [--rationale] [--source]
+latris eq remove-scenario <name>
 latris eq scenarios
 latris eq evaluate [--scenario NAME …] [--set "Quantity=value"] [--no-record]
 # a range on an input or parameter: `latris range set <node> triangular --min --mode --max`; the sweep:

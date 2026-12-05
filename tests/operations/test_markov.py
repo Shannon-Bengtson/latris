@@ -306,7 +306,7 @@ def test_time_varying_spec_round_trip_psa_and_cli(built, tmp_path, git_identity)
     assert out.exit_code == 0 and "cycles 1–3" in out.output
     assert runner.invoke(app, ["markov", "reward", "Well", "--strategy", "Screening", "--cost", "900",
                                "--to-cycle", "1"]).exit_code == 0
-    assert runner.invoke(app, ["markov", "settings", "--no-half-cycle", "--count-at", "end"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "set-settings", "--no-half-cycle", "--count-at", "end"]).exit_code == 0
     show = runner.invoke(app, ["markov", "show"]).output
     assert "Values for some cycles only" in show and "cycle 1" in show
     p = markov.analyse(root=root)
@@ -484,13 +484,13 @@ def test_hazard_cli_and_route(built):
     assert "Hazards" in runner.invoke(app, ["markov", "show"]).output
     assert runner.invoke(app, ["markov", "transition", "Ill -> Dead", "0.4", "--to-cycle", "1", "--clock",
                                "state"]).exit_code == 0
-    assert runner.invoke(app, ["markov", "settings", "--state-time-limit", "15"]).exit_code == 0
-    assert runner.invoke(app, ["markov", "hazard", "Well -> Ill", "weibull", "--rate", "1", "--remove"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "set-settings", "--state-time-limit", "15"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "remove-hazard", "Well -> Ill"]).exit_code == 0
     c = TestClient(create_app(project_root=root))
     r = c.post("/api/markov/hazard", json={"link": "Well -> Ill", "distribution": "exponential", "rate": 0.05})
     assert r.status_code == 200 and r.json()["result"]["distribution"] == "exponential"
     assert c.get("/api/markov/model").json()["hazards"]
-    assert c.delete("/api/markov/hazard", params={"link": "Well -> Ill"}).status_code == 200
+    assert c.post("/api/markov/hazard/remove", json={"link": "Well -> Ill"}).status_code == 200
     assert c.post("/api/markov/hazard", json={"link": "Well -> Ill", "distribution": "weibull",
                                                "rate": 0.05}).status_code == 422
 
@@ -706,21 +706,21 @@ def test_timed_values_can_be_removed(project):
 
     runner = CliRunner()
     assert runner.invoke(app, ["markov", "transition", "Sick -> Dead", "0.2", "--from-cycle", "2"]).exit_code == 0
-    out = runner.invoke(app, ["markov", "transition", "Sick -> Dead", "--from-cycle", "2", "--remove"])
+    out = runner.invoke(app, ["markov", "remove-transition", "Sick -> Dead", "--from-cycle", "2"])
     assert out.exit_code == 0 and "removed" in out.output, out.output
     assert runner.invoke(app, ["markov", "transition", "Sick -> Dead"]).exit_code != 0  # no probability
-    out = runner.invoke(app, ["markov", "reward", "Sick", "--remove"])
+    out = runner.invoke(app, ["markov", "remove-reward", "Sick"])
     assert out.exit_code == 0 and "removed" in out.output, out.output
     assert not markov.get_rewards(root=project).entries
 
     c = TestClient(create_app(project_root=project))
     markov.set_transition("Sick -> Dead", 0.2, from_cycle=2, clock="state", root=project)
     markov.set_reward("Sick", cost=1, strategy=None, from_cycle=3, root=project)
-    assert c.delete("/api/markov/transition", params={"link": "Sick -> Dead", "from_cycle": 2}).status_code == 422
-    r = c.delete("/api/markov/transition", params={"link": "Sick -> Dead", "from_cycle": 2, "clock": "state"})
+    assert c.post("/api/markov/transition/remove", json={"link": "Sick -> Dead", "from_cycle": 2}).status_code == 422
+    r = c.post("/api/markov/transition/remove", json={"link": "Sick -> Dead", "from_cycle": 2, "clock": "state"})
     assert r.status_code == 200 and r.json()["commit_sha"]
-    assert c.delete("/api/markov/reward", params={"state": "Sick", "from_cycle": 3}).status_code == 200
-    assert c.delete("/api/markov/reward", params={"state": "Sick"}).status_code == 422
+    assert c.post("/api/markov/reward/remove", json={"state": "Sick", "from_cycle": 3}).status_code == 200
+    assert c.post("/api/markov/reward/remove", json={"state": "Sick"}).status_code == 422
 
 
 def test_show_json_lists_hazards(project):
@@ -733,6 +733,7 @@ def test_show_json_lists_hazards(project):
     _two_arms(project)
     markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=project)
     data = json.loads(CliRunner().invoke(app, ["--json", "markov", "show"]).output)
-    by = {h["strategy"]: h for h in data.get("result", data)["hazards"]}
-    assert by["all"]["distribution"] == "weibull" and by["all"]["shape"] == 1.5 and by["all"]["to"] == "Dead"
+    res = data["result"]
+    by = {res["labels"][h["strategy"]] if h["strategy"] else "all": h for h in res["hazards"]}
+    assert by["all"]["distribution"] == "weibull" and by["all"]["shape"] == 1.5
     assert by["New drug"]["hazard_ratio"] == 0.5 and by["New drug"]["distribution"] is None

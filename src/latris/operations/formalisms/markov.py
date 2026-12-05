@@ -113,7 +113,8 @@ def _claims(paths, section: str) -> list[str]:
         if p.get("choice"):
             claims.append(f"At {_money(s['wtp'], cu)} per {ou}, choose {p['choice']}.")
         elif inc and s["wtp"] is None:
-            claims.append("Set a willingness to pay (`latris markov settings --wtp`) to name the strategy to choose.")
+            claims.append("Set a willingness to pay (`latris markov set-settings --wtp`) to name the strategy to "
+                          "choose.")
     elif section == "gaps":
         if p["missing_cost"] or p["missing_utility"]:
             claims.append("States counted as costing nothing or worth nothing because no value is recorded: "

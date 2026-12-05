@@ -40,8 +40,8 @@ def client(project: Path) -> TestClient:
 def staged(client: TestClient) -> TestClient:
     """Three states and one strategy."""
     for s in ("Healthy", "Sick", "Dead"):
-        assert client.post("/api/markov/element", json={"node": s, "element": "state"}).status_code == 200
-    assert client.post("/api/markov/element", json={"node": "New drug", "element": "strategy"}).status_code == 200
+        assert client.post("/api/markov/element", json={"target": s, "element": "state"}).status_code == 200
+    assert client.post("/api/markov/element", json={"target": "New drug", "element": "strategy"}).status_code == 200
     return client
 
 
@@ -50,19 +50,19 @@ def _id(root: Path, label: str) -> str:
 
 
 def test_element_marks_a_state(client: TestClient, project: Path) -> None:
-    r = client.post("/api/markov/element", json={"node": "Healthy", "element": "state"})
+    r = client.post("/api/markov/element", json={"target": "Healthy", "element": "state"})
     assert r.status_code == 200
     body = r.json()
-    assert body["result"] == {"target_id": _id(project, "Healthy"), "element": "state"}
+    assert body["result"] == {"target_id": _id(project, "Healthy"), "label": "Healthy", "element": "state"}
     assert body["commit_sha"] == git.head_sha(project)
     assert markov.get_elements(root=project) == {_id(project, "Healthy"): "state"}
 
 
 def test_element_errors(client: TestClient, project: Path) -> None:
-    bad = client.post("/api/markov/element", json={"node": "Healthy", "element": "bogus"})
-    assert bad.status_code == 422 and "not a Markov element" in bad.json()["detail"]
-    assert client.post("/api/markov/element", json={"node": "Nope", "element": "state"}).status_code == 404
-    assert client.post("/api/markov/element", json={"node": "Healthy"}).status_code == 422
+    bad = client.post("/api/markov/element", json={"target": "Healthy", "element": "bogus"})
+    assert bad.status_code == 422 and "state" in str(bad.json()["detail"])
+    assert client.post("/api/markov/element", json={"target": "Nope", "element": "state"}).status_code == 404
+    assert client.post("/api/markov/element", json={"target": "Healthy"}).status_code == 422
     assert markov.get_elements(root=project) == {}
 
 
