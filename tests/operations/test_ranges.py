@@ -48,7 +48,7 @@ def test_a_point_outside_the_range_is_refused_in_its_units(manning):
 def test_an_option_the_type_doesnt_read_is_refused(manning):
     with pytest.raises(ValueError, match="--strategy doesn't apply to a"):
         ranges.set_range("equation_model", "Channel width", "uniform", {"min": 7, "max": 9},
-                         options=ranges.RangeOptions(strategy="A"), root=manning)
+                         strategy="A", root=manning)
 
 
 def test_a_dirichlet_goes_only_on_a_set_of_probabilities(manning):

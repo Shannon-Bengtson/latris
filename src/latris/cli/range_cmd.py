@@ -6,6 +6,8 @@ is the type's own (``Formalism.range_slot``, ``Formalism.range_options``).
 
 from __future__ import annotations
 
+from typing import Any
+
 import typer
 from rich.console import Console
 from rich.markup import escape
@@ -192,7 +194,7 @@ def correlate(
     from latris.operations import ranges
 
     mt = _type(model_type)
-    names = {"quantity": quantity, "strategy": strategy, "other_quantity": other_quantity,
+    names: dict[str, Any] = {"quantity": quantity, "strategy": strategy, "other_quantity": other_quantity,
              "other_strategy": other_strategy}
     if clear_:
         sha = ranges.clear_correlation(mt, target, other, **names)
