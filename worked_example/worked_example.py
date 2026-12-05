@@ -735,8 +735,16 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["node", "add", "Road Noise", "--kind", "variable"])
     ex.run(["node", "rename", "Road Noise", "Traffic Noise"])
     ex.run(["edge", "add", "Vehicle Emissions", "Traffic Noise", "--kind", "causal"])
+    ex.run(["edge", "retype", "Vehicle Emissions -> Traffic Noise", "association"])
+    ex.run(["node", "retype", "Traffic Noise", "event"])
     ex.run(["edge", "remove", "Vehicle Emissions -> Traffic Noise"])
     ex.run(["node", "remove", "Traffic Noise"])
+    ex.note("Several nodes and links can go as one change, so one undo puts them all back.")
+    ex.run(["node", "add", "Road Dust", "--kind", "variable"])
+    ex.run(["node", "add", "Street Sweeping", "--kind", "actor"])
+    ex.run(["edge", "add", "Street Sweeping", "Road Dust"])
+    ex.run(["node", "remove-many", "--node", "Road Dust", "--node", "Street Sweeping",
+            "--edge", "Street Sweeping -> Road Dust"])
 
     # ── 2b. Formalise: select model types ─────────────────────────────
     ex.section(
@@ -784,6 +792,7 @@ def build_example(ex: WorkedExample) -> None:
             "--rationale", "More vehicle emissions raise pollutant load, worsening the AQI."])
     for eid, pol in [(aqi_to_health, "-"), (green_to_aqi, "+"), (policy_to_em, "-")]:
         ex.run(["view", "set", "cld", eid, "polarity", pol])
+    ex.run(["view", "attributes", "cld", "polarity"])
     ex.note(
         "Any command that supports it can print JSON instead of text with the global "
         "--json flag — the form agents and the hosted MCP server use."
@@ -1059,8 +1068,8 @@ def build_example(ex: WorkedExample) -> None:
             "what happened to it and why; `remove` is for a mistake.")
     from latris.operations.provenance import list_entries as _list_entries
 
-    def _first(kind: str) -> str:
-        return _list_entries(kind, root=ex.root)[0].id
+    def _first(kind: str) -> str:  # the first still open (retiring a model type closed its decision)
+        return next(e.id for e in _list_entries(kind, root=ex.root) if e.closed is None)
 
     def _last(kind: str) -> str:
         return _list_entries(kind, root=ex.root)[-1].id
@@ -1981,14 +1990,14 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.run(["view", "auto-project", "cld"])
     ex.run(["view", "auto-project", "dag"])
-    ex.run(["mapping", "list", "--view", "cld"])
+    ex.run(["mapping", "list", "--model-type", "cld"])
     ex.note("Every factor and link is in every chosen model type unless a person leaves it out. Leaving one "
             "out is recorded, so adding everything again (as the app does when a type is opened) keeps it out, "
             "and its links leave the view with it; `mapping add` puts it back.")
     ex.run(["mapping", "leave-out", "Industrial Emissions", "dag",
             "--rationale", "Trying the DAG without point sources."])
     ex.run(["view", "auto-project", "dag"])
-    ex.run(["mapping", "list", "--view", "dag"])
+    ex.run(["mapping", "list", "--model-type", "dag"])
     ex.note("Putting it back as an AI suggestion leaves it proposed until a person approves it.")
     ex.run(["mapping", "add", "Industrial Emissions", "dag", "--ai-proposed"])
     ex.run(["mapping", "approve", "Industrial Emissions", "dag"])

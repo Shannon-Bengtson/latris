@@ -150,7 +150,7 @@ def test_remove_many_route(project: Path) -> None:
         client.post("/api/nodes", json={"label": label})
     r = client.post("/api/nodes/remove", json={"nodes": ["A", "B"]})
     assert r.status_code == 200, r.text
-    assert len(r.json()["removed_node_ids"]) == 2
+    assert len(r.json()["result"]["node_ids"]) == 2
     assert client.post("/api/history/undo").status_code == 200
     assert sorted(n["label"] for n in client.get("/api/nodes").json()) == ["A", "B"]
     assert client.post("/api/nodes/remove", json={}).status_code == 422

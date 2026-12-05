@@ -17,6 +17,13 @@ FoundationField = Literal["name", "background", "boundary", "exclusions", "predi
                 "granularity_level", "audience"]
 
 
+def _types(n: int) -> list[str]:
+    """The first ``n`` model types in the registry, for the examples (no type is named in shared code)."""
+    from latris.schema.model_types import list_model_types
+
+    return [t.id for t in list_model_types()[:n]]
+
+
 class Foundation(ProjectFoundation):
     """The foundation, and when the project was created and last changed (its first and latest commits)."""
 
@@ -78,11 +85,11 @@ def set_field(inp: FieldInput, ctx: OpContext) -> Done[Foundation]:
 
 
 class ModelsInput(BaseModel):
-    model_types: list[str] = Arg(help="Model type IDs to select (e.g. cld dag); `latris capabilities` lists them.")
+    model_types: list[str] = Arg(help="Model type IDs to select; `latris capabilities` lists them.")
 
 
 @operation("project.select-models", cli="project select-models", route=("PUT", "/api/project/models"),
-           step=MODEL_TYPE_STEP, mutates=True, output=Foundation, examples=[{"model_types": ["cld", "sd", "bn"]}])
+           step=MODEL_TYPE_STEP, mutates=True, output=Foundation, examples=lambda: [{"model_types": _types(3)}])
 def select_models(inp: ModelsInput, ctx: OpContext) -> Done[Foundation]:
     """Set the project's model types (without recording why: `project choose` does)."""
     from latris.operations.project import update_selected_models
@@ -92,7 +99,7 @@ def select_models(inp: ModelsInput, ctx: OpContext) -> Done[Foundation]:
 
 
 class ChooseInput(BaseModel):
-    model_type: str = Arg(help="Model type ID (e.g. sd).")
+    model_type: str = Arg(help="Model type ID.")
     rationale: str = Opt(..., "--rationale", help="Why this model type suits the question (the report's "
                                                   "Modelling Approach).")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help="Who decided: human-direct, ai-proposed, …",
@@ -101,7 +108,7 @@ class ChooseInput(BaseModel):
 
 @operation("project.choose", cli="project choose", route=("POST", "/api/project/choose"), step=MODEL_TYPE_STEP,
            mutates=True, output=Foundation,
-           examples=[{"model_type": "dag", "rationale": "The question is about one effect."}])
+           examples=lambda: [{"model_type": _types(2)[1], "rationale": "It suits the question."}])
 def choose(inp: ChooseInput, ctx: OpContext) -> Done[Foundation]:
     """Choose a model type and record why (or record a new reason for one already chosen)."""
     from latris.operations.project import add_model_choice
@@ -112,7 +119,7 @@ def choose(inp: ChooseInput, ctx: OpContext) -> Done[Foundation]:
 
 @operation("project.revise", cli="project revise", route=("POST", "/api/project/revise"), step=MODEL_TYPE_STEP,
            mutates=True, output=Foundation,
-           examples=[{"model_type": "cld", "rationale": "Feedback between workload and departures."}])
+           examples=lambda: [{"model_type": _types(1)[0], "rationale": "A new reason."}])
 def revise(inp: ChooseInput, ctx: OpContext) -> Done[Foundation]:
     """Record a new reason for a model type already chosen."""
     from latris.operations.project import revise_model_choice
@@ -122,12 +129,13 @@ def revise(inp: ChooseInput, ctx: OpContext) -> Done[Foundation]:
 
 
 class RetireInput(BaseModel):
-    model_type: str = Arg(help="Model type ID (e.g. sd).")
+    model_type: str = Arg(help="Model type ID.")
     rationale: str = Opt("", "--rationale", help="Why it no longer suits the question.")
 
 
 @operation("project.retire", cli="project retire", route=("POST", "/api/project/retire"), step=MODEL_TYPE_STEP,
-           mutates=True, output=Foundation, examples=[{"model_type": "bn", "rationale": "No data for the tables."}])
+           mutates=True, output=Foundation,
+           examples=lambda: [{"model_type": _types(3)[2], "rationale": "No longer suits."}])
 def retire(inp: RetireInput, ctx: OpContext) -> Done[Foundation]:
     """Stop using a model type, and record why. Its model stays in the project's history."""
     from latris.operations.project import retire_model_choice

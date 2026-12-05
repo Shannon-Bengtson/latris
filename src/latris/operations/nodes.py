@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from latris.operations._cascade import cascade_removed_ids
-from latris.operations._resolve import resolve_edge, resolve_entity
+from latris.operations._resolve import resolve_edge, resolve_edge_by_name, resolve_entity
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
@@ -170,7 +170,8 @@ def remove_many(
     paths, substrate = _load(root)
     entities = [resolve_entity(q, substrate.entities) for q in dict.fromkeys(node_queries)]
     node_ids = {e.id for e in entities}
-    edges = [resolve_edge(q, substrate.edges) for q in dict.fromkeys(edge_queries or [])]
+    edges = [resolve_edge_by_name(q, substrate) or resolve_edge(q, substrate.edges)
+             for q in dict.fromkeys(edge_queries or [])]
     own_edges = [e for e in edges if e.from_id not in node_ids and e.to_id not in node_ids]
     if not entities and not edges:
         raise ValueError("Nothing to remove: select factors or links first.")

@@ -1,11 +1,14 @@
+"""``latris attr set``: a node's or link's description or confidence. Built from the operation's spec
+(``operations/specs/attr.py``), as its route is."""
+
 from __future__ import annotations
+
+from typing import Any
 
 import typer
 from rich.console import Console
 
-from latris.cli._errors import handle_cli_errors
-from latris.cli._output import emit
-from latris.operations import attributes as ops
+from latris.cli._spec import command
 
 app = typer.Typer(help="Set attribute values on a target.", no_args_is_help=True)
 
@@ -14,27 +17,9 @@ PLACE = "build.structure"
 console = Console()
 
 
-@app.command("set")
-@handle_cli_errors
-def set_(
-    target: str = typer.Argument(..., help="Node ID/label or edge ID."),
-    attribute: str = typer.Argument(..., help="description | confidence"),
-    value: str = typer.Argument(
-        ...,
-        help="Attribute value. Confidence: low | medium | high | quantitative-pending | by-definition "
-        "(true by definition or accounting — needs no source).",
-    ),
-) -> None:
-    """Upsert an attribute value on a target (node or edge).
+def _set(r: Any, sha: str | None) -> None:
+    console.print(f"[green]set[/green] {r.attribute} on [cyan]{r.target_id}[/cyan]"
+                  + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
 
-    Maturity now lives on the parent entity/edge — see
-    ``latris mature`` and docs/engineering/SCHEMA_NOTES.md → "The ladder".
-    """
-    target_id, sha = ops.set_attribute(target, attribute, value)  # type: ignore[arg-type]
-    emit(
-        {"target_id": target_id, "attribute": attribute, "value": value},
-        commit_sha=sha,
-        human=lambda: console.print(
-            f"[green]set[/green] {attribute} on [cyan]{target_id}[/cyan] · commit [cyan]{sha[:10]}[/cyan]"
-        ),
-    )
+
+command(app, "attr.set", human=_set)

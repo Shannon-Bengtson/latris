@@ -24,7 +24,7 @@ one are by command group.
 | **Frame** | `project set`, `project show`, `project update` |
 | Frame: Question and scope | `project set-question` |
 | Frame: Model type selection | `project choose`, `project retire`, `project revise`, `project select-models` |
-| Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node rename`, `node show`, `view auto-project`, `view project`, `view set` |
+| Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `edge retype`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node remove-many`, `node rename`, `node retype`, `node show`, `view attributes`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
 | Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc test` |
@@ -185,18 +185,21 @@ own `latris build` keeps the origins and drops the people (it says how
 many checks it left): only an import or a person's build brings a check
 with it.
 
-## Substrate: Nodes And Edges
+## Model Map: Nodes And Edges
 
 ```bash
 latris node add <label> [--kind concept|variable|event|actor|state|decision|hazard]
 latris node list
 latris node show <id>
 latris node rename <id> <new-label>      # labels are unique (case-insensitive)
-latris node remove <id>                  # also removes its links and every row about them
+latris node retype <id> <kind>           # what kind of thing it is
+latris node remove <id> [--rationale …]  # also removes its links and every row about them
+latris node remove-many --node <id> … --edge <id|'From -> To'> …   # one commit, one undo
 
 latris edge add <from-id> <to-id> [--kind relation|causal|dependency|temporal|decomposition|conditional|informational|flow|support|logical|association]
 latris edge list
-latris edge remove <id>
+latris edge retype <id|'From -> To'> <kind>
+latris edge remove <id|'From -> To'>
 ```
 
 Without `--kind`, a link is a general one (`relation`) while the project has no model type: it
@@ -388,13 +391,14 @@ latris challenge list | show <challenge-id> | edit <challenge-id> ... | remove <
 ```bash
 latris mapping add <factor-or-link> <model-type>          # put it in (back in, if left out)
 latris mapping leave-out <factor-or-link> <model-type> [--rationale "..."]   # and keep it out
-latris mapping list [--view <model-type>]                 # mappings, and what's left out
+latris mapping list [--model-type <model-type>]           # mappings, and what's left out
 latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mapping
 
 latris view project <model-type>
 latris view auto-project <model-type>   # every factor and link not left out
 latris view set <model-type> <target> <attribute> <value> [--rationale "..."]
 latris view set fcm <edge> weight -- -0.7   # `--` before a negative number
+latris view attributes <model-type> <attribute>   # every value it holds, e.g. cld polarity
 latris view role <model-type> <node> <role>  # e.g. cld "Volunteer departures" outcome
 
 latris version milestone "..."

@@ -123,7 +123,7 @@ def test_retype_node(client: TestClient) -> None:
 def test_retype_edge(client: TestClient) -> None:
     a = client.post("/api/nodes", json={"label": "A"}).json()["result"]["id"]
     b = client.post("/api/nodes", json={"label": "B"}).json()["result"]["id"]
-    edge_id = client.post("/api/edges", json={"from_query": a, "to_query": b}).json()["result"]["id"]
+    edge_id = client.post("/api/edges", json={"from_node": a, "to_node": b}).json()["result"]["id"]
 
     resp = client.patch(f"/api/edges/{edge_id}/kind", json={"new_kind": "temporal"})
     assert resp.status_code == 200

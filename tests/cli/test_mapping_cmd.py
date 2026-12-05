@@ -46,7 +46,7 @@ def test_mapping_list_shows_rows_and_filters(two_node_project_root: Path, monkey
     assert "dag" in r.output
 
     # Filtered view: only cld rows.
-    r2 = runner.invoke(app, ["mapping", "list", "--view", "dag"])
+    r2 = runner.invoke(app, ["mapping", "list", "--model-type", "dag"])
     assert r2.exit_code == 0, r2.output
     assert "dag" in r2.output
     assert "cld" not in r2.output

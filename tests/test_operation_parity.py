@@ -51,7 +51,8 @@ def _blank(value: Any) -> Any:
 
 
 def _fixture(base: Path) -> Path:
-    """One project every example can run on: a two-factor loop with polarities, interpretation initialised, and a
+    """One project every example can run on: a two-factor loop with polarities (Burnout mapped to
+    the DAG by an AI, unchecked), interpretation initialised, and a
     small system dynamics model (a stock drained by a flow at a constant rate)."""
     from latris.operations import edges as edge_ops
     from latris.operations import nodes as node_ops
@@ -68,6 +69,9 @@ def _fixture(base: Path) -> Path:
     for src, dst in ((w, b), (b, w)):
         e, _ = edge_ops.add_edge(src.id, dst.id, kind="causal", root=root)
         view_attr_ops.set_view_attribute(e.id, "cld", "polarity", "+", root=root)
+    from latris.operations.mappings import map_to_view
+
+    map_to_view(b.id, "dag", ai_proposed=True, root=root)  # for mapping.approve (a type not selected)
     initialise_sections(root=root)
     _sd(root)
     _bn(root)
@@ -248,14 +252,12 @@ def test_operation_names_follow_their_commands() -> None:
 # a group ported to specs takes its entries off (#155).
 PRIVATE_IMPORTS_LEFT = {
     ("cli/dt_cmd.py", "latris.operations.formalisms.decision_tree", "_threshold_lines"),
-    ("cli/edge_cmd.py", "latris.operations._cascade", "records_about"),
     ("cli/ach_cmd.py", "latris.operations.formalisms.ach", "_SOURCE_WORDS"),
     ("cli/_errors.py", "latris.operations._resolve", "ResolveError"),
     ("cli/eq_cmd.py", "latris.operations._units", "display"),
     ("cli/analyse_cmd.py", "latris.operations._resolve", "resolve_target"),
     ("cli/markov_cmd.py", "latris.operations.markov", "_money"),
     ("cli/argument_cmd.py", "latris.operations.formalisms.argument_map", "_BASIS"),
-    ("cli/node_cmd.py", "latris.operations._cascade", "records_about"),
     ("cli/mcda_cmd.py", "latris.operations.formalisms.mcda", "_reversal_lines"),
     ("cli/contract_cmd.py", "latris.operations._units", "display"),
     ("cli/contract_cmd.py", "latris.operations._units", "with_units"),

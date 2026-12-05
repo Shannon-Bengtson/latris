@@ -37,8 +37,8 @@ def test_auto_project_maps_all_elements(client: TestClient) -> None:
     resp = client.post("/api/views/dag/auto-project")
     assert resp.status_code == 200
     data = resp.json()
-    assert "mappings" in data
-    assert len(data["mappings"]) >= 2  # at least the 2 nodes
+    assert "result" in data
+    assert len(data["result"]) >= 2  # at least the 2 nodes
 
 
 def test_add_mapping_creates_commit(client: TestClient, project_with_graph: Path) -> None:
@@ -47,11 +47,11 @@ def test_add_mapping_creates_commit(client: TestClient, project_with_graph: Path
     resp = client.post(
         "/api/views/mappings",
         json={
-            "l2_query": node_id,
-            "view_kind": "cld",
+            "target": node_id,
+            "model_type": "cld",
         },
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert resp.json()["result"]["l3_view"] == "cld"
 
 
@@ -64,18 +64,18 @@ def test_auto_project_again_writes_nothing(client: TestClient, project_with_grap
     client.post("/api/views/dag/auto-project")
     view = ProjectPaths(project_with_graph).view_yaml("dag")
     head, mtime = git.head_sha(project_with_graph), view.stat().st_mtime_ns
-    assert client.post("/api/views/dag/auto-project").json()["mappings"] == []
+    assert client.post("/api/views/dag/auto-project").json()["result"] == []
     assert git.head_sha(project_with_graph) == head and view.stat().st_mtime_ns == mtime
 
 
 def test_leave_out_and_put_back(client: TestClient) -> None:
     client.post("/api/views/cld/auto-project")
     node_id = client.get("/api/nodes").json()[0]["id"]
-    r = client.post("/api/views/mappings/leave-out", json={"l2_query": node_id, "view_kind": "cld", "rationale": "x"})
+    r = client.post("/api/views/mappings/leave-out", json={"target": node_id, "model_type": "cld", "rationale": "x"})
     assert r.status_code == 200 and r.json()["result"]["rationale"] == "x"
     client.post("/api/views/cld/auto-project")
     state = client.get("/api/state").json()["mappings"]
     assert node_id not in {m["l2_id"] for m in state["entries"] if m["l3_view"] == "cld"}
     assert [x["l2_id"] for x in state["left_out"]] == [node_id]
-    assert client.post("/api/views/mappings", json={"l2_query": node_id, "view_kind": "cld"}).status_code == 201
+    assert client.post("/api/views/mappings", json={"target": node_id, "model_type": "cld"}).status_code == 200
     assert client.get("/api/state").json()["mappings"]["left_out"] == []

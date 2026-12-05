@@ -40,8 +40,8 @@ def test_add_edge_nonexistent_source_404(client: TestClient, project: Path) -> N
     resp = client.post(
         "/api/edges",
         json={
-            "from_query": "node_DOESNOTEXIST12345678ABCDE",
-            "to_query": b.id,
+            "from_node": "node_DOESNOTEXIST12345678ABCDE",
+            "to_node": b.id,
         },
     )
     assert resp.status_code == 404
@@ -52,8 +52,8 @@ def test_add_edge_nonexistent_target_404(client: TestClient, project: Path) -> N
     resp = client.post(
         "/api/edges",
         json={
-            "from_query": a.id,
-            "to_query": "node_DOESNOTEXIST12345678ABCDE",
+            "from_node": a.id,
+            "to_node": "node_DOESNOTEXIST12345678ABCDE",
         },
     )
     assert resp.status_code == 404

@@ -31,7 +31,7 @@ def _commit_count(root: Path) -> int:
 
 def test_add_and_list_nodes(client: TestClient) -> None:
     resp = client.post("/api/nodes", json={"label": "Price", "kind": "variable"})
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     data = resp.json()
     assert data["result"]["label"] == "Price"
     assert data["result"]["kind"] == "variable"
@@ -63,11 +63,11 @@ def test_rename_node(client: TestClient) -> None:
 def test_remove_node_cascades_edges(client: TestClient) -> None:
     a = client.post("/api/nodes", json={"label": "A"}).json()["result"]["id"]
     b = client.post("/api/nodes", json={"label": "B"}).json()["result"]["id"]
-    client.post("/api/edges", json={"from_query": a, "to_query": b})
+    client.post("/api/edges", json={"from_node": a, "to_node": b})
 
     resp = client.delete(f"/api/nodes/{a}")
     assert resp.status_code == 200
-    assert len(resp.json()["removed_edge_ids"]) == 1
+    assert len(resp.json()["result"]["edge_ids"]) == 1
     assert client.get("/api/edges").json() == []
 
 
@@ -83,8 +83,8 @@ def test_add_and_list_edges(client: TestClient) -> None:
     a = client.post("/api/nodes", json={"label": "X"}).json()["result"]["id"]
     b = client.post("/api/nodes", json={"label": "Y"}).json()["result"]["id"]
 
-    resp = client.post("/api/edges", json={"from_query": a, "to_query": b, "kind": "causal"})
-    assert resp.status_code == 201
+    resp = client.post("/api/edges", json={"from_node": a, "to_node": b, "kind": "causal"})
+    assert resp.status_code == 200
     edge = resp.json()["result"]
     assert edge["from_id"] == a
     assert edge["to_id"] == b
@@ -96,7 +96,7 @@ def test_add_and_list_edges(client: TestClient) -> None:
 def test_remove_edge(client: TestClient) -> None:
     a = client.post("/api/nodes", json={"label": "X"}).json()["result"]["id"]
     b = client.post("/api/nodes", json={"label": "Y"}).json()["result"]["id"]
-    edge_id = client.post("/api/edges", json={"from_query": a, "to_query": b}).json()["result"]["id"]
+    edge_id = client.post("/api/edges", json={"from_node": a, "to_node": b}).json()["result"]["id"]
 
     resp = client.delete(f"/api/edges/{edge_id}")
     assert resp.status_code == 200
@@ -105,7 +105,7 @@ def test_remove_edge(client: TestClient) -> None:
 
 def test_self_loop_rejected(client: TestClient) -> None:
     a = client.post("/api/nodes", json={"label": "X"}).json()["result"]["id"]
-    resp = client.post("/api/edges", json={"from_query": a, "to_query": a})
+    resp = client.post("/api/edges", json={"from_node": a, "to_node": a})
     assert resp.status_code == 422
 
 
@@ -119,7 +119,7 @@ def test_set_attribute(client: TestClient, project: Path) -> None:
 
     resp = client.put(f"/api/attributes/{node_id}/description", json={"value": "Retail price level"})
     assert resp.status_code == 200
-    assert resp.json()["target_id"] == node_id
+    assert resp.json()["result"]["target_id"] == node_id
 
 
 # ── References ────────────────────────────────────────────────────────
@@ -205,7 +205,7 @@ def test_log_decision(client: TestClient) -> None:
 def test_challenge_lifecycle(client: TestClient) -> None:
     a = client.post("/api/nodes", json={"label": "A"}).json()["result"]["id"]
     b = client.post("/api/nodes", json={"label": "B"}).json()["result"]["id"]
-    edge_id = client.post("/api/edges", json={"from_query": a, "to_query": b}).json()["result"]["id"]
+    edge_id = client.post("/api/edges", json={"from_node": a, "to_node": b}).json()["result"]["id"]
 
     # Open
     resp = client.post(
