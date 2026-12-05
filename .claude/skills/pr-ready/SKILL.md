@@ -39,7 +39,9 @@ as a pass.
    these notes, this folder) gets `[skip ci]` in every commit message and in the squash-merge
    title; run the tests that read docs locally first
    (`python -m pytest tests/operations/test_foundations.py tests/test_places.py tests/server/test_help_topics.py`).
-   Anything else runs CI.
+   Anything else runs CI: check its commit messages (and the squash-merge message, which
+   GitHub fills from them) don't contain the marker anywhere, even in a sentence about it.
+   GitHub skips the run on the text alone.
 10. **Issues**: close the issue the change finishes (`Closes #n` in the pull request); open one
     for anything you found and left.
 11. **Commit** everything; never to `main`. Don't bump the version, tag or release: that is the
