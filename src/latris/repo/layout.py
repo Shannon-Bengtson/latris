@@ -77,10 +77,6 @@ class ProjectPaths:
     def preferred_version_file(self) -> Path:
         return self.state_dir / "preferred-version"
 
-    @property
-    def cpts_dir(self) -> Path:
-        return self.state_dir / "cpts"  # v2+, CSV quantitative data
-
     # Research base
     @property
     def research_base_dir(self) -> Path:

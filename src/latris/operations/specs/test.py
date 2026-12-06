@@ -227,9 +227,7 @@ class TestAddInput(TestCriterion):
     ``set_to``, ``do``, ``from_scenario``, ``across``), its criterion, and what a test of another type, against
     data, of an implied independence or a refutation reads."""
 
-    kind: str = Arg(help="The kind of test: direction, monotonic, magnitude, response-size, extreme-condition, "
-                         "limiting-case, ordering, published-value, agreement, held-out-fit, implied-independence "
-                         "or refutation (`latris test kinds`).")
+    kind: str = Arg(help="The kind of test, e.g. direction or held-out-fit (`latris test kinds` lists every one).")
     statement: str | None = Arg(None, help="What the test says, in a sentence (written for you when left out).")
     observe: str = Opt(..., "--observe", help="The output the test reads: a factor's label or ID.")
     cell: str | None = Opt(None, "--cell", help="Which of the factor's results, when it has several.")

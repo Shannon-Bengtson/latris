@@ -1,0 +1,10 @@
+# Wording a reader or a prompt still meets, per rule and file, when the wording guard arrived
+# (tests/test_wording_guard.py): "substrate" for the model map, and "causal" in the help topic of a model
+# type whose links aren't causes. This list only shrinks: reword the text, then lower the file's count here
+# (or take it off at 0).
+substrate src/latris/ai/context/_shared.py 1
+substrate src/latris/ai/prompts/model.py 1
+substrate src/latris/ai/proposals/elements.py 1
+substrate src/latris/ai/proposals/interrogation.py 1
+substrate src/latris/server/help_topics/verify-claim-against-source.md 1
+causal src/latris/server/help_topics/model-type-ft.md 1

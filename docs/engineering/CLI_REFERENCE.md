@@ -114,8 +114,9 @@ the prose companion (docs/FOUNDATIONS.md, bundled in the wheel).
 (`src/latris/replications/`): textbook models (the Asia network, Bass
 diffusion, the SIR epidemic, Lotka-Volterra, Pearl's, Korb & Nicholson's and
 Kosko's examples, DAGitty's example DAGs, Senge's archetypes, and a seminal
-example for each of Markov, decision tree, argument map, fault tree, equation
-model, process tracing and global sensitivity)
+example for each of Markov, decision tree, argument map, fault tree, event
+tree, bow-tie, MCDA, ACH, equation model, process tracing and global
+sensitivity)
 rebuilt from a build spec, with the results each must reproduce. `check`
 builds each into a temporary project, runs its analyses and prints expected
 against computed values, with where each expected value comes from
@@ -668,7 +669,8 @@ latris range set <node> --n 20 [--row "Parent=state,..."]   # how well a table i
 latris bn set-scenario NAME [-e node=state] [-s ...] [--likelihood ...] [--set node=state] [-t "Node[Parent=state]=0.1,0.9"]
                             [--extends NAME] [-d DESCRIPTION] [--rationale] [--source] [--origin]
                                                # a named what-if: observations, settings and table overrides; the model is unchanged
-latris bn scenarios | remove-scenario NAME     # list them and what each changes; remove one (not one another extends)
+latris bn scenarios                            # list them and what each changes
+latris bn remove-scenario NAME                 # remove one (not one another extends)
 latris bn compare <target> -S NAME [-S NAME ...] [--state s] [--reference baseline|NAME] [-e ...] [-s ...] [--likelihood ...]
                             [--runs 500] [--seed 1234] [--max-seconds 60] [--no-record]
                                                # P(target = state) under the baseline and each scenario, on the same table draws
@@ -706,7 +708,8 @@ latris check structure --type sd               # readiness incl. dimensional con
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--apply-to-all "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--time-units U] [--max-points N] [--no-record]
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
 latris sd set-scenario NAME --set "Var=value [units]" ... [--description] [--rationale] [--source] [--origin]
-latris sd scenarios | remove-scenario NAME
+latris sd scenarios
+latris sd remove-scenario NAME
 latris scenario list                      # every saved scenario of every model type, with its ID and whether it is checked
 latris scenario rename NAME NEW_NAME      # entries about it and the results that ran it stay with it
 latris range set <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [...]   # see Ranges; then
@@ -902,7 +905,8 @@ latris argument element <node> <conclusion|claim|question>
 latris argument link "Premise -> Claim" [--relation supports|attacks] [--reason NAME] [--warrant W]
                      [--qualifier certainly|probably|possibly] [--notes] [--source] [--origin] [--verified]
 latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--verified]
-latris argument show | check
+latris argument show
+latris argument check
 latris argument analyse [--no-record]          # stands / defeated / undecided, reasons, objections, linchpins
 ```
 

@@ -32,8 +32,9 @@ When a project is shared with collaborators, each version is either **local** (o
 
 - **🔒 Local** — only you have it; publish it to share.
 - **✓ Shared** — in sync with the project.
-- **⬆ N to publish** — you have changes the project has not seen yet.
+- **⬆ Unpublished** — you have changes the project has not seen yet.
 - **⬇ Updates** — the shared copy has changes; use **Get latest**.
+- **⤲ Diverged** — you and a collaborator both changed it; reconcile the two.
 - **👻 Ghost** — a version a collaborator published that is not in your workspace yet; **add it** to bring it in.
 
 These replace any notion of "push" and "pull" — you publish a version and get the latest for a version; the version tree is where collaboration lives.

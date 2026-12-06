@@ -75,7 +75,7 @@ TARGET_KINDS: tuple[TargetKind, ...] = (
     PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,
 )
 
-# Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Order of work"):
+# Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Targets"):
 # each needs its provenance shown where the thing is shown before entries may be written about it.
 NOT_YET_TARGETS: dict[IDKind, str] = {}
 

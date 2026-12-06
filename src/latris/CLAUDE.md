@@ -19,7 +19,7 @@ All access to these concerns goes through exactly one file:
 - `repo/yaml_io.py` — every YAML read/write (atomic via .tmp +
   os.replace; thread-safe via per-call YAML instances in server)
 - `repo/layout.py` — every path, via the frozen `ProjectPaths`
-  dataclass (~30 properties)
+  dataclass
 - `operations/commit.py` — every commit (`auto_commit`), plus
   batch grouping via `ContextVar`
 - `schema/ids.py` — every ID (ULID-based, prefix-resolvable)
@@ -107,8 +107,8 @@ new kind of target is a registry entry, a way to find it in
 `tests/operations/test_every_entry_every_target.py` names what is missing. A writer of one passes what it was given
 through `operations/targets.py::resolve` and stores the ID; never store
 the text a caller typed, and never resolve a target any other way
-(`tests/operations/test_targets.py` checks). Design and the remaining
-steps: `docs/engineering/PROVENANCE.md`.
+(`tests/operations/test_targets.py` checks). Design, and what is still
+open: `docs/engineering/PROVENANCE.md`.
 
 ## What produced a thing
 

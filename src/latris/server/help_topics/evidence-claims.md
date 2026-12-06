@@ -17,7 +17,7 @@ Latris does not treat a reference as evidence for an entire node or edge by defa
 
 ## Audit axes on evidence
 
-Each evidence link carries four orthogonal axes so a reviewer can answer four separate questions about it:
+Each evidence link carries five orthogonal axes so a reviewer can answer five separate questions about it:
 
 - **Who proposed it?** Its origin: a person, or an AI (`ai-proposed`). An AI agent running `latris evidence add` attaches the citation as its proposal.
 - **What did the proposer see?** `source_access`: title only, abstract, full-text chunk, or full text.
@@ -52,4 +52,4 @@ A defensible model needs to show which exact claim is supported and who accepted
 
 ## A dataset as evidence
 
-A dataset in the project can be cited on a claim as a source can: `latris evidence add <thing> <attribute> --dataset <name> --column <column>`, with `--statistic` and `--value` for what was measured and what it came to. It is the same kind of record, shown in the same places, and it names the dataset in place of a source (see *Gather Data*).
+A dataset in the project can be cited on a claim as a source can: `latris evidence add <thing> <attribute> --dataset <name> --column <column>`, with `--statistic` and `--value` for what was measured and what it came to. It is the same kind of record, shown in the same places, and it names the dataset in place of a source (see *Data Workspace*).

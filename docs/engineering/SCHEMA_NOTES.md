@@ -264,11 +264,15 @@ milestone). These are history and are kept.
 
 ## Entity → file map
 
+Every file a project can hold. The paths come from `repo/layout.py` (`ProjectPaths`), the one place
+that names them; `tests/test_docs_guard.py` fails if this table names a path `ProjectPaths` can't make,
+or leaves out one it can.
+
 | Design term | Pydantic model | On-disk file |
 |---|---|---|
 | Project foundation | `ProjectFoundation` | `project.yaml` |
 | Imports | `ImportLog` | `provenance/imports.yaml` (only in a project a model was brought into: a library model, a share link, a spec from another project; see "The record of an import"). It is the only record of which library model a project began from |
-| Research base refs | `ReferenceLibrary` | `research-base/references.yaml` (structured store; `references.bib` is created empty and reserved for BibTeX import/export) |
+| Research base refs | `ReferenceLibrary` | `research-base/references.yaml` (structured store; `research-base/references.bib` is created empty and reserved for BibTeX import/export) |
 | Research notes | *(Markdown, free-form)* | `research-base/notes.md` |
 | Substrate (L2) | `Substrate` | `substrate/conceptual.yaml` |
 | Attribute: description | `DescriptionSet` | `substrate/attributes/descriptions.yaml` |
@@ -290,66 +294,76 @@ milestone). These are history and are kept.
 | Challenges | `ChallengeLog` | `provenance/challenges.yaml` |
 | AI interactions | `AIInteraction` (one per line) | `ai/interactions.jsonl` |
 | AI project context | *(Markdown, free-form)* | `ai/project-context.md` |
-| Layout (excluded from semantic diff) | `LayoutFile` | `layout/<view>.layout.yaml` |
+| Layout (excluded from semantic diff) | `CanvasLayout` | `layout/canvas.layout.yaml` |
 | Elicitation index | `ElicitationLog` | `provenance/elicitations.yaml` |
 | Per-session elicitation | `ElicitationSession` | `provenance/elicitations/<YYYY-MM-DD>-<slug>.yaml` |
-| View roles | `ViewRoleMap` | `views/roles/{view_kind}-roles.yaml` | **built** |
-| Model settings | `SDSettings` / `FCMSettings` / `MarkovSettings` | per run (CLI options); not stored | **built** (schema) |
-| Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` | **built** (SD, BN, fault tree, bow-tie, event tree) |
-| Datasets | `DatasetLibrary` | `data/datasets.yaml` | **built** |
-| Committed dataset files | *(arbitrary content)* | `data/files/<name>` | **built** |
-| Dataset action log | `DataActionLog` | `data/actions/{dataset_id}.yaml` | **built** |
-| Dataset versions | `DatasetVersionLibrary` | `data/versions.yaml` | **built** |
-| Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`) | `analysis/runs.jsonl` | **built** |
-| Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` | **built** |
-| Results hidden from reports | `ReportSelection` | `analysis/report.yaml` | **built** |
-| SD scenarios | `SDScenarioSet` | `views/parameters/sd-scenarios.yaml` | **built** |
-| BN CPTs | `BNCPTFile` | `views/parameters/bn-cpt.yaml` |
+| View roles | `RoleSet` | `views/roles/{view_kind}-roles.yaml` |
+| Model settings | `SDSettings` / `FCMSettings` / `BNSettings` (a run's), `SDStoredSettings` (SD's stored clock, under the run's CLI options) | `views/parameters/sd-settings.yaml`; FCM and BN per run only (Markov's: below) |
+| Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` |
+| Datasets | `DatasetLibrary` | `data/datasets.yaml` |
+| Committed dataset files | *(arbitrary content)* | `data/files/<name>` |
+| Dataset action log | `DataActionLog` | `data/actions/{dataset_id}.yaml` |
+| Dataset versions | `DatasetVersionLibrary` | `data/versions.yaml` |
+| Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`) | `analysis/runs.jsonl` |
+| Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` |
+| Results hidden from reports | `ReportSelection` | `analysis/report.yaml` |
+| SD scenarios | `SDScenarioSet` | `views/parameters/sd-scenarios.yaml` |
+| BN CPTs | `CPTSet` | `views/parameters/bn-cpt.yaml` |
 | SD equations (flows + auxiliaries) | `SDEquationSet` | `views/parameters/sd-equations.yaml` |
 | SD stock initial values | `SDStockSet` | `views/parameters/sd-initial_value.yaml` |
 | SD constants | `SDConstantSet` | `views/parameters/sd-constant.yaml` |
 | SD table functions | `SDTableSet` | `views/parameters/sd-table.yaml` |
 | SD classification (stock/flow/auxiliary/constant/source_sink) | `RoleSet` | `views/roles/sd-roles.yaml` |
-| SCM coefficients | `DAGCoefficientsFile` | `views/parameters/dag-coefficients.yaml` |
-| Fault-tree gates (and/or/vote k) | `FTGateSet` | `views/parameters/fault_tree-gate.yaml` | **built** |
-| Fault-tree basic-event probabilities | `FTProbabilitySet` | `views/parameters/fault_tree-probability.yaml` | **built** |
-| Fault-tree event types (top/intermediate/basic/undeveloped) | `RoleSet` | `views/roles/fault_tree-roles.yaml` | **built** |
-| Bow-tie barriers (type, status, owner, PFD) | `BTBarrierSet` | `views/parameters/bow_tie-barrier.yaml` | **built** |
-| Bow-tie threat frequencies | `BTFrequencySet` | `views/parameters/bow_tie-frequency.yaml` | **built** |
-| Bow-tie elements (hazard/top event/threat/consequence/barrier/escalation factor) | `RoleSet` | `views/roles/bow_tie-roles.yaml` | **built** |
-| Event-tree heading order and sequences | `ETStructure` | `views/parameters/event_tree-structure.yaml` | **built** |
-| Event-tree branch probabilities (P(yes), optionally conditional) | `ETProbabilitySet` | `views/parameters/event_tree-probability.yaml` | **built** |
-| Event-tree initiating frequency | `ETFrequencySet` | `views/parameters/event_tree-frequency.yaml` | **built** |
-| Event-tree elements (initiating event/heading/end state) | `RoleSet` | `views/roles/event_tree-roles.yaml` | **built** |
-| Process-tracing priors on ToC links | `PTPriorSet` | `views/parameters/theory_of_change-pt_prior.yaml` | **built** |
-| Process-tracing tests (P(E\|H), P(E\|¬H), found) | `PTTestSet` | `views/parameters/theory_of_change-pt_test.yaml` | **built** |
-| MCDA criteria (swing weight, direction, scale) | `MCDACriterionSet` | `views/parameters/mcda-criterion.yaml` | **built** |
-| MCDA scores (option × criterion) | `MCDAScoreSet` | `views/parameters/mcda-score.yaml` | **built** |
-| MCDA elements (option/criterion) | `RoleSet` | `views/roles/mcda-roles.yaml` | **built** |
-| ACH ratings (evidence item × hypothesis) | `ACHRatingSet` | `views/parameters/ach-rating.yaml` | **built** |
-| ACH evidence-item credibility and relevance | `ACHItemSet` | `views/parameters/ach-item.yaml` | **built** |
-| ACH elements (hypothesis/evidence_item) | `RoleSet` | `views/roles/ach-roles.yaml` | **built** |
-| Decision-tree branches (label, probability, value) | `DTBranchSet` | `views/parameters/decision_tree-branch.yaml` | **built** |
-| Decision-tree payoffs | `DTPayoffSet` | `views/parameters/decision_tree-payoff.yaml` | **built** |
-| Decision-tree chance-node uncertainty names | `DTChanceSet` | `views/parameters/decision_tree-chance.yaml` | **built** |
-| Decision-tree objective and units | `DTSettings` | `views/parameters/decision_tree-settings.yaml` | **built** |
-| Markov transitions (per strategy) | `MarkovTransitionSet` | `views/parameters/markov-transition.yaml` | **built** |
-| Markov costs and utilities (per state, per strategy) | `MarkovRewardSet` | `views/parameters/markov-reward.yaml` | **built** |
-| Markov starting cohort | `MarkovStartSet` | `views/parameters/markov-start.yaml` | **built** |
-| Markov settings | `MarkovSettings` | `views/parameters/markov-settings.yaml` | **built** |
-| Node state spaces | `NodeStateSpacesFile` | `views/parameters/node-state-spaces.yaml` |
-| BN scenarios | `BNScenarioSet` | `views/parameters/bn-scenarios.yaml` | **built** |
-| FCM link weights | view attribute `weight` | `views/parameters/fcm-weight.yaml` | **built** |
-| Equation-model values, formulas and scenarios | see [`EQUATION_MODEL.md`](EQUATION_MODEL.md) | `views/parameters/equation_model-{value,formula,scenarios}.yaml` | **built** |
-| Argument-map links and claims | see [`ARGUMENT_MAP.md`](ARGUMENT_MAP.md) | `views/parameters/argument_map-{link,claim}.yaml` | **built** |
-| Model contracts (inputs and outputs) | see [`PREDICT.md`](PREDICT.md) | `views/contracts/<model_type>.yaml` | **built** |
-| Model-type choices and their reasons | `Decision` about the project, attribute `model_type:<id>` | `provenance/decisions.yaml` | **built** |
+| Fault-tree gates (and/or/vote k) | `FTGateSet` | `views/parameters/fault_tree-gate.yaml` |
+| Fault-tree basic-event probabilities | `FTProbabilitySet` | `views/parameters/fault_tree-probability.yaml` |
+| Fault-tree event types (top/intermediate/basic/undeveloped) | `RoleSet` | `views/roles/fault_tree-roles.yaml` |
+| Bow-tie barriers (type, status, owner, PFD) | `BTBarrierSet` | `views/parameters/bow_tie-barrier.yaml` |
+| Bow-tie threat frequencies | `BTFrequencySet` | `views/parameters/bow_tie-frequency.yaml` |
+| Bow-tie elements (hazard/top event/threat/consequence/barrier/escalation factor) | `RoleSet` | `views/roles/bow_tie-roles.yaml` |
+| Event-tree heading order and sequences | `ETStructure` | `views/parameters/event_tree-structure.yaml` |
+| Event-tree branch probabilities (P(yes), optionally conditional) | `ETProbabilitySet` | `views/parameters/event_tree-probability.yaml` |
+| Event-tree initiating frequency | `ETFrequencySet` | `views/parameters/event_tree-frequency.yaml` |
+| Event-tree elements (initiating event/heading/end state) | `RoleSet` | `views/roles/event_tree-roles.yaml` |
+| Process-tracing priors on ToC links | `PTPriorSet` | `views/parameters/theory_of_change-pt_prior.yaml` |
+| Process-tracing tests (P(E\ | H), P(E\ | ¬H), found) | `PTTestSet` | `views/parameters/theory_of_change-pt_test.yaml` | **built** |
+| MCDA criteria (swing weight, direction, scale) | `MCDACriterionSet` | `views/parameters/mcda-criterion.yaml` |
+| MCDA scores (option × criterion) | `MCDAScoreSet` | `views/parameters/mcda-score.yaml` |
+| MCDA elements (option/criterion) | `RoleSet` | `views/roles/mcda-roles.yaml` |
+| ACH ratings (evidence item × hypothesis) | `ACHRatingSet` | `views/parameters/ach-rating.yaml` |
+| ACH evidence-item credibility and relevance | `ACHItemSet` | `views/parameters/ach-item.yaml` |
+| ACH elements (hypothesis/evidence_item) | `RoleSet` | `views/roles/ach-roles.yaml` |
+| Decision-tree branches (label, probability, value) | `DTBranchSet` | `views/parameters/decision_tree-branch.yaml` |
+| Decision-tree payoffs | `DTPayoffSet` | `views/parameters/decision_tree-payoff.yaml` |
+| Decision-tree chance-node uncertainty names | `DTChanceSet` | `views/parameters/decision_tree-chance.yaml` |
+| Decision-tree objective and units | `DTSettings` | `views/parameters/decision_tree-settings.yaml` |
+| Markov transitions (per strategy) | `MarkovTransitionSet` | `views/parameters/markov-transition.yaml` |
+| Markov costs and utilities (per state, per strategy) | `MarkovRewardSet` | `views/parameters/markov-reward.yaml` |
+| Markov starting cohort | `MarkovStartSet` | `views/parameters/markov-start.yaml` |
+| Markov settings | `MarkovSettings` | `views/parameters/markov-settings.yaml` |
+| BN state spaces | `StateSpaceSet` | `views/parameters/bn-state_space.yaml` |
+| BN scenarios | `BNScenarioSet` | `views/parameters/bn-scenarios.yaml` |
+| FCM link weights | view attribute `weight` | `views/parameters/fcm-weight.yaml` |
+| Equation-model values, formulas and scenarios | see [`EQUATION_MODEL.md`](EQUATION_MODEL.md) | `views/parameters/equation_model-{value,formula,scenarios}.yaml` |
+| Argument-map links and claims | see [`ARGUMENT_MAP.md`](ARGUMENT_MAP.md) | `views/parameters/argument_map-{link,claim}.yaml` |
+| Model contracts (inputs and outputs) | see [`PREDICT.md`](PREDICT.md) | `views/contracts/<model_type>.yaml` |
+| Model-type choices and their reasons | `Decision` about the project, attribute `model_type:<id>` | `provenance/decisions.yaml` |
+| Findings | `Finding` (one per line) | `analysis/findings.jsonl` |
+| Interpretation sections | `InterpretationStore` | `analysis/interpretation.yaml` |
+| Report presets | `ReportConfigStore` | `communicate/report_config.yaml` |
+| Review sessions (review packs sent and returned) | `ReviewSessionLog` | `provenance/review-sessions.yaml` |
+| Members of a shared project | `MembersFile` | `provenance/members.yaml` |
+| Saved reference passages | *(text, one file per reference)* | `ai/reference-extracts/` |
+| Report draft | *(Markdown, created empty by `init`)* | `reports/draft.md` |
+| Story, explorers and their assets | *(written by the app's presentation plugin; latris only reserves the paths)* | `communicate/story.yaml`, `communicate/explorers.yaml`, `communicate/assets/`, `reports/exports/` |
+| Schema version | *(a single integer; see "Schema version")* | `.graph-tooling/version` |
+| This version's place in the lineage | `LineageNode` | `.graph-tooling/lineage-node.yaml` |
+| Milestones | `MilestoneLog` | `.graph-tooling/milestones.yaml` |
+| The version a shared project opens on | *(an ID, one line)* | `.graph-tooling/preferred-version` |
+| Telemetry mirror (gitignored, never shared) | *(one event per line; see TELEMETRY.md)* | `.graph-tooling/telemetry.jsonl` |
 
 **Parameterized views and the analysis layer.** The `views/parameters/*`
-files hold the quantification of a structure the modeller already drew —
-e.g. `dag-coefficients.yaml` carries regression coefficients (the
-**Regression** model type is a DAG whose edges have fitted/elicited
-magnitudes). Each parameter cell is provenance-bearing and challengeable,
+files hold the quantification of a structure the modeller already drew.
+Each parameter cell is provenance-bearing and challengeable,
 which is what keeps these models inside the inspectability test (see
 [`ARCHITECTURE.md`](ARCHITECTURE.md) → Layer 3). `ParameterUncertaintySet`
 annotates any such cell with a distribution; **Monte Carlo / PSA / EVPI**
@@ -698,15 +712,15 @@ Full design in the DATA_AND_ANALYSIS design spec (held in the private design doc
 ## Quantitative parameters per view
 
 Per-formalism parameter files live under `views/parameters/`:
-`bn-cpt.yaml`, `sd-equations.yaml`, `markov-transitions.yaml`,
-`dag-coefficients.yaml`, `fault_tree-probability.yaml`, plus shared
-`node-state-spaces.yaml`. Each parameter cell is keyed
+`bn-cpt.yaml`, `bn-state_space.yaml`, `sd-equations.yaml`,
+`markov-transition.yaml`, `fault_tree-probability.yaml`. Each parameter cell is keyed
 `(target_id, parameter_name, ...)` and carries the same `origin /
 checked / source_id / rationale` block as attributes —
 so a CPT row produced by SHELF elicitation, fitted from data, or
 typed in by hand all coexist with full per-row audit. Validation
 (does every required cell exist? does it conform to the view's
-constraints?) lands as the `compile <view>` command. Full design in the
+constraints?) is each type's readiness check today (`operations/readiness.py`,
+e.g. `latris bn check`); a `compile <view>` command is planned. Full design in the
 PARAMETERS design spec (held in the private design docs).
 
 ## On-disk format is ours, by design
@@ -774,13 +788,14 @@ structure / fault trees / bow ties) plausibly fit the same architecture
 with **additive** changes only — no schema migration. We've designed for
 that explicitly: `EntityKind` (7 substrate values: concept, variable,
 event, actor, state, decision, hazard) and `EdgeKind` (14 values) are
-`Literal[...]` enums and new view kinds inherit from `_ViewBase`.
+`Literal[...]` enums and a new view kind is a registry entry (one `View` class, its `kind` checked against
+`MODEL_TYPE_REGISTRY`).
 **Formalism-specific entity classifications** (stock, chance, goal, gate,
 barrier, place, transition, etc.) live in a separate **view role layer**
 (`schema/roles.py` + `operations/view_roles.py`), not in the substrate
 `EntityKind`. This keeps the substrate vocabulary universal while letting
 each formalism assign its own semantic roles. Each future formalism adds
-a role mapping and (if needed) a `ViewX` with its own constraint validator.
+a role mapping and (if needed) structural validators on its `ModelTypeSpec`.
 
 **The model map is formalism-free; no model type is its default.** A project with no model type
 selected is a model map and nothing more. It is never read as a causal loop diagram (or any type) by
