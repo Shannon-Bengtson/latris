@@ -26,7 +26,7 @@ from latris.operations.uncertainty_problem import (
 )
 
 
-def _threshold_lines(p: dict[str, Any]) -> list[str]:
+def threshold_lines(p: dict[str, Any]) -> list[str]:
     out = []
     for x in p["thresholds"]:
         moves = []
@@ -64,7 +64,7 @@ def _render(p: dict[str, Any]) -> list[str]:
                     "(treating the uncertainties as independent).", ""]
         out += [f"Not priced: {s}." for s in ev["skipped"]]
     if p["thresholds"]:
-        out += [""] + [f"- {line}" for line in _threshold_lines(p)] + [""]
+        out += [""] + [f"- {line}" for line in threshold_lines(p)] + [""]
     if p["unverified_on_path"]:
         out += [f"Values on the optimal path nobody has verified: {', '.join(p['unverified_on_path'])}.", ""]
     return out
@@ -92,7 +92,7 @@ def _claims(paths, section: str) -> list[str]:
             claims.append("Expected values: " + "; ".join(f"{o['option']} {dt.fmt(o['ev'], u)}"
                                                          for o in p["options"]) + ".")
     elif section == "sensitivity":
-        claims += _threshold_lines(p)
+        claims += threshold_lines(p)
         if p["unverified_on_path"]:
             claims.append(f"The best strategy rests on unverified values: {', '.join(p['unverified_on_path'])}.")
     elif section == "implications":

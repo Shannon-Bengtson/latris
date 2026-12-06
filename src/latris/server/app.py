@@ -22,8 +22,7 @@ from fastapi.responses import JSONResponse
 import latris
 from latris.ai.adapters import mock_enabled
 from latris.ai.adapters.base import LLMCallError
-from latris.operations._resolve import ResolveError
-from latris.operations.errors import NotFoundError
+from latris.operations.errors import NotFoundError, ResolveError
 from latris.operations.gates import GateBlockedError
 from latris.operations.spec import to_json
 from latris.operations.sync import SyncError

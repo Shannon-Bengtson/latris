@@ -608,18 +608,7 @@ def test_operation_names_follow_their_commands() -> None:
 
 # What cli/ and server/ still import that is private to operations, as (file, module, name). It only shrinks:
 # a group ported to specs takes its entries off (#155).
-PRIVATE_IMPORTS_LEFT = {
-    ("cli/dt_cmd.py", "latris.operations.formalisms.decision_tree", "_threshold_lines"),
-    ("cli/ach_cmd.py", "latris.operations.formalisms.ach", "_SOURCE_WORDS"),
-    ("cli/_errors.py", "latris.operations._resolve", "ResolveError"),
-    ("cli/eq_cmd.py", "latris.operations._units", "display"),
-    ("cli/markov_cmd.py", "latris.operations.markov", "_money"),
-    ("cli/argument_cmd.py", "latris.operations.formalisms.argument_map", "_BASIS"),
-    ("cli/mcda_cmd.py", "latris.operations.formalisms.mcda", "_reversal_lines"),
-    ("cli/contract_cmd.py", "latris.operations._units", "display"),
-    ("cli/contract_cmd.py", "latris.operations._units", "with_units"),
-    ("server/app.py", "latris.operations._resolve", "ResolveError"),
-}
+PRIVATE_IMPORTS_LEFT: set[tuple[str, str, str]] = set()
 
 
 def _private_imports() -> set[tuple[str, str, str]]:

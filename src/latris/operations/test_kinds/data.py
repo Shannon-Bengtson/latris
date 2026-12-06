@@ -29,9 +29,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from latris.operations import formalisms
-from latris.operations._units import with_units
 from latris.operations.test_kinds import Kind, Measured, register
 from latris.operations.test_kinds.behaviour import _name, number
+from latris.operations.units import with_units
 from latris.repo.layout import ProjectPaths
 from latris.schema.model_tests import DataSetup, DataSplit, ModelTest
 

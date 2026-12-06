@@ -10,9 +10,9 @@ from latris.operations import equation_model as eq
 from latris.operations import nodes as node_ops
 from latris.operations import ranges
 from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, FUNCTIONS, EquationError, parse
-from latris.operations._units import display, with_units
 from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
+from latris.operations.units import display, with_units
 
 # Manning's equation for uniform flow in a rectangular channel.
 LABELS = ("Depth", "Width", "Slope", "Roughness", "Hydraulic radius", "Velocity", "Discharge")

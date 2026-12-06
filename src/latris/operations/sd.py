@@ -23,10 +23,10 @@ from typing import TYPE_CHECKING
 from latris.operations import ranges, sd_inference, sd_scenarios
 from latris.operations._resolve import resolve_entity
 from latris.operations._sd_eval import parse, slugify
-from latris.operations._units import parse_unit
 from latris.operations.checks.problem import Problem
 from latris.operations.commit import auto_commit
 from latris.operations.sd_inference import SDSimulationResult
+from latris.operations.units import parse_unit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import Substrate
@@ -649,8 +649,8 @@ def record_comparison(
     payload: dict, runs: list[sd_scenarios.ScenarioRun], *, root: Path | None = None
 ) -> tuple[str, str]:
     """Record a baseline/scenario comparison as a result the reports show. Returns (commit_sha, run_id)."""
-    from latris.operations._units import library_version as pint_version
     from latris.operations.analysis_results import record_result
+    from latris.operations.units import library_version as pint_version
 
     saved = [r.name for r in runs[1:] if r.name != sd_scenarios.WHAT_IF]
     stocks = [v for v, r in payload["roles"].items() if r == "stock"]

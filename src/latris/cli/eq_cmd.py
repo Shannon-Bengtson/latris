@@ -46,7 +46,7 @@ def _v(x: Any, units: str | None) -> str:
 
 
 def _u(units: str) -> str:
-    from latris.operations._units import display
+    from latris.operations.units import display
 
     return escape(display(units))
 

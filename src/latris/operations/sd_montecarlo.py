@@ -27,10 +27,10 @@ from latris.operations._compare import references as _references
 from latris.operations._compare import share_text as _share
 from latris.operations._sampling import PERCENTILES, percentile, spearman
 from latris.operations._sd_eval import EquationError
-from latris.operations._units import Quantity
 from latris.operations.sd_inference import SDModel, simulate, with_values
 from latris.operations.sd_scenarios import _r, _thin, apply_overrides
 from latris.operations.uncertainty_problem import Problem
+from latris.operations.units import Quantity
 from latris.schema.attributes import ParameterUncertainty
 from latris.schema.sd import SDScenario
 

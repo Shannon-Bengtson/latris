@@ -87,7 +87,7 @@ def _notes(payload: dict[str, Any]) -> None:
 
 def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     from latris.operations import mcda
-    from latris.operations.formalisms.mcda import _reversal_lines
+    from latris.operations.formalisms.mcda import reversal_lines
 
     for p in payload["problems"]:
         console.print(f"[yellow]![/yellow] {escape(p['label'])}: {escape(p['message'])}")
@@ -104,7 +104,7 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
                                                                 for c in payload["criteria"]))
     console.print(t)
     console.print("[bold]Weights, and how far each would have to move to change the top choice:[/bold]")
-    for line in _reversal_lines(payload):
+    for line in reversal_lines(payload):
         console.print(f"  {escape(line)}")
     if payload["dominated"]:
         console.print("Dominated: " + escape("; ".join(f"{d['option']} (by {d['by']})"

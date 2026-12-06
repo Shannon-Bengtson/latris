@@ -27,14 +27,14 @@ def _g(x: float | None) -> str:
 
 
 def _u(units: str) -> str:
-    from latris.operations._units import display
+    from latris.operations.units import display
 
     return display(units)
 
 
 def _v(x: float | None, units: str) -> str:
     """A value with its units as a reader sees them."""
-    from latris.operations._units import with_units
+    from latris.operations.units import with_units
 
     return with_units(_g(x), units)
 
@@ -308,7 +308,7 @@ def _info(block: Any, root: Path) -> list[str]:
     """Which factor each formula's names resolve to, so a misspelt name shows at once, and a warning
     for units that parse but are very likely a slip (``_units.caution``)."""
     from latris.operations import equation_model as eq
-    from latris.operations._units import cautions
+    from latris.operations.units import cautions
 
     reads = [f"{f.node} reads: " + (", ".join(f"{k} = {v}" for k, v in reads.items()) or "nothing")
              for f in block.formulas for reads in [eq.formula_reads(f.expression, root=root)]]

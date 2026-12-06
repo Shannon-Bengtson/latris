@@ -722,9 +722,9 @@ def _g(x: float | None) -> str:
 
 
 def money(x: float | None, units: str | None) -> str:
-    from latris.operations.markov import _money
+    from latris.operations.markov import money
 
-    return "—" if x is None else _money(x, units)
+    return "—" if x is None else money(x, units)
 
 
 def describe(p: dict[str, Any]) -> str:

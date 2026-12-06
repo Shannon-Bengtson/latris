@@ -894,7 +894,7 @@ def _gaps(m: Model) -> dict[str, list[str]]:
             "unsourced_transitions": links(lambda t: not t.source_id)}
 
 
-def _money(x: float, units: str | None) -> str:
+def money(x: float, units: str | None) -> str:
     return f"{units or ''}{x:,.0f}" if units and len(units) <= 2 else f"{x:,.0f}" + (f" {units}" if units else "")
 
 
@@ -914,14 +914,14 @@ def describe(p: dict[str, Any]) -> str:
     cu, ou = s["cost_units"], s["outcome_units"] or "outcome units"
     parts = [f"{len(p['states'])} states over {horizon(s)}"]
     for r in p["results"]:
-        parts.append(f"{r['strategy']}: {_money(r['cost'], cu)}, {r['outcome']:.3f} {ou}")
+        parts.append(f"{r['strategy']}: {money(r['cost'], cu)}, {r['outcome']:.3f} {ou}")
     for r in p.get("incremental", []):
         if r["icer"] is not None:
-            parts.append(f"ICER of {r['strategy']} vs {r['versus']}: {_money(r['icer'], cu)} per {ou}")
+            parts.append(f"ICER of {r['strategy']} vs {r['versus']}: {money(r['icer'], cu)} per {ou}")
         elif r["status"] != "frontier":
             parts.append(f"{r['strategy']} {r['status']}")
     if p.get("choice"):
-        parts.append(f"at {_money(s['wtp'], cu)} per {ou}, choose {p['choice']}")
+        parts.append(f"at {money(s['wtp'], cu)} per {ou}, choose {p['choice']}")
     return "; ".join(parts)
 
 

@@ -22,11 +22,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from latris.operations._units import Quantity, UnitError, describe, is_compatible, parse_unit
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
 from latris.operations.scenarios import gone_with, kept_id
 from latris.operations.sd_inference import SDModel, SDSimulationResult, simulate, with_values
+from latris.operations.units import Quantity, UnitError, describe, is_compatible, parse_unit
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model_or_default

@@ -35,7 +35,7 @@ def _units(p: dict[str, Any]) -> tuple[str | None, str]:
 
 def _render(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
-    from latris.operations.markov import _money, describe, horizon
+    from latris.operations.markov import describe, horizon, money
 
     cu, ou = _units(p)
     s = p["settings"]
@@ -46,19 +46,19 @@ def _render(p: dict[str, Any]) -> list[str]:
             f"for outcomes; " + ("half-cycle correction on" if s["half_cycle_correction"] else
                                  "half-cycle correction off, the cohort counted at the "
                                  + ("end" if s.get("count_at") == "end" else "start") + " of each cycle") + ".", ""]
-    rows = [[r["strategy"], _money(r["cost"], cu), f"{r['outcome']:.3f}", _money(r["cost_undiscounted"], cu),
+    rows = [[r["strategy"], money(r["cost"], cu), f"{r['outcome']:.3f}", money(r["cost_undiscounted"], cu),
              f"{r['outcome_undiscounted']:.3f}"] for r in p["results"]]
     out += md.table(["Strategy", "Cost (discounted)", f"{ou} (discounted)", "Cost (undiscounted)",
                    f"{ou} (undiscounted)"], rows)
     if p.get("incremental"):
-        rows = [[r["strategy"], _money(r["cost"], cu), f"{r['outcome']:.3f}", r["status"],
-                 (_money(r["icer"], cu) + f" per {ou} vs {r['versus']}") if r["icer"] is not None
+        rows = [[r["strategy"], money(r["cost"], cu), f"{r['outcome']:.3f}", r["status"],
+                 (money(r["icer"], cu) + f" per {ou} vs {r['versus']}") if r["icer"] is not None
                  else (f"by {r['versus']}" if r["status"] == "dominated" else "—")] for r in p["incremental"]]
         out += ["Incremental analysis, cheapest first. A strategy is *dominated* when another costs no more and "
                 "achieves at least as much; *extendedly dominated* when a mix of its neighbours would beat it.", ""]
         out += md.table(["Strategy", "Cost", ou, "Status", "ICER"], rows)
         if p.get("choice"):
-            out += [f"At a willingness to pay of {_money(s['wtp'], cu)} per {ou}, {p['choice']} has the highest net "
+            out += [f"At a willingness to pay of {money(s['wtp'], cu)} per {ou}, {p['choice']} has the highest net "
                     "monetary benefit.", ""]
     rows = [[st, *(f"{r['time_in_state'][st]:.2f}" for r in p["results"])] for st in p["states"]]
     out += [f"Expected time in each state ({s['time_units']}, undiscounted):", ""]
@@ -82,7 +82,7 @@ def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 def _claims(paths, section: str) -> list[str]:
     from latris.operations import markov
-    from latris.operations.markov import _money, horizon
+    from latris.operations.markov import horizon, money
 
     p = markov.analyse(root=paths.root)
     if p["problems"]:
@@ -102,7 +102,7 @@ def _claims(paths, section: str) -> list[str]:
         for r in inc:
             if r["icer"] is not None:
                 claims.append(f"{r['strategy']} is worth choosing over {r['versus']} only if a unit of {ou} is worth "
-                              f"more than {_money(r['icer'], cu)} — its ICER is the threshold.")
+                              f"more than {money(r['icer'], cu)} — its ICER is the threshold.")
         if p["unverified_transitions"]:
             claims.append(f"Transition probabilities not verified: {', '.join(p['unverified_transitions'][:6])}.")
     elif section == "implications":
@@ -111,7 +111,7 @@ def _claims(paths, section: str) -> list[str]:
             claims.append("Never cost-effective, whatever the willingness to pay: "
                           + ", ".join(f"{r['strategy']} ({r['status']})" for r in dominated) + ".")
         if p.get("choice"):
-            claims.append(f"At {_money(s['wtp'], cu)} per {ou}, choose {p['choice']}.")
+            claims.append(f"At {money(s['wtp'], cu)} per {ou}, choose {p['choice']}.")
         elif inc and s["wtp"] is None:
             claims.append("Set a willingness to pay (`latris markov set-settings --wtp`) to name the strategy to "
                           "choose.")

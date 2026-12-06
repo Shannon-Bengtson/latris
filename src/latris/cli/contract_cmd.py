@@ -41,7 +41,7 @@ def _g(x: Any) -> str:
 
 
 def _print_contract(d: dict[str, Any]) -> None:
-    from latris.operations._units import display
+    from latris.operations.units import display
 
     console.print(f"[bold]{escape(d['model_type'])}[/bold] contract · hash [cyan]{d['hash']}[/cyan]")
     t = Table(show_header=True, header_style="bold", title="Inputs", title_justify="left")
@@ -146,7 +146,7 @@ def _diff(d: dict[str, Any]) -> None:
 
 
 def _predicted(result: dict[str, Any]) -> None:
-    from latris.operations._units import with_units
+    from latris.operations.units import with_units
 
     t = Table(show_header=True, header_style="bold")
     t.add_column("Output")

@@ -104,7 +104,7 @@ def _evpi(payload: dict[str, Any]) -> None:
 
 def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     from latris.operations import decision_tree as dt
-    from latris.operations.formalisms.decision_tree import _threshold_lines
+    from latris.operations.formalisms.decision_tree import threshold_lines
 
     _problems(payload)
     console.print(escape(dt.describe(payload)) + ".\n")
@@ -118,7 +118,7 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
             t.add_row(("[bold]" if o["best"] else "") + escape(o["option"]), dt.fmt(o["ev"], payload["units"]))
         console.print(t)
     _evpi(payload)
-    for line in _threshold_lines(payload):
+    for line in threshold_lines(payload):
         console.print(escape(line))
     if payload["unverified_on_path"]:
         console.print("[yellow]Unverified on the best path:[/yellow] "

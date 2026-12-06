@@ -120,7 +120,7 @@ def _failures(active: list[Any]) -> list[str]:
 def _tested_range(active: list[Any], paths: ProjectPaths) -> list[str]:
     """For each input a test changed, the range the tests that ran took it over."""
     from latris.operations import test_state
-    from latris.operations._units import with_units
+    from latris.operations.units import with_units
 
     ranges = test_state.tested_ranges(active, paths)
     if not ranges:

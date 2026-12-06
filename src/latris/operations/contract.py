@@ -20,9 +20,9 @@ from pydantic import ValidationError
 
 from latris.operations._resolve import resolve_target
 from latris.operations._sd_eval import slugify
-from latris.operations._units import UnitError, is_compatible, parse_unit
 from latris.operations.commit import auto_commit
 from latris.operations.predictors import MODEL, Candidate, Predictor, key
+from latris.operations.units import UnitError, is_compatible, parse_unit
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
@@ -162,7 +162,7 @@ def convert(value: float, have: str | None, want: str | None) -> float:
         raise ValueError(f"a value in {have} can't be given in {want}")
     if a == b:
         return value
-    from latris.operations._units import Quantity
+    from latris.operations.units import Quantity
 
     try:
         return float(Quantity(float(value), a).to(b).magnitude)

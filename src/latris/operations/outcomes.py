@@ -17,10 +17,10 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _actor
-from latris.operations._units import with_units
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
 from latris.operations.test_kinds.behaviour import number
+from latris.operations.units import with_units
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model_or_default

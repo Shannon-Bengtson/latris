@@ -164,7 +164,7 @@ def _show(_r: Any) -> None:
 
 def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     from latris.operations import markov
-    from latris.operations.markov import _money
+    from latris.operations.markov import money
 
     for p in payload["problems"]:
         console.print(f"[yellow]![/yellow] {escape(p['label'])}: {escape(p['message'])}")
@@ -179,8 +179,8 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     inc = {r["strategy"]: r for r in payload.get("incremental", [])}
     for r in payload["results"]:
         i = inc.get(r["strategy"], {})
-        icer = _money(i["icer"], cu) + f" vs {i['versus']}" if i.get("icer") is not None else "—"
-        t.add_row(escape(r["strategy"]), _money(r["cost"], cu), f"{r['outcome']:.3f}", i.get("status", "—"),
+        icer = money(i["icer"], cu) + f" vs {i['versus']}" if i.get("icer") is not None else "—"
+        t.add_row(escape(r["strategy"]), money(r["cost"], cu), f"{r['outcome']:.3f}", i.get("status", "—"),
                   escape(icer))
     console.print(t)
     if payload["missing_cost"] or payload["missing_utility"]:

@@ -17,7 +17,7 @@ from latris.operations.formalisms import (
 )
 
 
-def _reversal_lines(p: dict[str, Any]) -> list[str]:
+def reversal_lines(p: dict[str, Any]) -> list[str]:
     out = []
     for r in p["rank_reversal"]:
         moves = []
@@ -57,7 +57,7 @@ def _render(p: dict[str, Any]) -> list[str]:
     if p["rank_reversal"]:
         out += ["How far each weight would have to move, others keeping their proportions, before the top "
                 "choice changes:", ""]
-        out += [f"- {line}" for line in _reversal_lines(p)] + [""]
+        out += [f"- {line}" for line in reversal_lines(p)] + [""]
     if p["dominated"]:
         out += ["Dominated (no better on any criterion, worse on at least one): "
                 + "; ".join(f"{d['option']} by {d['by']}" for d in p["dominated"]) + ".", ""]
@@ -107,7 +107,7 @@ def _claims(paths, section: str) -> list[str]:
                 claims.append(f"{m['first']} leads {m['second']} by {m['points']:.1f} points, mostly on "
                               + " and ".join(b["criterion"] for b in lead) + ".")
     elif section == "sensitivity":
-        claims += _reversal_lines(p)
+        claims += reversal_lines(p)
         if p["margin"] and p["margin"]["unverified_scores"]:
             weak = ", ".join(p["margin"]["unverified_scores"])
             claims.append(f"The winning margin rests on unverified scores: {weak}.")

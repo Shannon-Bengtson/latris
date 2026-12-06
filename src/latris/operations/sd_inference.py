@@ -31,8 +31,8 @@ from latris.operations._sd_eval import (
     parse,
     slugify,
 )
-from latris.operations._units import Quantity, UnitError, describe, is_compatible, parse_unit
 from latris.operations.checks.problem import Problem
+from latris.operations.units import Quantity, UnitError, describe, is_compatible, parse_unit
 from latris.schema import Substrate
 from latris.schema.roles import RoleSet
 from latris.schema.sd import (

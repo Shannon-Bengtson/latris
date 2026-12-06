@@ -10,8 +10,8 @@ from __future__ import annotations
 import pytest
 
 from latris.operations._sd_eval import EquationError
-from latris.operations._units import Quantity
 from latris.operations.sd_inference import build_model, fast_model, simulate, with_values
+from latris.operations.units import Quantity
 from latris.schema.sd import SDTableEntry, TablePoint
 from tests.operations.test_sd_inference import M, bathtub
 

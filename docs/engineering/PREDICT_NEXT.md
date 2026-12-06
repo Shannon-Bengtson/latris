@@ -86,7 +86,7 @@ Each move is its own commit, and the existing Monte Carlo and PSA tests must pas
 ### 0d. Units that aren't physical
 
 Decision-tree payoffs, Markov costs and MCDA values are in a currency, QALYs, or no unit at all. The
-contract requires units and converts them through `_units` (pint), which has no currencies. **Decided:**
+contract requires units and converts them through `operations/units.py` (pint), which has no currencies. **Decided:**
 
 - **(chosen)** Treat a unit pint can't parse as an *opaque* unit. The contract records it
   verbatim, conversion is identity only, and a mismatch is refused. `GBP → USD` is never converted

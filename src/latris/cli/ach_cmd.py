@@ -64,7 +64,7 @@ def _show(m: Any) -> None:
 
 def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     from latris.operations import ach
-    from latris.operations.formalisms.ach import _SOURCE_WORDS
+    from latris.operations.formalisms.ach import SOURCE_WORDS
 
     for p in payload["problems"]:
         console.print(f"[yellow]![/yellow] {escape(p['label'])}: {escape(p['message'])}")
@@ -79,7 +79,7 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
         t.add_row(escape(r["hypothesis"]), f"{r['inconsistency']:.2f}", escape(", ".join(r["against"])) or "—")
     console.print(t)
     for x in payload["linchpins"]:
-        console.print(f"[bold]Linchpin:[/bold] {escape(x['item'])} — {_SOURCE_WORDS[x['sources']]}")
+        console.print(f"[bold]Linchpin:[/bold] {escape(x['item'])} — {SOURCE_WORDS[x['sources']]}")
     if payload["non_diagnostic"]:
         console.print("Doesn't discriminate: " + escape(", ".join(payload["non_diagnostic"])))
     if sha:

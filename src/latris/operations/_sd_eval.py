@@ -35,7 +35,7 @@ from typing import Any
 
 import simpleeval
 
-from latris.operations._units import PINT_ERRORS, Quantity
+from latris.operations.units import PINT_ERRORS, Quantity
 from latris.schema.sd import SDTableEntry
 
 TIME = "TIME"

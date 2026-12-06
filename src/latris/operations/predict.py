@@ -23,10 +23,10 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import contract as contract_ops
-from latris.operations._units import with_units
 from latris.operations.errors import NotFoundError
 from latris.operations.maturity import Ladder
 from latris.operations.predictors import Candidate, Predictor
+from latris.operations.units import with_units
 from latris.repo import git
 from latris.repo.layout import ProjectPaths, pinned_cache_dir
 from latris.repo.project import require_project

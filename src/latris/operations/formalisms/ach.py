@@ -16,7 +16,7 @@ from latris.operations.formalisms import (
     spec_checks,
 )
 
-_SOURCE_WORDS = {"checked": "its source checked", "cited": "a source not yet checked", "none": "no source",
+SOURCE_WORDS = {"checked": "its source checked", "cited": "a source not yet checked", "none": "no source",
                  "contested": "a source against it"}
 
 
@@ -32,13 +32,13 @@ def _render(p: dict[str, Any]) -> list[str]:
     out += md.table(["Hypothesis", "Weighted inconsistency", "Evidence against it", "Consistent items"], rows)
     hyps = p["hypotheses"]
     rows = [[m["item"], *(m["ratings"][h] for h in hyps), f"{m['credibility']}/{m['relevance']}",
-             _SOURCE_WORDS[m["sources"]]] for m in p["matrix"]]
+             SOURCE_WORDS[m["sources"]]] for m in p["matrix"]]
     out += md.table(["Evidence", *hyps, "Credibility/relevance", "Source"], rows)
     out += ["CC very consistent · C consistent · N neutral or not applicable · I inconsistent · II very "
             "inconsistent.", ""]
     if p["linchpins"]:
         out += ["Linchpins — without any one of these the lead would change or be tied: "
-                + "; ".join(f"{x['item']} ({_SOURCE_WORDS[x['sources']]})" for x in p["linchpins"]) + ".", ""]
+                + "; ".join(f"{x['item']} ({SOURCE_WORDS[x['sources']]})" for x in p["linchpins"]) + ".", ""]
     if p["non_diagnostic"]:
         out += ["Rated the same against every hypothesis, so they don't help choose: "
                 + ", ".join(p["non_diagnostic"]) + ".", ""]
@@ -66,7 +66,7 @@ def _claims(paths, section: str) -> list[str]:
                 claims.append(f"{r['hypothesis']} is contradicted by: {', '.join(r['against'][:4])}.")
     elif section == "sensitivity":
         for x in p["linchpins"]:
-            claims.append(f"The conclusion turns on {x['item']} ({_SOURCE_WORDS[x['sources']]}, credibility "
+            claims.append(f"The conclusion turns on {x['item']} ({SOURCE_WORDS[x['sources']]}, credibility "
                           f"{x['credibility']}).")
         if not p["linchpins"]:
             claims.append("No single evidence item changes the leading hypothesis.")

@@ -34,15 +34,15 @@ from latris.operations import _sampling as smp
 from latris.operations import uncertainty as unc
 from latris.operations._actor import check
 from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, EquationError, Evaluator, ParsedEquation, parse, slugify
-from latris.operations._units import Quantity, UnitError, is_compatible, parse_unit, with_units
-from latris.operations._units import describe as describe_unit
-from latris.operations._units import display as display_units
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations.checks.problem import Problem as CheckProblem
 from latris.operations.commit import auto_commit
 from latris.operations.equation_model_scenarios import chain
 from latris.operations.scenarios import gone_with, kept_id
 from latris.operations.uncertainty_problem import Problem
+from latris.operations.units import Quantity, UnitError, is_compatible, parse_unit, with_units
+from latris.operations.units import describe as describe_unit
+from latris.operations.units import display as display_units
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, Substrate, new_id

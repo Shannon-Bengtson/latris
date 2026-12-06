@@ -68,7 +68,7 @@ def _show(m: Any) -> None:
 
 def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     from latris.operations import argument_map as am
-    from latris.operations.formalisms.argument_map import _BASIS
+    from latris.operations.formalisms.argument_map import BASIS
 
     for p in payload["problems"]:
         console.print(f"[yellow]![/yellow] {escape(p['label'])}: {escape(p['message'])}")
@@ -80,13 +80,13 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
         t.add_column(col)
     for c in payload["claims"]:
         t.add_row(escape(c["claim"]), _status(c["status"]),
-                  _BASIS.get(c["basis"], c["basis"]) if c["given"] else "argued")
+                  BASIS.get(c["basis"], c["basis"]) if c["given"] else "argued")
     console.print(t)
     for o in payload["objections"]:
         tag = "answered" if o["answered"] else "[red]unanswered[/red]"
         console.print(f"Objection: {escape(o['objection'])} → {escape(o['against'])} ({tag})")
     for x in payload["linchpins"]:
-        console.print(f"[bold]Linchpin:[/bold] {escape(x['claim'])} — {_BASIS.get(x['basis'], x['basis'])}")
+        console.print(f"[bold]Linchpin:[/bold] {escape(x['claim'])} — {BASIS.get(x['basis'], x['basis'])}")
     if sha:
         console.print(f"\nrecorded{_sha(sha)}")
 

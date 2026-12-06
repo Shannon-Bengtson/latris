@@ -120,7 +120,7 @@ def _residuals(model, params, series, scale: Scale):
     import numpy as np
 
     from latris.operations import sd_inference
-    from latris.operations._units import Quantity
+    from latris.operations.units import Quantity
 
     def run(x) -> list[Any] | None:
         constants = {p["id"]: Quantity(float(v), model.constants[p["id"]].units)

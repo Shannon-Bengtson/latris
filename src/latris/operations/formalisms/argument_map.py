@@ -16,7 +16,7 @@ from latris.operations.formalisms import (
     spec_checks,
 )
 
-_BASIS = {"checked": "a checked source", "cited": "a source not yet checked", "none": "no source",
+BASIS = {"checked": "a checked source", "cited": "a source not yet checked", "none": "no source",
           "contested": "a source against it", "accepted": "accepted by a person", "rejected": "rejected by a person"}
 _STATUS = {"in": "stands", "out": "defeated", "undecided": "undecided"}
 
@@ -43,14 +43,14 @@ def _render(p: dict[str, Any]) -> list[str]:
         out += ["Answers to objections:", ""]
         out += md.table(["Answer", "To the objection", "Its status"], rows)
     if p["status"] == "in":
-        parts = [f"{len(v)} with {_BASIS[k]}" for k, v in p["rests_on"].items() if v]
+        parts = [f"{len(v)} with {BASIS[k]}" for k, v in p["rests_on"].items() if v]
         out += ["The conclusion rests on premises taken as given: " + "; ".join(parts) + ".", ""]
         unsourced = p["rests_on"].get("none", []) + p["rests_on"].get("cited", [])
         if unsourced:
             out += ["Without a checked source: " + md.esc(", ".join(unsourced[:md.MAX_ROWS])) + ".", ""]
     if p["linchpins"]:
         out += ["Linchpins — if any one were rejected, the conclusion would no longer stand: "
-                + "; ".join(f"{md.esc(x['claim'])} ({_BASIS.get(x['basis'], x['basis'])})" for x in p["linchpins"])
+                + "; ".join(f"{md.esc(x['claim'])} ({BASIS.get(x['basis'], x['basis'])})" for x in p["linchpins"])
                 + ".", ""]
     if p["challenged"]:
         out += ["Inferences under an open challenge (counted for nothing until resolved): "
@@ -93,7 +93,7 @@ def _claims(paths, section: str) -> list[str]:
         claims.append(am.describe(p) + ".")
     elif section == "sensitivity":
         for x in p["linchpins"]:
-            claims.append(f"The conclusion turns on {x['claim']} ({_BASIS.get(x['basis'], x['basis'])}).")
+            claims.append(f"The conclusion turns on {x['claim']} ({BASIS.get(x['basis'], x['basis'])}).")
         if p["status"] == "in" and not p["linchpins"]:
             claims.append("No single premise, rejected, would stop the conclusion standing.")
         for o in _decisive(paths.root, p):
