@@ -171,7 +171,11 @@ injects an explicit path via `Depends(get_project_root)`.
   sites release it while waiting on the model.
 - **Route pattern** — router with `/api/<domain>` prefix, pydantic
   request body, calls `operations/` directly, returns
-  `{"result": ..., "commit_sha": ...}`.
+  `{"result": ..., "commit_sha": ...}` (`Result[Model]`). Every JSON
+  response has a model, so the API description says what it is
+  (`tests/server/test_responses_are_typed.py`): a hand-written route's
+  model subclasses `routes/_envelope.py::Response` (extra fields
+  forbidden), an operation's is its `output`.
 - **State loader** in `server/state.py` — single dict of all
   project YAML/JSONL, served at `GET /api/state`.
 - **File watcher** in `server/watch.py` — `watchfiles.awatch`,
