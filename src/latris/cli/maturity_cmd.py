@@ -19,7 +19,8 @@ app = typer.Typer(
 PLACE = "review"
 console = Console()
 
-_WORDS = {"proposed": "[dim]proposed[/dim]", "checked": "[blue]checked[/blue]", "signed-off": "[green]signed off[/green]"}
+_WORDS = {"proposed": "[dim]proposed[/dim]", "checked": "[blue]checked[/blue]",
+          "signed-off": "[green]signed off[/green]"}
 
 
 def _moved(r: Any, sha: str | None) -> None:

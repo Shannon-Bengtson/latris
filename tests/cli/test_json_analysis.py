@@ -77,12 +77,12 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
     monkeypatch.chdir(root)
 
     not_ready = runner.invoke(app, ["--json", "check", "structure", "--type", "bn"])
-    assert not_ready.exit_code == 1 and json.loads(not_ready.stdout.strip().splitlines()[-1])["result"]["ready"] is False
+    assert not_ready.exit_code == 1 and json.loads(not_ready.stdout.strip().splitlines()[-1])["result"][0]["ready"] is False
     _json("bn", "set-state-space", "Rain", "yes,no")
     _json("bn", "set-state-space", "Wet", "yes,no")
     _json("bn", "set-cpt", "Rain", "--probs", "0.2,0.8")
     assert "commit_sha" in _json("bn", "set-cpt", "Wet", "--parents", "Rain", "--probs", "0.9,0.1,0.1,0.9")
-    assert _json("check", "structure", "--type", "bn")["result"]["ready"] is True
+    assert _json("check", "structure", "--type", "bn")["result"][0]["ready"] is True
     assert _json("bn", "state-spaces")["result"]["state_spaces"][0]["states"] == ["yes", "no"]
     cpts = {c["label"]: c for c in _json("bn", "cpts")["result"]["cpts"]}
     assert cpts["Wet"]["rows"][0]["parent_states"] == {rain.id: "yes"} and cpts["Wet"]["parent_labels"] == ["Rain"]
@@ -110,7 +110,7 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
 
 def test_sd(sd_bathtub_root, monkeypatch) -> None:
     monkeypatch.chdir(sd_bathtub_root)
-    assert _json("check", "structure", "--type", "sd")["result"]["ready"] is True
+    assert _json("check", "structure", "--type", "sd")["result"][0]["ready"] is True
     assert {r["label"]: r["value"] for r in _json("sd", "roles")["result"]["roles"]}["Water"] == "stock"
     assert _json("sd", "stocks")["result"]["stocks"][0]["initial_value"] == 100
     assert any(e["expression"] == "water * drain_rate" for e in _json("sd", "equations")["result"]["equations"])
