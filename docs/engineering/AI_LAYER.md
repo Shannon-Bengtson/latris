@@ -147,7 +147,7 @@ src/latris/ai/
 ├── validate_urls.py    # URL sanity-checks on AI-proposed references
 ├── chains.py           # fixed prompt-chain definitions (CHAIN_LIBRARY)
 ├── interactions.py     # JSONL log append/read/approval
-├── call.py             # end-to-end orchestrator (RESPONSE_MODELS dict, 45 entries)
+├── call.py             # end-to-end orchestrator (each spec carries its response model)
 ├── delegated.py        # bring-your-own-agent: task packages + external-answer ingestion
 └── adapters/
     ├── base.py         # ChatAdapter Protocol + ChatResult dataclass

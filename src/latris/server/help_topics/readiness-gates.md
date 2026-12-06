@@ -1,6 +1,5 @@
 ---
 title: Checks and Gates
-category: workflow
 summary: What the structure check says, and what the red, yellow, and green stage gates mean.
 place: checks
 ---

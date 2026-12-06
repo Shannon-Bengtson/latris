@@ -114,10 +114,8 @@ _RAW_LIBRARY: dict[str, PromptSpec] = {
 
 # ---------- Response-model + per-operation wiring ----------
 #
-# A prompt's output schema lives HERE (next to its spec), not in a separate
-# ``RESPONSE_MODELS`` dict in call.py. ``call.py`` re-exports a derived alias
-# for backwards compatibility, but ``spec.response_model`` is the single source
-# of truth. ``_wire`` raises at import time if this mapping drifts out of
+# A prompt's output schema lives HERE (next to its spec): ``spec.response_model``
+# is the one source of truth. ``_wire`` raises at import time if this mapping drifts out of
 # bijection with the prompt specs — a stronger guarantee than a test alone.
 
 _RESPONSE_MODELS: dict[str, type[BaseModel]] = {

@@ -195,8 +195,8 @@ class DraftAssumption(_Base):
 # so it is captured in the same call that proposes the structural edit:
 # assumptions bind to the created element, source_bibkeys become evidence links,
 # confidence rides along. All default-empty — the model fills them only where
-# warranted (see the _ENTITY_PROVENANCE_GUIDANCE rubric); un-migrated callers
-# and existing fixtures are unaffected.
+# warranted (see the _ENTITY_PROVENANCE_GUIDANCE rubric), and a response
+# without them is valid.
 _ASSUMPTIONS_DESC = (
     "Assumptions this element rests on — only where non-obvious; "
     "do not manufacture one per element."

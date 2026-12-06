@@ -1,6 +1,5 @@
 ---
 title: Visualise Mode
-category: build
 summary: Edit the model map directly on the graph canvas.
 place: build.structure
 ---

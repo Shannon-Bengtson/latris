@@ -49,10 +49,8 @@ class Prompts(BaseModel):
 
 
 def _summary(p: Any) -> PromptSummary:
-    from latris.ai.call import RESPONSE_MODELS
-
     return PromptSummary(name=p.name, title=p.title, description=p.description, scope=p.scope.value,
-                         intent=p.intent.value, mode=p.mode, wired=p.name in RESPONSE_MODELS)
+                         intent=p.intent.value, mode=p.mode, wired=p.response_model is not None)
 
 
 @operation("ai.prompts.list", cli="ai prompts list", route=("GET", "/api/ai/prompts"), step=STEP,

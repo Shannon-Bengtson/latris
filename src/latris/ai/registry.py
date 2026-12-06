@@ -56,7 +56,6 @@ def register_prompt(
         raise ValueError(f"prompt {name!r} is built in and can't be replaced")
     wired = replace(spec, response_model=response_model, temperature=temperature, mode=mode)
     _prompts.PROMPT_LIBRARY[name] = wired
-    _call.RESPONSE_MODELS[name] = response_model
     _context._BUILDERS[name] = context_builder
     if renderer is not None:
         _render.RENDERERS[name] = renderer

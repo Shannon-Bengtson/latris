@@ -85,7 +85,6 @@ def test_rationale_updates_when_polarity_is_set_again(project: Path) -> None:
 
 def test_report_skips_ai_quietly_without_a_key(project: Path, monkeypatch) -> None:
     monkeypatch.delenv("LATRIS_AI_MOCK", raising=False)
-    monkeypatch.delenv("GRAPH_TOOLING_AI_MOCK", raising=False)
     monkeypatch.setattr("latris.ai.credentials.get_key", lambda provider: None)
 
     def boom(*_a, **_k):

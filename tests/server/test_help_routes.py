@@ -45,7 +45,7 @@ def test_list_topics_has_expected_fields(client: TestClient) -> None:
     topic = resp.json()["topics"][0]
     assert "id" in topic
     assert "title" in topic
-    assert "category" in topic
+    assert "category" not in topic and "place" in topic
     assert "summary" in topic
 
 
@@ -60,7 +60,7 @@ def test_get_topic_welcome(client: TestClient) -> None:
     topic = data["topic"]
     assert topic["id"] == "welcome"
     assert topic["title"] == "Welcome to Latris"
-    assert topic["category"] == "getting-started"
+    assert topic["place"] == "project"
     assert "body" in topic
     assert len(topic["body"]) > 0
 

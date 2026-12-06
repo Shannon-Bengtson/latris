@@ -1,6 +1,5 @@
 ---
 title: The Library: Start From a Textbook Model
-category: getting-started
 summary: Start a project from a well-known model in the literature, already built and analysed, with the results it must reproduce.
 place: project
 ---

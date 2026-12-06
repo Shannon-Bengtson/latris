@@ -1,6 +1,5 @@
 ---
 title: Testing a Model
-category: workflow
 summary: Record what the model must do, run it, and keep the record of what happened. The report always says what was tested and what was not.
 place: test
 ---

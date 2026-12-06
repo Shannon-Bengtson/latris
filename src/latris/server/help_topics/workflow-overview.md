@@ -1,6 +1,5 @@
 ---
 title: The Workflow
-category: workflow
 summary: How the eight stages (Frame, Build, Formalise, Analyse, Test, Interpret, Communicate and Use) and the tracks beside them fit together.
 place: project
 ---

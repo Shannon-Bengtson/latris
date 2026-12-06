@@ -62,8 +62,7 @@ class PromptSpec:
     scope: PromptScope = PromptScope.model
     intent: PromptIntent = PromptIntent.insight
     # The structured-output schema this prompt returns. Attached below via
-    # ``_wire`` so a prompt is defined in ONE place (the spec) rather than
-    # smeared across a separate ``RESPONSE_MODELS`` dict. Optional only so the
+    # ``_wire`` so a prompt is defined in ONE place (the spec). Optional only so the
     # per-prompt literals can omit it; ``_wire`` guarantees every live spec
     # carries one (guard test: tests/ai/test_prompt_contract.py).
     response_model: type[BaseModel] | None = None

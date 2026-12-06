@@ -147,7 +147,8 @@ def apply_pending(
 
     Refused (``ValueError``) when the interaction isn't pending, or its prompt only answers (nothing to apply).
     """
-    from latris.ai.call import READ_ONLY_PROMPTS, RESPONSE_MODELS
+    from latris.ai import prompts
+    from latris.ai.call import READ_ONLY_PROMPTS
     from latris.ai.interactions import apply_proposal, get_interaction, set_adoption
     from latris.repo.project import require_project
 
@@ -156,7 +157,8 @@ def apply_pending(
     if record.adoption != "pending":
         raise ValueError(f"interaction {record.id} is already {record.adoption}; only a pending proposal applies")
     name = record.prompt_name
-    if name not in RESPONSE_MODELS:
+    spec = prompts.PROMPT_LIBRARY.get(name)
+    if spec is None or spec.response_model is None:
         raise ValueError(f"no response model for {name}")
     if name in READ_ONLY_PROMPTS:
         raise ValueError(f"{name} only answers; there is nothing to apply")
@@ -168,7 +170,7 @@ def apply_pending(
         proposal: Any = ExpandBibliographyProposal.model_validate_json(record.built_proposal)
     else:
         try:
-            proposal = RESPONSE_MODELS[name].model_validate_json(record.built_proposal or record.response_full or "")
+            proposal = spec.response_model.model_validate_json(record.built_proposal or record.response_full or "")
         except Exception as exc:  # noqa: BLE001 — a log line that no longer parses is the caller's 422
             raise ValueError(f"the recorded proposal no longer reads as {name}: {exc}") from exc
     _choose_defaults(proposal)

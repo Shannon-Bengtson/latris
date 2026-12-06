@@ -183,8 +183,7 @@ latris ai config show            # default model lives in .graph-tooling/ai_conf
 ```
 
 Set `LATRIS_AI_MOCK=1` to stub all AI calls (used by the test suite and
-CI; the pre-rename `GRAPH_TOOLING_AI_MOCK` is still honoured for one
-release).
+CI).
 
 Working from an agent (Claude Code, Kimi, …) with no API key?
 `latris ai task emit <prompt> --inputs '<json>'` produces a self-contained
