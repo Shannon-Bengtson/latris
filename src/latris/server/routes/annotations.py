@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Literal
 
 from fastapi import APIRouter
+from pydantic import Field
 
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
@@ -17,6 +18,7 @@ from latris.schema import (
     SignoffLog,
 )
 from latris.server.deps import Root
+from latris.server.routes._envelope import Response
 
 router = APIRouter(prefix="/api/annotations", tags=["annotations"])
 
@@ -24,8 +26,18 @@ router = APIRouter(prefix="/api/annotations", tags=["annotations"])
 PLACE = "evidence"
 
 
+AnnotationKind = Literal["evidence", "challenge", "assumption", "decision", "question", "signoff"]
+
+
+class AnnotationSummary(Response):
+    """How many entries of each kind are about each thing, and about the project as a whole."""
+
+    per_target: dict[str, dict[AnnotationKind, int]]  # target ID -> kind -> count (kinds with none left out)
+    global_: dict[AnnotationKind, int] = Field(alias="global")  # entries about no one thing
+
+
 @router.get("/summary")
-def annotation_summary(root: Root) -> dict[str, Any]:
+def annotation_summary(root: Root) -> AnnotationSummary:
     """Return per-target annotation counts for all targets in the project."""
     paths = ProjectPaths(root)
 
@@ -89,7 +101,4 @@ def annotation_summary(root: Root) -> dict[str, Any]:
         else:
             bump_global("signoff")
 
-    return {
-        "per_target": counts,
-        "global": global_counts,
-    }
+    return AnnotationSummary.model_validate({"per_target": counts, "global": global_counts})

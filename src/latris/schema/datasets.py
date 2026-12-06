@@ -19,6 +19,9 @@ class _Base(SchemaModel):
     """Shared base for this module's models (strict; see ``schema._base``)."""
 
 
+ColumnDtype = Literal["string", "int64", "float64", "bool", "datetime", "category"]  # a column's kind of value
+
+
 class ColumnSpec(_Base):
     """Current metadata for a single column in a dataset.
 
@@ -28,14 +31,7 @@ class ColumnSpec(_Base):
     """
 
     name: str
-    dtype: Literal[
-        "string",
-        "int64",
-        "float64",
-        "bool",
-        "datetime",
-        "category",
-    ] = "string"
+    dtype: ColumnDtype = "string"
     role: Literal["feature", "target", "index", "ignore", "id"] | None = None
     description: str | None = None
 

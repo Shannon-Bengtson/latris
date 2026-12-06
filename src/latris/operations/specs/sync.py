@@ -8,9 +8,10 @@ from an email, and the rest is network sync or changes the shared project for ev
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+from typing_extensions import TypedDict
 
 from latris.operations.spec import Arg, NoInput, OpContext, Opt, operation
 from latris.schema.membership import MemberRecord
@@ -21,20 +22,53 @@ SHARING_STEP = "communicate.sharing"
 REMOTE_HELP = "Remote name."
 
 
+class ControlPlaneObject(BaseModel):
+    """Something the control plane sent, passed on as it came: the fields named here, and any others it has."""
+
+    # The control plane is a separate service that adds fields of its own; passing them on keeps a newer one
+    # working with this library.
+    model_config = ConfigDict(extra="allow")
+
+
+class Account(ControlPlaneObject):
+    """The signed-in account, as the control plane describes it."""
+
+    id: str
+    email: str
+    display_name: str
+
+
+class SyncStatus(TypedDict):
+    """The project's sync state: its branch and remote, and the sign-in and sharing state."""
+
+    remote: str
+    url: str | None  # None when there is no such remote
+    branch: str
+    uncommitted: bool
+    ahead: int | None  # None when the branch has no upstream; as of the last fetch
+    behind: int | None
+    logged_in: bool
+    account: Account | None
+    server_url: str | None
+    project_id: str | None  # the shared project's ID, None when it isn't shared
+    shared: bool
+    has_conflict: bool
+
+
 class StatusInput(BaseModel):
     remote: str = Opt("origin", "--remote", "-r", help=REMOTE_HELP)
 
 
 @operation("sync.status", cli="sync status", route=("GET", "/api/sync/status"), step=STEP,
-           output=dict[str, Any], examples=[{}])
-def status(inp: StatusInput, ctx: OpContext) -> dict[str, Any]:
+           output=SyncStatus, examples=[{}])
+def status(inp: StatusInput, ctx: OpContext) -> SyncStatus:
     """Show local sync state (branch, remote, ahead/behind).
 
     The branch, the remote and how far ahead or behind it is (since the last fetch), uncommitted changes, a
     merge conflict, whether you are signed in and whether the project is shared. Nothing is fetched."""
     from latris.operations.sync import sync_status
 
-    return sync_status(remote=inp.remote, root=ctx.root)
+    return cast(SyncStatus, sync_status(remote=inp.remote, root=ctx.root))
 
 
 class RemoteInput(BaseModel):

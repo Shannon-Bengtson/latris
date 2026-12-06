@@ -13,7 +13,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
@@ -80,6 +80,7 @@ from latris.server.routes import (
 from latris.server.routes import (
     help as help_routes,
 )
+from latris.server.routes._envelope import Response
 from latris.server.state import ProjectState, load_project_state
 from latris.server.watch import manager, watch_project
 
@@ -150,6 +151,21 @@ def _stamp_places(app: FastAPI) -> None:
                 walk(inner.routes)
 
     walk(app.router.routes)
+
+
+class Health(Response):
+    """The server is up: its latris version and the project it serves (None when it serves none)."""
+
+    status: Literal["ok"]
+    version: str
+    project_root: str | None
+
+
+class Identity(Response):
+    """The name and email git will commit as in this project."""
+
+    name: str
+    email: str
 
 
 def create_app(*, project_root: Path | None = None, access_token: str | None = None) -> FastAPI:
@@ -353,20 +369,16 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
 
     # ── Read-only endpoints ───────────────────────────────────────────
     @app.get("/api/health")
-    def health() -> dict[str, Any]:
+    def health() -> Health:
         root = app.state.project_root
-        return {
-            "status": "ok",
-            "version": latris.__version__,
-            "project_root": str(root) if root else None,
-        }
+        return Health(status="ok", version=latris.__version__, project_root=str(root) if root else None)
 
     @app.get("/api/identity")
-    def get_identity(root: Root) -> dict[str, Any]:
+    def get_identity(root: Root) -> Identity:
         from latris.repo.git import get_effective_identity
 
         name, email = get_effective_identity(root)
-        return {"name": name, "email": email}
+        return Identity(name=name, email=email)
 
     # /api/references and /api/challenges are handled by their route modules.
 
