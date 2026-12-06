@@ -191,7 +191,7 @@ def test_surfaces(project):
     assert r.status_code == 200 and r.json()["result"]["warrant"] == "Patient preference is a funding criterion"
     r = client.post("/api/argument/claim", json={"target": "We can afford it", "assessment": "accepted"})
     assert r.status_code == 200
-    assert client.get("/api/checks/structure/argument_map").json()["ready"]
+    assert client.get("/api/checks/structure", params={"model_type": "argument_map"}).json()[0]["ready"]
     res = client.post("/api/argument/analyse", json={"record": False}).json()
     assert res["result"]["status"] == "in"
 

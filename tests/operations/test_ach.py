@@ -175,7 +175,7 @@ def test_routes_and_cli(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/ach").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "ach"}).json()[0]["ready"] is True
     assert c.post("/api/ach/rating", json={"item": "Window forced", "hypothesis": "Insider",
                                            "rating": "Z"}).status_code == 422
     r = c.post("/api/ach/analyse", json={"record": False}).json()

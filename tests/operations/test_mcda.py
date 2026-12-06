@@ -182,7 +182,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/mcda").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "mcda"}).json()[0]["ready"] is True
     r = c.post("/api/mcda/criterion", json={"target": "Travel time", "weight": 10})
     assert r.status_code == 200 and r.json()["result"]["direction"] == "lower"
     assert c.post("/api/mcda/score", json={"option": "Cost", "criterion": "Cost", "value": 1}).status_code == 422

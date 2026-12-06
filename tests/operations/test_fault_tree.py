@@ -304,7 +304,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/fault_tree").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "fault_tree"}).json()[0]["ready"] is True
     assert len(c.get("/api/ft/tree").json()["events"]) == 5
     assert c.post("/api/ft/gate", json={"target": "Both pumps fail", "gate": "vote"}).status_code == 422
     assert c.post("/api/ft/probability", json={"target": "Loss of cooling", "probability": 0.1}).status_code == 422

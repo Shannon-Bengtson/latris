@@ -218,7 +218,8 @@ def _predict_command() -> Any:
         path = kwargs.pop("inputs_file", None)
         given = {k: _plain(v) for k, v in kwargs.items() if v is not None}
         if path:
-            given["inputs"] = {**_read_inputs(path), **op.inputs(inputs=given.get("inputs") or []).inputs}
+            parsed: Any = op.inputs(inputs=given.get("inputs") or [])
+            given["inputs"] = {**_read_inputs(path), **parsed.inputs}
         invoke(op, given, human=_predicted)
 
     callback.__signature__ = inspect.Signature([*base.__signature__.parameters.values(), from_file])  # type: ignore[attr-defined]

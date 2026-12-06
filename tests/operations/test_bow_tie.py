@@ -335,7 +335,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/bow_tie").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "bow_tie"}).json()[0]["ready"] is True
     assert len(c.get("/api/bowtie/elements").json()["elements"]) == 5
     assert c.post("/api/bowtie/frequency", json={"target": "Fire", "frequency": 1}).status_code == 422
     r = c.post("/api/bowtie/barrier", json={"target": "Gas detection", "status": "in_place"})

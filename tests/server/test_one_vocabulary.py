@@ -36,6 +36,10 @@ DOMAIN_WORDS: dict[str, set[str]] = {
     "SpecArgumentLink": {"reason"},
     # A response: why a model type has no interpretation yet. Nobody writes it.
     "SkippedModelType": {"reason"},
+    # A response: why Latris asks a checkpoint's questions now, in its own words. Nobody writes it.
+    "Checkpoint": {"why"},
+    # A response: why the coherence check flags a factor (the words it matched). Nobody writes it.
+    "CoherenceFinding": {"reason"},
 }
 
 # Where today's models fall short. Remove a line when the model is renamed; never add one.

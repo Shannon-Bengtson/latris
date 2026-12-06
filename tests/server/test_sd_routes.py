@@ -29,12 +29,12 @@ def test_reads(client):
 
 
 def test_check_ready(client):
-    body = client.get("/api/checks/structure/sd").json()
+    body = client.get("/api/checks/structure", params={"model_type": "sd"}).json()[0]
     assert body["ready"] is True and [p for p in body["problems"] if p["severity"] == "gap"] == []
 
 
 def test_check_not_ready(diagram_client):
-    body = diagram_client.get("/api/checks/structure/sd").json()
+    body = diagram_client.get("/api/checks/structure", params={"model_type": "sd"}).json()[0]
     assert body["ready"] is False
     gaps = [p for p in body["problems"] if p["severity"] == "gap"]
     assert {g["kind"] for g in gaps} == {"unclassified", "no_stocks"}

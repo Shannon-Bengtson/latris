@@ -66,10 +66,10 @@ def test_remove_a_citation(client: TestClient) -> None:
 
 
 def test_review_and_approve_a_factor(client: TestClient) -> None:
-    r = client.post("/api/maturity", json={"target": "Workload", "level": "checked"})
-    assert r.status_code == 200 and r.json()["result"] == "checked"
-    r = client.post("/api/maturity", json={"target": "Workload", "level": "signed-off", "role": "Programme lead"})
-    assert r.status_code == 200 and r.json()["result"] == "signed-off"
+    r = client.post("/api/maturity/review", json={"target": "Workload"})
+    assert r.status_code == 200 and r.json()["result"]["level"] == "checked"
+    r = client.post("/api/maturity/approve", json={"target": "Workload", "role": "Programme lead"})
+    assert r.status_code == 200 and r.json()["result"]["level"] == "signed-off"
     signoffs = client.get("/api/state").json()["provenance"]["signoffs"]["entries"]
     assert signoffs[-1]["role"] == "Programme lead"
 
@@ -85,7 +85,7 @@ def test_fix_removes_leftover_rows(client: TestClient, tmp_path: Path) -> None:
     dump_raw(data, paths.descriptions_yaml)
     assert "integrity" in {i.kind for i in gate("communicate", root=paths.root).items}
     r = client.post("/api/checks/integrity/fix").json()
-    assert r["removed"] >= 1 and r["commit_sha"] and r["remaining"] == []
+    assert r["result"]["removed"] >= 1 and r["commit_sha"] and r["result"]["remaining"] == []
 
 
 def test_refreshing_sync_state_of_an_unshared_project_is_quiet(client: TestClient, monkeypatch) -> None:

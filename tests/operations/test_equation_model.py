@@ -412,7 +412,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/equation_model").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "equation_model"}).json()[0]["ready"] is True
     model = c.get("/api/eq/model").json()
     by = {q["quantity"]: q for q in model["quantities"]}
     assert by["Discharge"]["value"] == pytest.approx(8.64) and by["Discharge"]["reads"] == ["Flow area", "Velocity"]
@@ -450,7 +450,7 @@ def test_routes(built):
                                                      "options": {"runs": 1}}).status_code == 422
 
     assert c.post("/api/eq/remove", json={"target": "Flow area"}).json()["result"]["rows_removed"] == 2
-    assert c.get("/api/checks/structure/equation_model").json()["ready"] is False
+    assert c.get("/api/checks/structure", params={"model_type": "equation_model"}).json()[0]["ready"] is False
 
     # The generic analysis surface (the app's forms) lists and runs this type's analyses too.
     kinds = {a["analysis"] for a in c.get("/api/analyses", params={"model_type": "equation_model"}).json()["analyses"]}

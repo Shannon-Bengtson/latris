@@ -386,11 +386,11 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/event_tree").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "event_tree"}).json()[0]["ready"] is True
     assert len(c.get("/api/et/tree").json()["structure"]["sequences"]) == 3
     r = c.post("/api/et/sequence/remove", json={"answers": [{"heading": "Gas detected", "answer": "yes"}]})
     assert r.status_code == 200
-    assert c.get("/api/checks/structure/event_tree").json()["ready"] is False
+    assert c.get("/api/checks/structure", params={"model_type": "event_tree"}).json()[0]["ready"] is False
     r = c.post("/api/et/sequence", json={"end_state": "Contained release",
                                          "answers": [{"heading": "Gas detected", "answer": "yes"}]})
     assert r.status_code == 200

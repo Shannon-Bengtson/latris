@@ -74,7 +74,7 @@ def test_get_model_type_not_found(client: TestClient) -> None:
 
 
 def test_all_structures(client: TestClient) -> None:
-    resp = client.get("/api/checks/structure")
+    resp = client.get("/api/checks/structure", params={"every_type": True})  # without it, the project's own types
     assert resp.status_code == 200
     results = resp.json()
     assert len(results) >= 1
@@ -83,5 +83,5 @@ def test_all_structures(client: TestClient) -> None:
 
 
 def test_one_structure(client: TestClient) -> None:
-    data = client.get("/api/checks/structure/cld").json()
+    data = client.get("/api/checks/structure", params={"model_type": "cld"}).json()[0]
     assert data["model_type"] == "cld" and isinstance(data["problems"], list)

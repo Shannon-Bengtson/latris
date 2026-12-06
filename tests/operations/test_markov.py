@@ -206,7 +206,7 @@ def test_routes_and_cli(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/markov").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "markov"}).json()[0]["ready"] is True
     m = c.get("/api/markov/model").json()
     assert "state" in m["elements"].values() and m["transitions"] and m["start"]
     assert c.post("/api/markov/settings", json={"time_units": "fortnights"}).status_code == 422

@@ -255,7 +255,7 @@ def test_routes_and_cli(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/checks/structure/decision_tree").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "decision_tree"}).json()[0]["ready"] is True
     t = c.get("/api/dt/tree").json()
     assert "decision" in t["elements"].values() and t["branches"] and t["payoffs"]
     assert t["settings"]["objective"] in ("maximise", "minimise")
