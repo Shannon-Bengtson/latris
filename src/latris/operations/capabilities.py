@@ -236,10 +236,6 @@ def _report_capabilities() -> dict[str, Any]:
 # Bump when a key is removed or changes meaning (adding keys doesn't need it).
 SURFACE_MANIFEST_VERSION = 1
 
-# Types that predate the formalism registry: their build-spec block, if they have one.
-_LEGACY_SPEC_FIELD = {"cld": None, "dag": None, "fcm": None, "sd": "sd"}
-
-
 def _spec_schema(field: str | None) -> dict[str, Any] | None:
     import typing
 
@@ -328,7 +324,7 @@ def build_surface_manifest() -> dict[str, Any]:
     types = []
     for spec in list_model_types():
         f = formalisms.get(spec.id)
-        field = f.spec_field if f else _LEGACY_SPEC_FIELD.get(spec.id)
+        field = f.spec_field if f else None
         types.append({
             "id": spec.id,
             "display_name": spec.display_name,

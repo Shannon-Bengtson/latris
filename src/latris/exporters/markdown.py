@@ -218,8 +218,8 @@ def render(
 
     When ``model_type`` is given the report is scoped to that formalism: the
     substrate is filtered to the view's members and findings/interpretation are
-    filtered to that model type. ``model_type=None`` renders the whole project
-    (legacy aggregate behaviour). ``report_url`` adds a link to the hosted
+    filtered to that model type. ``model_type=None`` renders the whole model
+    map. ``report_url`` adds a link to the hosted
     copy of this report in the footer. ``ai=False`` writes the narrative
     preamble without attempting an AI call. ``chart_markers=True`` puts a
     fenced ``latris-chart`` block before each result for the app to draw.
@@ -1440,7 +1440,7 @@ def _formalism_diagrams(paths: ProjectPaths) -> list[tuple[str, str, str, list[s
     seen: set[str] = set()
     for mt in _used_model_types(paths):
         source = mermaid.render(paths, model_type=mt)
-        # Two legacy types with no view mappings both draw the whole substrate —
+        # Two types with no mappings both draw the whole map (operations/membership.py):
         # show it once (the "Whole model" part covers it via _has_unmapped_entities).
         if source and source not in seen:
             seen.add(source)

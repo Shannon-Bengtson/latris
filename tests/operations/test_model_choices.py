@@ -15,6 +15,8 @@ from latris.operations.project import (
     load_foundation,
     retire_model_choice,
     revise_model_choice,
+    select_model_types,
+    update_foundation,
 )
 
 
@@ -81,6 +83,22 @@ def test_retiring_a_type_reverses_the_decision_and_keeps_it(project):
     # Chosen again, it is a new decision; the reversed one stays as history.
     add_model_choice("cld", "loops after all", root=root)
     assert [d.stands for d in _decisions(root)] == [False, True]
+
+
+def test_setting_the_types_closes_the_decision_of_each_one_dropped(project):
+    """Every way of taking a type off the project closes the decision that chose it, so none stands for a type
+    the project no longer uses."""
+    root = project
+    add_model_choice("cld", "because loops", root=root)
+    add_model_choice("dag", "to estimate an effect", root=root)
+    select_model_types(["dag"], root=root)
+
+    assert _selected(root) == ["dag"]
+    assert set(current_model_choices(root=root)) == {"dag"}
+    assert [d.closed.outcome for d in _decisions(root) if d.attribute == "model_type:cld"] == ["reversed"]
+
+    update_foundation(selected_model_types=[], root=root)
+    assert _selected(root) == [] and current_model_choices(root=root) == {}
 
 
 def test_add_already_selected_revises(project):

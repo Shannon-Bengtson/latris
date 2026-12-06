@@ -91,10 +91,11 @@ class ModelsInput(BaseModel):
 @operation("project.select-models", cli="project select-models", route=("PUT", "/api/project/models"),
            step=MODEL_TYPE_STEP, mutates=True, output=Foundation, examples=lambda: [{"model_types": _types(3)}])
 def select_models(inp: ModelsInput, ctx: OpContext) -> Done[Foundation]:
-    """Set the project's model types (without recording why: `project choose` does)."""
-    from latris.operations.project import update_selected_models
+    """Set the project's model types (without recording why: `project choose` does). A type taken off has the
+    decision that chose it closed as reversed."""
+    from latris.operations.project import select_model_types
 
-    _root, sha = update_selected_models(inp.model_types, root=ctx.root)
+    _root, sha = select_model_types(inp.model_types, root=ctx.root)
     return Done(_foundation(ctx), sha)
 
 

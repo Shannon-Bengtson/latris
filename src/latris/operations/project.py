@@ -68,6 +68,24 @@ def update_selected_models(
     return paths.root, sha
 
 
+def _select(model_type_ids: list[str], paths: ProjectPaths, foundation: ProjectFoundation) -> None:
+    """Write the selection and close the decision of each type it drops (inside a batch)."""
+    dropped = [m for m in foundation.selected_model_types or [] if m not in model_type_ids]
+    update_selected_models(model_type_ids, root=paths.root)
+    for mid in dropped:
+        prov_ops.reverse_model_type_decision(mid, root=paths.root)
+
+
+def select_model_types(model_type_ids: list[str], *, root: Path | None = None) -> tuple[Path, str]:
+    """Set the project's model types as one change. A type dropped from the list has the decision that chose
+    it closed as reversed, as ``retire_model_choice`` does; a type added has no reason recorded until one is
+    given (``add_model_choice``)."""
+    paths, existing = load_foundation(root)
+    with batch(paths.root, subject="Updated selected model types"):
+        _select(model_type_ids, paths, existing)
+    return paths.root, git.head_sha(paths.root)
+
+
 # ---------------------------------------------------------------------------
 # Model choices: why each model type was chosen is a decision about the
 # project (its ``model_type:<id>`` attribute), with the other decisions.
@@ -241,6 +259,6 @@ def update_foundation(
         if statement_changed:
             set_question(paths.root, statement)  # type: ignore[arg-type]
         if models_changed:
-            update_selected_models(selected_model_types, root=paths.root)  # type: ignore[arg-type]
+            _select(selected_model_types, paths, foundation)  # type: ignore[arg-type]
     sha_after = git.head_sha(paths.root)
     return sha_after if sha_after != sha_before else None

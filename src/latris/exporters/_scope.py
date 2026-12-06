@@ -8,8 +8,8 @@ records a ``human-direct`` mapping), so we read it rather than the derived
 view file.
 
 A ``None``/empty ``model_type``, the ``system_map`` lens, or a formalism with
-no mappings yields ``None`` — meaning "no scoping": render the whole substrate,
-preserving the legacy project-wide behaviour for back-compat.
+no mappings yields ``None`` — meaning "no scoping": render the whole model map,
+by the one rule in ``operations/membership.py``.
 """
 
 from __future__ import annotations

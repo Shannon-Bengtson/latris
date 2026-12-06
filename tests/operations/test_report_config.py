@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from latris.operations.report_config import (
     load_report_config,
     load_report_config_store,
@@ -11,7 +13,7 @@ from latris.operations.report_config import (
 )
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model
-from latris.schema.report_config import ReportConfig, ReportConfigStore, ReportPreset
+from latris.schema.report_config import ReportConfig, ReportPreset
 
 
 def test_load_returns_defaults_when_absent(empty_project_root: Path) -> None:
@@ -61,16 +63,12 @@ def test_save_writes_versioned_file(empty_project_root: Path) -> None:
     assert paths.report_config_yaml == empty_project_root / "communicate" / "report_config.yaml"
 
 
-def test_legacy_single_config_file_migrates(empty_project_root: Path) -> None:
-    """A pre-per-formalism file (one ReportConfig at the root) loads as one entry."""
+def test_a_single_config_file_is_refused(empty_project_root: Path) -> None:
+    """The file is the per-model store; one ReportConfig at the root (the shape before reports were per model
+    type) no longer loads."""
     paths = ProjectPaths(empty_project_root)
     paths.report_config_yaml.parent.mkdir(parents=True, exist_ok=True)
-    # Write the legacy shape directly (no `configs` wrapper, untyped).
-    legacy = ReportConfig(selected_sections=["foundation"], voice="executive")
-    dump_model(legacy, paths.report_config_yaml)
+    dump_model(ReportConfig(selected_sections=["foundation"], voice="executive"), paths.report_config_yaml)
 
-    store = load_report_config_store(root=empty_project_root)
-    assert len(store.configs) == 1
-    assert store.configs[0].selected_sections == ["foundation"]
-    assert store.configs[0].voice == "executive"
-    assert isinstance(store, ReportConfigStore)
+    with pytest.raises(ValueError):
+        load_report_config_store(root=empty_project_root)

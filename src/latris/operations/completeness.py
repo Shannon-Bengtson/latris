@@ -22,13 +22,13 @@ from latris.operations._resolve import resolve_entity
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
 from latris.operations.project import active_model_type
-from latris.operations.provenance import add_exclusion
+from latris.operations.provenance import add_exclusion, load_entries
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import (
     CompletenessReport,
-    ExclusionLog,
+    Exclusion,
     HumanActor,
     MissingVariable,
     Substrate,
@@ -87,10 +87,10 @@ def list_missing_variables(
 def _excluded_names(model_type: str, paths: ProjectPaths) -> set[str]:
     """Names of variables the user has previously excluded for this model.
 
-    Combines the per-model-type ``excluded`` and ``dismissed`` rows
-    (back-reference path) with name matches against project-wide
-    ``ExclusionLog`` (legacy / human-authored fallback). All names
-    are lower-cased so case mismatches don't slip through.
+    Combines the per-model-type ``excluded`` and ``dismissed`` rows with the
+    variables named by the project's standing exclusions (the statement
+    ``exclude`` writes). All names are lower-cased so case mismatches don't
+    slip through.
     """
     names: set[str] = set()
     path = _report_path(paths, model_type)
@@ -100,10 +100,9 @@ def _excluded_names(model_type: str, paths: ProjectPaths) -> set[str]:
             if mv.disposition in {"excluded", "dismissed"}:
                 names.add(mv.name.strip().lower())
 
-    if paths.exclusions_yaml.exists():
-        log = load_model(ExclusionLog, paths.exclusions_yaml)
-        prefix = "Variable '"
-        for ex in log.entries:
+    prefix = "Variable '"
+    for ex in load_entries(paths, Exclusion).entries:
+        if ex.closed is None:
             stmt = ex.statement
             if stmt.startswith(prefix) and "' deliberately excluded" in stmt:
                 # Recover the variable name from the canonical statement.

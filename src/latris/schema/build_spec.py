@@ -1133,15 +1133,6 @@ class _Analysis(_Spec):
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True, json_schema_extra=_describe_options)
 
-    @model_validator(mode="before")
-    @classmethod
-    def _drop_empty_foreign_keys(cls, data: Any) -> Any:
-        # Specs and links written before analyses were typed carried every option of every kind; an
-        # empty one this kind doesn't take is dropped, a set one is still refused.
-        if isinstance(data, dict):
-            return {k: v for k, v in data.items() if k in cls.model_fields or v not in (None, {}, [], "")}
-        return data
-
 
 class _Settings(_Analysis):
     # initial_time, final_time, dt, saveper, method, time_units

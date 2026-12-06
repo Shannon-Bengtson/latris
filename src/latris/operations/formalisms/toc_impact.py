@@ -83,11 +83,10 @@ def _run(a, root: Path) -> str:
 
 
 def _definition(p: dict[str, Any]):
-    from latris.operations.impact import _options
+    from latris.operations.impact import ITS_DEFAULTS, its_options
     from latris.schema.build_spec import make_analysis
 
-    defaults = _options({})
-    model = {k: v for k, v in _options(p).items() if v != defaults[k]}  # only what differs from the defaults
+    model = {k: v for k, v in its_options(p).items() if v != ITS_DEFAULTS[k]}  # only what differs from the defaults
     return make_analysis(
         kind="toc_impact", outcome=p["outcome"], dataset=p["dataset"]["name"], time=p["time"], at=p["at"],
         group=p["group"], treated=p["treated"],

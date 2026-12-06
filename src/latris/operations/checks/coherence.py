@@ -160,9 +160,7 @@ def check_polarity_description_coherence(
 
         desc_text = desc_entry.value or ""
         polarity_value = pol_entry.value
-        # Prefer the dedicated rationale field (co-authored with the polarity);
-        # fall back to source_id for entries written before that field existed.
-        rationale = getattr(pol_entry, "rationale", None) or pol_entry.source_id or ""
+        rationale = pol_entry.rationale  # co-authored with the polarity
 
         # The ambiguous polarity intentionally doesn't carry a directional
         # story, so we can't lint it against the description.

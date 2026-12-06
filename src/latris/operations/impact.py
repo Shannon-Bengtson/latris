@@ -510,10 +510,13 @@ def describe(p: dict[str, Any]) -> str:
             f"{', '.join(p['treated'])}): {_g(e['estimate'])} relative to the comparison group ({ci})")
 
 
-def _options(p: dict[str, Any]) -> dict[str, Any]:
-    """The interrupted time series' model options (defaults where a payload predates them)."""
-    return {"family": p.get("family", "linear"), "impact_model": p.get("impact_model", "level_and_slope"),
-            "offset": p.get("offset"), "seasons": p.get("seasons", 0), "period": p.get("period")}
+ITS_DEFAULTS = {"family": "linear", "impact_model": "level_and_slope", "offset": None, "seasons": 0, "period": None}
+
+
+def its_options(p: dict[str, Any]) -> dict[str, Any]:
+    """An interrupted time series' model options, as its payload records them (none for difference-in-differences,
+    which has no options)."""
+    return {k: p[k] for k in ITS_DEFAULTS} if p["method"] == "its" else {}
 
 
 def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, str]:
@@ -521,13 +524,14 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
 
     its = payload["method"] == "its"
     key = f"toc-impact|{payload['outcome_id']}|{payload['dataset']['id']}|{payload['method']}"
-    if its and _options(payload) != _options({}):  # a different model is a different analysis; defaults keep old keys
-        key += "|" + json.dumps(_options(payload), sort_keys=True)
+    # A different model is a different analysis; the default model keeps the short key.
+    if its and its_options(payload) != ITS_DEFAULTS:
+        key += "|" + json.dumps(its_options(payload), sort_keys=True)
     algorithm = "difference-in-differences: two-way regression with interaction"
     if its:
         algorithm = ("interrupted time series: segmented regression, " + {
             "linear": "GLS with AR(1) errors", "poisson": "Poisson GLM",
-            "quasi_poisson": "quasi-Poisson GLM"}[payload.get("family", "linear")])
+            "quasi_poisson": "quasi-Poisson GLM"}[payload["family"]])
     sha, run = record_result(
         kind="toc-impact",
         key=key,
@@ -538,7 +542,8 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         summary=describe(payload),
         model_type=MODEL_TYPE,
         hyperparameters={"time": payload["time"], "at": payload["at"], "group": payload["group"],
-                         "treated": payload["treated"], "column": payload["column"], **_options(payload)},
+                         "treated": payload["treated"], "column": payload["column"],
+                         **its_options(payload)},
         input_dataset_ids=[payload["dataset"]["id"]],
         metrics={"n": payload["n"], "estimate": payload["effect"]["estimate"], "p": payload["effect"]["p"]},
         affected_target_ids=[payload["outcome_id"]],

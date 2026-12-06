@@ -385,7 +385,8 @@ def _build_completeness_gate(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
     """Context builder for AI interrogation Phase 2c CompletenessGate."""
     from latris.operations.completeness import load_report
     from latris.operations.interpret import coverage_ratio
-    from latris.schema import ExclusionLog
+    from latris.operations.provenance import load_entries
+    from latris.schema import Exclusion
 
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
@@ -419,13 +420,8 @@ def _build_completeness_gate(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
         if mv.disposition == "added_to_model"
     ]
 
-    # Project-wide ExclusionLog statements (legacy / human-authored).
-    log = (
-        load_model(ExclusionLog, paths.exclusions_yaml)
-        if paths.exclusions_yaml.exists()
-        else ExclusionLog()
-    )
-    project_exclusions = [f"- {ex.statement}" for ex in log.entries]
+    # What the project leaves out on purpose (its standing exclusions).
+    project_exclusions = [f"- {ex.statement}" for ex in load_entries(paths, Exclusion).entries if ex.closed is None]
     activity = _project_activity_summary(paths)
 
     user_message = (

@@ -62,8 +62,8 @@ from latris.schema.equation_model import (
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 MODEL_TYPE = "equation_model"
-# The links a formula reads along: ``dependency`` (what ``eq formula`` adds), a general link, or ``causal``
-# (projects made before the dependency kind, and links a person drew as causes).
+# The links a formula reads along: ``dependency`` (what ``eq formula`` adds), a general link (read as this
+# type's own), or ``causal`` (a link a person drew as a cause): the mechanism kinds every type reads.
 LINK_KINDS = MECHANISM_EDGE_KINDS
 CELL = f"{MODEL_TYPE}:value"
 REFERENCE = "Reference"
