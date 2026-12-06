@@ -1,4 +1,4 @@
-"""Export endpoints — Markdown and DOT.
+"""Export endpoints — Markdown and DOT (text, for a download), and the build spec (JSON, from its operation).
 
 The polished formats (Word, review pack, story HTML) are served by the
 Latris app through the server plugin hook, at /api/export/word,
@@ -13,18 +13,21 @@ from latris.exporters import dot as dot_exporter
 from latris.exporters import markdown as md_exporter
 from latris.repo.layout import ProjectPaths
 from latris.server.deps import Root
+from latris.server.routes._spec import router as spec_router
 
-router = APIRouter(prefix="/api/export", tags=["export"])
+router = APIRouter(tags=["export"])
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
     "export_markdown": "communicate.report",
     "export_dot": "communicate.diagram",
-    "export_spec": "communicate.sharing",
 }
 
+# `GET /api/export/spec` is built from its operation's spec (operations/specs/export.py), as `latris export spec` is.
+router.include_router(spec_router("export"))
 
-@router.get("/markdown")
+
+@router.get("/api/export/markdown")
 def export_markdown(
     root: Root,
     sections: list[str] | None = Query(default=None),
@@ -35,19 +38,8 @@ def export_markdown(
     return PlainTextResponse(content, media_type="text/markdown")
 
 
-@router.get("/dot")
+@router.get("/api/export/dot")
 def export_dot(root: Root, view: str = "system_map") -> PlainTextResponse:
     paths = ProjectPaths(root)
     content = dot_exporter.render(paths, view=view)
     return PlainTextResponse(content, media_type="text/plain")
-
-
-@router.get("/spec")
-def export_spec(root: Root, model_type: str | None = Query(None)) -> dict:
-    """The model as a build spec (what ``latris export spec`` prints and ``POST /api/build`` reads back):
-    factors, links, sources, ``model_type``'s values (default: the first chosen) and its analyses."""
-    from latris.operations.share_link import export_spec as export
-    from latris.operations.share_link import spec_data
-
-    _, spec = export(model_type=model_type, root=root)
-    return spec_data(spec)

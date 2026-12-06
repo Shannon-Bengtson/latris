@@ -39,7 +39,7 @@ def test_unhide(client: TestClient, project: Path) -> None:
 
     r = client.post(f"/api/results/{run_id}/unhide")
     assert r.status_code == 200
-    assert r.json()["result"] == {"run_id": run_id, "hidden": False}
+    assert (r.json()["result"]["run_id"], r.json()["result"]["hidden"]) == (run_id, False)
     assert r.json()["commit_sha"] == git.head_sha(project)
     assert _hidden(project) == {run_id: False}
     assert [row["run"]["id"] for row in client.get("/api/results").json()["results"]] == [run_id]

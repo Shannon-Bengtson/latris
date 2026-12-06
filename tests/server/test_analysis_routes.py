@@ -95,30 +95,27 @@ def test_blanket(client: TestClient, dag):
     z, x, y = dag
     resp = client.get(f"/api/analysis/blanket/{x.id}")
     assert resp.status_code == 200
-    blanket = resp.json()["blanket"]
+    blanket = resp.json()["blanket_ids"]
     assert z.id in blanket
     assert y.id in blanket
 
 
 def test_paths(client: TestClient, dag):
     z, _, y = dag
-    resp = client.get("/api/analysis/paths", params={"from_id": z.id, "to_id": y.id})
+    resp = client.get("/api/analysis/paths", params={"from_node": z.id, "to_node": y.id})
     assert resp.status_code == 200
     assert resp.json()["count"] == 2  # Direct z→y and z→x→y
 
 
 def test_estimation_brief_and_external_estimates(client: TestClient, dag):
-    """The hand-off: a brief out (JSON, and Markdown on request), an external estimate back, a review."""
-    resp = client.get("/api/analysis/estimation-brief", params={"treatment": "Exposure", "outcome": "Outcome"})
+    """The hand-off: a brief out, an external estimate back, a review."""
+    resp = client.post("/api/analysis/brief", json={"treatment": "Exposure", "outcome": "Outcome"})
     assert resp.status_code == 200
-    brief = resp.json()["result"]
-    assert brief["adjustment"]["recommended"]["set"] == ["Confounder"] and "markdown" not in resp.json()
-    md = client.get("/api/analysis/estimation-brief",
-                    params={"treatment": "Exposure", "outcome": "Outcome", "format": "markdown",
-                            "adjust": ["Confounder"]}).json()["markdown"]
-    assert md.startswith("# Estimation brief")
-    assert client.get("/api/analysis/estimation-brief",
-                      params={"treatment": "Outcome", "outcome": "Exposure"}).status_code == 422
+    brief = resp.json()
+    assert brief["adjustment"]["recommended"]["set"] == ["Confounder"]
+    assert client.post("/api/analysis/brief", json={"treatment": "Exposure", "outcome": "Outcome",
+                                                    "adjust": ["Confounder"]}).status_code == 200
+    assert client.post("/api/analysis/brief", json={"treatment": "Outcome", "outcome": "Exposure"}).status_code == 422
     resp = client.post("/api/analysis/external-estimates",
                        json={"treatment": "Exposure", "outcome": "Outcome", "estimate": 1.2, "ci_low": 0.9,
                              "ci_high": 1.5, "estimator": "IPW", "brief": brief})
@@ -134,7 +131,7 @@ def test_adjustment_sets(client: TestClient, dag):
     z, x, y = dag
     resp = client.get(
         "/api/analysis/adjustment-sets",
-        params={"exposure_id": x.id, "outcome_id": y.id},
+        params={"treatment": x.id, "outcome": y.id},
     )
     assert resp.status_code == 200
     data = resp.json()

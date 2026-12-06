@@ -30,7 +30,7 @@ def project(tmp_path: Path, git_identity, monkeypatch) -> Path:
 def test_add_refuses_an_unknown_category(project: Path) -> None:
     result = runner.invoke(app, ["finding", "add", "X", "--category", "vibes"])
     assert result.exit_code == 2
-    assert "category must be one of" in result.output
+    assert "vibes" in result.output and "structure" in result.output
 
 
 def test_add_with_targets_and_detail(project: Path) -> None:
@@ -63,8 +63,8 @@ def test_list_filters_and_limit(project: Path) -> None:
     assert "A structure finding" not in result.output
     result = runner.invoke(app, ["finding", "list", "-m", "cld", "--maturity", "proposed", "-n", "5"])
     assert "A structure finding" in result.output
-    result = runner.invoke(app, ["finding", "list", "-t", "node_nothing"])
-    assert "no findings match" in result.output
+    result = runner.invoke(app, ["finding", "list", "-t", "node_nothing"])  # names nothing: refused
+    assert result.exit_code == 1 and "nothing matches" in result.output
     result = runner.invoke(app, ["finding", "list", "-n", "1"])
     assert "1 finding(s)." in result.output
 
@@ -73,7 +73,7 @@ def test_list_as_json(project: Path) -> None:
     find_ops.record_new_finding("A", "structure", "cld", root=project)
     result = runner.invoke(app, ["--json", "finding", "list"])
     assert result.exit_code == 0, result.output
-    assert json.loads(result.output)["result"][0]["statement"] == "A"
+    assert json.loads(result.output)["result"]["findings"][0]["statement"] == "A"
 
 
 def test_show_every_field(project: Path) -> None:

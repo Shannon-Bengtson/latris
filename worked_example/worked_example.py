@@ -16,6 +16,7 @@ script. After adding, rerun to regenerate the transcript and commit both.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tempfile
@@ -2032,6 +2033,12 @@ def build_example(ex: WorkedExample) -> None:
     finding_id = next(f.id for f in list_findings(model_type=None, root=ex.root)
                       if f.statement.startswith("Transport policy reaches"))
     ex.run(["finding", "show", finding_id])
+    ex.note("Changing what a finding says sends it back to proposed: a check was of the words it had before.")
+    ex.run(["finding", "edit", finding_id, "--detail",
+            "From `latris analyse paths`: every path from Transport Policy runs via Vehicle Emissions."])
+    ex.note("A finding recorded by mistake is removed outright.")
+    _draft = ex.run(["--json", "finding", "add", "Draft: emissions peak in winter.", "--category", "dynamics"])
+    ex.run(["finding", "remove", json.loads(_draft)["result"]["id"]])
     ex.note("A finding goes stale when the model it describes changes; this checks every active one.")
     ex.run(["finding", "check-stale"])
 
@@ -2451,12 +2458,13 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Latris fits outcome regression only. For IP weighting, the g-formula or g-estimation, it writes a "
             "brief for an analyst or agent to run elsewhere: the estimand, the adjustment set and the backdoor "
             "path each member blocks, what not to adjust for, the column mapping, the links with their sources, "
-            "and the model's commit. Markdown for a person; --format json for an agent.")
+            "and the model's commit, for a person to read.")
     ex.run(["analyse", "brief", "Exercise", "Heart health", "--dataset", "survey",
             "--column", "Exercise=exercise_hours"])
+    ex.note("With --json it is the brief for an agent; saved to a file, record-estimate reads it back.")
     _brief = Path(_tempfile.gettempdir()) / "latris_demo_brief.json"
-    ex.run(["analyse", "brief", "Exercise", "Heart health", "--dataset", "survey",
-            "--column", "Exercise=exercise_hours", "--format", "json", "-o", str(_brief)])
+    _brief.write_text(ex.run(["--json", "analyse", "brief", "Exercise", "Heart health", "--dataset", "survey",
+                              "--column", "Exercise=exercise_hours"]), encoding="utf-8")
     ex.note("The estimate made elsewhere comes back with its estimator, interval and software. It is recorded as "
             "external and unverified, beside Latris's own, and out of date once the DAG changes from the one the "
             "brief described.")

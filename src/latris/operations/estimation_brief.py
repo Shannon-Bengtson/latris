@@ -398,7 +398,9 @@ def _load_brief(brief_in: dict[str, Any] | str | Path | None) -> dict[str, Any] 
         data = json.loads(Path(brief_in).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise EstimationError(f"couldn't read the brief {brief_in} as JSON ({exc}); write it with "
-                              "`latris analyse brief --format json`") from exc
+                              "`latris --json analyse brief`") from exc
+    if isinstance(data, dict) and isinstance(data.get("result"), dict):
+        data = data["result"]  # as `latris --json analyse brief` prints it
     if not isinstance(data, dict) or "estimand" not in data or "model" not in data:
         raise EstimationError(f"{brief_in} isn't an estimation brief")
     return data

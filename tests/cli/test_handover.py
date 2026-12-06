@@ -178,7 +178,7 @@ def test_context_and_extracts_from_a_spec_reach_the_report(tmp_path: Path, git_i
 
 
 def test_record_listings_speak_json(project: Path) -> None:
-    findings = json.loads(CliRunner().invoke(app, ["--json", "finding", "list"]).output)["result"]
+    findings = json.loads(CliRunner().invoke(app, ["--json", "finding", "list"]).output)["result"]["findings"]
     assert findings[0]["statement"] == "Workload drives departures through burnout."
     CliRunner().invoke(app, ["challenge", "add", "It may follow intent to leave.", "--target", "Burnout"])
     challenges = json.loads(CliRunner().invoke(app, ["--json", "challenge", "list"]).output)["result"]

@@ -38,12 +38,12 @@ def loop(tmp_path: Path, git_identity, monkeypatch) -> Path:
 
 
 def test_graph_analyses(loop: Path) -> None:
-    loops = _json("analyse", "loops")["result"]
-    assert loops[0]["type"] == "R" and set(loops[0]["variables"]) == {"Workload", "Burnout", "Departures"}
+    loops = _json("analyse", "loops")["result"]["loops"]
+    assert loops[0]["classification"] == "R" and set(loops[0]["labels"]) == {"Workload", "Burnout", "Departures"}
     effects = _json("analyse", "propagate", "Workload")["result"]["effects"]
-    assert {e["variable"]: e["effect"] for e in effects}["Departures"] == "+"
+    assert {e["label"]: e["effect"] for e in effects}["Departures"] == "+"
     paths = _json("analyse", "paths", "Workload", "Departures")["result"]["paths"]
-    assert [n["variable"] for n in paths[0]["nodes"]] == ["Workload", "Burnout", "Departures"]
+    assert [n["label"] for n in paths[0]["nodes"]] == ["Workload", "Burnout", "Departures"]
     assert "blanket" in _json("analyse", "blanket", "Burnout")["result"]
 
 
@@ -54,7 +54,7 @@ def test_dag_identification(tmp_path: Path, git_identity, monkeypatch) -> None:
     for a, b in (("Size", "Training"), ("Size", "Turnover"), ("Training", "Turnover")):
         edge_ops.add_edge(n[a], n[b], kind="causal", root=root)
     monkeypatch.chdir(root)
-    assert _json("analyse", "adjustment-sets", "Training", "Turnover")["result"]["adjustment_sets"] == [["Size"]]
+    assert _json("analyse", "adjustment-sets", "Training", "Turnover")["result"]["labels"] == [["Size"]]
     sep = _json("analyse", "d-sep", "Training", "Turnover", "--given", "Size")["result"]
     assert sep["d_separated"] is False and sep["given"] == ["Size"]
 
@@ -96,8 +96,8 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
 
     # Queries are recorded: the latest of each (query, evidence) shows in reports, with its priors.
     _json("bn", "query", "-e", "Rain=yes", "-q", "Wet")
-    shown = _json("results", "list")["result"]
-    assert sorted(r["kind"] for r in shown) == ["bn-query", "bn-query"]  # the query + the prior marginals
+    shown = _json("results", "list")["result"]["results"]
+    assert sorted(r["run"]["result_kind"] for r in shown) == ["bn-query", "bn-query"]  # the query + the prior marginals
     from latris.operations import analysis_results as ar
 
     query = next(r for r in ar.report_results(root=root) if r.payload["evidence"])

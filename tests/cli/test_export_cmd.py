@@ -45,8 +45,8 @@ def test_results_show_json_gives_the_report_section(tmp_path, git_identity, monk
     monkeypatch.chdir(build_example("system", tmp_path / "s"))
     runner = CliRunner()
     listed = json.loads(runner.invoke(app, ["--json", "results", "list"]).stdout.strip().splitlines()[-1])["result"]
-    sim = next(r for r in listed if r["kind"] == "sd-simulation")
-    shown = json.loads(runner.invoke(app, ["--json", "results", "show", sim["run_id"]]).stdout.strip().splitlines()[-1])
+    sim = next(r for r in listed["results"] if r["run"]["result_kind"] == "sd-simulation")
+    shown = json.loads(runner.invoke(app, ["--json", "results", "show", sim["run"]["id"]]).stdout.strip().splitlines()[-1])
     out = shown["result"]
     assert out["report"].startswith("### Simulation") and "|" in out["report"]
     assert out["claims"] and out["result"]["scenarios"]

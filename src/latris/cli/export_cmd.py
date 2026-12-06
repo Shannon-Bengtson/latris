@@ -8,6 +8,7 @@ from rich.console import Console
 
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import json_mode
+from latris.cli._spec import command
 from latris.exporters import dot as dot_exporter
 from latris.exporters import markdown as md_exporter
 from latris.operations import sync as sync_ops
@@ -19,7 +20,7 @@ app = typer.Typer(help="Export the project to Markdown, Graphviz DOT or a build 
 PLACE = {
     "export_md": "communicate.report",
     "export_dot": "communicate.diagram",
-    "export_spec": "communicate.sharing",
+    "spec": "communicate.sharing",
 }
 console = Console()
 
@@ -142,25 +143,12 @@ def export_dot(
     console.print(f"[green]wrote[/green] {target.as_posix()}")
 
 
-@app.command("spec")
-@handle_cli_errors
-def export_spec(
-    model_type: str = typer.Option(
-        None, "--model-type", "-m", help="Model type whose values to include (default: the first chosen)."
-    ),
-) -> None:
-    """Print the model as a build spec (JSON): what `latris link` carries, and what `latris build --spec`
-    reads back — factors, links, sources, the model type's values and its analyses."""
+def _spec(data: dict) -> None:
     import json
 
-    from latris.operations.share_link import export_spec as export
-    from latris.operations.share_link import spec_data
-
-    _, spec = export(model_type=model_type)
-    data = spec_data(spec)
-    if json_mode():
-        from latris.cli._output import emit
-
-        emit(data, human=lambda: None)
-        return
     _emit(json.dumps(data, indent=1, ensure_ascii=False))
+
+
+# `export md` and `export dot` print a document or write it to a file, so they stay commands of their own;
+# `export spec` is built from its operation's spec (operations/specs/export.py), as its route is.
+command(app, "export.spec", human=_spec)

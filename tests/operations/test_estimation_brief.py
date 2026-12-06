@@ -254,12 +254,13 @@ def test_cli_brief_record_review(project, tmp_path):
     runner = CliRunner()
     out = runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health"])
     assert out.exit_code == 0 and "Estimation brief" in out.output and "Don't adjust for" in out.output, out.output
-    path = tmp_path / "brief.json"
-    out = runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health", "-d", "survey", "--column",
-                              "Exercise=exercise_hours", "--format", "json", "-o", str(path)])
-    assert out.exit_code == 0 and "adjust for Age" in " ".join(out.output.split()), out.output  # the path may wrap
-    assert json.loads(path.read_text())["data"]["columns"]["Exercise"] == "exercise_hours"
-    assert runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health", "--format", "xml"]).exit_code != 0
+    path = tmp_path / "brief.json"  # what `latris --json analyse brief … > brief.json` writes
+    out = runner.invoke(app, ["--json", "analyse", "brief", "Exercise", "Heart health", "-d", "survey", "--column",
+                              "Exercise=exercise_hours"])
+    assert out.exit_code == 0, out.output
+    path.write_text(out.output)
+    assert json.loads(out.output)["result"]["adjustment"]["recommended"]["set"] == ["Age"]
+    assert json.loads(path.read_text())["result"]["data"]["columns"]["Exercise"] == "exercise_hours"
     assert runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health", "--column", "oops"]).exit_code != 0
     runner.invoke(app, ["analyse", "estimate", "Exercise", "Heart health", "-d", "survey", "--column",
                         "Exercise=exercise_hours"])

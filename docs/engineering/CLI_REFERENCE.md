@@ -39,7 +39,7 @@ one are by command group.
 | Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | **Test** | `test add`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
-| Interpret: Findings | `finding add`, `finding list`, `finding show` |
+| Interpret: Findings | `finding add`, `finding edit`, `finding list`, `finding remove`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret sections`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
@@ -520,7 +520,7 @@ The routes take the same fields, flat: `POST /api/ranges` (`target`, `distributi
 ```bash
 latris analyse loops
 latris analyse propagate <variable>
-latris analyse d-sep <x> <y> [--given <z1,z2,...>]
+latris analyse d-sep <x> <y> [--given <z> ...]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
@@ -544,7 +544,8 @@ latris analyse estimate <treatment> <outcome> --dataset NAME [--adjust F ...] [-
                         [--column "Factor=column" ...] [--model auto|linear|logistic] [--se hc3|model]
                         [--no-record]
 latris analyse brief <treatment> <outcome> [--dataset NAME] [--column "Factor=column" ...]
-                     [--contrast TEXT] [--format markdown|json] [-o FILE]
+                     [--adjust F ...] [--contrast TEXT]
+latris --json analyse brief <treatment> <outcome> ... > brief.json   # the brief for an agent
 latris analyse record-estimate <treatment> <outcome> --estimate X --estimator NAME
                      [--ci-low L --ci-high H] [--software S] [--measure M] [--n N] [--data SOURCE]
                      [--adjust F ...] [--brief brief.json] [--code REF] [--note TEXT]
@@ -572,11 +573,20 @@ adjustment set the DAG identifies with the backdoor path each member blocks,
 the alternatives, what not to adjust for (mediators, other descendants of the
 treatment, colliders), the column mapping with `--dataset`, the links with
 their sources, and the model's commit and fingerprint; Markdown for a person,
-JSON for an agent. `record-estimate` records the result as external and
+JSON (`latris --json analyse brief`) for an agent. `record-estimate` records the result as external and
 unverified (`dag-external-estimate`), beside Latris's own regression estimate;
 with `--brief` it goes out of date once the DAG changes. `review-estimate`
 marks it reviewed by you (`checked`); an AI-driven session can't.
 Variables resolve by ID, label, or prefix.
+
+Each command is one operation with a route (`operations/specs/analyse.py`), and `--json` prints what the
+route answers: `GET /api/analysis/loops`, `GET /api/analysis/propagate/{target}`,
+`GET /api/analysis/d-separation?x=…&y=…&given=…`, `GET /api/analysis/blanket/{target}`,
+`GET /api/analysis/paths?from_node=…&to_node=…`, `GET /api/analysis/adjustment-sets?treatment=…&outcome=…`
+(each answer gives factors by ID and by label), `POST /api/analysis/estimate`, `POST /api/analysis/brief`,
+`POST /api/analysis/external-estimates`, `POST /api/analysis/external-estimates/{run_id}/review`, and
+`POST /api/analysis/uncertainty` and `/sensitivity` (the options above as fields; any other of the type's
+options in `options`).
 
 ## Data
 
@@ -1174,6 +1184,10 @@ latris results hide <run>        # leave it out of reports (stays in the log)
 latris results unhide <run>
 ```
 
+The routes are the same operations (`operations/specs/results.py`): `GET /api/results` (each row with its
+model type and the heading reports give it), `GET /api/results/{run_id}` (the run, its payload, its report
+section and the claims it supports), and `POST /api/results/{run_id}/hide` and `…/unhide`.
+
 ## Checks and gates
 
 Checks are facts about the model, with no stage: is it well-formed? A gate is what a stage asks before the
@@ -1221,11 +1235,18 @@ gap is open (the gate into Interpret is red): the CLI exits with an error, the s
 ## Findings
 
 ```bash
-latris finding add "<statement>" [--category structure] [--model-type cld] [--target <node|edge>] [--detail "..."]
-latris finding list [--maturity proposed|checked|signed-off]
+latris finding add "<statement>" [--category structure] [--model-type TYPE] [--target <node|edge> ...] [--detail "..."]
+latris finding list [--category C] [--model-type TYPE] [--maturity proposed|checked|signed-off] [--target T] [-n N]
 latris finding show <finding-id>
+latris finding edit <finding-id> [--statement "..."] [--detail "..."] [--category C]  # back to proposed
+latris finding remove <finding-id>
 latris finding check-stale    # flag findings whose underlying state changed
 ```
+
+The routes are the same operations (`operations/specs/finding.py`): `POST /api/findings`, `GET /api/findings`,
+`GET /api/findings/{finding_id}`, `PATCH /api/findings/{finding_id}`, `DELETE /api/findings/{finding_id}` and
+`GET /api/findings/stale`. A finding carries the rung it is on (`maturity`) and moves on the ladder with
+`latris mature` / `POST /api/maturity`, as anything else does.
 
 ## Interpret
 

@@ -51,7 +51,7 @@ def _blank(value: Any) -> Any:
 
 
 def _fixture(base: Path) -> Path:
-    """One project every example can run on: a two-factor loop with polarities (Burnout mapped to
+    """One project every example can run on: a link with a polarity (Burnout mapped to
     the DAG by an AI, unchecked), interpretation initialised, and a
     small system dynamics model (a stock drained by a flow at a constant rate)."""
     from latris.operations import edges as edge_ops
@@ -66,9 +66,10 @@ def _fixture(base: Path) -> Path:
     update_selected_models(["cld"], root=root)
     w, _ = node_ops.add_node("Workload", kind="variable", root=root)
     b, _ = node_ops.add_node("Burnout", kind="state", root=root)
-    for src, dst in ((w, b), (b, w)):
-        e, _ = edge_ops.add_edge(src.id, dst.id, kind="causal", root=root)
-        view_attr_ops.set_view_attribute(e.id, "cld", "polarity", "+", root=root)
+    e, _ = edge_ops.add_edge(w.id, b.id, kind="causal", root=root)
+    view_attr_ops.set_view_attribute(e.id, "cld", "polarity", "+", root=root)
+    # One way only: effect estimation needs the causal links acyclic (the loop analysis has the stock-and-flow
+    # model's loop).
     from latris.operations.mappings import map_to_view
 
     map_to_view(b.id, "dag", ai_proposed=True, root=root)  # for mapping.approve (a type not selected)
@@ -77,6 +78,7 @@ def _fixture(base: Path) -> Path:
     _sd(root)
     _bn(root)
     _formalisms(root)
+    _dag(root)
     return root
 
 
@@ -92,6 +94,37 @@ def _elicitation(root: Path, burnout: str) -> None:
         elicitation.start_session("delphi", "Alice", ["Dr A"], [(burnout, "confidence")],
                                   held_at=date(2026, 1, 2), root=root)
     elicitation.add_round(EXAMPLE_SESSION, "Dr A", "medium", root=root)
+
+
+def _dag(root: Path) -> None:
+    """Age confounds Exercise and Heart health, with a survey that measures them (exercise under another
+    column name); an external estimate and a finding recorded with the IDs the examples name."""
+    from unittest import mock
+
+    import numpy as np
+
+    from latris.operations import edges, estimation_brief, findings, nodes
+    from latris.operations.datasets import upload_dataset
+    from latris.operations.specs.analyse import EXAMPLE_EXTERNAL
+    from latris.operations.specs.finding import EXAMPLE_FINDING
+
+    ids = {label: nodes.add_node(label, kind="variable", root=root)[0].id
+           for label in ("Age", "Exercise", "Heart health")}
+    for src, dst in (("Age", "Exercise"), ("Age", "Heart health"), ("Exercise", "Heart health")):
+        edges.add_edge(ids[src], ids[dst], kind="causal", root=root)
+    rng = np.random.default_rng(7)
+    age = rng.uniform(20, 80, 200)
+    exercise = 10 - 0.1 * age + rng.normal(0, 1, 200)
+    heart = 50 + 2.0 * exercise - 0.5 * age + rng.normal(0, 2, 200)
+    csv = root.parent / "survey.csv"
+    csv.write_text("Age,exercise_hours,Heart health\n"
+                   + "".join(f"{a:.1f},{e:.2f},{h:.1f}\n" for a, e, h in zip(age, exercise, heart, strict=True)))
+    upload_dataset(csv, name="survey", root=root)
+    with mock.patch("latris.operations.analysis_results.new_id", lambda _kind: EXAMPLE_EXTERNAL):
+        estimation_brief.record_external("Exercise", "Heart health", 1.98, estimator="IPW", root=root)
+    with mock.patch("latris.operations.findings.new_id", lambda _kind: EXAMPLE_FINDING):
+        findings.record_new_finding("Exercise improves heart health.", "inference", None,
+                                    target_ids=["Exercise -> Heart health"], root=root)
 
 
 def _formalisms(root: Path) -> None:
@@ -336,7 +369,7 @@ def two_copies(built_once, tmp_path: Path, monkeypatch, request) -> tuple[Path, 
     import shutil
 
     root = built_once(_fixture)
-    other = tmp_path / "route-copy"
+    other = tmp_path / "route-copy" / root.name  # the same folder name: a build spec names the folder it was made in
     shutil.copytree(root, other)
     monkeypatch.setenv("LATRIS_AI_MOCK", "1")
     _mock_ai(root)
@@ -453,7 +486,6 @@ PRIVATE_IMPORTS_LEFT = {
     ("cli/ach_cmd.py", "latris.operations.formalisms.ach", "_SOURCE_WORDS"),
     ("cli/_errors.py", "latris.operations._resolve", "ResolveError"),
     ("cli/eq_cmd.py", "latris.operations._units", "display"),
-    ("cli/analyse_cmd.py", "latris.operations._resolve", "resolve_target"),
     ("cli/markov_cmd.py", "latris.operations.markov", "_money"),
     ("cli/argument_cmd.py", "latris.operations.formalisms.argument_map", "_BASIS"),
     ("cli/mcda_cmd.py", "latris.operations.formalisms.mcda", "_reversal_lines"),
