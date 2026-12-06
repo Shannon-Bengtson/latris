@@ -11,14 +11,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel
 
 from latris.operations import sync as ops
+from latris.operations.specs.sync import Account, ControlPlaneObject
 from latris.repo.git import GitError
 from latris.server.deps import Root
+from latris.server.routes._envelope import Response
 from latris.server.routes._spec import router as spec_router
 
 router = spec_router("sync")
@@ -90,13 +92,88 @@ class CloneBody(BaseModel):
     dest: str
 
 
+class AccountState(Response):
+    """The signed-in account (None when nobody is signed in)."""
+
+    account: Account | None
+
+
+class SignedIn(Response):
+    """The account just signed in, or just updated."""
+
+    account: Account
+
+
+class Access(Response):
+    """Whether this machine may still use the signed-in account, re-checked with the control plane."""
+
+    state: Literal["anon", "valid", "revoked", "offline_ok", "offline_expired"]
+    allowed: bool  # True for valid and offline_ok
+    account: Account | None
+
+
+class SharedProject(ControlPlaneObject):
+    """A project on the control plane, as it describes it."""
+
+    id: str
+    name: str
+    clone_url: str
+
+
+class Shared(Response):
+    """The project just shared."""
+
+    project: SharedProject
+
+
+class Pulled(Response):
+    """A pull that brought the remote's changes in."""
+
+    status: Literal["ok"]
+    head: str  # the commit now checked out
+
+
+class PullConflict(Response):
+    """A pull that stopped at a merge conflict (resolve or abort it)."""
+
+    status: Literal["conflict"]
+
+
+class Member(ControlPlaneObject):
+    """A member of the shared project, as the control plane describes them."""
+
+    account_id: str | None
+    email: str
+    display_name: str | None
+    role: str
+
+
+class MemberChanged(Response):
+    """The member just added or changed."""
+
+    member: Member
+
+
+class MemberRemoved(ControlPlaneObject):
+    """The control plane's answer to removing a member."""
+
+    ok: bool
+
+
+class ReportLinkSet(ControlPlaneObject):
+    """The project's public report link after turning it on or off (None when off), and the pack it shows."""
+
+    report_url: str | None
+    report_pack: str | None
+
+
 @router.get("/api/sync/account", tags=["sync"])
-def account() -> dict[str, Any]:
-    return {"account": ops.current_account()}
+def account() -> AccountState:
+    return AccountState(account=ops.current_account())
 
 
 @router.post("/api/sync/validate", tags=["sync"])
-def validate() -> dict[str, Any]:
+def validate() -> Access:
     """Re-validate access against the control plane (with offline grace).
 
     Returns ``{state, allowed, account}`` — ``allowed`` is True for ``valid``
@@ -104,7 +181,7 @@ def validate() -> dict[str, Any]:
     the login screen. Never raises (validate_access resolves all cases)."""
     result = ops.validate_access()
     allowed = result["state"] in ("valid", "offline_ok")
-    return {"state": result["state"], "allowed": allowed, "account": result["account"]}
+    return Access(state=result["state"], allowed=allowed, account=result["account"])
 
 
 @router.post("/api/sync/login/request", tags=["sync"])
@@ -114,7 +191,7 @@ def login_request(body: LoginRequestBody) -> dict[str, bool]:
 
 
 @router.post("/api/sync/login/verify", tags=["sync"])
-def login_verify(body: LoginVerifyBody) -> dict[str, Any]:
+def login_verify(body: LoginVerifyBody) -> SignedIn:
     acct = _guard(
         lambda: ops.login_verify(
             body.server_url,
@@ -130,11 +207,11 @@ def login_verify(body: LoginVerifyBody) -> dict[str, Any]:
             industry=body.industry,
         )
     )
-    return {"account": acct}
+    return SignedIn(account=acct)
 
 
 @router.patch("/api/sync/profile", tags=["sync"])
-def update_profile(body: ProfileBody) -> dict[str, Any]:
+def update_profile(body: ProfileBody) -> SignedIn:
     acct = _guard(
         lambda: ops.update_profile(
             body.first_name,
@@ -145,7 +222,7 @@ def update_profile(body: ProfileBody) -> dict[str, Any]:
             body.industry,
         )
     )
-    return {"account": acct}
+    return SignedIn(account=acct)
 
 
 @router.post("/api/sync/logout", tags=["sync"])
@@ -155,8 +232,8 @@ def logout() -> dict[str, bool]:
 
 
 @router.post("/api/sync/share", tags=["sync"])
-def share(body: ShareBody, root: Root) -> dict[str, Any]:
-    return {"project": _guard(lambda: ops.share(body.name, root=root))}
+def share(body: ShareBody, root: Root) -> Shared:
+    return Shared(project=_guard(lambda: ops.share(body.name, root=root)))
 
 
 @router.post("/api/sync/push", tags=["sync"])
@@ -165,8 +242,9 @@ def push(root: Root) -> dict[str, str]:
 
 
 @router.post("/api/sync/pull", tags=["sync"])
-def pull(root: Root) -> dict[str, Any]:
-    return _guard(lambda: ops.authed_pull(root=root))
+def pull(root: Root) -> Pulled | PullConflict:
+    result = _guard(lambda: ops.authed_pull(root=root))
+    return PullConflict(**result) if result["status"] == "conflict" else Pulled(**result)
 
 
 @router.post("/api/sync/resolve", tags=["sync"])
@@ -181,18 +259,18 @@ def abort(root: Root) -> dict[str, bool]:
 
 
 @router.post("/api/sync/members", tags=["sync"])
-def add_member(body: AddMemberBody, root: Root) -> dict[str, Any]:
-    return {"member": _guard(lambda: ops.add_member(body.email, body.role, root=root))}
+def add_member(body: AddMemberBody, root: Root) -> MemberChanged:
+    return MemberChanged(member=_guard(lambda: ops.add_member(body.email, body.role, root=root)))
 
 
 @router.patch("/api/sync/members/{account_id}", tags=["sync"])
-def update_member(account_id: str, body: UpdateMemberBody, root: Root) -> dict[str, Any]:
-    return {"member": _guard(lambda: ops.update_member(account_id, body.role, root=root))}
+def update_member(account_id: str, body: UpdateMemberBody, root: Root) -> MemberChanged:
+    return MemberChanged(member=_guard(lambda: ops.update_member(account_id, body.role, root=root)))
 
 
 @router.delete("/api/sync/members/{account_id}", tags=["sync"])
-def remove_member(account_id: str, root: Root) -> dict[str, Any]:
-    return _guard(lambda: ops.remove_member(account_id, root=root))
+def remove_member(account_id: str, root: Root) -> MemberRemoved:
+    return MemberRemoved(**_guard(lambda: ops.remove_member(account_id, root=root)))
 
 
 class ReportLinkBody(BaseModel):
@@ -201,8 +279,8 @@ class ReportLinkBody(BaseModel):
 
 
 @router.post("/api/sync/report-link", tags=["sync"])
-def set_report_link(body: ReportLinkBody, root: Root) -> dict[str, Any]:
-    return _guard(lambda: ops.set_report_link(body.enabled, pack=body.pack, root=root))
+def set_report_link(body: ReportLinkBody, root: Root) -> ReportLinkSet:
+    return ReportLinkSet(**_guard(lambda: ops.set_report_link(body.enabled, pack=body.pack, root=root)))
 
 
 @router.post("/api/sync/clone", tags=["sync"])

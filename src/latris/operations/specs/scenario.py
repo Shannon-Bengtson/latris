@@ -6,11 +6,12 @@ A scenario is set and removed with its model type's own operations (``sd set-sce
 
 from __future__ import annotations
 
-from typing import Any
-
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, operation
+from latris.schema.bn import BNScenario
+from latris.schema.equation_model import EquationScenario
+from latris.schema.sd import SDScenario
 
 STEP = "formalise.scenarios"
 
@@ -37,18 +38,23 @@ def list_(inp: NoInput, ctx: OpContext) -> list[ScenarioRow]:
     return [ScenarioRow.model_validate(r) for r in scenarios.list_scenarios(root=ctx.root)]
 
 
+# A scenario as its model type keeps it: one of the scenario models of the types that save scenarios (each
+# formalism's ``scenario_store``; a new one is added here). Their fields tell them apart.
+SavedScenario = SDScenario | BNScenario | EquationScenario
+
+
 class ScenarioRenameInput(BaseModel):
     scenario: str = Arg(help="The scenario's name or ID.")
     new_name: str = Arg(help="What to call it.")
 
 
 @operation("scenario.rename", cli="scenario rename", route=("POST", "/api/scenarios/rename"), step=STEP,
-           mutates=True, output=dict[str, Any], examples=[{"scenario": "Slow", "new_name": "Slow drain"}])
-def rename(inp: ScenarioRenameInput, ctx: OpContext) -> Done[dict[str, Any]]:
+           mutates=True, output=SavedScenario, examples=[{"scenario": "Slow", "new_name": "Slow drain"}])
+def rename(inp: ScenarioRenameInput, ctx: OpContext) -> Done[SavedScenario]:
     """Rename a saved scenario. What is recorded about it and the results that ran it stay with it.
 
     Gives the scenario as its model type keeps it."""
     from latris.operations import scenarios
 
     renamed, sha = scenarios.rename_scenario(inp.scenario, inp.new_name, root=ctx.root)
-    return Done(renamed.model_dump(mode="json"), sha)
+    return Done(renamed, sha)

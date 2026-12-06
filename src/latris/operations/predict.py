@@ -24,7 +24,7 @@ from typing import Any
 
 from latris.operations import contract as contract_ops
 from latris.operations.errors import NotFoundError
-from latris.operations.maturity import Ladder
+from latris.operations.maturity import Ladder, Ladders
 from latris.operations.predictors import Candidate, Predictor
 from latris.operations.units import with_units
 from latris.repo import git
@@ -114,6 +114,7 @@ def _milestones(name: str, paths: ProjectPaths, refs: list[tuple[Any, str]]) -> 
 
     rel = paths.milestones_yaml.relative_to(paths.root).as_posix()
     found: dict[str, dict[str, Any]] = {}
+    ladders = Ladders(paths)
     for node, ref in refs:
         try:
             log = load_model_from_string(MilestoneLog, git.show_file(paths.root, ref, rel))
@@ -122,7 +123,7 @@ def _milestones(name: str, paths: ProjectPaths, refs: list[tuple[Any, str]]) -> 
         for m in log.entries:
             if name in (m.id, m.name) and m.id not in found:
                 # the rung is read where the milestone was: a sign-off about it is committed on that version
-                found[m.id] = {"name": m.name, "maturity": Ladder(paths, ref=ref).rung(m), "commit": m.commit_sha,
+                found[m.id] = {"name": m.name, "maturity": ladders.at(ref).rung(m), "commit": m.commit_sha,
                                "latris_version": m.latris_version, "version": node.name if node else "main"}
     return list(found.values())
 

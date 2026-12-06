@@ -77,7 +77,7 @@ def _problems(payload: dict[str, Any]) -> None:
 
 
 def _show(t: Any) -> None:
-    payload = t.analysis
+    payload = t.analysis.model_dump(mode="json", exclude_unset=True)
     _problems(payload)
     if not payload["problems"]:
         _print_tree(payload["tree"], 0, payload["units"])

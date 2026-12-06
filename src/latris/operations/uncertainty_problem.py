@@ -74,6 +74,14 @@ class ProblemSource:
     correlated: bool = False  # its Monte Carlo samples correlated ranges together (`latris range correlate`)
 
 
+def source_for(model_type: str) -> ProblemSource | None:
+    """The uncertainty problem ``model_type``'s formalism declares, or None (no such type, or it has none)."""
+    from latris.operations import formalisms
+
+    plugin = formalisms.get(model_type)
+    return plugin.problem if plugin else None
+
+
 # ── helpers the probabilistic sensitivity analyses' problems share ──
 
 

@@ -580,6 +580,22 @@ def test_the_cli_and_the_route_give_the_same_json(name: str, i: int, two_copies,
 
     expected = cli if op.mutates else cli["result"]
     assert _blank(route) == _blank(expected), _differences(_blank(route), _blank(expected))
+    assert _as_declared(op, route) == [], "the route's JSON isn't what its output model describes"
+
+
+def _as_declared(op, payload: Any) -> list[str]:
+    """Where ``payload`` and the same payload read into the operation's declared output (the route's
+    response model, which the API description and typed clients are generated from) and written back
+    differ: a field the model drops or adds, or a value it reads as another type."""
+    from pydantic import TypeAdapter
+
+    from latris.server.routes._envelope import Result
+
+    if op.output is Any:
+        return []
+    adapter = TypeAdapter(Result[op.output] if op.mutates else op.output)
+    back = adapter.dump_python(adapter.validate_python(payload), mode="json")
+    return _differences(back, payload)
 
 
 def _differences(a: Any, b: Any, at: str = "") -> list[str]:

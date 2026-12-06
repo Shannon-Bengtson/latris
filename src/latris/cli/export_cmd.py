@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -143,10 +144,10 @@ def export_dot(
     console.print(f"[green]wrote[/green] {target.as_posix()}")
 
 
-def _spec(data: dict) -> None:
+def _spec(spec: Any) -> None:
     import json
 
-    _emit(json.dumps(data, indent=1, ensure_ascii=False))
+    _emit(json.dumps(spec.model_dump(mode="json"), indent=1, ensure_ascii=False))
 
 
 # `export md` and `export dot` print a document or write it to a file, so they stay commands of their own;

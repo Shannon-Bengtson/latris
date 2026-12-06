@@ -30,23 +30,22 @@ def _sha(sha: str | None) -> str:
     return f"commit [cyan]{sha[:10]}[/cyan]" if sha else "no change"
 
 
-def _state(d: dict[str, Any]) -> str:
-    return f"[{_STATE_STYLE[d['state']]}]{escape(d['state_words'])}[/]"
+def _state(d: Any) -> str:
+    return f"[{_STATE_STYLE[d.state]}]{escape(d.state_words)}[/]"
 
 
-def _print_one(d: dict[str, Any]) -> None:
-    console.print(f"[bold]{escape(d['statement'])}[/bold]  [dim]{d['id']}[/dim]")
-    console.print(f"  {d['kind']} test of {d['model_type']} · {_state(d)}"
-                  + (" · retired" if d["retired"] else ""))
-    if d["setup_words"]:
-        console.print(f"  Setup      {escape(d['setup_words'])}")
-    console.print(f"  Criterion  {escape(d['criterion_words'])}")
-    console.print(f"  Why        {escape(d['rationale'])}")
-    if d["edited_after_run"]:
+def _print_one(d: Any) -> None:
+    console.print(f"[bold]{escape(d.statement)}[/bold]  [dim]{d.id}[/dim]")
+    console.print(f"  {d.kind} test of {d.model_type} · {_state(d)}" + (" · retired" if d.retired else ""))
+    if d.setup_words:
+        console.print(f"  Setup      {escape(d.setup_words)}")
+    console.print(f"  Criterion  {escape(d.criterion_words)}")
+    console.print(f"  Why        {escape(d.rationale)}")
+    if d.edited_after_run:
         console.print("  [yellow]Edited after it had run[/yellow]: its earlier runs were of the test as it was.")
-    run = d["last_run"]
+    run = d.last_run
     if run:
-        console.print(f"  Last run   {run['outcome']}, {run['at'][:10]}: {escape(run['detail'])}")
+        console.print(f"  Last run   {run.outcome}, {run.at:%Y-%m-%d}: {escape(run.detail)}")
 
 
 def _kinds(rows: list[Any]) -> None:
@@ -60,13 +59,13 @@ def _kinds(rows: list[Any]) -> None:
         console.print(f"[yellow]![/yellow] {escape(why)}")
 
 
-def _implied(rows: list[dict[str, Any]]) -> None:
+def _implied(rows: list[Any]) -> None:
     if not rows:
         console.print("The structure implies no independences: every pair of linked factors is joined directly.")
         return
     for r in rows:
-        mark = f"[dim]tested by {r['test_id']}[/dim]" if r["test_id"] else "[yellow]not tested[/yellow]"
-        console.print(f"{escape(r['statement'])}  {mark}")
+        mark = f"[dim]tested by {r.test_id}[/dim]" if r.test_id else "[yellow]not tested[/yellow]"
+        console.print(f"{escape(r.statement)}  {mark}")
     console.print("[dim]Test one against a dataset: latris test add implied-independence --observe A "
                   "--independent-of B --given C --dataset D --max X --rationale \"...\"\n"
                   "Or every untested one: latris test add-implied --dataset D --max X --rationale \"...\"[/dim]")
@@ -81,44 +80,44 @@ def _list(r: Any) -> None:
     for c in ("ID", "Kind", "Test", "Criterion", "State"):
         t.add_column(c)
     for d in r.tests:
-        marks = (" [dim](retired)[/dim]" if d["retired"] else "") + (
-            " [dim](AI-proposed, not confirmed)[/dim]" if d["confirmed"] == "never" else "")
-        t.add_row(d["id"], d["kind"], escape(d["statement"]) + marks, escape(d["criterion_words"]), _state(d))
+        marks = (" [dim](retired)[/dim]" if d.retired else "") + (
+            " [dim](AI-proposed, not confirmed)[/dim]" if d.confirmed == "never" else "")
+        t.add_row(d.id, d.kind, escape(d.statement) + marks, escape(d.criterion_words), _state(d))
     console.print(t)
 
 
-def _show(d: dict[str, Any]) -> None:
+def _show(d: Any) -> None:
     from latris.operations import provenance_view as pv
 
     _print_one(d)
-    if d["retired"]:
-        console.print(f"  Retired    {d['retired']['at'][:10]} by {escape(d['retired']['author']['name'])}: "
-                      f"{escape(d['retired']['rationale'])}")
-    if d["runs_history"]:
+    if d.retired:
+        console.print(f"  Retired    {d.retired.at:%Y-%m-%d} by {escape(d.retired.author.name)}: "
+                      f"{escape(d.retired.rationale)}")
+    if d.runs_history:
         console.print("  Runs")
-        for r in d["runs_history"]:
-            at = f"commit {r['commit'][:10]}" if r["commit"] else "no commit"
-            console.print(f"    {r['at'][:10]}  {r['outcome']:<12} {escape(r['detail'])} [dim]({at})[/dim]")
+        for r in d.runs_history:
+            at = f"commit {r.commit[:10]}" if r.commit else "no commit"
+            console.print(f"    {r.at:%Y-%m-%d}  {r.outcome:<12} {escape(r.detail)} [dim]({at})[/dim]")
     console.print()
-    for line in pv.block_lines(pv.Block.model_validate(d["provenance"])):
+    for line in pv.block_lines(d.provenance):
         console.print(escape(line))
 
 
-def _added(d: dict[str, Any], sha: str | None) -> None:
+def _added(d: Any, sha: str | None) -> None:
     _print_one(d)
-    console.print(f"added · {_sha(sha)} · run it with `latris test run {d['id']}`")
+    console.print(f"added · {_sha(sha)} · run it with `latris test run {d.id}`")
 
 
 def _added_implied(r: Any, sha: str | None) -> None:
     for d in r.added:
         _print_one(d)
     for s in r.skipped:
-        console.print(f"[yellow]![/yellow] not written: {escape(s['statement'])}: {escape(s['why'])}")
+        console.print(f"[yellow]![/yellow] not written: {escape(s.statement)}: {escape(s.why)}")
     console.print(f"{len(r.added)} added, {len(r.skipped)} skipped"
                   + (f" · {_sha(sha)} · run them with `latris test run`" if sha else ""))
 
 
-def _edited(d: dict[str, Any], sha: str | None) -> None:
+def _edited(d: Any, sha: str | None) -> None:
     _print_one(d)
     console.print(f"edited · {_sha(sha)}")
 
@@ -129,20 +128,20 @@ def _ran(r: Any, sha: str | None) -> None:
                       "(`latris test add` records one).")
         return
     for d in r.ran:
-        console.print(f"{_state(d)}  {escape(d['statement'])}  [dim]{d['id']}[/dim]")
-        console.print(f"    {escape(d['last_run']['detail'])}")
+        console.print(f"{_state(d)}  {escape(d.statement)}  [dim]{d.id}[/dim]")
+        console.print(f"    {escape(d.last_run.detail)}")
     console.print(r.summary + (f" · {_sha(sha)}" if sha else ""))
 
 
 def _said(word: str) -> Any:
-    def human(d: dict[str, Any], sha: str | None) -> None:
-        console.print(f"{word}: {escape(d['statement'])} · {_sha(sha)}")
+    def human(d: Any, sha: str | None) -> None:
+        console.print(f"{word}: {escape(d.statement)} · {_sha(sha)}")
 
     return human
 
 
-def _waived(d: dict[str, Any], sha: str | None) -> None:
-    console.print(f"accepted, as decision [cyan]{d['id']}[/cyan] · {_sha(sha)}")
+def _waived(d: Any, sha: str | None) -> None:
+    console.print(f"accepted, as decision [cyan]{d.id}[/cyan] · {_sha(sha)}")
 
 
 command(app, "test.kinds", human=_kinds)

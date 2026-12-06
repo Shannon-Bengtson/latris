@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import analyse_op
-from latris.schema.ach import ACHElement, ACHItemEntry, ACHRatingEntry, Level
+from latris.operations.specs._formalism import AnalysePayload, analyse_op
+from latris.schema.ach import ACHElement, ACHItemEntry, ACHRatingEntry, Level, Rating
 from latris.schema.common import ProvenanceOrigin
 
 ORIGIN_HELP = "Where the rating comes from (human-direct, human-elicited, literature, ai-proposed, …)."
@@ -18,20 +20,20 @@ class AchElementInput(BaseModel):
     element: ACHElement = Arg(help="hypothesis | evidence_item")
 
 
-class Element(BaseModel):
+class AchElementSet(BaseModel):
     target_id: str
-    element: str
+    element: ACHElement
 
 
 @operation("ach.element", cli="ach element", route=("POST", "/api/ach/element"), step="formalise.definitions",
-           mutates=True, output=Element, examples=[{"target": "Workload", "element": "hypothesis"}])
-def element(inp: AchElementInput, ctx: OpContext) -> Done[Element]:
+           mutates=True, output=AchElementSet, examples=[{"target": "Workload", "element": "hypothesis"}])
+def element(inp: AchElementInput, ctx: OpContext) -> Done[AchElementSet]:
     """Make a factor a hypothesis (a possible explanation) or an evidence item (a fact, report, argument or
     absence). An evidence item can carry its own sources: `latris evidence add <item> description <key>`."""
     from latris.operations import ach
 
     target_id, sha = ach.set_element(inp.target, inp.element, root=ctx.root)
-    return Done(Element(target_id=target_id, element=inp.element), sha)
+    return Done(AchElementSet(target_id=target_id, element=inp.element), sha)
 
 
 class ItemInput(BaseModel):
@@ -86,7 +88,7 @@ class Matrix(BaseModel):
     """The matrix: ``elements`` (each factor's element), ``items`` and ``ratings`` as stored, the
     ``hypotheses`` and evidence item IDs in the order shown (by label), ``labels`` and the ``problems``."""
 
-    elements: dict[str, str]
+    elements: dict[str, ACHElement]
     items: list[ACHItemEntry]
     ratings: list[ACHRatingEntry]
     hypotheses: list[str]
@@ -109,5 +111,55 @@ def show(inp: NoInput, ctx: OpContext) -> Matrix:
                   problems=[MatrixProblem(target_id=p.target_id, message=p.message) for p in m.problems])
 
 
-analyse_op("ach", "ach", model_type="ach", doc="Rank hypotheses by the evidence against them, find the linchpins, "
-           "and flag evidence that doesn't discriminate.")
+Sources = Literal["checked", "cited", "contested", "none"]
+
+
+class AchRank(BaseModel):
+    """A hypothesis, its weighted inconsistency, the items against it and how many are consistent with it."""
+
+    hypothesis: str
+    inconsistency: float
+    against: list[str]
+    consistent: int
+
+
+class AchRow(BaseModel):
+    """An evidence item's row: its weight (credibility × relevance), its own sources' status, how well it
+    tells the hypotheses apart, and its rating against each hypothesis."""
+
+    item: str
+    weight: float
+    credibility: Level
+    relevance: Level
+    sources: Sources
+    diagnosticity: int
+    ratings: dict[str, Rating]
+
+
+class AchLinchpin(BaseModel):
+    """An item without which the leading hypotheses would change, with its sources' status and credibility."""
+
+    item: str
+    sources: Sources
+    credibility: Level
+
+
+class AchAnalysis(AnalysePayload):
+    """An ACH matrix's analysis: hypotheses ranked by the evidence against them, the leaders, the matrix,
+    items that don't discriminate and the linchpins. Everything after ``problems`` is absent while there are
+    problems."""
+
+    hypotheses: list[str]
+    items: list[str]
+    ranking: list[AchRank] | None = None
+    leading: list[str] | None = None
+    matrix: list[AchRow] | None = None
+    non_diagnostic: list[str] | None = None
+    linchpins: list[AchLinchpin] | None = None
+    unverified_ratings: int | None = None
+    ai_ratings: int | None = None
+
+
+analyse_op("ach", "ach", model_type="ach", output=AchAnalysis,
+           doc="Rank hypotheses by the evidence against them, find the linchpins, and flag evidence that doesn't "
+               "discriminate.")

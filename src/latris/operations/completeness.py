@@ -66,21 +66,6 @@ def save_report(
     return auto_commit(paths.root, subject=subject, paths=[path])
 
 
-# ── Listing + filtering ─────────────────────────────────────────────────
-
-
-def list_missing_variables(
-    model_type: str,
-    *,
-    disposition_filter: str | None = None,
-    root: Path | None = None,
-) -> list[MissingVariable]:
-    report = load_report(model_type, root=root)
-    if disposition_filter is None:
-        return list(report.entries)
-    return [mv for mv in report.entries if mv.disposition == disposition_filter]
-
-
 # ── Merging gate results ────────────────────────────────────────────────
 
 

@@ -572,3 +572,36 @@ def test_badges_confirmed_prediction_is_project_wide(two_node_project_root: Path
     log.entries[0].resolution = "confirmed"
     dump_model(log, paths.predictions_yaml)
     assert maturity_ops.compute_badges(price.id, root=root).has_confirmed_prediction
+
+
+def test_a_ladder_finds_each_things_signoffs_in_the_order_given(two_node_project_root: Path) -> None:
+    """Sign-offs on several things, interleaved: each thing's come back in the order recorded, the project's
+    (target ``None``) apart, and a thing with none has none."""
+    from latris.operations import provenance as prov_ops
+
+    root = two_node_project_root
+    paths = require_project(root)
+    price, demand = load_model(Substrate, paths.conceptual_yaml).entities[:2]
+    maturity_ops.approve(price.id, role="First", root=root)
+    prov_ops.record_signoff(role="Model", root=root)
+    maturity_ops.approve(price.id, role="Second", root=root)
+
+    ladder = maturity_ops.Ladder(paths)
+    assert [s.role for s in ladder.about(price.id)] == ["First", "Second"]
+    assert [s.role for s in ladder.about(None)] == ["Model"]
+    assert ladder.about(demand.id) == []
+    assert ladder.rung(price) == "signed-off" and ladder.rung(demand) == "proposed"
+    ladder.about(price.id).clear()  # a caller's copy: the ladder keeps its own
+    assert len(ladder.about(price.id)) == 2
+
+
+def test_ladders_reads_each_ref_once(two_node_project_root: Path, monkeypatch) -> None:
+    paths = require_project(two_node_project_root)
+    reads: list[str | None] = []
+    real = maturity_ops._signoffs
+    monkeypatch.setattr(maturity_ops, "_signoffs", lambda p, ref: reads.append(ref) or real(p, ref))
+
+    ladders = maturity_ops.Ladders(paths)
+    assert ladders.at() is ladders.at(None)
+    assert ladders.at("HEAD") is ladders.at("HEAD") and ladders.at("HEAD") is not ladders.at()
+    assert reads == [None, "HEAD"]

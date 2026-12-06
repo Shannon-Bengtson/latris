@@ -28,7 +28,7 @@ The **client** and **publication** packs are written for people outside the mode
 
 ## Export formats
 
-Use Markdown for transparent text output and Word for stakeholder-ready documents. The Markdown report opens with a Mermaid sketch of the model, which GitHub and most chat tools draw as a diagram. **Build spec (.json)** exports the model itself — factors, links, sources, the model type's values and its analyses — as `latris export spec` does; `latris build --spec` (or a chat with the Latris connector) rebuilds it elsewhere.
+Use Markdown for transparent text output and Word for stakeholder-ready documents. Both hold the same report — the same sections, findings and results for the pack you choose — and Word draws the diagrams and charts as pictures. The Markdown report opens with a Mermaid sketch of the model, which GitHub and most chat tools draw as a diagram. **Build spec (.json)** exports the model itself — factors, links, sources, the model type's values and its analyses — as `latris export spec` does; `latris build --spec` (or a chat with the Latris connector) rebuilds it elsewhere.
 
 ## Ready to share?
 

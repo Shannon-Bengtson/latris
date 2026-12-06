@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from latris.diff.semantic import SemanticEvent
 from latris.operations import formalisms
 from latris.operations.batch import batch
 from latris.repo import git
@@ -831,7 +832,7 @@ class BuildPreview:
     ok: bool
     problems: list[str] = field(default_factory=list)  # why it can't be built, when it can't
     result: BuildResult | None = None  # what was added and reused
-    changes: list[dict] = field(default_factory=list)  # the semantic diff: {kind, summary, path, details}
+    changes: list[SemanticEvent] = field(default_factory=list)  # the semantic diff
     analyses: list[str] = field(default_factory=list)  # the analyses it would run and record, by title
 
 
@@ -846,7 +847,6 @@ def preview_build(
     preview can't disagree with the real thing; the spec's analyses are listed, not run."""
     import shutil
     import tempfile
-    from dataclasses import asdict
 
     from latris.diff.semantic import diff_commits
     from latris.operations.analysis_results import result_surfaces
@@ -863,6 +863,6 @@ def preview_build(
         except ValueError as exc:
             lines = [ln[2:] if ln.startswith("- ") else ln for ln in str(exc).splitlines()[1:]] or [str(exc)]
             return BuildPreview(ok=False, problems=lines, analyses=analyses)
-        changes = [asdict(e) for e in diff_commits(copy, before, git.head_sha(copy))]
+        changes = diff_commits(copy, before, git.head_sha(copy))
     result.commit_sha = ""  # nothing was committed to the project
     return BuildPreview(ok=True, result=result, changes=changes, analyses=analyses)

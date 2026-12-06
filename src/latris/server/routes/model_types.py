@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from latris.schema.model_types import MODEL_FAMILIES, get_model_type, list_model_types
 from latris.server.deps import Root
+from latris.server.routes._envelope import Response
 
 router = APIRouter(prefix="/api/model-types", tags=["model-types"])
 
@@ -38,6 +39,27 @@ class ModelTypeInfo(BaseModel):
     default_edge_kind: str  # the kind a new link gets in this type when none is named
 
 
+class ModelTypeDetail(ModelTypeInfo, Response):
+    """A model type's whole declaration (``ModelTypeSpec``): how it is presented, and what its factors, links,
+    roles and values can be."""
+
+    model_attributes: list[str]
+    values: list[str]
+    required_model_attributes: list[str]
+    structural_validators: list[str]
+    required_roles: list[str]
+    allowed_roles: list[str]
+    required_edge_kinds: list[str]
+    allowed_edge_kinds: list[str]
+
+
+class ModelTypeElements(Response):
+    """Each factor's role in a model type (by factor ID), and whether the type lives on links."""
+
+    elements: dict[str, str]
+    connected_structure: bool
+
+
 class ModelFamilyInfo(BaseModel):
     id: str
     label: str
@@ -58,7 +80,7 @@ def get_model_families() -> list[dict[str, Any]]:
 
 
 @router.get("/{type_id}/elements")
-def model_type_elements(type_id: str, root: Root) -> dict[str, Any]:
+def model_type_elements(type_id: str, root: Root) -> ModelTypeElements:
     """Each factor's role in this model type (an MCDA option, an event tree's heading…), and whether the type
     lives on links. The editor leaves link-free types' elements off the other types' canvases."""
     from latris.operations import formalisms
@@ -69,10 +91,10 @@ def model_type_elements(type_id: str, root: Root) -> dict[str, Any]:
     path = ProjectPaths(root).role_path(type_id)
     roles = {r.target_id: r.value for r in load_model(RoleSet, path).entries} if path.exists() else {}
     f = formalisms.get(type_id)
-    return {"elements": roles, "connected_structure": f.connected_structure if f else True}
+    return ModelTypeElements(elements=roles, connected_structure=f.connected_structure if f else True)
 
 
-@router.get("/{type_id}")
+@router.get("/{type_id}", response_model=ModelTypeDetail)
 def get_model_type_detail(type_id: str) -> dict[str, Any]:
     spec = get_model_type(type_id)
     return asdict(spec)

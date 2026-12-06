@@ -3,16 +3,20 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.operations.specs._formalism import DatasetUsed
+from latris.schema.attributes import Confidence
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.process_tracing import PTPriorEntry, PTTestEntry
 
 ORIGIN_HELP = "Where the judgement comes from (human-direct, human-elicited, literature, ai-proposed, …)."
 Level = Literal["input", "activity", "output", "short_term_outcome", "long_term_outcome", "impact"]
+EvidenceStatus = Literal["checked", "cited", "untested", "contested"]
+TestType = Literal["hoop", "smoking gun", "doubly decisive", "straw in the wind"]  # Van Evera's
 
 
 def _labelled(cls: type, entry: Any, ctx: OpContext, **extra: Any) -> Any:
@@ -30,7 +34,7 @@ class TocLevelInput(BaseModel):
 class TocLevelSet(BaseModel):
     target_id: str
     label: str
-    level: str
+    level: Level
 
 
 @operation("toc.level", cli="toc level", route=("POST", "/api/toc/level"), step="formalise.definitions",
@@ -51,16 +55,16 @@ def level(inp: TocLevelInput, ctx: OpContext) -> Done[TocLevelSet]:
 
 class TocLevelRow(BaseModel):
     node: str  # the factor's label
-    level: str
+    level: Level
 
 
 class TocLevels(BaseModel):
     """``levels`` maps each factor's ID to its level; ``rows`` the same by label, from inputs to impact;
     ``no_level`` the factors without one; ``order`` and ``names`` the levels and how they read."""
 
-    levels: dict[str, str]
-    order: list[str]
-    names: dict[str, str]
+    levels: dict[str, Level]
+    order: list[Level]
+    names: dict[Level, str]
     count: int
     rows: list[TocLevelRow]
     no_level: list[str]
@@ -85,8 +89,72 @@ class TocRecordInput(BaseModel):
                                                          "without).")
 
 
+class TocLink(BaseModel):
+    """A link of the results chain: its ends and their levels, its sources for and against, its assumptions and
+    confidence, whether it is on a pathway, whether it leaps a level, and its evidence status."""
+
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+
+    edge_id: str
+    from_id: str
+    to_id: str
+    from_level: Level | None
+    to_level: Level | None
+    sources_for: int
+    sources_for_checked: int  # checked and found to support the link
+    sources_against: int
+    assumptions: int
+    confidence: Confidence | None
+    on_pathway: bool
+    leap: bool  # skips two or more levels
+    status: EvidenceStatus
+    label: str  # "From → To"
+    from_: str = Field(alias="from")
+    to: str
+
+
+class TocPathway(BaseModel):
+    """A pathway from an activity to an impact: its factors and links (IDs and labels), its weakest link's
+    status, and the links below checked."""
+
+    node_ids: list[str]
+    edge_ids: list[str]
+    status: EvidenceStatus
+    weak_edge_ids: list[str]
+    path: list[str]
+    weak_links: list[str]
+
+
+class TocProblem(BaseModel):
+    """A problem with the theory of change: what it is about, its kind, what is wrong and how to fix it."""
+
+    target_id: str | None
+    kind: str
+    message: str
+    severity: Literal["gap", "advisory"]
+    label: str
+    fix: str
+
+
+class TocPathways(BaseModel):
+    """A theory of change laid out: each factor's level (by label, and by ID in ``level_of``), how many at each
+    level, every link and pathway with what holds it up, dead ends, impacts no activity reaches, and problems;
+    ``run_id`` once recorded."""
+
+    levels: dict[str, Level]
+    level_of: dict[str, Level]
+    counts: dict[Level, int]
+    links: list[TocLink]
+    pathways: list[TocPathway]
+    pathways_truncated: bool
+    dead_ends: list[str]
+    unreached_impacts: list[str]
+    problems: list[TocProblem]
+    run_id: str | None = None
+
+
 @operation("toc.analyse", cli="toc analyse", route=("POST", "/api/toc/analyse"), step="analyse.structural",
-           mutates=True, output=dict[str, Any], examples=[{"record": False}])
+           mutates=True, output=TocPathways, examples=[{"record": False}])
 def analyse(inp: TocRecordInput, ctx: OpContext) -> Done[dict[str, Any]]:
     """Lay out every pathway from an activity to an impact and what holds each link up.
 
@@ -144,7 +212,7 @@ class TocTestInput(BaseModel):
 
 
 class TocTest(PTTestEntry):
-    type: str  # Van Evera's: hoop, smoking gun, doubly decisive, straw in the wind
+    type: TestType
     label: str  # the link, as a reader names it
 
 
@@ -206,8 +274,76 @@ def tests(inp: NoInput, ctx: OpContext) -> TocJudgements:
     return TocJudgements(priors=pt.get_priors(root=ctx.root).entries, tests=pt.get_tests(root=ctx.root).entries)
 
 
+Verdict = Literal["very likely", "likely", "uncertain", "unlikely", "very unlikely"]
+
+
+class TraceTest(BaseModel):
+    """A test on a link: how telling it is, whether it was found, and the likelihood ratio it applied."""
+
+    test: str
+    type: TestType
+    p_if_true: float
+    p_if_false: float
+    found: bool | None  # none: not looked for yet
+    description: str | None
+    ratio: float | None
+    source: str | None
+    weak: bool
+
+
+class TracePending(BaseModel):
+    """A test not yet run, and the link's posterior if it is found and if it isn't."""
+
+    test: str
+    type: TestType
+    if_found: float
+    if_not_found: float
+
+
+class TraceLink(BaseModel):
+    """A link's prior, its tests, its posterior from the tests done and what each pending one would do."""
+
+    link: str
+    on_pathway: bool
+    prior: float
+    prior_source: str | None
+    tests: list[TraceTest]
+    posterior: float
+    verdict: Verdict
+    pending: list[TracePending]
+
+
+class TracePathway(BaseModel):
+    """A pathway's confidence (the product of its links' posteriors) and its weakest link."""
+
+    path: list[str]
+    confidence: float
+    weakest: str
+    weakest_posterior: float
+
+
+class TraceNextTest(TracePending):
+    """The pending test that could move its link most, and the link."""
+
+    link: str
+
+
+class ProcessTrace(BaseModel):
+    """Process tracing: each link's posterior from its tests, each pathway's confidence (most credible first),
+    links on a pathway with no test done, the most informative next test, the tests resting on unverified
+    judgements, and whether the theory of change is complete; ``run_id`` once recorded."""
+
+    links: list[TraceLink]
+    pathways: list[TracePathway]
+    untested: list[str]
+    next_test: TraceNextTest | None
+    rests_on_unverified: list[str]
+    toc_complete: bool
+    run_id: str | None = None
+
+
 @operation("toc.trace", cli="toc trace", route=("POST", "/api/toc/trace"), step="analyse.base_case",
-           mutates=True, output=dict[str, Any], examples=[{"record": False}])
+           mutates=True, output=ProcessTrace, examples=[{"record": False}])
 def trace(inp: TocRecordInput, ctx: OpContext) -> Done[dict[str, Any]]:
     """Process tracing: how far the tests support each link, and each pathway.
 
@@ -247,8 +383,117 @@ class TocImpactInput(BaseModel):
     record: bool = Opt(True, "--record/--no-record", help="Record the result for reports.")
 
 
+class ImpactCoefficient(BaseModel):
+    """An estimate with its standard error, 95% interval and p-value (a ratio for a count model)."""
+
+    estimate: float
+    se: float
+    ci_low: float
+    ci_high: float
+    p: float
+
+
+class ImpactFit(BaseModel):
+    """How well the model fits: R² (a linear model), or the dispersion and deviance (a count model)."""
+
+    r2: float | None = None
+    dispersion: float | None = None
+    deviance: float | None = None
+
+
+class _Impact(BaseModel):
+    """What every impact estimate gives: the outcome and its level, the data read and how, warnings and
+    assumptions; ``run_id`` once recorded."""
+
+    outcome: str
+    outcome_id: str
+    level: Level
+    dataset: DatasetUsed
+    column: str
+    time: str
+    at: str
+    time_is_date: bool
+    group: str | None
+    treated: list[str]
+    offset: str | None
+    n: int
+    effect: ImpactCoefficient
+    se_type: str
+    periods_before: int
+    periods_after: int
+    fit: ImpactFit
+    warnings: list[str]
+    assumptions: list[str]
+    library_version: str
+    run_id: str | None = None
+
+
+class ItsPoint(BaseModel):
+    """A period: observed, fitted, the counterfactual without the intervention, and whether it is after the
+    start."""
+
+    time: float
+    observed: float
+    fitted: float
+    counterfactual: float
+    post: bool
+
+
+class ImpactIts(_Impact):
+    """An interrupted time series: the pre-period trend, the step and change of slope at the start, the effect
+    by the last period against the trend projected forward, and each period."""
+
+    method: Literal["its"]
+    family: Literal["linear", "poisson", "quasi_poisson"]
+    impact_model: Literal["level_and_slope", "level", "slope"]
+    seasons: int
+    period: float | None
+    scale: Literal["difference", "ratio"]
+    pre_trend: ImpactCoefficient
+    level_change: ImpactCoefficient | None
+    slope_change: ImpactCoefficient | None
+    counterfactual_end: float
+    relative: float | None
+    durbin_watson: float
+    ar1: float
+    series: list[ItsPoint]
+
+
+class DidMeans(BaseModel):
+    """The outcome's mean in each group, before and after the start."""
+
+    treated_before: float
+    treated_after: float
+    comparison_before: float
+    comparison_after: float
+
+
+class PreTrendDifference(BaseModel):
+    """How far the groups' trends differed before the start (``testable`` false with one period before)."""
+
+    testable: bool
+    estimate: float | None = None
+    se: float | None = None
+    ci_low: float | None = None
+    ci_high: float | None = None
+    p: float | None = None
+
+
+class ImpactDid(_Impact):
+    """A difference-in-differences against a comparison group: the effect, each group's means, and the check of
+    parallel trends before the start."""
+
+    method: Literal["did"]
+    groups: int
+    means: DidMeans
+    pre_trend_difference: PreTrendDifference
+
+
+ImpactEstimate = Annotated[ImpactIts | ImpactDid, Field(discriminator="method")]
+
+
 @operation("toc.impact", cli="toc impact", route=("POST", "/api/toc/impact"), step="analyse.estimation",
-           mutates=True, output=dict[str, Any],
+           mutates=True, output=ImpactEstimate,
            examples=[{"outcome": "Attendance", "dataset": "attendance", "time": "month", "at": "5",
                       "record": False}])
 def impact(inp: TocImpactInput, ctx: OpContext) -> Done[dict[str, Any]]:

@@ -8,7 +8,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.schema.contract import ContractInput, ContractOutput
+from latris.schema.contract import ContractInput, ContractOutput, InputKind, OutputKind, StateMode
+from latris.schema.maturity import Maturity
 
 STEP = "use.contract"
 MODEL_TYPES = ("A model type that computes outputs (`latris contract types` lists them): sd, bn, fault_tree, "
@@ -40,13 +41,105 @@ def types(inp: NoInput, ctx: OpContext) -> ContractTypes:
     return ContractTypes(**contract.types(root=ctx.root))
 
 
+class ContractInputView(BaseModel):
+    """An input as a caller reads it: its name, the factor's label, kind, units or state mode, default, the range
+    it accepts without a warning, its states, whether it is required, and what it sets."""
+
+    name: str
+    label: str | None
+    kind: InputKind
+    units: str | None
+    mode: StateMode
+    default: float | str | None
+    valid_min: float | None
+    valid_max: float | None
+    states: list[str]
+    required: bool
+    description: str
+    target_id: str
+    cell: str | None
+
+
+class ContractOutputView(BaseModel):
+    """An output as a caller reads it: its name, the factor's label, kind, units, metric, states, and what it
+    reports."""
+
+    name: str
+    label: str | None
+    kind: OutputKind
+    units: str | None
+    metric: str | None
+    states: list[str]
+    description: str
+    target_id: str
+    cell: str | None
+
+
+class ContractView(BaseModel):
+    """A contract as a caller reads it: its inputs and outputs, its hash, the latris that wrote it, and what
+    stops it fitting the model (``problems``)."""
+
+    model_type: str
+    description: str
+    hash: str
+    latris_version: str
+    inputs: list[ContractInputView]
+    outputs: list[ContractOutputView]
+    problems: list[str]
+
+
+class PinnedMilestone(BaseModel):
+    """A milestone named to pin a version, and the rung it is on."""
+
+    name: str
+    maturity: Maturity
+
+
+class VersionReview(BaseModel):
+    """Who has stood behind a version: its name and rung, and the milestone's when one was named."""
+
+    version: str | None
+    maturity: Maturity | None
+    milestone: PinnedMilestone | None
+
+
+class RunProvenance(BaseModel):
+    """Which model a result comes from: the project, the model type, the ref named, the commit (and whether the
+    folder had unsaved changes), the contract's hash, the latris running it and the one it was written with,
+    and its review."""
+
+    project: str
+    model_type: str
+    ref: str | None
+    commit: str | None
+    uncommitted_changes: bool
+    contract_hash: str
+    latris_version: str
+    written_with: str | None
+    review: VersionReview
+
+
+class TestingSummary(BaseModel):
+    """The state of the model's tests at this version: a line, and how many tests are in each state."""
+
+    summary: str
+    counts: dict[str, int]
+
+
+class ContractShown(ContractView):
+    """A contract as a caller reads it, with this version's provenance and the state of its tests."""
+
+    provenance: RunProvenance
+    testing: TestingSummary
+
+
 class ContractInitInput(BaseModel):
     model_type: str = Arg(help=MODEL_TYPES)
     replace: bool = Opt(False, "--replace", help="Draft it again over the contract that is there.")
 
 
 @operation("contract.init", cli="contract init", route=("POST", "/api/contract/init"), step=STEP, mutates=True,
-           output=dict[str, Any], examples=lambda: [{"model_type": example_type(), "replace": True}])
+           output=ContractView, examples=lambda: [{"model_type": example_type(), "replace": True}])
 def init(inp: ContractInitInput, ctx: OpContext) -> Done[dict[str, Any]]:
     """Draft a contract from the model: what it treats as given goes in, what it is for comes out.
 
@@ -67,7 +160,7 @@ class ContractShowInput(BaseModel):
 
 
 @operation("contract.show", cli="contract show", route=("GET", "/api/contract"), step=STEP,
-           output=dict[str, Any], examples=[{}])
+           output=ContractShown, examples=[{}])
 def show(inp: ContractShowInput, ctx: OpContext) -> dict[str, Any]:
     """The contract as a caller reads it: inputs, outputs, its hash, whether it fits the model, and what a
     pipeline pins to run exactly this (the commit and the latris it was written with)."""
@@ -81,8 +174,35 @@ class ContractTypeInput(BaseModel):
     model_type: str = Arg(help=MODEL_TYPES)
 
 
+class ContractCandidate(BaseModel):
+    """Something the model could expose: what it is, the kinds it can be, its units, own value, valid range and
+    states, whether an output needs a metric, and the contract's names for it already."""
+
+    target_id: str
+    cell: str | None
+    label: str
+    kinds: list[str]
+    units: str | None
+    value: float | str | None
+    valid_min: float | None
+    valid_max: float | None
+    states: list[str]
+    role: str
+    needs_metric: bool
+    in_contract: list[str]
+
+
+class ContractCandidates(BaseModel):
+    """Everything a model could expose as an input or an output, and what stops it running."""
+
+    model_type: str
+    problems: list[str]
+    inputs: list[ContractCandidate]
+    outputs: list[ContractCandidate]
+
+
 @operation("contract.available", cli="contract available", route=("GET", "/api/contract/candidates"), step=STEP,
-           output=dict[str, Any], examples=lambda: [{"model_type": example_type()}])
+           output=ContractCandidates, examples=lambda: [{"model_type": example_type()}])
 def available(inp: ContractTypeInput, ctx: OpContext) -> dict[str, Any]:
     """Everything this model could expose as an input or an output, and what the contract already has."""
     from latris.operations import contract
@@ -212,8 +332,23 @@ class ContractDiffInput(BaseModel):
     model_type: str | None = Opt(None, "--model-type", "-m", help=TYPE_HELP)
 
 
+class ContractComparison(BaseModel):
+    """What changed for a caller between two commits: the verdict, the breaking and compatible changes, whether
+    the model behind the contract changed, and each side's contract hash (none where it has no contract)."""
+
+    model_type: str
+    base: str
+    head: str
+    verdict: Literal["breaking", "compatible", "internal", "same"]
+    breaking: list[str]
+    compatible: list[str]
+    model_changed: bool
+    base_hash: str | None
+    head_hash: str | None
+
+
 @operation("contract.diff", cli="contract diff", route=("GET", "/api/contract/compare"), step="versions",
-           output=dict[str, Any], fails_when=lambda r: 1 if r["verdict"] == "breaking" else 0,
+           output=ContractComparison, fails_when=lambda r: 1 if r["verdict"] == "breaking" else 0,
            examples=[{"base": "HEAD"}])
 def diff(inp: ContractDiffInput, ctx: OpContext) -> dict[str, Any]:
     """What changed for a caller between two versions: breaking, compatible, or internal only.

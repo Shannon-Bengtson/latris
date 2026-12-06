@@ -8,7 +8,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import AnalyseInput, analyse_op
+from latris.operations.specs._formalism import AnalyseInput, AnalysePayload, analyse_op
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.fault_tree import FTEventType, FTGateEntry, FTProbabilityEntry, GateType
 
@@ -145,7 +145,57 @@ class FtAnalyseInput(AnalyseInput):
     max_order: int | None = Opt(None, "--max-order", help="List cut sets only up to this many events.")
 
 
-analyse_op("ft", "fault_tree", model_type="fault_tree", inputs=FtAnalyseInput,
+class FtCutSet(BaseModel):
+    """A minimal cut set: its events, how many, and its probability once every leaf has one."""
+
+    events: list[str]
+    order: int
+    probability: float | None
+
+
+class FtTopProbability(BaseModel):
+    """The top event's probability: exact, by the rare-event approximation and by the min-cut upper bound."""
+
+    exact: float
+    rare_event: float
+    min_cut_upper_bound: float
+
+
+class FtImportance(BaseModel):
+    """A leaf's probability, its importance measures and where its probability comes from."""
+
+    event: str
+    probability: float
+    birnbaum: float
+    fussell_vesely: float
+    raw: float | None
+    origin: ProvenanceOrigin
+    checked: bool
+    source: str | None
+    weak: bool
+
+
+class FtAnalysis(AnalysePayload):
+    """A fault tree's analysis: its minimal cut sets (the first ones listed, and how many of each order), single
+    points of failure, and once every leaf has a probability the top event's probability and each event's
+    importance. ``error`` says why there are no cut sets when there are too many to find."""
+
+    top: str | None
+    counts: dict[FTEventType, int]
+    outside_inputs: list[str]
+    max_order: int | None
+    cut_sets: list[FtCutSet]
+    cut_sets_total: int
+    by_order: dict[str, int]
+    single_points: list[str]
+    quantified: bool
+    missing_probabilities: list[str]
+    probability: FtTopProbability | None
+    importance: list[FtImportance]
+    error: str | None
+
+
+analyse_op("ft", "fault_tree", model_type="fault_tree", output=FtAnalysis, inputs=FtAnalyseInput,
            options=lambda inp: {"max_order": inp.max_order},
            recordable=lambda p: not p["problems"] and not p["error"],
            doc="Minimal cut sets, single points of failure and — once every leaf has a probability — the exact "

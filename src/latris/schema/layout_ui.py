@@ -14,10 +14,17 @@ class NodeLayout(BaseModel):
     height: float | None = None
 
 
-class EdgeLayout(BaseModel):
-    """Routing for a single edge — ordered waypoints (each ``{"x", "y"}``)."""
+class Point(BaseModel):
+    """A point on the canvas."""
 
-    waypoints: list[dict[str, float]] = Field(default_factory=list)
+    x: float
+    y: float
+
+
+class EdgeLayout(BaseModel):
+    """Routing for a single edge — ordered waypoints."""
+
+    waypoints: list[Point] = Field(default_factory=list)
 
 
 class CanvasLayout(BaseModel):

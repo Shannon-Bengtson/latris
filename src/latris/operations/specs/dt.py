@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import analyse_op
+from latris.operations.specs._formalism import AnalysePayload, AsGiven, analyse_op
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.decision_tree import DTBranchEntry, DTChanceEntry, DTElement, DTPayoffEntry, DTSettings
 
@@ -20,14 +20,14 @@ class DtElementInput(BaseModel):
     element: DTElement = Arg(help="decision | chance | terminal")
 
 
-class Element(BaseModel):
+class DtElementSet(BaseModel):
     target_id: str
-    element: str
+    element: DTElement
 
 
 @operation("dt.element", cli="dt element", route=("POST", "/api/dt/element"), step="formalise.definitions",
-           mutates=True, output=Element, examples=[{"target": "Tree wait", "element": "terminal"}])
-def element(inp: DtElementInput, ctx: OpContext) -> Done[Element]:
+           mutates=True, output=DtElementSet, examples=[{"target": "Tree wait", "element": "terminal"}])
+def element(inp: DtElementInput, ctx: OpContext) -> Done[DtElementSet]:
     """Give a factor its node type: decision (someone chooses), chance (the world does) or terminal (a payoff).
 
     Branches are ordinary links from parent to child (`latris edge add <parent> <child> --kind conditional`);
@@ -36,7 +36,7 @@ def element(inp: DtElementInput, ctx: OpContext) -> Done[Element]:
     from latris.operations import decision_tree as dt
 
     target_id, sha = dt.set_element(inp.target, inp.element, root=ctx.root)
-    return Done(Element(target_id=target_id, element=inp.element), sha)
+    return Done(DtElementSet(target_id=target_id, element=inp.element), sha)
 
 
 class BranchInput(BaseModel):
@@ -114,17 +114,128 @@ def settings(inp: SettingsInput, ctx: OpContext) -> Done[DTSettings]:
     return Done(s, sha)
 
 
+class DtOption(BaseModel):
+    """A first choice and its expected value; ``best`` marks the one to take."""
+
+    option: str
+    ev: float
+    best: bool
+
+
+class DtStep(BaseModel):
+    """A decision on the optimal strategy, the choice to make there and its expected value."""
+
+    decision: str
+    choose: str
+    ev: float
+
+
+class DtGivenState(BaseModel):
+    """With an uncertainty known to be in this state: its probability, the expected value and the best first
+    choice."""
+
+    p: float
+    ev: float
+    choice: str | None
+
+
+class DtUncertaintyValue(BaseModel):
+    """What perfect information on one uncertainty is worth (EVPI), and what it would show in each state."""
+
+    uncertainty: str
+    states: dict[str, float]
+    value_with_information: float
+    evpi: float
+    by_state: dict[str, DtGivenState]
+
+
+class DtJointValue(BaseModel):
+    """What perfect information on every uncertainty at once is worth."""
+
+    value_with_information: float
+    evpi: float
+
+
+class DtEvpi(BaseModel):
+    """The expected value of perfect information, per uncertainty and on all of them, the uncertainties it
+    can't be worked out for and why, and the best first choice without it."""
+
+    per_uncertainty: list[DtUncertaintyValue]
+    all: DtJointValue | None
+    skipped: list[str]
+    base_choice: str | None
+
+
+class DtCrossing(BaseModel):
+    """The probability at which the best first choice changes, and the choice there."""
+
+    p: float
+    option: str | None
+
+
+class DtThreshold(BaseModel):
+    """A two-state uncertainty's probability now, the best first choice at it, and the nearest probabilities
+    above and below at which that choice changes."""
+
+    uncertainty: str
+    state: str
+    p: float
+    best: str | None
+    up: DtCrossing | None
+    down: DtCrossing | None
+
+
+class DtBranch(BaseModel):
+    """A branch: its label, probability (at a chance node), the value along it, whether it is the best choice,
+    and the node it leads to."""
+
+    label: str
+    probability: float | None
+    value: float
+    chosen: bool
+    to: DtNode
+
+
+class DtNode(AsGiven):
+    """A node and its expected value, with its payoff (a terminal node) or its branches (any other)."""
+
+    node: str
+    type: DTElement
+    ev: float | None
+    payoff: float | None = None  # terminal nodes only
+    branches: list[DtBranch] | None = None  # decision and chance nodes only
+
+
+class DtAnalysis(AnalysePayload):
+    """A decision tree's analysis: the expected value at the root, each first choice and the best, the optimal
+    strategy, unverified values on it, what perfect information is worth (``evpi``), the probabilities at which
+    the best choice changes, and the tree rolled back. Everything after ``units`` is absent while there are
+    problems; ``options`` and ``best`` when the root isn't a decision."""
+
+    objective: Literal["maximise", "minimise"]
+    units: str | None
+    root: str | None = None
+    ev: float | None = None
+    options: list[DtOption] | None = None
+    best: str | None = None
+    strategy: list[DtStep] | None = None
+    unverified_on_path: list[str] | None = None
+    evpi: DtEvpi | None = None
+    thresholds: list[DtThreshold] | None = None
+    tree: DtNode | None = None
+
+
 class DtTree(BaseModel):
     """Everything the tree is made of (node ``elements``, ``branches`` by link ID, ``payoffs``, ``chances``
     named, ``settings``) and, from the root, the tree with its expected values (``analysis``, as `dt analyse`
     gives it, unrecorded)."""
 
-    elements: dict[str, str]
+    elements: dict[str, DTElement]
     branches: list[DTBranchEntry]
     payoffs: list[DTPayoffEntry]
     chances: list[DTChanceEntry]
     settings: DTSettings
-    analysis: dict[str, Any]
+    analysis: DtAnalysis
 
 
 @operation("dt.show", cli="dt show", route=("GET", "/api/dt/tree"), step="formalise", output=DtTree, examples=[{}])
@@ -137,6 +248,6 @@ def show(inp: NoInput, ctx: OpContext) -> DtTree:
                 settings=dt.get_settings(root=ctx.root), analysis=dt.analyse(root=ctx.root))
 
 
-analyse_op("dt", "decision_tree", model_type="decision_tree", doc="The best strategy by expected value, what "
-           "perfect information on each uncertainty is worth (EVPI), and the probabilities at which the best "
-           "choice changes.")
+analyse_op("dt", "decision_tree", model_type="decision_tree", output=DtAnalysis,
+           doc="The best strategy by expected value, what perfect information on each uncertainty is worth (EVPI), "
+               "and the probabilities at which the best choice changes.")

@@ -1,0 +1,1 @@
+# Routes whose JSON response had no model when the response guard arrived (test_responses_are_typed.py). Only shrinks.

@@ -16,14 +16,46 @@ from latris.operations.spec import Done, NoInput, OpContext, Opt, operation
 STEP = "checks"
 
 
-@operation("check.summary", cli="check summary", route=("GET", "/api/checks"), step=STEP, output=dict[str, Any],
+class Scores(BaseModel):
+    """The two type-free scores, out of 100: factors described (``workshop``), elements cited (``report``)."""
+
+    workshop: int
+    report: int
+
+
+class UndescribedFactor(BaseModel):
+    """A factor with no description."""
+
+    id: str
+    label: str
+
+
+class Gaps(BaseModel):
+    """The project-wide gaps: the factors with no description, and how many challenges and questions are open
+    and how many factors and links cite no source."""
+
+    nodes_without_description: list[UndescribedFactor]
+    open_challenges: int
+    open_questions: int
+    elements_without_evidence: int
+
+
+class CheckSummary(BaseModel):
+    """The two type-free scores, every model type's structure check, and the project-wide gaps."""
+
+    scores: Scores
+    model_types: list[Structure]
+    gaps: Gaps
+
+
+@operation("check.summary", cli="check summary", route=("GET", "/api/checks"), step=STEP, output=CheckSummary,
            examples=[{}])
-def summary(inp: NoInput, ctx: OpContext) -> dict[str, Any]:
+def summary(inp: NoInput, ctx: OpContext) -> CheckSummary:
     """Two type-free scores (workshop: every factor described; report: every element cited), every model
     type's structure check, and the project-wide gaps."""
     from latris.operations.checks.structure import project_summary
 
-    return project_summary(root=ctx.root)
+    return CheckSummary.model_validate(project_summary(root=ctx.root))
 
 
 class CheckStructureInput(BaseModel):

@@ -141,10 +141,9 @@ def _change(c: dict | None) -> str:
 
 def _simulation(r, sha) -> None:
     base, payload = r.baseline, r.comparison
-    times, series, labels, roles, units = (base["times"], base["series"], base["labels"], base["roles"],
-                                           base["units"])
-    span = f"{times[0]:g}–{times[-1]:g} {base['time_units']}" if times else "(no output)"
-    console.print(f"[bold]Simulation[/bold] {span} · {base['algorithm']} · {len(times)} report point(s)\n")
+    times, series, labels, roles, units = base.times, base.series, base.labels, base.roles, base.units
+    span = f"{times[0]:g}–{times[-1]:g} {base.time_units}" if times else "(no output)"
+    console.print(f"[bold]Simulation[/bold] {span} · {base.algorithm} · {len(times)} report point(s)\n")
     t = _table("Variable", "Role", ("Start", "right"), ("End", "right"), ("Min", "right"), ("Max", "right"), "Units")
     order = sorted(series, key=lambda i: (_ROLE_ORDER.get(roles[i], 9), labels[i]))
     for vid in order:

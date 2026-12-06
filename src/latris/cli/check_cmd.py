@@ -27,15 +27,14 @@ console = Console()
 _SEVERITY_STYLE = {"error": "red", "warning": "yellow", "info": "dim"}
 
 
-def _summary(d: dict[str, Any]) -> None:
-    scores = d["scores"]
-    console.print(f"Workshop {scores['workshop']}/100 (factors described) · report {scores['report']}/100 "
+def _summary(d: Any) -> None:
+    console.print(f"Workshop {d.scores.workshop}/100 (factors described) · report {d.scores.report}/100 "
                   "(elements cited)")
-    for s in d["model_types"]:
-        if s["availability"] == "stable":
-            mark = "[green]✓[/green]" if s["ready"] else "[yellow]✗[/yellow]"
-            console.print(f"{mark} {escape(s['display_name'])} — {s['score']}/100")
-    for name, value in d["gaps"].items():
+    for s in d.model_types:
+        if s.availability == "stable":
+            mark = "[green]✓[/green]" if s.ready else "[yellow]✗[/yellow]"
+            console.print(f"{mark} {escape(s.display_name)} — {s.score}/100")
+    for name, value in d.gaps.model_dump().items():
         count = len(value) if isinstance(value, list) else value
         if count:
             console.print(f"  - {name.replace('_', ' ')}: {count}")

@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
+from latris.operations.sd_inference import SDSimulationResult
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.operations.specs._formalism import DatasetUsed
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.roles import RoleEntry
 from latris.schema.sd import (
@@ -413,16 +416,16 @@ class Simulation(BaseModel):
     report reads them."""
 
     success: bool
-    baseline: dict[str, Any]
+    baseline: SDSimulationResult
     comparison: dict[str, Any]
     run_id: str | None
 
 
-def _thin(run: dict[str, Any], most: int | None) -> dict[str, Any]:
-    if not most or len(run.get("times", [])) <= most:
+def _thin(run: SDSimulationResult, most: int | None) -> SDSimulationResult:
+    if not most or len(run.times) <= most:
         return run
-    step = max(1, len(run["times"]) // most)
-    return {**run, "times": run["times"][::step], "series": {k: v[::step] for k, v in run["series"].items()}}
+    step = max(1, len(run.times) // most)
+    return replace(run, times=run.times[::step], series={k: v[::step] for k, v in run.series.items()})
 
 
 @operation("sd.simulate", cli="sd simulate", route=("POST", "/api/sd/simulate"), step="analyse.base_case",
@@ -434,8 +437,6 @@ def simulate(inp: SimulateInput, ctx: OpContext) -> Done[Simulation]:
     With --scenario or --set, every run is compared with the baseline: the end value of each variable and its
     change. Recorded results appear in reports.
     """
-    from dataclasses import asdict
-
     from latris.operations import sd
 
     payload, runs = sd.simulate_scenarios(
@@ -446,7 +447,7 @@ def simulate(inp: SimulateInput, ctx: OpContext) -> Done[Simulation]:
     if inp.record:
         sha, run_id = sd.record_comparison(payload, runs, root=ctx.root)
     out = Simulation(success=all(r.result.success for r in runs),
-                     baseline=_thin(asdict(runs[0].result), inp.max_points), comparison=payload, run_id=run_id)
+                     baseline=_thin(runs[0].result, inp.max_points), comparison=payload, run_id=run_id)
     return Done(out, sha)
 
 
@@ -542,8 +543,65 @@ class CalibrateInput(BaseModel):
         return _pairs(value, "--column")
 
 
+class CalibrationParameter(BaseModel):
+    """A value fitted: a constant or a stock's starting value, where the fit started, and its estimate with a
+    standard error and 95% interval."""
+
+    id: str
+    name: str
+    kind: Literal["constant", "initial"]
+    start: float
+    units: str
+    estimate: float
+    se: float
+    ci_low: float
+    ci_high: float
+
+
+class CalibrationPoint(BaseModel):
+    """An observed value and the model's fitted value at the same time."""
+
+    time: float
+    observed: float
+    fitted: float
+
+
+class CalibrationSeries(BaseModel):
+    """How well the model tracks one dataset column after the fit: RMSE on the fitting scale, R² (none for a
+    flat column), and each point."""
+
+    variable: str
+    column: str
+    n: int
+    rmse: float
+    r2: float | None
+    points: list[CalibrationPoint]
+
+
+class Calibration(BaseModel):
+    """A least-squares fit of the model to data: the values fitted, each series' fit, the residuals' count and
+    sum of squares, warnings and assumptions; ``run_id`` once recorded, and with --apply the commits that wrote
+    the estimates (``applied``)."""
+
+    dataset: DatasetUsed
+    time: str
+    scale: Literal["linear", "log"]
+    parameters: list[CalibrationParameter]
+    series: list[CalibrationSeries]
+    n: int
+    dof: int
+    sse: float
+    converged: bool
+    evaluations: int
+    warnings: list[str]
+    assumptions: list[str]
+    library_version: str
+    run_id: str | None = None
+    applied: list[str] | None = None
+
+
 @operation("sd.calibrate", cli="sd calibrate", route=("POST", "/api/sd/calibrate"), step="analyse.estimation",
-           mutates=True, output=dict[str, Any],
+           mutates=True, output=Calibration,
            examples=[{"dataset": "levels", "time": "year", "fit": ["Drain rate"], "record": False}])
 def calibrate(inp: CalibrateInput, ctx: OpContext) -> Done[dict[str, Any]]:
     """Calibrate the model to data: least squares fits the --fit values so the model's series match the
@@ -564,7 +622,7 @@ def calibrate(inp: CalibrateInput, ctx: OpContext) -> Done[dict[str, Any]]:
 # ── scenarios ──────────────────────────────────────────────────────────────────────────────────────────
 
 
-class Change(BaseModel):
+class SdChange(BaseModel):
     variable: str
     attribute: str
     value: float
@@ -572,7 +630,7 @@ class Change(BaseModel):
 
 
 class SdScenarioView(SDScenario):
-    changes: list[Change]  # its overrides, by factor label
+    changes: list[SdChange]  # its overrides, by factor label
 
 
 class SdScenarios(BaseModel):
@@ -582,7 +640,7 @@ class SdScenarios(BaseModel):
 
 def _scenario_view(s: SDScenario, labels: dict[str, str]) -> SdScenarioView:
     return SdScenarioView(**s.model_dump(), changes=[
-        Change(variable=labels.get(o.target_id, o.target_id), attribute=o.attribute, value=o.value, units=o.units)
+        SdChange(variable=labels.get(o.target_id, o.target_id), attribute=o.attribute, value=o.value, units=o.units)
         for o in s.overrides])
 
 

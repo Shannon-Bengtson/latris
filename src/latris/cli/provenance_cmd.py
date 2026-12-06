@@ -97,8 +97,8 @@ def _listed(register: Any) -> None:
     console.print(register.summary)
 
 
-def _resolved(d: dict, sha: str | None) -> None:
-    console.print(_claim_line(d))
+def _resolved(d: Any, sha: str | None) -> None:
+    console.print(_claim_line(d.model_dump(mode="json")))
     console.print(f"[green]recorded[/green]{_sha(sha)}")
 
 

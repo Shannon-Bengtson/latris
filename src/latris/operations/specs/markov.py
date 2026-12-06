@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
-from latris.operations.specs._formalism import analyse_op
+from latris.operations.specs._formalism import AnalysePayload, DatasetUsed, analyse_op
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.markov import MarkovHazardEntry, MarkovRewardEntry, MarkovStartEntry, MarkovTransitionEntry
 from latris.schema.settings import MarkovSettings
@@ -52,7 +52,7 @@ class MarkovElementInput(BaseModel):
 class MarkovElement(BaseModel):
     target_id: str
     label: str
-    element: str
+    element: Literal["state", "strategy"]
 
 
 @operation("markov.element", cli="markov element", route=("POST", "/api/markov/element"), step=DEFS,
@@ -314,9 +314,77 @@ def show(inp: NoInput, ctx: OpContext) -> MarkovModel:
                        problems=[MarkovProblem(target_id=p.target_id, message=p.message) for p in m.problems])
 
 
-analyse_op("markov", "markov", model_type="markov", doc="Run the cohort: each strategy's discounted costs and "
-           "outcomes, the incremental analysis (ICERs, dominance, extended dominance) and — with a willingness to "
-           "pay — the strategy to choose.")
+class MarkovRunSettings(BaseModel):
+    """The settings the cohort ran with (``MarkovSettings`` without its provenance)."""
+
+    cycle_length: float
+    num_cycles: int
+    discount_rate: float
+    outcome_discount_rate: float | None
+    half_cycle_correction: bool
+    count_at: Literal["start", "end"]
+    state_time_limit: int | None
+    time_units: Literal["days", "weeks", "months", "years"]
+    wtp: float | None
+    cost_units: str | None
+    outcome_units: str | None
+
+
+class MarkovTrace(BaseModel):
+    """The cohort over time: the share in each state (``rows``, one per listed cycle, in ``states`` order)."""
+
+    cycles: list[int]
+    states: list[str]
+    rows: list[list[float]]
+
+
+class MarkovStrategyResult(BaseModel):
+    """A strategy's discounted (and undiscounted) cost and outcome per person, the time spent in each state, the
+    share in each state at the end, and the cohort trace."""
+
+    strategy: str
+    cost: float
+    outcome: float
+    cost_undiscounted: float
+    outcome_undiscounted: float
+    time_in_state: dict[str, float]
+    final: dict[str, float]
+    trace: MarkovTrace
+
+
+class MarkovIncremental(BaseModel):
+    """A strategy in the incremental analysis: on the frontier (with its ICER against the one before), or
+    dominated (by ``versus``) or extendedly dominated."""
+
+    strategy: str
+    cost: float
+    outcome: float
+    status: Literal["frontier", "dominated", "extendedly dominated"]
+    icer: float | None
+    versus: str | None
+
+
+class MarkovAnalysis(AnalysePayload):
+    """A Markov cohort model's run: each strategy's results, the incremental analysis (two or more strategies),
+    the net monetary benefit and the strategy to choose (with a willingness to pay), and what the results rest on
+    that isn't backed yet. Everything after ``problems`` is absent while there are problems."""
+
+    states: list[str]
+    strategies: list[str]
+    settings: MarkovRunSettings
+    results: list[MarkovStrategyResult] | None = None
+    incremental: list[MarkovIncremental] | None = None  # two or more strategies
+    nmb: dict[str, float] | None = None  # with a willingness to pay
+    choice: str | None = None  # with a willingness to pay
+    missing_cost: list[str] | None = None
+    missing_utility: list[str] | None = None
+    unverified_transitions: list[str] | None = None
+    unsourced_transitions: list[str] | None = None
+
+
+analyse_op("markov", "markov", model_type="markov", output=MarkovAnalysis,
+           doc="Run the cohort: each strategy's discounted costs and outcomes, the incremental analysis (ICERs, "
+               "dominance, extended dominance) and — with a willingness to pay — the strategy to choose.")
 
 
 class MarkovFitSurvivalInput(BaseModel):
@@ -343,8 +411,111 @@ class MarkovFitSurvivalInput(BaseModel):
         return name_equals(value, "--strategy")
 
 
+class SurvivalHazardRatio(BaseModel):
+    """A group's hazard ratio against the reference group, with its 95% interval."""
+
+    estimate: float
+    ci_low: float
+    ci_high: float
+
+
+class SurvivalAft(BaseModel):
+    """A Weibull fit as an accelerated failure time model: its scale and each group's coefficient."""
+
+    scale: float
+    coefficients: dict[str, float]
+
+
+class SurvivalFit(BaseModel):
+    """One distribution's fit: its rate and shape (with 95% intervals), each group's hazard ratio, the
+    parameters on the scale fitted (estimates, standard errors, covariance), and how well it fits (log-likelihood,
+    AIC, BIC, and its AIC above the best's)."""
+
+    distribution: Distribution
+    rate: float
+    shape: float | None  # none for the exponential
+    rate_ci: list[float]
+    shape_ci: list[float] | None = None  # Weibull and Gompertz only
+    hazard_ratios: dict[str, SurvivalHazardRatio]
+    parameters: list[str]
+    estimates: list[float]
+    se: list[float]
+    covariance: list[list[float]]
+    loglik: float
+    aic: float
+    bic: float
+    k: int
+    converged: bool
+    delta_aic: float
+    aft: SurvivalAft | None = None  # Weibull only
+
+
+class SurvivalKmPoint(BaseModel):
+    """A point on the Kaplan-Meier curve."""
+
+    time: float
+    survival: float
+
+
+class SurvivalGroupFit(BaseModel):
+    """How one fit reads for a group: its largest gap from the Kaplan-Meier curve, its median, and the survival it
+    gives at each checkpoint (keyed by the time, as text)."""
+
+    max_gap: float | None
+    median: float | None  # none if survival never falls to a half
+    survival: dict[str, float]
+
+
+class SurvivalGroup(BaseModel):
+    """A group's people and events, its Kaplan-Meier curve, and each fit against it (by distribution)."""
+
+    group: str
+    n: int
+    events: int
+    km: list[SurvivalKmPoint]
+    fits: dict[str, SurvivalGroupFit]
+
+
+class SurvivalApply(BaseModel):
+    """What was asked to be written: the transition, the distribution, the strategies taking a group's hazard
+    ratio, whether PSA ranges too, and the hazard's clock."""
+
+    link: str
+    distribution: Distribution | None
+    strategies: dict[str, str]
+    ranges: bool
+    clock: Clock
+
+
+class SurvivalFits(BaseModel):
+    """Survival distributions fitted to time-to-event data: the data, each fit (best by AIC first), each group
+    against them, warnings and assumptions; with ``--link``, what was asked to be written (``apply``) and the
+    commits that wrote it (``applied``); ``run_id`` once recorded."""
+
+    dataset: DatasetUsed
+    time: str
+    event: str
+    group: str | None
+    groups: list[str]
+    reference: str
+    n: int
+    events: int
+    time_at_risk: float
+    follow_up: float
+    checkpoints: list[float]
+    fits: list[SurvivalFit]
+    best: Distribution
+    by_group: list[SurvivalGroup]
+    warnings: list[str]
+    assumptions: list[str]
+    library_version: str
+    apply: SurvivalApply | None = None
+    run_id: str | None = None
+    applied: list[str] | None = None
+
+
 @operation("markov.fit-survival", cli="markov fit-survival", route=("POST", "/api/markov/fit-survival"),
-           step="analyse.estimation", mutates=True, output=dict[str, Any],
+           step="analyse.estimation", mutates=True, output=SurvivalFits,
            examples=[{"dataset": "followup", "time": "years", "event": "ill", "record": False}])
 def fit_survival(inp: MarkovFitSurvivalInput, ctx: OpContext) -> Done[dict[str, Any]]:
     """Fit survival distributions to time-to-event data.

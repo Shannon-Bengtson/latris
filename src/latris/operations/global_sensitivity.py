@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
-from latris.operations.uncertainty_problem import ProblemSource
+from latris.operations.uncertainty_problem import source_for
 from latris.repo.project import require_project
 
 METHODS = ("sobol", "morris")
@@ -188,13 +188,6 @@ def morris_effects(f: Callable[[Any], Any], k: int, r: int, seed: int,
             "runs": r * (k + 1)}
 
 
-def _source(model_type: str) -> ProblemSource | None:
-    from latris.operations import formalisms
-
-    plugin = formalisms.get(model_type)
-    return plugin.problem if plugin else None
-
-
 def model_types() -> list[str]:
     """The model types global sensitivity is for: those whose formalism declares an uncertainty problem."""
     from latris.operations import formalisms
@@ -209,7 +202,7 @@ def unread_options(model_type: str) -> frozenset[str]:
     """The options of the shared global-sensitivity spec that ``model_type``'s analysis doesn't read, so a
     form generated from the spec needn't offer them: a fault tree takes no ``variable``, a BN no ``metric``,
     and a type recorded per question (SD, BN) has one result, so no ``output`` to pick."""
-    provider = _source(model_type)
+    provider = source_for(model_type)
     if provider is None:
         return frozenset()
     return (_TYPE_OPTIONS - provider.options) | (frozenset({"output"}) if provider.keyed_by_output else frozenset())
@@ -228,7 +221,7 @@ def analyse(model_type: str, *, method: str = "sobol", n: int | None = None, see
     takes ``variable`` (the factor asked about), ``state`` and ``evidence``."""
     import numpy as np
 
-    provider = _source(model_type)
+    provider = source_for(model_type)
     if provider is None:
         raise ValueError(f"global sensitivity analysis is for {', '.join(model_types())}")
     if method not in METHODS:
@@ -377,7 +370,7 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
     mt = payload["model_type"]
     main = next(o for o in payload["outputs"] if o["output"] == payload["primary"])
     top = main["indices"][0] if main["indices"] else {}
-    source = _source(mt)
+    source = source_for(mt)
     key = KINDS[mt] + (f"|{payload['primary']}" if source and source.keyed_by_output else "")
     sha, run = record_result(
         kind=KINDS[mt],

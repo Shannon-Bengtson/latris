@@ -12,8 +12,11 @@ from fastapi import APIRouter, File, Form, Query, UploadFile
 from pydantic import BaseModel
 
 from latris.operations import datasets as ds_ops
-from latris.schema.data_actions import DataActionLog
+from latris.schema.data_actions import DataAction, DataActionLog
+from latris.schema.data_versions import DatasetVersion
+from latris.schema.datasets import ColumnDtype, Dataset
 from latris.server.deps import Root
+from latris.server.routes._envelope import Response, Result
 from latris.server.routes._spec import router as spec_router
 
 # The data workspace: an upload, cleaning and reshaping, column metadata, previews and versions.
@@ -46,6 +49,42 @@ class CreateVersionRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Response bodies
+# ---------------------------------------------------------------------------
+
+
+class DataPage(Response):
+    """A page of a dataset's rows, each a list of cell values in column order (None for a missing value)."""
+
+    columns: list[str]
+    rows: list[list[Any]]  # cell values as read from the file
+    total_rows: int  # in the whole dataset
+    offset: int
+    limit: int
+
+
+class DatasetColumnStats(Response):
+    """Summary statistics for one column of a dataset."""
+
+    name: str
+    dtype: ColumnDtype
+    count: int  # values present
+    nulls: int  # values missing
+    total: int  # rows
+    unique: int  # distinct values present
+
+
+class NumericDatasetColumnStats(DatasetColumnStats):
+    """Summary statistics for a numeric column: also its range, mean and spread, over its finite values."""
+
+    infinite: int  # values that are ±infinity, left out of the figures below
+    min: float | None  # None when there is no finite value
+    max: float | None
+    mean: float | None
+    std: float | None  # None with fewer than two finite values
+
+
+# ---------------------------------------------------------------------------
 # Registering one (an upload: a file on the caller's machine, which a spec's inputs can't carry)
 # ---------------------------------------------------------------------------
 
@@ -56,7 +95,7 @@ async def upload_dataset(
     file: UploadFile = File(...),
     name: str | None = Form(None),
     description: str = Form(""),
-) -> dict[str, Any]:
+) -> Result[Dataset]:
     """Register an uploaded CSV/TSV. It is named after the file the person chose (never the temporary copy);
     a second upload of the same file name gets a number."""
     if not (name and name.strip()):
@@ -69,7 +108,7 @@ async def upload_dataset(
         dataset, sha = ds_ops.upload_dataset(tmp_path, name=name, description=description, root=root)
     finally:
         tmp_path.unlink(missing_ok=True)
-    return {"result": dataset.model_dump(mode="json"), "commit_sha": sha}
+    return Result(result=dataset, commit_sha=sha)
 
 
 # ---------------------------------------------------------------------------
@@ -82,14 +121,14 @@ def apply_operation(
     dataset_id: str,
     body: ApplyOperationRequest,
     root: Root,
-) -> dict[str, Any]:
+) -> Result[DataAction]:
     action, sha = ds_ops.apply_operation(
         dataset_id,
         body.kind,
         body.params,
         root=root,
     )
-    return {"result": action.model_dump(mode="json"), "commit_sha": sha}
+    return Result(result=action, commit_sha=sha)
 
 
 # ---------------------------------------------------------------------------
@@ -103,7 +142,7 @@ def update_column(
     column_name: str,
     body: UpdateColumnRequest,
     root: Root,
-) -> dict[str, Any]:
+) -> Result[Dataset]:
     kwargs: dict[str, Any] = {k: getattr(body, k) for k in body.model_fields_set}
 
     dataset, sha = ds_ops.update_column_metadata(
@@ -112,7 +151,7 @@ def update_column(
         **kwargs,
         root=root,
     )
-    return {"result": dataset.model_dump(mode="json"), "commit_sha": sha}
+    return Result(result=dataset, commit_sha=sha)
 
 
 # ---------------------------------------------------------------------------
@@ -126,8 +165,8 @@ def preview_data(
     root: Root,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=10000),
-) -> dict[str, Any]:
-    return ds_ops.preview_data(dataset_id, offset=offset, limit=limit, root=root)
+) -> DataPage:
+    return DataPage(**ds_ops.preview_data(dataset_id, offset=offset, limit=limit, root=root))
 
 
 @workspace.get("/{dataset_id}/stats/{column_name}")
@@ -135,8 +174,9 @@ def column_stats(
     dataset_id: str,
     column_name: str,
     root: Root,
-) -> dict[str, Any]:
-    return ds_ops.column_stats(dataset_id, column_name, root=root)
+) -> NumericDatasetColumnStats | DatasetColumnStats:
+    stats = ds_ops.column_stats(dataset_id, column_name, root=root)
+    return NumericDatasetColumnStats(**stats) if "infinite" in stats else DatasetColumnStats(**stats)
 
 
 # ---------------------------------------------------------------------------
@@ -160,19 +200,19 @@ def create_version(
     dataset_id: str,
     body: CreateVersionRequest,
     root: Root,
-) -> dict[str, Any]:
+) -> Result[DatasetVersion]:
     version, sha = ds_ops.version_dataset(
         dataset_id,
         body.name,
         description=body.description,
         root=root,
     )
-    return {"result": version.model_dump(mode="json"), "commit_sha": sha}
+    return Result(result=version, commit_sha=sha)
 
 
 @workspace.get("/{dataset_id}/versions")
-def list_versions(dataset_id: str, root: Root) -> list[dict[str, Any]]:
-    return [v.model_dump(mode="json") for v in ds_ops.list_versions(dataset_id, root=root)]
+def list_versions(dataset_id: str, root: Root) -> list[DatasetVersion]:
+    return ds_ops.list_versions(dataset_id, root=root)
 
 
 @workspace.post("/{dataset_id}/versions/{version_id}/restore")
@@ -180,13 +220,13 @@ def restore_version(
     dataset_id: str,
     version_id: str,
     root: Root,
-) -> dict[str, Any]:
+) -> Result[Dataset]:
     dataset, sha = ds_ops.restore_version(
         dataset_id,
         version_id,
         root=root,
     )
-    return {"result": dataset.model_dump(mode="json"), "commit_sha": sha}
+    return Result(result=dataset, commit_sha=sha)
 
 
 router = APIRouter()

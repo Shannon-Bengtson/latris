@@ -38,13 +38,12 @@ def _set(r: Any, sha: str | None) -> None:
                   + _sha(sha))
 
 
-def _attributes(store: dict[str, Any]) -> None:
-    entries = store.get("entries", [])
-    if not entries:
+def _attributes(store: Any) -> None:
+    if not store.entries:
         console.print("[dim](none set)[/dim]")
-    for e in entries:
-        why = f" — {e['rationale']}" if e.get("rationale") else ""
-        console.print(f"[cyan]{e['target_id']}[/cyan] {e.get('value')}{why}", highlight=False)
+    for e in store.entries:
+        why = f" — {e.rationale}" if e.rationale else ""
+        console.print(f"[cyan]{e.target_id}[/cyan] {e.value}{why}", highlight=False)
 
 
 def _role(r: Any, sha: str | None) -> None:

@@ -12,7 +12,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
+from latris.operations.ai_chains import ChainStepRecord
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
+from latris.schema.ai import AIInteraction
 
 STEP = "ai"
 INTERACTION_HELP = "Interaction ID or prefix."
@@ -36,9 +38,11 @@ class PromptSummary(BaseModel):
     name: str
     title: str
     description: str
-    scope: str
-    intent: str
-    mode: str  # mutating | read_only | hybrid | server_transformed
+    # The values of ai/prompts/_spec.py's PromptScope, PromptIntent and PromptMode (not imported: loading the
+    # prompt library is slow, and this module loads with every `latris ai` command).
+    scope: Literal["model", "element"]  # the whole model, or a selected element
+    intent: Literal["insight", "action", "workflow"]
+    mode: Literal["mutating", "read_only", "hybrid", "server_transformed"]
     wired: bool  # it has a response model, so it can be run
 
 
@@ -239,9 +243,25 @@ class TaskEmitInput(BaseModel):
     _prompt = field_validator("prompt_name")(_known_prompt)
 
 
+class TaskPackage(BaseModel):
+    """A self-contained task for an external agent: the prompt, its inputs, the messages to answer, the JSON
+    Schema the answer must meet, and how to bring the answer back."""
+
+    task_version: int
+    prompt_name: str
+    title: str
+    intent: Literal["insight", "action", "workflow"]
+    scope: Literal["model", "element"]
+    inputs: dict[str, Any]  # the prompt's inputs, as given
+    system: str
+    user: str
+    response_schema: dict[str, Any]  # a JSON Schema
+    instructions: str
+
+
 @operation("ai.task.emit", cli="ai task emit", route=("POST", "/api/ai/task/emit"), step=STEP,
-           output=dict[str, Any], examples=[{"prompt_name": "ExplainThisElement", "inputs": ["target_id=Workload"]}])
-def task_emit(inp: TaskEmitInput, ctx: OpContext) -> dict[str, Any]:
+           output=TaskPackage, examples=[{"prompt_name": "ExplainThisElement", "inputs": ["target_id=Workload"]}])
+def task_emit(inp: TaskEmitInput, ctx: OpContext) -> TaskPackage:
     """A self-contained task package, for an external agent to answer with no API key.
 
     Writes nothing to the project. Hand the package to your agent (--output saves it to a file), then bring
@@ -253,9 +273,10 @@ def task_emit(inp: TaskEmitInput, ctx: OpContext) -> dict[str, Any]:
 
     if inp.output is not None and ctx.surface == "server":
         raise ValueError("output is for the command line; the package is the response")
-    package = ai_calls.emit_task(inp.prompt_name, inp.inputs, root=ctx.root)
+    package = TaskPackage.model_validate(ai_calls.emit_task(inp.prompt_name, inp.inputs, root=ctx.root))
     if inp.output is not None:
-        Path(inp.output).write_text(json.dumps(package, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        Path(inp.output).write_text(json.dumps(package.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n",
+                                    encoding="utf-8")
     return package
 
 
@@ -332,15 +353,15 @@ class ChainState(BaseModel):
     chain_name: str
     step_index: int
     total_steps: int
-    status: str  # active | completed | aborted
-    steps: list[dict[str, Any]]  # each step run: prompt_name, interaction_id, adoption, applied_ids
+    status: Literal["active", "completed", "aborted"]
+    steps: list[ChainStepRecord]  # each step run
     call: Call | None = None
 
 
 def _state(session: Any, called: Any = None) -> ChainState:
     return ChainState(session_id=session.id, chain_name=session.chain_name, step_index=session.current_step,
                       total_steps=session.total_steps, status=session.status,
-                      steps=[s.model_dump() for s in session.steps], call=_call(called) if called else None)
+                      steps=list(session.steps), call=_call(called) if called else None)
 
 
 class ChainStartInput(BaseModel):
@@ -439,7 +460,7 @@ class InteractionsInput(BaseModel):
 
 
 class Interactions(BaseModel):
-    interactions: list[dict[str, Any]]  # AIInteraction records, newest first
+    interactions: list[AIInteraction]  # newest first
     count: int
 
 
@@ -451,7 +472,7 @@ def interactions_list(inp: InteractionsInput, ctx: OpContext) -> Interactions:
 
     rows = list_interactions(target_id=inp.target, prompt_name=inp.prompt, adoption=inp.adoption, limit=inp.limit,
                              root=ctx.root)
-    return Interactions(interactions=[r.model_dump(mode="json") for r in rows], count=len(rows))
+    return Interactions(interactions=rows, count=len(rows))
 
 
 class InteractionInput(BaseModel):
@@ -459,12 +480,12 @@ class InteractionInput(BaseModel):
 
 
 @operation("ai.interactions.show", cli="ai interactions show", route=("GET", "/api/ai/interactions/{interaction_id}"),
-           step=STEP, output=dict[str, Any], examples=[{"interaction_id": EXAMPLE_PENDING}])
-def interactions_show(inp: InteractionInput, ctx: OpContext) -> dict[str, Any]:
+           step=STEP, output=AIInteraction, examples=[{"interaction_id": EXAMPLE_PENDING}])
+def interactions_show(inp: InteractionInput, ctx: OpContext) -> AIInteraction:
     """One interaction in full: the prompt's inputs, the model's answer, and what became of it."""
     from latris.ai.interactions import get_interaction
 
-    return get_interaction(inp.interaction_id, root=ctx.root).model_dump(mode="json")
+    return get_interaction(inp.interaction_id, root=ctx.root)
 
 
 # ── settings ───────────────────────────────────────────────────────────────────────────────────────────

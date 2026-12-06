@@ -5,9 +5,11 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.operations.specs._formalism import AnalysePayload
+from latris.schema.attributes import Distribution
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.equation_model import EquationFormulaEntry, EquationScenario, EquationValueEntry
 
@@ -17,6 +19,7 @@ VALUES = "formalise.values"
 SCENARIOS = "formalise.scenarios"
 _MIN_HELP = "Bottom of the range the value is valid over (usually what its source covered)."
 _MAX_HELP = "Top of the valid range."
+Role = Literal["input", "parameter", "computed", "output"]
 
 
 def _labelled(cls: type, entry: Any, ctx: OpContext, **extra: Any) -> Any:
@@ -109,13 +112,13 @@ def formula(inp: EqFormulaInput, ctx: OpContext) -> Done[EqFormula]:
 
 class EqRoleInput(BaseModel):
     target: str = Arg(help="Node ID, ID prefix, or label.")
-    role: Literal["input", "parameter", "computed", "output"] = Arg(help="input | parameter | computed | output")
+    role: Role = Arg(help="input | parameter | computed | output")
 
 
 class EqRole(BaseModel):
     target_id: str
     label: str
-    role: str
+    role: Role
 
 
 @operation("eq.role", cli="eq role", route=("POST", "/api/eq/role"), step=DEFS, mutates=True, output=EqRole,
@@ -150,7 +153,73 @@ def remove(inp: EqTargetInput, ctx: OpContext) -> Done[EqRemovedQuantity]:
     return Done(EqRemovedQuantity(target_id=target_id, label=name_of(target_id, ctx.root), rows_removed=removed), sha)
 
 
-@operation("eq.show", cli="eq show", route=("GET", "/api/eq/model"), step="formalise", output=dict[str, Any],
+class EqUncertainty(BaseModel):
+    """The range on a value: its distribution, the distribution's parameters, and why."""
+
+    distribution: Distribution
+    params: dict[str, float]
+    reason: str
+
+
+class EqQuantityRow(BaseModel):
+    """A quantity: its role, value (computed, once the model is complete) or formula, units (and as a reader
+    sees them), what its formula reads, its valid range, its provenance and its range."""
+
+    id: str
+    quantity: str
+    name: str  # what formulas call it
+    role: Role
+    value: float | None
+    units: str | None
+    units_display: str
+    formula: str | None
+    reads: list[str]
+    valid_min: float | None
+    valid_max: float | None
+    notes: str | None
+    source: str | None
+    origin: ProvenanceOrigin | None
+    checked: bool | None
+    uncertainty: EqUncertainty | None
+
+
+class EqChange(BaseModel):
+    """A value a scenario gives a quantity, in its units."""
+
+    quantity: str
+    value: float
+    units: str
+    units_display: str
+
+
+class EqScenarioRow(BaseModel):
+    """A saved scenario and the values it changes."""
+
+    name: str
+    description: str
+    reason: str
+    source: str | None
+    changes: list[EqChange]
+
+
+class EqProblem(BaseModel):
+    """A problem with the model: what it is about (ID and label), its kind and what is wrong."""
+
+    id: str | None
+    label: str
+    kind: str
+    message: str
+
+
+class EqModel(BaseModel):
+    """The equation model as a surface shows it: every quantity, the saved scenarios and the problems."""
+
+    quantities: list[EqQuantityRow]
+    scenarios: list[EqScenarioRow]
+    problems: list[EqProblem]
+
+
+@operation("eq.show", cli="eq show", route=("GET", "/api/eq/model"), step="formalise", output=EqModel,
            examples=[{}])
 def show(inp: NoInput, ctx: OpContext) -> dict[str, Any]:
     """Every quantity: its role, value or formula, units, valid range and source (with the scenarios and the
@@ -199,7 +268,7 @@ def remove_scenario(inp: EqNameInput, ctx: OpContext) -> Done[EqRemovedScenario]
 
 
 @operation("eq.scenarios", cli="eq scenarios", route=("GET", "/api/eq/scenarios"), step=SCENARIOS,
-           output=list[dict[str, Any]], examples=[{}])
+           output=list[EqScenarioRow], examples=[{}])
 def scenarios(inp: NoInput, ctx: OpContext) -> list[dict[str, Any]]:
     """The saved scenarios and what each changes."""
     from latris.operations import equation_model as eq
@@ -214,8 +283,73 @@ class EqEvaluateInput(BaseModel):
     record: bool = Opt(True, "--record/--no-record", help="Record the result for reports.")
 
 
+class EqEvaluatedQuantity(BaseModel):
+    """A quantity as the evaluation lists it: its role, units, formula and what it reads, valid range and
+    provenance (``weak``: unverified)."""
+
+    quantity: str
+    name: str
+    role: Role
+    units: str
+    formula: str | None
+    reads: list[str]
+    valid_min: float | None
+    valid_max: float | None
+    notes: str | None
+    source: str | None
+    origin: ProvenanceOrigin
+    weak: bool
+
+
+class EqArmChange(BaseModel):
+    """A value an arm changes, in the quantity's units, and the model's own value it replaces."""
+
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+
+    quantity: str
+    value: float
+    units: str
+    from_: float = Field(alias="from")
+
+
+class EqOutside(BaseModel):
+    """An input or parameter whose value is outside its stated valid range."""
+
+    quantity: str
+    value: float
+    units: str
+    valid_min: float | None
+    valid_max: float | None
+
+
+class EqArm(BaseModel):
+    """One way of evaluating the model (the reference values, a scenario, or the values tried): what it
+    changes, every quantity's value, and the values outside their valid range."""
+
+    name: str
+    description: str
+    changes: list[EqArmChange]
+    values: dict[str, float]
+    outside: list[EqOutside]
+
+
+class EqEvaluation(AnalysePayload):
+    """An equation model worked out: every quantity at the reference values and under each scenario (``arms``),
+    each quantity's units, and the quantities unverified or unsourced. Everything after ``outputs`` is absent
+    while there are problems."""
+
+    outputs: list[str]
+    quantities: list[EqEvaluatedQuantity] | None = None
+    arms: list[EqArm] | None = None
+    scenarios: list[str] | None = None
+    set: list[str] | None = None
+    units: dict[str, str] | None = None
+    unverified: list[str] | None = None
+    unsourced: list[str] | None = None
+
+
 @operation("eq.evaluate", cli="eq evaluate", route=("POST", "/api/eq/evaluate"), step="analyse.base_case",
-           mutates=True, output=dict[str, Any],
+           mutates=True, output=EqEvaluation,
            examples=[{"record": False}, {"set": ["Depth=2 m"], "record": False}])
 def evaluate(inp: EqEvaluateInput, ctx: OpContext) -> Done[dict[str, Any]]:
     """Work the model out: every quantity at the reference values and under each scenario."""

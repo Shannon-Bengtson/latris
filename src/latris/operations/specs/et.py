@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import analyse_op
+from latris.operations.specs._formalism import AnalysePayload, analyse_op
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.event_tree import (
     ETElement,
@@ -51,14 +51,14 @@ class EtElementInput(BaseModel):
     element: ETElement = Arg(help="initiating_event | functional_event | end_state")
 
 
-class Element(BaseModel):
+class EtElementSet(BaseModel):
     target_id: str
     element: str
 
 
 @operation("et.element", cli="et element", route=("POST", "/api/et/element"), step="formalise.definitions",
-           mutates=True, output=Element, examples=[{"target": "ET explosion", "element": "end_state"}])
-def element(inp: EtElementInput, ctx: OpContext) -> Done[Element]:
+           mutates=True, output=EtElementSet, examples=[{"target": "ET explosion", "element": "end_state"}])
+def element(inp: EtElementInput, ctx: OpContext) -> Done[EtElementSet]:
     """Give a factor its place in the event tree.
 
     The initiating event starts every sequence. A functional event is a heading: a question answered yes or no
@@ -68,7 +68,7 @@ def element(inp: EtElementInput, ctx: OpContext) -> Done[Element]:
     from latris.operations import event_tree as et
 
     target_id, sha = et.set_element(inp.target, inp.element, root=ctx.root)
-    return Done(Element(target_id=target_id, element=inp.element), sha)
+    return Done(EtElementSet(target_id=target_id, element=inp.element), sha)
 
 
 class OrderInput(BaseModel):
@@ -173,16 +173,85 @@ def frequency(inp: FrequencyInput, ctx: OpContext) -> Done[ETFrequencyEntry]:
     return Done(entry, sha)
 
 
+class EtSequenceRow(BaseModel):
+    """A sequence: its answers, its end state, and its probability (and frequency) once every value it needs is
+    given; ``unverified`` names the headings whose values a person hasn't checked."""
+
+    n: int
+    answers: list[Answer]
+    text: str
+    end_state: str
+    probability: float | None
+    frequency: float | None
+    unverified: list[str]
+
+
+class EtDominant(BaseModel):
+    """The sequence that contributes most to an end state, and its share of the end state's probability."""
+
+    n: int
+    text: str
+    share: float | None
+
+
+class EtEndState(BaseModel):
+    """An end state's probability (and frequency), its sequences and the one that dominates it."""
+
+    end_state: str
+    probability: float
+    frequency: float | None
+    sequences: list[int]
+    dominant: EtDominant
+
+
+class EtFrequency(BaseModel):
+    """How often the initiating event occurs, per year, and where the value comes from."""
+
+    per_year: float
+    origin: ProvenanceOrigin
+    source: str | None
+    weak: bool
+
+
+class EtValue(BaseModel):
+    """A branch probability the sequences use: P(heading = yes) given earlier answers, and its provenance."""
+
+    heading: str
+    given: str
+    p_yes: float
+    origin: ProvenanceOrigin
+    source: str | None
+    checked: bool
+    weak: bool
+
+
+class EtAnalysis(AnalysePayload):
+    """An event tree's analysis: each sequence's probability (and frequency, with the initiating event's), the
+    probabilities still ``missing``, the values used, and once quantified the total probability and each end
+    state's."""
+
+    initiator: str | None
+    headings: list[str]
+    counts: dict[ETElement, int]
+    sequences: list[EtSequenceRow]
+    end_states: list[EtEndState]
+    missing: list[str]
+    quantified: bool
+    frequency: EtFrequency | None
+    values: list[EtValue]
+    total_probability: float | None = None  # once quantified
+
+
 class EtTree(BaseModel):
     """Everything the tree is made of (``elements``, the ``structure`` (headings and sequences),
     ``probabilities``, ``frequencies``) and its sequences worked through (``analysis``, as `et analyse` gives
     it, unrecorded)."""
 
-    elements: dict[str, str]
+    elements: dict[str, ETElement]
     structure: ETStructure
     probabilities: list[ETProbabilityEntry]
     frequencies: list[ETFrequencyEntry]
-    analysis: dict[str, Any]
+    analysis: EtAnalysis
 
 
 @operation("et.show", cli="et show", route=("GET", "/api/et/tree"), step="formalise", output=EtTree, examples=[{}])
@@ -195,5 +264,5 @@ def show(inp: NoInput, ctx: OpContext) -> EtTree:
                 frequencies=et.get_frequencies(root=ctx.root).entries, analysis=et.analyse(root=ctx.root))
 
 
-analyse_op("et", "event_tree", model_type="event_tree", doc="Each sequence's probability (and frequency), the "
-           "totals per end state, and the dominant sequences.")
+analyse_op("et", "event_tree", model_type="event_tree", output=EtAnalysis,
+           doc="Each sequence's probability (and frequency), the totals per end state, and the dominant sequences.")

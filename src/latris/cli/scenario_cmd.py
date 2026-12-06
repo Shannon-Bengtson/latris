@@ -30,7 +30,7 @@ def _list(rows: Any) -> None:
 
 
 def _renamed(renamed: Any, sha: str | None) -> None:
-    console.print(f"[green]renamed[/green] scenario to {escape(renamed['name'])}"
+    console.print(f"[green]renamed[/green] scenario to {escape(renamed.name)}"
                   + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
 
 

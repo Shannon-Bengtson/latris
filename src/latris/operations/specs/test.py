@@ -13,7 +13,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from latris.operations.provenance_view import Block
 from latris.operations.spec import Arg, Done, OpContext, Opt, operation
+from latris.schema import Decision
+from latris.schema.model_tests import ModelTest, ModelTestRun, TestState
 
 STEP = "test"
 EXAMPLE_TEST = "test_00000000000000000000000001"  # the parity fixture's test, never run
@@ -160,30 +163,69 @@ def kinds(inp: TestTypeInput, ctx: OpContext) -> list[TestKind]:
                      unable=k.unable(mt) if mt else None) for k in test_kinds.kinds()]
 
 
+class ImpliedIndependence(BaseModel):
+    """An independence the structure implies: ``factor`` independent of ``of`` given ``given``, in words, each
+    factor's label (by ID), and the test that holds it (none until one is written)."""
+
+    factor: str
+    of: str
+    given: list[str]
+    statement: str
+    labels: dict[str, str]
+    test_id: str | None
+
+
 @operation("test.implied", cli="test implied", route=("GET", "/api/tests/implied"), step=STEP,
-           output=list[dict[str, Any]], examples=lambda: [{"model_type": implying_type()}])
-def implied(inp: TestTypeInput, ctx: OpContext) -> list[dict[str, Any]]:
+           output=list[ImpliedIndependence], examples=lambda: [{"model_type": implying_type()}])
+def implied(inp: TestTypeInput, ctx: OpContext) -> list[ImpliedIndependence]:
     """The independences a causal DAG implies: what there is to test against data, each with the test that
     holds it when there is one. `latris test add-implied` writes a test for each that has none."""
     from latris.operations import model_tests
 
-    return model_tests.implied_independences(inp.model_type, root=ctx.root)
+    return [ImpliedIndependence.model_validate(r)
+            for r in model_tests.implied_independences(inp.model_type, root=ctx.root)]
 
 
 class TestListInput(BaseModel):
     retired: bool = Opt(False, "--retired", help="Include the tests that have been retired.")
 
 
+class TestView(ModelTest):
+    """A test with where it stands (``model_tests.describe``): its step, its state and the words for it, its
+    setup and criterion as a reader is shown them, who confirmed it when, its latest run and its waiver's ID."""
+
+    step: str
+    state: TestState
+    state_words: str
+    stale: bool
+    runs: int
+    setup_words: str
+    criterion_words: str
+    # Confirmed by a person before its first run, only after, never (an AI's, unconfirmed), or a check Latris makes.
+    confirmed: Literal["before", "after", "never", "latris"]
+    edited_after_run: bool
+    last_run: ModelTestRun | None
+    waiver: str | None
+
+
+class TestDetail(TestView):
+    """A test in full: where it stands, every run, and everything recorded about it."""
+
+    runs_history: list[ModelTestRun]
+    provenance: Block
+
+
 class TestList(BaseModel):
     summary: str  # one line: how many passed, failed …; "No tests recorded." when there are none
-    tests: list[dict[str, Any]]
+    tests: list[TestView]
 
 
 def _all(retired: bool, ctx: OpContext) -> TestList:
     from latris.operations import model_tests
 
     found = model_tests.standings(include_retired=retired, root=ctx.root)
-    return TestList(summary=model_tests.summary(found), tests=[model_tests.describe(s) for s in found])
+    return TestList(summary=model_tests.summary(found),
+                    tests=[TestView.model_validate(model_tests.describe(s)) for s in found])
 
 
 @operation("test.list", cli="test list", route=("GET", "/api/tests"), step=STEP, output=TestList,
@@ -197,15 +239,15 @@ class TestRef(BaseModel):
     test: str = Arg(help="The test's ID, or the start of it (`latris test list` prints them).")
 
 
-def _described(test_id: str, ctx: OpContext) -> dict[str, Any]:
+def _described(test_id: str, ctx: OpContext) -> TestView:
     from latris.operations import model_tests
 
-    return model_tests.describe(model_tests.standing(test_id, root=ctx.root))
+    return TestView.model_validate(model_tests.describe(model_tests.standing(test_id, root=ctx.root)))
 
 
-@operation("test.show", cli="test show", route=("GET", "/api/tests/{test}"), step=STEP, output=dict[str, Any],
+@operation("test.show", cli="test show", route=("GET", "/api/tests/{test}"), step=STEP, output=TestDetail,
            examples=[{"test": EXAMPLE_TEST}, {"test": EXAMPLE_FAILED}])
-def show(inp: TestRef, ctx: OpContext) -> dict[str, Any]:
+def show(inp: TestRef, ctx: OpContext) -> TestDetail:
     """One test in full: what it asks, every run (``runs_history``), and everything recorded about it
     (``provenance``)."""
     from latris.operations import model_tests
@@ -213,10 +255,9 @@ def show(inp: TestRef, ctx: OpContext) -> dict[str, Any]:
     from latris.repo.project import require_project
 
     s = model_tests.standing(inp.test, root=ctx.root)
-    history = [r.model_dump(mode="json") for r in model_tests.runs(require_project(ctx.root))
-               if r.test_id == s.test.id]
+    history = [r for r in model_tests.runs(require_project(ctx.root)) if r.test_id == s.test.id]
     block = pv.block(s.test.id, root=ctx.root)
-    return {**model_tests.describe(s), "runs_history": history, "provenance": block.model_dump(mode="json")}
+    return TestDetail.model_validate({**model_tests.describe(s), "runs_history": history, "provenance": block})
 
 
 # ── Writing them ─────────────────────────────────────────────────────────────────────────────────────
@@ -366,10 +407,10 @@ def _refuted(inp: TestAddInput) -> dict[str, Any] | None:
 
 
 @operation("test.add", cli="test add", route=("POST", "/api/tests"), step=STEP, mutates=True,
-           output=dict[str, Any],
+           output=TestView,
            examples=[{"kind": "direction", "observe": "Burnout", "change": ["Workload=+"], "expect": "increases",
                       "rationale": "More hours, more burnout."}])
-def add(inp: TestAddInput, ctx: OpContext) -> Done[dict[str, Any]]:
+def add(inp: TestAddInput, ctx: OpContext) -> Done[TestView]:
     """Record a test: what to change, what to read, and what must be true of it.
 
     Write a test before you have seen the result where you can: an expectation set afterwards proves little,
@@ -398,9 +439,16 @@ class TestAddImpliedInput(BaseModel):
     model_type: str | None = Opt(None, "--model-type", "-m", help=TYPE_HELP)
 
 
+class Skipped(BaseModel):
+    """An implied independence no test was written for, and why."""
+
+    statement: str
+    why: str
+
+
 class TestsAdded(BaseModel):
-    added: list[dict[str, Any]]
-    skipped: list[dict[str, Any]]  # each with its statement and why it wasn't written
+    added: list[TestView]
+    skipped: list[Skipped]
 
 
 @operation("test.add-implied", cli="test add-implied", route=("POST", "/api/tests/implied"), step=STEP,
@@ -415,7 +463,8 @@ def add_implied(inp: TestAddImpliedInput, ctx: OpContext) -> Done[TestsAdded]:
         inp.dataset, maximum=inp.max, measure=inp.dependence,
         columns=_pairs(inp.column_for, "--column-for", "factor=column"), rationale=inp.rationale,
         model_type=inp.model_type, root=ctx.root)
-    return Done(TestsAdded(added=[_described(t.id, ctx) for t in added], skipped=skipped), sha or None)
+    return Done(TestsAdded(added=[_described(t.id, ctx) for t in added],
+                           skipped=[Skipped.model_validate(x) for x in skipped]), sha or None)
 
 
 class TestEditInput(TestCriterion):
@@ -427,9 +476,9 @@ class TestEditInput(TestCriterion):
 
 
 @operation("test.edit", cli="test edit", route=("PATCH", "/api/tests/{test}"), step=STEP, mutates=True,
-           output=dict[str, Any], examples=[{"test": EXAMPLE_TEST, "statement": "Burnout rises with workload."},
+           output=TestView, examples=[{"test": EXAMPLE_TEST, "statement": "Burnout rises with workload."},
                                             {"test": EXAMPLE_TEST, "expect": "unchanged", "clear": ["tolerance"]}])
-def edit(inp: TestEditInput, ctx: OpContext) -> Done[dict[str, Any]]:
+def edit(inp: TestEditInput, ctx: OpContext) -> Done[TestView]:
     """Change a test's statement, its rationale, or what its criterion says.
 
     A changed criterion is a different test: it reads as not run until it is run again, the record says it was
@@ -455,9 +504,9 @@ class TestRunInput(BaseModel):
 
 
 class TestsRan(BaseModel):
-    ran: list[dict[str, Any]]  # the tests run, as they stand now
+    ran: list[TestView]  # the tests run, as they stand now
     summary: str  # where every active test stands
-    tests: list[dict[str, Any]]
+    tests: list[TestView]
 
 
 @operation("test.run", cli="test run", route=("POST", "/api/tests/run"), step=STEP, mutates=True,
@@ -470,13 +519,14 @@ def run(inp: TestRunInput, ctx: OpContext) -> Done[TestsRan]:
 
     found, sha = model_tests.run_tests(list(inp.tests), stale_only=inp.stale, root=ctx.root)
     every = _all(False, ctx)
-    return Done(TestsRan(ran=[model_tests.describe(s) for s in found], summary=every.summary, tests=every.tests),
+    return Done(TestsRan(ran=[TestView.model_validate(model_tests.describe(s)) for s in found],
+                         summary=every.summary, tests=every.tests),
                 sha or None)
 
 
 @operation("test.confirm", cli="test confirm", route=("POST", "/api/tests/{test}/confirm"), step=STEP,
-           mutates=True, person=True, output=dict[str, Any], examples=[{"test": EXAMPLE_TEST}])
-def confirm(inp: TestRef, ctx: OpContext) -> Done[dict[str, Any]]:
+           mutates=True, person=True, output=TestView, examples=[{"test": EXAMPLE_TEST}])
+def confirm(inp: TestRef, ctx: OpContext) -> Done[TestView]:
     """Confirm a test: a person has read it and agrees the model must behave this way. The same as checking
     anything else (`latris mature review`). An AI proposes tests; only a person confirms one."""
     from latris.operations import model_tests
@@ -492,22 +542,22 @@ class TestRationaleInput(BaseModel):
 
 
 @operation("test.waive", cli="test waive", route=("POST", "/api/tests/{test}/waive"), step=STEP, mutates=True,
-           person=True, output=dict[str, Any],
+           person=True, output=Decision,
            examples=[{"test": EXAMPLE_FAILED, "rationale": "Burnout lags workload by a season."}])
-def waive(inp: TestRationaleInput, ctx: OpContext) -> Done[dict[str, Any]]:
+def waive(inp: TestRationaleInput, ctx: OpContext) -> Done[Decision]:
     """Accept a failed test, with the reason. The failure stays on the record and the report shows the reason
     beside it. A person's call: it is recorded as a decision about the test (the result)."""
     from latris.operations import model_tests
 
     ctx.require_person("Accepting a failed test")
     decision, sha = model_tests.waive_test(inp.test, inp.rationale or "", root=ctx.root)
-    return Done(decision.model_dump(mode="json"), sha)
+    return Done(decision, sha)
 
 
 @operation("test.retire", cli="test retire", route=("POST", "/api/tests/{test}/retire"), step=STEP,
-           mutates=True, output=dict[str, Any],
+           mutates=True, output=TestView,
            examples=[{"test": EXAMPLE_TEST, "rationale": "The rota changed."}])
-def retire(inp: TestRationaleInput, ctx: OpContext) -> Done[dict[str, Any]]:
+def retire(inp: TestRationaleInput, ctx: OpContext) -> Done[TestView]:
     """Take a test off the active list. It stays on the record with its runs."""
     from latris.operations import model_tests
 
@@ -516,11 +566,11 @@ def retire(inp: TestRationaleInput, ctx: OpContext) -> Done[dict[str, Any]]:
 
 
 @operation("test.remove", cli="test remove", route=("DELETE", "/api/tests/{test}"), step=STEP, mutates=True,
-           output=dict[str, Any], examples=[{"test": EXAMPLE_TEST}])
-def remove(inp: TestRef, ctx: OpContext) -> Done[dict[str, Any]]:
+           output=ModelTest, examples=[{"test": EXAMPLE_TEST}])
+def remove(inp: TestRef, ctx: OpContext) -> Done[ModelTest]:
     """Remove a test that has never run (a mistake). One that has run is retired instead."""
     from latris.operations import model_tests
 
     test, sha = model_tests.remove_test(inp.test, root=ctx.root)
-    return Done(test.model_dump(mode="json"), sha)
+    return Done(test, sha)
 

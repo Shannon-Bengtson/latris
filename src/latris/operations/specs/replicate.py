@@ -9,18 +9,17 @@ replication runs each one's analyses (minutes, not a request). The app starts a 
 
 from __future__ import annotations
 
-from typing import Any
-
 from pydantic import BaseModel
 
 from latris.operations.spec import Done, NoInput, OpContext, Opt, operation
+from latris.schema.replication import Replication
 
 STEP = "project"
 
 
 @operation("replicate.list", cli="replicate list", route=("GET", "/api/replicate"), step=STEP,
-           output=list[Any], needs_project=False, examples=[{}])
-def list_(inp: NoInput, ctx: OpContext) -> list[Any]:
+           output=list[Replication], needs_project=False, examples=[{}])
+def list_(inp: NoInput, ctx: OpContext) -> list[Replication]:
     """List the replications that ship with Latris.
 
     Each with its model type, source and the results it must reproduce. Works outside a project."""

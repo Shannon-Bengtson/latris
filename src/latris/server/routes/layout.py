@@ -6,7 +6,7 @@ so a PUT writes it without committing.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Literal
 
 from fastapi import APIRouter
 
@@ -14,6 +14,7 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model_or_default
 from latris.schema.layout_ui import CanvasLayout
 from latris.server.deps import Root
+from latris.server.routes._envelope import Response
 
 router = APIRouter(prefix="/api/layout", tags=["layout"])
 
@@ -21,12 +22,18 @@ router = APIRouter(prefix="/api/layout", tags=["layout"])
 PLACE = "project"
 
 
+class LayoutSaved(Response):
+    """The layout was written."""
+
+    status: Literal["ok"]
+
+
 @router.get("")
-def get_layout(root: Root) -> dict[str, Any]:
-    return load_model_or_default(CanvasLayout, ProjectPaths(root).canvas_layout_yaml).model_dump(mode="json")
+def get_layout(root: Root) -> CanvasLayout:
+    return load_model_or_default(CanvasLayout, ProjectPaths(root).canvas_layout_yaml)
 
 
 @router.put("")
-def put_layout(body: CanvasLayout, root: Root) -> dict[str, str]:
+def put_layout(body: CanvasLayout, root: Root) -> LayoutSaved:
     dump_model(body, ProjectPaths(root).canvas_layout_yaml)
-    return {"status": "ok"}
+    return LayoutSaved(status="ok")

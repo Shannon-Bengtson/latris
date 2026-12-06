@@ -34,6 +34,7 @@ server's ``apply_changes`` operations so one vocabulary serves both.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Literal, get_args
 
@@ -975,157 +976,170 @@ class SpecBN(_Spec):
 # discriminated by ``kind``. Adding an analysis: a model here, added to the union.
 
 
-# What each analysis option means, wherever it appears (a kind's own field description wins). The JSON
-# schemas apps and chat tools read carry these, so options are documented once.
-ANALYSIS_OPTION_DOCS: dict[str, str] = {
-    "settings": "The clock: initial_time, final_time, dt, saveper, method (euler | rk2 | rk4 | adaptive), "
-                "time_units (e.g. 'month'). Missing keys come from the model's SD settings.",
-    "apply_to_all": "Values that hold in every run, the baseline included (a 'world'), as 'Factor=value [units]'.",
-    "scenarios": "Saved scenarios (options) to run or compare, by name.",
-    "set": "Unsaved changes to try as one more scenario, as 'Factor=value [units]'.",
-    "scenario": "A saved scenario to run on instead of the baseline.",
-    "runs": "Number of sampled draws.",
-    "seed": "Random seed; the same seed gives the same draws.",
-    "sampling": "lhs (Latin hypercube, default) or random.",
-    "variables": "Factors to report (default: the stocks).",
-    "variable": "The factor whose result is measured.",
-    "metric": "final | peak | peak-time | min | mean | total | at:T (the value at time T).",
-    "reference": "The arm every option is measured against: 'baseline' or one of the options.",
-    "pct": "Swing for values without an uncertainty range, in percent (default 10).",
-    "start": "Start of the window to score (default: the whole run).",
-    "end": "End of the window to score (default: the whole run).",
-    "evidence": "Observed states, factor → state, e.g. {'Rain': 'yes'}.",
-    "soft": "Uncertain observations, factor → {state: probability}: {'Wet': {'yes': 0.8}} makes P(Wet = yes) 80%.",
-    "likelihood": "Relative weights for an observation, factor → {state: weight}.",
-    "interventions": "Factors SET to a state (an option or policy), factor → state: what if we make it so.",
-    "query": "Factors whose probabilities to report (default: all).",
-    "over": "Factors the explanation covers (default: every unobserved factor).",
-    "target": "The factor (or output) the result is about.",
-    "state": "The state of target whose probability is the result.",
-    "max_order": "List cut sets up to this order (default: all).",
-    "treatment": "The factor whose effect is estimated.",
-    "outcome": "The factor the effect is on.",
-    "dataset": "A dataset registered with `latris data add`, by name.",
-    "adjust": "Factors to adjust for (default: the smallest valid set the model identifies).",
-    "columns": "Factor label → dataset column, where names differ.",
-    "estimator": "Effect estimate: auto | linear | logistic. External estimate: the method used elsewhere, e.g. "
-                 "IPW, g-formula, g-estimation, AIPW.",
-    "estimate": "External estimate: the effect estimated outside Latris.",
-    "ci_low": "External estimate: the lower end of its 95% interval.",
-    "ci_high": "External estimate: the upper end of its 95% interval.",
-    "software": "External estimate: the software that made it, e.g. 'R 4.4, WeightIt 1.3'.",
-    "measure": "External estimate: what the number is, e.g. 'mean difference (kg)' or 'risk ratio'.",
-    "sample_size": "External estimate: the number of units it was made from.",
-    "data_source": "External estimate: the data it was made from (a name, file or citation).",
-    "code_ref": "External estimate: where its code or run record is (a URL, commit or path).",
-    "notes": "External estimate: anything a reader needs to know about how it was made.",
-    "se": "Effect estimate: a linear model's standard errors, hc3 (robust, default) or model (classical "
-          "model-based, as most textbooks report).",
-    "time": "The dataset's time column (numbers or dates).",
-    "at": "The first period the intervention could affect.",
-    "group": "The column saying which group a row is in (difference-in-differences; survival: each group gets a "
-             "hazard ratio).",
-    "event": "Survival: the column that is 1 if the event happened and 0 if the time is censored.",
-    "reference_group": "Survival: the group the others' hazard ratios are against (default: the first by name).",
-    "distributions": "Survival: exponential, weibull and gompertz to fit (default: all three).",
-    "link": "Survival: the Markov transition, 'From -> To', that takes the fitted hazard (none: fit only).",
-    "distribution": "Survival: the fit to write onto the link (default: the best by AIC).",
-    "strategies": "Survival: group → the Markov strategy that takes that group's hazard ratio.",
-    "ranges": "Survival: also give the hazard PSA ranges from the fit's covariance.",
-    "clock": "Survival: the written hazard's time counts from the start of the run (model) or from entering the "
-             "from-state (state).",
-    "treated": "Difference-in-differences: the group value(s) that received the intervention.",
-    "family": "Interrupted time series: linear (default; the effect is a difference), poisson or quasi_poisson "
-              "for counts (the effect is a rate ratio; quasi_poisson when they vary more than Poisson allows).",
-    "impact_model": "Interrupted time series: the form of the effect, chosen in advance: level_and_slope "
-                    "(default), level (a step only) or slope (a change of trend only).",
-    "offset": "Interrupted time series with a count model: the column of the population at risk, so the outcome "
-              "is a rate.",
-    "seasons": "Interrupted time series: pairs of sine and cosine terms for seasonality (default 0); needs period.",
-    "period": "Interrupted time series: periods in one seasonal cycle, e.g. 12 for monthly data.",
-    "fit": "Calibration: the constants, or stocks whose starting values, to fit to the data (by label).",
-    "scale": "Calibration: fit on the linear scale (absolute errors, default) or the log scale (relative errors, "
-             "for positive counts such as populations).",
-    "clamp": "Factors held at an activation (0-1) throughout, factor → value, e.g. {'Price': 1.0}: a scenario.",
-    "initial": "Starting activations (0-1), factor → value; the rest start at 0.",
-    "transfer_function": "sigmoid (default), tanh or step.",
-    "lambda_steepness": "Steepness of the transfer function (default 1).",
-    "max_iterations": "Stop after this many steps if it hasn't settled (default 100).",
-    "memory": "Add each factor's own previous activation to what its links bring, A ← f(A + A·W) (Stylios & "
-              "Groumpos's rule), so a factor keeps some of its level; default off (Kosko's A ← f(A·W)).",
-    "convergence_threshold": "Settled when no activation moves by more than this in a step (default 0.001).",
-    "method": "Global sensitivity: sobol (each input's share of the variance, alone and in total) or morris "
-              "(a cheaper screen of elementary effects).",
-    "n": "Global sensitivity: Sobol base samples, a power of two (runs = n × (inputs + 2)), or Morris "
-         "trajectories (runs = n × (inputs + 1)).",
-    "output": "The result to headline, by name or its start (default: the model's main result).",
-    "input": "The input or parameter to vary (default: the first input).",
-    "low": "Where the sweep starts, in the input's units (default: the bottom of its valid range, or half its "
-           "value).",
-    "high": "Where the sweep ends (default: the top of its valid range, or one and a half times its value).",
-    "steps": "Number of points across the sweep (default 25).",
-}
+# Each analysis option, wherever it appears, by name: how a person reads its name (the schema's ``title``),
+# what it means (its ``description``; a kind's own field description wins), and what it *is* (``x-input``), so
+# a surface can offer the right input without knowing the analysis. Options are named the same across
+# analyses (a ``target`` is always a factor). The JSON schemas apps and chat tools read carry all three, so an
+# option is described once, here.
+#
+# Inputs: clock {initial_time, final_time, dt, saveper, method, time_units}; assignments ['Factor=value
+# [units]', ...]; scenarios / scenario (saved scenarios of this model type, by name); arm ('baseline' or a
+# compared scenario); factors / factor; state (a state of ``target``); factor-states {factor: state};
+# factor-weights {factor: {state: number}}; factor-values {factor: number}; dataset; column; values (values
+# of a dataset column); column-map {factor label: dataset column}; metric (final | peak | peak-time | min |
+# mean | total | at:T). Factors, states, scenarios, datasets and columns are given by label/name, as
+# everywhere in a build spec.
 
 
-# What each option *is*, so a surface can offer the right input without knowing the analysis: emitted
-# into every analysis's JSON schema as ``x-input``. Options are named the same across analyses (a
-# ``target`` is always a factor), so this is keyed by name, like ANALYSIS_OPTION_DOCS. Factors, states,
-# scenarios, datasets and columns are given by label/name, as everywhere in a build spec.
-ANALYSIS_OPTION_INPUTS: dict[str, str] = {
-    "settings": "clock",  # {initial_time, final_time, dt, saveper, method, time_units}
-    "apply_to_all": "assignments", "set": "assignments",  # ['Factor=value [units]', ...]
-    "scenarios": "scenarios", "scenario": "scenario",  # saved scenarios of this model type, by name
-    "reference": "arm",  # 'baseline' or one of the compared scenarios
-    "variables": "factors", "query": "factors", "over": "factors", "adjust": "factors",
-    "fit": "factors",
-    "variable": "factor", "target": "factor", "treatment": "factor", "outcome": "factor", "input": "factor",
-    "state": "state",  # a state of ``target``
-    "evidence": "factor-states", "interventions": "factor-states",  # {factor: state}
-    "soft": "factor-weights", "likelihood": "factor-weights",  # {factor: {state: number}}
-    "dataset": "dataset", "time": "column", "group": "column", "offset": "column", "event": "column",
-    "reference_group": "values",  # a dataset; its columns
-    "treated": "values",  # values of ``group``
-    "columns": "column-map",  # {factor label: dataset column}
-    "metric": "metric",  # final | peak | peak-time | min | mean | total | at:T
-    "clamp": "factor-values", "initial": "factor-values",  # {factor: number}
-}
+@dataclass(frozen=True)
+class AnalysisOption:
+    """One analysis option, as every surface shows it."""
+
+    title: str
+    doc: str
+    input: str | None = None  # the kind of value it takes (above); None: a plain number, string or flag
 
 
-# How a person reads each option's name (the schema's ``title``) where the field name alone doesn't say it.
-ANALYSIS_OPTION_TITLES: dict[str, str] = {
-    "settings": "Clock", "apply_to_all": "In every run", "set": "Try these values", "scenarios": "Scenarios",
-    "scenario": "Run on scenario", "reference": "Measured against", "runs": "Draws", "seed": "Seed",
-    "sampling": "Sampling", "variables": "Report these factors", "variable": "Factor measured",
-    "metric": "Measure", "pct": "Swing (%) where no range is set", "start": "Window from", "end": "Window to",
-    "evidence": "Observed", "soft": "Uncertain evidence", "likelihood": "Likelihood evidence",
-    "interventions": "Set (intervene)", "query": "Factors to report", "over": "Explain over",
-    "target": "Target", "state": "State", "max_order": "Largest cut set", "treatment": "Treatment",
-    "outcome": "Outcome", "dataset": "Dataset", "adjust": "Adjust for", "columns": "Dataset columns",
-    "estimator": "Estimator", "se": "Standard errors",
-    "estimate": "Estimate", "ci_low": "95% CI from", "ci_high": "95% CI to", "software": "Software",
-    "measure": "Measure", "sample_size": "Sample size", "data_source": "Data", "code_ref": "Code or run record",
-    "notes": "Notes", "time": "Time column", "at": "Intervention starts", "group": "Group column",
-    "treated": "Treated groups", "family": "Model family", "impact_model": "Form of the effect",
-    "offset": "Population at risk", "fit": "Values to fit", "scale": "Fitting scale", "seasons": "Seasonal terms",
-    "period": "Seasonal period", "clamp": "Hold at", "event": "Event column", "reference_group": "Reference group",
-    "distributions": "Distributions to fit", "link": "Transition to write onto", "distribution": "Fit to write",
-    "strategies": "Strategy for each group", "ranges": "Add PSA ranges", "clock": "Hazard's clock",
-    "initial": "Start from",
-    "transfer_function": "Transfer function", "lambda_steepness": "Steepness", "max_iterations": "Most steps",
-    "memory": "Factors remember their level", "convergence_threshold": "Settled within",
-    "method": "Method", "n": "Samples", "output": "Headline result",
-    "input": "Input to vary", "low": "From", "high": "To", "steps": "Points",
+def _o(title: str, doc: str, input: str | None = None) -> AnalysisOption:  # noqa: A002 — the option's input kind
+    return AnalysisOption(title, doc, input)
+
+
+ANALYSIS_OPTIONS: dict[str, AnalysisOption] = {
+    "settings": _o("Clock",
+        "The clock: initial_time, final_time, dt, saveper, method (euler | rk2 | rk4 | adaptive), time_units (e.g. "
+        "'month'). Missing keys come from the model's SD settings.", input="clock"),
+    "apply_to_all": _o("In every run",
+        "Values that hold in every run, the baseline included (a 'world'), as 'Factor=value [units]'.",
+        input="assignments"),
+    "scenarios": _o("Scenarios", "Saved scenarios (options) to run or compare, by name.", input="scenarios"),
+    "set": _o("Try these values",
+        "Unsaved changes to try as one more scenario, as 'Factor=value [units]'.", input="assignments"),
+    "scenario": _o("Run on scenario", "A saved scenario to run on instead of the baseline.", input="scenario"),
+    "runs": _o("Draws", "Number of sampled draws."),
+    "seed": _o("Seed", "Random seed; the same seed gives the same draws."),
+    "sampling": _o("Sampling", "lhs (Latin hypercube, default) or random."),
+    "variables": _o("Report these factors", "Factors to report (default: the stocks).", input="factors"),
+    "variable": _o("Factor measured", "The factor whose result is measured.", input="factor"),
+    "metric": _o("Measure",
+        "final | peak | peak-time | min | mean | total | at:T (the value at time T).", input="metric"),
+    "reference": _o("Measured against",
+        "The arm every option is measured against: 'baseline' or one of the options.", input="arm"),
+    "pct": _o("Swing (%) where no range is set",
+        "Swing for values without an uncertainty range, in percent (default 10)."),
+    "start": _o("Window from", "Start of the window to score (default: the whole run)."),
+    "end": _o("Window to", "End of the window to score (default: the whole run)."),
+    "evidence": _o("Observed", "Observed states, factor → state, e.g. {'Rain': 'yes'}.", input="factor-states"),
+    "soft": _o("Uncertain evidence",
+        "Uncertain observations, factor → {state: probability}: {'Wet': {'yes': 0.8}} makes P(Wet = yes) 80%.",
+        input="factor-weights"),
+    "likelihood": _o("Likelihood evidence",
+        "Relative weights for an observation, factor → {state: weight}.", input="factor-weights"),
+    "interventions": _o("Set (intervene)",
+        "Factors SET to a state (an option or policy), factor → state: what if we make it so.", input="factor-states"),
+    "query": _o("Factors to report", "Factors whose probabilities to report (default: all).", input="factors"),
+    "over": _o("Explain over", "Factors the explanation covers (default: every unobserved factor).", input="factors"),
+    "target": _o("Target", "The factor (or output) the result is about.", input="factor"),
+    "state": _o("State", "The state of target whose probability is the result.", input="state"),
+    "max_order": _o("Largest cut set", "List cut sets up to this order (default: all)."),
+    "treatment": _o("Treatment", "The factor whose effect is estimated.", input="factor"),
+    "outcome": _o("Outcome", "The factor the effect is on.", input="factor"),
+    "dataset": _o("Dataset", "A dataset registered with `latris data add`, by name.", input="dataset"),
+    "adjust": _o("Adjust for",
+        "Factors to adjust for (default: the smallest valid set the model identifies).", input="factors"),
+    "columns": _o("Dataset columns", "Factor label → dataset column, where names differ.", input="column-map"),
+    "estimator": _o("Estimator",
+        "Effect estimate: auto | linear | logistic. External estimate: the method used elsewhere, e.g. IPW, "
+        "g-formula, g-estimation, AIPW."),
+    "estimate": _o("Estimate", "External estimate: the effect estimated outside Latris."),
+    "ci_low": _o("95% CI from", "External estimate: the lower end of its 95% interval."),
+    "ci_high": _o("95% CI to", "External estimate: the upper end of its 95% interval."),
+    "software": _o("Software", "External estimate: the software that made it, e.g. 'R 4.4, WeightIt 1.3'."),
+    "measure": _o("Measure", "External estimate: what the number is, e.g. 'mean difference (kg)' or 'risk ratio'."),
+    "sample_size": _o("Sample size", "External estimate: the number of units it was made from."),
+    "data_source": _o("Data", "External estimate: the data it was made from (a name, file or citation)."),
+    "code_ref": _o("Code or run record", "External estimate: where its code or run record is (a URL, commit or path)."),
+    "notes": _o("Notes", "External estimate: anything a reader needs to know about how it was made."),
+    "se": _o("Standard errors",
+        "Effect estimate: a linear model's standard errors, hc3 (robust, default) or model (classical model-based, "
+        "as most textbooks report)."),
+    "time": _o("Time column", "The dataset's time column (numbers or dates).", input="column"),
+    "at": _o("Intervention starts", "The first period the intervention could affect."),
+    "group": _o("Group column",
+        "The column saying which group a row is in (difference-in-differences; survival: each group gets a hazard "
+        "ratio).", input="column"),
+    "event": _o("Event column",
+        "Survival: the column that is 1 if the event happened and 0 if the time is censored.", input="column"),
+    "reference_group": _o("Reference group",
+        "Survival: the group the others' hazard ratios are against (default: the first by name).", input="values"),
+    "distributions": _o("Distributions to fit",
+        "Survival: exponential, weibull and gompertz to fit (default: all three)."),
+    "link": _o("Transition to write onto",
+        "Survival: the Markov transition, 'From -> To', that takes the fitted hazard (none: fit only)."),
+    "distribution": _o("Fit to write", "Survival: the fit to write onto the link (default: the best by AIC)."),
+    "strategies": _o("Strategy for each group",
+        "Survival: group → the Markov strategy that takes that group's hazard ratio."),
+    "ranges": _o("Add PSA ranges", "Survival: also give the hazard PSA ranges from the fit's covariance."),
+    "clock": _o("Hazard's clock",
+        "Survival: the written hazard's time counts from the start of the run (model) or from entering the "
+        "from-state (state)."),
+    "treated": _o("Treated groups",
+        "Difference-in-differences: the group value(s) that received the intervention.", input="values"),
+    "family": _o("Model family",
+        "Interrupted time series: linear (default; the effect is a difference), poisson or quasi_poisson for counts "
+        "(the effect is a rate ratio; quasi_poisson when they vary more than Poisson allows)."),
+    "impact_model": _o("Form of the effect",
+        "Interrupted time series: the form of the effect, chosen in advance: level_and_slope (default), level (a "
+        "step only) or slope (a change of trend only)."),
+    "offset": _o("Population at risk",
+        "Interrupted time series with a count model: the column of the population at risk, so the outcome is a "
+        "rate.", input="column"),
+    "seasons": _o("Seasonal terms",
+        "Interrupted time series: pairs of sine and cosine terms for seasonality (default 0); needs period."),
+    "period": _o("Seasonal period",
+        "Interrupted time series: periods in one seasonal cycle, e.g. 12 for monthly data."),
+    "fit": _o("Values to fit",
+        "Calibration: the constants, or stocks whose starting values, to fit to the data (by label).", input="factors"),
+    "scale": _o("Fitting scale",
+        "Calibration: fit on the linear scale (absolute errors, default) or the log scale (relative errors, for "
+        "positive counts such as populations)."),
+    "clamp": _o("Hold at",
+        "Factors held at an activation (0-1) throughout, factor → value, e.g. {'Price': 1.0}: a scenario.",
+        input="factor-values"),
+    "initial": _o("Start from",
+        "Starting activations (0-1), factor → value; the rest start at 0.", input="factor-values"),
+    "transfer_function": _o("Transfer function", "sigmoid (default), tanh or step."),
+    "lambda_steepness": _o("Steepness", "Steepness of the transfer function (default 1)."),
+    "max_iterations": _o("Most steps", "Stop after this many steps if it hasn't settled (default 100)."),
+    "memory": _o("Factors remember their level",
+        "Add each factor's own previous activation to what its links bring, A ← f(A + A·W) (Stylios & Groumpos's "
+        "rule), so a factor keeps some of its level; default off (Kosko's A ← f(A·W))."),
+    "convergence_threshold": _o("Settled within",
+        "Settled when no activation moves by more than this in a step (default 0.001)."),
+    "method": _o("Method",
+        "Global sensitivity: sobol (each input's share of the variance, alone and in total) or morris (a cheaper "
+        "screen of elementary effects)."),
+    "n": _o("Samples",
+        "Global sensitivity: Sobol base samples, a power of two (runs = n × (inputs + 2)), or Morris trajectories "
+        "(runs = n × (inputs + 1))."),
+    "output": _o("Headline result", "The result to headline, by name or its start (default: the model's main result)."),
+    "input": _o("Input to vary", "The input or parameter to vary (default: the first input).", input="factor"),
+    "low": _o("From",
+        "Where the sweep starts, in the input's units (default: the bottom of its valid range, or half its value)."),
+    "high": _o("To", "Where the sweep ends (default: the top of its valid range, or one and a half times its value)."),
+    "steps": _o("Points", "Number of points across the sweep (default 25)."),
 }
 
 
 def _describe_options(schema: dict[str, Any], cls: Any = None) -> None:
     for name, prop in (schema.get("properties") or {}).items():
-        if name in ANALYSIS_OPTION_DOCS and "description" not in prop:
-            prop["description"] = ANALYSIS_OPTION_DOCS[name]
-        if name in ANALYSIS_OPTION_INPUTS:
-            prop["x-input"] = ANALYSIS_OPTION_INPUTS[name]
-        if name in ANALYSIS_OPTION_TITLES:
-            prop["title"] = ANALYSIS_OPTION_TITLES[name]
+        option = ANALYSIS_OPTIONS.get(name)
+        if option is None:
+            continue
+        if "description" not in prop:
+            prop["description"] = option.doc
+        if option.input:
+            prop["x-input"] = option.input
+        prop["title"] = option.title
 
 
 class _Analysis(_Spec):
@@ -1481,17 +1495,6 @@ class EqMonteCarloAnalysis(_Draws):
     target: str | None = Field(default=None, description="The output to headline (default: the first output).")
 
 
-ANALYSIS_MODELS: tuple[type[_Analysis], ...] = (
-    SimulateAnalysis, MonteCarloAnalysis, CompareAnalysis, SensitivityAnalysis, LoopsAnalysis,
-    BnQueryAnalysis, BnExplainAnalysis, BnMonteCarloAnalysis, BnCompareAnalysis, BnSensitivityAnalysis,
-    TocCheckAnalysis, TocTraceAnalysis, TocImpactAnalysis, FtAnalyseAnalysis, BowtieAnalyseAnalysis,
-    EtAnalyseAnalysis, RiskMonteCarloAnalysis, DagEstimateAnalysis, DagExternalEstimateAnalysis,
-    FcmInferAnalysis, McdaAnalyseAnalysis,
-    SdCalibrateAnalysis, MarkovFitSurvivalAnalysis, AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis,
-    PsaAnalysis, GsaAnalysis, TornadoAnalysis, ArgumentAnalyseAnalysis,
-    EqEvaluateAnalysis, EqSweepAnalysis, EqMonteCarloAnalysis,
-)
-
 SpecAnalysis = Annotated[
     SimulateAnalysis | MonteCarloAnalysis | CompareAnalysis | SensitivityAnalysis | LoopsAnalysis
     | BnQueryAnalysis | BnExplainAnalysis | BnMonteCarloAnalysis | BnCompareAnalysis | BnSensitivityAnalysis
@@ -1503,6 +1506,9 @@ SpecAnalysis = Annotated[
     | EqMonteCarloAnalysis,
     Field(discriminator="kind"),
 ]
+
+# Every analysis model, read from the union (the static contract) so they are listed once.
+ANALYSIS_MODELS: tuple[type[_Analysis], ...] = get_args(get_args(SpecAnalysis)[0])
 
 
 def analysis_model(kind: str) -> type[_Analysis]:

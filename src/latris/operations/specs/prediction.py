@@ -48,6 +48,20 @@ def add(inp: PredictionAddInput, ctx: OpContext) -> Done[Prediction]:
     return Done(entry, sha)
 
 
+class PredictionView(Prediction):
+    """A claim as a surface shows it: its record, when it was written, what it says in numbers (``claim``), what
+    happened against it (``found``), whether it is overdue, how far off it was (``error``, ``brier``) and what the
+    model said when it was written (``said_then``)."""
+
+    written: str  # the date, YYYY-MM-DD
+    claim: str
+    found: str
+    overdue: bool
+    error: float | None
+    brier: float | None
+    said_then: str
+
+
 class Register(BaseModel):
     """The register in a line (``summary``) and every claim with what it says and how it stands."""
 
@@ -77,9 +91,9 @@ class PredictionResolveInput(BaseModel):
 
 
 @operation("prediction.resolve", cli="prediction resolve", route=("POST", f"{BASE}/{{prediction}}/resolve"),
-           step=STEP, mutates=True, output=dict[str, Any],
+           step=STEP, mutates=True, output=PredictionView,
            examples=lambda: [{"prediction": example_id("prediction"), "confirmed": True, "notes": "Exit survey."}])
-def resolve(inp: PredictionResolveInput, ctx: OpContext) -> Done[dict[str, Any]]:
+def resolve(inp: PredictionResolveInput, ctx: OpContext) -> Done[PredictionView]:
     """Record what happened to a claim. Gives the claim as `prediction list` shows it."""
     from latris.operations import outcomes
 
@@ -90,4 +104,4 @@ def resolve(inp: PredictionResolveInput, ctx: OpContext) -> Done[dict[str, Any]]
     entry, sha = outcomes.resolve_prediction(inp.prediction, resolution=said[0] if said else None,
                                              observed=inp.observed, notes=inp.notes, again=inp.again, root=ctx.root)
     found = next(s for s in outcomes.scored(root=ctx.root) if s.prediction.id == entry.id)
-    return Done(outcomes.describe(found), sha)
+    return Done(PredictionView.model_validate(outcomes.describe(found)), sha)

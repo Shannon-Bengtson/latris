@@ -7,9 +7,11 @@ from __future__ import annotations
 import json
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
+from latris.operations.specs._formalism import DatasetUsed
+from latris.schema.common import ProvenanceOrigin, SupportVerdict
 
 STRUCTURE = "analyse.structural"
 ESTIMATION = "analyse.estimation"
@@ -281,8 +283,62 @@ class EstimateInput(EffectInput):
                                                           "without).")
 
 
+class Coefficient(BaseModel):
+    """A regression coefficient: its estimate, standard error, 95% interval and p-value; for a logistic model
+    also as an odds ratio (and, for the effect, the average marginal effect where it can be worked out)."""
+
+    estimate: float
+    se: float
+    ci_low: float
+    ci_high: float
+    p: float
+    odds_ratio: float | None = None  # logistic only
+    or_ci_low: float | None = None
+    or_ci_high: float | None = None
+    marginal_effect: float | None = None  # logistic only, the effect only
+
+
+class EstimateFit(BaseModel):
+    """How well the adjusted model fits: R² (linear) or McFadden's pseudo-R² (logistic)."""
+
+    r2: float | None = None
+    pseudo_r2: float | None = None
+
+
+class EffectEstimate(BaseModel):
+    """An effect estimated from a dataset, adjusting as the DAG requires: the columns used (and how two-valued
+    text was coded as 0/1), the adjustment set and how it was chosen, the effect beside the unadjusted
+    association and the covariates' coefficients, the fit, warnings and assumptions; ``run_id`` once
+    recorded."""
+
+    treatment: str
+    outcome: str
+    treatment_id: str
+    outcome_id: str
+    dataset: DatasetUsed
+    columns: dict[str, str]  # factor → column
+    coding: dict[str, dict[str, str]]  # factor → {"0": value, "1": value}
+    adjustment: list[str]
+    adjustment_how: str
+    minimal_sets: list[list[str]]
+    measured: list[str]
+    model: Literal["linear", "logistic"]
+    se: Literal["hc3", "model"] | None  # none for a logistic model
+    se_type: str
+    effect: Coefficient
+    unadjusted: Coefficient
+    covariates: dict[str, Coefficient]
+    n: int
+    dropped: int
+    fit: EstimateFit
+    warnings: list[str]
+    assumptions: list[str]
+    library_version: str
+    run_id: str | None = None
+
+
 @operation("analyse.estimate", cli="analyse estimate", route=("POST", "/api/analysis/estimate"), step=ESTIMATION,
-           mutates=True, output=dict[str, Any],
+           mutates=True, output=EffectEstimate,
            examples=[{"treatment": "Exercise", "outcome": "Heart health", "dataset": "survey",
                       "columns": {"Exercise": "exercise_hours"}, "record": False}])
 def estimate(inp: EstimateInput, ctx: OpContext) -> Done[dict[str, Any]]:
@@ -320,8 +376,126 @@ class BriefInput(EffectInput):
                                                         "causal effect).")
 
 
+class Estimand(BaseModel):
+    """What is to be estimated: the treatment, the outcome and the contrast, in words."""
+
+    treatment: str
+    outcome: str
+    treatment_id: str
+    outcome_id: str
+    contrast: str
+
+
+class BlockedPath(BaseModel):
+    """A backdoor path and what blocks it."""
+
+    path: str
+    blocked_by: str
+
+
+class AdjustmentSet(BaseModel):
+    """A valid adjustment set, and how it blocks each backdoor path."""
+
+    set: list[str]
+    why_valid: list[BlockedPath]
+
+
+class RecommendedSet(AdjustmentSet):
+    """The adjustment set the brief recommends, and how it was chosen."""
+
+    how: str
+
+
+class BriefAdjustment(BaseModel):
+    """What to adjust for: the recommended set, the other valid ones, and the backdoor paths (each list says
+    whether it is complete)."""
+
+    recommended: RecommendedSet
+    alternatives: list[AdjustmentSet]
+    minimal_sets_complete: bool
+    backdoor_paths: list[str]
+    backdoor_paths_complete: bool
+
+
+class LeaveOut(BaseModel):
+    """A factor not to adjust for, and why."""
+
+    factor: str
+    kind: Literal["mediator", "descendant", "collider"]
+    reason: str
+
+
+class BriefData(BaseModel):
+    """The dataset the brief maps factors to: its name, file, rows, each factor's column and the factors it
+    doesn't measure."""
+
+    dataset: str
+    location: str
+    rows: int
+    columns: dict[str, str]
+    unmeasured: list[str]
+
+
+class BriefSource(BaseModel):
+    """A source cited on a link: whether it is offered for or against it, whether a person found it supports
+    it, and the passage quoted (when there is one)."""
+
+    source: str
+    stance: Literal["for", "against"]
+    support: SupportVerdict
+    quote: str | None = None
+
+
+class BriefLink(BaseModel):
+    """A link the answer rests on, whether a person has checked it, the reason given for it (when there is
+    one), and its sources."""
+
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+
+    from_: str = Field(alias="from")
+    to: str
+    id: str
+    checked: bool
+    origin: ProvenanceOrigin
+    reason: str | None = None
+    sources: list[BriefSource]
+
+
+class BriefModel(BaseModel):
+    """The model the brief was written from: its commit and the DAG's fingerprint."""
+
+    commit: str
+    fingerprint: str
+
+
+class BriefReturn(BaseModel):
+    """How to bring the estimate back, and the fields to give."""
+
+    how: str
+    fields: list[str]
+
+
+class EstimationBrief(BaseModel):
+    """A brief for estimating an effect outside Latris: the estimand, what to adjust for and why, what not to,
+    the data, the links it rests on, the assumptions, the model it was written from and how to return the
+    estimate."""
+
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+
+    brief_version: int
+    question: str
+    estimand: Estimand
+    adjustment: BriefAdjustment
+    leave_out: list[LeaveOut]
+    data: BriefData | None  # with --dataset
+    links: list[BriefLink]
+    assumptions: list[str]
+    model: BriefModel
+    return_: BriefReturn = Field(alias="return")
+
+
 @operation("analyse.brief", cli="analyse brief", route=("POST", "/api/analysis/brief"), step=ESTIMATION,
-           output=dict[str, Any],
+           output=EstimationBrief,
            examples=[{"treatment": "Exercise", "outcome": "Heart health", "dataset": "survey",
                       "columns": {"Exercise": "exercise_hours"}}])
 def brief(inp: BriefInput, ctx: OpContext) -> dict[str, Any]:
@@ -361,8 +535,58 @@ class RecordEstimateInput(EffectInput):
     notes: str | None = Opt(None, "--note", help="Anything a reader needs to know about how it was made.")
 
 
+class BriefAnswered(BaseModel):
+    """The brief an external estimate answers: the model's commit and fingerprint, and the set it
+    recommended."""
+
+    commit: str
+    fingerprint: str
+    recommended: list[str]
+
+
+class LatrisEstimate(BaseModel):
+    """Latris's own latest regression estimate of the same effect, to show beside an external one."""
+
+    run_id: str
+    estimate: float
+    ci_low: float
+    ci_high: float
+    model: str | None
+    se_type: str | None
+    dataset: str | None
+    adjustment: list[str]
+    n: int | None
+
+
+class ExternalEstimate(BaseModel):
+    """An effect estimate made outside Latris, as recorded: the number and its interval, how and from what
+    it was made, the brief it answers, Latris's own estimate of the same effect, and warnings."""
+
+    treatment: str
+    outcome: str
+    treatment_id: str
+    outcome_id: str
+    estimate: float
+    ci_low: float | None
+    ci_high: float | None
+    estimator: str
+    software: str | None
+    measure: str | None
+    n: int | None
+    data_source: str | None
+    adjustment: list[str] | None
+    brief: BriefAnswered | None
+    code_ref: str | None
+    notes: str | None
+    external: bool
+    origin: ProvenanceOrigin
+    latris_estimate: LatrisEstimate | None
+    warnings: list[str]
+    run_id: str
+
+
 @operation("analyse.record-estimate", cli="analyse record-estimate", route=("POST", "/api/analysis/external-estimates"),
-           step=ESTIMATION, mutates=True, output=dict[str, Any],
+           step=ESTIMATION, mutates=True, output=ExternalEstimate,
            examples=[{"treatment": "Exercise", "outcome": "Heart health", "estimate": 2.0, "estimator": "IPW",
                       "ci_low": 1.8, "ci_high": 2.2, "software": "R 4.4, WeightIt 1.3"}])
 def record_estimate(inp: RecordEstimateInput, ctx: OpContext) -> Done[dict[str, Any]]:

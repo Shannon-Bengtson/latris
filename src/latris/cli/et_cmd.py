@@ -98,7 +98,7 @@ def _sequence_table(payload: dict[str, Any], title: str) -> Table:
 
 
 def _show(t: Any) -> None:
-    payload = t.analysis
+    payload = t.analysis.model_dump(mode="json", exclude_unset=True)
     _problems(payload)
     if payload["sequences"]:
         console.print(_sequence_table(payload, f"From {payload['initiator']}"))

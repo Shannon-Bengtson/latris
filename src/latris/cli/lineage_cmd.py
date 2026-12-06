@@ -28,49 +28,48 @@ def _sha(sha: str | None) -> str:
     return f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""
 
 
-def _milestone(m: dict[str, Any], sha: str | None) -> None:
-    console.print(f"[green]milestone[/green] [cyan]{m['id']}[/cyan] '{escape(m['name'])}' "
-                  f"({RUNG_WORDS[m['maturity']]}){_sha(sha)}")
+def _milestone(m: Any, sha: str | None) -> None:
+    console.print(f"[green]milestone[/green] [cyan]{m.id}[/cyan] '{escape(m.name)}' "
+                  f"({RUNG_WORDS[m.maturity]}){_sha(sha)}")
 
 
 def _made(word: str) -> Any:
-    def show(v: dict[str, Any]) -> None:
-        console.print(f"[green]{word}[/green] [cyan]{v['id']}[/cyan] '{escape(v['name'])}' on branch {v['branch']}")
+    def show(v: Any) -> None:
+        console.print(f"[green]{word}[/green] [cyan]{v.id}[/cyan] '{escape(v.name)}' on branch {v.branch}")
     return show
 
 
-def _switched(v: dict[str, Any], sha: str | None) -> None:
-    console.print(f"[green]switched to[/green] '{escape(v['name'])}'"
+def _switched(v: Any, sha: str | None) -> None:
+    console.print(f"[green]switched to[/green] '{escape(v.name)}'"
                   + (f" (unsaved changes saved{_sha(sha)})" if sha else ""))
 
 
-def _current(v: dict[str, Any]) -> None:
-    console.print(f"[bold]{escape(v['name'])}[/bold] ({v['relationship']}, {RUNG_WORDS[v['maturity']]}) "
-                  f"[dim]{v['id']}[/dim]")
+def _current(v: Any) -> None:
+    console.print(f"[bold]{escape(v.name)}[/bold] ({v.relationship}, {RUNG_WORDS[v.maturity]}) [dim]{v.id}[/dim]")
 
 
-def _tree(data: dict[str, Any]) -> None:
-    nodes, current_id, milestones = data["nodes"], data["current_version_id"], data["milestones"]
+def _tree(data: Any) -> None:
+    nodes, current_id, milestones = data.nodes, data.current_version_id, data.milestones
     if not nodes:
         console.print("[dim](no lineage data)[/dim]")
         return
     # Parents come from the edges (git topology); a root has no incoming edge.
-    parent_of: dict[str, str | None] = {n["id"]: None for n in nodes}
-    for e in data.get("edges", []):
-        parent_of[e["target"]] = e["source"]
-    by_parent: dict[str | None, list[dict[str, Any]]] = {}
+    parent_of: dict[str, str | None] = {n.id: None for n in nodes}
+    for e in data.edges:
+        parent_of[e.target] = e.source
+    by_parent: dict[str | None, list[Any]] = {}
     for n in nodes:
-        by_parent.setdefault(parent_of.get(n["id"]), []).append(n)
+        by_parent.setdefault(parent_of.get(n.id), []).append(n)
 
     def subtree(parent_id: str | None, indent: int = 0) -> None:
         for n in by_parent.get(parent_id, []):
-            marker = " [bold cyan]← current[/bold cyan]" if n["id"] == current_id else ""
+            marker = " [bold cyan]← current[/bold cyan]" if n.id == current_id else ""
             prefix = "  " * indent + ("├─ " if indent > 0 else "")
-            console.print(f"{prefix}[bold]{escape(n['name'])}[/bold] ({n['relationship']}, "
-                          f"{RUNG_WORDS[n['maturity']]}){marker}")
-            for m in milestones.get(n["id"], []):
-                console.print(f"{'  ' * (indent + 1)}  ◆ [dim]{escape(m['name'])} ({RUNG_WORDS[m['maturity']]})[/dim]")
-            subtree(n["id"], indent + 1)
+            console.print(f"{prefix}[bold]{escape(n.name)}[/bold] ({n.relationship}, "
+                          f"{RUNG_WORDS[n.maturity]}){marker}")
+            for m in milestones.get(n.id, []):
+                console.print(f"{'  ' * (indent + 1)}  ◆ [dim]{escape(m.name)} ({RUNG_WORDS[m.maturity]})[/dim]")
+            subtree(n.id, indent + 1)
 
     subtree(None)
 
@@ -79,11 +78,11 @@ def _preferred(p: Any, sha: str | None) -> None:
     console.print(f"[green]preferred[/green] → [cyan]{p.version_id}[/cyan]{_sha(sha)}")
 
 
-def _updated(v: dict[str, Any], sha: str | None) -> None:
+def _updated(v: Any, sha: str | None) -> None:
     if not sha:
         console.print("[dim]no changes[/dim]")
         return
-    console.print(f"[green]updated version[/green] '{escape(v['name'])}' ({RUNG_WORDS[v['maturity']]}){_sha(sha)}")
+    console.print(f"[green]updated version[/green] '{escape(v.name)}' ({RUNG_WORDS[v.maturity]}){_sha(sha)}")
 
 
 def _compared(events: list[Any]) -> None:
@@ -113,14 +112,14 @@ def _sync_states(info: Any) -> None:
     for v in info.versions:
         console.print(f"  [bold]{escape(v.name)}[/bold] — {_STATE_WORDS.get(v.state, v.state)}")
     for g in info.ghosts:
-        console.print(f"  [dim]{escape(str(g['name']))} — published by a collaborator (not in your workspace)[/dim]")
+        console.print(f"  [dim]{escape(g.name)} — published by a collaborator (not in your workspace)[/dim]")
 
 
-def _preview(events: list[dict[str, Any]]) -> None:
+def _preview(events: list[Any]) -> None:
     if not events:
         console.print("[dim](no differences)[/dim]")
     for e in events:
-        console.print(f"  {e.get('summary') or e.get('kind', '')}", markup=False, highlight=False)
+        console.print(f"  {e.summary or e.kind}", markup=False, highlight=False)
 
 
 command(app, "version.tree", human=_tree)

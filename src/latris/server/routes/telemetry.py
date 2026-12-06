@@ -20,6 +20,7 @@ from pydantic import Field, ValidationError
 from latris.schema._base import SchemaModel
 from latris.schema.events import TelemetryEvent, validate_payload
 from latris.server.deps import Root
+from latris.server.routes._envelope import Response
 from latris.telemetry import emit_envelopes
 
 router = APIRouter(prefix="/api/telemetry", tags=["telemetry"])
@@ -36,8 +37,14 @@ class TelemetryBatch(SchemaModel):
     events: list[TelemetryEvent] = Field(max_length=_MAX_BATCH)
 
 
+class Accepted(Response):
+    """How many of a batch's events entered the stream."""
+
+    accepted: int
+
+
 @router.post("/events")
-def post_events(body: TelemetryBatch, root: Root) -> dict[str, Any]:
+def post_events(body: TelemetryBatch, root: Root) -> Accepted:
     """Ingest a batch of GUI telemetry envelopes.
 
     Strict on purpose: a malformed envelope or unknown (type, version) is a
@@ -55,4 +62,4 @@ def post_events(body: TelemetryBatch, root: Root) -> dict[str, Any]:
             errors.append({"index": index, "msg": f"{event.event_type} v{event.type_version}: {exc}"})
     if errors:
         raise HTTPException(status_code=422, detail=errors)
-    return {"accepted": emit_envelopes(stamped, root=root)}
+    return Accepted(accepted=emit_envelopes(stamped, root=root))
