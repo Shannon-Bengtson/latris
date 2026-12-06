@@ -606,6 +606,55 @@ def test_operation_names_follow_their_commands() -> None:
     assert [n for n, op in OPERATIONS.items() if n.replace(".", " ") != " ".join(op.cli)] == []
 
 
+# The commands that aren't operations, and why: nothing else may be hand-written (#155). It only shrinks.
+_SHORTCUTS = ("explain", "challenge", "draft", "attack", "find-counter-pathway", "scope-check", "find-connections",
+              "suggest-citations", "peer-review", "research-gaps", "steelman", "project-view")
+NOT_OPERATIONS = {
+    "init": "creates a folder on this machine",
+    "doctor": "checks this machine's git",
+    "capabilities": "the installed package's manifest, outside any project; agents read its JSON as it is",
+    "foundations": "the installed package's registry, outside any project",
+    "docs": "the installed package's docs, outside any project",
+    "ai key set": "a key never travels through a route or JSON",
+    "ai key list": "a key never travels through a route or JSON",
+    "ai key unset": "a key never travels through a route or JSON",
+    **{f"ai call {s}": "a short name for `ai call run`" for s in _SHORTCUTS},
+    "export md": "writes a document, not a result; GET /api/export/markdown serves it",
+    "export dot": "writes a document, not a result; GET /api/export/dot serves it",
+    "data add": "reads a file on the caller's machine; the app uploads one (POST /api/datasets/upload)",
+    **{f"sync {v}": "signs in, or moves the project to or from the shared copy with credentials"
+       for v in ("login", "share", "clone", "push", "pull", "fetch", "link")},
+    **{f"version {v}": "pushes to or fetches from the shared copy with credentials"
+       for v in ("publish", "get-latest", "add", "reconcile")},
+    "replicate check": "builds the textbook models into folders on this machine",
+    "replicate build": "builds a textbook model into a folder on this machine",
+}
+
+
+def _commands() -> list[str]:
+    from typer.main import get_command
+
+    found: list[str] = []
+
+    def walk(cmd: Any, path: list[str]) -> None:
+        subs = getattr(cmd, "commands", None)
+        if subs:
+            for name, sub in subs.items():
+                walk(sub, [*path, name])
+        else:
+            found.append(" ".join(path))
+
+    walk(get_command(cli_app), [])
+    return found
+
+
+def test_every_command_is_an_operation_or_says_why_not() -> None:
+    from_specs = {" ".join(op.cli) for op in OPERATIONS.values()}
+    commands = set(_commands())
+    assert sorted(commands - from_specs - set(NOT_OPERATIONS)) == [], "build it from an operation spec"
+    assert sorted(set(NOT_OPERATIONS) - (commands - from_specs)) == [], "gone or ported: take it off NOT_OPERATIONS"
+
+
 # What cli/ and server/ still import that is private to operations, as (file, module, name). It only shrinks:
 # a group ported to specs takes its entries off (#155).
 PRIVATE_IMPORTS_LEFT: set[tuple[str, str, str]] = set()

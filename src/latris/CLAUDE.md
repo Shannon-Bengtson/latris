@@ -34,13 +34,17 @@ All access to these concerns goes through exactly one file:
 1. Pydantic model in `schema/` — with round-trip YAML test
 2. Operation in `operations/` — returns `(model, commit_sha)`;
    ends with `auto_commit()`
-3. CLI command in `cli/` — `@handle_cli_errors`; one parse + one
-   call into operations + one print. Its module's `PLACE` names where
-   it sits in the workflow (`operations/places.py`); rerun
-   `python scripts/gen_cli_index.py`
-4. Server route in `server/routes/` — its module's `PLACE` too; pydantic request model,
-   `Root` dependency injection, returns
-   `{"result": model.model_dump(mode="json"), "commit_sha": sha}`
+3. Its declaration in `operations/specs/<group>.py` — `@operation(name,
+   cli=, route=, step=, output=, mutates=, examples=)` over an inputs model
+   (`Arg`/`Opt` give the CLI form), returning `Done(result, sha)` for a
+   change. The CLI command and the route are built from it
+   (`cli/_spec.py`, `server/routes/_spec.py`); the group's CLI module adds
+   only how the result reads to a person. A command that can't be an
+   operation (it reads this machine, holds a key) is hand-written with
+   `@handle_cli_errors` and listed in `NOT_OPERATIONS` with why
+4. Its place: `step=` on the declaration (`operations/places.py`); rerun
+   `python scripts/gen_cli_index.py`. `tests/test_operation_parity.py`
+   runs its examples through both surfaces and compares the JSON
 5. Test in `tests/` — `tmp_path` + `git_identity` fixture
 6. Add to `worked_example/worked_example.py` (see root CLAUDE.md)
 

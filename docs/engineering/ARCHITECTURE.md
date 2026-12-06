@@ -216,6 +216,9 @@ deliberately thin:
 > A CLI command is one parse + one call into `operations/` + one print.
 > No business logic in `cli/`.
 
+Most commands are now built from an operation's declaration, so the parse
+and the call are generated (see "Operations, described once").
+
 The GUI's Python API server imports `operations/` directly. Same invariants,
 same tests, same schema. See "GUI architecture" below for how the app
 talks to the server.
@@ -422,6 +425,24 @@ Tight single-source-of-truth helps correctness stay tractable:
 | `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`), and the verbs every kind shares |
 
 If you're touching one of these, pause and think — changes ripple.
+
+## Operations, described once
+
+Each user-facing operation is declared once, in `operations/specs/<group>.py`, with
+`@operation` (`operations/spec.py`): its inputs (a pydantic model, the one definition of its
+options, defaults, validation and help), its output shape, whether it changes the project, its
+place in the workflow, and examples. Two adapters build the surfaces from that declaration:
+`cli/_spec.py` makes the command (a group's CLI module keeps only how the result reads to a
+person) and `server/routes/_spec.py` the route. A change answers `{"result", "commit_sha"}` on
+both; a read answers its result (the CLI's `--json` wraps it as `{"result"}`). Who is acting
+(a person, or an AI agent driving the CLI, and whether it says the person confirmed) reaches the
+operation through `OpContext`, so identity rules hold on every surface.
+
+`tests/test_operation_parity.py` runs every example through the CLI and the route and compares
+the JSON. The few commands that aren't operations are listed there with why: they read this
+machine (`init`, `doctor`, `data add`), hold a key (`ai key`), talk to the shared copy with
+credentials (`sync push`, `version publish`, ...), or write a document rather than a result
+(`export md`, `export dot`).
 
 ## Data flow for a typical mutation
 
