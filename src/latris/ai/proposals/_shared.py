@@ -28,7 +28,7 @@ class ProvenanceBundle(_Base):
     """Optional provenance entries bundled with a mutation proposal.
 
     LLM-generated assumptions and questions that accompany the main
-    proposal content. Defaults to empty (backwards compatible).
+    proposal content. Empty when the model proposes none.
     """
 
     assumptions: list[DraftAssumption] = Field(default_factory=list)

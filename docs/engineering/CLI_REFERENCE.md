@@ -159,7 +159,7 @@ latris init <name> --from <library-id>   # start from a library model (`latris r
 latris project show
 latris project set-question "..."
 latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience
-latris project select-models <model-types>
+latris project select-models <model-types>   # set the list; a type taken off has its decision closed as reversed
 latris project update [--name ...] [--question ...] [--background ...] [--audience ...] [--model-type T ...]  # several fields, one commit
 latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen

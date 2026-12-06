@@ -126,8 +126,7 @@ class ResultKind:
 class Analysis:
     """An analysis layer on an existing model type — e.g. effect estimation on a DAG.
 
-    Not a model type of its own: it adds a recorded result kind to ``model_type`` (which may be one of the
-    older types not registered as a :class:`Formalism`).
+    Not a model type of its own: it adds a recorded result kind to ``model_type``.
     """
 
     model_type: str

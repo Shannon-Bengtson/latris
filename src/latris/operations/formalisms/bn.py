@@ -3,8 +3,7 @@
 Everything report-facing about BN lives here: the four recorded result kinds (query, explanation,
 Monte Carlo over the tables, parameter sensitivity) with their Markdown renderers, interpretation
 claims and chart markers; the build-spec block (check/apply/export for share links); and the
-Mermaid sketch (states, observed evidence, query target). Kind strings are unchanged from the
-pre-registry wiring, so recorded runs, staleness and share links keep working.
+Mermaid sketch (states, observed evidence, query target).
 """
 
 from __future__ import annotations
@@ -38,7 +37,7 @@ def _pct(x: float | None) -> str:
 def _given(p: dict[str, Any]) -> str:
     from latris.operations.bn import evidence_description
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     observed = evidence_description(p.get("evidence", {}), p.get("soft"), p.get("likelihood"), labels)
     do = p.get("interventions") or {}
     text = observed
@@ -58,7 +57,7 @@ def _subtitle_given(p: dict[str, Any]) -> str:
 
 
 def _subtitle_target(p: dict[str, Any]) -> str:
-    labels = p.get("labels", {})
+    labels = p["labels"]
     target = p.get("target") or p.get("target_id")
     state = p.get("focus_state") or p.get("target_state")
     head = f"P({labels.get(target, target)} = {state})" if target and state else ""
@@ -231,7 +230,7 @@ def _claims_options(p: dict[str, Any], out: dict[str, list[str]]) -> None:
 def _render_sensitivity(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
 
-    labels = p.get("labels", {})  # baked in at record time; runs from before then show ids
+    labels = p["labels"]  # baked in at record time
     target = labels.get(p["target_id"], p["target_id"])
     given = _given(p)
     out = [f"Which probabilities move P({target} = {p['target_state']}{' | ' + given if given else ''}) "
@@ -264,7 +263,7 @@ def _who(origin: str | None) -> str:
 
 
 def _soft_question(p: dict[str, Any], out: dict[str, list[str]]) -> None:
-    labels = p.get("labels", {})
+    labels = p["labels"]
     for k, dist in sorted((p.get("soft") or {}).items()):
         state = max(dist, key=dist.get)  # type: ignore[arg-type]
         question = (
@@ -334,7 +333,7 @@ def _claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
 
 
 def _claims_sensitivity(p: dict[str, Any], out: dict[str, list[str]]) -> None:
-    labels = p.get("labels", {})  # baked in at record time; runs from before then show ids
+    labels = p["labels"]  # baked in at record time
     target = f"P({labels.get(p['target_id'], p['target_id'])} = {p['target_state']})"
     top = p["findings"][:3]
     if not top:
@@ -408,22 +407,10 @@ def _run_sensitivity(a, root: Path) -> str:
     return bn_sensitivity.record_sensitivity(result, root=root)[1]
 
 
-def _relabeled(p: dict[str, Any]) -> dict[str, str]:
-    """Id → label map for replaying a recorded run: baked into the payload, else the live substrate."""
-    labels = p.get("labels")
-    if labels is None:  # recorded before labels were baked in
-        from latris.repo.project import require_project
-        from latris.repo.yaml_io import load_model
-        from latris.schema import Substrate
-
-        labels = {e.id: e.label for e in load_model(Substrate, require_project().conceptual_yaml).entities}
-    return labels
-
-
 def _def_query(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_query",
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -438,7 +425,7 @@ def _def_query(p: dict[str, Any]):
 def _def_explanation(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_explain",
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -452,7 +439,7 @@ def _def_explanation(p: dict[str, Any]):
 def _def_monte_carlo(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_monte_carlo", target=labels.get(p["target"], p["target"]), state=p["focus_state"],
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -468,7 +455,7 @@ def _def_monte_carlo(p: dict[str, Any]):
 def _def_compare(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_compare", target=p["label"], state=p["focus_state"], scenarios=list(p["scenarios"]),
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -481,7 +468,7 @@ def _def_compare(p: dict[str, Any]):
 def _def_sensitivity(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = _relabeled(p)
+    labels = p["labels"]
     return make_analysis(
         kind="bn_sensitivity", target=labels.get(p["target_id"], p["target_id"]), state=p["target_state"],
         evidence={labels.get(k, k): v for k, v in (p.get("evidence") or {}).items()},

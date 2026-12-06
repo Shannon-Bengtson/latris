@@ -802,8 +802,7 @@ factor's state; optional default, valid range, required) and named outputs (valu
 distribution). It is kept out of `views/parameters/` so that editing it doesn't age recorded results,
 and it is not trimmed when a factor is deleted: `contract check` reports the dangling entry. A contract
 records the latris that last wrote it and a `Milestone` the latris it was marked with (`latris_version`,
-optional: absent on files written before 0.23), so a pipeline pinned to a version knows which latris to
-install. Design in [PREDICT.md](PREDICT.md).
+required on both), so a pipeline pinned to a version knows which latris to install. Design in [PREDICT.md](PREDICT.md).
 
 **Registered formalisms** — 15 stable types (CLD, DAG, FCM, BN, SD, Theory
 of Change, Fault Tree, Bow-Tie, Event Tree, MCDA, ACH, Decision Tree, Markov, Argument Map, Equation Model) and 8 planned types are declared in the `ModelTypeSpec` registry with their

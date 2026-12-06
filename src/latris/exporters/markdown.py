@@ -658,7 +658,6 @@ def _section_evidence(rep: _Report) -> None:
                     verdict = "confirmed_against"
                 tags.append(("verdict", verdict))
                 if link.quote:
-                    # Legacy checks (before 0.7.7) never looked the quote up.
                     tags.append(("quote", "found" if link.quote_verified else "not_found"))
                 return tags
 

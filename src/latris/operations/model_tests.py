@@ -60,7 +60,7 @@ WAIVER = "failure"  # the attribute of a test that a decision accepting its fail
 
 
 def load(paths: ProjectPaths) -> ModelTestRegister:
-    """The register; empty for a project with no tests (older projects need no migration)."""
+    """The register; empty for a project with no tests yet (the file is written with the first)."""
     return load_model_or_default(ModelTestRegister, paths.tests_yaml)
 
 

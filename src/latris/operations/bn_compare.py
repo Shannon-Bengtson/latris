@@ -188,7 +188,7 @@ def describe_option(p: dict[str, Any], row: dict[str, Any]) -> str:
         if b:
             bword = "lower" if b["point"] < 0 else "higher" if b["point"] > 0 else "no different"
             head += f"; vs the baseline: {_pts(b['point'])} {bword}"
-    labels = p.get("labels", {})
+    labels = p["labels"]
     given = evidence_description(p.get("evidence", {}), p.get("soft"), p.get("likelihood"), labels)
     do = p.get("interventions") or {}
     if do:
