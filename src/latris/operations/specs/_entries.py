@@ -11,7 +11,7 @@ every other pair exists.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, create_model
 
@@ -139,7 +139,9 @@ def entry_verbs(kind: str, base: str, step: str, *, examples: dict[str, list[dic
         which = (f"How it ended: {' | '.join(outcomes)}." if len(outcomes) > 1
                  else f"How it ended (always: {outcomes[0]}).")
         close_in = _inputs(kind, "close", entry=(str, Arg(help=ENTRY_HELP)),
-                           outcome=(str | None, Opt(None, "--outcome", "-o", help=which)),
+                           # the kind's own outcomes, so the API names them and refuses any other
+                           outcome=(Literal[outcomes] | None,  # type: ignore[valid-type]
+                                    Opt(None, "--outcome", "-o", help=which)),
                            rationale=(str, rationale_opt("Why: for a question, the answer.", required=True)))
 
         def close(inp: Any, ctx: OpContext) -> Done[Any]:

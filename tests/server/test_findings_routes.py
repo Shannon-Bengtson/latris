@@ -1,7 +1,7 @@
 """Coverage for the findings routes (``server/routes/findings.py``).
 
 Covers list (with filters), record, get-by-id (200 + 422 not found),
-edit, remove and the staleness check; a finding moves on the ladder through ``/api/maturity``.
+edit, remove and the staleness check; a finding moves on the ladder through ``/api/maturity/propose|review|approve``.
 """
 
 from __future__ import annotations
@@ -135,34 +135,24 @@ def test_get_finding_not_found_422(client: TestClient) -> None:
 
 def test_update_maturity(client: TestClient) -> None:
     created = _record(client)
-    resp = client.post("/api/maturity", json={"target": created["id"], "level": "checked"})
+    resp = client.post("/api/maturity/review", json={"target": created["id"]})
     assert resp.status_code == 200
-    assert resp.json()["result"] == "checked" and resp.json()["commit_sha"]
+    assert resp.json()["result"] == {"target": created["id"], "level": "checked"} and resp.json()["commit_sha"]
     data = client.get(f"/api/findings/{created['id']}").json()
     assert data["maturity"] == "checked"
     assert data["checked"]["author"]["name"]  # the person the server runs as
 
     # signing it off writes a sign-off with the role given; the rung is read from it
-    resp = client.post("/api/maturity", json={"target": created["id"], "level": "signed-off", "role": "Lead"})
-    assert resp.status_code == 200 and resp.json()["result"] == "signed-off"
+    resp = client.post("/api/maturity/approve", json={"target": created["id"], "role": "Lead"})
+    assert resp.status_code == 200 and resp.json()["result"]["level"] == "signed-off"
     listed = client.get("/api/findings", params={"maturity": "signed-off"}).json()
     assert [f["id"] for f in listed["findings"]] == [created["id"]]
     signoffs = client.get("/api/state").json()["provenance"]["signoffs"]["entries"]
     assert [(s["target_id"], s["role"]) for s in signoffs] == [(created["id"], "Lead")]
 
-    # and back to proposed withdraws it
-    client.post("/api/maturity", json={"target": created["id"], "level": "proposed"})
-    f = client.get(f"/api/findings/{created['id']}").json()
-    assert f["maturity"] == "proposed" and f["checked"] is None
-
-
-def test_update_maturity_refuses_an_old_rung_name(client: TestClient) -> None:
-    created = _record(client)
-    assert client.post("/api/maturity", json={"target": created["id"], "level": "approved"}).status_code == 422
-
 
 def test_update_maturity_unknown_finding_422(client: TestClient) -> None:
-    resp = client.post("/api/maturity", json={"target": "finding_DOESNOTEXIST123456789", "level": "checked"})
+    resp = client.post("/api/maturity/review", json={"target": "finding_DOESNOTEXIST123456789"})
     assert resp.status_code in (404, 422)
 
 
