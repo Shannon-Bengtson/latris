@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, TypeVar
 
+from pydantic import ConfigDict, with_config
+
 from latris.operations import replications as reps
 from latris.operations.commit import auto_commit
 from latris.operations.replications import CheckOutcome
@@ -59,6 +61,7 @@ class LibraryEntry:
     downloads: list[str]
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class LibraryLoad:
     """A library model loaded as a project: what was built, and how it compares with the original."""

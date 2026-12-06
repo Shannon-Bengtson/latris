@@ -63,7 +63,7 @@ def _describe_preview(p: BuildPreview) -> str:
             f"{r.citations} citations; reuse {r.reused_factors} factors, {r.reused_links} links, "
             f"{r.reused_sources} sources")
     runs = f"\nwould run: {', '.join(p.analyses)}" if p.analyses else ""
-    changes = "".join(f"\n  {escape(c['summary'])}" for c in p.changes) or "\nnothing in the model would change"
+    changes = "".join(f"\n  {escape(c.summary)}" for c in p.changes) or "\nnothing in the model would change"
     return head + runs + changes
 
 

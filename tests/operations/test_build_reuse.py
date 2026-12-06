@@ -63,7 +63,7 @@ def test_preview_changes_nothing_and_matches_the_build(sd_bathtub_root):
     p = preview_build(_spec(), existing="reuse", root=sd_bathtub_root)
     assert git.head_sha(sd_bathtub_root) == head  # the project is untouched
     assert p.ok and p.result.factors == 1 and p.result.reused_factors == 1
-    assert any(c["kind"] == "node_added" and "Overflow" in c["summary"] for c in p.changes)
+    assert any(c.kind == "node_added" and "Overflow" in c.summary for c in p.changes)
     real = build_from_spec(_spec(), existing="reuse", root=sd_bathtub_root)
     assert (real.factors, real.reused_factors, len(real.links)) == (p.result.factors, p.result.reused_factors, len(p.result.links))
 

@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from latris.operations.spec import OpContext, Opt, operation
+from latris.operations.specs._formalism import AsGiven
 from latris.operations.specs.contract import RunProvenance
 
 
@@ -43,14 +45,15 @@ class PredictedSeries(BaseModel):
     time_units: str | None
 
 
-class PredictedOutput(BaseModel):
+class PredictedOutput(AsGiven):
     """An output, in the contract's units, under the field of its kind: ``value``, ``series``, ``distribution``
     (each state's probability) or ``choice``."""
 
-    value: float | None = None
-    series: PredictedSeries | None = None
-    distribution: dict[str, float] | None = None
-    choice: str | None = None
+    # Only the field of the output's kind is there: the others are left out, never null.
+    value: float | SkipJsonSchema[None] = None
+    series: PredictedSeries | SkipJsonSchema[None] = None
+    distribution: dict[str, float] | SkipJsonSchema[None] = None
+    choice: str | SkipJsonSchema[None] = None
     units: str | None
     label: str | None
 

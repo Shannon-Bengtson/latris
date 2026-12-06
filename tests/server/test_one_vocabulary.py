@@ -13,6 +13,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from latris.server import app as app_module
 from latris.server.app import create_app
 
 # Another word for the rationale, on any model.
@@ -56,6 +59,12 @@ GAPS: dict[str, set[str]] = {
     "BriefLink": {"reason"},  # a link's rationale, in `analyse brief`
     "LeaveOut": {"reason"},  # why a factor isn't adjusted for, in `analyse brief`
 }
+
+
+@pytest.fixture(autouse=True)
+def _latris_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    # latris's own models only: an installed plugin (the Latris app's) brings models this repo doesn't own.
+    monkeypatch.setattr(app_module, "_register_plugins", lambda app: None)
 
 
 def _found(root: Path) -> dict[str, set[str]]:

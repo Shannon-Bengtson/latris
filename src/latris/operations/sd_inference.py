@@ -22,6 +22,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from pydantic import ConfigDict, with_config
+
 from latris.operations import _sd_engine
 from latris.operations._sd_eval import (
     TIME,
@@ -108,6 +110,7 @@ class SDModel:
     hidden: set[str] = field(default_factory=set)  # SMOOTH/DELAY structure: computed, not shown in results
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass(frozen=True)
 class SDSimulationResult:
     times: list[float]

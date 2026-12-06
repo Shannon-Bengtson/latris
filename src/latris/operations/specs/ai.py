@@ -460,7 +460,7 @@ class InteractionsInput(BaseModel):
 
 
 class Interactions(BaseModel):
-    interactions: list[dict[str, Any]]  # AIInteraction records, newest first
+    interactions: list[AIInteraction]  # newest first
     count: int
 
 
@@ -472,7 +472,7 @@ def interactions_list(inp: InteractionsInput, ctx: OpContext) -> Interactions:
 
     rows = list_interactions(target_id=inp.target, prompt_name=inp.prompt, adoption=inp.adoption, limit=inp.limit,
                              root=ctx.root)
-    return Interactions(interactions=[r.model_dump(mode="json") for r in rows], count=len(rows))
+    return Interactions(interactions=rows, count=len(rows))
 
 
 class InteractionInput(BaseModel):

@@ -303,11 +303,11 @@ def _interactions(r: Any) -> None:
     for col in ("ID", "When", "Prompt", "Model", "Adoption", "Summary"):
         table.add_column(col, style="cyan" if col == "ID" else None)
     for i in r.interactions:
-        style = _ADOPTION_STYLE.get(i["adoption"], "white")
-        summary = i["response_summary"]
+        style = _ADOPTION_STYLE.get(i.adoption, "white")
+        summary = i.response_summary
         summary = summary[:47] + "…" if len(summary) > 50 else summary
-        table.add_row(i["id"], id_timestamp(i["id"]).date().isoformat(), i["prompt_name"], escape(i["model_id"]),
-                      f"[{style}]{i['adoption']}[/{style}]", escape(summary))
+        table.add_row(i.id, id_timestamp(i.id).date().isoformat(), i.prompt_name, escape(i.model_id),
+                      f"[{style}]{i.adoption}[/{style}]", escape(summary))
     console.print(table)
 
 

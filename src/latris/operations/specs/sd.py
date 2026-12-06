@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
+from latris.operations.sd_inference import SDSimulationResult
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.specs._formalism import DatasetUsed
 from latris.schema.common import ProvenanceOrigin
@@ -414,16 +416,16 @@ class Simulation(BaseModel):
     report reads them."""
 
     success: bool
-    baseline: dict[str, Any]
+    baseline: SDSimulationResult
     comparison: dict[str, Any]
     run_id: str | None
 
 
-def _thin(run: dict[str, Any], most: int | None) -> dict[str, Any]:
-    if not most or len(run.get("times", [])) <= most:
+def _thin(run: SDSimulationResult, most: int | None) -> SDSimulationResult:
+    if not most or len(run.times) <= most:
         return run
-    step = max(1, len(run["times"]) // most)
-    return {**run, "times": run["times"][::step], "series": {k: v[::step] for k, v in run["series"].items()}}
+    step = max(1, len(run.times) // most)
+    return replace(run, times=run.times[::step], series={k: v[::step] for k, v in run.series.items()})
 
 
 @operation("sd.simulate", cli="sd simulate", route=("POST", "/api/sd/simulate"), step="analyse.base_case",
@@ -435,8 +437,6 @@ def simulate(inp: SimulateInput, ctx: OpContext) -> Done[Simulation]:
     With --scenario or --set, every run is compared with the baseline: the end value of each variable and its
     change. Recorded results appear in reports.
     """
-    from dataclasses import asdict
-
     from latris.operations import sd
 
     payload, runs = sd.simulate_scenarios(
@@ -447,7 +447,7 @@ def simulate(inp: SimulateInput, ctx: OpContext) -> Done[Simulation]:
     if inp.record:
         sha, run_id = sd.record_comparison(payload, runs, root=ctx.root)
     out = Simulation(success=all(r.result.success for r in runs),
-                     baseline=_thin(asdict(runs[0].result), inp.max_points), comparison=payload, run_id=run_id)
+                     baseline=_thin(runs[0].result, inp.max_points), comparison=payload, run_id=run_id)
     return Done(out, sha)
 
 
