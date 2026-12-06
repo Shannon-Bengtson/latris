@@ -1,7 +1,7 @@
 """Root-accepting orchestration for the analysis compute kernels.
 
 The kernels in :mod:`graph_analysis`, :mod:`fcm_inference`, and
-:mod:`coherence_checks` are pure — they take pre-loaded data so they stay
+:mod:`latris.operations.checks.coherence` are pure — they take pre-loaded data so they stay
 trivially testable. These wrappers own the data-assembly half: given a project
 ``root`` they load the substrate (plus polarity / weights / descriptions as
 needed) and call the kernel, so the CLI and the server share one loading path
@@ -98,13 +98,6 @@ def analyse_paths(from_id: str, to_id: str, root: Path | None = None) -> list[ga
     """All paths from ``from_id`` to ``to_id`` on the causal subgraph."""
     substrate = load_model(Substrate, require_project(root).conceptual_yaml)
     return ga.enumerate_paths(from_id, to_id, ga.causal_edges(substrate.edges))
-
-
-def analyse_adjustment_sets(
-    exposure_id: str, outcome_id: str, root: Path | None = None
-) -> list[set[str]]:
-    """Valid backdoor adjustment sets for exposure → outcome on the causal subgraph."""
-    return analyse_adjustment_search(exposure_id, outcome_id, root).sets
 
 
 def analyse_adjustment_search(

@@ -16,7 +16,7 @@ from latris.operations._actor import author as _author
 from latris.operations._actor import check as _check
 from latris.operations._resolve import ResolveError
 from latris.operations.commit import auto_commit
-from latris.operations.maturity import Ladder, describe
+from latris.operations.maturity import Ladders, describe
 from latris.repo import git
 from latris.repo.lineage_index import build_lineage_index
 from latris.repo.project import require_project
@@ -343,14 +343,14 @@ def get_lineage_tree(root: Path | None = None, *, include_archived: bool = False
         nodes = [n for n in nodes if not getattr(n, "archived", False)]
     kept_ids = {n.id for n in nodes}
 
+    ladders = Ladders(paths)  # one per branch read below
     # Milestones for the current branch (from working tree, not git show).
     milestones: dict[str, list[dict[str, Any]]] = {}
     if paths.milestones_yaml.exists():
         log = load_model(MilestoneLog, paths.milestones_yaml)
         current_id = _current_version_id(nodes, current)
         if current_id:
-            ladder = Ladder(paths)
-            milestones[current_id] = [describe(m, ladder=ladder) for m in log.entries]
+            milestones[current_id] = [describe(m, ladder=ladders.at()) for m in log.entries]
 
     current_id = _current_version_id(nodes, current)
     preferred_id = _read_preferred(paths, nodes)
@@ -371,8 +371,8 @@ def get_lineage_tree(root: Path | None = None, *, include_archived: bool = False
     return {
         # Each version with the rung it is on, read on its own branch (its sign-offs are committed there).
         "nodes": [
-            describe(n, ladder=Ladder(paths, ref=None if index.branch_for_node.get(n.id, current) == current
-                                      else index.branch_for_node[n.id]))
+            describe(n, ladder=ladders.at(None if index.branch_for_node.get(n.id, current) == current
+                                          else index.branch_for_node[n.id]))
             for n in nodes
         ],
         "edges": [

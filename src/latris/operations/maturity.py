@@ -160,6 +160,9 @@ class Ladder:
         self._paths = paths
         self._ref = ref
         self.signoffs: list[Signoff] = _signoffs(paths, ref)
+        self._by_target: dict[str | None, list[Signoff]] = {}  # in the order they were recorded
+        for s in self.signoffs:
+            self._by_target.setdefault(s.target_id, []).append(s)
 
     @cached_property
     def project_fingerprint(self) -> str:
@@ -175,18 +178,24 @@ class Ladder:
         return fingerprint_of(thing)
 
     def about(self, target_id: str | None) -> list[Signoff]:
-        return [s for s in self.signoffs if s.target_id == target_id]
+        """The sign-offs about ``target_id`` (``None``: the project), in the order they were recorded."""
+        return list(self._by_target.get(target_id, ()))
 
-    def stands(self, signoff: Signoff, thing: Any | None) -> bool:
-        """Whether ``signoff`` still holds: not withdrawn, and the thing is as it was when signed."""
+    def stands(self, signoff: Signoff, thing: Any | None, *, fingerprint: str | None = None) -> bool:
+        """Whether ``signoff`` still holds: not withdrawn, and the thing is as it was when signed.
+        ``fingerprint``: ``thing``'s, when the caller has it already."""
         if signoff.closed is not None or not signoff.fingerprint:
             return False
-        return signoff.fingerprint == self.fingerprint(thing)
+        return signoff.fingerprint == (fingerprint if fingerprint is not None else self.fingerprint(thing))
 
     def standing(self, thing: Any | None) -> list[Signoff]:
         """The sign-offs about ``thing`` (``None``: the project) that still hold."""
         target_id = None if thing is None else _id_of(thing)
-        return [s for s in self.about(target_id) if self.stands(s, thing)]
+        open_ = [s for s in self.about(target_id) if s.closed is None and s.fingerprint]
+        if not open_:  # nothing to compare: don't fingerprint the thing at all
+            return []
+        current = self.fingerprint(thing)
+        return [s for s in open_ if self.stands(s, thing, fingerprint=current)]
 
     def rung(self, thing: Any) -> Maturity:
         if self.standing(thing):
@@ -201,6 +210,21 @@ class Ladder:
         """The project's own rung: signed off while a sign-off about the project stands. A project has no
         ``checked`` of its own."""
         return "signed-off" if self.standing(None) else "proposed"
+
+
+class Ladders:
+    """One :class:`Ladder` per ref, made the first time it is asked for: for an operation that reads rungs
+    on several versions, so each ref's sign-offs are read once."""
+
+    def __init__(self, paths: ProjectPaths) -> None:
+        self._paths = paths
+        self._at: dict[str | None, Ladder] = {}
+
+    def at(self, ref: str | None = None) -> Ladder:
+        """The ladder as committed at ``ref`` (``None``: the working tree)."""
+        if ref not in self._at:
+            self._at[ref] = Ladder(self._paths, ref=ref)
+        return self._at[ref]
 
 
 def rungs(things: Iterable[Any], *, root: Path | None = None) -> dict[str, Maturity]:

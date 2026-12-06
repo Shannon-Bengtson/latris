@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
-from latris.operations.uncertainty_problem import Problem
+from latris.operations.uncertainty_problem import Problem, source_for
 from latris.repo.project import require_project
 
 LOW, HIGH = 0.05, 0.95
@@ -73,13 +73,6 @@ def swing(prob: Problem, *, output: str | None = None) -> dict[str, Any]:
             "skipped": [], "runs": runs, "percentiles": [LOW, HIGH]}
 
 
-def _source(model_type: str):  # noqa: ANN202
-    from latris.operations import formalisms
-
-    plugin = formalisms.get(model_type)
-    return plugin.problem if plugin else None
-
-
 def model_types() -> list[str]:
     """The types this tornado is for: those with an uncertainty problem and no tornado of their own."""
     from latris.operations import formalisms
@@ -92,9 +85,9 @@ def model_types() -> list[str]:
 def analyse(model_type: str, *, output: str | None = None, root: Path | None = None) -> dict[str, Any]:
     """The tornado of ``model_type``'s result (``output`` picks it by the start of its name; default the
     model's headline result: the top event, the best option's advantage, the net benefit)."""
-    if model_type not in model_types():
+    source = source_for(model_type)
+    if source is None or model_type not in model_types():
         raise ValueError(f"this tornado is for {', '.join(model_types())}")
-    source = _source(model_type)
     paths = require_project(root)
     prob = source.build(paths, {})
     if not [k for k in prob.keys if k not in prob.groups]:

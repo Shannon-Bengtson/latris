@@ -351,9 +351,6 @@ def _dt_inputs(t, rs: list[ParameterUncertainty]):
     points: dict[str, float | None] = {}
     claimed: dict[str, str] = {}  # uncertainty → key already ranging it
 
-    def siblings(n: str) -> list[str]:
-        return nodes[group_of[n]] if n in group_of else [n]
-
     def claim(n: str, key: str) -> None:
         u = group_of.get(n, n)
         if u in claimed:
