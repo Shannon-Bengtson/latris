@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import analyse_op
+from latris.operations.specs._formalism import AnalysePayload, analyse_op
 from latris.schema.bow_tie import BarrierStatus, BarrierType, BTBarrierEntry, BTElement, BTFrequencyEntry
 from latris.schema.common import ProvenanceOrigin
 
@@ -89,14 +89,91 @@ def frequency(inp: BowtieFrequencyInput, ctx: OpContext) -> Done[BTFrequencyEntr
     return Done(entry, sha)
 
 
+BarrierSide = Literal["prevention", "mitigation", "escalation control"]
+
+
+class BtLine(BaseModel):
+    """A line from a threat to the top event (prevention) or from the top event to a consequence (mitigation):
+    its barriers, how many of them are effective and which aren't."""
+
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+
+    side: Literal["prevention", "mitigation"]
+    from_: str = Field(alias="from")
+    to: str
+    barriers: list[str]
+    effective: int
+    not_effective: list[str]
+
+
+class BtEscalation(BaseModel):
+    """An escalation factor, the barrier it degrades and the controls on it."""
+
+    factor: str
+    degrades: str
+    controls: list[str]
+
+
+class BtEscalationOn(BaseModel):
+    """An escalation factor that degrades a barrier, and its controls."""
+
+    factor: str
+    controls: list[str]
+
+
+class BtBarrier(BaseModel):
+    """A barrier: its side, what is recorded about it, how many lines it is on, what degrades it, and how many
+    times the risk would rise if it always failed (``raw``, once quantified)."""
+
+    barrier: str
+    side: BarrierSide
+    type: BarrierType | None
+    status: BarrierStatus
+    owner: str | None
+    pfd: float | None
+    origin: ProvenanceOrigin | None
+    source: str | None
+    checked: bool | None
+    weak: bool
+    lines: int
+    escalation_factors: list[BtEscalationOn]
+    raw: float | None
+
+
+class BtFrequency(BaseModel):
+    """The top event's frequency, each consequence's and each threat's, per year."""
+
+    top: float
+    consequences: dict[str, float]
+    threats: dict[str, float]
+
+
+class BtAnalysis(AnalysePayload):
+    """A bow-tie's analysis: its lines and their effective barriers, each barrier, the escalation factors, and
+    once every threat has a frequency and every barrier a failure probability the frequencies (layer of
+    protection); ``missing`` lists the values that stop it."""
+
+    top: str | None
+    hazard: str | None
+    counts: dict[BTElement, int]
+    outside_inputs: list[str]
+    lines: list[BtLine]
+    barriers: list[BtBarrier]
+    escalation: list[BtEscalation]
+    truncated: bool
+    quantified: bool
+    missing: list[str]
+    frequency: BtFrequency | None
+
+
 class BowtieView(BaseModel):
     """What the bow-tie is made of (``elements``; ``barriers`` and ``frequencies`` as stored, by ID), and the
     bow-tie line by line as the analysis reads it (``lines``), unrecorded."""
 
-    elements: dict[str, str]
+    elements: dict[str, BTElement]
     barriers: list[BTBarrierEntry]
     frequencies: list[BTFrequencyEntry]
-    lines: dict[str, Any]
+    lines: BtAnalysis
 
 
 @operation("bowtie.show", cli="bowtie show", route=("GET", "/api/bowtie/elements"), step="formalise",
@@ -109,7 +186,7 @@ def show(inp: NoInput, ctx: OpContext) -> BowtieView:
                   frequencies=bt.get_frequencies(root=ctx.root).entries, lines=bt.analyse(root=ctx.root))
 
 
-analyse_op("bowtie", "bow_tie", model_type="bow_tie",
+analyse_op("bowtie", "bow_tie", model_type="bow_tie", output=BtAnalysis,
            doc="Lines and their effective barriers, what weakens them, and — once every threat has a frequency "
                "and every barrier a failure probability — the top-event and consequence frequencies (layer of "
                "protection).\n\nRAW per barrier: how many times more often the top event (prevention) or its "

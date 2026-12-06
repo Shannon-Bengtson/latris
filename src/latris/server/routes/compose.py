@@ -60,7 +60,7 @@ class ApplyRequest(BaseModel):
     edges: list[ComposeEdgeDef] = []
 
 
-class ColumnStats(Response):
+class SuggestedColumnStats(Response):
     """A column's summary: its type, how many values it has and how many distinct, and (numeric columns only)
     its mean and range."""
 
@@ -83,7 +83,7 @@ class NodeSuggestion(Response):
     sourceDetail: str
     datasetId: str
     columnName: str
-    stats: ColumnStats | None  # none when the data couldn't be read
+    stats: SuggestedColumnStats | None  # none when the data couldn't be read
 
 
 class EdgeSuggestion(Response):
@@ -114,7 +114,7 @@ class Remapped(Response):
     to: str
 
 
-class Applied(Response):
+class CompositionApplied(Response):
     """What the selections made: the new factors' and links' IDs, the commit, and any kinds remapped."""
 
     created_ids: list[str]
@@ -146,11 +146,11 @@ def suggest_edges(body: SuggestEdgesRequest, root: Root) -> list[dict[str, Any]]
 
 
 @router.post("/apply")
-def apply_selections(body: ApplyRequest, root: Root) -> Applied:
+def apply_selections(body: ApplyRequest, root: Root) -> CompositionApplied:
     """Commit staged Compose selections to the substrate in a single commit."""
     created_ids, sha, remapped = compose_ops.apply_compose_selections(
         nodes=[n.model_dump() for n in body.nodes],
         edges=[e.model_dump() for e in body.edges],
         root=root,
     )
-    return Applied.model_validate({"created_ids": created_ids, "commit_sha": sha, "remapped": remapped})
+    return CompositionApplied.model_validate({"created_ids": created_ids, "commit_sha": sha, "remapped": remapped})

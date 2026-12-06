@@ -6,7 +6,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import analyse_op
+from latris.operations.specs._formalism import AnalysePayload, analyse_op
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.mcda import Direction, MCDACriterionEntry, MCDAElement, MCDAScoreEntry
 
@@ -18,19 +18,19 @@ class McdaElementInput(BaseModel):
     element: MCDAElement = Arg(help="option | criterion")
 
 
-class Element(BaseModel):
+class McdaElementSet(BaseModel):
     target_id: str
-    element: str
+    element: MCDAElement
 
 
 @operation("mcda.element", cli="mcda element", route=("POST", "/api/mcda/element"), step="formalise.definitions",
-           mutates=True, output=Element, examples=[{"target": "Option East", "element": "option"}])
-def element(inp: McdaElementInput, ctx: OpContext) -> Done[Element]:
+           mutates=True, output=McdaElementSet, examples=[{"target": "Option East", "element": "option"}])
+def element(inp: McdaElementInput, ctx: OpContext) -> Done[McdaElementSet]:
     """Make a factor an option (something you could choose) or a criterion (something options are judged on)."""
     from latris.operations import mcda
 
     target_id, sha = mcda.set_element(inp.target, inp.element, root=ctx.root)
-    return Done(Element(target_id=target_id, element=inp.element), sha)
+    return Done(McdaElementSet(target_id=target_id, element=inp.element), sha)
 
 
 class CriterionInput(BaseModel):
@@ -98,7 +98,7 @@ class Model(BaseModel):
     """The performance matrix: ``elements`` (each factor's element), ``criteria`` and ``scores`` as stored, the
     ``options`` and ``criterion_ids`` in the order shown, ``labels`` and the ``problems``."""
 
-    elements: dict[str, str]
+    elements: dict[str, MCDAElement]
     criteria: list[MCDACriterionEntry]
     scores: list[MCDAScoreEntry]
     options: list[str]
@@ -121,5 +121,91 @@ def show(inp: NoInput, ctx: OpContext) -> Model:
                  problems=[McdaProblem(target_id=p.target_id, message=p.message) for p in m.problems])
 
 
-analyse_op("mcda", "mcda", model_type="mcda", doc="Rank the options, show each criterion's contribution, dominated "
-           "options, and how far each weight would have to move before the top choice changes.")
+class McdaWeight(BaseModel):
+    """A criterion's normalised weight (and the weight as given), its direction and the scale used."""
+
+    criterion: str
+    weight: float
+    raw: float
+    direction: Direction
+    worst: float
+    best: float
+    local_scale: bool  # the options' own range, not a stated scale
+    extend: bool
+    units: str | None
+    source: str | None
+    weak: bool
+
+
+class McdaRank(BaseModel):
+    """An option's total (out of 100), each criterion's contribution to it, and its scores."""
+
+    option: str
+    total: float
+    contributions: dict[str, float]
+    scores: dict[str, float]
+
+
+class McdaDominated(BaseModel):
+    """An option another is at least as good as on every criterion, and better on one."""
+
+    option: str
+    by: str
+
+
+class McdaCrossing(BaseModel):
+    """The weight at which the top option changes, the option that comes first there, and whether it only
+    draws level at the limit."""
+
+    weight: float
+    option: str
+    tie: bool
+
+
+class McdaReversal(BaseModel):
+    """A criterion's weight now, and the nearest weights above and below at which the top option changes."""
+
+    criterion: str
+    weight: float
+    up: McdaCrossing | None
+    down: McdaCrossing | None
+
+
+class McdaPoints(BaseModel):
+    """A criterion's share of the lead, in points out of 100."""
+
+    criterion: str
+    points: float
+
+
+class McdaMargin(BaseModel):
+    """How far the first option leads the second, by criterion, and the unverified scores the lead rests on."""
+
+    first: str
+    second: str
+    points: float
+    by_criterion: list[McdaPoints]
+    unverified_scores: list[str]
+
+
+class McdaAnalysis(AnalysePayload):
+    """An MCDA's analysis: the options ranked by weighted value, each criterion's weight, dominated options, how
+    far each weight would have to move before the top choice changes, and the scores at the scale's ends or
+    beyond it. Everything after ``problems`` is absent while there are problems."""
+
+    options: list[str]
+    criteria: list[str]
+    weights: list[McdaWeight] | None = None
+    ranking: list[McdaRank] | None = None
+    dominated: list[McdaDominated] | None = None
+    rank_reversal: list[McdaReversal] | None = None
+    margin: McdaMargin | None = None
+    flat: list[str] | None = None  # criteria on which every option scores the same
+    outside: list[str] | None = None  # "Option on Criterion": held at the scale's end
+    extended: list[str] | None = None  # "Option on Criterion": beyond an extended scale
+    unverified_scores: int | None = None
+
+
+analyse_op("mcda", "mcda", model_type="mcda", output=McdaAnalysis,
+           doc="Rank the options, show each criterion's contribution, dominated options, and how far each weight "
+               "would have to move before the top choice changes.")

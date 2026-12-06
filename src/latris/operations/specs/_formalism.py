@@ -7,9 +7,46 @@ import importlib
 from collections.abc import Callable
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 from latris.operations.spec import Done, OpContext, Opt, operation
+
+
+class AsGiven(BaseModel):
+    """A payload read from the dict an analysis builds: a key the dict left out stays out when it is written
+    back, rather than coming back as its default (``null``), so describing the payload doesn't change it."""
+
+    @model_serializer(mode="wrap")
+    def _as_given(self, handler: SerializerFunctionWrapHandler):  # no return type: the schema stays the model's
+        data = handler(self)
+        absent = {f.alias or name for name, f in type(self).model_fields.items()
+                  if name not in self.model_fields_set and not f.is_required()}
+        return {k: v for k, v in data.items() if k not in absent}
+
+
+class AnalyseProblem(BaseModel):
+    """A structure problem that stops the analysis: the thing it is about (its label), its code and what to do."""
+
+    label: str
+    kind: str
+    message: str
+
+
+class AnalysePayload(AsGiven):
+    """What every model type's analysis gives: its structure ``problems`` (the rest is empty or absent while
+    there are any), and the ``run_id`` of the recorded result once it is recorded."""
+
+    problems: list[AnalyseProblem]
+    run_id: str | None = None
+
+
+class DatasetUsed(BaseModel):
+    """The dataset a fit or estimate read: its ID, name, file and the file's hash."""
+
+    id: str
+    name: str
+    location: str
+    sha256: str
 
 
 class AnalyseInput(BaseModel):
@@ -36,6 +73,7 @@ def analyse_op(
     module: str,
     *,
     model_type: str,
+    output: type[AnalysePayload],
     doc: str,
     inputs: type[AnalyseInput] = AnalyseInput,
     options: Callable[[Any], dict[str, Any]] = lambda _inp: {},
@@ -43,7 +81,8 @@ def analyse_op(
     examples: list[dict[str, Any]] | None = None,
 ) -> None:
     """Declare ``<group>.analyse``: ``operations/<module>.analyse`` with ``options(inputs)``, recorded with its
-    ``record`` when asked and ``recordable(payload)``. Gives the payload (with ``run_id`` once recorded)."""
+    ``record`` when asked and ``recordable(payload)``. Gives the payload (with ``run_id`` once recorded), which
+    ``output`` describes."""
 
     def analyse(inp: AnalyseInput, ctx: OpContext) -> Done[dict[str, Any]]:
         ops = importlib.import_module(f"latris.operations.{module}")
@@ -56,5 +95,5 @@ def analyse_op(
     analyse.__annotations__ = {"inp": inputs, "ctx": OpContext, "return": Done[dict[str, Any]]}
     analyse.__doc__ = doc
     operation(f"{group}.analyse", cli=f"{group} analyse", route=("POST", f"/api/{group}/analyse"),
-              step=_main_step(model_type), mutates=True, output=dict[str, Any],
+              step=_main_step(model_type), mutates=True, output=output,
               examples=examples if examples is not None else [{"record": False}])(analyse)

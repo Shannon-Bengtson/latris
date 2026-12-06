@@ -3,12 +3,12 @@ analysis (``latris argument …``, ``/api/argument``)."""
 
 from __future__ import annotations
 
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import analyse_op
+from latris.operations.specs._formalism import AnalysePayload, analyse_op
 from latris.schema.argument_map import (
     ArgumentClaimEntry,
     ArgumentElement,
@@ -108,10 +108,14 @@ def claim(inp: ArgumentClaimInput, ctx: OpContext) -> Done[ArgumentClaimEntry]:
     return Done(entry, sha)
 
 
+ClaimStatus = Literal["in", "out", "undecided"]  # stands, is defeated, is undecided
+Basis = Literal["accepted", "rejected", "checked", "cited", "contested", "none"]  # an assessment, else its sources
+
+
 class ArgumentClaimRow(BaseModel):
     claim: str
-    role: str
-    status: str | None  # in | out | undecided; none while the map has problems
+    role: ArgumentElement
+    status: ClaimStatus | None  # none while the map has problems
     supports: list[str]  # each reason, its premises joined with " + "
     attacks: list[str]
 
@@ -120,7 +124,7 @@ class ArgumentMap(BaseModel):
     """Everything the map is made of (``elements``; ``links`` and ``claims`` as stored, by ID), and each claim
     as shown (``rows``), with the map's ``problems``."""
 
-    elements: dict[str, str]
+    elements: dict[str, ArgumentElement]
     links: list[ArgumentLinkEntry]
     claims: list[ArgumentClaimEntry]
     rows: list[ArgumentClaimRow]
@@ -143,6 +147,68 @@ def show(inp: NoInput, ctx: OpContext) -> ArgumentMap:
                        problems=[p.message for p in m.problems])
 
 
-analyse_op("argument", "argument_map", model_type="argument_map",
+class ArgumentClaimStatus(BaseModel):
+    """A claim bearing on the conclusion: its role, whether it stands, whether the map takes it as given (no
+    reason offered for it), and what it stands on."""
+
+    claim: str
+    role: ArgumentElement
+    status: ClaimStatus
+    given: bool
+    basis: Basis
+
+
+class ArgumentReason(BaseModel):
+    """A reason for a claim: its name (none for an unnamed one), its premises, whether it holds, and the
+    warrant and qualifier given for it."""
+
+    claim: str
+    reason: str | None
+    premises: list[str]
+    status: Literal["holds", "fails", "undecided", "challenged"]
+    warrant: str | None
+    qualifier: Qualifier | None
+
+
+class ArgumentObjection(BaseModel):
+    """An attack on a claim: whether it stands, whether its link is challenged, and whether it is answered."""
+
+    objection: str
+    against: str
+    status: ClaimStatus
+    challenged: bool
+    answered: bool
+
+
+class ArgumentLinchpin(BaseModel):
+    """A premise without which the conclusion would not stand, and what it stands on."""
+
+    claim: str
+    basis: Basis
+
+
+class ArgumentAnalysis(AnalysePayload):
+    """An argument map's analysis: whether the conclusion stands, each claim bearing on it, the reasons,
+    objections (and answers to them), linchpins and the premises it rests on, by what they stand on. Everything
+    after ``problems`` is absent while there are problems."""
+
+    conclusion: str | None = None
+    question: str | None = None
+    status: ClaimStatus | None = None
+    claims: list[ArgumentClaimStatus] | None = None
+    reasons: list[ArgumentReason] | None = None
+    objections: list[ArgumentObjection] | None = None
+    answers: list[ArgumentObjection] | None = None  # attacks on objections and what supports them
+    unanswered: list[ArgumentObjection] | None = None
+    linchpins: list[ArgumentLinchpin] | None = None
+    rests_on: dict[Basis, list[str]] | None = None
+    no_warrant: list[str] | None = None  # "Claim ← Premise + Premise"
+    challenged: list[str] | None = None  # "Premise → Claim"
+    outside: list[str] | None = None  # claims that don't bear on the conclusion
+    unverified_links: int | None = None
+    ai_links: int | None = None
+
+
+analyse_op("argument", "argument_map", model_type="argument_map", output=ArgumentAnalysis,
            doc="Does the conclusion stand? Its reasons, unanswered objections, linchpins, and what the premises "
                "rest on.")

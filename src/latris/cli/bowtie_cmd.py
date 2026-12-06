@@ -68,7 +68,7 @@ def _barrier_text(name: str, by: dict[str, Any]) -> str:
 
 
 def _show(bt: Any) -> None:
-    payload = bt.lines
+    payload = bt.lines.model_dump(mode="json", exclude_unset=True)
     if _problems(payload):
         return
     by = {b["barrier"]: b for b in payload["barriers"]}

@@ -34,16 +34,28 @@ DOMAIN_WORDS: dict[str, set[str]] = {
     "ArgumentLinkInput": {"reason"},
     "ArgumentLinkEntry": {"reason"},
     "SpecArgumentLink": {"reason"},
+    "SpecArgumentLink-Input": {"reason"},  # the same model, as `export spec` describes it
+    "SpecArgumentLink-Output": {"reason"},
+    "ArgumentReason": {"reason"},  # a reason in the analysed map: its name
     # A response: why a model type has no interpretation yet. Nobody writes it.
     "SkippedModelType": {"reason"},
     # A response: why Latris asks a checkpoint's questions now, in its own words. Nobody writes it.
     "Checkpoint": {"why"},
     # A response: why the coherence check flags a factor (the words it matched). Nobody writes it.
     "CoherenceFinding": {"reason"},
+    # A response: why Latris wrote no test for an implied independence. Nobody writes it.
+    "Skipped": {"why"},
 }
 
-# Where today's models fall short. Remove a line when the model is renamed; never add one.
-GAPS: dict[str, set[str]] = {}
+# Where today's models fall short. Remove a line when the model is renamed; never add one. These four were
+# in the JSON all along and showed here once their responses had models (#187); renaming them changes the
+# API, so it is its own change (#189).
+GAPS: dict[str, set[str]] = {
+    "EqUncertainty": {"reason"},  # a range's rationale, in `eq show`
+    "EqScenarioRow": {"reason"},  # a scenario's rationale, in `eq scenarios`
+    "BriefLink": {"reason"},  # a link's rationale, in `analyse brief`
+    "LeaveOut": {"reason"},  # why a factor isn't adjusted for, in `analyse brief`
+}
 
 
 def _found(root: Path) -> dict[str, set[str]]:

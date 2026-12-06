@@ -154,7 +154,7 @@ class MemberChanged(Response):
     member: Member
 
 
-class Removed(ControlPlaneObject):
+class MemberRemoved(ControlPlaneObject):
     """The control plane's answer to removing a member."""
 
     ok: bool
@@ -269,8 +269,8 @@ def update_member(account_id: str, body: UpdateMemberBody, root: Root) -> Member
 
 
 @router.delete("/api/sync/members/{account_id}", tags=["sync"])
-def remove_member(account_id: str, root: Root) -> Removed:
-    return Removed(**_guard(lambda: ops.remove_member(account_id, root=root)))
+def remove_member(account_id: str, root: Root) -> MemberRemoved:
+    return MemberRemoved(**_guard(lambda: ops.remove_member(account_id, root=root)))
 
 
 class ReportLinkBody(BaseModel):

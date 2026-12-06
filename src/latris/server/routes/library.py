@@ -53,7 +53,7 @@ class LibraryChanges(Response):
     count: int
 
 
-class LibraryCheck(Response):
+class LibraryModelCheck(Response):
     """One result a library model must reproduce (without how it is measured)."""
 
     id: str
@@ -70,7 +70,7 @@ class LibraryModel(Response):
     """One library model, with the results it must reproduce."""
 
     model: LibraryEntry
-    checks: list[LibraryCheck]
+    checks: list[LibraryModelCheck]
 
 
 class LibraryLoaded(Response):

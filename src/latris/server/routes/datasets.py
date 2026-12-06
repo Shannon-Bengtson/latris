@@ -63,7 +63,7 @@ class DataPage(Response):
     limit: int
 
 
-class ColumnStats(Response):
+class DatasetColumnStats(Response):
     """Summary statistics for one column of a dataset."""
 
     name: str
@@ -74,7 +74,7 @@ class ColumnStats(Response):
     unique: int  # distinct values present
 
 
-class NumericColumnStats(ColumnStats):
+class NumericDatasetColumnStats(DatasetColumnStats):
     """Summary statistics for a numeric column: also its range, mean and spread, over its finite values."""
 
     infinite: int  # values that are ±infinity, left out of the figures below
@@ -174,9 +174,9 @@ def column_stats(
     dataset_id: str,
     column_name: str,
     root: Root,
-) -> NumericColumnStats | ColumnStats:
+) -> NumericDatasetColumnStats | DatasetColumnStats:
     stats = ds_ops.column_stats(dataset_id, column_name, root=root)
-    return NumericColumnStats(**stats) if "infinite" in stats else ColumnStats(**stats)
+    return NumericDatasetColumnStats(**stats) if "infinite" in stats else DatasetColumnStats(**stats)
 
 
 # ---------------------------------------------------------------------------
