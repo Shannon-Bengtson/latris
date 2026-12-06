@@ -121,10 +121,11 @@ def test_estimation_brief_and_external_estimates(client: TestClient, dag):
                              "ci_high": 1.5, "estimator": "IPW", "brief": brief})
     assert resp.status_code == 200 and resp.json()["commit_sha"]
     run_id = resp.json()["result"]["run_id"]
-    assert resp.json()["result"]["checked"] is False
-    resp = client.post(f"/api/analysis/external-estimates/{run_id}/review")
-    assert resp.status_code == 200 and resp.json()["result"]["checked"] is True
-    assert client.post("/api/analysis/external-estimates/analysis-run_nope/review").status_code == 404
+    assert "checked" not in resp.json()["result"]
+    # A person reviews it on the ladder, as any result.
+    resp = client.post("/api/maturity/review", json={"target": run_id})
+    assert resp.status_code == 200 and resp.json()["result"]["level"] == "checked"
+    assert client.post("/api/maturity/review", json={"target": "analysis-run_nope"}).status_code == 404
 
 
 def test_adjustment_sets(client: TestClient, dag):

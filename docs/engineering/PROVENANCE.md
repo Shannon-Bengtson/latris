@@ -378,7 +378,7 @@ sources), so there is nothing to carry.
 - **The import is recorded once**, as an origin record: what was loaded (the
   library model and the Latris version, or the sender's project and
   version), who loaded it and when, and which things came with it.
-  `provenance/library-origin.yaml` becomes this record. A `source_id` on a
+  It is the only record of where a project began. A `source_id` on a
   thing that came with an import may point into the source project and
   need not resolve here.
 - **A check says where it was made.** `checked` carries its own name and
@@ -730,8 +730,8 @@ renames land together.
    source stated it. It is an origin record like the others
    (`resolve_origin_record` shows it), though no thing points at it: what
    came with an import keeps the pointer it had. A library load writes
-   it in place of `provenance/library-origin.yaml`, which is still read
-   for projects made before. `latris replicate changed` compares a
+   it, and it is the only record of which library model a project began
+   from. `latris replicate changed` compares a
    library model as loaded with the one installed now, and `--ask`
    raises one open question per difference, origin `computed`, about the
    factor or link when the project still has it. Nothing else is

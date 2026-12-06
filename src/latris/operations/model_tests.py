@@ -573,7 +573,7 @@ def add_test(
 
     def cited() -> None:
         auto_commit(paths.root, subject=subject, paths=[_save(paths, register)])
-        add_evidence(test.id, "criterion", source, verified_by="ai" if _actor.agent() else "human",
+        add_evidence(test.id, "criterion", source, origin="ai-proposed" if _actor.agent() else None,
                      root=paths.root)
 
     if get_active_batch() is not None:

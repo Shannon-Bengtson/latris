@@ -8,6 +8,7 @@ from pydantic import BaseModel, field_validator
 from latris.operations.spec import Arg, Done, OpContext, Opt, operation
 from latris.operations.specs._entries import entry_verbs, example_id, rationale_opt
 from latris.schema import Evidence
+from latris.schema.common import ProvenanceOrigin
 
 BASE = "/api/evidence"
 STEP = "evidence"
@@ -62,7 +63,7 @@ def add(inp: EvidenceAddInput, ctx: OpContext) -> Done[Evidence]:
     if not inp.bibkey:
         raise ValueError("Name the source: a reference key, or --dataset for a dataset in the project.")
     # Who attached it is its origin: an AI agent running this attaches it as its proposal.
-    origin = "ai-proposed" if ctx.by(None) == "ai" else None
+    origin: ProvenanceOrigin | None = "ai-proposed" if ctx.by(None) == "ai" else None
     link, sha = evidence.add_evidence(inp.target, inp.attribute or "description", inp.bibkey, origin=origin,
                                       notes=inp.statement, contradicts=inp.contradicts, root=ctx.root)
     return Done(link, sha)

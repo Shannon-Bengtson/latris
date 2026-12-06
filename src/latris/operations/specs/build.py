@@ -78,7 +78,7 @@ links:
   - from: Training
     to: Retention
     polarity: "+"
-    reason: People who are trained stay longer.
+    rationale: People who are trained stay longer.
 """
 
 
