@@ -130,15 +130,15 @@ def test_routes(dt):
     assert {r["label"] for r in listed["ranges"]} >= {"Launched, high demand", "Launched, low demand"}
 
     res = client.post("/api/ranges", json={"target": "Launched, high demand", "distribution": "normal",
-                                           "params": {"mean": 500, "sd": 80}, "rationale": "narrower"})
+                                           "mean": 500, "sd": 80, "rationale": "narrower"})
     assert res.status_code == 200 and res.json()["result"]["params"]["sd"] == 80
     res = client.post("/api/ranges/correlation", json={"target": "Launched, high demand",
                                                        "other": "Launched, low demand", "rho": 0.4})
     assert res.status_code == 200 and res.json()["commit_sha"]
     assert client.post("/api/ranges/correlation", json={"target": "Launched, high demand",
                                                         "other": "Launched, low demand", "rho": 1.5}).status_code == 422
-    assert client.post("/api/ranges/correlation/clear", json={"target": "Launched, high demand",
-                                                              "other": "Launched, low demand"}).status_code == 200
+    assert client.post("/api/ranges/correlation/remove", json={"target": "Launched, high demand",
+                                                               "other": "Launched, low demand"}).status_code == 200
     assert client.post("/api/ranges/clear", json={"target": "Launched, high demand"}).status_code == 200
     assert client.post("/api/ranges/clear", json={"target": "Launched, high demand"}).status_code == 422
 

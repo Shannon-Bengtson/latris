@@ -166,7 +166,7 @@ def test_soft_evidence_explain_and_monte_carlo_routes(tmp_path, git_identity):
     mc_body = {"model_type": "bn", "options": {"target": "Flood"}}
     assert client.post("/api/analysis/uncertainty", json=mc_body).status_code == 422  # no uncertainty yet
     assert client.post("/api/ranges", json={"model_type": "bn", "target": "Flood",
-                                            "params": {"n": 10}}).status_code == 200
+                                            "n": 10}).status_code == 200
     assert len(client.get("/api/ranges", params={"model_type": "bn"}).json()["ranges"]) == 1
     mc = client.post("/api/analysis/uncertainty", json={"model_type": "bn", "options": {"target": "Flood", "runs": 40},
                                                         "record": False}).json()

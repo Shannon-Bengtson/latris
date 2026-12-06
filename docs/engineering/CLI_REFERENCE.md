@@ -28,7 +28,7 @@ one are by command group.
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `ft event`, `ft gate`, `markov element`, `markov set-settings`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
 | Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov remove-hazard`, `markov remove-reward`, `markov remove-transition`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc remove-test`, `toc test`, `toc tests` |
-| Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set` |
+| Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set`, `range uncorrelate` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq remove-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
 | Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc analyse` |
@@ -422,13 +422,18 @@ latris version reconcile <version> --keep mine|theirs   # resolve a diverged ver
 ## Elicitation
 
 ```bash
-latris elicit start ...
-latris elicit round ...
-latris elicit aggregate ...
-latris elicit finalise ...
+latris elicit start --protocol delphi|shelf|idea|cooke|ahp|direct|workshop|other --facilitator NAME
+                   [--expert NAME ...] [--target "target_id/attribute" ...] [--date YYYY-MM-DD]
+latris elicit round <session-id> --expert NAME --input TEXT [--rationale TEXT] [--round N]
+latris elicit aggregate <session-id> --result JSON|TEXT [--confidence TEXT]   # text is kept as {"value": text}
+latris elicit finalise <session-id>   # its targets' values are marked elicited, from this session, and checked
 latris elicit list
 latris elicit show <session-id>
 ```
+
+The routes are `/api/elicitations` (`GET` lists, `POST` starts one) and
+`/api/elicitations/{session_id}` (`GET`), with `/round`, `/aggregate` and
+`/finalise` under it.
 
 The generic elicitation workflow is built. Protocol-specific helpers for
 SHELF, Delphi, IDEA, Cooke, AHP, and related methods remain future work.
@@ -489,7 +494,7 @@ uncertainty` and `analyse sensitivity` (Graph Analysis, below).
 ```bash
 latris range set <target> [<distribution>] [--type T] [--quantity Q] [--given "Heading=yes|no" ...] [--strategy S] [--row "Parent=state,..."]
                  [--median M --error-factor EF] [--mean M --sd S] [--min] [--mode] [--max] [--alpha] [--beta]
-                 [--shape] [--scale] [--n N] [--rationale] [--source] [--origin] [--verified]
+                 [--shape] [--scale] [--n N] [--rationale] [--source] [--origin] [--checked]
     # lognormal by median and error factor; beta and gamma by mean and sd (method of moments); a set of
     # probabilities (a chance node's branches, a state's transitions out, a BN table) a Dirichlet worth n
     # observations. The distribution may be left out with --n alone or --median/--error-factor. The range
@@ -498,9 +503,17 @@ latris range clear <target> [--type T] [--quantity Q] [--given ...] [--strategy 
     # the value is held fixed again; its correlations go too (a BN table's rows' ranges too)
 latris range list [--type T]                   # the type's ranges and correlations
 latris range correlate <target> <other> <rho> [--type T] [--quantity Q] [--other-quantity Q] [--strategy S]
-                       [--other-strategy S] [--rationale] [--source] [--verified] [--clear]
+                       [--other-strategy S] [--rationale] [--source] [--origin] [--checked]
     # two ranged values sampled together (rank correlation); decision trees and Markov models
+latris range uncorrelate <target> <other> [--type T] [--quantity Q] [--other-quantity Q] [--strategy S]
+                         [--other-strategy S]
+    # sampled independently again; both keep their ranges
 ```
+
+The routes take the same fields, flat: `POST /api/ranges` (`target`, `distribution`, `median`, `mean`,
+`sd`, … each a field of its own; `given` as `[{"heading", "answer"}]`), `GET /api/ranges?model_type=`,
+`POST /api/ranges/clear`, `POST /api/ranges/correlation` and `POST /api/ranges/correlation/remove`
+(`target`, `other`, `quantity`, `other_quantity`, `strategy`, `other_strategy`).
 
 ## Graph Analysis
 

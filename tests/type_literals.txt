@@ -6,7 +6,6 @@ ai/context/model.py 3
 ai/prompts/_spec.py 2
 ai/proposals/_shared.py 1
 cli/export_cmd.py 2
-cli/range_cmd.py 1
 exporters/dot.py 2
 exporters/markdown.py 1
 exporters/narrative.py 1

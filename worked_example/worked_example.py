@@ -2680,6 +2680,11 @@ def build_example(ex: WorkedExample) -> None:
             "other. Correlating them makes the PSA sample them together.")
     ex.run(["range", "correlate", "--type", "decision_tree", "Launched, high demand", "Launched, low demand", "0.6",
             "--rationale", "both from the same finance model"])
+    ex.note("A correlation comes off again with `uncorrelate` (both values keep their ranges); here it goes back "
+            "on straight away.")
+    ex.run(["range", "uncorrelate", "--type", "decision_tree", "Launched, high demand", "Launched, low demand"])
+    ex.run(["range", "correlate", "--type", "decision_tree", "Launched, high demand", "Launched, low demand", "0.6",
+            "--rationale", "both from the same finance model"])
     ex.note("Licensing stays best on average, but launching wins in about four runs in ten: the evidence doesn't "
             "settle the choice. The partial EVPI prices each uncertainty on its own: any one of them is worth about "
             "two thirds of resolving everything, so a single good study would do most of the work.")

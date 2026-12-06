@@ -114,7 +114,7 @@ def test_the_command_and_the_routes(sd_bathtub_root, monkeypatch) -> None:
     assert done.exit_code == 0, done.output
 
     client = TestClient(create_app(project_root=root))
-    rows = client.get("/api/scenarios").json()["result"]
+    rows = client.get("/api/scenarios").json()
     assert [(r["id"], r["name"]) for r in rows] == [(scenario.id, "Wide plughole")]
     path = "/api/scenarios/rename"
     back = client.post(path, json={"scenario": scenario.id, "new_name": "Faster drain"})

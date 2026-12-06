@@ -117,10 +117,10 @@ def test_scenarios_and_results(client):
 def test_uncertainty_monte_carlo_and_sensitivity(client):
     pytest.importorskip("scipy")
     bad = client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
-                                           "params": {"min": 1, "max": 2}})
+                                           "min": 1, "max": 2})
     assert bad.status_code == 422
     ok = client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
-                                          "params": {"min": 0.05, "max": 0.2}})
+                                          "min": 0.05, "max": 0.2})
     assert ok.status_code == 200
     assert len(client.get("/api/ranges", params={"model_type": "sd"}).json()["ranges"]) == 1
     settings = {"final_time": 5, "method": "euler"}
@@ -189,9 +189,9 @@ def test_clear_uncertainty(client, sd_bathtub_root):
 
     drain = _node_id(sd_bathtub_root, "Drain Rate")
     assert client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
-                                            "params": {"min": 0.05, "max": 0.2}}).status_code == 200
+                                            "min": 0.05, "max": 0.2}).status_code == 200
     r = client.post("/api/ranges/clear", json={"model_type": "sd", "target": drain})
-    assert r.status_code == 200 and r.json()["result"] == {"cleared": drain}
+    assert r.status_code == 200 and r.json()["result"] == {"target": drain}
     assert r.json()["commit_sha"] == git.head_sha(sd_bathtub_root)
     assert uncertainty.load(ProjectPaths(sd_bathtub_root)).entries == []
     again = client.post("/api/ranges/clear", json={"model_type": "sd", "target": drain})

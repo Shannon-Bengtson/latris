@@ -32,7 +32,7 @@ _ULID = re.compile(r"\b([a-z][a-z0-9-]*_)[0-9A-HJKMNP-TV-Z]{26}\b")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?")
 
 
-_TIMINGS = {"seconds", "elapsed", "elapsed_seconds", "duration_ms"}  # how long a run took differs between runs
+_TIMINGS = {"seconds", "elapsed", "elapsed_seconds", "duration_ms", "latency_ms"}  # how long a run took differs between runs
 
 
 def _untimed(value: Any) -> Any:
@@ -73,10 +73,25 @@ def _fixture(base: Path) -> Path:
 
     map_to_view(b.id, "dag", ai_proposed=True, root=root)  # for mapping.approve (a type not selected)
     initialise_sections(root=root)
+    _elicitation(root, b.id)
     _sd(root)
     _bn(root)
     _formalisms(root)
     return root
+
+
+def _elicitation(root: Path, burnout: str) -> None:
+    """An open elicitation session on Burnout's confidence, with the ID the elicit examples name."""
+    from datetime import date
+    from unittest import mock
+
+    from latris.operations import elicitation
+    from latris.operations.specs.elicit import EXAMPLE_SESSION
+
+    with mock.patch.object(elicitation, "new_id", lambda _kind: EXAMPLE_SESSION):
+        elicitation.start_session("delphi", "Alice", ["Dr A"], [(burnout, "confidence")],
+                                  held_at=date(2026, 1, 2), root=root)
+    elicitation.add_round(EXAMPLE_SESSION, "Dr A", "medium", root=root)
 
 
 def _formalisms(root: Path) -> None:
@@ -138,6 +153,12 @@ def _dt(root: Path) -> None:
     dt.set_branch("Tree market -> Tree lose", probability=0.4, root=root)
     dt.set_payoff("Tree win", 100, root=root)
     dt.set_payoff("Tree lose", -50, root=root)
+    # Ranges on both payoffs, correlated: the range group's examples run on the type that correlates them.
+    from latris.operations import ranges
+
+    ranges.set_range("decision_tree", "Tree win", "normal", {"mean": 100, "sd": 10}, root=root)
+    ranges.set_range("decision_tree", "Tree lose", "normal", {"mean": -50, "sd": 10}, root=root)
+    ranges.set_correlation("decision_tree", "Tree win", "Tree lose", 0.3, root=root)
 
 
 # ── et ───────────────────────────────────────────────────────────────────────────────────────────────

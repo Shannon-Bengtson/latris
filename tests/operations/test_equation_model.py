@@ -434,7 +434,7 @@ def test_routes(built):
     assert c.delete("/api/eq/scenario/Low").json()["result"] == {"removed": "Low"}
     assert c.delete("/api/eq/scenario/Low").status_code == 404
     r = c.post("/api/ranges", json={"model_type": "equation_model", "target": "Depth", "distribution": "uniform",
-                                    "params": {"min": 1.0, "max": 1.5}})
+                                    "min": 1.0, "max": 1.5})
     assert r.status_code == 200 and r.json()["result"]["parameter_cell_id"] == "equation_model:value"
     assert c.post("/api/ranges/clear", json={"model_type": "equation_model", "target": "Depth"}).status_code == 200
 

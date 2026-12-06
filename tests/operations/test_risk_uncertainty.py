@@ -315,10 +315,10 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
 
     client = TestClient(create_app(project_root=root))
     r = client.post("/api/ranges", json={"model_type": "event_tree", "target": "Ignition", "distribution": "uniform",
-                                                 "params": {"min": 0.0, "max": 0.05}})
+                                                 "min": 0.0, "max": 0.05})
     assert r.status_code == 422 and "lies outside" in r.json()["detail"]
-    r = client.post("/api/ranges", json={"model_type": "event_tree", "target": "Ignition", "params": {"median": 0.1,
-                                                                                    "error_factor": 3}})
+    r = client.post("/api/ranges", json={"model_type": "event_tree", "target": "Ignition", "median": 0.1,
+                                                                                    "error_factor": 3})
     assert r.status_code == 200 and r.json()["result"]["distribution"] == "lognormal"
     listed = client.get("/api/ranges", params={"model_type": "event_tree"}).json()
     assert len(listed["ranges"]) == 3 and {u["distribution"] for u in listed["ranges"]} >= {"lognormal"}

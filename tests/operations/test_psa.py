@@ -242,10 +242,10 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
 
     client = TestClient(create_app(project_root=root))
     r = client.post("/api/ranges", json={"model_type": "decision_tree", "target": "Launched, low",
-                                         "distribution": "normal", "params": {"mean": 100, "sd": 5}})
+                                         "distribution": "normal", "mean": 100, "sd": 5})
     assert r.status_code == 422 and "lies outside" in r.json()["detail"]
     r = client.post("/api/ranges", json={"model_type": "decision_tree", "target": "Licensed, high",
-                                         "distribution": "gamma", "params": {"mean": 150, "sd": 30}})
+                                         "distribution": "gamma", "mean": 150, "sd": 30})
     assert r.status_code == 200 and set(r.json()["result"]["params"]) == {"shape", "scale"}
     def count(mt: str) -> int:
         return len(client.get("/api/ranges", params={"model_type": mt}).json()["ranges"])
@@ -294,7 +294,7 @@ def test_markov_report_cli_and_routes(mk_project):
 
     client = TestClient(create_app(project_root=root))
     r = client.post("/api/ranges", json={"model_type": "markov", "target": "Sick", "quantity": "utility",
-                                         "distribution": "beta", "params": {"mean": 0.6, "sd": 0.05}})
+                                         "distribution": "beta", "mean": 0.6, "sd": 0.05})
     assert r.status_code == 200
     assert len(client.get("/api/ranges", params={"model_type": "markov"}).json()["ranges"]) == 3
     res = client.post("/api/analysis/uncertainty", json={"model_type": "markov", "options": {"runs": 50}}).json()
@@ -426,13 +426,13 @@ def test_correlated_ranges(mk_project):
     client = TestClient(create_app(project_root=root))
     listed = client.get("/api/ranges", params={"model_type": "markov"}).json()
     assert len(listed["correlations"]) >= 1
-    res = client.post("/api/ranges/correlation/clear", json={"model_type": "markov", "target": "Healthy -> Sick",
+    res = client.post("/api/ranges/correlation/remove", json={"model_type": "markov", "target": "Healthy -> Sick",
                                                              "other": "Healthy -> Sick",
-                                                             "other_names": {"strategy": "New drug"}})
+                                                             "other_strategy": "New drug"})
     assert res.status_code == 200
     bad = client.post("/api/ranges/correlation", json={"model_type": "markov", "target": "Healthy -> Sick",
                                                        "other": "Sick", "rho": 1.5,
-                                                       "other_names": {"quantity": "cost"}})
+                                                       "other_quantity": "cost"})
     assert bad.status_code == 422
     # Clearing a range takes its correlations with it.
     ranges.set_correlation("markov", "Healthy -> Sick", "Sick", 0.3, other_quantity="cost", root=root)
