@@ -81,6 +81,7 @@ def _fixture(base: Path) -> Path:
     _bn(root)
     _formalisms(root)
     _dag(root)
+    _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
 
 
@@ -149,7 +150,6 @@ def _formalisms(root: Path) -> None:
     _eq(root)
     _completeness(root)
     _contract(root)
-    _tests(root)
 
 
 # ── mcda ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -417,18 +417,7 @@ def two_copies(built_once, tmp_path: Path, monkeypatch, request) -> tuple[Path, 
     if request.node.callspec.params["name"].startswith("ai."):
         for copy in (root, other):
             _ai_examples(copy, monkeypatch)
-    if request.node.callspec.params["name"] in ("test.implied", "test.add-implied"):
-        for copy in (root, other):
-            _acyclic(copy)
     return root, other
-
-
-def _acyclic(root: Path) -> None:
-    """What the implied-independence examples read: the causal links with the loop broken (a structure with a
-    loop implies none), so Workload and Rain, linked to nothing in common, are independent."""
-    from latris.operations import edges
-
-    edges.remove_edge("Burnout -> Workload", root=root)
 
 
 def _mock_ai(root: Path) -> None:
