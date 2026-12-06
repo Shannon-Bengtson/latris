@@ -68,7 +68,9 @@ def test_no_private_imports_across_checks_gates_and_interpret() -> None:
 def test_only_surfaces_and_checkpoints_read_gates() -> None:
     """Gates read checks and the interpretation; nothing below them reads gates back, except prose generation's
     refusal (``interpret.generate_prose`` calls ``gates.enforce``) and the completeness item source."""
-    allowed = ("latris.cli.", "latris.server.", "latris.operations.gates", "latris.operations.checkpoints",
+    # operations.specs.gate declares the gate's command and route: a surface too.
+    allowed = ("latris.cli.", "latris.server.", "latris.operations.specs.gate", "latris.operations.gates",
+               "latris.operations.checkpoints",
                "latris.operations.interpret", "latris.operations.completeness")
     readers = {
         _module_of(path)
