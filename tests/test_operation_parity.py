@@ -66,14 +66,16 @@ def _fixture(base: Path) -> Path:
     update_selected_models(["cld"], root=root)
     w, _ = node_ops.add_node("Workload", kind="variable", root=root)
     b, _ = node_ops.add_node("Burnout", kind="state", root=root)
-    e, _ = edge_ops.add_edge(w.id, b.id, kind="causal", root=root)
-    view_attr_ops.set_view_attribute(e.id, "cld", "polarity", "+", root=root)
-    # One way only: effect estimation needs the causal links acyclic (the loop analysis has the stock-and-flow
-    # model's loop).
+    for src, dst in ((w, b), (b, w)):
+        e, _ = edge_ops.add_edge(src.id, dst.id, kind="causal", root=root)
+        view_attr_ops.set_view_attribute(e.id, "cld", "polarity", "+", root=root)
     from latris.operations.mappings import map_to_view
 
     map_to_view(b.id, "dag", ai_proposed=True, root=root)  # for mapping.approve (a type not selected)
-    initialise_sections(root=root)
+    initialise_sections(root=root)  # while the loop stands: the causal loop diagram's sections need one
+    # Then one way only: effect estimation needs the causal links acyclic (the loop analysis still has the
+    # stock-and-flow model's loop).
+    edge_ops.remove_edge("Burnout -> Workload", root=root)
     _elicitation(root, b.id)
     _sd(root)
     _bn(root)
