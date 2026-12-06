@@ -30,7 +30,7 @@ src/latris/operations/graph_analysis.py 3
 src/latris/operations/gates/communicate.py 2
 src/latris/operations/checks/integrity.py 1
 src/latris/operations/interpret.py 5
-src/latris/operations/lineage.py 2
+src/latris/operations/lineage.py 1
 src/latris/operations/mcda.py 1
 src/latris/operations/predict.py 1
 src/latris/operations/checks/structure.py 1

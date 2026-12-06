@@ -26,6 +26,7 @@ from latris.operations._resolve import ResolveError
 from latris.operations.errors import NotFoundError
 from latris.operations.gates import GateBlockedError
 from latris.operations.spec import to_json
+from latris.operations.sync import SyncError
 from latris.repo.git import GitError, IdentityError
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import NotAProjectError, SchemaVersionError
@@ -67,6 +68,7 @@ from latris.server.routes import (
     provenance,
     ranges,
     references,
+    replicate,
     report_config,
     results,
     scenarios,
@@ -249,6 +251,11 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
             "error": "gate_blocked", "stage": exc.gate.to_stage, "message": str(exc),
             "items": [to_json(i) for i in exc.items]}})
 
+    @app.exception_handler(SyncError)
+    async def _sync_error(_request: Request, exc: SyncError) -> JSONResponse:
+        # A sync refusal with its reason ("not signed in to Latris", "this project is not shared yet").
+        return JSONResponse(status_code=400, content={"error": "sync_error", "detail": str(exc)})
+
     @app.exception_handler(ValueError)
     async def _value_error(_request: Request, exc: ValueError) -> JSONResponse:
         # A refusal from the domain ("only a leaf takes a probability").
@@ -311,6 +318,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(elicitations.router)
     app.include_router(provenance.router)
     app.include_router(ranges.router)
+    app.include_router(replicate.router)
     app.include_router(challenges.router)
     app.include_router(views.router)
     app.include_router(model_types.router)

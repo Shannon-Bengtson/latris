@@ -248,6 +248,12 @@ def switch_version(
 
     Resolves by ID prefix or exact name. Auto-saves uncommitted changes.
     """
+    return switch_to(version_query, root=root)[0]
+
+
+def switch_to(version_query: str, *, root: Path | None = None) -> tuple[Any, str | None]:
+    """:func:`switch_version`, and the commit that saved unsaved changes first (None when there were none).
+    The version is a tree node (``get_lineage_tree``): its fields and its rung."""
     paths = require_project(root)
     root = paths.root
 
@@ -255,13 +261,14 @@ def switch_version(
     target = _resolve_version(version_query, tree["nodes"])
 
     # Auto-save if dirty.
+    saved: str | None = None
     if git.has_uncommitted_changes(root):
-        auto_commit(root, subject="Auto-save before switching version")
+        saved = auto_commit(root, subject="Auto-save before switching version")
 
     # Find the branch for this version.
     target_branch = _branch_for_version(target, tree)
     git.checkout(root, target_branch)
-    return target
+    return target, saved
 
 
 # ---------------------------------------------------------------------------
@@ -581,7 +588,13 @@ def reconcile_preview(
     node = _resolve_version(version_query, tree["nodes"])
     branch = _branch_for_version(node, tree)
     local_sha = git.run_git(["rev-parse", branch], cwd=root).stdout.strip()
-    remote_sha = git.run_git(["rev-parse", f"{remote}/{branch}"], cwd=root).stdout.strip()
+    try:
+        remote_sha = git.run_git(["rev-parse", f"{remote}/{branch}"], cwd=root).stdout.strip()
+    except git.GitError:
+        from latris.operations.sync import SyncError
+
+        raise SyncError(f"'{branch}' has no shared copy on {remote!r} to compare with (publish it, or "
+                        "fetch first)") from None
     return [asdict(e) for e in diff_commits(root, local_sha, remote_sha)]
 
 

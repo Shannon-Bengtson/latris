@@ -43,7 +43,7 @@ one are by command group.
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret sections`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
-| Communicate: Sharing | `export spec`, `link`, `sync link` |
+| Communicate: Sharing | `export spec`, `link`, `sync link`, `sync report-link` |
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
@@ -51,8 +51,8 @@ one are by command group.
 | *Data* (track) | `data add`, `data list`, `data remove`, `data show` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
-| *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
-| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
+| *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
+| *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync members`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
 | Composite | `build` |
 
 <!-- commands-by-place:end -->
@@ -72,6 +72,7 @@ latris replicate check [ID ...] [--keep DIR]     # build each, run its analyses,
                                                  # (one that fetches its data is skipped offline)
 latris replicate build ID DIR                    # one as a project of your own, analyses run
 latris replicate changed [--ask]                 # in a project started from the library: what the model says differently now
+                                                 # (`list` and `changed` are operations: GET /api/replicate, POST /api/replicate/changed)
 latris --json <group> <command> ...
 ```
 
@@ -405,11 +406,12 @@ latris view set fcm <edge> weight -- -0.7   # `--` before a negative number
 latris view attributes <model-type> <attribute>   # every value it holds, e.g. cld polarity
 latris view role <model-type> <node> <role>  # e.g. cld "Volunteer departures" outcome
 
-latris version milestone "..."
-latris version alternative "..."
-latris version restore <milestone-id>
+latris version milestone "..." [--maturity ...] [--notes ...]
+latris version alternative "..." [--from <milestone>]
+latris version restore <milestone> "..."
 latris version switch <version-id>
-latris version tree
+latris version tree [--include-archived]
+latris version current                          # the version you are on, with its rung
 latris version compare <from> <to>   # a version or a checkpoint on either side
 latris version preferred <version-id>
 latris version update [--name ...] [--maturity proposed|checked|signed-off] [--notes ...]   # the current version's metadata
@@ -422,6 +424,13 @@ latris version add <branch>                     # add a collaborator's published
 latris version reconcile-preview <version>      # what changed on the shared copy of a diverged version
 latris version reconcile <version> --keep mine|theirs   # resolve a diverged version: keep one line, archive the other
 ```
+
+Each command up to `reconcile-preview` is one operation with a route (`operations/specs/version.py`;
+`GET /api/lineage/tree`, `/current`, `/compare`, `/sync-status`, `POST /api/lineage/milestone`,
+`/alternative`, `/restore`, `/switch`, `/preferred`, `/reconcile/preview`, `PATCH /api/lineage/version`), and
+`--json` prints what the route answers: a change as `{"result", "commit_sha"}`. `publish`, `get-latest`,
+`add` and `reconcile` stay hand-written: each pushes to or fetches from the remote (the app's routes do it
+with the signed-in account's credentials).
 
 ## Elicitation
 
@@ -1288,8 +1297,16 @@ latris sync remote      # configure / show the project's sync remote
 latris sync push        # push local commits to the shared project
 latris sync pull        # pull + integrate remote commits
 latris sync fetch       # fetch remote state without integrating
-latris sync status      # show local vs remote sync state
+latris sync status      # show local vs remote sync state (and sign-in, sharing, a conflict)
+latris sync members     # who the shared project is shared with, as last recorded here
+latris sync report-link # the shared project's public report link
 ```
+
+`status`, `remote`, `projects`, `members` and `report-link` are operations with routes
+(`operations/specs/sync.py`: `GET /api/sync/status`, `/projects`, `/members`, `/report-link`,
+`POST /api/sync/remote`), and `--json` prints what the route answers. `login`, `share`, `clone`, `push`,
+`pull`, `fetch` and `link` stay hand-written: signing in takes two calls and an emailed code, and the rest is
+network sync or changes the shared project for everyone in it.
 
 `login`/`share` are the bridge from a local project to the hosted app
 (`https://app.latris.app`). `share` prints

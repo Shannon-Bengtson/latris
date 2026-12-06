@@ -1,8 +1,14 @@
-"""``latris replicate`` — textbook models rebuilt in Latris, checked against their known results."""
+"""``latris replicate`` — textbook models rebuilt in Latris, checked against their known results.
+
+``list`` and ``changed`` are built from the operations' specs (``operations/specs/replicate.py``), as their
+routes are. ``check`` and ``build`` stay hand-written, with no route: each builds whole projects into folders
+on this machine, and checking every replication runs each one's analyses.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -10,6 +16,7 @@ from rich.table import Table
 
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit, json_mode
+from latris.cli._spec import command
 from latris.operations import replications as ops
 
 console = Console()
@@ -40,28 +47,36 @@ def _checked_line(checked: list[str]) -> str:
     return "Expected values compared with the original: " + ", ".join(f"{n} {words[w]}" for w, n in by.items())
 
 
-@app.command("list")
-@handle_cli_errors
-def list_cmd() -> None:
-    """List the replications that ship with Latris. Works outside a project."""
-    reps = ops.list_replications()
+def _list(reps: list[Any]) -> None:
+    table = Table(title="Replications")
+    table.add_column("ID")
+    table.add_column("Model type")
+    table.add_column("Title")
+    table.add_column("Checks", justify="right")
+    for r in reps:
+        table.add_row(r.id, r.model_type, r.title, str(len(r.checks)))
+    console.print(table)
+    console.print(
+        "Run them with `latris replicate check`; rebuild one with `latris replicate build <id> <folder>`.",
+        markup=False,
+        highlight=False,
+    )
 
-    def human() -> None:
-        table = Table(title="Replications")
-        table.add_column("ID")
-        table.add_column("Model type")
-        table.add_column("Title")
-        table.add_column("Checks", justify="right")
-        for r in reps:
-            table.add_row(r.id, r.model_type, r.title, str(len(r.checks)))
-        console.print(table)
-        console.print(
-            "Run them with `latris replicate check`; rebuild one with `latris replicate build <id> <folder>`.",
-            markup=False,
-            highlight=False,
-        )
 
-    emit(reps, human=human)
+def _changed(found: Any, sha: str | None) -> None:
+    if not found.changes:
+        console.print("Nothing has changed in a library model this project started from.")
+        return
+    for c in found.changes:
+        console.print(f"{c.what:8} {c.item}  ({c.source})", markup=False, highlight=False)
+    if found.asked:
+        console.print(f"{len(found.questions)} question(s) raised (`latris question list --open`).", highlight=False)
+    else:
+        console.print("`latris replicate changed --ask` raises a question about each.", markup=False)
+
+
+command(app, "replicate.list", human=_list)
+command(app, "replicate.changed", human=_changed)
 
 
 @app.command("check")
@@ -111,38 +126,6 @@ def check_cmd(
     emit(reports, human=human)
     if not all(r.passed for r in reports if not r.unavailable):
         raise typer.Exit(code=1)
-
-
-@app.command("changed")
-@handle_cli_errors
-def changed_cmd(
-    ask: bool = typer.Option(False, "--ask", help="Raise an open question about each change not yet asked about."),
-) -> None:
-    """What the library model this project started from says differently now (a corrected value, an erratum).
-
-    Nothing in the project is changed. With --ask, each difference becomes an open question, raised by Latris:
-    take the change or keep yours, and close the question with which.
-    """
-    from dataclasses import asdict
-
-    from latris.operations import imports
-
-    changes = imports.source_changes()
-    raised, sha = imports.ask_about_changes() if ask else ([], None)
-
-    def human() -> None:
-        if not changes:
-            console.print("Nothing has changed in a library model this project started from.")
-            return
-        for c in changes:
-            console.print(f"{c.what:8} {c.item}  ({c.source})", markup=False, highlight=False)
-        if ask:
-            console.print(f"{len(raised)} question(s) raised (`latris question list --open`).", highlight=False)
-        else:
-            console.print("`latris replicate changed --ask` raises a question about each.", markup=False)
-
-    emit({"changes": [{**asdict(c), "statement": c.statement} for c in changes],
-          "questions": [q.id for q in raised], "commit_sha": sha}, human=human)
 
 
 @app.command("build")

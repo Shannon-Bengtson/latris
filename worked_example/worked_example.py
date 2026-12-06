@@ -3387,6 +3387,8 @@ def build_example(ex: WorkedExample) -> None:
 
     ex.note("Show the version tree — one root version with a milestone.")
     ex.run(["version", "tree"])
+    ex.note("The version you are on, with its rung.")
+    ex.run(["version", "current"])
 
     ex.note("Create an alternative to explore a what-if scenario.")
     ex.run(["version", "alternative", "What-if: add meteorology",
@@ -3441,6 +3443,8 @@ def build_example(ex: WorkedExample) -> None:
     _git.init_bare(_bare)
     ex.note("Point the project at the remote, then push the current version.")
     ex.run(["sync", "remote", str(_bare)])
+    ex.note("`sync remote` with no URL shows the remote it points at.")
+    ex.run(["sync", "remote"])
     ex.run(["sync", "status"])
     ex.run(["sync", "push"])
     ex.note("After pushing, the branch is up to date with the remote.")
@@ -3513,8 +3517,11 @@ def build_example(ex: WorkedExample) -> None:
         ex.run(["sync", "login", "--email", "demo@example.org", "--server", _SERVER])
         ex.run(["sync", "login", "--email", "demo@example.org", "--code", _CODE, "--server", _SERVER])
         ex.run(["sync", "share", "Air quality"])
+        ex.note("Sharing records the owner as the project's first member.")
+        ex.run(["sync", "members"])
         ex.note("The owner can turn on a public, read-only link to the project's report, and off again.")
         ex.run(["sync", "link", "on"])
+        ex.run(["sync", "report-link"])
         ex.run(["sync", "link", "off"])
         ex.note("On another machine, someone the project is shared with lists what they can open and clones "
                 "it by name. What arrives is an ordinary Latris project with every published version and "

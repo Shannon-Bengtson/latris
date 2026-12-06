@@ -29,6 +29,7 @@ runner = CliRunner()
 
 _SHA = re.compile(r"\b[0-9a-f]{40}\b")
 _ULID = re.compile(r"\b([a-z][a-z0-9-]*_)[0-9A-HJKMNP-TV-Z]{26}\b")
+_BRANCH = re.compile(r"\blineage/[0-9A-HJKMNP-TV-Z]{26}\b")  # a version's branch, named for its ID
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?")
 
 
@@ -46,7 +47,7 @@ def _untimed(value: Any) -> Any:
 def _blank(value: Any) -> Any:
     text = json.dumps(_untimed(value), sort_keys=True)
     text = _SHA.sub("<sha>", text)
-    text = _ULID.sub(r"\1<id>", text)
+    text = _ULID.sub(r"\1<id>", _BRANCH.sub("lineage/<id>", text))
     return json.loads(_TIME.sub("<time>", text))
 
 
@@ -82,6 +83,7 @@ def _fixture(base: Path) -> Path:
     _bn(root)
     _formalisms(root)
     _dag(root)
+    _lineage(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
 
@@ -98,6 +100,30 @@ def _elicitation(root: Path, burnout: str) -> None:
         elicitation.start_session("delphi", "Alice", ["Dr A"], [(burnout, "confidence")],
                                   held_at=date(2026, 1, 2), root=root)
     elicitation.add_round(EXAMPLE_SESSION, "Dr A", "medium", root=root)
+
+
+def _lineage(root: Path) -> None:
+    """A milestone on the original version and an alternative made from it, with the names the version
+    examples use; back on the original. The remote's copy of it is the milestone, as if fetched then: what
+    ``version reconcile-preview`` compares with."""
+    from latris.operations import lineage
+    from latris.operations.specs.version import EXAMPLE_MILESTONE, EXAMPLE_VERSION
+    from latris.repo import git
+
+    milestone, _ = lineage.create_milestone(EXAMPLE_MILESTONE, root=root)
+    lineage.create_alternative(EXAMPLE_VERSION, root=root)
+    lineage.switch_version("main", root=root)
+    git.run_git(["update-ref", "refs/remotes/origin/main", milestone.commit_sha], cwd=root)
+
+
+def _sync_world(tmp_path: Path, monkeypatch) -> None:
+    """A fake control plane and keyring (``tests/sync/fake_control_plane.py``), signed in, with one shared
+    project: what the sync examples ask. Nothing reaches the network."""
+    from latris.operations import sync
+    from tests.sync.fake_control_plane import SyncWorld
+
+    SyncWorld.install(tmp_path, monkeypatch).sign_in("rota-keeper@example.org")
+    sync.SyncClient("https://sync.test", sync.credentials.get_session_token()).create_project("Volunteer rota")
 
 
 def _dag(root: Path) -> None:
@@ -470,6 +496,8 @@ def two_copies(built_once, tmp_path: Path, monkeypatch, request) -> tuple[Path, 
     _mock_ai(root)
     if request.node.callspec.params["name"].startswith("ref."):
         _mock_network(monkeypatch)
+    if request.node.callspec.params["name"].startswith("sync."):
+        _sync_world(tmp_path, monkeypatch)
     if request.node.callspec.params["name"].startswith("ai."):
         for copy in (root, other):
             _ai_examples(copy, monkeypatch)
