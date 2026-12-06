@@ -62,7 +62,7 @@ class Pin:
     commit: str
     ref: str
     milestone: dict[str, Any] | None = None  # {name, maturity} when a milestone was named
-    written_with: str | None = None  # the latris that milestone was marked with, when it recorded one
+    written_with: str | None = None  # the latris the milestone was marked with (None: no milestone named)
 
 
 _LINEAGE_NODE = ".graph-tooling/lineage-node.yaml"
@@ -85,7 +85,7 @@ def _version_refs(paths: ProjectPaths) -> list[tuple[Any, str]]:
             continue
         try:
             node = load_model_from_string(LineageNode, git.show_file(paths.root, ref, _LINEAGE_NODE))
-        except (git.GitError, ValueError):  # a project from before versions had a record, or an unreadable one
+        except (git.GitError, ValueError):  # main before a version is named has no record; or it can't be read
             node = None
         out.append((node, ref))
     return out
@@ -264,7 +264,7 @@ class LoadedModel:
         except git.GitError:
             commit, dirty = None, False
         # Which latris to install for this version: the one the milestone was marked with (what was signed
-        # off), else the one that wrote the contract. None when neither recorded it (written before 0.23).
+        # off), else the one that wrote the contract.
         written_with = (pinned.written_with if pinned else None) or self.contract.latris_version
         self.provenance: dict[str, Any] = {
             "project": project.name, "model_type": model_type, "ref": pinned.ref if pinned else None,

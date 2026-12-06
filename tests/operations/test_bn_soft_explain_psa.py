@@ -197,7 +197,7 @@ def test_row_override_and_noisy_or():
 
     from latris.operations._bn_canonical import expand_noisy_or
 
-    ne = NoisyOrEntry(target_id="Wet", parents=["Rain", "Spr"], states=["yes", "no"], leak=0.05,
+    ne = NoisyOrEntry(target_id="Wet", parents=["Rain", "Spr"], states=["yes", "no"], active="yes", leak=0.05,
                       links=[NoisyOrLink(parent_id="Rain", active_state="yes", prob=0.9),
                              NoisyOrLink(parent_id="Spr", active_state="yes", prob=0.8)])
     table = {**cpts(), "Wet": expand_noisy_or(ne, S)}

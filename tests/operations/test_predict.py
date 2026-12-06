@@ -691,9 +691,10 @@ def test_a_version_says_which_latris_it_was_written_with(project, monkeypatch):
     assert pinned["outputs"]["discharge"]["value"] == pytest.approx(Q)
     assert predict.predict(root=project)["warnings"] == []  # unpinned: the contract's own version
 
-    # written before latris recorded it: reported as unknown, never guessed
+    # every contract says which latris wrote it: one that doesn't isn't read
     dump_model(stored.model_copy(update={"latris_version": None}), paths.contract_path("equation_model"))
-    assert predict.load(root=project).provenance["written_with"] is None
+    with pytest.raises(ValueError):
+        predict.load(root=project)
     assert not predict._older("0.22.1", None) and not predict._older("dev", "0.23.0")
     assert predict._older("0.22.1", "0.23.0") and not predict._older("0.23.0.dev1", "0.23.0")
     assert predict._older("0.9.0", "0.10.0") and not predict._older("1.0.0", "0.23.0")

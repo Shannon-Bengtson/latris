@@ -181,11 +181,14 @@ def test_a_cell_is_part_of_an_entrys_identity_and_hash():
 
     a = ContractInput(name="a", target_id="x", cell="m:p:s1", units="dimensionless")
     b = ContractInput(name="b", target_id="x", cell="m:p:s2", units="dimensionless")
-    Contract(model_type="markov", inputs=[a, b], outputs=[])  # two parameters of one factor: fine
+    v = "0.24.0"
+    Contract(model_type="markov", latris_version=v, inputs=[a, b], outputs=[])  # two parameters of one factor: fine
     with pytest.raises(ValueError, match="one input only"):
-        Contract(model_type="markov", inputs=[a, b.model_copy(update={"cell": "m:p:s1"})], outputs=[])
+        Contract(model_type="markov", latris_version=v, inputs=[a, b.model_copy(update={"cell": "m:p:s1"})],
+                 outputs=[])
     out = ContractOutput(name="o", target_id="y", units="m")
-    plain = Contract(model_type="equation_model", inputs=[a.model_copy(update={"cell": None})], outputs=[out])
+    plain = Contract(model_type="equation_model", latris_version=v, inputs=[a.model_copy(update={"cell": None})],
+                     outputs=[out])
     # Without a cell, the hash is what it always was.
     import hashlib
     import json

@@ -406,6 +406,7 @@ def _fixtures() -> dict[str, BaseModel]:
             response_summary="Generated 3 candidate framings.",
             proposal_ids=[],
             adoption="pending",
+            at=datetime(2026, 11, 2, 9, 30, tzinfo=UTC),
         ),
         # -- M11: provenance axes on existing models --
         "entity_with_provenance": Substrate(
@@ -547,6 +548,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     name="Draft 1",
                     commit_sha="b" * 40,
                     author=ALICE,
+                    latris_version="0.23.0",
                 ),
             ]
         ),

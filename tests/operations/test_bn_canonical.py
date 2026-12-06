@@ -34,7 +34,7 @@ def _noisy_or_fail():
     return NoisyOrEntry(
         target_id="fail",
         parents=["A", "B"],
-        states=["yes", "no"],
+        states=["yes", "no"], active="yes",
         leak=0.1,
         links=[
             NoisyOrLink(parent_id="A", active_state="on", prob=0.6),
@@ -133,7 +133,7 @@ def test_expand_errors_when_active_state_not_in_parent_state_space():
     entry = NoisyOrEntry(
         target_id="fail",
         parents=["A", "B"],
-        states=["yes", "no"],
+        states=["yes", "no"], active="yes",
         leak=0.1,
         links=[
             NoisyOrLink(parent_id="A", active_state="on", prob=0.6),
@@ -147,7 +147,7 @@ def test_expand_errors_when_active_state_not_in_parent_state_space():
 def test_expand_handles_parentless_noisy_or():
     """A leak-only node with no parents expands to a single row (the leak)."""
     ss = {"fail": ["yes", "no"]}
-    entry = NoisyOrEntry(target_id="fail", parents=[], states=["yes", "no"], leak=0.25, links=[])
+    entry = NoisyOrEntry(target_id="fail", parents=[], states=["yes", "no"], active="yes", leak=0.25, links=[])
     cpt = expand_noisy_or(entry, ss)
     assert len(cpt.rows) == 1
     assert cpt.rows[0].parent_states == {}

@@ -262,40 +262,35 @@ def test_record_interaction_stamps_telemetry_fields(project) -> None:
     assert fetched.latency_ms == 812
 
 
-def test_legacy_record_without_telemetry_fields_loads(project) -> None:
-    """Records written before the telemetry fields existed stay readable."""
+def test_a_record_says_when_it_was_made(project) -> None:
+    """``at`` is required; the other telemetry fields are optional (a call needn't have a surface or session)."""
     root, a, *_ = project
     import json as _json
 
-    legacy = {
+    record = {
         "id": "interaction_01J0000000000000000000",
         "prompt_name": "ExplainThisElement",
         "prompt_inputs": {},
         "model_id": "x",
         "target_ids": [a.id],
         "related_attributes": [],
-        "response_summary": "old record",
-        "response_full": None,
+        "response_summary": "a record",
         "proposal_ids": [],
         "adoption": "pending",
-        "approved_by": None,
         "token_usage": {},
-        "cost_usd": None,
-        "error_class": None,
-        "error_message": None,
-        "raw_response_excerpt": None,
     }
     path = root / "ai" / "interactions.jsonl"
     with open(path, "a", encoding="utf-8") as f:
-        f.write(_json.dumps(legacy) + "\n")
+        f.write(_json.dumps({**record, "at": "2026-11-02T09:30:00Z"}) + "\n")
 
-    fetched = inter_ops.get_interaction(legacy["id"], root=root)
-    assert fetched.response_summary == "old record"
-    assert fetched.at is None
-    assert fetched.surface is None
-    assert fetched.session_id is None
-    assert fetched.latency_ms is None
-    assert fetched.rejection_reason is None
+    fetched = inter_ops.get_interaction(record["id"], root=root)
+    assert fetched.response_summary == "a record" and fetched.at is not None
+    assert fetched.surface is None and fetched.session_id is None and fetched.latency_ms is None
+
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(_json.dumps({**record, "id": "interaction_01J0000000000000000001"}) + "\n")
+    with pytest.raises(ValueError):
+        inter_ops.list_interactions(root=root)
 
 
 def test_set_adoption_records_rejection_reason(project) -> None:

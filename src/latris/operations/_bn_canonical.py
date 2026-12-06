@@ -57,7 +57,7 @@ def expand_noisy_or(entry: NoisyOrEntry, state_spaces: dict[str, list[str]]) -> 
         else [()]
     )
     rows: list[CPTRow] = []
-    active_index = list(entry.states).index(entry.active_state)
+    active_index = list(entry.states).index(entry.active)
     for combo in combos:
         inactive_product = 1.0 - entry.leak
         for p, state in zip(entry.parents, combo, strict=True):

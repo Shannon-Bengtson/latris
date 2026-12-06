@@ -4,9 +4,9 @@ Commit subjects name what changed by ID (``Maturity → approved: node_01J…``,
 ``Set preferred version: version_01J…``): right for the log, where an ID never
 goes stale, and unreadable in a list of recent changes. This reads the log and
 puts each ID's current name in its place — a factor's label, a link's two ends,
-a version's or dataset's name — so history written before this existed reads
-well too. An ID that names nothing any more (a factor since removed) becomes
-its kind ("a factor").
+a version's or dataset's name. Commit subjects are history git keeps as it was
+written, so the names are put in when the log is read, never stored. An ID that
+names nothing any more (a factor since removed) becomes its kind ("a factor").
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ _KIND_WORDS = {
 
 def _names(root: Path) -> dict[str, str]:
     """ID → what a person calls it, for everything that has a name. Best effort: a project that can't be
-    read (mid-merge, an older layout) still lists its activity, with kinds in place of names."""
+    read (mid-merge) still lists its activity, with kinds in place of names."""
     names: dict[str, str] = {}
     try:
         from latris.operations.nodes import list_nodes

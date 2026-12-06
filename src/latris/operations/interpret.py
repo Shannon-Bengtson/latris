@@ -168,7 +168,8 @@ def _merge_into_model_wide(store: InterpretationStore, paths) -> None:
         if written and not merged.prose.strip():
             latest = written[-1]
             merged.prose, merged.generation_state = latest.prose, latest.generation_state
-            merged.claims_at_generation = []  # written against one type's claims: can't be judged stale
+            # written against one type's claims: against the model's, it shows as stale until rewritten
+            merged.claims_at_generation = list(latest.claims_at_generation)
             merged.updated_at = latest.updated_at
         store.sections = [s for s in store.sections if s not in per_type]
         merged.claims = extract_claims(section_type, MODEL_WIDE, root=paths.root)

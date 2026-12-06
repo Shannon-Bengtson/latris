@@ -1516,7 +1516,7 @@ def _render_modelling_approach(paths: ProjectPaths) -> list[str]:
 
 def _prose_is_stale(section, paths: ProjectPaths) -> bool:
     """The section's prose rests on claims the model no longer gives (see ``InterpretSection.is_stale``)."""
-    if not section.prose.strip() or not section.claims_at_generation:
+    if not section.prose.strip():
         return False
     from latris.operations.interpret import extract_claims
 

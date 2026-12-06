@@ -116,9 +116,9 @@ class Contract(_Base):
 
     model_type: str
     description: str = ""
-    # The latris that last wrote this contract, so a caller knows which to install. Not part of the
-    # interface (``operations/contract.contract_hash``); None on a contract written before 0.23.
-    latris_version: str | None = None
+    # The latris that last wrote this contract, so a caller knows which to install (saving stamps it). Not
+    # part of the interface (``operations/contract.contract_hash``).
+    latris_version: str
     inputs: list[ContractInput] = Field(default_factory=list)
     outputs: list[ContractOutput] = Field(default_factory=list)
 

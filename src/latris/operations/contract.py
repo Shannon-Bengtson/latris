@@ -341,6 +341,13 @@ def check(model_type: str | None = None, *, root: Path | None = None) -> list[st
 # ── writes ───────────────────────────────────────────────────────────
 
 
+def _new(model_type: str, **fields: Any) -> Contract:
+    """A contract this latris is writing."""
+    import latris
+
+    return Contract(model_type=model_type, latris_version=latris.__version__, **fields)
+
+
 def _save(paths: ProjectPaths, contract: Contract, subject: str, body: str = "") -> str:
     import latris
 
@@ -389,7 +396,7 @@ def draft(model_type: str, *, root: Path | None = None) -> Contract:
             name = _unique(slugify(c.label), taken)
             taken.add(name)
             outputs.append(_output_from(c, name))
-    return Contract(model_type=model_type, inputs=inputs, outputs=outputs)
+    return _new(model_type, inputs=inputs, outputs=outputs)
 
 
 def init(model_type: str, *, replace: bool = False, root: Path | None = None) -> tuple[Contract, str]:
@@ -453,7 +460,7 @@ def set_input(
     it already is (only what is given)."""
     paths = require_project(root)
     c = _candidate(paths, target, predictor_for(model_type, paths).inputs(), "an input", cell)
-    contract = get(model_type, root=paths.root) or Contract(model_type=model_type)
+    contract = get(model_type, root=paths.root) or _new(model_type)
     current = next((i for i in contract.inputs if entry_key(i) == c.key), None)
     taken = {i.name for i in contract.inputs if i is not current}
     base = current.model_dump() if current else _input_from(c, _unique(slugify(c.label), taken)).model_dump()
@@ -500,7 +507,7 @@ def set_output(
     paths = require_project(root)
     predictor = predictor_for(model_type, paths)
     c = _candidate(paths, target, predictor.outputs(), "an output", cell)
-    contract = get(model_type, root=paths.root) or Contract(model_type=model_type)
+    contract = get(model_type, root=paths.root) or _new(model_type)
     name = name or slugify(c.label)
     current = next((o for o in contract.outputs if o.name == name), None)
     if current is not None and entry_key(current) != c.key:

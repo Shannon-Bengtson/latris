@@ -79,7 +79,7 @@ def _elicitation_session(entry: Any, paths: ProjectPaths) -> Any:
 
 
 def _as_interaction(r: Any, _paths: ProjectPaths) -> dict:
-    return {"author": r.approved_by, "agent": r.model_id, "at": r.at or _made(r.id), "read": list(r.target_ids),
+    return {"author": r.approved_by, "agent": r.model_id, "at": r.at, "read": list(r.target_ids),
             "summary": f"{r.prompt_name}: {r.response_summary}" if r.response_summary else r.prompt_name}
 
 

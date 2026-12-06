@@ -85,13 +85,13 @@ def _noisy_ors(r) -> None:
         return
     t = _table("Node", "Causes", "Leak", "Effect")
     for e in r.noisy_or:
-        t.add_row(escape(e.label), str(len(e.links)), f"{e.leak:g}", escape(e.active_state))
+        t.add_row(escape(e.label), str(len(e.links)), f"{e.leak:g}", escape(e.active))
     console.print(t)
 
 
 def _noisy_or_set(e, sha) -> None:
     console.print(f"[green]set[/green] Noisy-OR on {escape(e.label)} ({len(e.links)} cause(s), leak {e.leak}, "
-                  f"effect = {escape(e.active_state)}) · {_sha(sha)}")
+                  f"effect = {escape(e.active)}) · {_sha(sha)}")
 
 
 def _learned(r, sha) -> None:

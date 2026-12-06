@@ -89,7 +89,7 @@ def _show(d: dict[str, Any]) -> None:
         f"milestone {review['milestone']['name']!r} ({review['milestone']['maturity']})"
         if review["milestone"] else "",
         f"commit {(p['commit'] or '(none)')[:10]}" + (" with unsaved changes" if p["uncommitted_changes"] else "")
-        + f" · written with latris {p['written_with'] or '(not recorded)'}",
+        + f" · written with latris {p['written_with']}",
     ):
         if line:
             console.print(f"[dim]{escape(line)}[/dim]", soft_wrap=True)
@@ -181,7 +181,7 @@ def _predicted(result: dict[str, Any]) -> None:
     console.print(f"[dim]{escape(p['project'] or '')} at commit {(p['commit'] or '(none)')[:10]}"
                   + (f" ({escape(p['ref'])})" if p["ref"] else "") + f", contract {p['contract_hash']}"
                   + (f", {stood}" if stood else "")
-                  + (f", written with latris {p['written_with']}" if p["written_with"] else "")
+                  + f", written with latris {p['written_with']}"
                   + ". Nothing was recorded.[/dim]")
 
 

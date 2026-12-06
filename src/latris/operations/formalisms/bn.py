@@ -653,7 +653,7 @@ def _export(paths, labels: dict[str, str]):
             ))
     noisy = [
         SpecNoisyOr(
-            node=labels[e.target_id], leak=e.leak, origin=e.origin, source=e.source_id, active=e.active_state,
+            node=labels[e.target_id], leak=e.leak, origin=e.origin, source=e.source_id, active=e.active,
             causes=[SpecNoisyOrCause(parent=labels[c.parent_id], active_state=c.active_state, probability=c.prob)
                     for c in e.links if c.parent_id in labels],
         )
