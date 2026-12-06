@@ -80,8 +80,17 @@ def test_help_exits_zero(path: tuple[str, ...], cmd) -> None:
 
 @pytest.fixture
 def _offline(monkeypatch: pytest.MonkeyPatch):
-    """Mock AI with the placeholder responses, and a keyring that refuses
-    everything, so no command reaches a model or the machine's real keyring."""
+    """Mock AI with the placeholder responses, a keyring that refuses
+    everything, and no network (a request fails as it does offline), so no
+    command reaches a model, the machine's real keyring or a web service
+    such as OpenAlex, and the suite answers the same on any machine."""
+    import httpx
+
+    def no_network(url: str, *_a: object, **_kw: object) -> httpx.Response:
+        raise httpx.ConnectError("offline in tests", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", no_network)
+    monkeypatch.setattr(httpx, "post", no_network)
     monkeypatch.setenv("LATRIS_AI_MOCK", "1")
     MockAdapter.reset_shared()
     register_gui_defaults()
