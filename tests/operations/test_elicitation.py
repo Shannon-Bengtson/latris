@@ -141,3 +141,19 @@ def test_a_report_lists_the_recorded_sessions(project: Path, price: str) -> None
     assert "_None._" not in section
     assert "2026-01-02" in section and "facilitated by Alice" in section and "Dr A, Dr B" in section
     assert "Price/confidence" in section
+
+
+@pytest.mark.parametrize(("model_type", "attribute", "value"), [("cld", "polarity", "+"), ("fcm", "weight", "0.5")])
+def test_finalise_marks_a_model_types_own_attribute(project: Path, price: str, model_type: str, attribute: str,
+                                                    value: str) -> None:
+    """Each model type's attributes are found from the registry, not one type's file named in the code."""
+    from latris.operations.edges import add_edge
+    from latris.operations.view_attributes import get_view_attributes, set_view_attribute
+
+    demand = add_node("Demand", root=project)[0].id
+    link = add_edge(price, demand, root=project)[0].id
+    set_view_attribute(link, model_type, attribute, value, root=project)
+    session, _ = _start(project, [(link, attribute)])
+    el.finalise_session(session.id, root=project)
+    (entry,) = get_view_attributes(model_type, attribute, root=project).entries  # type: ignore[attr-defined]
+    assert (entry.origin, entry.source_id) == ("human-elicited", session.id)

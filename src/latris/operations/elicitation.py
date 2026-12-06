@@ -8,9 +8,13 @@ from __future__ import annotations
 import re
 from datetime import date
 from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
 
 from latris.operations._actor import check
 from latris.operations.commit import auto_commit
+from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import (
@@ -181,6 +185,26 @@ def aggregate_session(
     return session, sha
 
 
+
+def _attribute_stores(paths: ProjectPaths) -> list[tuple[Path, type[BaseModel]]]:
+    """Every store an elicited attribute can live in: the shared ones, then each model type's own
+    (`ModelTypeSpec.model_attributes`, from the registry) whose file exists."""
+    import latris.operations._activations  # noqa: F401 — fills ATTR_SET_MODELS
+    from latris.operations.activation import ATTR_SET_MODELS
+    from latris.schema import ConfidenceSet, DescriptionSet
+    from latris.schema.model_types import list_model_types
+
+    stores: list[tuple[Path, type[BaseModel]]] = [
+        (paths.descriptions_yaml, DescriptionSet),
+        (paths.confidence_yaml, ConfidenceSet),
+    ]
+    for spec in list_model_types():
+        for attribute in spec.model_attributes:
+            path = paths.view_attribute_path(spec.id, attribute)
+            if path.exists() and attribute in ATTR_SET_MODELS:
+                stores.append((path, ATTR_SET_MODELS[attribute]))
+    return stores
+
 def finalise_session(
     session_id: str,
     *,
@@ -196,18 +220,13 @@ def finalise_session(
 
     # Update provenance on affected attributes
     changed_files = [session_file]
-    from latris.schema import ConfidenceSet, DescriptionSet, PolaritySet
-
-    for attr_file, model_cls in (
-        (paths.descriptions_yaml, DescriptionSet),
-        (paths.confidence_yaml, ConfidenceSet),
-        (paths.view_attribute_path("cld", "polarity"), PolaritySet),
-    ):
-        store = load_model_or_default(model_cls, attr_file)
+    for attr_file, model_cls in _attribute_stores(paths):
+        store: Any = load_model_or_default(model_cls, attr_file)  # every attribute set has ``entries``
         modified = False
         for ta in session.target_attributes:
             for entry in store.entries:
-                if entry.target_id == ta.target_id and entry.attribute == ta.attribute:
+                if (entry.target_id == ta.target_id and getattr(entry, "attribute", None) == ta.attribute
+                        and "origin" in type(entry).model_fields):
                     entry.origin = "human-elicited"
                     entry.checked = check(paths.root)
                     entry.source_id = session.id
