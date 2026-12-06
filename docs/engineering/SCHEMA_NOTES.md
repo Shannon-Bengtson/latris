@@ -433,7 +433,7 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
 
 | Kind | Adds | Closed as |
 |---|---|---|
-| `Evidence` (always names an `attribute`) | one of `bibkey` (a source) or `dataset_id` (a dataset, with `column_names`, `statistic`, `value`), and its audit axes: `verified_by`, `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
+| `Evidence` (always names an `attribute`) | one of `bibkey` (a source) or `dataset_id` (a dataset, with `column_names`, `statistic`, `value`), and its audit axes: `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
 | `Assumption` | | `withdrawn` |
 | `Decision` (needs a `rationale`) | | `reversed` |
 | `Exclusion` (needs a `rationale`) | | `lifted` |
@@ -558,8 +558,8 @@ test keeps the names the block replaced from coming back: one name for who
 no operation ever wrote).
 
 Evidence carries the block like every other entry, beside its own audit
-axes (`verified_by`, `source_access`, `support_verdict`, quote), which say
-what was read and what was found. Its `checked` is written by a person's
+axes (`source_access`, `support_verdict`, quote), which say
+what was read and what was found. Who attached it is its `origin`. Its `checked` is written by a person's
 citation check and by nothing else: there is no second step.
 
 `origin` says where a thing came from and never changes when someone

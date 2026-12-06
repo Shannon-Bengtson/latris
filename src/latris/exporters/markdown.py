@@ -652,7 +652,7 @@ def _section_evidence(rep: _Report) -> None:
             def _tags(link) -> list[tuple[str, str]]:
                 # A source against a claim is marked "against" (below); its
                 # check, like any other, says what the source was read as.
-                tags = [("by", link.verified_by), ("source", link.source_access)]
+                tags = [("by", "ai" if link.origin == "ai-proposed" else "human"), ("source", link.source_access)]
                 verdict = link.support_verdict
                 if link.stance == "against" and verdict == "contradicts":
                     verdict = "confirmed_against"

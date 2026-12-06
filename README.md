@@ -413,8 +413,8 @@ latris view set cld <edge-id> polarity + --rationale "More hours, more exhaustio
 latris ref add smith2021 --title "Volunteer burnout" --author "Smith, J" --year 2021
 latris ref snapshot smith2021 --url "https://..." --extract "Abstract: ..."   # what you read
 latris ref add jones2019 --title "..." --cited-via smith2021   # read only as described in smith2021
-latris evidence add <edge-id> polarity smith2021 --verified-by ai
-latris evidence add <edge-id> polarity tuohy2015 --verified-by ai --contradicts   # a source against the link
+latris evidence add <edge-id> polarity smith2021
+latris evidence add <edge-id> polarity tuohy2015 --contradicts   # a source against the link
 latris evidence check "Workload -> Burnout" polarity smith2021 supports --by ai \
   --rationale "Hours predicted exhaustion." --quote "hours predicted emotional exhaustion"   # copied, not paraphrased
 latris ref edit smith2021 --doi 10.1234/abcd     # correct a source (also --title, --url, ...; "" clears)

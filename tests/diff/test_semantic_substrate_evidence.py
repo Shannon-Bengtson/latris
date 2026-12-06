@@ -205,7 +205,6 @@ def test_evidence_on_the_model_as_a_whole() -> None:
     ("changes", "part"),
     [
         ({"origin": "ai-proposed"}, "origin: human-direct → ai-proposed"),
-        ({"verified_by": "ai"}, "verified_by: human → ai"),
         ({"source_access": "abstract"}, "source_access: title_only → abstract"),
         ({"support_verdict": "contradicts"}, "support_verdict: unverified → contradicts"),
         ({"stance": "against"}, "stance: for → against"),

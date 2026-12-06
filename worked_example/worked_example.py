@@ -984,8 +984,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ref", "add", "jones2018", "--title", "Rostering and retention (illustrative)", "--year", "2018",
             "--cited-via", "smith2021"])
     ex.run(["ref", "edit", "jones2018", "--doi", "https://doi.org/10.5555/rostering.2018"])
-    ex.run(["evidence", "add", "Volunteer burnout -> Volunteer departures", "polarity", "jones2018",
-            "--verified-by", "ai"])
+    ex.run(["evidence", "add", "Volunteer burnout -> Volunteer departures", "polarity", "jones2018"])
     ex.run(["evidence", "remove", "Volunteer burnout -> Volunteer departures", "polarity", "jones2018",
             "--rationale", "Only read second-hand; not enough on its own."])
     ex.run(["ref", "remove", "jones2018", "--rationale", "No longer cited."])

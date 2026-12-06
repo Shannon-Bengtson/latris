@@ -122,7 +122,7 @@ class CrossReferenceCheckResult(_Base):
                 link.target_id,
                 link.attribute,
                 link.bibkey,
-                verified_by="ai",
+                origin="ai-proposed",
                 notes=link.rationale or None,
                 root=paths.root,
             )
@@ -217,7 +217,7 @@ class EvidenceGapsScanResult(_Base):
                 link.target_id,
                 link.attribute,
                 link.bibkey,
-                verified_by="ai",
+                origin="ai-proposed",
                 notes=link.rationale or None,
                 root=paths.root,
             )

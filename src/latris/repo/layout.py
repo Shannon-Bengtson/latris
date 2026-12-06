@@ -202,12 +202,6 @@ class ProjectPaths:
         return self.provenance_dir / "decisions.yaml"
 
     @property
-    def library_origin_yaml(self) -> Path:
-        """Where projects made before the import record said which library model they started from.
-        Read for those; nothing writes it (``imports_yaml`` holds the record now)."""
-        return self.provenance_dir / "library-origin.yaml"
-
-    @property
     def imports_yaml(self) -> Path:
         """The models brought into the project: a library model, a share link, a spec from another
         project (``operations/imports``)."""

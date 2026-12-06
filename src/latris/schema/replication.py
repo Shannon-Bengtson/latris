@@ -206,8 +206,9 @@ class Replication(SchemaModel):
 
 
 class LibraryOrigin(SchemaModel):
-    """The library model a project started from (``provenance/library-origin.yaml``): which one, and the
-    Latris version that built it. The project is the person's own from then on; this only says where it began."""
+    """The library model a project started from, read from the record of its import
+    (``provenance/imports.yaml``): which one, and the Latris version that built it. The project is the
+    person's own from then on; this only says where it began."""
 
     id: str
     title: str

@@ -388,8 +388,6 @@ def _diff_evidence(
         parts: list[str] = []
         if o.origin != n.origin:
             parts.append(f"origin: {o.origin} → {n.origin}")
-        if o.verified_by != n.verified_by:
-            parts.append(f"verified_by: {o.verified_by} → {n.verified_by}")
         if o.source_access != n.source_access:
             parts.append(f"source_access: {o.source_access} → {n.source_access}")
         if o.support_verdict != n.support_verdict:

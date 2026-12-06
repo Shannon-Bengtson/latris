@@ -250,7 +250,7 @@ latris ref import-doi <doi>                 # add one by DOI, with OpenAlex's de
 latris ref snapshot <bibkey> --url <url> --extract "..." [--kind abstract|landing_page_text|full_text_excerpt]   # keep a fetched passage against a reference
 latris ref fetch <bibkey> [--url <url>]   # fetch a reference's full text (default: its url, or doi.org/<doi>)
 
-latris evidence add <target> <attribute> <bibkey> [--verified-by human|ai] [--statement "..."] [--contradicts]
+latris evidence add <target> <attribute> <bibkey> [--statement "..."] [--contradicts]
 latris evidence add <target> <attribute> --dataset <name> [--column <column>]... [--statistic pearson] [--value "r=0.72"] [--statement "..."] [--rationale "..."]   # a dataset as the evidence
 latris evidence check <target> <attribute> <bibkey> supports|against|off-topic|too-little|unchecked     --rationale "..." [--quote "..."] [--by human|ai]
     # --quote is looked up in the source's stored text (snapshot, fetched full text, abstract);

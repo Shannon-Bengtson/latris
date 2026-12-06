@@ -487,8 +487,8 @@ class _Build:
             self.cited.add((target, attribute, c.key))
             with stamped_as(c.origin), written_by_person(self._person(c.by or self.spec.by)):
                 add_evidence(
-                    target, attribute, c.key, verified_by=self.verified_by, notes=c.notes,  # type: ignore[arg-type]
-                    contradicts=against, root=self.root,
+                    target, attribute, c.key, origin=c.origin or formalisms.default_origin(self.verified_by),
+                    notes=c.notes, contradicts=against, root=self.root,
                 )
             self.result.citations += 1
             if c.check is not None:

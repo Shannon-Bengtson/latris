@@ -14,7 +14,7 @@ from latris.operations.errors import NotFoundError
 from latris.operations.replications import list_replications
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import load_model
 from latris.schema import EvidenceLog, ProjectFoundation, Substrate
 from latris.schema.replication import LibraryOrigin
 
@@ -37,12 +37,6 @@ def test_unknown_model() -> None:
         library.get_checks("nope")
 
 
-def test_origin_round_trips(tmp_path: Path) -> None:
-    origin = LibraryOrigin(id="asia", title="Asia", latris_version="1.2.3")
-    dump_model(origin, tmp_path / "o.yaml")
-    assert load_model(LibraryOrigin, tmp_path / "o.yaml") == origin
-
-
 def test_new_project(tmp_path: Path, git_identity: tuple[str, str]) -> None:
     root = tmp_path / "front-door"
     loaded = library.new_project("pearl-front-door", root)
@@ -61,7 +55,7 @@ def test_citations_are_recorded_as_unread(tmp_path: Path, git_identity: tuple[st
     # Nobody has read the sources for this project, so the citations aren't a person's.
     library.new_project("asia", tmp_path / "asia")
     links = load_model(EvidenceLog, ProjectPaths(tmp_path / "asia").evidence_yaml).entries
-    assert links and {link.verified_by for link in links} == {"ai"}
+    assert links and "human-direct" not in {link.origin for link in links}
 
 
 def test_load_into_an_empty_project(empty_project_root: Path) -> None:
@@ -123,8 +117,9 @@ def test_replicate_build_records_nothing_as_a_persons(tmp_path: Path, git_identi
     library.new_project("nureg-pressure-tank", tmp_path / "loaded")
     for root in (tmp_path / "built", tmp_path / "loaded"):
         text = _yaml_text(root)
-        assert not _CHECKED.search(text) and "verified_by: human" not in text, root.name
-        assert "verified_by: ai" in text
+        assert not _CHECKED.search(text), root.name
+        links = load_model(EvidenceLog, ProjectPaths(root).evidence_yaml).entries
+        assert links and "human-direct" not in {link.origin for link in links}, root.name
 
     # What "human" would have recorded (a person building the spec themselves), so the check above means something.
     init_project(tmp_path / "by-hand", statement="Q?")

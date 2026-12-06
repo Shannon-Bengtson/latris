@@ -89,7 +89,7 @@ class Evidence(Entry):
 
     Its own axes say what was read and what was found, which the provenance fields can't:
 
-    - ``verified_by``: who attached it (a person or an AI)
+    - ``origin`` (the shared block): who attached it (a person, or an AI's proposal)
     - ``source_access``: what the citer actually saw
     - ``support_verdict``: whether the source backs the specific claim
     - ``quote`` + ``quote_location``: the supporting passage, word for word
@@ -113,7 +113,6 @@ class Evidence(Entry):
     value: str | None = None
 
     # Audit axes
-    verified_by: Literal["human", "ai"] = "human"
     source_access: SourceAccess = "title_only"
     support_verdict: SupportVerdict = "unverified"
     stance: Literal["for", "against"] = "for"

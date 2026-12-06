@@ -23,6 +23,7 @@ from latris.schema import (
     ReferenceLibrary,
     SupportVerdict,
 )
+from latris.schema.common import ProvenanceOrigin
 
 
 def _load_library(paths) -> ReferenceLibrary:
@@ -36,7 +37,7 @@ def add_evidence(
     attribute: str,
     bibkey: str,
     *,
-    verified_by: Literal["human", "ai"] = "human",
+    origin: ProvenanceOrigin | None = None,
     notes: str | None = None,
     contradicts: bool = False,
     root: Path | None = None,
@@ -47,6 +48,9 @@ def add_evidence(
     (``stance="against"``): it stays on the same link as the supporting
     sources, so reports can show both sides. Like any citation it is not
     yet checked; ``set_evidence_support_verdict`` records a check.
+
+    ``origin`` says who attached it; left out, it is whoever is writing now (a person, an agent driving
+    the CLI, or the AI proposal being applied).
     """
     paths = require_project(root)
 
@@ -86,7 +90,7 @@ def add_evidence(
         attribute=attribute,
         bibkey=bibkey,
         statement=(notes or "").strip(),
-        verified_by=verified_by,
+        **({"origin": origin} if origin else {}),
         source_access=source_access,
         stance="against" if contradicts else "for",
     )
@@ -97,7 +101,7 @@ def add_evidence(
     sha = auto_commit(
         paths.root,
         subject=f'Attached {"contradicting " if contradicts else ""}evidence "{bibkey}" to {target_label}/{attribute}',
-        body=f"target: {target_id or 'model'}\nattribute: {attribute}\nverified_by: {verified_by}",
+        body=f"target: {target_id or 'model'}\nattribute: {attribute}\norigin: {link.origin}",
         paths=[paths.evidence_yaml],
     )
     return link, sha
@@ -195,7 +199,7 @@ def set_evidence_support_verdict(
     """Record a check: whether the source supports the claim it is cited for.
 
     ``checked_by`` (a person reading the source, or an AI) is recorded with
-    the reason; ``verified_by`` keeps saying who attached the citation.
+    the reason; ``origin`` keeps saying who attached the citation.
     The reason is appended to the citation's ``rationale``, one line per
     check, so the audit chain stays in the YAML alongside the commit message.
 

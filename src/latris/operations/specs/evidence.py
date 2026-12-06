@@ -33,9 +33,6 @@ class EvidenceAddInput(BaseModel):
     columns: list[str] = Opt([], "--column", help="With --dataset: a column it rests on (repeatable).")
     statistic: str | None = Opt(None, "--statistic", help="With --dataset: what was measured (e.g. pearson).")
     value: str | None = Opt(None, "--value", help="With --dataset: what it came to (e.g. \"r=0.72\").")
-    verified_by: str | None = Opt(
-        None, "--verified-by", help="human | ai — who attached the citation (default: human; ai when an AI agent "
-        "runs this). Whether the source supports the claim is recorded separately, with `latris evidence check`.")
     statement: str | None = Opt(None, "--statement", "-s", help="What the source is cited for, in your words.")
     rationale: str | None = rationale_opt("With --dataset: why the data bears on the claim.")
     contradicts: bool = Opt(False, "--contradicts", help="The source argues against this claim (evidence against, "
@@ -64,11 +61,9 @@ def add(inp: EvidenceAddInput, ctx: OpContext) -> Done[Evidence]:
         return Done(link, sha)
     if not inp.bibkey:
         raise ValueError("Name the source: a reference key, or --dataset for a dataset in the project.")
-    by = ctx.by(inp.verified_by)
-    if by not in {"human", "ai"}:
-        raise ValueError("--verified-by must be 'human' or 'ai'.")
-    link, sha = evidence.add_evidence(inp.target, inp.attribute or "description", inp.bibkey,
-                                      verified_by=by,  # type: ignore[arg-type]
+    # Who attached it is its origin: an AI agent running this attaches it as its proposal.
+    origin = "ai-proposed" if ctx.by(None) == "ai" else None
+    link, sha = evidence.add_evidence(inp.target, inp.attribute or "description", inp.bibkey, origin=origin,
                                       notes=inp.statement, contradicts=inp.contradicts, root=ctx.root)
     return Done(link, sha)
 

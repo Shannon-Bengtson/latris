@@ -107,7 +107,7 @@ def _bind_entity_provenance(
         created.append(entry.id)
     for bibkey in source_bibkeys:
         if bibkey in known_bibkeys:
-            add_evidence(target_id, "existence", bibkey, verified_by="ai", root=paths.root)
+            add_evidence(target_id, "existence", bibkey, origin="ai-proposed", root=paths.root)
     if confidence and confidence.strip().lower() in _VALID_CONFIDENCE:
         # Non-destructive: don't clobber an existing confidence on a reused node.
         set_attribute(
