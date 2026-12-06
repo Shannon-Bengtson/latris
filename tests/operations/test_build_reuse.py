@@ -86,11 +86,11 @@ def test_routes_preview_then_build(sd_bathtub_root):
 
     c = TestClient(create_app(project_root=sd_bathtub_root))
     spec = _spec().model_dump(mode="json", by_alias=True, exclude_none=True)
-    refused = c.post("/api/build/preview", json={"spec": spec}).json()
+    refused = c.post("/api/build", json={"spec": spec, "dry_run": True}).json()["result"]
     assert refused["ok"] is False and refused["problems"]
-    p = c.post("/api/build/preview", json={"spec": spec, "existing": "reuse"}).json()
+    p = c.post("/api/build", json={"spec": spec, "reuse": True, "dry_run": True}).json()["result"]
     assert p["ok"] and p["result"]["reused_factors"] == 1 and p["changes"]
-    r = c.post("/api/build", json={"spec": spec, "existing": "reuse"})
+    r = c.post("/api/build", json={"spec": spec, "reuse": True})
     assert r.status_code == 200 and r.json()["commit_sha"]
 
 
@@ -100,8 +100,8 @@ def test_routes_take_the_spec_as_written(sd_bathtub_root):
     from latris.server.app import create_app
 
     c = TestClient(create_app(project_root=sd_bathtub_root))
-    p = c.post("/api/build/preview", json={"text": SPEC, "existing": "reuse"}).json()  # YAML, as in a file
+    p = c.post("/api/build", json={"text": SPEC, "reuse": True, "dry_run": True}).json()["result"]  # YAML, as in a file
     assert p["ok"] and p["result"]["factors"] == 1
-    assert c.post("/api/build/preview", json={"text": SPEC, "spec": {}}).status_code == 422
-    bad = c.post("/api/build/preview", json={"text": "factors: [oops"})
+    assert c.post("/api/build", json={"text": SPEC, "spec": {}, "dry_run": True}).status_code == 422
+    bad = c.post("/api/build", json={"text": "factors: [oops", "dry_run": True})
     assert bad.status_code == 422 and "not valid YAML or JSON" in bad.json()["detail"]

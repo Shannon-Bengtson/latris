@@ -35,9 +35,9 @@ def test_gates_and_checks(client: TestClient) -> None:
     client.post("/api/model-choices/select", json={"model_type_id": "cld", "rationale": "Feedback"})
     gates = client.get("/api/gates").json()
     assert [(g["from_stage"], g["to_stage"]) for g in gates][-1] == ("interpret", "communicate")
-    into = client.get("/api/gates/analyse", params={"model_type": "cld"}).json()
+    into = client.get("/api/gates", params={"stage": "analyse", "model_type": "cld"}).json()
     assert into["to_stage"] == "analyse" and into["model_types"] == ["cld"]
-    assert client.get("/api/gates/nowhere").status_code == 422
+    assert client.get("/api/gates", params={"stage": "nowhere"}).status_code == 422
     assert client.get("/api/checks/integrity").json()["ok"] is True
     assert isinstance(client.get("/api/checks/coherence").json(), list)
 

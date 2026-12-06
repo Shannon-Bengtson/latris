@@ -207,7 +207,7 @@ def test_handover_route(project: Path) -> None:
     from latris.server.app import create_app
 
     client = TestClient(create_app(project_root=project))
-    body = client.get("/api/gates/communicate").json()
+    body = client.get("/api/gates", params={"stage": "communicate"}).json()
     assert body["ready"] is False
     item = next(i for i in body["items"] if i["kind"] == "unsourced_links")
     assert set(item) >= {"fix", "command", "area", "target_ids", "examples", "model_type"}

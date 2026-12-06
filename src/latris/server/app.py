@@ -60,6 +60,7 @@ from latris.server.routes import (
     layout,
     library,
     lineage,
+    link,
     maturity,
     model_tests,
     model_types,
@@ -331,6 +332,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(results.router)
     app.include_router(scenarios.router)
     app.include_router(history.router)
+    app.include_router(history.changes)
     app.include_router(layout.router)
     app.include_router(lineage.router)
     app.include_router(library.router)
@@ -341,6 +343,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(datasets.router)
     app.include_router(findings.router)
     app.include_router(build.router)
+    app.include_router(link.router)
     app.include_router(interpret.router)
     app.include_router(completeness.router)
     app.include_router(compose.router)

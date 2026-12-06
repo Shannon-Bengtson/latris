@@ -47,18 +47,6 @@ def checkpoint_text(c: ops.Checkpoint) -> str:
     return "\n".join(lines)
 
 
-def open_checkpoint_for_agent() -> ops.Checkpoint | None:
-    """The open checkpoint when an AI agent is driving the CLI (people at a terminal aren't nagged)."""
-    from latris.cli._agent import detected_agent
-
-    if detected_agent() is None:
-        return None
-    try:
-        return ops.open_checkpoint()
-    except (OSError, ValueError, LookupError):
-        return None
-
-
 def _show(report: ops.CheckpointReport) -> None:
     console.print(f"pace: {'just build (no checkpoints)' if report.pace == 'just_build' else 'ask the person'}")
     for s in report.checkpoints:

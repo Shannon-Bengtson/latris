@@ -93,7 +93,13 @@ def route_places(app: Any) -> list[tuple[str, str, str | None]]:
 
 
 def composite_places(func: Callable[..., Any]) -> tuple[str, ...]:
-    """The places a composite command or route can carry out: its module's ``CARRIES``."""
+    """The places a composite command or route can carry out: its module's ``CARRIES`` (for one built from an
+    operation's spec, the spec module's)."""
+    name = getattr(func, "__latris_operation__", None)
+    if name:
+        from latris.operations.spec import OPERATIONS
+
+        func = OPERATIONS[name].fn
     module = sys.modules.get(getattr(func, "__module__", "") or "")
     return tuple(getattr(module, "CARRIES", ()))
 

@@ -74,6 +74,8 @@ def endpoint(op: Operation) -> Any:
     call.__signature__ = inspect.Signature(params)  # type: ignore[attr-defined]
     call.__name__ = op.name.replace(".", "_").replace("-", "_")
     call.__doc__ = op.help
+    call.__latris_place__ = op.step  # type: ignore[attr-defined]
+    call.__latris_operation__ = op.name  # type: ignore[attr-defined]
     return call
 
 

@@ -141,10 +141,11 @@ def test_cli_reference_index_is_current() -> None:
 def test_composites_name_what_they_carry_out(routes) -> None:
     from latris.cli import build_cmd
     from latris.operations.places import composite_places
-    from latris.server.routes import build as build_routes
+    from latris.operations.spec import OPERATIONS
     from latris.server.routes import configure
+    from latris.server.routes._spec import endpoint
 
-    for func in (build_cmd.build, build_routes.build, configure.apply_attributes):
+    for func in (build_cmd.build, endpoint(OPERATIONS["build"]), configure.apply_attributes):
         assert place_of(func) == wf.COMPOSITE
         carried = composite_places(func)
         assert carried and all(wf.is_place(p) and p != wf.COMPOSITE for p in carried), func.__module__

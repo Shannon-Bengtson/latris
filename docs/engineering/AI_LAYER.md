@@ -193,7 +193,9 @@ they add no new mutation paths.
 - **Precedence:** per-call override > env var > keyring > `CredentialError`.
 - **What never happens:** keys in argv (use `typer.prompt(hide_input=True)`);
   keys in repo files (`ai_config.yaml` has a `*_api_key`-substring ValidationError);
-  keys in logs (`ai key list` prints provider + source, never values).
+  keys in logs (`ai key list` prints provider + source, never values);
+  keys through a route or in JSON (`ai key set|list|unset` are commands only, with no
+  operation spec: every other `ai` command is one, with a route).
 
 ## Model resolution
 

@@ -34,7 +34,7 @@ def client(tmp_path: Path, git_identity) -> TestClient:
 
 
 def _kinds(client: TestClient) -> dict[str, dict]:
-    return {i["kind"]: i for i in client.get("/api/gates/communicate").json()["items"]}
+    return {i["kind"]: i for i in client.get("/api/gates", params={"stage": "communicate"}).json()["items"]}
 
 
 def test_handover_names_the_sources(client: TestClient) -> None:

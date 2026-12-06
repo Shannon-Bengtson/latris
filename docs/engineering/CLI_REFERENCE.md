@@ -76,6 +76,13 @@ latris replicate changed [--ask]                 # in a project started from the
 latris --json <group> <command> ...
 ```
 
+These, `init` and `ai key` are commands only, with no operation spec or route: `doctor` checks this
+machine's git; `capabilities`, `foundations` and `docs` read the installed package's registries outside any
+project, and their `--json` is the manifest itself (the app reads model types from `/api/model-types` and
+help from `/api/help/topics`); `init` makes a folder on this machine; and an API key must never travel
+through a route. A command built from an operation (`operations/spec.py`) gives the same JSON as its route;
+the `ai call <prompt>` shortcuts are `ai call run <Prompt>` under a short name.
+
 `--verified`, on the commands that set a value, records that you have
 checked it: the value is stored with `checked` (your name and the time).
 Setting or editing the value again without `--verified` clears that, and a
@@ -157,8 +164,13 @@ latris project update [--name ...] [--question ...] [--background ...] [--audien
 latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen
 latris project retire <model-type> [--rationale "..."] # stop using it; the decision is closed, kept on record
-latris build --spec model.yaml [--verified-by human|ai]   # '-' reads stdin
+latris build --spec model.yaml [--verified-by human|ai] [--reuse] [--dry-run]   # '-' reads stdin
 ```
+
+`build` is one operation with a route (`operations/specs/build.py`): `POST /api/build` takes the spec as
+data (`spec`) or as written in a file (`text`), with `verified_by`, `reuse` and `dry_run` (what it would add,
+reuse and change, or why it can't; nothing changes). Run by an AI agent, its result also carries the open
+`checkpoint`.
 
 `build` adds a whole model from one YAML or JSON spec — `factors` (label,
 kind, description, sources, contradicts), `links` (from, to, kind, polarity,
@@ -460,7 +472,8 @@ latris export spec [-m TYPE]                     # the model as a build spec (wh
 latris link [--model-type cld] [--app-url URL]   # a link that opens the model in the Latris app
 ```
 
-`latris link` needs no network: it packs the project (as a `build` spec:
+`latris link` (and `GET /api/link`, built from the same operation, `operations/specs/link.py`) needs no
+network: it packs the project (as a `build` spec:
 factors, links, evidence for and against, sources, assumptions, open
 questions, findings, open challenges, interpretation prose and the outcome
 — not the git history) into the fragment of an `app.latris.app/open#…`
@@ -1226,7 +1239,9 @@ latris gate communicate             # the handover check: ready for a board? wha
 ```
 
 A gate's light: green, nothing left; yellow, items left, none blocking; red, an item blocks (or an earlier gate
-is red). Prose generation (`interpret generate-prose`) refuses while the gate into Interpret has a blocking item:
+is red). `gate` is one operation with a route (`operations/specs/gate.py`): `GET /api/gates` answers every
+gate, `GET /api/gates?stage=communicate&model_type=…` the one gate. Run by an AI agent, a gate named on its
+own also carries the open `checkpoint` (the server, used by a person, never does). Prose generation (`interpret generate-prose`) refuses while the gate into Interpret has a blocking item:
 required variables the completeness check found missing, where the project's `ai_config.yaml` sets
 `completeness_gate_blocking`.
 
@@ -1319,10 +1334,14 @@ it. Turning it off and on again issues a new link.
 ## Semantic History
 
 ```bash
-latris status
-latris diff [--commits A..B]
-latris log
+latris status                       # uncommitted changes against HEAD
+latris diff [SHA | A..B]            # the working tree's changes; one commit's; or a range's
+latris log [--limit N]              # the commits, most recent first
 ```
+
+Each is one operation with a route (`operations/specs/log.py`, `status.py`, `diff.py`): `GET
+/api/history/log?limit=`, `GET /api/history/status`, `GET /api/history/diff?revrange=`. `status` and `diff`
+answer `{of, events}`: what was compared, and its semantic events.
 
 ## AI
 

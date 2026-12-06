@@ -567,6 +567,17 @@ def open_checkpoint(*, root: Path | None = None) -> Checkpoint | None:
     return checkpoint_report(root=root).open
 
 
+def open_for_agent(agent: str | None, *, root: Path | None = None) -> Checkpoint | None:
+    """The open checkpoint, when an AI agent is acting (a person at a terminal, or in the app, isn't nagged);
+    None when there's none, or it can't be worked out."""
+    if agent is None:
+        return None
+    try:
+        return open_checkpoint(root=root)
+    except (OSError, ValueError, LookupError):
+        return None
+
+
 # ── Recording ─────────────────────────────────────────────────────────────
 
 
