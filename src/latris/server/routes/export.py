@@ -27,7 +27,13 @@ PLACE = {
 router.include_router(spec_router("export"))
 
 
-@router.get("/api/export/markdown")
+class MarkdownResponse(PlainTextResponse):
+    """A Markdown document."""
+
+    media_type = "text/markdown"
+
+
+@router.get("/api/export/markdown", response_class=MarkdownResponse)
 def export_markdown(
     root: Root,
     sections: list[str] | None = Query(default=None),
@@ -35,10 +41,10 @@ def export_markdown(
 ) -> PlainTextResponse:
     paths = ProjectPaths(root)
     content = md_exporter.render(paths, sections=sections, model_type=model_type)
-    return PlainTextResponse(content, media_type="text/markdown")
+    return MarkdownResponse(content)
 
 
-@router.get("/api/export/dot")
+@router.get("/api/export/dot", response_class=PlainTextResponse)
 def export_dot(root: Root, view: str = "system_map") -> PlainTextResponse:
     paths = ProjectPaths(root)
     content = dot_exporter.render(paths, view=view)

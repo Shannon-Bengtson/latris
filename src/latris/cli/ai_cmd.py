@@ -248,11 +248,11 @@ def call_project_view(view: str = typer.Argument(..., help="Target view: cld | d
 # ---------- a task for an external agent ----------
 
 
-def _task(package: dict[str, Any]) -> None:
+def _task(package: Any) -> None:
     import json
 
     # typer.echo, not console.print: rich would wrap long JSON lines and read [...] as markup.
-    typer.echo(json.dumps(package, indent=2, ensure_ascii=False))
+    typer.echo(json.dumps(package.model_dump(mode="json"), indent=2, ensure_ascii=False))
 
 
 command(task_app, "ai.task.emit", human=_task)
@@ -275,9 +275,9 @@ def _chain(r: Any) -> None:
     console.print(f"chain [cyan]{r.session_id}[/cyan] · {r.chain_name} · {r.status}"
                   f" · step {min(r.step_index + 1, r.total_steps)} of {r.total_steps}")
     for i, s in enumerate(r.steps):
-        style = _ADOPTION_STYLE.get(s["adoption"], "white")
-        console.print(f"  {i + 1}. {s['prompt_name']} · [{style}]{s['adoption']}[/{style}]"
-                      f" · {s['interaction_id']}" + (f" · applied {len(s['applied_ids'])}" if s["applied_ids"] else ""))
+        style = _ADOPTION_STYLE.get(s.adoption, "white")
+        console.print(f"  {i + 1}. {s.prompt_name} · [{style}]{s.adoption}[/{style}]"
+                      f" · {s.interaction_id}" + (f" · applied {len(s.applied_ids)}" if s.applied_ids else ""))
     if r.call is not None:
         _called(r.call)
     if r.status == "active":
@@ -311,9 +311,10 @@ def _interactions(r: Any) -> None:
     console.print(table)
 
 
-def _interaction(r: dict[str, Any]) -> None:
+def _interaction(interaction: Any) -> None:
     from latris.schema.ids import id_timestamp
 
+    r = interaction.model_dump(mode="json")
     console.print(f"[bold]id:[/bold] {r['id']}")
     console.print(f"[bold]timestamp:[/bold] {id_timestamp(r['id']).isoformat()}")
     for key in ("prompt_name", "model_id", "adoption", "rejection_reason", "surface", "latency_ms"):

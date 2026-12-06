@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, model_serializer
 
 from latris.operations.spec import OpContext, Opt, operation
+from latris.schema.build_spec import BuildSpec
 
 
 class SpecInput(BaseModel):
@@ -17,12 +18,26 @@ class SpecInput(BaseModel):
                                                                   "the first chosen).")
 
 
+class SpecJson(BuildSpec):
+    """A build spec as ``latris build --spec`` reads it: aliases, and nothing empty or left at its default."""
+
+    # Described as it is read (a field left out takes its default), since that is how it is written.
+    model_config = ConfigDict(json_schema_mode_override="validation")
+
+    @model_serializer(mode="wrap")
+    def _sparse(self, handler: Any):
+        # BuildSpec's own serializer, not this one's (which would call itself); the return isn't annotated, so
+        # the API description is the model's, not a free-form object.
+        return BuildSpec.__pydantic_serializer__.to_python(self, mode="json", by_alias=True, exclude_none=True,
+                                                           exclude_defaults=True)
+
+
 @operation("export.spec", cli="export spec", route=("GET", "/api/export/spec"), step="communicate.sharing",
-           output=dict[str, Any], examples=[{}])
-def spec(inp: SpecInput, ctx: OpContext) -> dict[str, Any]:
+           output=SpecJson, examples=[{}])
+def spec(inp: SpecInput, ctx: OpContext) -> SpecJson:
     """Print the model as a build spec (JSON): what `latris link` carries, and what `latris build --spec`
     reads back — factors, links, sources, the model type's values and its analyses."""
     from latris.operations.share_link import export_spec, spec_data
 
     _, built = export_spec(model_type=inp.model_type, root=ctx.root)
-    return spec_data(built)
+    return SpecJson.model_validate(spec_data(built))

@@ -94,19 +94,31 @@ def set_(inp: SetInput, ctx: OpContext) -> Done[ViewAttributeSet]:
                                  value=inp.value), sha)
 
 
+def _attribute_sets() -> Any:
+    """The file a model-specific attribute's values are kept in: one of the attribute set models the model types
+    register (``operations/activation.py``), whichever the attribute has."""
+    import functools
+    import operator
+
+    import latris.operations._activations  # noqa: F401 — fills the registry
+    from latris.operations.activation import ATTR_SET_MODELS
+
+    return functools.reduce(operator.or_, dict.fromkeys(ATTR_SET_MODELS.values()))
+
+
 class AttributesInput(BaseModel):
     model_type: str = Arg(help="Model type the attribute belongs to.")
     attribute: str = Arg(help="Model-specific attribute.")
 
 
 @operation("view.attributes", cli="view attributes",
-           route=("GET", "/api/views/{model_type}/attributes/{attribute}"), step=STEP, output=dict[str, Any],
+           route=("GET", "/api/views/{model_type}/attributes/{attribute}"), step=STEP, output=_attribute_sets(),
            examples=_attribute_examples)
-def attributes(inp: AttributesInput, ctx: OpContext) -> dict[str, Any]:
+def attributes(inp: AttributesInput, ctx: OpContext) -> BaseModel:
     """The values a model-specific attribute holds, one entry per factor or link that has one."""
     from latris.operations.view_attributes import get_view_attributes
 
-    return get_view_attributes(inp.model_type, inp.attribute, root=ctx.root).model_dump(mode="json")
+    return get_view_attributes(inp.model_type, inp.attribute, root=ctx.root)
 
 
 class RoleInput(BaseModel):
