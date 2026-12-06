@@ -181,7 +181,20 @@ refused at the one door every operation and route goes through
 an earlier one is carried over with `latris export spec` there and `latris
 build --spec` here; a newer one needs a newer Latris.
 
-**Current: v7** (was v6). v7 is the one rule for provenance
+**Current: v8** (was v7). v8 is a hard break with nothing added
+([#154](https://github.com/Shannon-Bengtson/latris/issues/154)): the readers kept for older records are
+gone, and the fields left optional only because older records lacked them are required. Since a project
+from an earlier schema is refused at the door, the schema reads one shape:
+a single report config at the project root, untyped build-spec analyses, `reason`/`argument` in a spec,
+`library-origin.yaml`, `Evidence.verified_by` and an estimate's own `checked`/`reviewed_by` are no longer
+read; `Contract.latris_version`, `Milestone.latris_version`, a noisy-OR entry's `active` and an AI
+interaction's `at` are required; help topics have no `category`; and `GRAPH_TOOLING_AI_MOCK` is gone
+(`LATRIS_AI_MOCK` only). `tests/schema/test_no_shims.py` fails if a comment in `schema/` says a field is
+there for older records. What is kept, and why: the activity log reads history written before version and
+dataset names were recorded (git history can't be rewritten), and a result's key keeps its format so
+recorded results stay findable.
+
+v7 (was v6) is the one rule for provenance
 ([`PROVENANCE.md`](PROVENANCE.md), [#144](https://github.com/Shannon-Bengtson/latris/issues/144)), and it
 lands in steps. So far: `verification` (`unverified` / `ai-verified` / `human-verified`) is gone from
 everything that carried it, replaced by `checked` (who checked it and when, or nothing; see "Origin and

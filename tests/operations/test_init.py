@@ -68,7 +68,7 @@ def test_init_writes_correct_foundation(tmp_path: Path, git_identity) -> None:
     paths = ProjectPaths(root)
     loaded = load_model(ProjectFoundation, paths.project_yaml)
     assert loaded.statement == "Raise subscription price."
-    assert paths.version_file.read_text(encoding="utf-8").strip() == "7"
+    assert paths.version_file.read_text(encoding="utf-8").strip() == "8"
 
 
 def test_init_creates_initial_commit(tmp_path: Path, git_identity: tuple[str, str]) -> None:
