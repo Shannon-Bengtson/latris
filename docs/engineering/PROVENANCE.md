@@ -183,10 +183,9 @@ origin of its own:
 | carried in a share link as the sender's | `computed`, as it was | the sender's run, through the import |
 
 `checked` on a result means a person has looked at it and accepts it.
-An external estimate already records this, inside its own payload, with
-its own `origin`, `verification` and `reviewed_by` keys
-(`operations/estimation_brief.py`): the need was real and had no standard
-place. A run that replaces an older one starts unchecked, since nobody has
+An external estimate is checked this way too (`latris mature review <run>`):
+its payload keeps no check of its own, and the report says of every result
+made outside Latris whether a person has checked it. A run that replaces an older one starts unchecked, since nobody has
 looked at the new numbers. `rationale` is why the analysis was run.
 
 `computed` is not `data-derived`. A value fitted from a dataset is

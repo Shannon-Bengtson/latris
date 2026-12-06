@@ -162,6 +162,7 @@ def render_result(run: Any, p: dict[str, Any], *, stale: bool = False, chart_mar
     out = [f"{'#' * level} {result_heading(kind, p)}", "", f"_Run {_run_date(run.id)}._", ""]
     out += _stale_note(stale, run.id, show_ids)
     out += carried_note(run.hyperparameters)
+    out += imported_note(run)
     if chart_markers:
         for chart, extra in result_charts(kind, p):
             out += _marker(run.id, chart, **extra)
@@ -170,6 +171,16 @@ def render_result(run: Any, p: dict[str, Any], *, stale: bool = False, chart_mar
     except (KeyError, TypeError, ValueError, IndexError):
         out += [f"_This result couldn't be shown ({run.output_summary})._", ""]
     return out
+
+
+def imported_note(run: Any) -> list[str]:
+    """Whether a person has checked a result made outside Latris: its check on the ladder (``latris mature
+    review``), said once here for every kind of result."""
+    if run.origin != "imported":
+        return []
+    if run.checked is None:
+        return ["_Made outside Latris; not yet checked by a person._", ""]
+    return [f"_Made outside Latris; checked by {run.checked.author.name} on {run.checked.at:%Y-%m-%d}._", ""]
 
 
 def result_body(kind: str, p: dict[str, Any]) -> list[str]:

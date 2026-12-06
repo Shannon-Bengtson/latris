@@ -124,8 +124,6 @@ def _ext_render(p: dict[str, Any]) -> list[str]:
     from latris.operations.estimation_brief import describe
 
     out = [describe(p) + ".", ""]
-    status = ("Reviewed by " + p["reviewed_by"] if p.get("checked")
-              else "Not yet reviewed by a person")
     made = "; ".join(x for x in (
         f"from {p['data_source']}" if p.get("data_source") else "",
         f"n = {p['n']}" if p.get("n") else "",
@@ -133,7 +131,7 @@ def _ext_render(p: dict[str, Any]) -> list[str]:
         ("adjusting for nothing" if p.get("adjustment") == [] else ""),
         f"code: {p['code_ref']}" if p.get("code_ref") else "",
     ) if x)
-    out += [f"Made outside Latris{': ' + made if made else ''}. {status}; recorded as "
+    out += [f"Made outside Latris{': ' + made if made else ''}; recorded as "
             f"{p.get('origin', 'human-direct')}.", ""]
     own = p.get("latris_estimate")
     if own:
@@ -161,9 +159,6 @@ def _ext_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["confidence_assessment"].append(
             f"The external {p['estimator']} estimate of {p['treatment']} → {p['outcome']} lies outside the 95% "
             f"interval of Latris's own regression estimate; the two methods disagree.")
-    if not p.get("checked"):
-        out["open_questions"].append(f"The external {p['estimator']} estimate of {p['treatment']} → {p['outcome']} "
-                                     "hasn't been reviewed by a person.")
     for w in p.get("warnings") or []:
         out["open_questions"].append(f"External estimate of {p['treatment']} → {p['outcome']}: {w}.")
 

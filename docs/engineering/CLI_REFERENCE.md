@@ -36,7 +36,7 @@ one are by command group.
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `analyse uncertainty` |
 | Analyse: Sensitivity analysis | `analyse sensitivity` |
-| Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `analyse review-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
+| Analyse: Estimation from data | `analyse brief`, `analyse estimate`, `analyse record-estimate`, `markov fit-survival`, `sd calibrate`, `toc impact` |
 | **Test** | `test add`, `test add-implied`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding edit`, `finding list`, `finding remove`, `finding show` |
@@ -575,7 +575,6 @@ latris --json analyse brief <treatment> <outcome> ... > brief.json   # the brief
 latris analyse record-estimate <treatment> <outcome> --estimate X --estimator NAME
                      [--ci-low L --ci-high H] [--software S] [--measure M] [--n N] [--data SOURCE]
                      [--adjust F ...] [--brief brief.json] [--code REF] [--note TEXT]
-latris analyse review-estimate <run-id>
 ```
 
 Qualitative computation on the existing stable views. `loops` finds all
@@ -599,10 +598,10 @@ adjustment set the DAG identifies with the backdoor path each member blocks,
 the alternatives, what not to adjust for (mediators, other descendants of the
 treatment, colliders), the column mapping with `--dataset`, the links with
 their sources, and the model's commit and fingerprint; Markdown for a person,
-JSON (`latris --json analyse brief`) for an agent. `record-estimate` records the result as external and
-unverified (`dag-external-estimate`), beside Latris's own regression estimate;
-with `--brief` it goes out of date once the DAG changes. `review-estimate`
-marks it reviewed by you (`checked`); an AI-driven session can't.
+JSON (`latris --json analyse brief`) for an agent. `record-estimate` records the result as made
+outside Latris (`dag-external-estimate`, origin `imported`) and not yet checked, beside Latris's own
+regression estimate; with `--brief` it goes out of date once the DAG changes. A person who has checked
+how it was made checks the result as they check anything: `latris mature review <run-id>`.
 Variables resolve by ID, label, or prefix.
 
 Each command is one operation with a route (`operations/specs/analyse.py`), and `--json` prints what the

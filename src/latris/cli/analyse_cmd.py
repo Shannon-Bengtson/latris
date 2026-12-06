@@ -22,7 +22,6 @@ PLACE = {
     "estimate": "analyse.estimation",
     "brief": "analyse.estimation",
     "record_estimate": "analyse.estimation",
-    "review_estimate": "analyse.estimation",
     "uncertainty": "analyse.uncertainty",
     "sensitivity": "analyse.sensitivity",
 }
@@ -157,14 +156,8 @@ def _record_estimate(p: dict[str, Any], sha: str | None) -> None:
                       f"{own['estimate']:.4g} (95% CI {own['ci_low']:.4g} to {own['ci_high']:.4g})")
     for w in p["warnings"]:
         console.print(f"[yellow]caution:[/yellow] {escape(w)}")
-    console.print(f"recorded as unverified · run {p['run_id']} · commit [cyan]{(sha or '')[:10]}[/cyan]")
-
-
-def _review_estimate(p: dict[str, Any], sha: str | None) -> None:
-    from latris.operations import estimation_brief
-
-    console.print(escape(estimation_brief.describe(p))
-                  + f".\nrun {p['run_id']} · commit [cyan]{(sha or '')[:10]}[/cyan]")
+    console.print(f"recorded, not yet checked · run {p['run_id']} · commit [cyan]{(sha or '')[:10]}[/cyan]\n"
+                  f"[dim]Once you have checked how it was made: latris mature review {p['run_id']}[/dim]")
 
 
 def _step(out: Any, sha: str | None) -> None:
@@ -189,4 +182,3 @@ command(app, "analyse.uncertainty", human=_step)
 command(app, "analyse.sensitivity", human=_step)
 command(app, "analyse.brief", human=_brief)
 command(app, "analyse.record-estimate", human=_record_estimate)
-command(app, "analyse.review-estimate", human=_review_estimate)

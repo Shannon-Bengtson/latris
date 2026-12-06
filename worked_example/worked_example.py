@@ -2482,8 +2482,8 @@ def build_example(ex: WorkedExample) -> None:
                    "--ci-low", "1.84", "--ci-high", "2.12", "--estimator", "IPW",
                    "--software", "R 4.4, WeightIt 1.3", "--measure", "points per hour", "--brief", str(_brief)])
     _run = re.search(r"run (analysis-run_\w+)", _out)
-    ex.note("A person who has checked how it was made marks it reviewed.")
-    ex.run(["analyse", "review-estimate", _run.group(1) if _run else "missing"])
+    ex.note("A person who has checked how it was made checks the result, as they check anything else.")
+    ex.run(["mature", "review", _run.group(1) if _run else "missing"])
     ex.note("The estimate becomes interpretation claims, with its assumptions stated beside it.")
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "assumptions_limitations", "--model-type", "dag"])

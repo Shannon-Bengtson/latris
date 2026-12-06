@@ -105,7 +105,7 @@ def test_record_external_beside_latris_review_and_stale(project):
     sha, run_id, p = eb.record_external("Exercise", "Heart health", 2.1, ci_low=1.8, ci_high=2.4, estimator="IPW",
                                         software="R 4.4", brief=b, code_ref="https://example.org/run/1",
                                         root=project)
-    assert p["external"] and p["checked"] is False and p["origin"] == "human-direct"
+    assert p["external"] and "checked" not in p and p["origin"] == "human-direct"
     assert p["adjustment"] == ["Age"] and p["brief"]["fingerprint"] == b["model"]["fingerprint"]
     assert p["latris_estimate"]["estimate"] == pytest.approx(own["effect"]["estimate"]) and not p["warnings"]
     res = {r.run.result_kind: r for r in report_results(model_types=["dag"], root=project)}
@@ -117,16 +117,20 @@ def test_record_external_beside_latris_review_and_stale(project):
 
     md = render(ProjectPaths(project), model_type="dag", ai=False)
     assert "External effect estimate" in md and "IPW (external)" in md and "Latris: linear regression" in md
-    assert "Not yet reviewed by a person" in md
-    assert any("hasn't been reviewed" in c for c in extract_claims("open_questions", "dag", root=project))
+    assert "Made outside Latris; not yet checked by a person." in md
+    assert any("not yet checked by a person" in c for c in extract_claims("open_questions", "dag", root=project))
 
-    _, reviewed_id, reviewed = eb.review_external(run_id[:20], root=project)
-    assert reviewed["checked"] is True and reviewed["reviewed_by"] == "Test Runner"
+    # A person reviews it as they check any result: on the ladder, the check on the run itself.
+    from latris.operations import maturity
+
+    rung, _ = maturity.mark_checked(run_id, root=project)
+    assert rung == "checked"
     (ext,) = [r for r in report_results(model_types=["dag"], root=project) if r.run.result_kind == eb.KIND]
-    assert ext.run.id == reviewed_id  # the review replaces the unreviewed run in reports
-    # The result says it was computed elsewhere, and the review is a person's check of it, where the
-    # check on anything else is (the block on the run), as well as in the payload.
-    assert ext.run.origin == "imported" and ext.run.checked.author.name == "Test Runner"
+    assert ext.run.id == run_id and ext.run.origin == "imported" and ext.run.checked.author.name == "Test Runner"
+    md = render(ProjectPaths(project), model_type="dag", ai=False)
+    assert "Made outside Latris; checked by Test Runner on" in md
+    assert not any("not yet checked by a person" in c
+                   for c in extract_claims("open_questions", "dag", root=project))
     unreviewed = next(r.run for r in report_results(model_types=["dag"], include_hidden=True, root=project)
                       if r.run.result_kind == "dag-estimate")
     assert (unreviewed.origin, unreviewed.checked) == ("computed", None)
@@ -161,21 +165,12 @@ def test_record_external_refusals(project, monkeypatch, tmp_path):
     bad.write_text("not json")
     with pytest.raises(est.EstimationError, match="couldn't read the brief"):
         eb.record_external("Exercise", "Heart health", 1, estimator="IPW", brief=bad, root=project)
-    _, run_id, p = eb.record_external("Exercise", "Heart health", 2, estimator="IPW", adjust=[], root=project)
+    _, _, p = eb.record_external("Exercise", "Heart health", 2, estimator="IPW", adjust=[], root=project)
     assert p["adjustment"] == [] and p["latris_estimate"] is None
     assert "leaves a backdoor path from the treatment to the outcome open" in p["warnings"][0]
     monkeypatch.setenv("LATRIS_DEFAULT_ORIGIN", "ai-proposed")
     _, _, by_ai = eb.record_external("Exercise", "Heart health", 2, estimator="AIPW", root=project)
     assert by_ai["origin"] == "ai-proposed"
-    with pytest.raises(est.EstimationError, match="only a person"):
-        eb.review_external(run_id, root=project)
-    monkeypatch.delenv("LATRIS_DEFAULT_ORIGIN")
-    from latris.operations.errors import NotFoundError
-
-    with pytest.raises(NotFoundError):
-        eb.review_external("analysis-run_nope", root=project)
-    with pytest.raises(est.EstimationError, match="more than one"):
-        eb.review_external("analysis-run_", root=project)
 
 
 def test_build_spec_records_and_share_link_replays(project, tmp_path):
@@ -271,5 +266,5 @@ def test_cli_brief_record_review(project, tmp_path):
     out = runner.invoke(app, ["analyse", "record-estimate", "Exercise", "Heart health", "--estimate", "2",
                               "--estimator", "AIPW", "--adjust", "Fitness"])
     assert out.exit_code == 0 and "Latris's own estimate" in out.output and "caution" in out.output, out.output
-    out = runner.invoke(app, ["analyse", "review-estimate", run_id])
-    assert out.exit_code == 0 and "reviewed" in out.output, out.output
+    out = runner.invoke(app, ["mature", "review", run_id])
+    assert out.exit_code == 0, out.output

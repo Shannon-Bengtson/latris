@@ -368,8 +368,8 @@ class RecordEstimateInput(EffectInput):
 def record_estimate(inp: RecordEstimateInput, ctx: OpContext) -> Done[dict[str, Any]]:
     """Record an estimate of TREATMENT → OUTCOME made outside Latris.
 
-    It is recorded as external and unverified (until a person runs
-    `latris analyse review-estimate`), and the report shows it beside
+    It is recorded as made outside Latris and not yet checked (until a person runs
+    `latris mature review <run>`), and the report shows it beside
     Latris's own regression estimate of the same effect, never in its place.
     """
     from latris.operations import estimation_brief
@@ -379,26 +379,6 @@ def record_estimate(inp: RecordEstimateInput, ctx: OpContext) -> Done[dict[str, 
         software=inp.software, measure=inp.measure, n=inp.n, data_source=inp.data_source,
         adjust=inp.adjust or None, brief=inp.brief, code_ref=inp.code_ref, notes=inp.notes, root=ctx.root)
     return Done({**payload, "run_id": run_id}, sha)
-
-
-class ReviewEstimateInput(BaseModel):
-    run_id: str = Arg(help="The external estimate's run id (or its start).", metavar="RUN")
-
-
-@operation("analyse.review-estimate", cli="analyse review-estimate",
-           route=("POST", "/api/analysis/external-estimates/{run_id}/review"), step=ESTIMATION, mutates=True,
-           person=True, output=dict[str, Any], examples=[{"run_id": EXAMPLE_EXTERNAL}])
-def review_estimate(inp: ReviewEstimateInput, ctx: OpContext) -> Done[dict[str, Any]]:
-    """Mark an external estimate reviewed by you: you have checked how it was made.
-
-    The run log is append-only, so this records the estimate again, marked
-    checked and naming you. An AI-driven session can't review.
-    """
-    from latris.operations import estimation_brief
-
-    ctx.require_person("review an external estimate")
-    sha, new_id, payload = estimation_brief.review_external(inp.run_id, root=ctx.root)
-    return Done({**payload, "run_id": new_id}, sha)
 
 
 # ── Each type's uncertainty and sensitivity analysis ──────────────────────────────────────────────────
