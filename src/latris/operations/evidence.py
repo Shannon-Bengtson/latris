@@ -303,12 +303,7 @@ def add_data_evidence(
     address = _resolve_address(target, paths, attribute=attribute)
     target_id, attribute = address.target_id, address.attribute or attribute
 
-    library = _load_dataset_library(paths)
-    dataset = next((d for d in library.entries if d.id == dataset_id), None) or next(
-        (d for d in library.entries if d.name.lower() == dataset_id.strip().lower()), None
-    )
-    if dataset is None:
-        raise ValueError(f"unknown dataset {dataset_id!r}. Add a dataset first with `latris data add ...`")
+    dataset = _dataset(paths, dataset_id)
     dataset_id = dataset.id
 
     column_names = [c.strip() for c in (column_names or []) if c and c.strip()]
@@ -350,6 +345,17 @@ def add_data_evidence(
     return link, sha
 
 
+def _dataset(paths, query: str):  # noqa: ANN001, ANN202 - as _load_dataset_library
+    """The dataset named ``query``: its ID, or its name (case ignored)."""
+    library = _load_dataset_library(paths)
+    dataset = next((d for d in library.entries if d.id == query), None) or next(
+        (d for d in library.entries if d.name.lower() == query.strip().lower()), None
+    )
+    if dataset is None:
+        raise ValueError(f"unknown dataset {query!r}. Add a dataset first with `latris data add ...`")
+    return dataset
+
+
 def _same_data_evidence(link: Evidence, target_id: str | None, dataset_id: str, column_names: list[str]) -> bool:
     return (
         link.target_id == target_id
@@ -366,12 +372,15 @@ def remove_data_evidence(
     rationale: str | None = None,
     root: Path | None = None,
 ) -> tuple[Evidence, str]:
-    """Detach evidence from a dataset, found by (target, dataset, columns). The rationale goes in the
-    commit body."""
+    """Detach evidence from a dataset, found by (target, dataset, columns); the dataset by its ID or its name.
+    The rationale goes in the commit body."""
     from latris.operations.errors import NotFoundError
 
     paths = require_project(root)
     target_id = _resolve_address(target, paths).target_id
+    known = {d.id for d in _load_dataset_library(paths).entries}
+    if dataset_id not in known:  # a dataset removed since keeps its ID on the evidence; a name is looked up
+        dataset_id = _dataset(paths, dataset_id).id
     store = _entries.load_entries(paths, Evidence)
     columns = column_names or []
     found = next((e for e in store.entries if _same_data_evidence(e, target_id, dataset_id, columns)), None)

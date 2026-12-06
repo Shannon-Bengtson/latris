@@ -53,6 +53,7 @@ from latris.cli import (  # noqa: E402
     view_cmd,
 )
 from latris.cli._output import set_json_mode  # noqa: E402
+from latris.cli._spec import command  # noqa: E402
 from latris.cli.init_cmd import init as init_command  # noqa: E402
 
 app = typer.Typer(
@@ -80,7 +81,7 @@ app.add_typer(maturity_cmd.app, name="mature")
 app.add_typer(ref_cmd.app, name="ref")
 app.add_typer(evidence_cmd.app, name="evidence")
 app.add_typer(challenge_cmd.app, name="challenge")
-app.command("provenance")(provenance_cmd.provenance)
+command(app, "provenance", human=provenance_cmd.show_provenance)
 app.add_typer(provenance_cmd.assumption_app, name="assumption")
 app.add_typer(provenance_cmd.decision_app, name="decision")
 app.add_typer(provenance_cmd.signoff_app, name="signoff")

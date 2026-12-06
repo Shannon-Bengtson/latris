@@ -9,8 +9,6 @@ src/latris/ai/proposals/references.py 1
 src/latris/ai/registry.py 1
 src/latris/ai/render.py 1
 src/latris/cli/build_cmd.py 2
-src/latris/cli/evidence_cmd.py 2
-src/latris/cli/ref_cmd.py 1
 src/latris/diff/semantic.py 4
 src/latris/exporters/_format.py 1
 src/latris/exporters/markdown.py 1

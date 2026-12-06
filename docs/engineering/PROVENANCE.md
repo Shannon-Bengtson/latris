@@ -625,11 +625,16 @@ renames land together.
    `latris provenance`, the API route, and the block in the report beside
    each thing. Guard: one vocabulary.
    Built: the six verbs on all seven kinds, generic in
-   `operations/provenance.py` and registered once for the CLI
-   (`cli/_entry_verbs.py`), less the two a kind doesn't have (a citation
+   `operations/provenance.py` and declared once as operations
+   (`operations/specs/_entries.py`, #155), from which each kind's command
+   and route are built, less the two a kind doesn't have (a citation
    is never closed, a sign-off never edited); `latris provenance` and
-   `GET /api/provenance`, for one thing's block or the register; the
-   shared entry routes under `/api/provenance/entries`; the block in the
+   `GET /api/provenance`, for one thing's block or the register; each
+   kind's routes under its own path (`/api/provenance/assumptions`,
+   `/decisions`, `/exclusions`, `/questions`, `/signoffs`, and
+   `/api/challenges`, `/api/evidence`): `POST` to add, `GET` to list,
+   `GET`/`PATCH`/`DELETE …/{entry}` to show, edit and remove,
+   `POST …/{entry}/close`, under the command's names; the block in the
    report beside each factor and link something has been said about; all
    of them worded by `operations/provenance_view.py`. A reason is
    `--rationale` on every command. The commands that had their own names

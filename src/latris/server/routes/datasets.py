@@ -1,4 +1,6 @@
-"""Dataset endpoints — upload, operations, columns, versions, preview."""
+"""Dataset endpoints. Listing, showing and removing one are built from the operations' specs
+(``operations/specs/data.py``), as the ``data`` commands are; the data workspace (an upload, operations,
+columns, versions, preview) is written here."""
 
 from __future__ import annotations
 
@@ -12,8 +14,10 @@ from pydantic import BaseModel
 from latris.operations import datasets as ds_ops
 from latris.schema.data_actions import DataActionLog
 from latris.server.deps import Root
+from latris.server.routes._spec import router as spec_router
 
-router = APIRouter(prefix="/api/datasets", tags=["datasets"])
+# The data workspace: an upload, cleaning and reshaping, column metadata, previews and versions.
+workspace = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = "data"
@@ -42,70 +46,29 @@ class CreateVersionRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Dataset lifecycle
+# Registering one (an upload: a file on the caller's machine, which a spec's inputs can't carry)
 # ---------------------------------------------------------------------------
 
 
-def _free_name(stem: str, root: Path) -> str:
-    taken = {d.name for d in ds_ops.list_datasets(root)}
-    name, n = stem, 2
-    while name in taken:
-        name, n = f"{stem} ({n})", n + 1
-    return name
-
-
-@router.get("")
-def list_datasets(root: Root) -> list[dict[str, Any]]:
-    return [d.model_dump(mode="json") for d in ds_ops.list_datasets(root)]
-
-
-@router.post("/upload", status_code=201)
+@workspace.post("/upload", status_code=201)
 async def upload_dataset(
     root: Root,
     file: UploadFile = File(...),
     name: str | None = Form(None),
     description: str = Form(""),
 ) -> dict[str, Any]:
-    # Write the uploaded file to a temp location, then call the operation.
-    # The dataset is named after the file the person chose (never the temp file); a second upload of the
-    # same file name gets a number.
+    """Register an uploaded CSV/TSV. It is named after the file the person chose (never the temporary copy);
+    a second upload of the same file name gets a number."""
     if not (name and name.strip()):
-        name = _free_name(Path(file.filename or "upload.csv").stem.strip() or "dataset", root)
+        name = ds_ops.free_name(Path(file.filename or "upload.csv").stem, root)
     suffix = Path(file.filename or "upload.csv").suffix
-    with tempfile.NamedTemporaryFile(
-        delete=False,
-        suffix=suffix,
-        dir=tempfile.gettempdir(),
-    ) as tmp:
-        content = await file.read()
-        tmp.write(content)
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=tempfile.gettempdir()) as tmp:
+        tmp.write(await file.read())
         tmp_path = Path(tmp.name)
-
     try:
-        dataset, sha = ds_ops.upload_dataset(
-            tmp_path,
-            name=name,
-            description=description,
-            root=root,
-        )
+        dataset, sha = ds_ops.upload_dataset(tmp_path, name=name, description=description, root=root)
     finally:
         tmp_path.unlink(missing_ok=True)
-
-    return {"result": dataset.model_dump(mode="json"), "commit_sha": sha}
-
-
-# Dynamic path routes MUST come after static ones to avoid /{query}
-# swallowing /upload, /stats, etc.
-
-
-@router.get("/{query}")
-def get_dataset(query: str, root: Root) -> dict[str, Any]:
-    return ds_ops.get_dataset(query, root=root).model_dump(mode="json")
-
-
-@router.delete("/{query}")
-def remove_dataset(query: str, root: Root) -> dict[str, Any]:
-    dataset, sha = ds_ops.remove_dataset(query, root=root)
     return {"result": dataset.model_dump(mode="json"), "commit_sha": sha}
 
 
@@ -114,7 +77,7 @@ def remove_dataset(query: str, root: Root) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{dataset_id}/operations")
+@workspace.post("/{dataset_id}/operations")
 def apply_operation(
     dataset_id: str,
     body: ApplyOperationRequest,
@@ -134,7 +97,7 @@ def apply_operation(
 # ---------------------------------------------------------------------------
 
 
-@router.patch("/{dataset_id}/columns/{column_name}")
+@workspace.patch("/{dataset_id}/columns/{column_name}")
 def update_column(
     dataset_id: str,
     column_name: str,
@@ -157,7 +120,7 @@ def update_column(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{dataset_id}/preview")
+@workspace.get("/{dataset_id}/preview")
 def preview_data(
     dataset_id: str,
     root: Root,
@@ -167,7 +130,7 @@ def preview_data(
     return ds_ops.preview_data(dataset_id, offset=offset, limit=limit, root=root)
 
 
-@router.get("/{dataset_id}/stats/{column_name}")
+@workspace.get("/{dataset_id}/stats/{column_name}")
 def column_stats(
     dataset_id: str,
     column_name: str,
@@ -181,7 +144,7 @@ def column_stats(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{dataset_id}/actions", response_model=DataActionLog)
+@workspace.get("/{dataset_id}/actions", response_model=DataActionLog)
 def get_actions(dataset_id: str, root: Root) -> dict[str, Any]:
     log = ds_ops.get_action_log(dataset_id, root=root)
     return log.model_dump(mode="json")
@@ -192,7 +155,7 @@ def get_actions(dataset_id: str, root: Root) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{dataset_id}/versions", status_code=201)
+@workspace.post("/{dataset_id}/versions", status_code=201)
 def create_version(
     dataset_id: str,
     body: CreateVersionRequest,
@@ -207,12 +170,12 @@ def create_version(
     return {"result": version.model_dump(mode="json"), "commit_sha": sha}
 
 
-@router.get("/{dataset_id}/versions")
+@workspace.get("/{dataset_id}/versions")
 def list_versions(dataset_id: str, root: Root) -> list[dict[str, Any]]:
     return [v.model_dump(mode="json") for v in ds_ops.list_versions(dataset_id, root=root)]
 
 
-@router.post("/{dataset_id}/versions/{version_id}/restore")
+@workspace.post("/{dataset_id}/versions/{version_id}/restore")
 def restore_version(
     dataset_id: str,
     version_id: str,
@@ -224,3 +187,8 @@ def restore_version(
         root=root,
     )
     return {"result": dataset.model_dump(mode="json"), "commit_sha": sha}
+
+
+router = APIRouter()
+router.include_router(spec_router("data"))
+router.include_router(workspace)

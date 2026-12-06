@@ -796,7 +796,10 @@ merged):
   superseded claim needs its reason and is not scored.
 - `latris prediction add` (the new options), `list` and `resolve`;
   `GET /api/provenance/predictions` and
-  `POST /api/provenance/predictions/{id}/resolve`.
+  `POST /api/provenance/predictions/{prediction}/resolve` (built from
+  the operations' specs, `operations/specs/prediction.py`, with the
+  command's fields: `observe`, `cell`, `metric` and `state` flat, and
+  `confirmed`, `refuted` or `superseded`).
 - The report's "Tests against outcomes" has the register in a line with
   the Brier score, each claim with what it says and what happened, and
   marks a claim past its due date with no outcome recorded.

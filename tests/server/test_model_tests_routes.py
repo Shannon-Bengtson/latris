@@ -110,7 +110,7 @@ def test_a_published_value_test_cites_its_source(client: TestClient) -> None:
             "rationale": "The survey's mean velocity."}
     assert client.post("/api/tests", json=body).status_code == 422  # it names its source
     made = client.post("/api/references", json={"bibkey": "survey2019", "title": "Hydraulic survey of the reach"})
-    assert made.status_code == 201, made.text
+    assert made.status_code == 200, made.text
     test_id = _add(client, **body, source="survey2019")["id"]
     one = client.get(f"/api/tests/{test_id}").json()
     assert one["step"] == "test.comparison"

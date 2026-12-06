@@ -69,7 +69,7 @@ def test_set_attribute_and_verify(client: TestClient) -> None:
 
 
 def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
-    """Exercise a realistic workflow: nodes → edge → challenge → resolve."""
+    """Exercise a realistic workflow: nodes → edge → challenge → close."""
     # Create nodes
     r1 = client.post("/api/nodes", json={"label": "Emissions", "kind": "variable"})
     r2 = client.post("/api/nodes", json={"label": "Air Quality", "kind": "variable"})
@@ -96,9 +96,9 @@ def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
     challenges = state["challenges"]["entries"]
     assert any(c["id"] == ch_id for c in challenges)
 
-    # Resolve the challenge
+    # Close the challenge
     r5 = client.post(
-        f"/api/challenges/{ch_id}/resolve",
+        f"/api/challenges/{ch_id}/close",
         json={
             "outcome": "retained-with-caveat",
             "rationale": "Accepted as simplification; noted in assumptions",

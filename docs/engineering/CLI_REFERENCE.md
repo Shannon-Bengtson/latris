@@ -47,8 +47,8 @@ one are by command group.
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
-| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref list`, `ref remove`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data show` |
+| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
+| *Data* (track) | `data add`, `data list`, `data remove`, `data show` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -230,16 +230,20 @@ latris ref add <bibkey> --title "..." --author "..." --year ... [--doi ...] [--u
 latris ref edit <bibkey> [--title ...] [--author ...] [--year ...] [--doi ...] [--url ...] [--notes ...] [--cited-via <key>]   # "" clears
 latris ref remove <bibkey> [--with-citations] [--rationale "..."]
 latris ref list
-latris ref import <bibfile>
+latris ref show <bibkey>                    # its details, and what was read of it
+latris ref import <bibfile.bib | "@article{...}">   # BibTeX entries: a file's path or the text; keys already there are left
+latris ref search "<words>" [--limit 10]    # OpenAlex; adds nothing
+latris ref import-doi <doi>                 # add one by DOI, with OpenAlex's details and abstract
 latris ref snapshot <bibkey> --url <url> --extract "..." [--kind abstract|landing_page_text|full_text_excerpt]   # keep a fetched passage against a reference
 latris ref fetch <bibkey> [--url <url>]   # fetch a reference's full text (default: its url, or doi.org/<doi>)
 
 latris evidence add <target> <attribute> <bibkey> [--verified-by human|ai] [--statement "..."] [--contradicts]
-latris evidence add <target> <attribute> --dataset <name> [--column <column>]... [--statistic pearson] [--value "r=0.72"] [--statement "..."]   # a dataset as the evidence
+latris evidence add <target> <attribute> --dataset <name> [--column <column>]... [--statistic pearson] [--value "r=0.72"] [--statement "..."] [--rationale "..."]   # a dataset as the evidence
 latris evidence check <target> <attribute> <bibkey> supports|against|off-topic|too-little|unchecked     --rationale "..." [--quote "..."] [--by human|ai]
     # --quote is looked up in the source's stored text (snapshot, fetched full text, abstract);
     # an AI's quote that isn't found is refused, and an AI's `supports` needs one.
 latris evidence remove <target> <attribute> <bibkey> [--rationale "..."]   # or: evidence remove <evidence-id>
+latris evidence remove <target> --dataset <name> [--column <column>]...    # data evidence, by dataset and columns
 latris evidence list [--target <target>] [--attribute <attribute>]
 latris evidence show <evidence-id>
 latris evidence edit <evidence-id> --statement "..."    # the note only: the verdict is changed by a new check
@@ -594,6 +598,7 @@ options in `options`).
 latris data add <file.csv|.tsv> [--name NAME] [--description TEXT]   # copied into data/files, committed
 latris data list
 latris data show <name>                                                # columns and types
+latris data remove <name>                                              # with its action log and versions
 ```
 
 The app's data workspace has the full set of cleaning and reshaping
@@ -1149,7 +1154,7 @@ challenge or a sign-off can be about it: `--target <test id>`.
 ```bash
 latris prediction add "..." --horizon "by 2027-Q1" [--observe <factor> [--cell C] [--metric M] [--state S]]
                           [--value X | --low X --high X] [--units U] [--probability P] [--due YYYY-MM-DD]
-latris prediction list [--json]                   # each claim, what it says, when it is due, what happened
+latris prediction list                            # each claim, what it says, when it is due, what happened
 latris prediction resolve <id> [--observed X] [--confirmed | --refuted | --superseded]
                           [--notes "..."] [--again]
 ```

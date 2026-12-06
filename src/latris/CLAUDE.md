@@ -134,8 +134,11 @@ checked gets `origin` and `checked` fields and its export passes `**spec_checks(
 Every kind of entry has the same verbs (`schema/provenance.py::ENTRY_VERBS`):
 the operations are generic in `operations/provenance.py` (`add_entry`,
 `list_entries`, `get_entry`, `edit_entry`, `close_entry`, `remove_entry`)
-and the CLI registers them once per kind (`cli/_entry_verbs.py`). A new
-kind gets them from there; don't write a per-kind `list` or `close`.
+and they are declared once as operations, for every kind
+(`operations/specs/_entries.py`: each kind's command and route are built from
+them; `cli/_entry_verbs.py` registers the commands with how they read). A new
+kind's spec module declares its `add` and calls `entry_verbs`; don't write a
+per-kind `list` or `close`.
 `operations/provenance_view.py` is the one place that words an entry or
 a thing's block: the CLI, `GET /api/provenance` and the report all render
 its `EntryView` and `Block`, so add a row or change a phrase there, never

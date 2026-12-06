@@ -105,6 +105,17 @@ def list_datasets(root: Path | None = None) -> list[Dataset]:
     return list(library.entries)
 
 
+def free_name(stem: str, root: Path | None = None) -> str:
+    """A name for a new dataset made from ``stem`` (a file's name) that no dataset has yet: a second upload of
+    the same file name gets a number."""
+    taken = {d.name for d in list_datasets(root)}
+    stem = stem.strip() or "dataset"
+    name, n = stem, 2
+    while name in taken:
+        name, n = f"{stem} ({n})", n + 1
+    return name
+
+
 def get_dataset(query: str, root: Path | None = None) -> Dataset:
     """Get a dataset by ID or name."""
     _, library = _load_datasets(root)

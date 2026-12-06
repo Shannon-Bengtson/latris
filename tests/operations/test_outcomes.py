@@ -147,7 +147,7 @@ def test_from_the_command_line(channel: Path) -> None:
     made = runner.invoke(app, ["prediction", "add", "Discharge next year", "--horizon", "12 months", "--observe",
                                "Discharge", "--low", "10", "--high", "30", "--due", "2027-12-01"])
     assert made.exit_code == 0, made.output
-    listed = json.loads(runner.invoke(app, ["prediction", "list", "--json"]).output)
+    listed = json.loads(runner.invoke(app, ["--json", "prediction", "list"]).output)["result"]
     [one] = listed["predictions"]
     assert listed["summary"] == "1 claim: 1 pending." and one["claim"].startswith("Discharge: between 10 and 30")
     both = runner.invoke(app, ["prediction", "resolve", one["id"], "--confirmed", "--refuted"])
@@ -160,17 +160,17 @@ def test_from_the_command_line(channel: Path) -> None:
 
 def test_over_http(channel: Path) -> None:
     client = TestClient(create_app(project_root=channel))
-    assert client.get("/api/provenance/predictions").json()["result"] == {"summary": "No claims recorded.",
+    assert client.get("/api/provenance/predictions").json() == {"summary": "No claims recorded.",
                                                                           "predictions": []}
     made = client.post("/api/provenance/predictions", json={
-        "statement": "Discharge next year", "horizon": "12 months", "observe": {"target": "Discharge"},
+        "statement": "Discharge next year", "horizon": "12 months", "observe": "Discharge",
         "low": 10, "high": 30, "due": "2027-12-01"})
-    assert made.status_code == 201, made.text
+    assert made.status_code == 200, made.text
     prediction_id = made.json()["result"]["id"]
     assert client.post(f"/api/provenance/predictions/{prediction_id}/resolve", json={}).status_code == 422
     done = client.post(f"/api/provenance/predictions/{prediction_id}/resolve", json={"observed": 34}).json()
     assert done["commit_sha"] and done["result"]["resolution"] == "refuted"
     assert done["result"]["found"].endswith("outside the interval")
-    listed = client.get("/api/provenance/predictions").json()["result"]
+    listed = client.get("/api/provenance/predictions").json()
     assert listed["summary"] == "1 claim: 1 refuted."
     assert client.post("/api/provenance/predictions/prediction_nope/resolve", json={"observed": 1}).status_code == 404

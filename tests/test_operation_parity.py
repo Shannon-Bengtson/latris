@@ -77,6 +77,7 @@ def _fixture(base: Path) -> Path:
     # stock-and-flow model's loop).
     edge_ops.remove_edge("Burnout -> Workload", root=root)
     _elicitation(root, b.id)
+    _provenance(root)
     _sd(root)
     _bn(root)
     _formalisms(root)
@@ -128,6 +129,59 @@ def _dag(root: Path) -> None:
     with mock.patch("latris.operations.findings.new_id", lambda _kind: EXAMPLE_FINDING):
         findings.record_new_finding("Exercise improves heart health.", "inference", None,
                                     target_ids=["Exercise -> Heart health"], root=root)
+
+
+def _provenance(root: Path) -> None:
+    """Two sources (smith2020 cited on Workload -> Burnout's polarity, lee2019 not), a dataset ("roster",
+    whose exhaustion column is evidence on Burnout), and one entry of each kind, a session and a claim, each
+    with the ID its examples name (``specs/_entries.example_id``)."""
+    from unittest import mock
+
+    from latris.operations import datasets, evidence, outcomes, provenance, references
+    from latris.operations.specs._entries import example_id
+
+    references.add_reference("smith2020", "Hours and exhaustion", authors=["Smith, J"], year=2020, root=root)
+    references.add_reference("lee2019", "Rosters", authors=["Lee, K"], year=2019, root=root)
+    csv = root.parent / "roster.csv"
+    csv.write_text("hours,exhaustion\n40,2\n55,4\n", encoding="utf-8")
+    datasets.upload_dataset(csv, name="roster", root=root)
+
+    made: set[str] = set()
+    real = provenance.new_id
+
+    def first_by_example(kind: str) -> str:
+        if kind in made:
+            return real(kind)
+        made.add(kind)
+        return example_id(kind)
+
+    with mock.patch.object(provenance, "new_id", first_by_example):
+        evidence.add_evidence("Workload -> Burnout", "polarity", "smith2020", root=root)
+        evidence.add_data_evidence("Burnout", "roster", column_names=["exhaustion"], root=root)
+        for kind in ("assumption", "decision", "exclusion", "question", "challenge"):
+            provenance.add_entry(kind, f"A {kind}.", rationale="Because.", target="Workload", root=root)
+        provenance.record_signoff(target_id="Burnout", role="Reviewer", root=root)
+        provenance.record_session(__import__("datetime").date(2026, 1, 2), ["Ana"], root=root)
+        outcomes.add_prediction("Burnout falls.", "a year", root=root)
+
+
+def _mock_network(monkeypatch) -> None:
+    """What OpenAlex and a source's site answer, for ``ref search``, ``ref import-doi`` and ``ref fetch``."""
+    import httpx
+
+    paper = {"title": "Why volunteers burn out", "publication_year": 2019, "doi": "https://doi.org/10.1234/vol.2019.1",
+             "authorships": [{"author": {"display_name": "Kim Park"}}], "primary_location": {}}
+
+    def get(url: str, **_kw: Any) -> httpx.Response:
+        body = paper if "doi.org" in url else {"results": [paper]}
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    def safe_get(url: str, **_kw: Any) -> httpx.Response:
+        return httpx.Response(200, text="Longer rosters, more exhaustion.", headers={"content-type": "text/plain"},
+                              request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr("latris._net_guard.safe_get", safe_get)
 
 
 def _formalisms(root: Path) -> None:
@@ -414,6 +468,8 @@ def two_copies(built_once, tmp_path: Path, monkeypatch, request) -> tuple[Path, 
     shutil.copytree(root, other)
     monkeypatch.setenv("LATRIS_AI_MOCK", "1")
     _mock_ai(root)
+    if request.node.callspec.params["name"].startswith("ref."):
+        _mock_network(monkeypatch)
     if request.node.callspec.params["name"].startswith("ai."):
         for copy in (root, other):
             _ai_examples(copy, monkeypatch)

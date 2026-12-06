@@ -147,7 +147,7 @@ def build(op: Operation, *, human: Callable[..., None] | None, module: str) -> C
         invoke(op, given, human=human, confirmed_by_person=confirmed)
 
     callback.__signature__ = inspect.Signature(_parameters(op))  # type: ignore[attr-defined]
-    callback.__name__ = op.name.split(".", 1)[-1].replace("-", "_").replace(".", "_")
+    callback.__name__ = op.name.split(".", 1)[-1].replace("-", "_").replace(".", "_")  # a top-level one: its name
     callback.__qualname__ = callback.__name__
     callback.__module__ = module
     callback.__doc__ = op.help

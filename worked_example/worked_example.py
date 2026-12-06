@@ -819,8 +819,11 @@ def build_example(ex: WorkedExample) -> None:
             "Air Quality Strategy for England",
             "--author", "DEFRA", "--year", "2023"])
     ex.run(["ref", "list"])
-    ex.note("BibTeX import is not built yet: the command says so and points at `ref add`.")
-    ex.run(["ref", "import", "library.bib"], expect_fail=True)
+    ex.note("BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key "
+            "already in the library is left as it is.")
+    ex.run(["ref", "import", "@article{ostro2004, title={Outdoor air pollution: assessing the environmental "
+            "burden of disease}, author={Ostro, Bart}, year={2004}, journal={WHO Environmental Burden of "
+            "Disease Series}}"])
 
     # AI interrogation Phase 2a: attach a publisher source snapshot so
     # subsequent evidence links inherit `source_access=abstract` rather
@@ -835,6 +838,7 @@ def build_example(ex: WorkedExample) -> None:
         "exposure to cardiovascular and respiratory mortality.",
         "--kind", "abstract",
     ])
+    ex.run(["ref", "show", "who2021"])
 
     ex.run(["evidence", "add", nids["Vehicle Emissions"], "description", "who2021",
             "--statement", "WHO identifies transport as primary urban PM2.5 source."])
@@ -2445,6 +2449,9 @@ def build_example(ex: WorkedExample) -> None:
                    "Grip strength": _grip.round(1)}).to_csv(_survey, index=False)
     ex.run(["data", "add", str(_survey), "--name", "survey", "--description", "Synthetic health survey."])
     ex.run(["data", "show", "survey"])
+    ex.run(["data", "add", str(_survey), "--name", "survey-copy"])
+    ex.note("Registered twice by mistake: the copy is removed (the file stays in the project's history).")
+    ex.run(["data", "remove", "survey-copy"])
     ex.run(["data", "list"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "

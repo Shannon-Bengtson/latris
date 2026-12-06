@@ -256,7 +256,7 @@ src/latris/
 │   ├── evidence.py, challenges.py, provenance.py, views.py
 │   ├── mappings.py, lineage.py, elicitation.py
 │   ├── datasets.py    # upload, apply_operation, versioning, preview
-│   ├── references.py  # CRUD, BibTeX import, DOI import, Semantic Scholar search
+│   ├── references.py  # CRUD, BibTeX import, DOI import, OpenAlex search
 │   ├── checks/        # facts, no stage: structure.py (each type's problems + score), integrity.py, coherence.py
 │   ├── gates/         # stage gates: what moving on to each stage asks (stages.py), the handover list (communicate.py)
 │   ├── graph_analysis.py # pure CLD loop / DAG structural analysis algorithms
@@ -499,7 +499,7 @@ been built:
 | Module | Status | Notes |
 |--------|--------|-------|
 | `operations/datasets.py` + `_data_engine.py` | **built** | Dataset registration, 39 pandas operations, versioning |
-| `operations/references.py` | **built** | CRUD, BibTeX import, DOI import, Semantic Scholar search |
+| `operations/references.py` | **built** | CRUD, BibTeX import, DOI import, OpenAlex search |
 | `operations/lineage.py` | **built** | Milestones, alternatives, version tree |
 | `operations/elicitation.py` | **built** | Session lifecycle, basic Q&A protocol |
 | `operations/checks/` | **built** | Checks: each model type's structure (its formalism's validators, the link values it requires, a score), integrity, coherence |

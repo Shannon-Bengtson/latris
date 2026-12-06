@@ -20,7 +20,7 @@ repository. Start at the repo-root [README](../README.md).
   (authoring, scrutiny, scope, evidence, output, references, provenance
   assist, compose, interpret, configure).
 - Data wrangling (39 pandas operations with versioning and audit trail),
-  references management (BibTeX import + DOI import + Semantic Scholar
+  references management (BibTeX import + DOI import + OpenAlex
   search), table view for systematic review, lineage/versioning, model
   type registry with readiness gating, graph analysis (CLD loop
   detection + polarity propagation; DAG d-separation, Markov blanket,
