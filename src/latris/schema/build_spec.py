@@ -37,7 +37,7 @@ import re
 from datetime import datetime
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field
 
 from latris.schema._base import SchemaModel
 from latris.schema.attributes import PARAMS_HELP, Confidence
