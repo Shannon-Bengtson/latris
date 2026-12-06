@@ -181,7 +181,20 @@ refused at the one door every operation and route goes through
 an earlier one is carried over with `latris export spec` there and `latris
 build --spec` here; a newer one needs a newer Latris.
 
-**Current: v7** (was v6). v7 is the one rule for provenance
+**Current: v8** (was v7). v8 is a hard break with nothing added
+([#154](https://github.com/Shannon-Bengtson/latris/issues/154)): the readers kept for older records are
+gone, and the fields left optional only because older records lacked them are required. Since a project
+from an earlier schema is refused at the door, the schema reads one shape:
+a single report config at the project root, untyped build-spec analyses, `reason`/`argument` in a spec,
+`library-origin.yaml`, `Evidence.verified_by` and an estimate's own `checked`/`reviewed_by` are no longer
+read; `Contract.latris_version`, `Milestone.latris_version`, a noisy-OR entry's `active` and an AI
+interaction's `at` are required; help topics have no `category`; and `GRAPH_TOOLING_AI_MOCK` is gone
+(`LATRIS_AI_MOCK` only). `tests/schema/test_no_shims.py` fails if a comment in `schema/` says a field is
+there for older records. What is kept, and why: the activity log reads history written before version and
+dataset names were recorded (git history can't be rewritten), and a result's key keeps its format so
+recorded results stay findable.
+
+v7 (was v6) is the one rule for provenance
 ([`PROVENANCE.md`](PROVENANCE.md), [#144](https://github.com/Shannon-Bengtson/latris/issues/144)), and it
 lands in steps. So far: `verification` (`unverified` / `ai-verified` / `human-verified`) is gone from
 everything that carried it, replaced by `checked` (who checked it and when, or nothing; see "Origin and
@@ -214,8 +227,8 @@ the schema change.
 
 Each file's shape is checked by its pydantic model on load. The
 relationships *between* files are checked by
-`operations/integrity.py::check_integrity` — read-only, run by
-`latris check integrity` and as one item of `latris check handover`.
+`operations/checks/integrity.py::check_integrity` — read-only, run by
+`latris check integrity` and as one item of `latris gate communicate`.
 
 Errors (block handover):
 
@@ -229,7 +242,7 @@ Errors (block handover):
 - Every row in `substrate/attributes/`, `views/parameters/`,
   `views/roles/`, `substrate/mappings.yaml` and `views/*.yaml` points at
   a node or link that exists. `node remove` / `edge remove` delete those
-  rows in the same commit; `latris check integrity --fix` removes rows
+  rows in the same commit; `latris check fix` removes rows
   left by older removals or hand edits.
 - Every citation's `bibkey` is in the reference library; evidence from
   a dataset names a registered one (`dataset_id`).
@@ -237,7 +250,7 @@ Errors (block handover):
   the model or about something with an ID (`unknown_target`). Text kept
   where an ID belongs (a label, a typo) is an error: older versions stored
   what `decision add --target` and `question add --target` were given.
-  `latris check integrity --fix` points those that name a factor or link
+  `latris check fix` points those that name a factor or link
   at it.
 
 Warnings: a `source_id` that doesn't match its origin (table above) or
@@ -258,7 +271,7 @@ or leaves out one it can.
 | Design term | Pydantic model | On-disk file |
 |---|---|---|
 | Project foundation | `ProjectFoundation` | `project.yaml` |
-| Imports | `ImportLog` | `provenance/imports.yaml` (only in a project a model was brought into: a library model, a share link, a spec from another project; see "The record of an import"). Projects made before it have `provenance/library-origin.yaml` (`LibraryOrigin`), which is read and never written |
+| Imports | `ImportLog` | `provenance/imports.yaml` (only in a project a model was brought into: a library model, a share link, a spec from another project; see "The record of an import"). It is the only record of which library model a project began from |
 | Research base refs | `ReferenceLibrary` | `research-base/references.yaml` (structured store; `research-base/references.bib` is created empty and reserved for BibTeX import/export) |
 | Research notes | *(Markdown, free-form)* | `research-base/notes.md` |
 | Substrate (L2) | `Substrate` | `substrate/conceptual.yaml` |
@@ -356,11 +369,12 @@ which is what keeps these models inside the inspectability test (see
 annotates any such cell with a distribution; **Monte Carlo / PSA / EVPI**
 is a cross-cutting *analysis layer* that propagates those uncertainties
 over any parameterized model (BN, regression, SD, …) — it is not itself a
-model type or a parameter file. Built for SD (`sd monte-carlo`,
-`sd sensitivity`), BN tables (`bn monte-carlo`) and the risk types (`ft`/`bowtie`/`et
-monte-carlo`, cells `fault_tree:probability`, `bow_tie:pfd`, `bow_tie:frequency`,
+model type or a parameter file. Ranges are set the same way for every type
+(`latris range set`, `operations/ranges.py`) and analysed with `latris analyse
+uncertainty|sensitivity` (`operations/analyse_step.py`). Built for SD (cells
+`sd:constant`, `sd:initial_value`), BN tables (`bn:cpt[:<row>]`) and the risk types (cells `fault_tree:probability`, `bow_tie:pfd`, `bow_tie:frequency`,
 `event_tree:probability[:<heading>=<answer>,…]`, `event_tree:frequency`), and decision trees
-and Markov models (`dt`/`markov psa`, cells `decision_tree:payoff|value|probability|probabilities`,
+and Markov models (their PSA, cells `decision_tree:payoff|value|probability|probabilities`,
 `markov:transition|cost|utility|leaving[:<strategy id>]`). See the PARAMETERS design spec (held in the private design docs).
 
 ## The ladder
@@ -446,7 +460,7 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
 
 | Kind | Adds | Closed as |
 |---|---|---|
-| `Evidence` (always names an `attribute`) | one of `bibkey` (a source) or `dataset_id` (a dataset, with `column_names`, `statistic`, `value`), and its audit axes: `verified_by`, `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
+| `Evidence` (always names an `attribute`) | one of `bibkey` (a source) or `dataset_id` (a dataset, with `column_names`, `statistic`, `value`), and its audit axes: `source_access`, `support_verdict`, `stance`, `quote`, `quote_location`, `quote_verified` | never: a wrong citation is removed |
 | `Assumption` | | `withdrawn` |
 | `Decision` (needs a `rationale`) | | `reversed` |
 | `Exclusion` (needs a `rationale`) | | `lifted` |
@@ -571,8 +585,8 @@ test keeps the names the block replaced from coming back: one name for who
 no operation ever wrote).
 
 Evidence carries the block like every other entry, beside its own audit
-axes (`verified_by`, `source_access`, `support_verdict`, quote), which say
-what was read and what was found. Its `checked` is written by a person's
+axes (`source_access`, `support_verdict`, quote), which say
+what was read and what was found. Who attached it is its `origin`. Its `checked` is written by a person's
 citation check and by nothing else: there is no second step.
 
 `origin` says where a thing came from and never changes when someone
@@ -621,8 +635,7 @@ holds one record per model brought in: `kind` (`library`, `share-link`,
 `spec`), `name`, `library_id`, `latris_version`, `author`, `at`, `things`
 (the IDs that came with it) and `items` (a fingerprint of each thing as
 the source stated it, by a readable name: `factor: Smoking`,
-`sd.constants: Contact rate`). `provenance/library-origin.yaml` is what
-older projects have instead; it is read, never written.
+`sd.constants: Contact rate`).
 
 ## Source-id reference pattern
 
@@ -707,7 +720,7 @@ so a CPT row produced by SHELF elicitation, fitted from data, or
 typed in by hand all coexist with full per-row audit. Validation
 (does every required cell exist? does it conform to the view's
 constraints?) is each type's readiness check today (`operations/readiness.py`,
-e.g. `latris bn check`); a `compile <view>` command is planned. Full design in the
+e.g. `latris check structure --type bn`); a `compile <view>` command is planned. Full design in the
 PARAMETERS design spec (held in the private design docs).
 
 ## On-disk format is ours, by design
@@ -817,8 +830,7 @@ factor's state; optional default, valid range, required) and named outputs (valu
 distribution). It is kept out of `views/parameters/` so that editing it doesn't age recorded results,
 and it is not trimmed when a factor is deleted: `contract check` reports the dangling entry. A contract
 records the latris that last wrote it and a `Milestone` the latris it was marked with (`latris_version`,
-optional: absent on files written before 0.23), so a pipeline pinned to a version knows which latris to
-install. Design in [PREDICT.md](PREDICT.md).
+required on both), so a pipeline pinned to a version knows which latris to install. Design in [PREDICT.md](PREDICT.md).
 
 **Registered formalisms** — 15 stable types (CLD, DAG, FCM, BN, SD, Theory
 of Change, Fault Tree, Bow-Tie, Event Tree, MCDA, ACH, Decision Tree, Markov, Argument Map, Equation Model) and 8 planned types are declared in the `ModelTypeSpec` registry with their
@@ -843,7 +855,7 @@ planned (their fit notes are kept below for reference).
 | **Decision Tree** | Stable | Decision, chance and terminal nodes as view roles; branches are ordinary edges (one parent per node). Per branch a label, probability (chance) and value along it; per terminal a payoff; chance nodes named by the uncertainty they resolve, so EVPI can price the same uncertainty under different choices; objective and units as settings. |
 | **Event Tree** | Stable | Initiating event, headings (functional events) and end states as view roles. The tree is *not* substrate edges — one heading is asked on many branches — so heading order and sequences (yes/no answers → end state) are stored as data (`event_tree-structure.yaml`) and checked to form a complete tree. P(yes) per heading, optionally conditional on earlier answers (most specific match wins), and the initiating frequency carry provenance. |
 | **Fishbone / Ishikawa** | Registered — not currently planned | Root cause analysis with categorised cause branches. Acyclic tree. |
-| **Theory of Change** | Stable | Logic-model levels (input, activity, output, short_term_outcome, long_term_outcome, impact) as view roles — no EntityKind change; links stay `causal` edges. The impact is the outcome of interest, so ToC has no separate `outcome` role. Readiness: every factor levelled, no backward links, every impact reached from an activity, no dead ends. `toc check` records a `toc-pathways` result whose fingerprint also covers evidence, assumptions and confidence. Process tracing (`toc prior`/`test`/`trace`) adds priors and tests per link as parameter files and records `toc-process-trace`; `toc impact` records `toc-impact` (ITS or DiD from a dataset; its fingerprint covers the data files). |
+| **Theory of Change** | Stable | Logic-model levels (input, activity, output, short_term_outcome, long_term_outcome, impact) as view roles — no EntityKind change; links stay `causal` edges. The impact is the outcome of interest, so ToC has no separate `outcome` role. Readiness: every factor levelled, no backward links, every impact reached from an activity, no dead ends. `toc analyse` records a `toc-pathways` result whose fingerprint also covers evidence, assumptions and confidence. Process tracing (`toc prior`/`test`/`trace`) adds priors and tests per link as parameter files and records `toc-process-trace`; `toc impact` records `toc-impact` (ITS or DiD from a dataset; its fingerprint covers the data files). |
 | **Argument Map** | Stable | Conclusion, claims and question as view roles; a link from premise to claim stores its relation (supports / attacks), reason group, warrant and qualifier, and a claim a person's assessment, each with provenance (`argument_map-link.yaml`, `argument_map-claim.yaml`). Grounds are ordinary citations; an open challenge on a link is an undercutter. GSN is planned as a vocabulary over it ([ARGUMENT_MAP.md](ARGUMENT_MAP.md)). |
 | **Equation Model** | Stable | Inputs, parameters, computed quantities and outputs as view roles; a formula's references are `dependency` links (a calculation, not a claimed cause), added when the formula is set; `causal` links between its quantities count too, so projects from before the kind existed still compute. Per input or parameter a value, units and an optional valid range (`equation_model-value.yaml`); per computed quantity a formula and its units (`equation_model-formula.yaml`); named scenarios (`equation_model-scenarios.yaml`); each with provenance. Formulas run in the SD sandbox without the clock; ranges live in `parameter-uncertainty.yaml` (cell `equation_model:value`) ([EQUATION_MODEL.md](EQUATION_MODEL.md)). |
 | **Fuzzy Cognitive Map** | Stable | CLD with continuous edge weights in [−1, +1]. Cycles allowed; weight storage and steady-state inference are built. |

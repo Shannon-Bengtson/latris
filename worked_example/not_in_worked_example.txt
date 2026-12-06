@@ -1,10 +1,12 @@
 # CLI commands not (yet) in the worked example, as of the coverage guard (tests/test_worked_example_coverage.py).
 # Only shrinks. Some can't run there (real keys, a network); the rest are owed.
 # The ones below can't: `ai key *` reads or writes the machine's real OS keyring; `ref fetch` downloads a
-# reference's metadata; `doctor` prints the machine's own global git identity, which must not land in the public
+# reference's text, and `ref search` and `ref import-doi` ask OpenAlex; `doctor` prints the machine's own global git identity, which must not land in the public
 # transcript. (`sync login/share/link/projects/clone` run against the test suite's stand-in for the hosted service.)
 ai key list
 ai key set
 ai key unset
 doctor
 ref fetch
+ref import-doi
+ref search

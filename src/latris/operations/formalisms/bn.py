@@ -3,8 +3,7 @@
 Everything report-facing about BN lives here: the four recorded result kinds (query, explanation,
 Monte Carlo over the tables, parameter sensitivity) with their Markdown renderers, interpretation
 claims and chart markers; the build-spec block (check/apply/export for share links); and the
-Mermaid sketch (states, observed evidence, query target). Kind strings are unchanged from the
-pre-registry wiring, so recorded runs, staleness and share links keep working.
+Mermaid sketch (states, observed evidence, query target).
 """
 
 from __future__ import annotations
@@ -12,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import bn_uncertainty
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -23,6 +24,7 @@ from latris.operations.formalisms import (
     register,
     spec_check_of,
 )
+from latris.operations.uncertainty_problem import Problem, ProblemSource
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 # ── results: render ──────────────────────────────────────────────────
@@ -35,7 +37,7 @@ def _pct(x: float | None) -> str:
 def _given(p: dict[str, Any]) -> str:
     from latris.operations.bn import evidence_description
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     observed = evidence_description(p.get("evidence", {}), p.get("soft"), p.get("likelihood"), labels)
     do = p.get("interventions") or {}
     text = observed
@@ -55,7 +57,7 @@ def _subtitle_given(p: dict[str, Any]) -> str:
 
 
 def _subtitle_target(p: dict[str, Any]) -> str:
-    labels = p.get("labels", {})
+    labels = p["labels"]
     target = p.get("target") or p.get("target_id")
     state = p.get("focus_state") or p.get("target_state")
     head = f"P({labels.get(target, target)} = {state})" if target and state else ""
@@ -228,7 +230,7 @@ def _claims_options(p: dict[str, Any], out: dict[str, list[str]]) -> None:
 def _render_sensitivity(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
 
-    labels = p.get("labels", {})  # baked in at record time; runs from before then show ids
+    labels = p["labels"]  # baked in at record time
     target = labels.get(p["target_id"], p["target_id"])
     given = _given(p)
     out = [f"Which probabilities move P({target} = {p['target_state']}{' | ' + given if given else ''}) "
@@ -261,7 +263,7 @@ def _who(origin: str | None) -> str:
 
 
 def _soft_question(p: dict[str, Any], out: dict[str, list[str]]) -> None:
-    labels = p.get("labels", {})
+    labels = p["labels"]
     for k, dist in sorted((p.get("soft") or {}).items()):
         state = max(dist, key=dist.get)  # type: ignore[arg-type]
         question = (
@@ -331,7 +333,7 @@ def _claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
 
 
 def _claims_sensitivity(p: dict[str, Any], out: dict[str, list[str]]) -> None:
-    labels = p.get("labels", {})  # baked in at record time; runs from before then show ids
+    labels = p["labels"]  # baked in at record time
     target = f"P({labels.get(p['target_id'], p['target_id'])} = {p['target_state']})"
     top = p["findings"][:3]
     if not top:
@@ -400,26 +402,15 @@ def _run_sensitivity(a, root: Path) -> str:
 
     if not a.target or not a.state:
         raise ValueError("a BN sensitivity analysis needs a target and a state")
-    result = bn_sensitivity.sensitivity(a.target, a.state, evidence=a.evidence or None, root=root)
+    result = bn_sensitivity.sensitivity(a.target, a.state, evidence=a.evidence or None,
+                                        interventions=a.interventions or None, root=root)
     return bn_sensitivity.record_sensitivity(result, root=root)[1]
-
-
-def _relabeled(p: dict[str, Any]) -> dict[str, str]:
-    """Id → label map for replaying a recorded run: baked into the payload, else the live substrate."""
-    labels = p.get("labels")
-    if labels is None:  # recorded before labels were baked in
-        from latris.repo.project import require_project
-        from latris.repo.yaml_io import load_model
-        from latris.schema import Substrate
-
-        labels = {e.id: e.label for e in load_model(Substrate, require_project().conceptual_yaml).entities}
-    return labels
 
 
 def _def_query(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_query",
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -434,7 +425,7 @@ def _def_query(p: dict[str, Any]):
 def _def_explanation(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_explain",
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -448,7 +439,7 @@ def _def_explanation(p: dict[str, Any]):
 def _def_monte_carlo(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_monte_carlo", target=labels.get(p["target"], p["target"]), state=p["focus_state"],
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -464,7 +455,7 @@ def _def_monte_carlo(p: dict[str, Any]):
 def _def_compare(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = p.get("labels", {})
+    labels = p["labels"]
     return make_analysis(
         kind="bn_compare", target=p["label"], state=p["focus_state"], scenarios=list(p["scenarios"]),
         evidence={labels.get(k, k): v for k, v in p["evidence"].items()},
@@ -477,10 +468,11 @@ def _def_compare(p: dict[str, Any]):
 def _def_sensitivity(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
-    labels = _relabeled(p)
+    labels = p["labels"]
     return make_analysis(
         kind="bn_sensitivity", target=labels.get(p["target_id"], p["target_id"]), state=p["target_state"],
         evidence={labels.get(k, k): v for k, v in (p.get("evidence") or {}).items()},
+        interventions={labels.get(k, k): v for k, v in (p.get("interventions") or {}).items()},
     )
 
 
@@ -588,10 +580,9 @@ def _apply(block, verified_by: str, root: Path) -> int:
                             root=root)  # type: ignore[arg-type]
         n += 1
     n += _apply_learn(block.learn, root)
-    from latris.operations import uncertainty
 
     for u in block.uncertainty:
-        uncertainty.set_table_uncertainty(u.node, u.n, row=u.row, rationale=u.rationale, source_id=u.source,
+        rg.set_range("bn", u.node, "dirichlet", {"n": float(u.n)}, row=u.row, rationale=u.rationale, source_id=u.source,
                                           origin=u.origin or origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations import bn_scenarios
@@ -617,7 +608,6 @@ def _export(paths, labels: dict[str, str]):
     import itertools
 
     from latris.operations import bn as bn_ops
-    from latris.operations import uncertainty
     from latris.schema.build_spec import (
         SpecBN,
         SpecBNStates,
@@ -650,19 +640,19 @@ def _export(paths, labels: dict[str, str]):
             ))
     noisy = [
         SpecNoisyOr(
-            node=labels[e.target_id], leak=e.leak, origin=e.origin, source=e.source_id, active=e.active_state,
+            node=labels[e.target_id], leak=e.leak, origin=e.origin, source=e.source_id, active=e.active,
             causes=[SpecNoisyOrCause(parent=labels[c.parent_id], active_state=c.active_state, probability=c.prob)
                     for c in e.links if c.parent_id in labels],
         )
         for e in bn_ops.get_noisy_or(root=paths.root).entries if e.target_id in labels and e.links
     ]
     ranges = []
-    for node, cells in uncertainty.bn_specs(paths).items():
+    for node, cells in bn_uncertainty.bn_specs(paths).items():
         if node not in labels:
             continue
         for cell, e in cells.items():
             row_key: str | None = None
-            if cell != uncertainty.BN_TABLE:
+            if cell != bn_uncertainty.BN_TABLE:
                 pairs = [part.split("=", 1) for part in cell.split(":", 2)[-1].split(",")]
                 row_key = ",".join(f"{labels.get(pid, pid)}={state}" for pid, state in pairs)
             ranges.append(SpecBNUncertainty(node=labels[node], n=e.params["n"], row=row_key, rationale=e.rationale,
@@ -811,6 +801,85 @@ _CHAT_OPS = (
         'query_bn(scenario), monte_carlo_bn(scenario) and compare_bn_options.'),
 )
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, opts: dict[str, Any]) -> Problem:
+    """Each table with a stated uncertainty ("worth n observations") is one input: a group of its rows'
+    Dirichlets (a Noisy-OR table: a Beta around each cause's strength and the leak)
+    (``bn_montecarlo.table_problem``), under the evidence given."""
+    from latris.operations import bn
+    from latris.operations._resolve import resolve_target
+    from latris.operations.bn_montecarlo import table_problem
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    variable = opts.get("variable")
+    if not variable:
+        raise ValueError("say which factor's probability to explain (variable), and optionally its state")
+    sub = load_model(Substrate, paths.conceptual_yaml)
+    labels = {e.id: e.label for e in sub.entities}
+    ss_map = {e.target_id: e.states for e in bn._load_state_spaces(paths).entries}
+    noisy = {e.target_id: e for e in bn._load_noisy_or(paths).entries}
+    cpts = bn._effective_cpt_map(paths)
+    target = resolve_target(variable, sub)
+    if target not in cpts:
+        raise ValueError(f"{labels.get(target, variable)} is not in the network")
+    evidence = {resolve_target(k, sub): v for k, v in (opts.get("evidence") or {}).items()}
+    if target in evidence:
+        raise ValueError(f"{labels[target]} is observed; ask about a factor that isn't")
+    states = ss_map[target]
+    state = opts.get("state") or states[0]
+    if state not in states:
+        raise ValueError(f"{state!r} is not a state of {labels[target]} (states: {', '.join(states)})")
+    return table_problem(ss_map, cpts, noisy, bn_uncertainty.bn_specs(paths), target, state=state,
+                         evidence=evidence, labels=labels).problem
+
+
+def _range_slot(paths, node: str, options) -> Any:  # noqa: ANN001
+    """A probability table, or one row of it (``Parent=state,...``), as a set of probabilities worth n
+    observations (``operations/ranges.py``)."""
+    from latris.operations import bn as bn_ops
+    from latris.operations._resolve import resolve_target
+    from latris.operations.bn_uncertainty import BN_TABLE, row_cell
+    from latris.operations.ranges import InputSlot
+    from latris.repo.yaml_io import load_model as _load
+    from latris.schema import Substrate
+
+    substrate = _load(Substrate, paths.conceptual_yaml)
+    node_id = resolve_target(node, substrate)
+    label = next((e.label for e in substrate.entities if e.id == node_id), node)
+    tables = {e.target_id: e for e in bn_ops.get_cpts(root=paths.root).entries}
+    noisy = {e.target_id for e in bn_ops.get_noisy_or(root=paths.root).entries}
+    if node_id not in tables and node_id not in noisy:
+        raise ValueError(f"{label} has no probability table yet; set one before describing its uncertainty")
+    row = options.row
+    if not row:
+        return InputSlot(node_id, f"{label}'s probabilities", BN_TABLE, None, probability_set=True,
+                         clears_parts=True)
+    if node_id in noisy:
+        raise ValueError(f"{label} is a Noisy-OR; its uncertainty applies to the whole table, not one row")
+    table = tables[node_id]
+    spaces = {e.target_id: e.states for e in bn_ops.get_state_spaces(root=paths.root).entries}
+    given: dict[str, str] = {}
+    for part in row.split(","):
+        if "=" not in part:
+            raise ValueError(f"a row is 'Parent=state,...', got {row!r}")
+        name, state = (x.strip() for x in part.rsplit("=", 1))
+        pid = resolve_target(name, substrate)
+        if pid not in table.parents:
+            raise ValueError(f"{name} is not a parent of {label}")
+        if state not in spaces.get(pid, []):
+            raise ValueError(f"{state!r} is not a state of {name} (states: {spaces.get(pid, [])})")
+        given[pid] = state
+    missing = [p for p in table.parents if p not in given]
+    if missing:
+        names = {e.id: e.label for e in substrate.entities}
+        raise ValueError(f"the row must give every parent; missing {', '.join(names.get(m, m) for m in missing)}")
+    return InputSlot(node_id, f"{label}'s probabilities (row {row})", row_cell(table.parents, given), None,
+                     probability_set=True)
+
+
 register(Formalism(
     model_type="bn",
     predictor="latris.operations.predictors.bn",
@@ -825,7 +894,7 @@ register(Formalism(
         "cpt_complete": ("cpt_conflict", "missing_cpt", "cpt_incomplete", "cpt_unnormalised"),
     },
     verification={
-        "conservation": Verification(gap_types=("cpt_unnormalised",),
+        "conservation": Verification(kinds=("cpt_unnormalised",),
                                      passed="Every row of every probability table sums to one."),
     },
     claims=_claims,
@@ -856,7 +925,7 @@ register(Formalism(
                    kind="bn-sensitivity", title="Probability sensitivity", render=_render_sensitivity,
                    analysis="bn_sensitivity", run=_run_sensitivity, definition=_def_sensitivity,
                    claims=_claims_sensitivity, charts=lambda p: [("bn-tornado", {})], chart_kinds=("bn-tornado",),
-                   subtitle=_subtitle_target),
+                   subtitle=_subtitle_target, methods=("tornado",)),
     ),
     scope_noun="network",
     source_label="Network",
@@ -871,6 +940,11 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    # A BN query is quick, but each table is a group of many columns; recorded per question asked.
+    problem=ProblemSource(_problem, "latris range set", options=frozenset({"variable", "state", "evidence"}),
+                          default_n=(256, 20), keyed_by_output=True),
+    range_slot=_range_slot,
+    range_options=frozenset({"row"}),
     cli=("latris.cli.bn_cmd", "bn"),
     routes="latris.server.routes.bn",
 ))

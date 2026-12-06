@@ -1,6 +1,5 @@
 ---
 title: Bow-Ties
-category: model-types
 summary: Lay out the threats and consequences of one top event and the barriers between, and see where protection is thin.
 place: frame.model_type
 ---
@@ -27,11 +26,11 @@ Give every threat a frequency per year (`latris bowtie frequency <threat> <f> --
 
 ## Uncertainty analysis (Monte Carlo)
 
-Give barrier failure probabilities and threat frequencies a range (`latris bowtie uncertainty "Pressure relief valve" --median 0.01 --error-factor 10`, or `uniform --min --max` and other distributions), then `latris bowtie monte-carlo`: the top event's and each consequence's frequency as a 5th–95th percentile range, median and mean beside the point estimate, and which ranges drive the spread. A barrier on several lines takes one value per run everywhere it appears, as it should.
+Give barrier failure probabilities and threat frequencies a range (`latris range set "Pressure relief valve" --median 0.01 --error-factor 10`, or `uniform --min --max` and other distributions), then `latris analyse uncertainty`: the top event's and each consequence's frequency as a 5th–95th percentile range, median and mean beside the point estimate, and which ranges drive the spread. A barrier on several lines takes one value per run everywhere it appears, as it should.
 
 ## Sensitivity analysis (global)
 
-`latris analyse global-sensitivity bow_tie` varies every threat frequency and barrier probability that has a range together and gives each one's share of the variance in the result, alone (S1) and through its interactions (ST), from Sobol indices; `--method morris` is a cheaper screen. An input with ST near zero could be fixed anywhere in its range. It needs two or more ranges, and the result is recorded for the report (see the Analyse Canvas topic).
+`latris analyse sensitivity --method sobol` (or `--method morris`) varies every threat frequency and barrier probability that has a range together and gives each one's share of the variance in the result, alone (S1) and through its interactions (ST), from Sobol indices; `--method morris` is a cheaper screen. An input with ST near zero could be fixed anywhere in its range. It needs two or more ranges, and the result is recorded for the report (see the Analyse Canvas topic). `latris analyse sensitivity --method tornado` is the one-at-a-time view: each input with a range swung over its 5th–95th percentile while the others stay put, ranked by how far the result moves.
 
 ## Calling it from a script (contract and predict)
 

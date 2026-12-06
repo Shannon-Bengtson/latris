@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from latris.operations.coherence_checks import (
+from latris.operations.checks.coherence import (
     CoherenceFinding,
     check_polarity_description_coherence,
 )
@@ -21,13 +21,13 @@ class _Desc:
 @dataclass
 class _Pol:
     value: str
-    source_id: str | None = None
+    rationale: str = ""
 
 
 def _stores(edge_id: str, desc: str | None, polarity: str | None, rationale: str | None = None):
     descs = {(edge_id, "description"): _Desc(value=desc)} if desc is not None else {}
     pols = (
-        {(edge_id, "polarity"): _Pol(value=polarity, source_id=rationale)}
+        {(edge_id, "polarity"): _Pol(value=polarity, rationale=rationale or "")}
         if polarity is not None
         else {}
     )
@@ -148,9 +148,9 @@ def test_multiple_edges_independent():
         ("e3", "description"): _Desc(value="Stays flat."),
     }
     pols = {
-        ("e1", "polarity"): _Pol(value="+", source_id=""),
-        ("e2", "polarity"): _Pol(value="+", source_id=""),
-        ("e3", "polarity"): _Pol(value="+", source_id=""),
+        ("e1", "polarity"): _Pol(value="+"),
+        ("e2", "polarity"): _Pol(value="+"),
+        ("e3", "polarity"): _Pol(value="+"),
     }
     findings = check_polarity_description_coherence(edges, descs, pols)
     flagged = {f.target_id for f in findings}

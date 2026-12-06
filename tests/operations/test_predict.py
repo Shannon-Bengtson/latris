@@ -347,15 +347,15 @@ def test_routes(project):
     assert c.get("/api/contract/types").json()["declared"] == ["equation_model"]
     assert c.get("/api/contract/check").json() == {"ready": True, "problems": []}
 
-    r = c.post("/api/contract/input", json={"model_type": "equation_model", "node": "Velocity", "name": "speed",
+    r = c.post("/api/contract/input", json={"model_type": "equation_model", "target": "Velocity", "name": "speed",
                                             "valid_max": 2})
     assert r.status_code == 200 and r.json()["result"]["name"] == "speed"
-    r = c.post("/api/contract/input", json={"model_type": "equation_model", "node": "Depth", "default": 2})
+    r = c.post("/api/contract/input", json={"model_type": "equation_model", "target": "Depth", "default": 2})
     assert r.json()["result"]["default"] == 2
-    r = c.post("/api/contract/input", json={"model_type": "equation_model", "node": "Depth", "default": None})
+    r = c.post("/api/contract/input", json={"model_type": "equation_model", "target": "Depth", "default": None})
     assert r.json()["result"]["default"] is None  # sent as null: cleared
-    assert c.post("/api/contract/input", json={"model_type": "equation_model", "node": "Discharge"}).status_code == 422
-    r = c.post("/api/contract/output", json={"model_type": "equation_model", "node": "Flow area"})
+    assert c.post("/api/contract/input", json={"model_type": "equation_model", "target": "Discharge"}).status_code == 422
+    r = c.post("/api/contract/output", json={"model_type": "equation_model", "target": "Flow area"})
     assert r.json()["result"]["name"] == "flow_area"
     assert c.delete("/api/contract/equation_model/flow_area").json()["result"] == {"removed": "flow_area"}
     assert c.delete("/api/contract/equation_model/flow_area").status_code == 422
@@ -691,9 +691,10 @@ def test_a_version_says_which_latris_it_was_written_with(project, monkeypatch):
     assert pinned["outputs"]["discharge"]["value"] == pytest.approx(Q)
     assert predict.predict(root=project)["warnings"] == []  # unpinned: the contract's own version
 
-    # written before latris recorded it: reported as unknown, never guessed
+    # every contract says which latris wrote it: one that doesn't isn't read
     dump_model(stored.model_copy(update={"latris_version": None}), paths.contract_path("equation_model"))
-    assert predict.load(root=project).provenance["written_with"] is None
+    with pytest.raises(ValueError):
+        predict.load(root=project)
     assert not predict._older("0.22.1", None) and not predict._older("dev", "0.23.0")
     assert predict._older("0.22.1", "0.23.0") and not predict._older("0.23.0.dev1", "0.23.0")
     assert predict._older("0.9.0", "0.10.0") and not predict._older("1.0.0", "0.23.0")

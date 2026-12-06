@@ -1,6 +1,5 @@
 ---
 title: Equation Models
-category: model-types
 summary: Compute with sourced formulas: what a physical law or published relationship gives for your inputs.
 place: frame.model_type
 ---
@@ -16,7 +15,7 @@ Quantities joined by formulas, with units and no clock: a physical law, an engin
 
 A formula names other quantities by their label in lower case with underscores (Hydraulic radius is `hydraulic_radius`), so work from the inputs up. It can use arithmetic, `**` and `MIN`, `MAX`, `ABS`, `IF_THEN_ELSE`, `EXP`, `LN`, `LOG10`, `SQRT`, `SIN`, `COS`, `TAN` and `MODULO`. Setting a formula adds the links it needs to the map, so the diagram shows what each quantity is computed from.
 
-**Units are checked.** Every value carries its units through the formulas, so a formula that adds metres to seconds, or gives m/s where you declared m, is refused by `latris eq check`. Units that parse but are almost certainly a slip get a warning when a build applies them (`megametre ** 3` is a cube a thousand kilometres a side, not megalitres). The check also names a factor that is linked into the model but has no role, and a scenario or uncertainty range that no longer fits its value. Changing a value's units converts its uncertainty range with it; a change to units of a different kind is refused until the scenarios and range that depend on it are removed. Where an empirical formula hides units in a coefficient, give the coefficient those units (Manning's roughness is in `s/m**(1/3)`).
+**Units are checked.** Every value carries its units through the formulas, so a formula that adds metres to seconds, or gives m/s where you declared m, is refused by `latris check structure --type equation_model`. Units that parse but are almost certainly a slip get a warning when a build applies them (`megametre ** 3` is a cube a thousand kilometres a side, not megalitres). The check also names a factor that is linked into the model but has no role, and a scenario or uncertainty range that no longer fits its value. Changing a value's units converts its uncertainty range with it; a change to units of a different kind is refused until the scenarios and range that depend on it are removed. Where an empirical formula hides units in a coefficient, give the coefficient those units (Manning's roughness is in `s/m**(1/3)`).
 
 **Valid ranges.** `--min` and `--max` state the range a value is good for, usually the range its source covered. Every analysis reports a value outside its range as an extrapolation. Nothing is clamped: you see the number and the warning together.
 
@@ -28,11 +27,11 @@ Each analysis below is recorded for the report with a chart, and goes out of dat
 
 ## Uncertainty analysis (Monte Carlo)
 
-`latris eq monte-carlo` answers "how sure is the result?": give inputs and parameters a range (`latris eq uncertainty Roughness triangular --min 0.025 --mode 0.035 --max 0.05 --rationale "range across the cited channels"`; a beta or gamma also takes `--mean --sd`), and it samples them, recomputes, and reports each output's spread and which values drive it.
+`latris analyse uncertainty` answers "how sure is the result?": give inputs and parameters a range (`latris range set Roughness triangular --min 0.025 --mode 0.035 --max 0.05 --rationale "range across the cited channels"`; a beta or gamma also takes `--mean --sd`), and it samples them, recomputes, and reports each output's spread and which values drive it.
 
 ## Sensitivity analysis (one input at a time)
 
-`latris eq sweep --input Depth` moves one input across a range (by default its valid range), holding the rest, and gives the output's curve, whether it rises or falls throughout, and how many percent the output changes for a one percent change in the input.
+`latris analyse sensitivity --method sweep --input Depth` moves one input across a range (by default its valid range), holding the rest, and gives the output's curve, whether it rises or falls throughout, and how many percent the output changes for a one percent change in the input.
 
 ## In the app
 

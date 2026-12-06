@@ -67,17 +67,6 @@ class CallOutcome:
     proposal_json: dict[str, Any] | None = None  # serialised proposal for preview mode
 
 
-# Map prompt_name → expected response pydantic class. The source of truth is
-# now ``PromptSpec.response_model`` (see prompts/); this is a derived alias
-# kept for backwards compatibility with importers (server/routes/ai.py,
-# cli/ai_cmd.py). Do not hand-edit — add the response model on the spec.
-RESPONSE_MODELS: dict[str, type[BaseModel]] = {
-    name: spec.response_model
-    for name, spec in prompt_lib.PROMPT_LIBRARY.items()
-    if spec.response_model is not None
-}
-
-
 # Each prompt's behaviour is its spec's ``mode`` (see ``prompts._MODES``);
 # these name sets are derived views kept for importers.
 _SERVER_TRANSFORMED_PROMPTS = {n for n, s in prompt_lib.PROMPT_LIBRARY.items() if s.mode == "server_transformed"}
@@ -188,13 +177,12 @@ def run_call(
     if prompt_name not in prompt_lib.PROMPT_LIBRARY:
         known = ", ".join(sorted(prompt_lib.PROMPT_LIBRARY.keys()))
         raise ValueError(f"unknown prompt {prompt_name!r}. Known: {known}")
-    if prompt_name not in RESPONSE_MODELS:
+    spec = prompt_lib.PROMPT_LIBRARY[prompt_name]
+    if spec.response_model is None:
         raise NotImplementedError(
             f"prompt {prompt_name!r} has a spec but no response model wired; "
             "only the M10 initial-cut prompts are runnable so far."
         )
-
-    spec = prompt_lib.PROMPT_LIBRARY[prompt_name]
     # Check the inputs against the prompt's input schema before anything else,
     # so a bad value is refused (ValueError: 422 / exit 2), never sent to a
     # model. Keys starting "_" are internal routing hints for context
@@ -204,7 +192,7 @@ def run_call(
     cfg = ai_config.load(paths)
     model = ai_config.resolve_model(paths, override=model_override)
     provider = _provider_for(model)
-    response_cls = spec.response_model or RESPONSE_MODELS[prompt_name]
+    response_cls = spec.response_model
     # Per-operation temperature beats the project/config default (extraction ops
     # run cool for consistent granularity); falls back to the config default.
     # Provider-mandated params (e.g. Moonshot temperature=1) override both

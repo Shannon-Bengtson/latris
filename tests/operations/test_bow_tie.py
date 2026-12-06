@@ -10,8 +10,8 @@ from latris.operations import bow_tie as bt
 from latris.operations import edges as edge_ops
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import report_results
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 ELEMENTS = {
     "Flammable gas under pressure": "hazard",
@@ -66,11 +66,11 @@ def _quantify(root):
 
 
 def test_readiness(project):
-    r = assess_readiness("bow_tie", root=project)
-    assert not r.can_switch and {"bt_no_top", "bt_no_threat", "bt_no_consequence"} <= {g.gap_type for g in r.gaps}
+    r = structure("bow_tie", root=project)
+    assert not r.ready and {"bt_no_top", "bt_no_threat", "bt_no_consequence"} <= {g.kind for g in r.gaps}
     _classify(project)
-    r = assess_readiness("bow_tie", root=project)
-    assert r.can_switch, r.gaps
+    r = structure("bow_tie", root=project)
+    assert r.ready, r.gaps
 
 
 def test_structure_problems(project):
@@ -78,7 +78,7 @@ def test_structure_problems(project):
     edge_ops.add_edge("Corrosion", "Fire", root=project)  # threat straight to a consequence
     node_ops.add_node("Spare barrier", root=project)
     bt.set_element("Spare barrier", "barrier", root=project)
-    kinds = {p.gap_type for p in bt.structure_problems(root=project)}
+    kinds = {p.kind for p in bt.structure_problems(root=project)}
     assert {"bt_bad_link", "bt_barrier_off_line"} <= kinds
 
 
@@ -90,7 +90,7 @@ def test_element_count_problems_in_order(project):
         bt.set_element(label, el, root=project)
     t = bt.load_bow_tie(root=project)
     assert t.top is None and not t.left and not t.right
-    assert [(t.labels.get(p.target_id or "", None), p.gap_type) for p in t.problems] == [
+    assert [(t.labels.get(p.target_id or "", None), p.kind) for p in t.problems] == [
         ("Second top event", "bt_many_tops"), ("Second hazard", "bt_many_hazards")]
 
 
@@ -104,7 +104,7 @@ def test_unlinked_elements_in_order(project):
     node_ops.add_node("Weather", root=project)  # not a bow-tie element: an input from outside
     edge_ops.add_edge("Weather", "Corrosion", root=project)
     t = bt.load_bow_tie(root=project)
-    assert [(t.labels.get(p.target_id or "", None), p.gap_type) for p in t.problems] == [
+    assert [(t.labels.get(p.target_id or "", None), p.kind) for p in t.problems] == [
         ("Stored energy", "bt_many_hazards"), ("Stored energy", "bt_hazard_unlinked"),
         ("Lightning", "bt_threat_unlinked"), ("Explosion", "bt_consequence_unlinked"),
         ("Fatigue", "bt_escalation_unlinked")]
@@ -142,7 +142,7 @@ def test_barrier_on_both_sides_is_a_loop(project):
     _classify(project)
     edge_ops.add_edge("Loss of containment", "Pressure relief valve", root=project)
     edge_ops.add_edge("Pressure relief valve", "Fire", root=project)
-    assert {p.gap_type for p in bt.structure_problems(root=project)} == {"bt_cycle"}
+    assert {p.kind for p in bt.structure_problems(root=project)} == {"bt_cycle"}
 
 
 def test_setters(project):
@@ -159,7 +159,7 @@ def test_setters(project):
         bt.set_barrier("Night shift", pfd=0.1, root=project)
     edge_ops.add_edge("Night shift", "Loss of containment", root=project)
     assert any(p.message.startswith("An escalation factor can't lead to a top event.")
-               for p in bt.structure_problems(root=project) if p.gap_type == "bt_bad_link")
+               for p in bt.structure_problems(root=project) if p.kind == "bt_bad_link")
     bt.set_barrier("Gas detection", barrier_type="active_hardware", owner="Instrument tech", root=project)
     entry, _ = bt.set_barrier("Gas detection", pfd=0.1, source_id="vendor", root=project)
     assert (entry.barrier_type, entry.owner, entry.pfd, entry.source_id) == ("active_hardware", "Instrument tech",
@@ -335,10 +335,10 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/bowtie/check").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "bow_tie"}).json()[0]["ready"] is True
     assert len(c.get("/api/bowtie/elements").json()["elements"]) == 5
-    assert c.post("/api/bowtie/frequency", json={"node": "Fire", "frequency": 1}).status_code == 422
-    r = c.post("/api/bowtie/barrier", json={"node": "Gas detection", "status": "in_place"})
+    assert c.post("/api/bowtie/frequency", json={"target": "Fire", "frequency": 1}).status_code == 422
+    r = c.post("/api/bowtie/barrier", json={"target": "Gas detection", "status": "in_place"})
     assert r.status_code == 200 and r.json()["result"]["pfd"] == 0.2  # untouched fields kept
     r = c.post("/api/bowtie/analyse", json={"record": False}).json()
     assert r["commit_sha"] is None and r["result"]["quantified"]
@@ -350,10 +350,10 @@ def test_cli(project):
     from latris.cli.app import app
 
     runner = CliRunner()
-    assert runner.invoke(app, ["bowtie", "check"]).exit_code == 1
+    assert runner.invoke(app, ["check", "structure", "--type", "bow_tie"]).exit_code == 1
     for label, el in ELEMENTS.items():
         assert runner.invoke(app, ["bowtie", "element", label, el]).exit_code == 0
-    assert runner.invoke(app, ["bowtie", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "bow_tie"]).exit_code == 0
     out = runner.invoke(app, ["bowtie", "barrier", "Gas detection", "--type", "active_hardware", "--pfd", "0.1",
                               "--owner", "Instrument tech", "--source", "vendor", "--verified"])
     assert out.exit_code == 0, out.output

@@ -39,7 +39,6 @@ def cleanup():
     yield names
     for name in names:
         prompts.PROMPT_LIBRARY.pop(name, None)
-        call.RESPONSE_MODELS.pop(name, None)
         context._BUILDERS.pop(name, None)
         render.RENDERERS.pop(name, None)
         for s in (call.READ_ONLY_PROMPTS, call.HYBRID_PROMPTS, call._SERVER_TRANSFORMED_PROMPTS):
@@ -58,7 +57,7 @@ def test_registered_prompt_is_wired_everywhere(cleanup, tmp_path):
     )
     assert spec.response_model is _Result and spec.mode == "read_only" and spec.temperature == 0.2
     assert prompts.get("PluginSay") is spec
-    assert call.RESPONSE_MODELS["PluginSay"] is _Result
+    assert prompts.get("PluginSay").response_model is _Result
     assert "PluginSay" in call.READ_ONLY_PROMPTS
     assert render.render("PluginSay", _Result(text="hi")) == "HI"
     pack = context.build_context("PluginSay", {"topic": "rivers"}, paths=None)  # type: ignore[arg-type]

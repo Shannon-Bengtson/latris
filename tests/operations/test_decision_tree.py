@@ -9,8 +9,8 @@ import pytest
 from latris.operations import decision_tree as dt
 from latris.operations import edges as edge_ops
 from latris.operations import nodes as node_ops
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 # Launch, license or do nothing; demand High (0.4) or Low (0.6) whichever you choose.
 NODES = {
@@ -60,25 +60,25 @@ def _build(root, *, probs=True, group=True):
 
 
 def test_readiness_and_structure(project):
-    assert not assess_readiness("decision_tree", root=project).can_switch
+    assert not structure("decision_tree", root=project).ready
     _build(project, probs=False)
-    kinds = {g.gap_type for g in assess_readiness("decision_tree", root=project).gaps}
+    kinds = {g.kind for g in structure("decision_tree", root=project).gaps}
     assert kinds == {"dt_no_probability"}
     _build(project)
-    assert assess_readiness("decision_tree", root=project).can_switch
+    assert structure("decision_tree", root=project).ready
     dt.set_branch("Demand if launched -> Launched, low", probability=0.5, root=project)
-    assert {p.gap_type for p in dt.structure_problems(root=project)} == {"dt_probabilities_sum"}
+    assert {p.kind for p in dt.structure_problems(root=project)} == {"dt_probabilities_sum"}
 
 
 def test_not_a_tree(project):
     _build(project)
     edge_ops.add_edge("Demand if licensed", "Do nothing", root=project)
-    assert "dt_not_tree" in {p.gap_type for p in dt.structure_problems(root=project)}
+    assert "dt_not_tree" in {p.kind for p in dt.structure_problems(root=project)}
 
 
 def _problems(root) -> list[tuple[str | None, str]]:
     t = dt.load_tree(root=root)
-    return [(t.labels.get(p.target_id or "", None), p.gap_type) for p in t.problems]
+    return [(t.labels.get(p.target_id or "", None), p.kind) for p in t.problems]
 
 
 def test_structure_problems_in_order(project):
@@ -255,7 +255,7 @@ def test_routes_and_cli(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/dt/check").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "decision_tree"}).json()[0]["ready"] is True
     t = c.get("/api/dt/tree").json()
     assert "decision" in t["elements"].values() and t["branches"] and t["payoffs"]
     assert t["settings"]["objective"] in ("maximise", "minimise")
@@ -267,4 +267,4 @@ def test_routes_and_cli(built):
     assert out.exit_code == 0 and "□ Strategy" in out.output and "→ [Launch" in out.output
     out = runner.invoke(app, ["dt", "analyse"])
     assert out.exit_code == 0 and "Value of perfect information" in out.output and "recorded" in out.output
-    assert runner.invoke(app, ["dt", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "decision_tree"]).exit_code == 0

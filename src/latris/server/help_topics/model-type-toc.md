@@ -1,6 +1,5 @@
 ---
 title: Theory of Change
-category: model-types
 summary: Lay out how an intervention is meant to reach its impact, and see which steps the evidence holds up.
 place: frame.model_type
 ---
@@ -11,7 +10,7 @@ A theory of change is a results chain: what an intervention does (**activities**
 
 ## Structural analysis (pathways and their evidence)
 
-`latris toc check` lays out every pathway from an activity to an impact and, for each link on one, what holds it up:
+`latris toc analyse` lays out every pathway from an activity to an impact and, for each link on one, what holds it up:
 
 - **checked** — a source was read and found to support it;
 - **cited** — it has a source nobody has checked yet;

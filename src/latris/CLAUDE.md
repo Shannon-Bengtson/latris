@@ -34,13 +34,17 @@ All access to these concerns goes through exactly one file:
 1. Pydantic model in `schema/` — with round-trip YAML test
 2. Operation in `operations/` — returns `(model, commit_sha)`;
    ends with `auto_commit()`
-3. CLI command in `cli/` — `@handle_cli_errors`; one parse + one
-   call into operations + one print. Its module's `PLACE` names where
-   it sits in the workflow (`operations/places.py`); rerun
-   `python scripts/gen_cli_index.py`
-4. Server route in `server/routes/` — its module's `PLACE` too; pydantic request model,
-   `Root` dependency injection, returns
-   `{"result": model.model_dump(mode="json"), "commit_sha": sha}`
+3. Its declaration in `operations/specs/<group>.py` — `@operation(name,
+   cli=, route=, step=, output=, mutates=, examples=)` over an inputs model
+   (`Arg`/`Opt` give the CLI form), returning `Done(result, sha)` for a
+   change. The CLI command and the route are built from it
+   (`cli/_spec.py`, `server/routes/_spec.py`); the group's CLI module adds
+   only how the result reads to a person. A command that can't be an
+   operation (it reads this machine, holds a key) is hand-written with
+   `@handle_cli_errors` and listed in `NOT_OPERATIONS` with why
+4. Its place: `step=` on the declaration (`operations/places.py`); rerun
+   `python scripts/gen_cli_index.py`. `tests/test_operation_parity.py`
+   runs its examples through both surfaces and compares the JSON
 5. Test in `tests/` — `tmp_path` + `git_identity` fixture
 6. Add to `worked_example/worked_example.py` (see root CLAUDE.md)
 
@@ -56,7 +60,7 @@ foundations entry, and the help topic. `tests/operations/test_formalisms.py`
 names anything missing. Declare how shared code should treat the type (fields
 on `Formalism`) and its chat surface (`ResultKind.tool`, `Formalism.chat_ops`)
 rather than branching on its name in shared code — `test_no_type_branches.py`
-fails if you do. Full list in ARCHITECTURE.md → "Adding a formalism".
+fails if you do, and `test_no_type_tables.py` if you key a table by it or default to it. Full list in ARCHITECTURE.md → "Adding a formalism".
 
 Every result kind and chat op declares its `step` in the workflow structure (`schema/workflow.py`: the
 stages, steps and tracks every surface groups by). Place it by the rules in
@@ -134,8 +138,11 @@ checked gets `origin` and `checked` fields and its export passes `**spec_checks(
 Every kind of entry has the same verbs (`schema/provenance.py::ENTRY_VERBS`):
 the operations are generic in `operations/provenance.py` (`add_entry`,
 `list_entries`, `get_entry`, `edit_entry`, `close_entry`, `remove_entry`)
-and the CLI registers them once per kind (`cli/_entry_verbs.py`). A new
-kind gets them from there; don't write a per-kind `list` or `close`.
+and they are declared once as operations, for every kind
+(`operations/specs/_entries.py`: each kind's command and route are built from
+them; `cli/_entry_verbs.py` registers the commands with how they read). A new
+kind's spec module declares its `add` and calls `entry_verbs`; don't write a
+per-kind `list` or `close`.
 `operations/provenance_view.py` is the one place that words an entry or
 a thing's block: the CLI, `GET /api/provenance` and the report all render
 its `EntryView` and `Block`, so add a row or change a phrase there, never

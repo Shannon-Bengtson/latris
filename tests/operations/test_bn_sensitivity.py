@@ -102,6 +102,7 @@ def test_cli_sensitivity(project, monkeypatch):
 
     root, a_id, t_id, n_id = project
     monkeypatch.chdir(root)
-    r = CliRunner().invoke(app, ["bn", "sensitivity", "T", "--state", "t0", "--no-record"])
+    r = CliRunner().invoke(app, ["analyse", "sensitivity", "--type", "bn", "-m", "tornado", "--target", "T",
+                                 "--state", "t0", "--no-record"])
     assert r.exit_code == 0, r.stdout
-    assert "Sensitivity" in r.stdout
+    assert "bn-sensitivity" in r.stdout

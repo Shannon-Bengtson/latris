@@ -1,6 +1,5 @@
 ---
 title: Replications: Checking Latris Against Textbook Models
-category: developer
 summary: Textbook models rebuilt in Latris, each with the results it must reproduce, so you can check the engines for yourself.
 place: project
 ---

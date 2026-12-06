@@ -1,4 +1,5 @@
-"""Undo and redo endpoints."""
+"""Undo and redo; and, built from the operations' specs as ``latris log``, ``status`` and ``diff`` are, the
+history and what changed (``changes``)."""
 
 from __future__ import annotations
 
@@ -8,11 +9,16 @@ from fastapi import APIRouter, HTTPException
 
 from latris.operations import history as history_ops
 from latris.server.deps import Root
+from latris.server.routes._spec import router as spec_router
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = "versions"
+
+changes = APIRouter()  # GET /api/history/log, /status, /diff
+for _group in ("log", "status", "diff"):
+    changes.include_router(spec_router(_group))
 
 
 def _status(root: Root) -> dict[str, Any]:

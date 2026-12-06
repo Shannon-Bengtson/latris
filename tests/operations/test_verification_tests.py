@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from latris.operations import equation_model as eq
-from latris.operations import formalisms, model_tests, test_kinds
+from latris.operations import formalisms, model_tests, ranges, test_kinds
 from latris.operations import nodes as node_ops
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
@@ -142,11 +142,11 @@ def test_every_declared_check_names_a_verification_kind_and_can_decide() -> None
     for plugin in formalisms.all_formalisms():
         assert set(plugin.verification) <= automatic, plugin.model_type
         for name, check in plugin.verification.items():
-            assert (check.run is None) != (not check.gap_types), (plugin.model_type, name)  # one way or the other
-            if check.gap_types:
+            assert (check.run is None) != (not check.kinds), (plugin.model_type, name)  # one way or the other
+            if check.kinds:
                 assert check.passed and plugin.structure_problems is not None
                 known = {g for gaps in plugin.validators.values() for g in gaps}
-                assert set(check.gap_types) <= known, (plugin.model_type, name)
+                assert set(check.kinds) <= known, (plugin.model_type, name)
     assert test_kinds.kind("units").unable("bn").startswith("bn has no units check. The model types that do:")
 
 
@@ -225,7 +225,7 @@ def _channel(root: Path) -> Path:
     eq.set_value("Width", 8, "m", role="input", root=root)
     eq.set_value("Velocity", 0.9, "m/s", role="parameter", root=root)
     eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
-    eq.set_uncertainty("Depth", "uniform", {"min": 1.0, "max": 2.0}, rationale="The gauge's range.", root=root)
+    ranges.set_range("equation_model", "Depth", "uniform", {"min": 1.0, "max": 2.0}, rationale="The gauge's range.", root=root)
     return root
 
 

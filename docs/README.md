@@ -20,7 +20,7 @@ repository. Start at the repo-root [README](../README.md).
   (authoring, scrutiny, scope, evidence, output, references, provenance
   assist, compose, interpret, configure).
 - Data wrangling (39 pandas operations with versioning and audit trail),
-  references management (BibTeX import + DOI import + Semantic Scholar
+  references management (BibTeX import + DOI import + OpenAlex
   search), table view for systematic review, lineage/versioning, model
   type registry with readiness gating, graph analysis (CLD loop
   detection + polarity propagation; DAG d-separation, Markov blanket,
@@ -55,8 +55,8 @@ repository. Start at the repo-root [README](../README.md).
 - Uncertainty in all three risk types: ranges on probabilities, PFDs and
   frequencies (lognormal median and error factor, or any distribution) and
   Monte Carlo through each model's own calculation — percentiles, mean
-  against the point estimate, what drives the spread — via `ft|bowtie|et
-  uncertainty` and `monte-carlo`.
+  against the point estimate, what drives the spread — via `range set` and
+  `analyse uncertainty`.
 - Multi-criteria decision analysis: options scored against swing-weighted
   criteria, the ranking with each criterion's contribution, dominated
   options, and how far each weight would have to move to change the
@@ -96,11 +96,19 @@ repository. Start at the repo-root [README](../README.md).
   newer version breaks a caller. Every model type that computes outputs
   from inputs — via CLI `contract` and `predict`, `/api/contract*`,
   `/api/predict`, and Python `latris.load()` ([design](engineering/PREDICT.md)).
+- One command per step for every type with ranges (latris#151): `range
+  set|clear|list|correlate` (`/api/ranges`), `analyse uncertainty` (a Monte
+  Carlo, or a decision tree's or Markov model's PSA) and `analyse sensitivity
+  --method sobol|morris|tornado|sweep` (`/api/analysis/uncertainty|sensitivity`),
+  each running the type's own analysis (`operations/analyse_step.py`).
 - Global sensitivity analysis over the same ranges: Sobol indices (each
   input's share of a result's variance, alone and with interactions) or
   Morris screening, for the risk types, decision trees, Markov, SD and
   Bayesian-network models (a table or any set of probabilities is one
-  grouped input) — via `analyse global-sensitivity` + `/api/analysis/global-sensitivity`.
+  grouped input) — via `analyse sensitivity --method sobol|morris`.
+- A tornado over the same ranges (each input swung over its 5th–95th
+  percentile alone) for the risk types, decision trees and Markov models
+  — via `analyse sensitivity --method tornado` (SD's and BN's own tornado too).
 - Replications: seminal models for every kind of analysis rebuilt in
   Latris and checked against their known results ([REPLICATIONS.md](engineering/REPLICATIONS.md))
   — via `latris replicate list|check|build` (`src/latris/replications/`).

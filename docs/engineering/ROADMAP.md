@@ -66,7 +66,9 @@ Predict — an input/output contract and a stateless run for every type with a
 forward calculation — is designed in [PREDICT.md](PREDICT.md), and the
 equation model in [EQUATION_MODEL.md](EQUATION_MODEL.md). Open work on them:
 
-- **Uncertainty bands on a prediction** ([#41](https://github.com/Shannon-Bengtson/latris/issues/41)).
+- **Uncertainty bands on a prediction** ([#41](https://github.com/Shannon-Bengtson/latris/issues/41)): each type's ranges
+  are one uncertainty problem (`Formalism.problem`, #151), so bands can be drawn
+  from it by the shared Monte Carlo rather than per type.
 - **Time-series forcing for SD** ([#40](https://github.com/Shannon-Bengtson/latris/issues/40)): a series
   input declared in the contract and interpolated against `TIME`; waits until
   someone needs it.
@@ -101,9 +103,12 @@ black-box predictor.)
    the rest loudly rather than degrading silently.
 2. **SD policy search**: on the calibration machinery (`latris sd calibrate`), a
    payoff to optimise rather than data to match.
-3. **Correlated uncertainty, generally** ([#36](https://github.com/Shannon-Bengtson/latris/issues/36)): extend the PSA's Iman–Conover
-   pairing to a Gaussian copula over the shared uncertainty schema, so the risk
-   types' Monte Carlo and the PSA sample correlated ranges.
+3. **Correlated uncertainty, generally** ([#36](https://github.com/Shannon-Bengtson/latris/issues/36)): every type now samples
+   through one Monte Carlo (`operations/monte_carlo.draw`, rank-correlated where a
+   problem has correlations; #151), and `latris range correlate` is one command,
+   so a type takes correlations by setting `ProblemSource.correlated` and carrying
+   them in its problem. Open: doing that for the risk types, SD and Bayesian
+   networks, and whether a Gaussian copula should replace the Iman–Conover pairing.
 4. **Utility functions on decision trees** ([#37](https://github.com/Shannon-Bengtson/latris/issues/37)): a one-attribute utility
    transform on payoffs (exponential, power), stated on the model, so DT and
    Markov evaluations can reflect risk attitude — reported alongside the

@@ -8,10 +8,11 @@ import pytest
 
 from latris.operations import equation_model as eq
 from latris.operations import nodes as node_ops
+from latris.operations import ranges
 from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, FUNCTIONS, EquationError, parse
-from latris.operations._units import display, with_units
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
+from latris.operations.units import display, with_units
 
 # Manning's equation for uniform flow in a rectangular channel.
 LABELS = ("Depth", "Width", "Slope", "Roughness", "Hydraulic radius", "Velocity", "Discharge")
@@ -62,10 +63,10 @@ def _build(root: Path) -> None:
     eq.set_formula("Discharge", "velocity * width * depth", "m**3/s", role="output", root=root)
 
 
-def test_readiness_and_the_kernel(project):
-    assert {"eq_no_output"} <= {g.gap_type for g in assess_readiness("equation_model", root=project).gaps}
+def test_structure_and_the_kernel(project):
+    assert {"eq_no_output"} <= {g.kind for g in structure("equation_model", root=project).gaps}
     _build(project)
-    assert assess_readiness("equation_model", root=project).can_switch
+    assert structure("equation_model", root=project).ready
     m = eq.load(root=project)
     by = {m.labels[i]: v for i, v in eq.compute(m).items()}
     assert by["Hydraulic radius"] == pytest.approx(R) and by["Velocity"] == pytest.approx(V)
@@ -77,12 +78,11 @@ def test_readiness_and_the_kernel(project):
 
 
 def test_build_does_not_ask_for_links_the_formulas_will_add(project):
+    from latris.operations import gates
     from latris.operations.project import update_selected_models
-    from latris.operations.readiness import assess_transition_readiness
 
     def gate() -> str:
-        return next(t.light for t in assess_transition_readiness(root=project).transitions
-                    if t.to_phase == "formalise")
+        return gates.gate("formalise", root=project).light
 
     assert gate() == "red"  # unlinked factors, no model type chosen
     update_selected_models(["equation_model"], root=project)
@@ -138,11 +138,11 @@ def test_structure_problems(project):
     _build(project)
 
     def gaps() -> set[str]:
-        return {p.gap_type for p in eq.structure_problems(root=project)}
+        return {p.kind for p in eq.structure_problems(root=project)}
 
     eq.set_formula("Velocity", "hydraulic_radius * SQRT(slope) / roughness", "m/s", root=project)  # wrong dimensions
     problems = eq.structure_problems(root=project)
-    assert [p.gap_type for p in problems] == ["eq_units"] and "declared units are m/s" in problems[0].message
+    assert [p.kind for p in problems] == ["eq_units"] and "declared units are m/s" in problems[0].message
     eq.set_role("Discharge", "computed", root=project)  # units are checked before the model has an output
     assert gaps() == {"eq_no_output", "eq_units"}
     eq.set_role("Discharge", "output", root=project)
@@ -263,10 +263,10 @@ def test_uncertainty_and_monte_carlo(project):
     with pytest.raises(ValueError, match="no input or parameter has an uncertainty range"):
         eq.monte_carlo(root=project)
     with pytest.raises(ValueError, match="lies outside this distribution"):
-        eq.set_uncertainty("Roughness", "uniform", {"min": 0.04, "max": 0.05}, root=project)
+        ranges.set_range("equation_model", "Roughness", "uniform", {"min": 0.04, "max": 0.05}, root=project)
     with pytest.raises(ValueError, match="an uncertainty range belongs to"):
-        eq.set_uncertainty("Velocity", "uniform", {"min": 0, "max": 1}, root=project)
-    eq.set_uncertainty("Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, rationale="by eye",
+        ranges.set_range("equation_model", "Velocity", "uniform", {"min": 0, "max": 1}, root=project)
+    ranges.set_range("equation_model", "Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06}, rationale="by eye",
                        root=project)
     p = eq.monte_carlo(runs=300, seed=3, root=project)
     out = p["outputs"][0]
@@ -281,27 +281,27 @@ def test_uncertainty_and_monte_carlo(project):
     with pytest.raises(ValueError, match="runs must be"):
         eq.monte_carlo(runs=5, root=project)
     assert eq.record_monte_carlo(p, root=project)[1]
-    eq.clear_uncertainty("Roughness", root=project)
+    ranges.clear_range("equation_model", "Roughness", root=project)
     with pytest.raises(ValueError, match="no uncertainty range to clear"):
-        eq.clear_uncertainty("Roughness", root=project)
+        ranges.clear_range("equation_model", "Roughness", root=project)
 
 
 def test_draws_the_formulas_cannot_take_are_left_out(project):
     _build(project)
-    eq.set_uncertainty("Slope", "uniform", {"min": -0.0002, "max": 0.002}, root=project)
+    ranges.set_range("equation_model", "Slope", "uniform", {"min": -0.0002, "max": 0.002}, root=project)
     p = eq.monte_carlo(runs=200, root=project)
     assert 150 < p["evaluated"] < 200
-    eq.set_uncertainty("Slope", "uniform", {"min": -0.02, "max": 0.002}, root=project)
+    ranges.set_range("equation_model", "Slope", "uniform", {"min": -0.02, "max": 0.002}, root=project)
     with pytest.raises(ValueError, match="could be evaluated for only"):
         eq.monte_carlo(runs=200, root=project)
 
 
 def test_removing_a_quantity_takes_its_rows_and_range(project):
     _build(project)
-    eq.set_uncertainty("Roughness", "uniform", {"min": 0.03, "max": 0.04}, root=project)
+    ranges.set_range("equation_model", "Roughness", "uniform", {"min": 0.03, "max": 0.04}, root=project)
     _, removed, _ = eq.remove("Roughness", root=project)
     assert removed == 3  # role, value, range
-    assert not eq.specs(eq.require_project(project)) and "Roughness" in {n.label for n in node_ops.list_nodes(
+    assert not ranges.by_target("equation_model", eq.require_project(project)) and "Roughness" in {n.label for n in node_ops.list_nodes(
         root=project)}
 
 
@@ -412,7 +412,7 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/eq/check").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "equation_model"}).json()[0]["ready"] is True
     model = c.get("/api/eq/model").json()
     by = {q["quantity"]: q for q in model["quantities"]}
     assert by["Discharge"]["value"] == pytest.approx(8.64) and by["Discharge"]["reads"] == ["Flow area", "Velocity"]
@@ -420,35 +420,37 @@ def test_routes(built):
     assert by["Discharge"]["units"] == "m**3/s" and by["Discharge"]["units_display"] == "m³/s"
     assert not model["problems"]
 
-    r = c.post("/api/eq/value", json={"node": "Width", "value": 10, "units": "m", "valid_max": 12})
+    r = c.post("/api/eq/input", json={"target": "Width", "value": 10, "units": "m", "valid_max": 12})
     assert r.status_code == 200 and r.json()["result"]["valid_max"] == 12 and r.json()["commit_sha"]
-    assert c.post("/api/eq/value", json={"node": "Discharge", "value": 1, "units": "m"}).status_code == 422
-    r = c.post("/api/eq/formula", json={"node": "Discharge", "expression": "velocity * flow_area * 1", "units": "m**3/s"})
+    assert c.post("/api/eq/input", json={"target": "Width", "value": 1, "units": "furlongs-ish"}).status_code == 422
+    r = c.post("/api/eq/formula", json={"target": "Discharge", "expression": "velocity * flow_area * 1", "units": "m**3/s"})
     assert r.status_code == 200 and r.json()["result"]["reads"] == {"flow_area": "Flow area", "velocity": "Velocity"}
-    assert c.post("/api/eq/formula", json={"node": "Discharge", "expression": "nope", "units": "m"}).status_code == 422
-    assert c.post("/api/eq/role", json={"node": "Flow area", "role": "output"}).json()["result"]["role"] == "output"
-    assert c.post("/api/eq/role", json={"node": "Flow area", "role": "stock"}).status_code == 422
+    assert c.post("/api/eq/formula", json={"target": "Discharge", "expression": "nope", "units": "m"}).status_code == 422
+    assert c.post("/api/eq/role", json={"target": "Flow area", "role": "output"}).json()["result"]["role"] == "output"
+    assert c.post("/api/eq/role", json={"target": "Flow area", "role": "stock"}).status_code == 422
 
     r = c.post("/api/eq/scenario", json={"name": "Low", "set": ["Depth=0.4 m"]})
     assert r.status_code == 200 and r.json()["result"]["overrides"][0]["value"] == 0.4
     assert c.delete("/api/eq/scenario/Low").json()["result"] == {"removed": "Low"}
     assert c.delete("/api/eq/scenario/Low").status_code == 404
-    r = c.post("/api/eq/uncertainty", json={"node": "Depth", "distribution": "uniform",
-                                            "params": {"min": 1.0, "max": 1.5}})
+    r = c.post("/api/ranges", json={"model_type": "equation_model", "target": "Depth", "distribution": "uniform",
+                                    "min": 1.0, "max": 1.5})
     assert r.status_code == 200 and r.json()["result"]["parameter_cell_id"] == "equation_model:value"
-    assert c.post("/api/eq/uncertainty/clear", json={"node": "Depth"}).status_code == 200
+    assert c.post("/api/ranges/clear", json={"model_type": "equation_model", "target": "Depth"}).status_code == 200
 
     r = c.post("/api/eq/evaluate", json={"record": False}).json()
     assert r["commit_sha"] is None and r["result"]["arms"][1]["name"] == "Flood"
     assert c.post("/api/eq/evaluate").json()["commit_sha"]
-    r = c.post("/api/eq/sweep", json={"input": "Depth", "steps": 4, "record": False}).json()
-    assert len(r["result"]["x"]) == 4 and r["commit_sha"] is None
-    r = c.post("/api/eq/monte-carlo", json={"runs": 50}).json()
-    assert r["result"]["evaluated"] == 50 and r["result"]["run_id"]
-    assert c.post("/api/eq/monte-carlo", json={"runs": 1}).status_code == 422
+    r = c.post("/api/analysis/sensitivity", json={"model_type": "equation_model", "options": {"input": "Depth", "steps": 4},
+                                                  "record": False}).json()
+    assert len(r["result"]["result"]["x"]) == 4 and r["commit_sha"] is None
+    r = c.post("/api/analysis/uncertainty", json={"model_type": "equation_model", "options": {"runs": 50}}).json()
+    assert r["result"]["result"]["evaluated"] == 50 and r["result"]["run_id"]
+    assert c.post("/api/analysis/uncertainty", json={"model_type": "equation_model",
+                                                     "options": {"runs": 1}}).status_code == 422
 
-    assert c.post("/api/eq/remove", json={"node": "Flow area"}).json()["result"]["rows_removed"] == 2
-    assert c.get("/api/eq/check").json()["ready"] is False
+    assert c.post("/api/eq/remove", json={"target": "Flow area"}).json()["result"]["rows_removed"] == 2
+    assert c.get("/api/checks/structure", params={"model_type": "equation_model"}).json()[0]["ready"] is False
 
     # The generic analysis surface (the app's forms) lists and runs this type's analyses too.
     kinds = {a["analysis"] for a in c.get("/api/analyses", params={"model_type": "equation_model"}).json()["analyses"]}
@@ -470,7 +472,17 @@ def test_cli(project):
         assert out.exit_code == code, out.output
         return out.output
 
-    run("check", code=1)
+    def check(code: int = 0) -> str:
+        out = runner.invoke(app, ["check", "structure", "--type", "equation_model"])
+        assert out.exit_code == code, out.output
+        return out.output
+
+    def top(*args: str) -> str:  # a shared command: `latris range`, `latris analyse`
+        out = runner.invoke(app, [*args[:2], "--type", "equation_model", *args[2:]])
+        assert out.exit_code == 0, out.output
+        return out.output
+
+    check(code=1)
     run("input", "Depth", "1.2", "m", "--min", "0.2", "--max", "3")
     run("input", "Width", "8", "m")
     run("input", "Slope", "0.001", "dimensionless")
@@ -478,9 +490,9 @@ def test_cli(project):
     run("formula", "Hydraulic radius", "width * depth / (width + 2 * depth)", "m")
     run("formula", "Velocity", "hydraulic_radius ** (2/3) * SQRT(slope) / roughness", "m/s", "--source", "manning1891")
     assert "(in m³/s)" in run("formula", "Discharge", "velocity * width * depth", "m**3/s")
-    assert "No output" in run("check", code=1)
+    assert "No output" in check(code=1)
     run("role", "Discharge", "output")
-    assert "complete" in run("check")
+    assert "complete" in check()
     shown = run("show")
     assert "Roughness" in shown and "s/m^(1/3)" in shown and "chow1959" in shown
     assert "No scenarios saved" in run("scenarios")
@@ -489,20 +501,20 @@ def test_cli(project):
     out = run("evaluate")
     assert "Design flood" in out and "outside its valid range" in out and "recorded" in out
     assert "recorded" not in run("evaluate", "--scenario", "Design flood", "--set", "Width=9", "--no-record")
-    out = run("sweep", "--input", "Depth", "--steps", "5")
-    assert "increasing" in out and "recorded" in out
-    run("uncertainty", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
+    out = top("analyse", "sensitivity", "--input", "Depth", "--steps", "5")
+    assert "increas" in out and "recorded" in out
+    top("range", "set", "Roughness", "triangular", "--min", "0.025", "--mode", "0.035", "--max", "0.05",
         "--rationale", "range for natural streams")
-    out = run("monte-carlo", "--runs", "200")
-    assert "What drives Discharge" in out and "Held fixed" in out and "recorded" in out
-    run("uncertainty", "Roughness", "--clear")
-    run("scenario", "Design flood", "--remove")
+    out = top("analyse", "uncertainty", "--runs", "200")
+    assert "Discharge" in out and "recorded" in out
+    top("range", "clear", "Roughness")
+    run("remove-scenario", "Design flood")
     assert "removed" in run("remove", "Slope")
-    run("check", code=1)
+    check(code=1)
 
     data = json.loads(runner.invoke(app, ["--json", "eq", "show"]).stdout)["result"]
     assert {q["role"] for q in data["quantities"]} == {"input", "parameter", "computed", "output"}
-    assert data["problems"][0]["gap_type"] == "eq_unknown_reference"
+    assert data["problems"][0]["kind"] == "eq_unknown_reference"
 
 
 # ── regressions ──────────────────────────────────────────────────────
@@ -520,7 +532,7 @@ def small(tmp_path: Path, git_identity, monkeypatch):
 
 def _gaps(root: Path) -> list[tuple[str, str]]:
     m = eq.load(root=root)
-    return [(m.labels.get(p.target_id or "", ""), p.gap_type) for p in m.problems]
+    return [(m.labels.get(p.target_id or "", ""), p.kind) for p in m.problems]
 
 
 def test_a_formula_with_no_real_value_is_a_problem_not_a_crash(small):
@@ -529,13 +541,13 @@ def test_a_formula_with_no_real_value_is_a_problem_not_a_crash(small):
     assert eq.load(root=small).problems == []
     swept = eq.sweep(input="X", low=-8, high=8, steps=5, root=small)
     assert swept["failed"] == [-8, -4] and swept["series"]["Y"][:2] == [None, None]  # the point is marked
-    eq.set_uncertainty("X", "uniform", {"min": -2, "max": 10}, root=small)
+    ranges.set_range("equation_model", "X", "uniform", {"min": -2, "max": 10}, root=small)
     mc = eq.monte_carlo(runs=200, root=small)
     assert 150 < mc["evaluated"] < 200  # the draws below zero are left out and counted
-    eq.clear_uncertainty("X", root=small)
+    ranges.clear_range("equation_model", "X", root=small)
     eq.set_value("X", -8, "m**3", root=small)
     problems = eq.load(root=small).problems  # reported, not raised
-    assert [p.gap_type for p in problems] == ["eq_units"] and "can't be evaluated" in problems[0].message
+    assert [p.kind for p in problems] == ["eq_units"] and "can't be evaluated" in problems[0].message
     assert eq.snapshot(root=small)["problems"]
 
 
@@ -560,8 +572,8 @@ def test_a_linked_factor_with_no_role_is_unclassified(small):
     assert _gaps(small) == []  # Z has no role, but isn't linked into the model
     add_edge("Z", "Y", root=small)
     problems = eq.load(root=small).problems
-    assert [p.gap_type for p in problems] == ["eq_unclassified"] and "Linked to Y" in problems[0].message
-    assert "eq_unclassified" in {g.gap_type for g in assess_readiness("equation_model", root=small).gaps}
+    assert [p.kind for p in problems] == ["eq_unclassified"] and "Linked to Y" in problems[0].message
+    assert "eq_unclassified" in {g.kind for g in structure("equation_model", root=small).gaps}
     remove_edge("Z -> Y", root=small)
     assert _gaps(small) == []
 
@@ -570,11 +582,11 @@ def test_changing_a_values_units_carries_what_was_said_in_the_old_ones(small):
     eq.set_value("X", 3, "m", role="input", root=small)
     eq.set_formula("Y", "x * 2", "m", role="output", root=small)
     eq.set_scenario("High", ["X=4 m"], root=small)
-    eq.set_uncertainty("X", "triangular", {"min": 2, "mode": 3, "max": 4}, root=small)
+    ranges.set_range("equation_model", "X", "triangular", {"min": 2, "mode": 3, "max": 4}, root=small)
     paths = eq.require_project(small)
 
     eq.set_value("X", 300, "cm", root=small)  # the same length, re-entered in other units
-    (r,) = eq.specs(paths).values()
+    (r,) = ranges.by_target("equation_model", paths).values()
     assert r.params == pytest.approx({"min": 200, "mode": 300, "max": 400})  # still 2–4 m, not 2–4 cm
     assert eq.load(root=small).problems == []
     arms = eq.evaluate(root=small)["arms"]
@@ -583,7 +595,7 @@ def test_changing_a_values_units_carries_what_was_said_in_the_old_ones(small):
     with pytest.raises(ValueError, match="different kind of quantity.*scenario 'High'.*uncertainty range"):
         eq.set_value("X", 3, "s", root=small)  # another dimension: refused while they stand
     assert eq.get_values(root=small).entries[0].units == "cm"
-    eq.clear_uncertainty("X", root=small)
+    ranges.clear_range("equation_model", "X", root=small)
     eq.remove_scenario("High", root=small)
     eq.set_value("X", 3, "s", root=small)
     assert eq.get_values(root=small).entries[0].units == "s"
@@ -595,19 +607,19 @@ def test_a_stale_scenario_or_range_is_a_problem_not_a_raw_error(small):
 
     eq.set_value("X", 3, "m", role="input", root=small)
     eq.set_formula("Y", "x * 2", "m", role="output", root=small)
-    eq.set_uncertainty("X", "uniform", {"min": 2, "max": 4}, root=small)
+    ranges.set_range("equation_model", "X", "uniform", {"min": 2, "max": 4}, root=small)
     paths = eq.require_project(small)
     # A file written by an older version, or by hand: a scenario in units of another kind.
     dump_model(EquationScenarioSet(scenarios=[EquationScenario(id="scenario_1", name="Odd", overrides=[
         EquationOverride(target_id=eq.get_values(root=small).entries[0].target_id, value=5, units="s")])]),
         eq._store.path(paths, "scenarios"))
     problems = eq.load(root=small).problems
-    assert [p.gap_type for p in problems] == ["eq_scenario_invalid"] and "Odd" in problems[0].message
+    assert [p.kind for p in problems] == ["eq_scenario_invalid"] and "Odd" in problems[0].message
     assert eq.evaluate(root=small)["problems"]  # no pint error escapes
-    assert "eq_scenario_invalid" in {g.gap_type for g in assess_readiness("equation_model", root=small).gaps}
+    assert "eq_scenario_invalid" in {g.kind for g in structure("equation_model", root=small).gaps}
     eq.remove_scenario("Odd", root=small)
     eq.set_value("X", 30, "m", root=small)  # the value has left its own range
-    assert [p.gap_type for p in eq.load(root=small).problems] == ["eq_range_invalid"]
+    assert [p.kind for p in eq.load(root=small).problems] == ["eq_range_invalid"]
 
 
 def test_scenario_overrides_go_with_the_quantity(small):
@@ -648,7 +660,7 @@ def test_a_stored_formula_that_no_longer_parses_or_reads_itself(small):
     assert [g for _, g in _gaps(small)] == ["eq_formula_invalid"]
     _edit_formula(small, "Y", expression="y + x", units="m")
     problems = eq.load(root=small).problems
-    assert [(p.gap_type, p.message) for p in problems] == [("eq_unknown_reference", "The formula refers to itself.")]
+    assert [(p.kind, p.message) for p in problems] == [("eq_unknown_reference", "The formula refers to itself.")]
     m = eq.load(root=small)
     assert m.parsed == {} and m.order == []
 
@@ -661,4 +673,4 @@ def test_a_link_drawn_as_a_cause_still_counts_for_a_formula(project):
     _build(project)
     kinds = {e.kind for e in list_edges(root=project)}
     assert kinds == {"causal", "dependency"} and len(list_edges(root=project)) == 8
-    assert not [p for p in eq.load(root=project).problems if p.gap_type in ("eq_unused_link", "eq_unclassified")]
+    assert not [p for p in eq.load(root=project).problems if p.kind in ("eq_unused_link", "eq_unclassified")]

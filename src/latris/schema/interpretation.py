@@ -107,9 +107,9 @@ class InterpretSection(_Base):
 
         Compares with ``current_claims`` when given (freshly extracted),
         else with the stored ``claims`` (as of the last refresh). Prose
-        written before claims were snapshotted can't be judged: not stale.
+        written when the model gave no claims is stale once it gives some.
         """
-        if not self.prose.strip() or not self.claims_at_generation:
+        if not self.prose.strip():
             return False
         current = self.claims if current_claims is None else current_claims
         return list(current) != list(self.claims_at_generation)

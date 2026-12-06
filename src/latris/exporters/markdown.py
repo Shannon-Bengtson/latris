@@ -218,8 +218,8 @@ def render(
 
     When ``model_type`` is given the report is scoped to that formalism: the
     substrate is filtered to the view's members and findings/interpretation are
-    filtered to that model type. ``model_type=None`` renders the whole project
-    (legacy aggregate behaviour). ``report_url`` adds a link to the hosted
+    filtered to that model type. ``model_type=None`` renders the whole model
+    map. ``report_url`` adds a link to the hosted
     copy of this report in the footer. ``ai=False`` writes the narrative
     preamble without attempting an AI call. ``chart_markers=True`` puts a
     fenced ``latris-chart`` block before each result for the app to draw.
@@ -652,13 +652,12 @@ def _section_evidence(rep: _Report) -> None:
             def _tags(link) -> list[tuple[str, str]]:
                 # A source against a claim is marked "against" (below); its
                 # check, like any other, says what the source was read as.
-                tags = [("by", link.verified_by), ("source", link.source_access)]
+                tags = [("by", "ai" if link.origin == "ai-proposed" else "human"), ("source", link.source_access)]
                 verdict = link.support_verdict
                 if link.stance == "against" and verdict == "contradicts":
                     verdict = "confirmed_against"
                 tags.append(("verdict", verdict))
                 if link.quote:
-                    # Legacy checks (before 0.7.7) never looked the quote up.
                     tags.append(("quote", "found" if link.quote_verified else "not_found"))
                 return tags
 
@@ -1440,7 +1439,7 @@ def _formalism_diagrams(paths: ProjectPaths) -> list[tuple[str, str, str, list[s
     seen: set[str] = set()
     for mt in _used_model_types(paths):
         source = mermaid.render(paths, model_type=mt)
-        # Two legacy types with no view mappings both draw the whole substrate —
+        # Two types with no mappings both draw the whole map (operations/membership.py):
         # show it once (the "Whole model" part covers it via _has_unmapped_entities).
         if source and source not in seen:
             seen.add(source)
@@ -1516,7 +1515,7 @@ def _render_modelling_approach(paths: ProjectPaths) -> list[str]:
 
 def _prose_is_stale(section, paths: ProjectPaths) -> bool:
     """The section's prose rests on claims the model no longer gives (see ``InterpretSection.is_stale``)."""
-    if not section.prose.strip() or not section.claims_at_generation:
+    if not section.prose.strip():
         return False
     from latris.operations.interpret import extract_claims
 

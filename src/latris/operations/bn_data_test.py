@@ -33,7 +33,7 @@ def _cases(paths: ProjectPaths, data: DataSetup) -> tuple[Any, dict[str, list[st
     from latris.operations._data_engine import load_dataframe
 
     substrate = load_model(Substrate, paths.conceptual_yaml)
-    nodes, parents = bn_ops.bn_structure(substrate)
+    nodes, parents = bn_ops.network_structure(paths, substrate)
     if not nodes:
         raise ValueError("the network has no factors joined by a link yet")
     states = {e.target_id: list(e.states) for e in bn_ops.get_state_spaces(root=paths.root).entries}

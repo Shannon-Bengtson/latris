@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -16,6 +17,7 @@ from latris.operations.formalisms import (
     spec_checked,
     spec_checks,
 )
+from latris.operations.monte_carlo import driver_table
 
 _ROLE_NAMES = {"input": "Input", "parameter": "Parameter", "computed": "Computed", "output": "Output"}
 
@@ -25,14 +27,14 @@ def _g(x: float | None) -> str:
 
 
 def _u(units: str) -> str:
-    from latris.operations._units import display
+    from latris.operations.units import display
 
     return display(units)
 
 
 def _v(x: float | None, units: str) -> str:
     """A value with its units as a reader sees them."""
-    from latris.operations._units import with_units
+    from latris.operations.units import with_units
 
     return with_units(_g(x), units)
 
@@ -114,13 +116,9 @@ def _render_monte_carlo(p: dict[str, Any]) -> list[str]:
     rows = [[o["output"] + (f" ({_u(o['units'])})" if _u(o["units"]) else ""), _g(o["point"]), _g(o["mean"]),
              _g(o["p5"]), _g(o["p50"]), _g(o["p95"])] for o in p["outputs"][:md.MAX_ROWS]]
     out += md.table(["Output", "At the reference values", "Mean", "5th pct", "Median", "95th pct"], rows)
-    if p["drivers"]:
-        rows = [[d["input"], f"{d['distribution']} (5th–95th: {_g(d['p5'])} – {_v(d['p95'], d['units'])})",
-                 "—" if d["spearman"] is None else f"{d['spearman']:+.2f}", d["reason"] or "—",
-                 "unverified" if d["weak"] else "verified"] for d in p["drivers"][:md.MAX_ROWS]]
-        out += [f"What drives the spread in {p['primary']}: each uncertain value's range and its rank correlation "
-                "with the result.", ""]
-        out += md.table(["Value", "Range", "Rank correlation", "Why this range", "Range checked"], rows)
+    out += driver_table(p["drivers"], f"What drives the spread in {p['primary']}: each uncertain value's range and "
+                        "its rank correlation with the result.", noun="Value", g=_g,
+                        high=lambda d: _v(d["p95"], d["units"]))
     beyond = [d for d in p["drivers"] if d["outside_valid"] > 0]
     if beyond:
         out += ["Ranges that reach outside the value's stated valid range: "
@@ -212,7 +210,7 @@ def _claims(paths, section: str) -> list[str]:
         claims.append("; ".join(f"{lab[i]} = {_v(values[i], m.quantity_units(i))}" for i in m.outputs)
                       + " at the reference values.")
     elif section == "sensitivity":
-        ranges = eq.specs(paths)
+        ranges = rg.by_target("equation_model", paths)
         claims.append(f"{len(ranges)} of {len(m.values)} input(s) and parameter(s) carry an uncertainty range."
                       if ranges else "No input or parameter carries an uncertainty range yet.")
     elif section == "implications":
@@ -310,7 +308,7 @@ def _info(block: Any, root: Path) -> list[str]:
     """Which factor each formula's names resolve to, so a misspelt name shows at once, and a warning
     for units that parse but are very likely a slip (``_units.caution``)."""
     from latris.operations import equation_model as eq
-    from latris.operations._units import cautions
+    from latris.operations.units import cautions
 
     reads = [f"{f.node} reads: " + (", ".join(f"{k} = {v}" for k, v in reads.items()) or "nothing")
              for f in block.formulas for reads in [eq.formula_reads(f.expression, root=root)]]
@@ -335,9 +333,8 @@ def _apply(block: Any, verified_by: str, root: Path) -> int:
                        source_id=f.source, checked=spec_checked(f, verified_by), root=root)
         n += 1
     for u in block.uncertainty:
-        eq.set_uncertainty(u.node, u.distribution, dict(u.params), rationale=u.rationale, source_id=u.source,
-                           origin=u.origin or origin, checked=spec_checked(u, verified_by),
-                           root=root)
+        rg.set_range("equation_model", u.node, u.distribution, dict(u.params), rationale=u.rationale,
+                     source_id=u.source, origin=u.origin or origin, checked=spec_checked(u, verified_by), root=root)
         n += 1
     for s in block.scenarios:
         eq.set_scenario(s.name, list(s.set), description=s.description, rationale=s.rationale,
@@ -372,7 +369,7 @@ def _export(paths, labels: dict[str, str]):
     ranges = [SpecEquationUncertainty(node=labels[e.target_id], distribution=e.distribution,  # type: ignore[arg-type]
                                       params=dict(e.params), rationale=e.rationale, source=e.source_id, origin=e.origin,
                                       **spec_checks(e))
-              for e in eq.specs(paths).values() if e.target_id in roles]
+              for e in rg.by_target("equation_model", paths).values() if e.target_id in roles]
     scenarios = [SpecEquationScenario(name=s.name, description=s.description, rationale=s.rationale, source=s.source_id,
                                       origin=s.origin, **spec_checks(s),
                                       set=[f"{labels[o.target_id]}={o.value!r} {o.units}" for o in s.overrides])
@@ -462,6 +459,19 @@ _CHAT_OPS = (
         "Save a named set of input values to evaluate ('Quantity=value [units]' assignments), e.g. a design case."),
 )
 
+def _range_slot(paths, target: str, _options) -> Any:  # noqa: ANN001
+    """An input's or parameter's value, in its units (``operations/ranges.py``)."""
+    from latris.operations import equation_model as em
+    from latris.operations.ranges import InputSlot
+
+    tid, label = em._factor(paths, target)
+    em._require_role(paths, tid, label, em.VALUE_ROLES, "an uncertainty range")
+    current = next((e for e in em.get_values(root=paths.root).entries if e.target_id == tid), None)
+    if current is None:
+        raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
+    return InputSlot(tid, label, em.CELL, current.value, units=current.units or None)
+
+
 register(Formalism(
     model_type="equation_model",
     outcome_role="output",
@@ -477,7 +487,7 @@ register(Formalism(
         "eq_links_match": ("eq_missing_link", "eq_unused_link"),
     },
     verification={
-        "units": Verification(gap_types=("eq_units",), passed="Every formula is dimensionally consistent."),
+        "units": Verification(kinds=("eq_units",), passed="Every formula is dimensionally consistent."),
     },
     claims=_claims,
     centrality=False,
@@ -493,7 +503,7 @@ register(Formalism(
                    tool=ChatTool(*_TOOLS["eq-sweep"]), kind="eq-sweep", title="Equation model: response to an input",
                    render=_render_sweep, analysis="eq_sweep", run=_run_sweep, definition=_def_sweep,
                    claims=_claims_sweep, charts=lambda p: [("eq-response", {})], chart_kinds=("eq-response",),
-                   subtitle=lambda p: f"{p['target']} against {p['input']}"),
+                   subtitle=lambda p: f"{p['target']} against {p['input']}", methods=("sweep",)),
         ResultKind(step="analyse.uncertainty", tool=ChatTool(*_TOOLS["eq-monte-carlo"]), kind="eq-monte-carlo",
                    title="Equation model: uncertainty (Monte Carlo)", render=_render_monte_carlo,
                    analysis="eq_monte_carlo", run=_run_monte_carlo, definition=_def_monte_carlo,
@@ -513,6 +523,7 @@ register(Formalism(
     spec_info=_info,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    range_slot=_range_slot,
     cli=("latris.cli.eq_cmd", "eq"),
     routes="latris.server.routes.equation_model",
 ))

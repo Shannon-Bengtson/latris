@@ -51,9 +51,9 @@ class Model:
         return self._loaded.predict_many(rows, require=require)
 
     @property
-    def written_with(self) -> str | None:
+    def written_with(self) -> str:
         """The latris this version was signed off with (its milestone's, else its contract's): the one a
-        pipeline should install. None when it was written before latris recorded it."""
+        pipeline should install."""
         return self._loaded.provenance["written_with"]
 
     def __repr__(self) -> str:

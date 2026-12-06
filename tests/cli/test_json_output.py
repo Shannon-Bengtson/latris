@@ -74,9 +74,9 @@ def test_errors_are_json_with_exit_codes(project: Path) -> None:
     assert err["type"] == "resolve error"
     assert err["error"]
 
-    code, err = _json(["evidence", "add", "x", "polarity", "k", "--verified-by", "robot"])
+    code, err = _json(["evidence", "check", "x", "polarity", "k", "supports", "--rationale", "r", "--by", "robot"])
     assert code == 2
-    assert "verified-by" in err["error"]
+    assert "--by" in err["error"]
 
 
 def test_without_flag_output_stays_human(project: Path) -> None:

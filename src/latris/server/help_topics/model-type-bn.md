@@ -1,6 +1,5 @@
 ---
 title: Bayesian Networks (quantitative)
-category: model-types
 summary: Discrete BN inference with hard and soft evidence, the most likely explanation, Monte Carlo over the tables, learning and sensitivity — with per-cell provenance.
 place: frame.model_type
 ---
@@ -21,15 +20,15 @@ Every CPT row carries its own provenance — `origin` (human-direct, human-elici
 - **`latris bn set-weighted <node> --base 0.02,0.98 -w "Bloom=severe:3" -w "Barrier=failed:2.5"`** — a full table from a base distribution and a weight per parent state (logits; ±1 moderate, ±3 strong), for many-state parents where Noisy-OR doesn't fit. Every weight 0 gives the base in every row; a two-state node is logistic regression; `--toward` picks which end positive weights push to.
 - **`latris bn remove-states <node>`** — take a factor out of the network (its states and table go; it stays in the model map).
 In the editor, a selected factor's pane has **Weighted table (many-state parents)** — the base distribution and a weight per parent state — and **Take out of the network**.
-- **`latris bn learn <dataset>`** — fit CPTs from data. Rows you elicited or verified are **protected**; data fills only the gaps. Learned rows are stamped data-derived and the run is logged. In the editor: Formalise → **Learn the tables from data** previews what each table would become, then **Apply to the tables**. A build spec does the same with `"bn": {"learn": [{"dataset": "monitoring", "estimator": "mle"}]}`, after its states and tables; the dataset must be registered first, and if it doesn't fit the network the build changes nothing. State names match the data ignoring case, so a TRUE / FALSE column fits states named true / false.
-- **`latris bn check`** — readiness: state spaces defined, CPTs complete + normalised, acyclic.
+- **`latris bn learn <dataset>`** — fit CPTs from data. Rows you elicited or verified are **protected**; data fills only the gaps. It previews what each table would learn and keep; `--apply` writes them. Learned rows are stamped data-derived and the run is logged. In the editor: Formalise → **Learn the tables from data** previews what each table would become, then **Apply to the tables**. A build spec does the same with `"bn": {"learn": [{"dataset": "monitoring", "estimator": "mle"}]}`, after its states and tables; the dataset must be registered first, and if it doesn't fit the network the build changes nothing. State names match the data ignoring case, so a TRUE / FALSE column fits states named true / false.
+- **`latris check structure --type bn`** — the structure check: state spaces defined, CPTs complete + normalised, acyclic.
 - **Noisy-OR** — `latris bn set-noisy-or <node> -c "Cause=yes:0.6" --leak 0.02 --active yes`: `--active` names the node's state the causes push toward; it's required unless the first state is plainly the event (yes, true, present…).
-- **Scenarios (what-ifs that don't change the model)** — `latris bn set-scenario "Barrier upgraded" --table "Bloom reaches intake[Barrier=upgraded]=0.1,0.9"` saves new probabilities for the matching rows (`"Node=0.1,0.9"` for every row, or a root's only row); `--observe "Hot week=yes"` defines a situation, `--set` an intervention, `--soft`/`--likelihood` uncertain observations, `--extends OTHER` builds on another scenario. The model's own tables are untouched, so testing an upgrade never needs an edit and a revert. Use it with `bn query --scenario NAME` and `bn monte-carlo --scenario NAME` (the scenario's overridden rows and set factors are held at its values). `bn scenarios`, `bn remove-scenario`.
+- **Scenarios (what-ifs that don't change the model)** — `latris bn set-scenario "Barrier upgraded" --table "Bloom reaches intake[Barrier=upgraded]=0.1,0.9"` saves new probabilities for the matching rows (`"Node=0.1,0.9"` for every row, or a root's only row); `--observe "Hot week=yes"` defines a situation, `--set` an intervention, `--soft`/`--likelihood` uncertain observations, `--extends OTHER` builds on another scenario. The model's own tables are untouched, so testing an upgrade never needs an edit and a revert. Use it with `bn query --scenario NAME` and `latris analyse uncertainty --target <node> --scenario NAME` (the scenario's overridden rows and set factors are held at its values). `bn scenarios`, `bn remove-scenario`.
 
 ## Base-case analysis
 
 - **`latris bn marginals` / `latris bn query --evidence … --query …`** — exact inference. Each query is recorded (`--no-record` to skip); reports show the latest one per evidence set, posterior against prior, with a chart.
-- **Interventions** — `latris bn query --set "Barrier=upgraded"` asks what follows if we *make* it so (the do-operator), not what seeing it tells us: the factor's own causes stop mattering, so its causes' probabilities don't move. Reported as "given we set …". `bn explain`, `bn sensitivity` and `bn monte-carlo` take `--set` too (in the app, whatever is set on the canvas goes to every analysis): a set factor leaves the explanation and its own table stops counting.
+- **Interventions** — `latris bn query --set "Barrier=upgraded"` asks what follows if we *make* it so (the do-operator), not what seeing it tells us: the factor's own causes stop mattering, so its causes' probabilities don't move. Reported as "given we set …". `bn explain` takes `--set` too, and the uncertainty and sensitivity analyses take `--option interventions='{"Factor": "state"}'` (in the app, whatever is set on the canvas goes to every analysis): a set factor leaves the explanation and its own table stops counting.
 - **Soft evidence** — `latris bn query -s "Wet=yes:0.8"` when you're not certain: afterwards P(Wet = yes) is 80% (Jeffrey's rule) and the other states share the rest. `--likelihood "Wet=yes:4,no:1"` instead says how much an observation favours each state.
 - **`latris bn explain -e …`** — the single most likely combination of states given the evidence (MPE; `--over` limits it to chosen nodes, MAP), its probability, how many times likelier each state is than its runner-up, and where a node's own favourite differs from the combination.
 
@@ -39,12 +38,12 @@ In the editor, a selected factor's pane has **Weighted table (many-state parents
 
 ## Uncertainty analysis (Monte Carlo)
 
-- **`latris bn set-uncertainty <node> --n 20`** — how well a probability table is known: "worth about n observations" (`--row "Parent=state,…"` for one row). **`latris bn monte-carlo <target> [--state s] -e …`** then re-asks the query under seeded draws of every such table and gives the point estimate, median and the range 50% / 95% of draws fall in, the tables held fixed, and which tables drive the spread.
+- **`latris range set <node> --n 20`** — how well a probability table is known: "worth about n observations" (`--row "Parent=state,…"` for one row). **`latris analyse uncertainty --target <node> [--state s] -e …`** then re-asks the query under seeded draws of every such table and gives the point estimate, median and the range 50% / 95% of draws fall in, the tables held fixed, and which tables drive the spread.
 
 ## Sensitivity analysis
 
-- **`latris bn sensitivity <target> --state …`** — rank the parameters that move a conclusion, flagging the ones no person has checked.
-- **`latris analyse global-sensitivity bn`** — every table with a stated uncertainty varied at once (a table counts as one input): each one's share of the result's variance, alone and through interactions, by Sobol indices or a cheaper Morris screen (see the Analyse Canvas topic).
+- **`latris analyse sensitivity --method tornado --target <node> --state …`** — rank the parameters that move a conclusion, flagging the ones no person has checked.
+- **`latris analyse sensitivity --type bn --method sobol`** — every table with a stated uncertainty varied at once (a table counts as one input): each one's share of the result's variance, alone and through interactions, by Sobol indices or a cheaper Morris screen (see the Analyse Canvas topic).
 
 ## Not yet
 

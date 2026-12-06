@@ -6,21 +6,21 @@ from pathlib import Path
 
 import pytest
 
-from latris.server.help import HELP_CATEGORIES, HELP_TOPICS, _load_topics, _parse_topic
+from latris.server.help import HELP_TOPICS, _load_topics, _parse_topic
 
-TOPIC = "---\ntitle: Tides\ncategory: build\nsummary: Why the sea moves: the short version.\nplace: build.structure\n---\n\n## Tides\n\nText.\n"
+TOPIC = "---\ntitle: Tides\nsummary: Why the sea moves: the short version.\nplace: build.structure\n---\n\n## Tides\n\nText.\n"
 
 
 def test_every_topic_is_complete() -> None:
     assert len({t.id for t in HELP_TOPICS}) == len(HELP_TOPICS) > 50
     for topic in HELP_TOPICS:
-        assert topic.title and topic.summary and topic.category in HELP_CATEGORIES, topic.id
+        assert topic.title and topic.summary and topic.place, topic.id
         assert topic.body.startswith("#") and topic.body.endswith("\n"), topic.id
 
 
 def test_a_topic_file_is_a_header_then_the_body() -> None:
     topic = _parse_topic("tides", TOPIC)
-    assert (topic.id, topic.title, topic.category) == ("tides", "Tides", "build")
+    assert (topic.id, topic.title, topic.place) == ("tides", "Tides", "build.structure")
     assert topic.summary == "Why the sea moves: the short version."  # a colon in a value is kept
     assert topic.body == "## Tides\n\nText.\n"
     ruled = _parse_topic("tides", TOPIC + "\n---\n\nMore.\n")  # a rule in the body is the body's
@@ -31,10 +31,11 @@ def test_a_topic_file_is_a_header_then_the_body() -> None:
     ("text", "problem"),
     [
         ("## Tides\n\nText.\n", "must open with a '---' header"),
-        ("---\ntitle: Tides\ncategory: build\n", "must open with a '---' header"),
-        (TOPIC.replace("summary: ", "blurb: "), "must give title, category, summary"),
-        (TOPIC.replace("title: Tides\ncategory: build\n", "category: build\ntitle: Tides\n"), "in that order"),
-        (TOPIC.replace("category: build", "category: tides"), "no category 'tides'"),
+        ("---\ntitle: Tides\nsummary: x\n", "must open with a '---' header"),
+        (TOPIC.replace("summary: ", "blurb: "), "must give title, summary, place"),
+        (TOPIC.replace("title: Tides\nsummary: Why the sea moves: the short version.\n",
+                       "summary: Why the sea moves: the short version.\ntitle: Tides\n"), "in that order"),
+        (TOPIC.replace("title: Tides\n", "title: Tides\ncategory: build\n"), "must give title, summary, place"),
         (TOPIC.replace("place: build.structure", "place: build.tides"), "not a workflow place"),
     ],
 )

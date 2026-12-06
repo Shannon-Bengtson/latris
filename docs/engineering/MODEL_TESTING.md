@@ -154,7 +154,7 @@ adaptive solver) is not added.
 `reproduces` and `convergence` apply to every type with result kinds, so they
 are declared once, not per type; a result recorded after the run makes it out
 of date (`Kind.also_reads`). A check a type declares either reads the gap
-types of its own structure check (one computation, two readers: `sd check`
+types of its own structure check (one computation, two readers: `check structure --type sd`
 still refuses a run with a units mismatch, and the stage reports the same
 computation as a test passed) or runs the model. A check that finds nothing
 wrong in a model its structure check calls incomplete is inconclusive, not

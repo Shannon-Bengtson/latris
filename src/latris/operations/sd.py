@@ -20,12 +20,13 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from latris.operations import sd_inference, sd_scenarios
+from latris.operations import ranges, sd_inference, sd_scenarios
 from latris.operations._resolve import resolve_entity
 from latris.operations._sd_eval import parse, slugify
-from latris.operations._units import parse_unit
+from latris.operations.checks.problem import Problem
 from latris.operations.commit import auto_commit
 from latris.operations.sd_inference import SDSimulationResult
+from latris.operations.units import parse_unit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
 from latris.schema import Substrate
@@ -47,7 +48,7 @@ from latris.schema.sd import (
 from latris.schema.settings import SDSettings
 
 if TYPE_CHECKING:
-    from latris.operations.readiness import ReadinessGap, ValidationContext
+    from latris.operations.checks.structure import ValidationContext
 
 _MODEL_TYPE = "sd"
 
@@ -145,7 +146,7 @@ def set_equation(
 
     Variables are referenced by slugified label (``Birth Rate`` → ``birth_rate``)
     and must already be classified. Syntax, names and units are checked now;
-    dimensional consistency across the model is checked by ``sd check``.
+    dimensional consistency across the model is checked by ``latris check structure --type sd``.
     """
     paths = require_project(root)
     substrate, vid, label = _resolve(paths, target)
@@ -318,11 +319,11 @@ def get_tables(*, root: Path | None = None) -> SDTableSet:
     return _load(require_project(root), SDTableSet, "table")
 
 
-# ── readiness check ──────────────────────────────────────────────────
+# ── the structure check ──────────────────────────────────────────────────
 
 
 def _validation_context(paths, substrate) -> ValidationContext:
-    from latris.operations.readiness import ValidationContext
+    from latris.operations.checks.structure import ValidationContext
 
     entity_ids, edge_ids = _scope_ids(paths, substrate)
     return ValidationContext(
@@ -343,38 +344,92 @@ def _all_gap_categories() -> frozenset[str]:
     )
 
 
-def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None = None) -> list[ReadinessGap]:
+# One analysis (operations/sd_inference.analyse) produces every SD problem, tagged by category; the
+# formalism's validators (operations/formalisms/sd.py) each report some categories. That keeps a
+# single definition of "well-formed SD model" shared by the structure check (`latris check structure`),
+# and the simulator, which refuses to compile while any problem remains.
+
+
+def problems_in(ctx: ValidationContext, categories: frozenset[str]) -> list[Problem]:
+    from latris.operations import sd_inference
+    from latris.repo.yaml_io import load_model_or_default
+    from latris.schema.sd import SDConstantSet, SDEquationSet, SDStockSet, SDTableSet
+
+    def _load(cls, attribute: str):
+        path = ctx.paths.view_attribute_path(ctx.spec.id, attribute)
+        return load_model_or_default(cls, path)
+
+    if "sd_problems" not in ctx.cache:
+        ctx.cache["sd_problems"] = sd_inference.analyse(
+            ctx.substrate,
+            ctx.roles,
+            _load(SDEquationSet, "equations"),
+            _load(SDStockSet, "initial_value"),
+            _load(SDConstantSet, "constant"),
+            _load(SDTableSet, "table"),
+            entity_ids=ctx.view_entity_ids,
+            edge_ids=ctx.view_edge_ids,
+            lenient=_shares_map(ctx),
+        )[1]
+    problems = [p for p in ctx.cache["sd_problems"] if p.severity == "gap"]
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    labels.update(
+        {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
+    )
+    return [
+        Problem(p.target_id, p.kind, p.message, label=labels.get(p.target_id, p.target_id or "(model)"))
+        for p in problems
+        if p.kind in categories
+    ]
+
+
+def _shares_map(ctx: ValidationContext) -> bool:
+    from latris.operations.membership import shares_map
+
+    return shares_map(ctx.paths, ctx.spec.id)  # type: ignore[arg-type]
+
+
+def advisories(root: Path) -> list[Problem]:
+    """What a run ignores but a reader should know: loop-map links into the simulation, (in a model
+    sharing its map with a loop map) links into stocks or that no equation uses, and what compiling the
+    model notes (the clock disagreeing with the flows). Never blocks a run."""
+    from latris.operations.membership import outside_links
+
+    paths = require_project(root)
+    ctx = _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
+    problems_in(ctx, frozenset())  # fills the cache
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    labels.update(
+        {e.id: f"{labels.get(e.from_id, e.from_id)} → {labels.get(e.to_id, e.to_id)}" for e in ctx.substrate.edges}
+    )
+    out = [
+        Problem(p.target_id, p.kind, p.message, "advisory", label=labels.get(p.target_id, p.target_id))
+        for p in ctx.cache["sd_problems"] if p.severity == "advisory"
+    ]
+    out += [
+        Problem(edge_id, "outside_link",
+                f"{a} → {b} stays in the model map, outside the simulation: {a} has no SD role, so the "
+                "simulation doesn't use it.",
+                "advisory", label=f"{a} → {b}")
+        for edge_id, a, b in outside_links(ctx.paths, "sd")  # type: ignore[arg-type]
+    ]
+    if not any(p.severity == "gap" for p in ctx.cache["sd_problems"]):
+        out += [Problem(None, "note", n, "advisory", label="(model)") for n in notes(root=paths.root)]
+    return out
+
+
+def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None = None) -> list[Problem]:
     """Every structural gap in the SD model (severity ``gap``), labelled — the one analysis the
-    formalism plugin's readiness validators partition by gap type, and ``sd check`` prints.
+    formalism plugin's validators partition by kind.
 
     Scoped by ``operations/membership.py``: in a model that shares its map with a loop map only the
     factors with an SD role (and the links among them) are checked; otherwise the whole map is.
     Unlike BN, SD validators depend on view roles, so the real role set is loaded.
     """
-    from latris.operations.readiness import _sd_problems
 
     paths = require_project(root)
     ctx = _ctx or _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
-    return _sd_problems(ctx, _all_gap_categories())
-
-
-def check(*, root: Path | None = None, advisories: bool = False):
-    """Run every SD structural validator and return the gaps (with ``advisories``, those too).
-
-    The validators are the formalism plugin's (``operations/formalisms/sd.py``), in its order.
-    """
-    from latris.operations import formalisms
-
-    paths = require_project(root)
-    ctx = _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
-    all_gaps = structure_gaps(root=paths.root, _ctx=ctx)
-    plugin = formalisms.get(_MODEL_TYPE)
-    gaps = [g for gap_types in plugin.validators.values() for g in all_gaps if g.gap_type in gap_types]
-    if advisories:
-        from latris.operations.readiness import sd_advisories
-
-        gaps.extend(sd_advisories(ctx))
-    return gaps
+    return problems_in(ctx, _all_gap_categories())
 
 
 def _scope_ids(paths, substrate) -> tuple[list[str], list[str]]:
@@ -594,8 +649,8 @@ def record_comparison(
     payload: dict, runs: list[sd_scenarios.ScenarioRun], *, root: Path | None = None
 ) -> tuple[str, str]:
     """Record a baseline/scenario comparison as a result the reports show. Returns (commit_sha, run_id)."""
-    from latris.operations._units import library_version as pint_version
     from latris.operations.analysis_results import record_result
+    from latris.operations.units import library_version as pint_version
 
     saved = [r.name for r in runs[1:] if r.name != sd_scenarios.WHAT_IF]
     stocks = [v for v, r in payload["roles"].items() if r == "stock"]
@@ -660,14 +715,14 @@ def run_monte_carlo(
     root: Path | None = None,
 ) -> dict:
     """Sample every value that has an uncertainty range and summarise the runs as bands."""
-    from latris.operations import sd_montecarlo, uncertainty
+    from latris.operations import sd_montecarlo
 
     paths = require_project(root)
     model = compile_project(**_settings_kwargs(settings), root=paths.root)
     model, world, fixed = _with_world(model, apply_to_all, paths)
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_montecarlo.monte_carlo(
-        model, {k: v for k, v in uncertainty.sd_specs(paths).items() if k not in fixed}, runs=runs, seed=seed,
+        model, {k: v for k, v in ranges.by_target("sd", paths).items() if k not in fixed}, runs=runs, seed=seed,
         sampling=sampling, variables=variables, scenario=chosen, max_seconds=max_seconds,
     )
     if world:
@@ -721,14 +776,14 @@ def run_sensitivity(
     root: Path | None = None,
 ) -> dict:
     """Swing every constant and initial value low/high and rank them by effect on one result."""
-    from latris.operations import sd_sensitivity, uncertainty
+    from latris.operations import sd_sensitivity
 
     paths = require_project(root)
     model = compile_project(**_settings_kwargs(settings), root=paths.root)
     model, world, _ = _with_world(model, apply_to_all, paths)
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_sensitivity.tornado(
-        model, variable, metric=metric, specs=uncertainty.sd_specs(paths), provenance=_provenance(paths),
+        model, variable, metric=metric, specs=ranges.by_target("sd", paths), provenance=_provenance(paths),
         pct=pct, scenario=chosen,
     )
     if world:
@@ -789,14 +844,14 @@ def run_compare(
     ``apply_to_all`` values hold in every option, the baseline included. ``reference`` ('baseline' or a
     compared scenario) is what every option is measured against; left out, an option that extends a
     compared scenario is measured against it and the rest against the baseline."""
-    from latris.operations import sd_montecarlo, uncertainty
+    from latris.operations import sd_montecarlo
 
     paths = require_project(root)
     model = compile_project(**_settings_kwargs(settings), root=paths.root)
     model, world, fixed = _with_world(model, apply_to_all, paths)
     options = [sd_scenarios.get(n, paths) for n in dict.fromkeys(scenarios)]
     payload = sd_montecarlo.compare_options(
-        model, {k: v for k, v in uncertainty.sd_specs(paths).items() if k not in fixed}, options,
+        model, {k: v for k, v in ranges.by_target("sd", paths).items() if k not in fixed}, options,
         variable=variable, metric=metric, runs=runs, seed=seed, sampling=sampling, max_seconds=max_seconds,
         reference=reference,
     )

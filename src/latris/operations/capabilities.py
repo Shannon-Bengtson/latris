@@ -210,7 +210,7 @@ def _report_capabilities() -> dict[str, Any]:
             "on every export. Give the person this link alongside (or instead of) the Markdown."
         ),
         "ready_to_hand_over": (
-            "latris check handover — lists what's left before a board sees it (links with no source, "
+            "latris gate communicate — lists what's left before a board sees it (links with no source, "
             "citations not checked against their source, findings no person has checked, sections without "
             "prose, contradictions), each with how to fix it. Exits 1 until it's clear."
         ),
@@ -235,10 +235,6 @@ def _report_capabilities() -> dict[str, Any]:
 
 # Bump when a key is removed or changes meaning (adding keys doesn't need it).
 SURFACE_MANIFEST_VERSION = 1
-
-# Types that predate the formalism registry: their build-spec block, if they have one.
-_LEGACY_SPEC_FIELD = {"cld": None, "dag": None, "fcm": None, "sd": "sd"}
-
 
 def _spec_schema(field: str | None) -> dict[str, Any] | None:
     import typing
@@ -328,7 +324,7 @@ def build_surface_manifest() -> dict[str, Any]:
     types = []
     for spec in list_model_types():
         f = formalisms.get(spec.id)
-        field = f.spec_field if f else _LEGACY_SPEC_FIELD.get(spec.id)
+        field = f.spec_field if f else None
         types.append({
             "id": spec.id,
             "display_name": spec.display_name,

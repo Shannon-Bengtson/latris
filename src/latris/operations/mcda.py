@@ -30,6 +30,7 @@ from typing import Any
 from latris.operations._actor import check, with_check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
 from latris.operations._words import a_or_an
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -144,20 +145,13 @@ def set_score(
 
 
 @dataclass
-class MCDAProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Model:
     labels: dict[str, str]
     options: list[str]
     criteria: list[str]
     settings: dict[str, MCDACriterionEntry]
     scores: dict[tuple[str, str], MCDAScoreEntry]
-    problems: list[MCDAProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
 
 
 def load(*, root: Path | None = None) -> Model:
@@ -172,24 +166,24 @@ def load(*, root: Path | None = None) -> Model:
               if s.target_id in options and s.criterion in criteria}
     m = Model(labels=labels, options=options, criteria=criteria, settings=settings, scores=scores)
     if len(options) < 2:
-        m.problems.append(MCDAProblem(None, "mcda_too_few_options", "A choice needs at least two options."))
+        m.problems.append(Problem(None, "mcda_too_few_options", "A choice needs at least two options."))
     if not criteria:
-        m.problems.append(MCDAProblem(None, "mcda_no_criterion", "No criteria: say what the options are judged on."))
+        m.problems.append(Problem(None, "mcda_no_criterion", "No criteria: say what the options are judged on."))
     for c in criteria:
         s = settings.get(c)
         if not s or s.weight is None:
-            m.problems.append(MCDAProblem(c, "mcda_no_weight", "No weight (`latris mcda criterion <c> --weight`)."))
+            m.problems.append(Problem(c, "mcda_no_weight", "No weight (`latris mcda criterion <c> --weight`)."))
         if not s or s.direction is None:
-            m.problems.append(MCDAProblem(c, "mcda_no_direction",
+            m.problems.append(Problem(c, "mcda_no_direction",
                                           "Say whether higher or lower is better (--direction)."))
     for o in options:
         for c in criteria:
             if (o, c) not in scores:
-                m.problems.append(MCDAProblem(o, "mcda_missing_score", f"No score on {labels[c]}."))
+                m.problems.append(Problem(o, "mcda_missing_score", f"No score on {labels[c]}."))
     return m
 
 
-def structure_problems(*, root: Path | None = None) -> list[MCDAProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load(root=root).problems
 
 
@@ -285,7 +279,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     lab = m.labels
     payload: dict[str, Any] = {
         "options": [lab[o] for o in m.options], "criteria": [lab[c] for c in m.criteria],
-        "problems": [{"label": lab.get(p.target_id or "", "(model)"), "gap_type": p.gap_type, "message": p.message}
+        "problems": [{"label": lab.get(p.target_id or "", "(model)"), "kind": p.kind, "message": p.message}
                      for p in m.problems],
     }
     if m.problems:

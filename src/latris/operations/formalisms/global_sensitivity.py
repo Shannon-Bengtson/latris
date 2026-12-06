@@ -116,7 +116,7 @@ def _kind(model_type: str) -> ResultKind:
                       title=f"{what}: global sensitivity",
                       title_for=lambda p: f"{what}: global sensitivity of {p['primary']}",
                       render=_render, analysis=analysis, run=run, definition=definition, claims=_claims,
-                      charts=_charts, chart_kinds=("gsa-indices",))
+                      charts=_charts, chart_kinds=("gsa-indices",), methods=("sobol", "morris"))
 
 
 for _mt in _TYPES:

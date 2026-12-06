@@ -154,7 +154,7 @@ def _fake_search_results(query: str, *, limit: int = 10):
 def test_list_prompts(client: TestClient) -> None:
     resp = client.get("/api/ai/prompts")
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["prompts"]
     assert len(data) > 0
     sample = data[0]
     assert {"name", "title", "description", "scope", "intent", "wired"} <= set(sample)
@@ -165,7 +165,7 @@ def test_list_prompts(client: TestClient) -> None:
 def test_list_chains(client: TestClient) -> None:
     resp = client.get("/api/ai/chains")
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["chains"]
     names = {c["name"] for c in data}
     assert "draft-model" in names
     draft = next(c for c in data if c["name"] == "draft-model")
@@ -185,10 +185,10 @@ def test_bibliography_preview_searches_openalex(
 
     resp = client.post(
         "/api/ai/call",
-        json={"prompt_name": prompt_name, "inputs": {}, "auto_apply": False},
+        json={"prompt_name": prompt_name, "inputs": {}},
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["adoption"] == "pending"
     refs = data["proposal"]["new_references"]
     # Two queries return the same two refs each; dedup by title keeps 2.
@@ -206,16 +206,16 @@ def test_bibliography_apply_uses_cache(
 
     resp = client.post(
         "/api/ai/call",
-        json={"prompt_name": "ExpandBibliography", "inputs": {}, "auto_apply": False},
+        json={"prompt_name": "ExpandBibliography", "inputs": {}},
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     resp = client.post(
         f"/api/ai/apply/{interaction_id}",
         json={"approved_indices": [0]},
     )
     assert resp.status_code == 200
-    applied = resp.json()["applied_ids"]
+    applied = resp.json()["result"]["applied_ids"]
     assert len(applied) == 1  # only index 0 approved
 
     bibkeys = {r.bibkey for r in ref_ops.list_references(root=project)}
@@ -229,38 +229,35 @@ def test_bibliography_apply_all(client: TestClient, monkeypatch: pytest.MonkeyPa
 
     resp = client.post(
         "/api/ai/call",
-        json={"prompt_name": "ExpandBibliography", "inputs": {}, "auto_apply": False},
+        json={"prompt_name": "ExpandBibliography", "inputs": {}},
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     # No approved_indices → apply all cached references.
     resp = client.post(f"/api/ai/apply/{interaction_id}", json={})
     assert resp.status_code == 200
-    assert len(resp.json()["applied_ids"]) == 2
+    assert len(resp.json()["result"]["applied_ids"]) == 2
 
     bibkeys = {r.bibkey for r in ref_ops.list_references(root=project)}
     assert {"openalex_a", "openalex_dup"} <= bibkeys
 
 
-def test_bibliography_apply_expired_cache_returns_410(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_bibliography_references_found_are_kept_on_the_interaction(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, project: Path
 ) -> None:
+    """What the search found is recorded with the call, so applying it later (after a restart, or from the
+    command line) applies what the person was shown, with no second search."""
     _register_search_plan()
     monkeypatch.setattr(ref_ops, "search_references", _fake_search_results)
 
-    resp = client.post(
-        "/api/ai/call",
-        json={"prompt_name": "ExpandBibliography", "inputs": {}, "auto_apply": False},
-    )
-    interaction_id = resp.json()["interaction_id"]
+    resp = client.post("/api/ai/call", json={"prompt_name": "ExpandBibliography", "inputs": {}})
+    interaction_id = resp.json()["result"]["interaction_id"]
 
-    # Simulate cache eviction (e.g. server restart).
-    from latris.server.routes import ai as ai_routes
-
-    ai_routes._expand_bib_cache.clear()
-
-    resp = client.post(f"/api/ai/apply/{interaction_id}", json={})
-    assert resp.status_code == 410
+    monkeypatch.setattr(ref_ops, "search_references", lambda *a, **k: pytest.fail("searched again"))
+    fresh = TestClient(create_app(project_root=project))
+    resp = fresh.post(f"/api/ai/apply/{interaction_id}", json={})
+    assert resp.status_code == 200, resp.text
+    assert len(resp.json()["result"]["applied_ids"]) == 2
 
 
 # ── SuggestCitations URL validation ──────────────────────────────────
@@ -280,11 +277,10 @@ def test_suggest_citations_validates_urls(
         json={
             "prompt_name": "SuggestCitations",
             "inputs": {"target_id": nodes[0]["id"], "target_attribute": "description"},
-            "auto_apply": False,
         },
     )
     assert resp.status_code == 200
-    refs = resp.json()["proposal"]["new_references"]
+    refs = resp.json()["result"]["proposal"]["new_references"]
     # The reference with no URL/DOI is dropped; the one with a URL is verified.
     assert len(refs) == 1
     assert refs[0]["bibkey"] == "smith2020"
@@ -329,17 +325,16 @@ def test_suggest_citations_apply_with_indices(
         json={
             "prompt_name": "SuggestCitations",
             "inputs": {"target_id": target_id, "target_attribute": "description"},
-            "auto_apply": False,
         },
     )
-    interaction_id = resp.json()["interaction_id"]
+    interaction_id = resp.json()["result"]["interaction_id"]
 
     resp = client.post(
         f"/api/ai/apply/{interaction_id}",
         json={"approved_indices": [0, 1]},
     )
     assert resp.status_code == 200
-    assert len(resp.json()["applied_ids"]) >= 1
+    assert len(resp.json()["result"]["applied_ids"]) >= 1
 
     bibkeys = {r.bibkey for r in ref_ops.list_references(root=project)}
     assert "keep2020" in bibkeys
@@ -355,22 +350,22 @@ def test_chain_start_happy(client: TestClient) -> None:
         json={"chain_name": "draft-model", "inputs": {"focus": "Price"}},
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["chain_name"] == "draft-model"
     assert data["step_index"] == 0
     assert data["total_steps"] == 3
-    assert data["step_prompt_name"] == "DraftConceptualModel"
-    assert data["chain_status"] == "active"
-    assert data["result"]["adoption"] == "pending"
+    assert data["call"]["prompt_name"] == "DraftConceptualModel"
+    assert data["status"] == "active"
+    assert data["call"]["adoption"] == "pending"
     assert data["session_id"]
 
 
-def test_chain_start_unknown_chain_returns_404(client: TestClient) -> None:
+def test_chain_start_unknown_chain_returns_422(client: TestClient) -> None:
     resp = client.post(
         "/api/ai/chain/start",
         json={"chain_name": "no-such-chain", "inputs": {}},
     )
-    assert resp.status_code == 404
+    assert resp.status_code == 422
 
 
 def test_chain_advance_happy(client: TestClient) -> None:
@@ -379,7 +374,7 @@ def test_chain_advance_happy(client: TestClient) -> None:
     start = client.post(
         "/api/ai/chain/start",
         json={"chain_name": "draft-model", "inputs": {"focus": "Price"}},
-    ).json()
+    ).json()["result"]
     session_id = start["session_id"]
 
     # Approve + apply framing 0, advance to the GenerateAssumptions step.
@@ -388,10 +383,10 @@ def test_chain_advance_happy(client: TestClient) -> None:
         json={"selected_index": 0},
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["step_index"] == 1
-    assert data["step_prompt_name"] == "GenerateAssumptions"
-    assert data["result"]["prompt_name"] == "GenerateAssumptions"
+    assert data["steps"][0]["adoption"] == "approved"
+    assert data["call"]["prompt_name"] == "GenerateAssumptions"
 
 
 def test_chain_advance_unknown_session_returns_404(client: TestClient) -> None:
@@ -405,14 +400,15 @@ def test_chain_reject_step_happy(client: TestClient) -> None:
     start = client.post(
         "/api/ai/chain/start",
         json={"chain_name": "draft-model", "inputs": {"focus": "Price"}},
-    ).json()
+    ).json()["result"]
     session_id = start["session_id"]
 
     resp = client.post(f"/api/ai/chain/reject-step/{session_id}")
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["step_index"] == 1
-    assert data["step_prompt_name"] == "GenerateAssumptions"
+    assert data["steps"][0]["adoption"] == "rejected"
+    assert data["call"]["prompt_name"] == "GenerateAssumptions"
 
 
 def test_chain_reject_step_unknown_session_returns_404(client: TestClient) -> None:
@@ -425,13 +421,13 @@ def test_chain_abort_happy(client: TestClient) -> None:
     start = client.post(
         "/api/ai/chain/start",
         json={"chain_name": "draft-model", "inputs": {"focus": "Price"}},
-    ).json()
+    ).json()["result"]
     session_id = start["session_id"]
 
     resp = client.post(f"/api/ai/chain/abort/{session_id}")
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["chain_status"] == "aborted"
+    data = resp.json()["result"]
+    assert data["status"] == "aborted"
     assert data["session_id"] == session_id
 
 

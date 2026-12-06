@@ -88,8 +88,11 @@ written in prose is still yours to keep out.
 - **Schema before code-that-uses-schema.** New entities land as pydantic
   models with round-trip tests before any operation depends on them.
 - **No business logic in `cli/`.** A CLI command is one parse + one call
-  into `operations/` + one print. The server also imports
-  `operations/` directly.
+  into `operations/` + one print. Most commands and their routes are
+  built from one declaration, `@operation` in `operations/specs/`
+  (ARCHITECTURE.md → "Operations, described once"); the CLI and the route
+  give the same JSON (`tests/test_operation_parity.py`). The server also
+  imports `operations/` directly.
 - **Single chokepoints.** Six files own their concern: `repo/git.py`
   (subprocess), `repo/yaml_io.py` (YAML), `repo/layout.py` (paths),
   `operations/commit.py` (commits), `schema/ids.py` (IDs),

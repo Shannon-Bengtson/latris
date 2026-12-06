@@ -1,6 +1,16 @@
+"""``latris sync …``: the project's remote and sharing. The commands that read local state or ask the control
+plane are built from the operations' specs (``operations/specs/sync.py``), as their routes are; this module
+holds how a person reads them.
+
+Hand-written, and why: ``login`` takes two calls and a code from an email; ``push``, ``pull``, ``fetch``,
+``share`` and ``clone`` are network sync against the remote (``clone`` writes a new folder on this machine);
+``link`` changes the shared project's report link for everyone who has it.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -8,6 +18,7 @@ from rich.markup import escape
 
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit
+from latris.cli._spec import command
 from latris.operations import sync as ops
 
 app = typer.Typer(help="Sync the project with a remote (push, pull, fetch).", no_args_is_help=True)
@@ -26,22 +37,57 @@ DEFAULT_SERVER_URL = "https://sync.latris.app"
 DEFAULT_APP_URL = "https://app.latris.app"
 
 
-@app.command("remote")
-@handle_cli_errors
-def remote(
-    url: str = typer.Argument(None, help="Remote URL. Omit to show the current remote."),
-    name: str = typer.Option("origin", "--name", "-n", help="Remote name."),
-) -> None:
-    """Set or show the sync remote URL."""
-    if url is None:
-        current = ops.remote_url(name=name)
-        if current:
-            console.print(f"[cyan]{name}[/cyan] → {current}")
-        else:
-            console.print(f"[dim](no '{name}' remote — set one with `latris sync remote <url>`)[/dim]")
+def _status(s: dict[str, Any]) -> None:
+    if not s["url"]:
+        console.print(f"[dim](no '{escape(s['remote'])}' remote configured)[/dim]")
+        console.print(f"branch: [cyan]{escape(s['branch'])}[/cyan]")
         return
-    ops.set_remote(url, name=name)
-    console.print(f"[green]remote[/green] [cyan]{name}[/cyan] → {url}")
+    console.print(f"remote [cyan]{escape(s['remote'])}[/cyan]: {escape(s['url'])}")
+    console.print(f"branch: [cyan]{escape(s['branch'])}[/cyan]")
+    if s["ahead"] is None:
+        console.print("[dim]no upstream tracking yet — push to establish it[/dim]")
+    else:
+        console.print(f"ahead [green]{s['ahead']}[/green] · behind [yellow]{s['behind']}[/yellow] (since last fetch)")
+    if s["uncommitted"]:
+        console.print("[yellow]uncommitted changes in the working tree[/yellow]")
+    if s.get("has_conflict"):
+        console.print("[red]a merge conflict is waiting to be resolved[/red]")
+
+
+def _remote(r: Any) -> None:
+    if r.url:
+        console.print(f"[cyan]{escape(r.name)}[/cyan] → {escape(r.url)}")
+    else:
+        console.print(f"[dim](no '{escape(r.name)}' remote — set one with `latris sync remote <url>`)[/dim]")
+
+
+def _projects(found: Any) -> None:
+    if not found.projects:
+        console.print("[dim](no shared projects: `latris sync share` puts one online)[/dim]")
+    for p in found.projects:
+        console.print(f"{escape(p.get('name') or '')}  [dim]{p['id']} · {p.get('role') or ''}[/dim]")
+
+
+def _members(found: Any) -> None:
+    if not found.members:
+        console.print("[dim](no members recorded: the project isn't shared, or `latris sync share` it)[/dim]")
+    for m in found.members:
+        console.print(f"{escape(m.actor.name)} {escape(m.actor.email or '')}  [dim]{m.role}[/dim]")
+
+
+def _report_link(link: Any) -> None:
+    if link.report_url:
+        pack = f" ({link.report_pack})" if link.report_pack else ""
+        console.print(f"report link{pack}: {link.report_url}")
+    else:
+        console.print("[dim](no report link: `latris sync link on` turns one on)[/dim]")
+
+
+command(app, "sync.status", human=_status)
+command(app, "sync.remote", human=_remote)
+command(app, "sync.projects", human=_projects)
+command(app, "sync.members", human=_members)
+command(app, "sync.report-link", human=_report_link)
 
 
 @app.command("push")
@@ -131,21 +177,6 @@ def share(
         console.print(f"[dim]report link:[/dim] {proj['report_url']}")
 
 
-@app.command("projects")
-@handle_cli_errors
-def projects() -> None:
-    """List the shared projects this account can open (and clone with `latris sync clone`)."""
-    found = ops.list_remote_projects()
-
-    def human() -> None:
-        if not found:
-            console.print("[dim](no shared projects: `latris sync share` puts one online)[/dim]")
-        for p in found:
-            console.print(f"{escape(p.get('name') or '')}  [dim]{p['id']} · {p.get('role') or ''}[/dim]")
-
-    emit({"projects": found}, human=human)
-
-
 @app.command("clone")
 @handle_cli_errors
 def clone(
@@ -188,24 +219,3 @@ def link(
             else "[green]report link off[/green]"
         ),
     )
-
-
-@app.command("status")
-@handle_cli_errors
-def status(
-    remote: str = typer.Option("origin", "--remote", "-r", help="Remote name."),
-) -> None:
-    """Show local sync state (branch, remote, ahead/behind)."""
-    s = ops.status(remote=remote)
-    if not s["url"]:
-        console.print(f"[dim](no '{remote}' remote configured)[/dim]")
-        console.print(f"branch: [cyan]{s['branch']}[/cyan]")
-        return
-    console.print(f"remote [cyan]{remote}[/cyan]: {s['url']}")
-    console.print(f"branch: [cyan]{s['branch']}[/cyan]")
-    if s["ahead"] is None:
-        console.print("[dim]no upstream tracking yet — push to establish it[/dim]")
-    else:
-        console.print(f"ahead [green]{s['ahead']}[/green] · behind [yellow]{s['behind']}[/yellow] (since last fetch)")
-    if s["uncommitted"]:
-        console.print("[yellow]uncommitted changes in the working tree[/yellow]")

@@ -336,6 +336,9 @@
    "method": "sobol",
    "n": 128,
    "seed": 1234
+  },
+  {
+   "kind": "ft_tornado"
   }
  ]
 }

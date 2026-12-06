@@ -195,6 +195,9 @@ def claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[st
                 found[1].claims(p, out)
         except (KeyError, TypeError, ValueError, IndexError):
             continue  # an unreadable result contributes no claims rather than a wrong one
+        if r.run.origin == "imported" and r.run.checked is None:
+            out["open_questions"].append(
+                f"{r.run.output_summary.rstrip('.')}: made outside Latris and not yet checked by a person.")
     return out
 
 

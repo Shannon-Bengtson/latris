@@ -21,7 +21,7 @@ def _claims(paths, section: str) -> list[str]:
     """Theory-of-change claims for one section, from the live pathway analysis."""
     from latris.operations import toc
 
-    payload, _ = toc.check(record=False, root=paths.root)
+    payload, _ = toc.pathways(record=False, root=paths.root)
     pws, on = payload["pathways"], [lk for lk in payload["links"] if lk["on_pathway"]]
     by_status = {s: sum(1 for p in pws if p["status"] == s) for s in ("checked", "cited", "untested", "contested")}
     claims: list[str] = []
@@ -206,7 +206,7 @@ def _apply(block, verified_by: str, root: Path) -> int:
 def _run(a, root: Path) -> str:
     from latris.operations import toc
 
-    return toc.check(root=root)[0]["run_id"]
+    return toc.pathways(root=root)[0]["run_id"]
 
 
 def _definition(payload: dict[str, Any]):

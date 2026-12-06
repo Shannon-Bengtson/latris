@@ -38,12 +38,12 @@ def loop(tmp_path: Path, git_identity, monkeypatch) -> Path:
 
 
 def test_graph_analyses(loop: Path) -> None:
-    loops = _json("analyse", "loops")["result"]
-    assert loops[0]["type"] == "R" and set(loops[0]["variables"]) == {"Workload", "Burnout", "Departures"}
+    loops = _json("analyse", "loops")["result"]["loops"]
+    assert loops[0]["classification"] == "R" and set(loops[0]["labels"]) == {"Workload", "Burnout", "Departures"}
     effects = _json("analyse", "propagate", "Workload")["result"]["effects"]
-    assert {e["variable"]: e["effect"] for e in effects}["Departures"] == "+"
+    assert {e["label"]: e["effect"] for e in effects}["Departures"] == "+"
     paths = _json("analyse", "paths", "Workload", "Departures")["result"]["paths"]
-    assert [n["variable"] for n in paths[0]["nodes"]] == ["Workload", "Burnout", "Departures"]
+    assert [n["label"] for n in paths[0]["nodes"]] == ["Workload", "Burnout", "Departures"]
     assert "blanket" in _json("analyse", "blanket", "Burnout")["result"]
 
 
@@ -54,7 +54,7 @@ def test_dag_identification(tmp_path: Path, git_identity, monkeypatch) -> None:
     for a, b in (("Size", "Training"), ("Size", "Turnover"), ("Training", "Turnover")):
         edge_ops.add_edge(n[a], n[b], kind="causal", root=root)
     monkeypatch.chdir(root)
-    assert _json("analyse", "adjustment-sets", "Training", "Turnover")["result"]["adjustment_sets"] == [["Size"]]
+    assert _json("analyse", "adjustment-sets", "Training", "Turnover")["result"]["labels"] == [["Size"]]
     sep = _json("analyse", "d-sep", "Training", "Turnover", "--given", "Size")["result"]
     assert sep["d_separated"] is False and sep["given"] == ["Size"]
 
@@ -76,25 +76,28 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
     edge_ops.add_edge(rain.id, wet.id, kind="causal", root=root)
     monkeypatch.chdir(root)
 
-    assert _json("bn", "check")["result"]["ready"] is False
+    not_ready = runner.invoke(app, ["--json", "check", "structure", "--type", "bn"])
+    assert not_ready.exit_code == 1 and json.loads(not_ready.stdout.strip().splitlines()[-1])["result"][0]["ready"] is False
     _json("bn", "set-state-space", "Rain", "yes,no")
     _json("bn", "set-state-space", "Wet", "yes,no")
     _json("bn", "set-cpt", "Rain", "--probs", "0.2,0.8")
     assert "commit_sha" in _json("bn", "set-cpt", "Wet", "--parents", "Rain", "--probs", "0.9,0.1,0.1,0.9")
-    assert _json("bn", "check")["result"]["ready"] is True
-    assert _json("bn", "state-spaces")["result"][0]["states"] == ["yes", "no"]
-    cpts = {c["node"]: c for c in _json("bn", "cpts")["result"]}
-    assert cpts["Wet"]["rows"][0]["given"] == {"Rain": "yes"}
+    assert _json("check", "structure", "--type", "bn")["result"][0]["ready"] is True
+    assert _json("bn", "state-spaces")["result"]["state_spaces"][0]["states"] == ["yes", "no"]
+    cpts = {c["label"]: c for c in _json("bn", "cpts")["result"]["cpts"]}
+    assert cpts["Wet"]["rows"][0]["parent_states"] == {rain.id: "yes"} and cpts["Wet"]["parent_labels"] == ["Rain"]
     post = _json("bn", "query", "-e", "Rain=yes", "-q", "Wet")["result"]
-    assert post["given"] == {"Rain": "yes"} and post["marginals"]["Wet"]["yes"] == pytest.approx(0.9)
-    assert _json("bn", "marginals")["result"]["marginals"]["Rain"]["yes"] == pytest.approx(0.2)
-    sens = _json("bn", "sensitivity", "Wet", "--state", "yes", "--no-record")["result"]
-    assert sens["target"] == "Wet" and sens["parameters"]
+    assert post["evidence"] == {rain.id: "yes"} and post["marginals"][wet.id]["yes"] == pytest.approx(0.9)
+    assert post["labels"][wet.id] == "Wet" and post["run_id"]
+    assert _json("bn", "marginals")["result"]["marginals"][rain.id]["yes"] == pytest.approx(0.2)
+    sens = _json("analyse", "sensitivity", "--type", "bn", "-m", "tornado", "--target", "Wet", "--state", "yes",
+                 "--no-record")["result"]
+    assert sens["result_kind"] == "bn-sensitivity" and sens["result"]["findings"]
 
     # Queries are recorded: the latest of each (query, evidence) shows in reports, with its priors.
     _json("bn", "query", "-e", "Rain=yes", "-q", "Wet")
-    shown = _json("results", "list")["result"]
-    assert sorted(r["kind"] for r in shown) == ["bn-query", "bn-query"]  # the query + the prior marginals
+    shown = _json("results", "list")["result"]["results"]
+    assert sorted(r["run"]["result_kind"] for r in shown) == ["bn-query", "bn-query"]  # the query + the prior marginals
     from latris.operations import analysis_results as ar
 
     query = next(r for r in ar.report_results(root=root) if r.payload["evidence"])
@@ -107,15 +110,15 @@ def test_bn(tmp_path: Path, git_identity, monkeypatch) -> None:
 
 def test_sd(sd_bathtub_root, monkeypatch) -> None:
     monkeypatch.chdir(sd_bathtub_root)
-    assert _json("sd", "check")["result"]["ready"] is True
-    assert {r["node"]: r["role"] for r in _json("sd", "roles")["result"]}["Water"] == "stock"
-    assert _json("sd", "stocks")["result"][0]["initial_value"] == 100
-    assert any(e["equation"] == "water * drain_rate" for e in _json("sd", "equations")["result"])
-    assert _json("sd", "constants")["result"] and _json("sd", "tables")["result"] == []
+    assert _json("check", "structure", "--type", "sd")["result"][0]["ready"] is True
+    assert {r["label"]: r["value"] for r in _json("sd", "roles")["result"]["roles"]}["Water"] == "stock"
+    assert _json("sd", "stocks")["result"]["stocks"][0]["initial_value"] == 100
+    assert any(e["expression"] == "water * drain_rate" for e in _json("sd", "equations")["result"]["equations"])
+    assert _json("sd", "constants")["result"]["count"] and _json("sd", "tables")["result"]["tables"] == []
     assert "commit_sha" in _json("sd", "set-constant", "Drain Rate", "0.2", "-u", "1/year")
-    run = _json("sd", "simulate", "--final-time", "10", "--no-record")["result"]
-    water = next(v for v in run["variables"] if v["variable"] == "Water")
-    assert run["success"] and water["start"] == 100 and len(run["times"]) <= 60
+    run = _json("sd", "simulate", "--final-time", "10", "--no-record", "--max-points", "50")["result"]
+    water = next(k for k, label in run["baseline"]["labels"].items() if label == "Water")
+    assert run["success"] and run["baseline"]["series"][water][0] == 100 and len(run["baseline"]["times"]) <= 60
 
 
 def test_interpretation_sections(loop: Path) -> None:
@@ -124,6 +127,6 @@ def test_interpretation_sections(loop: Path) -> None:
     update_selected_models(["cld"])
     made = _json("interpret", "initialise")["result"]["sections"]
     assert any(s["claims"] for s in made)
-    listed = _json("interpret", "list")["result"]
-    assert {s["section"] for s in listed} == {s["section"] for s in made}
+    listed = _json("interpret", "list")["result"]["sections"]
+    assert {s["section_type"] for s in listed} == {s["section_type"] for s in made}
     assert all(s["title"] for s in listed)

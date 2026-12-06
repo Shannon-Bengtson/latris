@@ -56,7 +56,7 @@ def test_add_evidence_attaches_and_commits(project_with_edge) -> None:
         edge.id,
         "polarity",
         "smith2023",
-        verified_by="human",
+        origin="human-direct",
         root=root,
     )
     assert link.target_id == edge.id
@@ -66,7 +66,7 @@ def test_add_evidence_attaches_and_commits(project_with_edge) -> None:
     # claim-level verification claimed at attach time. Promotion
     # happens via Phase 2 (source snapshots) and Phase 4 (verbatim
     # quote validation), not at the original add_evidence call.
-    assert link.verified_by == "human"
+    assert link.origin == "human-direct"
     assert link.source_access == "title_only"
     assert link.support_verdict == "unverified"
     assert link.quote is None

@@ -1,6 +1,5 @@
 ---
 title: Directed Acyclic Graphs
-category: model-types
 summary: Use DAGs for acyclic causal or dependency structure where direction matters.
 place: frame.model_type
 ---
@@ -32,6 +31,6 @@ The estimate is the effect only if the DAG leaves out no common cause, the model
 
 ## Estimating it elsewhere
 
-Latris fits outcome regression only. For inverse-probability weighting, the g-formula, g-estimation or a doubly robust estimator, hand the job to R, Python or an analysis agent: `latris analyse brief Exercise "Heart health" --dataset survey --format json -o brief.json` writes a brief with the estimand, the adjustment set and the backdoor path each member blocks, the other valid sets, what not to adjust for and why (mediators, colliders), the column mapping, the links with their sources, and the model's commit. Use `--format markdown` (the default) for a person.
+Latris fits outcome regression only. For inverse-probability weighting, the g-formula, g-estimation or a doubly robust estimator, hand the job to R, Python or an analysis agent: `latris --json analyse brief Exercise "Heart health" --dataset survey > brief.json` writes a brief with the estimand, the adjustment set and the backdoor path each member blocks, the other valid sets, what not to adjust for and why (mediators, colliders), the column mapping, the links with their sources, and the model's commit. Without `--json` it prints the brief for a person.
 
-Bring the answer back with `latris analyse record-estimate Exercise "Heart health" --estimate 2.1 --ci-low 1.8 --ci-high 2.4 --estimator IPW --software "R 4.4" --brief brief.json`. It is recorded as external and unverified, and the report shows it beside Latris's own regression estimate, never in its place. If the DAG changes after the brief was written, the estimate is marked out of date. When you have checked how it was made, `latris analyse review-estimate <run-id>` marks it reviewed by you.
+Bring the answer back with `latris analyse record-estimate Exercise "Heart health" --estimate 2.1 --ci-low 1.8 --ci-high 2.4 --estimator IPW --software "R 4.4" --brief brief.json`. It is recorded as made outside Latris and not yet checked, and the report shows it beside Latris's own regression estimate, never in its place. If the DAG changes after the brief was written, the estimate is marked out of date. When you have checked how it was made, `latris mature review <run-id>` records your check of the result.

@@ -47,7 +47,7 @@ def test_noisy_or_makes_model_ready_and_infers(project):
     assert r.exit_code == 0, r.stdout
     assert "Noisy-OR" in r.stdout
 
-    check = runner.invoke(app, ["bn", "check"])
+    check = runner.invoke(app, ["check", "structure", "--type", "bn"])
     assert check.exit_code == 0, check.stdout
     assert "ready" in check.stdout.lower()
 

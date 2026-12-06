@@ -15,7 +15,7 @@ from rich.markup import escape
 from latris.ai.adapters.base import LLMCallError
 from latris.ai.credentials import CredentialError
 from latris.cli._output import json_mode, write_json
-from latris.operations._resolve import ResolveError
+from latris.operations.errors import ResolveError
 from latris.operations.sync import SyncError
 from latris.repo.git import GitError, IdentityError
 from latris.repo.project import NotAProjectError

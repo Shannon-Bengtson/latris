@@ -64,12 +64,12 @@ def test_set_cpt_requires_state_space_first(project):
 
 
 def test_check_reports_gaps_then_passes(project):
-    before = runner.invoke(app, ["bn", "check"])
+    before = runner.invoke(app, ["check", "structure", "--type", "bn"])
     assert before.exit_code == 1
     assert "missing_state_space" in before.stdout or "missing_cpt" in before.stdout
 
     _quantify(project)
-    after = runner.invoke(app, ["bn", "check"])
+    after = runner.invoke(app, ["check", "structure", "--type", "bn"])
     assert after.exit_code == 0
     assert "ready" in after.stdout.lower()
 

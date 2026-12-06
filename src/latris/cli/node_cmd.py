@@ -1,13 +1,16 @@
+"""``latris node …``: the model map's factors. Built from the operations' specs (``operations/specs/node.py``),
+as the routes are; this module holds how a person reads them."""
+
 from __future__ import annotations
+
+from typing import Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
-from latris.cli._errors import handle_cli_errors
-from latris.cli._output import emit, json_mode
-from latris.operations import nodes as ops
-from latris.schema.ids import id_timestamp
+from latris.cli._spec import command
 
 app = typer.Typer(help="Create, list, rename, remove nodes.", no_args_is_help=True)
 
@@ -16,98 +19,51 @@ PLACE = "build.structure"
 console = Console()
 
 
-@app.command("add")
-@handle_cli_errors
-def add(
-    label: str = typer.Argument(..., help="Human-readable label for the node."),
-    kind: str = typer.Option(
-        "concept",
-        "--kind",
-        "-k",
-        help="concept | variable | event | actor | state | decision | hazard",
-    ),
-) -> None:
-    """Add a node (a factor) to the model map."""
-    entity, sha = ops.add_node(label, kind=kind)  # type: ignore[arg-type]
-    emit(
-        entity,
-        commit_sha=sha,
-        human=lambda: console.print(
-            f"[green]added[/green] {entity.kind} [bold]{entity.label}[/bold] "
-            f"([cyan]{entity.id}[/cyan]) · commit [cyan]{sha[:10]}[/cyan]"
-        ),
-    )
+def _sha(sha: str | None) -> str:
+    return f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""
 
 
-@app.command("list")
-@handle_cli_errors
-def list_() -> None:
-    """List all nodes."""
-    entities = ops.list_nodes()
-    if json_mode():
-        emit(entities, human=lambda: None)
-        return
+def _node(verb: str) -> Any:
+    def human(e: Any, sha: str | None) -> None:
+        console.print(f"[green]{verb}[/green] {e.kind} [bold]{escape(e.label)}[/bold] ([cyan]{e.id}[/cyan]){_sha(sha)}")
+
+    return human
+
+
+def _list(entities: list[Any]) -> None:
     if not entities:
         console.print("[dim](no nodes yet — add one with `latris node add ...`)[/dim]")
         return
     table = Table(show_header=True, header_style="bold")
-    table.add_column("ID")
-    table.add_column("Kind")
-    table.add_column("Label")
+    for col in ("ID", "Kind", "Label"):
+        table.add_column(col)
     for e in entities:
-        table.add_row(e.id, e.kind, e.label)
+        table.add_row(e.id, e.kind, escape(e.label))
     console.print(table)
 
 
-@app.command("show")
-@handle_cli_errors
-def show(
-    query: str = typer.Argument(..., help="Node ID, ID prefix, or label."),
-) -> None:
-    """Show a single node."""
-    e = ops.get_node(query)
-    if json_mode():
-        emit(e, human=lambda: None)
-        return
+def _show(e: Any) -> None:
+    from latris.schema.ids import id_timestamp
+
     console.print(f"[bold]id:[/bold] {e.id}")
     console.print(f"[bold]kind:[/bold] {e.kind}")
-    console.print(f"[bold]label:[/bold] {e.label}")
+    console.print(f"[bold]label:[/bold] {escape(e.label)}")
     console.print(f"[bold]created:[/bold] {id_timestamp(e.id).isoformat()}")
 
 
-@app.command("rename")
-@handle_cli_errors
-def rename(
-    query: str = typer.Argument(..., help="Node ID, ID prefix, or current label."),
-    new_label: str = typer.Argument(..., help="New label."),
-) -> None:
-    """Rename a node's human-readable label (ID stays stable)."""
-    entity, sha = ops.rename_node(query, new_label)
-    emit(
-        entity,
-        commit_sha=sha,
-        human=lambda: console.print(
-            f"[green]renamed[/green] {entity.id} → [bold]{entity.label}[/bold] · commit [cyan]{sha[:10]}[/cyan]"
-        ),
-    )
+def removed(r: Any, sha: str | None) -> None:
+    """What a removal took (shared with ``edge remove``)."""
+    parts = [f"{len(r.node_ids)} node(s)"] if r.node_ids else []
+    parts.append(f"{len(r.edge_ids)} edge(s)")
+    console.print(f"[green]removed[/green] {' + '.join(parts)}{_sha(sha)}")
+    for line in r.records_left:
+        console.print(f"  [yellow]kept as history, now about nothing:[/yellow] {escape(line)}")
 
 
-@app.command("remove")
-@handle_cli_errors
-def remove(
-    query: str = typer.Argument(..., help="Node ID, ID prefix, or label."),
-) -> None:
-    """Remove a node and cascade-delete edges that touch it."""
-    from latris.operations._cascade import records_about
-    from latris.repo.project import require_project
-
-    entity, edges, sha = ops.remove_node(query)
-    left = records_about(require_project(None), [entity.id, *edges])
-    emit(
-        {"node": entity, "removed_edges": edges, "records_left": left},
-        commit_sha=sha,
-        human=lambda: console.print(
-            f"[green]removed[/green] [bold]{entity.label}[/bold] "
-            f"({entity.id}) + {len(edges)} edge(s) · commit [cyan]{sha[:10]}[/cyan]"
-        ),
-    )
+command(app, "node.add", human=_node("added"))
+command(app, "node.list", human=_list)
+command(app, "node.show", human=_show)
+command(app, "node.rename", human=_node("renamed"))
+command(app, "node.retype", human=_node("retyped"))
+command(app, "node.remove", human=removed)
+command(app, "node.remove-many", human=removed)

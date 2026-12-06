@@ -104,7 +104,7 @@ class CitationsProposal(_Base):
                 link.target_id,
                 link.attribute,
                 link.bibkey,
-                verified_by="ai",
+                origin="ai-proposed",
                 notes=link.rationale,
                 root=paths.root,
             )

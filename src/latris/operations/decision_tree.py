@@ -37,6 +37,7 @@ from typing import Any
 from latris.operations._actor import check, with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -203,13 +204,6 @@ def set_settings(*, objective: str | None = None, units: str | None = None,
 
 
 @dataclass
-class DTProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Tree:
     labels: dict[str, str]
     kind: dict[str, str]
@@ -219,7 +213,7 @@ class Tree:
     uncertainty: dict[str, str]  # chance node → uncertainty name
     settings: DTSettings
     root: str | None
-    problems: list[DTProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
 
     @property
     def sign(self) -> float:
@@ -230,21 +224,21 @@ class Tree:
         return b.label if b and b.label else self.labels[child]
 
 
-def _root_problems(kind: dict[str, str], roots: list[str], parents: dict[str, int]) -> list[DTProblem]:
+def _root_problems(kind: dict[str, str], roots: list[str], parents: dict[str, int]) -> list[Problem]:
     """One root, one parent per node, and a decision to make."""
-    problems: list[DTProblem] = []
+    problems: list[Problem] = []
     if not kind:
-        problems.append(DTProblem(None, "dt_no_root", "No nodes yet: give factors a decision-tree type."))
+        problems.append(Problem(None, "dt_no_root", "No nodes yet: give factors a decision-tree type."))
     elif not roots:
-        problems.append(DTProblem(None, "dt_no_root", "Every node has a parent: the tree has no root (it loops)."))
+        problems.append(Problem(None, "dt_no_root", "Every node has a parent: the tree has no root (it loops)."))
     elif len(roots) > 1:
-        problems.append(DTProblem(roots[1], "dt_many_roots", "More than one node has no parent; a tree has one root."))
+        problems.append(Problem(roots[1], "dt_many_roots", "More than one node has no parent; a tree has one root."))
     for n, c in parents.items():
         if c > 1:
-            problems.append(DTProblem(n, "dt_not_tree", "More than one branch leads here; in a tree each node has one "
+            problems.append(Problem(n, "dt_not_tree", "More than one branch leads here; in a tree each node has one "
                                                         "parent (repeat the node under each branch instead)."))
     if "decision" not in kind.values() and kind:
-        problems.append(DTProblem(None, "dt_no_decision", "No decision node: say what is being chosen."))
+        problems.append(Problem(None, "dt_no_decision", "No decision node: say what is being chosen."))
     return problems
 
 
@@ -262,31 +256,31 @@ def _has_cycle(kind: dict[str, str], children: dict[str, list[tuple[str, str]]])
     return any(n not in state and cyc(n) for n in kind)
 
 
-def _chance_problem(t: Tree, n: str, kids: list[tuple[str, str]]) -> DTProblem | None:
+def _chance_problem(t: Tree, n: str, kids: list[tuple[str, str]]) -> Problem | None:
     """Every branch from a chance node has a probability, and they sum to 1."""
     probs: list[float] = []
     for e, _ in kids:
         b = t.branches.get(e)
         if b is None or b.probability is None:
-            return DTProblem(n, "dt_no_probability", "Every branch from a chance node needs a probability.")
+            return Problem(n, "dt_no_probability", "Every branch from a chance node needs a probability.")
         probs.append(b.probability)
     if abs(sum(probs) - 1) > _TOL:
-        return DTProblem(n, "dt_probabilities_sum", f"Branch probabilities sum to {sum(probs):.4g}, not 1.")
+        return Problem(n, "dt_probabilities_sum", f"Branch probabilities sum to {sum(probs):.4g}, not 1.")
     return None
 
 
-def _node_problems(t: Tree) -> list[DTProblem]:
+def _node_problems(t: Tree) -> list[Problem]:
     """What each node needs for its type: branches, a payoff, probabilities."""
-    problems: list[DTProblem] = []
+    problems: list[Problem] = []
     for n, k in t.kind.items():
         kids = t.children.get(n, [])
         if k in ("decision", "chance") and not kids:
-            problems.append(DTProblem(n, "dt_dead_end", f"A {k} node needs branches."))
+            problems.append(Problem(n, "dt_dead_end", f"A {k} node needs branches."))
         if k == "terminal" and kids:
-            problems.append(DTProblem(n, "dt_terminal_has_children", "A terminal node ends a path; make it a "
+            problems.append(Problem(n, "dt_terminal_has_children", "A terminal node ends a path; make it a "
                                                                      "decision or chance node to branch on."))
         if k == "terminal" and n not in t.payoffs:
-            problems.append(DTProblem(n, "dt_no_payoff", "No payoff (`latris dt payoff`)."))
+            problems.append(Problem(n, "dt_no_payoff", "No payoff (`latris dt payoff`)."))
         if k == "chance" and kids and (p := _chance_problem(t, n, kids)):
             problems.append(p)
     return problems
@@ -316,14 +310,14 @@ def load_tree(*, root: Path | None = None) -> Tree:
     t.problems += _root_problems(kind, roots, parents)
     cycle = _has_cycle(kind, t.children)
     if cycle:
-        t.problems.append(DTProblem(None, "dt_cycle", "The branches loop back."))
+        t.problems.append(Problem(None, "dt_cycle", "The branches loop back."))
     t.problems += _node_problems(t)
     if len(roots) == 1 and not cycle:
         t.root = roots[0]
     return t
 
 
-def structure_problems(*, root: Path | None = None) -> list[DTProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load_tree(root=root).problems
 
 
@@ -485,7 +479,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     lab = t.labels
     payload: dict[str, Any] = {
         "objective": t.settings.objective, "units": t.settings.units,
-        "problems": [{"label": lab.get(p.target_id or "", "(tree)"), "gap_type": p.gap_type, "message": p.message}
+        "problems": [{"label": lab.get(p.target_id or "", "(tree)"), "kind": p.kind, "message": p.message}
                      for p in t.problems],
     }
     if t.problems or t.root is None:

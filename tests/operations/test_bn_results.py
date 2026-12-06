@@ -10,7 +10,7 @@ import pytest
 from latris.exporters import markdown
 from latris.operations import analysis_results as ar
 from latris.operations import bn as bn_ops
-from latris.operations import share_link, uncertainty
+from latris.operations import ranges, share_link
 from latris.operations.build import build_from_spec
 from latris.operations.init import init_project
 from latris.operations.interpret import extract_claims
@@ -54,7 +54,7 @@ def flood(tmp_path: Path, git_identity) -> Path:
 def _record_all(root: Path) -> None:
     bn_ops.record_query(bn_ops.infer(query=["Flood"], soft={"Heavy Rain": {"yes": 0.8}}, root=root), root=root)
     bn_ops.record_explanation(bn_ops.explain(evidence={"Road Closed": "yes"}, root=root), root=root)
-    uncertainty.set_table_uncertainty("Flood", 10, rationale="One engineer's estimate", origin="ai-proposed", root=root)
+    ranges.set_range("bn", "Flood", "dirichlet", {"n": 10}, rationale="One engineer's estimate", origin="ai-proposed", root=root)
     bn_ops.record_monte_carlo(
         bn_ops.run_monte_carlo("Flood", evidence={"Heavy Rain": "yes"}, runs=120, seed=5, root=root), root=root
     )
@@ -62,12 +62,12 @@ def _record_all(root: Path) -> None:
 
 def test_table_uncertainty_is_checked(flood: Path) -> None:
     with pytest.raises(ValueError, match="positive"):
-        uncertainty.set_table_uncertainty("Flood", 0, root=flood)
+        ranges.set_range("bn", "Flood", "dirichlet", {"n": 0}, root=flood)
     with pytest.raises(ValueError, match="not a parent"):
-        uncertainty.set_table_uncertainty("Flood", 5, row="Road Closed=yes", root=flood)
+        ranges.set_range("bn", "Flood", "dirichlet", {"n": 5}, row="Road Closed=yes", root=flood)
     with pytest.raises(ValueError, match="missing Levee Holds"):
-        uncertainty.set_table_uncertainty("Flood", 5, row="Heavy Rain=yes", root=flood)
-    entry, _ = uncertainty.set_table_uncertainty("Flood", 5, row="Heavy Rain=yes,Levee Holds=no", root=flood)
+        ranges.set_range("bn", "Flood", "dirichlet", {"n": 5}, row="Heavy Rain=yes", root=flood)
+    entry, _ = ranges.set_range("bn", "Flood", "dirichlet", {"n": 5}, row="Heavy Rain=yes,Levee Holds=no", root=flood)
     assert entry.parameter_cell_id.startswith("bn:cpt:") and entry.params == {"n": 5.0}
 
 

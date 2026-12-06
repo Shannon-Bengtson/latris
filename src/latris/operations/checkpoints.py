@@ -11,7 +11,7 @@ Six checkpoints, one closing each stage from Frame to Interpret (``schema/workfl
   tests the AI wrote say what the model must do;
 - ``audience`` — before the report is written: the right reader, and what they'll push on.
 
-The GUI's phase gates (``readiness.py``) check structure; checkpoints check that the person has had a
+The stage gates (``operations/gates``) check structure; checkpoints check that the person has had a
 say. They never refuse anything: an open checkpoint is advice an agent shows the person, closed by
 recording their answers (``record_input``), an explicit skip (``skip_checkpoint``), or the person asking
 the agent to just build (``set_pace``). Questions come from the model itself — named factors, links and
@@ -222,11 +222,11 @@ def _framing(m: _Model) -> Checkpoint | None:
 
 
 def _structure(m: _Model) -> Checkpoint | None:
-    from latris.operations.readiness import _assess_build_to_formalise
+    from latris.operations import gates
 
     if len(m.ai_entities) < _MIN_AI_FACTORS:
         return None
-    if _assess_build_to_formalise(m.paths).light != "green":
+    if gates.gate("formalise", root=m.paths.root).light != "green":
         return None
     edges = [e for e in m.substrate.edges if e.from_id in m.labels and e.to_id in m.labels]
     degree: dict[str, int] = {i: 0 for i in m.labels}
@@ -565,6 +565,17 @@ def checkpoint_report(*, root: Path | None = None) -> CheckpointReport:
 def open_checkpoint(*, root: Path | None = None) -> Checkpoint | None:
     """The checkpoint to ask the person about now, or None."""
     return checkpoint_report(root=root).open
+
+
+def open_for_agent(agent: str | None, *, root: Path | None = None) -> Checkpoint | None:
+    """The open checkpoint, when an AI agent is acting (a person at a terminal, or in the app, isn't nagged);
+    None when there's none, or it can't be worked out."""
+    if agent is None:
+        return None
+    try:
+        return open_checkpoint(root=root)
+    except (OSError, ValueError, LookupError):
+        return None
 
 
 # ── Recording ─────────────────────────────────────────────────────────────

@@ -9,10 +9,11 @@ SD's interpretation claims about the live model are composed by the generic sect
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
+from latris.operations.checks.problem import Problem as CheckProblem
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -24,10 +25,14 @@ from latris.operations.formalisms import (
     register,
     spec_check_of,
 )
+from latris.operations.uncertainty_problem import Problem, ProblemSource
 from latris.schema.common import PROVENANCE_FIELDS, ProvenanceOrigin
 
 _MAX_ROWS = 8  # rows a result table shows before folding the rest (as exporters.results)
 
+
+# Where an SD range sits: a constant's value, or a stock's initial value.
+SD_CELLS = {"constant": "sd:constant", "stock": "sd:initial_value"}
 
 def _f(x: Any) -> str:
     from latris.exporters.results import _f as f
@@ -384,7 +389,7 @@ def _info(block: Any, root: Path) -> list[str]:
     """Which factor each equation's names resolve to, so a misspelt name shows at once, and a warning
     for units that parse but are very likely a slip (``_units.caution``)."""
     from latris.operations import sd as sd_ops
-    from latris.operations._units import cautions
+    from latris.operations.units import cautions
 
     units = [x.units for group in (block.stocks, block.constants, block.equations) for x in group]
     units += [u for t in getattr(block, "tables", []) for u in (getattr(t, "x_units", ""), getattr(t, "y_units", ""))]
@@ -400,7 +405,7 @@ def _apply(block: Any, verified_by: str, root: Path) -> int:
 def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
     """Roles first (equations need them), then values, equations, tables, uncertainty, scenarios."""
     from latris.operations import sd as sd_ops
-    from latris.operations import sd_scenarios, uncertainty
+    from latris.operations import sd_scenarios
 
     n = 0
     for r in sd.roles:
@@ -427,7 +432,7 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
                          origin=t.origin or default_origin, source_id=t.source, root=root)
         n += 1
     for u in sd.uncertainty:
-        uncertainty.set_uncertainty(u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
+        rg.set_range("sd", u.node, u.distribution, u.params, rationale=u.rationale, source_id=u.source,
                                     origin=u.origin or default_origin, root=root)  # type: ignore[arg-type]
         n += 1
     from latris.operations.build import _parents_first
@@ -444,7 +449,7 @@ def _apply_values(sd, default_origin: ProvenanceOrigin, root: Path) -> int:
 def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
     """System Dynamics parameters as spec entries (origins kept; reviews are not carried)."""
     from latris.operations import sd as sd_ops
-    from latris.operations import sd_scenarios, uncertainty
+    from latris.operations import sd_scenarios
     from latris.schema.build_spec import (
         SpecScenario,
         SpecSD,
@@ -477,7 +482,7 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
               for e in sd_ops.get_tables(root=paths.root).entries if named(e.target_id)]
     ranges = [SpecUncertainty(node=labels[e.target_id], distribution=e.distribution, params=e.params,
                               rationale=e.rationale, origin=e.origin, source=e.source_id)
-              for e in uncertainty.sd_specs(paths).values() if named(e.target_id)]
+              for e in rg.by_target("sd", paths).values() if named(e.target_id)]
     scenarios = [
         SpecScenario(
             name=s.name, extends=s.extends, description=s.description, rationale=s.rationale, origin=s.origin,
@@ -519,20 +524,19 @@ def _parameterised_nodes(paths: Any) -> set[str]:
     return nodes
 
 
-@dataclass(frozen=True)
-class _Problem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-def _problems(root: Path) -> list[_Problem]:
+def _problems(root: Path) -> list[CheckProblem]:
     from latris.operations import sd as sd_ops
 
-    return [_Problem(g.element_id or None, g.gap_type, g.message) for g in sd_ops.structure_gaps(root=root)]
+    return sd_ops.structure_gaps(root=root)
 
 
-# Readiness validator name → the gap types it reports. The sets are sd_inference's
+def _advisories(root: Path) -> list[CheckProblem]:
+    from latris.operations import sd as sd_ops
+
+    return sd_ops.advisories(root)
+
+
+# Validator name → the problem kinds it reports. The sets are sd_inference's
 # CLASSIFICATION_GAPS, FLOW_GAPS, … written out so importing this plugin stays cheap
 # (sd_inference pulls in the unit machinery); the drift guard in
 # tests/operations/test_sd_formalism.py keeps the two in step.
@@ -729,6 +733,54 @@ def _verify_step_size(paths) -> tuple[str, str]:  # noqa: ANN001
     return "passed", f"{step} moved no stock's final value by more than {max(moved, 0):.2%} of its largest value."
 
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, opts: dict[str, Any]) -> Problem:
+    from latris.operations import sd
+    from latris.operations.sd_inference import simulate
+    from latris.operations.sd_montecarlo import _with_draw, baseline_value, resolve_variables
+    from latris.operations.sd_sensitivity import measure, metric_label, parse_metric
+
+    model = sd.compile_project(root=paths.root)
+    variable = opts.get("variable")
+    (vid,) = resolve_variables(model, [variable] if variable else None)[:1]
+    kind, at = parse_metric(opts.get("metric") or "final")
+    specs = {k: v for k, v in rg.by_target("sd", paths).items()
+             if (k in model.constants or k in model.stock_units) and k not in model.hidden}
+    keys = sorted(specs, key=lambda k: model.labels.get(k, k))
+    reference = simulate(model)
+    if not reference.success:
+        raise ValueError(f"the baseline run failed: {reference.message}")
+    name = f"{model.labels[vid]} ({metric_label(kind, at, reference.time_units)})"
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        res = simulate(_with_draw(model, x))
+        if not res.success:
+            raise ValueError(f"a run failed: {res.message}")
+        return {name: measure(res.times, res.series[vid], kind, at)}
+
+    fixed = sorted(model.labels.get(k, k) for k in model.constants if k not in specs and k not in model.hidden)
+    return Problem(keys, {k: model.labels.get(k, k) for k in keys}, specs,
+                   {k: baseline_value(model, k) for k in keys}, evaluate, name, fixed,
+                   units=model.unit_text.get(vid, ""))
+
+
+def _range_slot(paths, target: str, _options) -> Any:  # noqa: ANN001
+    """A constant's value or a stock's initial value, in its units (``operations/ranges.py``)."""
+    from latris.operations import sd as sd_ops
+    from latris.operations.ranges import InputSlot
+
+    _, tid, label = sd_ops._resolve(paths, target)
+    role = sd_ops._require_role(paths, tid, label, ("constant", "stock"), "an uncertainty range")
+    store = sd_ops.get_constants(root=paths.root) if role == "constant" else sd_ops.get_stocks(root=paths.root)
+    current = next((e for e in store.entries if e.target_id == tid), None)
+    if current is None:
+        raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
+    value = current.value if role == "constant" else current.initial_value  # type: ignore[union-attr]
+    return InputSlot(tid, label, SD_CELLS[role], value, units=current.units)
+
+
 register(Formalism(
     model_type="sd",
     # SD roles are one per factor (stock, flow, ...), so the outcome is kept with the SD settings.
@@ -738,8 +790,9 @@ register(Formalism(
     set_outcome=_set_outcome,
     structure_problems=_problems,
     validators=_VALIDATORS,
+    advisories=_advisories,
     verification={
-        "units": Verification(gap_types=("units_invalid", "flow_units_incompatible", "units_mismatch"),
+        "units": Verification(kinds=("units_invalid", "flow_units_incompatible", "units_mismatch"),
                               passed="Every equation and every flow into a stock is dimensionally consistent."),
         "conservation": Verification(run=_verify_non_negative, applies=_has_non_negative),
         "step-size": Verification(run=_verify_step_size, applies=_fixed_step),
@@ -765,7 +818,7 @@ register(Formalism(
                    kind="sd-sensitivity", title="Sensitivity", render=_sensitivity, analysis="sensitivity",
                    run=_run_sensitivity, definition=_def_sensitivity, definition_reads_run=True,
                    claims=_claims("_sensitivity"), charts=lambda p: [("tornado", {})], chart_kinds=("tornado",),
-                   subtitle=_subtitle("sd-sensitivity"), title_for=_sensitivity_title),
+                   subtitle=_subtitle("sd-sensitivity"), title_for=_sensitivity_title, methods=("tornado",)),
         ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['sd-loops']),
                    kind="sd-loops", title="Feedback loop dominance", render=_loops, analysis="loops",
                    run=_run_loops, definition=_def_loops, definition_reads_run=True, claims=_claims("_loops"),
@@ -786,6 +839,10 @@ register(Formalism(
     spec_info=_info,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    # SD runs are slower, so fewer by default; each variable and metric is its own result.
+    problem=ProblemSource(_problem, "latris range set", options=frozenset({"variable", "metric"}),
+                          default_n=(128, 10), keyed_by_output=True),
+    range_slot=_range_slot,
     cli=("latris.cli.sd_cmd", "sd"),
     routes="latris.server.routes.sd",
 ))

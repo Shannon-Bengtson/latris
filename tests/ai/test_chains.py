@@ -134,73 +134,78 @@ def test_assumptions_from_draft_fallback_on_empty():
     assert result == {"target_id": "water quality"}
 
 
-# ---------- Chain runner ----------
+# ---------- Chains in progress (operations/ai_chains.py) ----------
 
 
-def test_chain_session_lifecycle(tmp_path: Path, git_identity, monkeypatch):
-    """Start a chain, verify session state, abort it."""
-    from latris.ai import chain_runner
+@pytest.fixture
+def chain_project(tmp_path: Path, git_identity, monkeypatch):
     from latris.ai.adapters.base import ChatResult
     from latris.ai.adapters.mock_adapter import MockAdapter
-    from latris.ai.chain_runner import _sessions
-    from latris.ai.proposals import DraftFraming, DraftModelProposal
+    from latris.ai.proposals import DraftEdge, DraftEntity, DraftFraming, DraftModelProposal
     from latris.operations.init import init_project
-    from latris.operations.nodes import add_node
 
     monkeypatch.setenv("LATRIS_AI_MOCK", "1")
-
     root = tmp_path / "proj"
     init_project(root, statement="Test question")
-    add_node("NodeA", kind="concept", root=root)
-
-    # Register mock response for the first step
+    framing = DraftFraming(name="F1", rationale="test", entities=[DraftEntity(label="Rain"), DraftEntity(label="Mud")],
+                           edges=[DraftEdge(from_label="Rain", to_label="Mud")])
     MockAdapter.shared().register_default(
         response_cls=DraftModelProposal,
-        result=ChatResult(
-            parsed=DraftModelProposal(
-                framings=[DraftFraming(name="F1", entities=[], edges=[], rationale="test")],
-            ),
-            raw="{}",
-            model_id="test-model",
-            token_usage={"input_tokens": 10, "output_tokens": 10},
-            cost_usd=0.001,
-        ),
+        result=ChatResult(parsed=DraftModelProposal(framings=[framing]), raw="{}", model_id="test-model"),
     )
-
-    import os
-
-    orig = os.getcwd()
-    os.chdir(str(root))
-    try:
-        from latris.schema import HumanActor
-
-        approver = HumanActor(name="Test", email="test@test.com")
-
-        session, outcome = chain_runner.start_chain(
-            "draft-model",
-            {"focus": "test phenomenon"},
-            approver=approver,
-            render=lambda p: p.model_dump_json(indent=2),
-        )
-
-        assert session.status == "active"
-        assert session.current_step == 0
-        assert session.total_steps == 3
-        assert session.chain_name == "draft-model"
-        assert outcome.prompt_name == "DraftConceptualModel"
-        assert outcome.adoption == "pending"
-        assert session.id in _sessions
-
-        # Abort
-        aborted = chain_runner.abort_chain(session.id)
-        assert aborted.status == "aborted"
-    finally:
-        os.chdir(orig)
-        MockAdapter.shared().clear()
+    yield root
+    MockAdapter.shared().clear()
 
 
-def test_abort_nonexistent_session_raises():
-    from latris.ai.chain_runner import get_session
+def test_a_chain_is_kept_between_steps_and_stops_when_aborted(chain_project: Path):
+    from latris.ai.interactions import get_interaction
+    from latris.operations import ai_chains
 
-    with pytest.raises(KeyError, match="No active chain session"):
-        get_session("chain_NONEXISTENT")
+    session, called = ai_chains.start("draft-model", {"focus": "test phenomenon"}, root=chain_project)
+    assert (session.status, session.current_step, session.total_steps) == ("active", 0, 3)
+    assert called is not None and (called.prompt_name, called.adoption) == ("DraftConceptualModel", "pending")
+
+    again = ai_chains.get_session(session.id, root=chain_project)  # read back from the cache, as a new command would
+    assert again.steps[0].interaction_id == called.interaction_id
+
+    aborted = ai_chains.abort(session.id, root=chain_project)
+    assert aborted.status == "aborted"
+    assert get_interaction(called.interaction_id, root=chain_project).adoption == "pending"  # still for ai apply
+    with pytest.raises(ValueError, match="aborted"):
+        ai_chains.advance(session.id, root=chain_project)
+
+
+def test_advancing_applies_the_step_and_feeds_the_next(chain_project: Path, monkeypatch):
+    from latris.ai.adapters.base import ChatResult
+    from latris.ai.adapters.mock_adapter import MockAdapter
+    from latris.ai.proposals import AssumptionsProposal
+    from latris.operations import ai_chains
+
+    MockAdapter.shared().register_default(
+        response_cls=AssumptionsProposal,
+        result=ChatResult(parsed=AssumptionsProposal(target_id="x", assumptions=[]), raw="{}", model_id="test-model"),
+    )
+    session, _ = ai_chains.start("draft-model", {"focus": "mud"}, root=chain_project)
+    session, called = ai_chains.advance(session.id, selected_index=0, root=chain_project)
+    first = session.steps[0]
+    assert first.adoption == "approved" and first.applied_ids  # the framing's factors and link were written
+    assert called is not None and called.prompt_name == "GenerateAssumptions"
+    assert session.current_step == 1
+
+
+def test_a_step_with_nothing_to_target_is_skipped(chain_project: Path):
+    from latris.operations import ai_chains
+
+    session, _ = ai_chains.start("draft-model", {"focus": ""}, root=chain_project)
+    session, called = ai_chains.reject_step(session.id, rationale="wrong-scope", root=chain_project)
+    # Nothing was applied, so neither later step has a target: both are skipped and the chain ends.
+    assert [s.adoption for s in session.steps] == ["rejected", "skipped", "skipped"]
+    assert called is None and session.status == "completed"
+
+
+def test_an_unknown_chain_session_is_not_found(chain_project: Path):
+    from latris.operations import ai_chains
+    from latris.operations.errors import NotFoundError
+
+    with pytest.raises(NotFoundError, match="no prompt chain"):
+        ai_chains.get_session("chain_NONEXISTENT", root=chain_project)

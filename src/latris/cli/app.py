@@ -33,6 +33,7 @@ from latris.cli import (  # noqa: E402
     export_cmd,
     findings_cmd,
     foundations_cmd,
+    gate_cmd,
     history_cmd,
     interpret_cmd,
     lineage_cmd,
@@ -43,6 +44,7 @@ from latris.cli import (  # noqa: E402
     node_cmd,
     project_cmd,
     provenance_cmd,
+    range_cmd,
     ref_cmd,
     replicate_cmd,
     results_cmd,
@@ -51,6 +53,7 @@ from latris.cli import (  # noqa: E402
     view_cmd,
 )
 from latris.cli._output import set_json_mode  # noqa: E402
+from latris.cli._spec import command  # noqa: E402
 from latris.cli.init_cmd import init as init_command  # noqa: E402
 
 app = typer.Typer(
@@ -69,7 +72,7 @@ PLACE = "project"
 
 app.command("init")(init_command)
 app.command("build")(build_cmd.build)
-app.command("link")(link_cmd.link)
+command(app, "link", human=link_cmd.show_link)
 app.add_typer(project_cmd.app, name="project")
 app.add_typer(node_cmd.app, name="node")
 app.add_typer(edge_cmd.app, name="edge")
@@ -78,7 +81,7 @@ app.add_typer(maturity_cmd.app, name="mature")
 app.add_typer(ref_cmd.app, name="ref")
 app.add_typer(evidence_cmd.app, name="evidence")
 app.add_typer(challenge_cmd.app, name="challenge")
-app.command("provenance")(provenance_cmd.provenance)
+command(app, "provenance", human=provenance_cmd.show_provenance)
 app.add_typer(provenance_cmd.assumption_app, name="assumption")
 app.add_typer(provenance_cmd.decision_app, name="decision")
 app.add_typer(provenance_cmd.signoff_app, name="signoff")
@@ -86,17 +89,19 @@ app.add_typer(provenance_cmd.session_app, name="session")
 app.add_typer(provenance_cmd.question_app, name="question")
 app.add_typer(provenance_cmd.exclusion_app, name="exclusion")
 app.add_typer(provenance_cmd.prediction_app, name="prediction")
-app.command("log")(history_cmd.log_cmd)
-app.command("status")(history_cmd.status_cmd)
-app.command("diff")(history_cmd.diff_cmd)
+command(app, "log", human=history_cmd.show_log)
+command(app, "status", human=history_cmd.show_status)
+command(app, "diff", human=history_cmd.show_changes)
 app.add_typer(elicit_cmd.app, name="elicit")
 app.add_typer(mapping_cmd.app, name="mapping")
 app.add_typer(view_cmd.app, name="view")
 app.add_typer(export_cmd.app, name="export")
 app.add_typer(sync_cmd.app, name="sync")
 app.add_typer(ai_cmd.app, name="ai")
+app.add_typer(range_cmd.app, name="range")
 app.add_typer(analyse_cmd.app, name="analyse")
 app.add_typer(check_cmd.app, name="check")
+command(app, "gate", human=gate_cmd.show_gates)
 app.add_typer(checkpoint_cmd.app, name="checkpoint")
 app.add_typer(findings_cmd.app, name="finding")
 app.add_typer(interpret_cmd.app, name="interpret")

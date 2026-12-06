@@ -44,6 +44,25 @@ def _fails(*args: str) -> str:
     return " ".join(text.split()).lower()
 
 
+def _top(*args: str) -> str:
+    """A shared command (``latris range``, ``latris analyse``) on this network."""
+    result = runner.invoke(app, [*args[:2], "--type", "bn", *args[2:]])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def _top_json(*args: str):
+    result = runner.invoke(app, ["--json", *args[:2], "--type", "bn", *args[2:]])
+    assert result.exit_code == 0, result.output
+    return json.loads(result.output)["result"]
+
+
+def _top_fails(*args: str) -> str:
+    result = runner.invoke(app, [*args[:2], "--type", "bn", *args[2:]])
+    assert result.exit_code != 0, result.output
+    return " ".join(re.sub(r"[│╭╮╰╯─]", " ", re.sub(r"\x1b\[[0-9;]*m", "", result.output)).split()).lower()
+
+
 def _build_net(base: Path) -> Path:
     with pytest.MonkeyPatch.context() as _mp:
         root = base / "bn"
@@ -75,7 +94,7 @@ def test_listings_empty(tmp_path: Path, git_identity, monkeypatch) -> None:
     monkeypatch.chdir(root)
     assert _ok("state-spaces").strip()
     assert _ok("cpts").strip()
-    assert _ok("uncertainty").strip()
+    assert _top("range", "list").strip()
     assert _ok("scenarios").strip()
 
 
@@ -85,7 +104,7 @@ def test_set_weighted_variants_and_errors(net: Path) -> None:
     assert entry["rows"]
     assert "--weight must be" in _fails("set-weighted", "Wet", "--base", "0.1,0.9", "-w", "Rain:1")
     assert "not a number" in _fails("set-weighted", "Wet", "--base", "0.1,0.9", "-w", "Rain=yes:lots")
-    assert "--base must be" in _fails("set-weighted", "Wet", "--base", "a,b", "-w", "Rain=yes:1")
+    assert "base" in _fails("set-weighted", "Wet", "--base", "a,b", "-w", "Rain=yes:1")
 
 
 def test_state_space_edits(net: Path) -> None:
@@ -95,12 +114,11 @@ def test_state_space_edits(net: Path) -> None:
     assert "error" in _fails("remove-states", "Wet")
     _ok("set-state-space", "Wet", "dry,damp,soaked", "--ordered")
     assert "damp" in _ok("state-spaces")
-    assert len(_json("state-spaces")) == 3
+    assert _json("state-spaces")["count"] == 3
 
 
-def test_cpts_and_check_json(net: Path) -> None:
-    assert len(_json("cpts")) == 3
-    assert _json("check")
+def test_cpts_json(net: Path) -> None:
+    assert _json("cpts")["count"] == 3
 
 
 def test_query_options(net: Path) -> None:
@@ -123,31 +141,35 @@ def test_explain(net: Path) -> None:
 
 
 def test_uncertainty_and_monte_carlo(net: Path) -> None:
-    assert "error" in _fails("monte-carlo", "Wet", "--runs", "10", "--no-record")  # nothing uncertain yet
-    _ok("set-uncertainty", "Rain", "--n", "20", "--rationale", "a rough guess")
-    _ok("set-uncertainty", "Wet", "--n", "50", "--row", "Rain=yes,Sprinkler=no")
-    assert "Rain" in _ok("uncertainty")
-    assert len(_json("uncertainty")) >= 2
-    assert "error" in _fails("set-uncertainty", "Rain", "--n", "-1")
+    mc = ("analyse", "uncertainty")
+    assert "error" in _top_fails(*mc, "--target", "Wet", "--runs", "10", "--no-record")  # nothing uncertain yet
+    _top("range", "set", "Rain", "--n", "20", "--rationale", "a rough guess")
+    _top("range", "set", "Wet", "--n", "50", "--row", "Rain=yes,Sprinkler=no")
+    assert "Rain" in _top("range", "list")
+    assert len(_top_json("range", "list")["ranges"]) >= 2
+    assert "error" in _top_fails("range", "set", "Rain", "--n", "-1")
 
-    out = _ok("monte-carlo", "Wet", "--state", "yes", "--runs", "20", "--seed", "3", "-e", "Sprinkler=no",
-              "--no-record")
+    out = _top(*mc, "--target", "Wet", "--state", "yes", "--runs", "20", "--seed", "3", "-e", "Sprinkler=no",
+               "--no-record")
     assert "Wet" in out
-    payload = _json("monte-carlo", "Rain", "--runs", "10", "--soft", "Rain=yes:0.5", "--likelihood",
-                    "Wet=yes:2,no:1", "--set", "Sprinkler=yes", "--no-record")
-    assert payload
-    assert "recorded" in _ok("monte-carlo", "Wet", "--runs", "10")
+    payload = _top_json(*mc, "--target", "Rain", "--runs", "10", "--option", 'soft={"Rain": {"yes": 0.5, "no": 0.5}}',
+                        "--option", 'likelihood={"Wet": {"yes": 2, "no": 1}}',
+                        "--option", 'interventions={"Sprinkler": "yes"}', "--no-record")
+    assert payload["result_kind"] == "bn-monte-carlo"
+    assert "recorded" in _top(*mc, "--target", "Wet", "--runs", "10")
 
-    assert _ok("clear-uncertainty", "Rain").strip()
-    assert "error" in _fails("clear-uncertainty", "Rain")
+    assert _top("range", "clear", "Rain").strip()
+    assert "error" in _top_fails("range", "clear", "Rain")
 
 
 def test_sensitivity(net: Path) -> None:
-    out = _ok("sensitivity", "Wet", "--state", "yes", "--top", "3", "--no-record")
+    tornado = ("analyse", "sensitivity", "--method", "tornado", "--target", "Wet")
+    out = _top(*tornado, "--state", "yes", "--no-record")
     assert "Wet" in out or "Rain" in out
-    assert _json("sensitivity", "Wet", "-s", "yes", "-e", "Rain=no", "--set", "Sprinkler=yes", "--no-record")
-    assert "error" in _fails("sensitivity", "Wet", "-s", "maybe", "--no-record")
-    assert _ok("sensitivity", "Wet", "-s", "yes").strip()
+    assert _top_json(*tornado, "--state", "yes", "-e", "Rain=no", "--option", 'interventions={"Sprinkler": "yes"}',
+                     "--no-record")["result"]["interventions"]
+    assert "error" in _top_fails(*tornado, "--state", "maybe", "--no-record")
+    assert _top(*tornado, "--state", "yes").strip()
 
 
 def test_scenarios_and_compare(net: Path) -> None:
@@ -158,19 +180,20 @@ def test_scenarios_and_compare(net: Path) -> None:
         "--likelihood", "Sprinkler=yes:2,no:1")
     listed = _ok("scenarios")
     assert "Dry spell" in listed and "New nozzle" in listed
-    assert len(_json("scenarios")) == 3
+    assert _json("scenarios")["count"] == 3
     assert "error" in _fails("set-scenario", "Bad", "--extends", "Nope", "-e", "Rain=no")
 
     assert "Wet" in _ok("query", "--scenario", "Dry spell", "--no-record")
     out = _ok("compare", "Wet", "-S", "Dry spell", "-S", "Dry, sprinkler off", "--runs", "0", "--no-record")
     assert "Dry spell" in out
-    _ok("set-uncertainty", "Rain", "--n", "20")
+    _top("range", "set", "Rain", "--n", "20")
     payload = _json("compare", "Wet", "-S", "Dry spell", "-S", "New nozzle", "--state", "yes", "-r", "baseline",
                     "--runs", "10", "--seed", "1", "-e", "Sprinkler=yes", "--no-record")
     assert payload
     assert "recorded" in _ok("compare", "Wet", "-S", "New nozzle", "--runs", "0")
     assert "error" in _fails("compare", "Wet", "-S", "Nope", "--no-record")
-    assert _ok("monte-carlo", "Wet", "--scenario", "Dry spell", "--runs", "5", "--no-record").strip()
+    assert _top("analyse", "uncertainty", "--target", "Wet", "--scenario", "Dry spell", "--runs", "5",
+                "--no-record").strip()
 
     _fails("remove-scenario", "Dry spell")  # another scenario extends it
     assert _ok("remove-scenario", "Dry, sprinkler off").strip()

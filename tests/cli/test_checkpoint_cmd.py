@@ -1,4 +1,4 @@
-"""``latris checkpoint`` and the checkpoint an agent sees in ``build`` / ``check handover`` output."""
+"""``latris checkpoint`` and the checkpoint an agent sees in ``build`` / ``gate communicate`` output."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def test_agent_sees_the_checkpoint_after_build(project: Path, agent) -> None:
     assert out.exit_code == 0, out.output
     assert "Checkpoint: framing" in out.output  # nothing framed yet: ask first
     runner.invoke(app, ["checkpoint", "skip", "framing", "--rationale", "The request said enough."])
-    data = json.loads(runner.invoke(app, ["--json", "check", "handover"]).output)["result"]
+    data = json.loads(runner.invoke(app, ["--json", "gate", "communicate"]).output)["result"]
     assert data["checkpoint"]["id"] == "structure"
     assert any("Workload" in q for q in data["checkpoint"]["questions"])
 

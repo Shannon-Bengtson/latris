@@ -42,7 +42,7 @@ def test_add_edge_and_verify(client: TestClient) -> None:
     id_a = r1.json()["result"]["id"]
     id_b = r2.json()["result"]["id"]
 
-    r3 = client.post("/api/edges", json={"from_query": id_a, "to_query": id_b, "kind": "causal"})
+    r3 = client.post("/api/edges", json={"from_node": id_a, "to_node": id_b, "kind": "causal"})
     assert r3.status_code in (200, 201)
     edge_id = r3.json()["result"]["id"]
 
@@ -69,7 +69,7 @@ def test_set_attribute_and_verify(client: TestClient) -> None:
 
 
 def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
-    """Exercise a realistic workflow: nodes → edge → challenge → resolve."""
+    """Exercise a realistic workflow: nodes → edge → challenge → close."""
     # Create nodes
     r1 = client.post("/api/nodes", json={"label": "Emissions", "kind": "variable"})
     r2 = client.post("/api/nodes", json={"label": "Air Quality", "kind": "variable"})
@@ -77,7 +77,7 @@ def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
     n2 = r2.json()["result"]["id"]
 
     # Create edge
-    r3 = client.post("/api/edges", json={"from_query": n1, "to_query": n2, "kind": "causal"})
+    r3 = client.post("/api/edges", json={"from_node": n1, "to_node": n2, "kind": "causal"})
     edge_id = r3.json()["result"]["id"]
 
     # Open challenge on the edge
@@ -96,9 +96,9 @@ def test_full_workflow_node_edge_challenge(client: TestClient) -> None:
     challenges = state["challenges"]["entries"]
     assert any(c["id"] == ch_id for c in challenges)
 
-    # Resolve the challenge
+    # Close the challenge
     r5 = client.post(
-        f"/api/challenges/{ch_id}/resolve",
+        f"/api/challenges/{ch_id}/close",
         json={
             "outcome": "retained-with-caveat",
             "rationale": "Accepted as simplification; noted in assumptions",
@@ -132,8 +132,8 @@ def test_error_returns_detail(client: TestClient) -> None:
     r = client.post(
         "/api/edges",
         json={
-            "from_query": "nonexistent_a",
-            "to_query": "nonexistent_b",
+            "from_node": "nonexistent_a",
+            "to_node": "nonexistent_b",
         },
     )
     assert r.status_code == 404

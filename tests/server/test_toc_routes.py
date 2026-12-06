@@ -63,7 +63,7 @@ def test_prior(client: TestClient, project: Path) -> None:
 ])
 def test_prior_errors(client: TestClient, project: Path, body: dict, status: int, detail: str) -> None:
     r = client.post("/api/toc/prior", json=body)
-    assert r.status_code == status and detail in r.json()["detail"]
+    assert r.status_code == status and detail in str(r.json()["detail"])
     assert pt.get_priors(root=project).entries == []
 
 

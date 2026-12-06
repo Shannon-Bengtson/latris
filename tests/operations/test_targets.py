@@ -13,8 +13,9 @@ import pytest
 
 import latris
 from latris.exporters import markdown
-from latris.operations import challenges, evidence, integrity, maturity, provenance, targets
+from latris.operations import challenges, evidence, maturity, provenance, targets
 from latris.operations._resolve import ResolveError
+from latris.operations.checks import integrity
 from latris.operations.edges import add_edge
 from latris.operations.findings import record_new_finding
 from latris.operations.init import init_project

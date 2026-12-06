@@ -28,7 +28,7 @@ class ProvenanceBundle(_Base):
     """Optional provenance entries bundled with a mutation proposal.
 
     LLM-generated assumptions and questions that accompany the main
-    proposal content. Defaults to empty (backwards compatible).
+    proposal content. Empty when the model proposes none.
     """
 
     assumptions: list[DraftAssumption] = Field(default_factory=list)
@@ -107,7 +107,7 @@ def _bind_entity_provenance(
         created.append(entry.id)
     for bibkey in source_bibkeys:
         if bibkey in known_bibkeys:
-            add_evidence(target_id, "existence", bibkey, verified_by="ai", root=paths.root)
+            add_evidence(target_id, "existence", bibkey, origin="ai-proposed", root=paths.root)
     if confidence and confidence.strip().lower() in _VALID_CONFIDENCE:
         # Non-destructive: don't clobber an existing confidence on a reused node.
         set_attribute(
@@ -195,8 +195,8 @@ class DraftAssumption(_Base):
 # so it is captured in the same call that proposes the structural edit:
 # assumptions bind to the created element, source_bibkeys become evidence links,
 # confidence rides along. All default-empty — the model fills them only where
-# warranted (see the _ENTITY_PROVENANCE_GUIDANCE rubric); un-migrated callers
-# and existing fixtures are unaffected.
+# warranted (see the _ENTITY_PROVENANCE_GUIDANCE rubric), and a response
+# without them is valid.
 _ASSUMPTIONS_DESC = (
     "Assumptions this element rests on — only where non-obvious; "
     "do not manufacture one per element."

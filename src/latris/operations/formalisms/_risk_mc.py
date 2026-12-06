@@ -9,7 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
+from latris.operations.monte_carlo import driver_table
+from latris.operations.uncertainty_problem import Problem, ProblemSource
 
 _ANALYSIS = {"fault_tree": "ft_monte_carlo", "bow_tie": "bowtie_monte_carlo", "event_tree": "et_monte_carlo"}
 _TITLE = {"fault_tree": "Fault tree: uncertainty (Monte Carlo)", "bow_tie": "Bow-tie: uncertainty (Monte Carlo)",
@@ -43,14 +46,8 @@ def _render(p: dict[str, Any]) -> list[str]:
     rows = [[o["output"], g(o["point"]), g(o["mean"]), g(o["p5"]), g(o["p50"]), g(o["p95"])]
             for o in p["outputs"][:md.MAX_ROWS]]
     out += md.table(["Result", "Point estimate", "Mean", "5th pct", "Median", "95th pct"], rows)
-    if p["drivers"]:
-        rows = [[d["input"], f"{d['distribution']} (5th–95th: {g(d['p5'])} – {g(d['p95'])})",
-                 "—" if d["spearman"] is None else f"{d['spearman']:+.2f}",
-                 d["reason"] or "—", "unverified" if d["weak"] else "verified"]
-                for d in p["drivers"][:md.MAX_ROWS]]
-        out += [f"What drives the spread in {p['primary']}: each uncertain input's range and its rank correlation "
-                "with the result.", ""]
-        out += md.table(["Input", "Range", "Rank correlation", "Why this range", "Range checked"], rows)
+    out += driver_table(p["drivers"], f"What drives the spread in {p['primary']}: each uncertain input's range and "
+                        "its rank correlation with the result.", g=g)
     if p["fixed"]:
         out += ["Held at their point value (no range given): " + md.esc(", ".join(p["fixed"][:md.MAX_ROWS * 2])) + ".",
                 ""]
@@ -117,21 +114,19 @@ def spec_check(where: str, entries, known) -> list[str]:
 
 
 def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
-    from latris.operations import risk_uncertainty as ru
 
     for u in entries:
-        ru.set_uncertainty(model_type, u.node, u.distribution, dict(u.params), given=list(u.given.items()) or None,
+        rg.set_range(model_type, u.node, u.distribution, dict(u.params), given=list(u.given.items()) or None,
                            rationale=u.rationale, source_id=u.source, origin=u.origin or default_origin(verified_by),
                            checked=spec_checked(u, verified_by), root=root)
     return len(entries)
 
 
 def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
-    from latris.operations import risk_uncertainty as ru
     from latris.schema.build_spec import SpecRiskUncertainty
 
     out = []
-    for e in ru.specs(model_type, paths).values():
+    for e in rg.by_key(model_type, paths).values():
         if e.target_id not in labels:
             continue
         parts = (e.parameter_cell_id or "").split(":", 2)
@@ -143,3 +138,42 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
                                        rationale=e.rationale, source=e.source_id, origin=e.origin,
                                        **spec_checks(e)))
     return sorted(out, key=lambda u: (u.node, sorted(u.given.items())))
+
+
+# ── the uncertainty problem the three share (operations/uncertainty_problem.py) ──
+
+
+def _risk_problem(model_type: str, paths, _opts) -> Problem:
+    from latris.operations import risk_uncertainty as ru
+
+    model = ru._BUILD[model_type](paths)
+    ranges = {k: v for k, v in rg.by_key(model_type, paths).items() if k in model.inputs}
+    keys = sorted(ranges, key=lambda k: model.labels[k])
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        vals = {k: min(max(v, 0.0), 1.0) if ru._is_probability(k) else max(v, 0.0) for k, v in x.items()}
+        return model.evaluate({**model.inputs, **vals})
+
+    fixed = sorted(model.labels[k] for k in model.inputs if k not in ranges)
+    return Problem(keys, {k: model.labels[k] for k in keys}, ranges, {k: model.inputs[k] for k in keys}, evaluate,
+                   model.primary, fixed, units=model.quantity)
+
+
+def problem(model_type: str, ranges_how: str) -> ProblemSource:
+    """The risk type's uncertainty problem: its probabilities and frequencies with a range, its top result."""
+    return ProblemSource(lambda paths, opts: _risk_problem(model_type, paths, opts), ranges_how)
+
+
+def range_slot(model_type: str):  # noqa: ANN201
+    """The risk type's ranged values: a probability or a frequency (``operations/ranges.py``)."""
+    from latris.operations.ranges import InputSlot
+
+    def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
+        from latris.operations import risk_uncertainty as ru
+
+        t = ru._target(model_type, target, o.given, paths)
+        q = t["quantity"]
+        return InputSlot(t["id"], t["label"], t["cell"], t["value"], noun=q,
+                         bound=lambda d, p: ru._bounded(d, p, q))
+
+    return resolve

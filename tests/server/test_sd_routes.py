@@ -29,14 +29,16 @@ def test_reads(client):
 
 
 def test_check_ready(client):
-    assert client.get("/api/sd/check").json() == {"ready": True, "gaps": []}
+    body = client.get("/api/checks/structure", params={"model_type": "sd"}).json()[0]
+    assert body["ready"] is True and [p for p in body["problems"] if p["severity"] == "gap"] == []
 
 
 def test_check_not_ready(diagram_client):
-    body = diagram_client.get("/api/sd/check").json()
+    body = diagram_client.get("/api/checks/structure", params={"model_type": "sd"}).json()[0]
     assert body["ready"] is False
-    assert {g["gap_type"] for g in body["gaps"]} == {"unclassified", "no_stocks"}
-    assert all(g["element_label"] for g in body["gaps"])
+    gaps = [p for p in body["problems"] if p["severity"] == "gap"]
+    assert {g["kind"] for g in gaps} == {"unclassified", "no_stocks"}
+    assert all(g["label"] for g in gaps)
 
 
 def test_mutations(diagram_client):
@@ -73,8 +75,8 @@ def test_simulate(client):
     assert r.status_code == 200
     body = r.json()
     assert body["result"]["success"] is True
-    assert body["result"]["times"] == [0.0, 5.0, 10.0]
-    assert body["run_id"] and body["commit_sha"]
+    assert body["result"]["baseline"]["times"] == [0.0, 5.0, 10.0]
+    assert body["result"]["run_id"] and body["commit_sha"]
 
 
 def test_simulate_rejects_bad_requests(client):
@@ -89,15 +91,15 @@ def test_simulate_incomplete_model(diagram_client):
 
 def test_scenarios_and_results(client):
     pytest.importorskip("scipy")
-    bad = client.post("/api/sd/scenario", json={"name": "Wrong", "set": ["Drain Rate=1 liter"]})
+    bad = client.post("/api/sd/scenario", json={"name": "Wrong", "assignments": ["Drain Rate=1 liter"]})
     assert bad.status_code == 422 and "can't replace" in bad.json()["detail"]
-    ok = client.post("/api/sd/scenario", json={"name": "Faster drain", "set": ["Drain Rate=0.2"]})
+    ok = client.post("/api/sd/scenario", json={"name": "Faster drain", "assignments": ["Drain Rate=0.2"]})
     assert ok.status_code == 200 and ok.json()["commit_sha"]
     assert client.get("/api/sd/scenarios").json()["count"] == 1
 
     body = client.post("/api/sd/simulate", json={"final_time": 5, "scenarios": ["Faster drain"]}).json()
-    assert [s["name"] for s in body["comparison"]["scenarios"]] == ["baseline", "Faster drain"]
-    run_id = body["run_id"]
+    assert [s["name"] for s in body["result"]["comparison"]["scenarios"]] == ["baseline", "Faster drain"]
+    run_id = body["result"]["run_id"]
 
     listed = client.get("/api/results").json()
     assert [r["run"]["id"] for r in listed["results"]] == [run_id]
@@ -114,25 +116,30 @@ def test_scenarios_and_results(client):
 
 def test_uncertainty_monte_carlo_and_sensitivity(client):
     pytest.importorskip("scipy")
-    bad = client.post("/api/sd/uncertainty", json={"target": "Drain Rate", "distribution": "uniform",
-                                                   "params": {"min": 1, "max": 2}})
+    bad = client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
+                                           "min": 1, "max": 2})
     assert bad.status_code == 422
-    ok = client.post("/api/sd/uncertainty", json={"target": "Drain Rate", "distribution": "uniform",
-                                                  "params": {"min": 0.05, "max": 0.2}})
+    ok = client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
+                                          "min": 0.05, "max": 0.2})
     assert ok.status_code == 200
-    assert client.get("/api/sd/uncertainty").json()["count"] == 1
-    mc = client.post("/api/sd/monte-carlo", json={"runs": 20, "final_time": 5, "method": "euler"}).json()
-    assert mc["result"]["succeeded"] == 20 and mc["run_id"]
-    sens = client.post("/api/sd/sensitivity", json={"variable": "Water", "final_time": 5, "record": False}).json()
-    assert sens["result"]["parameters"][0]["label"] == "Drain Rate" and "run_id" not in sens
-    assert client.post("/api/sd/sensitivity", json={"variable": "Nope"}).status_code == 422
-    assert client.delete("/api/sd/uncertainty/Drain Rate").status_code == 200
+    assert len(client.get("/api/ranges", params={"model_type": "sd"}).json()["ranges"]) == 1
+    settings = {"final_time": 5, "method": "euler"}
+    mc = client.post("/api/analysis/uncertainty", json={"model_type": "sd",
+                                                        "options": {"runs": 20, "settings": settings}}).json()
+    assert mc["result"]["result"]["succeeded"] == 20 and mc["result"]["run_id"]
+    sens = client.post("/api/analysis/sensitivity", json={
+        "model_type": "sd", "method": "tornado", "options": {"variable": "Water", "settings": {"final_time": 5}},
+        "record": False}).json()
+    assert sens["result"]["result"]["parameters"][0]["label"] == "Drain Rate" and sens["result"]["run_id"] is None
+    assert client.post("/api/analysis/sensitivity", json={"model_type": "sd", "method": "tornado",
+                                                          "options": {"variable": "Nope"}}).status_code == 422
+    assert client.post("/api/ranges/clear", json={"model_type": "sd", "target": "Drain Rate"}).status_code == 200
 
 
 def test_loops_route(client):
     pytest.importorskip("scipy")
     body = client.post("/api/sd/loops", json={"final_time": 5, "dt": 0.1, "method": "euler"}).json()
-    assert body["result"]["loops"][0]["id"] == "B1" and body["run_id"]
+    assert body["result"]["result"]["loops"][0]["id"] == "B1" and body["result"]["run_id"]
     assert client.post("/api/sd/loops", json={"start": 4, "end": 1}).status_code == 422
 
 
@@ -165,7 +172,7 @@ def test_remove_scenario(client, sd_bathtub_root):
     from latris.operations import sd_scenarios
     from latris.repo import git
 
-    assert client.post("/api/sd/scenario", json={"name": "Faster", "set": ["Drain Rate=0.2"]}).status_code == 200
+    assert client.post("/api/sd/scenario", json={"name": "Faster", "assignments": ["Drain Rate=0.2"]}).status_code == 200
     r = client.delete("/api/sd/scenario/Faster")
     assert r.status_code == 200 and r.json()["result"] == {"removed": "Faster"}
     assert r.json()["commit_sha"] == git.head_sha(sd_bathtub_root)
@@ -181,12 +188,12 @@ def test_clear_uncertainty(client, sd_bathtub_root):
     from latris.repo.layout import ProjectPaths
 
     drain = _node_id(sd_bathtub_root, "Drain Rate")
-    assert client.post("/api/sd/uncertainty", json={"target": "Drain Rate", "distribution": "uniform",
-                                                    "params": {"min": 0.05, "max": 0.2}}).status_code == 200
-    r = client.delete(f"/api/sd/uncertainty/{drain}")
-    assert r.status_code == 200 and r.json()["result"] == {"cleared": drain}
+    assert client.post("/api/ranges", json={"model_type": "sd", "target": "Drain Rate", "distribution": "uniform",
+                                            "min": 0.05, "max": 0.2}).status_code == 200
+    r = client.post("/api/ranges/clear", json={"model_type": "sd", "target": drain})
+    assert r.status_code == 200 and r.json()["result"] == {"target": drain}
     assert r.json()["commit_sha"] == git.head_sha(sd_bathtub_root)
     assert uncertainty.load(ProjectPaths(sd_bathtub_root)).entries == []
-    again = client.delete(f"/api/sd/uncertainty/{drain}")
+    again = client.post("/api/ranges/clear", json={"model_type": "sd", "target": drain})
     assert again.status_code == 422 and "no uncertainty range to clear" in again.json()["detail"]
-    assert client.delete("/api/sd/uncertainty/Nope").status_code == 404
+    assert client.post("/api/ranges/clear", json={"model_type": "sd", "target": "Nope"}).status_code == 404

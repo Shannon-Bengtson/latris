@@ -24,27 +24,17 @@ def test_every_spec_has_a_response_model() -> None:
     assert not missing, f"prompts with no response_model on their spec: {missing}"
 
 
-def test_tri_registry_bijection() -> None:
-    """The spec registry, the derived RESPONSE_MODELS alias, and the context
-    builders must cover exactly the same set of prompt names — the enforceable
-    form of "one prompt, one definition."""
+def test_every_prompt_has_a_response_model_and_a_context_builder() -> None:
+    """Each prompt in the library carries its response model on its spec and has a context builder, and
+    there's no builder without a prompt: the enforceable form of "one prompt, one definition"."""
     lib = set(prompt_lib.PROMPT_LIBRARY)
-    resp = set(call_mod.RESPONSE_MODELS)
     builders = set(_BUILDERS)
-    assert lib == resp == builders, (
+    assert [n for n, spec in prompt_lib.PROMPT_LIBRARY.items() if spec.response_model is None] == []
+    assert lib == builders, (
         "prompt registries out of bijection:\n"
-        f"  in lib not resp:      {sorted(lib - resp)}\n"
-        f"  in resp not lib:      {sorted(resp - lib)}\n"
         f"  in lib not builders:  {sorted(lib - builders)}\n"
         f"  in builders not lib:  {sorted(builders - lib)}"
     )
-
-
-def test_derived_response_models_match_specs() -> None:
-    """The call.py alias must be exactly the specs' response models (it is a
-    derived view; this pins that it was not hand-edited to diverge)."""
-    for name, spec in prompt_lib.PROMPT_LIBRARY.items():
-        assert call_mod.RESPONSE_MODELS[name] is spec.response_model
 
 
 def test_behaviour_is_one_mode_per_spec() -> None:

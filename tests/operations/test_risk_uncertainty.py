@@ -13,6 +13,7 @@ from latris.operations import edges as edge_ops
 from latris.operations import event_tree as et
 from latris.operations import fault_tree as ft
 from latris.operations import nodes as node_ops
+from latris.operations import ranges
 from latris.operations import risk_uncertainty as ru
 from latris.operations.init import init_project
 from tests.operations import test_bow_tie as BT
@@ -55,8 +56,8 @@ def cooling(built_once, monkeypatch):
 
 def test_ft_monte_carlo_matches_independent_sampling(cooling):
     root = cooling
-    ru.set_uncertainty("fault_tree", "Pump A fails", "lognormal", {"median": 0.01, "error_factor": 3}, root=root)
-    ru.set_uncertainty("fault_tree", "Pump B fails", "uniform", {"min": 0.01, "max": 0.03}, root=root)
+    ranges.set_range("fault_tree", "Pump A fails", "lognormal", {"median": 0.01, "error_factor": 3}, root=root)
+    ranges.set_range("fault_tree", "Pump B fails", "uniform", {"min": 0.01, "max": 0.03}, root=root)
     p = ru.monte_carlo("fault_tree", runs=20000, seed=1, root=root)
     (top,) = [o for o in p["outputs"] if o["output"] == "Loss of cooling"]
     point = ft.analyse(root=root)["probability"]["exact"]
@@ -81,23 +82,23 @@ def test_ft_monte_carlo_matches_independent_sampling(cooling):
 
 def test_seed_reproduces_and_ranges_are_checked(cooling):
     root = cooling
-    ru.set_uncertainty("fault_tree", "Pump A fails", "triangular", {"min": 0.005, "mode": 0.01, "max": 0.05},
+    ranges.set_range("fault_tree", "Pump A fails", "triangular", {"min": 0.005, "mode": 0.01, "max": 0.05},
                        root=root)
     a = ru.monte_carlo("fault_tree", runs=500, seed=7, root=root)
     b = ru.monte_carlo("fault_tree", runs=500, seed=7, root=root)
     assert a["outputs"] == b["outputs"]
     with pytest.raises(ValueError, match="lies outside"):
-        ru.set_uncertainty("fault_tree", "Pump B fails", "uniform", {"min": 0.1, "max": 0.2}, root=root)
+        ranges.set_range("fault_tree", "Pump B fails", "uniform", {"min": 0.1, "max": 0.2}, root=root)
     with pytest.raises(ValueError, match="must lie in"):
-        ru.set_uncertainty("fault_tree", "Pump B fails", "uniform", {"min": 0.01, "max": 1.5}, root=root)
+        ranges.set_range("fault_tree", "Pump B fails", "uniform", {"min": 0.01, "max": 1.5}, root=root)
     with pytest.raises(ValueError, match="basic or undeveloped"):
-        ru.set_uncertainty("fault_tree", "Power lost", "uniform", {"min": 0.0, "max": 0.1}, root=root)
+        ranges.set_range("fault_tree", "Power lost", "uniform", {"min": 0.0, "max": 0.1}, root=root)
     # normal on a probability is truncated to [0, 1]
-    e, _ = ru.set_uncertainty("fault_tree", "Pump B fails", "normal", {"mean": 0.02, "sd": 0.02}, root=root)
+    e, _ = ranges.set_range("fault_tree", "Pump B fails", "normal", {"mean": 0.02, "sd": 0.02}, root=root)
     assert e.params["min"] == 0.0 and e.params["max"] == 1.0
-    ru.clear_uncertainty("fault_tree", "Pump B fails", root=root)
+    ranges.clear_range("fault_tree", "Pump B fails", root=root)
     with pytest.raises(ValueError, match="no uncertainty range"):
-        ru.clear_uncertainty("fault_tree", "Pump B fails", root=root)
+        ranges.clear_range("fault_tree", "Pump B fails", root=root)
 
 
 def test_nothing_uncertain_refuses(cooling):
@@ -110,11 +111,11 @@ def test_record_goes_stale_when_a_range_changes(cooling):
     from latris.operations.analysis_results import report_results
 
     root = cooling
-    ru.set_uncertainty("fault_tree", "Pump A fails", "uniform", {"min": 0.005, "max": 0.02}, root=root)
+    ranges.set_range("fault_tree", "Pump A fails", "uniform", {"min": 0.005, "max": 0.02}, root=root)
     sha, run_id = ru.record(ru.monte_carlo("fault_tree", runs=200, root=root), root=root)
     (r,) = [x for x in report_results(root=root) if x.run.result_kind == "ft-monte-carlo"]
     assert not r.stale
-    ru.set_uncertainty("fault_tree", "Pump A fails", "uniform", {"min": 0.005, "max": 0.03}, root=root)
+    ranges.set_range("fault_tree", "Pump A fails", "uniform", {"min": 0.005, "max": 0.03}, root=root)
     (r,) = [x for x in report_results(root=root) if x.run.result_kind == "ft-monte-carlo"]
     assert r.stale
 
@@ -149,11 +150,11 @@ def test_bowtie_nothing_uncertain_names_the_bowtie_command(gas):
 
 def test_bowtie_monte_carlo(gas):
     root = gas
-    ru.set_uncertainty("bow_tie", "Pressure relief valve", "lognormal", {"median": 0.01, "error_factor": 10},
+    ranges.set_range("bow_tie", "Pressure relief valve", "lognormal", {"median": 0.01, "error_factor": 10},
                        root=root)
-    ru.set_uncertainty("bow_tie", "Overpressure", "uniform", {"min": 0.2, "max": 0.8}, root=root)
+    ranges.set_range("bow_tie", "Overpressure", "uniform", {"min": 0.2, "max": 0.8}, root=root)
     with pytest.raises(ValueError, match="neither a barrier nor a threat"):
-        ru.set_uncertainty("bow_tie", "Fire", "uniform", {"min": 0.0, "max": 1.0}, root=root)
+        ranges.set_range("bow_tie", "Fire", "uniform", {"min": 0.0, "max": 1.0}, root=root)
     p = ru.monte_carlo("bow_tie", runs=4000, seed=3, root=root)
     point = bt.analyse(root=root)["frequency"]
     top = next(o for o in p["outputs"] if o["output"] == p["primary"])
@@ -198,11 +199,11 @@ def test_event_tree_nothing_uncertain_names_the_et_command(release):
 
 def test_event_tree_monte_carlo_with_conditional_probability(release):
     root = release
-    ru.set_uncertainty("event_tree", "Ignition", "beta", {"alpha": 3, "beta": 7}, given=[("Gas detected", "no")],
+    ranges.set_range("event_tree", "Ignition", "beta", {"alpha": 3, "beta": 7}, given=[("Gas detected", "no")],
                        root=root)
-    ru.set_uncertainty("event_tree", "Gas release", "lognormal", {"median": 0.02, "error_factor": 3}, root=root)
+    ranges.set_range("event_tree", "Gas release", "lognormal", {"median": 0.02, "error_factor": 3}, root=root)
     with pytest.raises(ValueError, match="no probability given"):
-        ru.set_uncertainty("event_tree", "Ignition", "uniform", {"min": 0.0, "max": 1.0},
+        ranges.set_range("event_tree", "Ignition", "uniform", {"min": 0.0, "max": 1.0},
                            given=[("Isolation succeeds", "no")], root=root)
     p = ru.monte_carlo("event_tree", runs=4000, seed=5, output="Fire", root=root)
     point = {d["end_state"]: d["frequency"] for d in et.analyse(root=root)["end_states"]}
@@ -225,11 +226,11 @@ _RANGE = ("uniform", {"min": 0.0, "max": 1.0})
 
 def _refused(model_type, target, match, root, **kw):
     with pytest.raises(ValueError, match=match):
-        ru.set_uncertainty(model_type, target, *_RANGE, root=root, **kw)
+        ranges.set_range(model_type, target, *_RANGE, root=root, **kw)
 
 
 def test_fault_tree_targets_refused(cooling):
-    _refused("fault_tree", "Pump A fails", "--given applies to event-tree headings only", cooling,
+    _refused("fault_tree", "Pump A fails", "--given doesn't apply to a Fault Tree range", cooling,
              given=[("Pump B fails", "yes")])
     _refused("fault_tree", "Both pumps fail", "isn't a basic or undeveloped event", cooling)
     node_ops.add_node("Valve sticks", kind="event", root=cooling)
@@ -238,7 +239,7 @@ def test_fault_tree_targets_refused(cooling):
 
 
 def test_bow_tie_targets_refused(gas):
-    _refused("bow_tie", "Gas detection", "--given applies to event-tree headings only", gas,
+    _refused("bow_tie", "Gas detection", "--given doesn't apply to a Bow-Tie Diagram range", gas,
              given=[("Fire", "yes")])
     for label, el in (("Spare barrier", "barrier"), ("Sabotage", "threat")):
         node_ops.add_node(label, kind="event", root=gas)
@@ -278,15 +279,15 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
 
     root = release
     runner = CliRunner()
-    r = runner.invoke(app, ["et", "uncertainty", "Ignition", "--given", "Gas detected=no", "--median", "0.3",
+    r = runner.invoke(app, ["range", "set", "-t", "event_tree", "Ignition", "--given", "Gas detected=no", "--median", "0.3",
                             "--error-factor", "2"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["et", "uncertainty", "Gas release", "uniform", "--min", "0.01", "--max", "0.04",
+    r = runner.invoke(app, ["range", "set", "-t", "event_tree", "Gas release", "uniform", "--min", "0.01", "--max", "0.04",
                             "--verified"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["et", "monte-carlo", "--runs", "500", "--output", "Fire"])
+    r = runner.invoke(app, ["analyse", "uncertainty", "-t", "event_tree", "--runs", "500", "--target", "Fire"])
     assert r.exit_code == 0, r.output
-    assert "What drives Fire (per year)" in r.output
+    assert "et-monte-carlo" in r.output and "Fire (per year)" in r.output
 
     md = render(ProjectPaths(root), model_type="event_tree", ai=False)
     assert "Event tree: uncertainty (Monte Carlo)" in md and "Rank correlation" in md
@@ -310,18 +311,20 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
     init_project(other, statement="Q?")
     built = build_from_spec(spec, root=other)
     assert built.analyses
-    assert len(ru.specs("event_tree", ProjectPaths(other))) == 2
+    assert len(ranges.by_key("event_tree", ProjectPaths(other))) == 2
 
     client = TestClient(create_app(project_root=root))
-    r = client.post("/api/et/uncertainty", json={"target": "Ignition", "distribution": "uniform",
-                                                 "params": {"min": 0.0, "max": 0.05}})
+    r = client.post("/api/ranges", json={"model_type": "event_tree", "target": "Ignition", "distribution": "uniform",
+                                                 "min": 0.0, "max": 0.05})
     assert r.status_code == 422 and "lies outside" in r.json()["detail"]
-    r = client.post("/api/et/uncertainty", json={"target": "Ignition", "params": {"median": 0.1,
-                                                                                    "error_factor": 3}})
+    r = client.post("/api/ranges", json={"model_type": "event_tree", "target": "Ignition", "median": 0.1,
+                                                                                    "error_factor": 3})
     assert r.status_code == 200 and r.json()["result"]["distribution"] == "lognormal"
-    listed = client.get("/api/et/uncertainty").json()
-    assert listed["count"] == 3 and {u["distribution"] for u in listed["uncertainty"]} >= {"lognormal"}
-    assert client.get("/api/ft/uncertainty").json()["count"] == 0  # each type lists only its own
-    r = client.post("/api/et/monte-carlo", json={"runs": 300, "record": False})
+    listed = client.get("/api/ranges", params={"model_type": "event_tree"}).json()
+    assert len(listed["ranges"]) == 3 and {u["distribution"] for u in listed["ranges"]} >= {"lognormal"}
+    assert client.get("/api/ranges", params={"model_type": "fault_tree"}).json()["ranges"] == []  # only its own
+    r = client.post("/api/analysis/uncertainty", json={"model_type": "event_tree", "options": {"runs": 300},
+                                                       "record": False})
     assert r.status_code == 200 and r.json()["commit_sha"] is None
-    assert client.post("/api/ft/monte-carlo", json={"runs": 300}).status_code == 422  # no fault tree here
+    assert client.post("/api/analysis/uncertainty", json={"model_type": "fault_tree",
+                                                          "options": {"runs": 300}}).status_code == 422

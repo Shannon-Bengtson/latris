@@ -1,6 +1,5 @@
 ---
 title: Fault Trees
-category: model-types
 summary: Break an undesired event down into the failures that cause it; find cut sets, its probability and what matters most.
 place: frame.model_type
 ---
@@ -22,11 +21,11 @@ Every probability keeps where it came from; the important ones nobody has verifi
 
 ## Uncertainty analysis (Monte Carlo)
 
-Basic-event probabilities are rarely known exactly. Give them a range — `latris ft uncertainty "Pump A fails" --median 0.01 --error-factor 3` is a lognormal whose 95th percentile is three times its median, the usual way probabilistic risk assessments state it; `uniform --min --max`, `triangular`, `beta` and others also work — then `latris ft monte-carlo`. It recomputes the exact top-event probability for each sample and gives its 5th–95th percentile, median and mean beside the point estimate (with skewed ranges the mean is higher: the point estimate is not the expected value), and ranks the uncertain events by how strongly they drive the spread. Events without a range stay fixed and are listed. Ranges are judgements too: say why with `--rationale` and cite with `--source`.
+Basic-event probabilities are rarely known exactly. Give them a range — `latris range set "Pump A fails" --median 0.01 --error-factor 3` is a lognormal whose 95th percentile is three times its median, the usual way probabilistic risk assessments state it; `uniform --min --max`, `triangular`, `beta` and others also work — then `latris analyse uncertainty`. It recomputes the exact top-event probability for each sample and gives its 5th–95th percentile, median and mean beside the point estimate (with skewed ranges the mean is higher: the point estimate is not the expected value), and ranks the uncertain events by how strongly they drive the spread. Events without a range stay fixed and are listed. Ranges are judgements too: say why with `--rationale` and cite with `--source`.
 
 ## Sensitivity analysis (global)
 
-`latris analyse global-sensitivity fault_tree` varies every basic-event probability that has a range together and gives each one's share of the variance in the result, alone (S1) and through its interactions (ST), from Sobol indices; `--method morris` is a cheaper screen. An input with ST near zero could be fixed anywhere in its range. It needs two or more ranges, and the result is recorded for the report (see the Analyse Canvas topic).
+`latris analyse sensitivity --method sobol` (or `--method morris`) varies every basic-event probability that has a range together and gives each one's share of the variance in the result, alone (S1) and through its interactions (ST), from Sobol indices; `--method morris` is a cheaper screen. An input with ST near zero could be fixed anywhere in its range. It needs two or more ranges, and the result is recorded for the report (see the Analyse Canvas topic). `latris analyse sensitivity --method tornado` is the one-at-a-time view: each input with a range swung over its 5th–95th percentile while the others stay put, ranked by how far the result moves.
 
 ## Calling it from a script (contract and predict)
 

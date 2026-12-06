@@ -1,4 +1,5 @@
-"""Tests for the 4 untested provenance endpoints (T10)."""
+"""Provenance routes: a kind's own add, the verbs every kind shares, sessions, claims, and a thing's block
+and the register (built from ``operations/specs``)."""
 
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ def test_record_signoff(client: TestClient) -> None:
             "statement": "v0.1 structure",
         },
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert resp.json()["result"]["role"] == "Lead modeller"
 
 
@@ -41,7 +42,7 @@ def test_record_session(client: TestClient) -> None:
             "notes": "Kickoff workshop",
         },
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert len(resp.json()["result"]["attendees"]) == 2
 
 
@@ -53,7 +54,7 @@ def test_add_exclusion(client: TestClient) -> None:
             "rationale": "Separate regulatory domain",
         },
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert "Indoor" in resp.json()["result"]["statement"]
 
 
@@ -65,7 +66,7 @@ def test_add_prediction(client: TestClient) -> None:
             "horizon": "3 years",
         },
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert resp.json()["result"]["horizon"] == "3 years"
 
 
@@ -84,47 +85,46 @@ def linked(project: Path) -> Path:
 
 
 def test_the_same_verbs_for_any_kind_of_entry(linked: Path, client: TestClient) -> None:
-    made = client.post("/api/provenance/entries", json={
-        "kind": "question", "statement": "Does it differ by site?", "target": "Workload -> Burnout",
-        "attribute": "existence"})
-    assert made.status_code == 201, made.text
+    made = client.post("/api/provenance/questions", json={
+        "statement": "Does it differ by site?", "target": "Workload -> Burnout", "attribute": "existence"})
+    assert made.status_code == 200, made.text
     entry = made.json()["result"]
     eid = entry["id"]
     assert eid.startswith("question_") and entry["attribute"] == "existence"
 
-    listed = client.get("/api/provenance/entries", params={"kind": "question", "target": "Workload -> Burnout"})
-    assert [e["id"] for e in listed.json()["result"]] == [entry["id"]]
+    listed = client.get("/api/provenance/questions", params={"target": "Workload -> Burnout"})
+    assert [e["id"] for e in listed.json()] == [entry["id"]]
 
-    shown = client.get(f"/api/provenance/entries/{eid}").json()["result"]
+    shown = client.get(f"/api/provenance/questions/{eid}").json()
     assert shown["about"] == "Workload → Burnout" and shown["by"] == "Test Runner" and shown["stands"] is True
 
-    edited = client.patch(f"/api/provenance/entries/{eid}", json={"statement": "Does it differ by region?"})
+    edited = client.patch(f"/api/provenance/questions/{eid}", json={"statement": "Does it differ by region?"})
     assert edited.json()["result"]["statement"] == "Does it differ by region?"
 
-    no_outcome = client.post(f"/api/provenance/entries/{eid}/close", json={"rationale": "Pooled."})
+    no_outcome = client.post(f"/api/provenance/questions/{eid}/close", json={"rationale": "Pooled."})
     assert no_outcome.status_code == 422 and "Say which" in no_outcome.text
-    closed = client.post(f"/api/provenance/entries/{eid}/close",
+    closed = client.post(f"/api/provenance/questions/{eid}/close",
                          json={"outcome": "answered", "rationale": "No: the regions were pooled."})
     assert closed.json()["result"]["closed"]["outcome"] == "answered"
-    assert client.get("/api/provenance/entries", params={"open": True}).json()["result"] == []
+    assert client.get("/api/provenance/questions", params={"open_only": True}).json() == []
 
-    assert client.delete(f"/api/provenance/entries/{eid}").json()["commit_sha"]
-    assert client.get(f"/api/provenance/entries/{eid}").status_code == 404
+    assert client.delete(f"/api/provenance/questions/{eid}").json()["commit_sha"]
+    assert client.get(f"/api/provenance/questions/{eid}").status_code == 404
 
 
 def test_a_things_block_and_the_register(linked: Path, client: TestClient) -> None:
-    client.post("/api/provenance/entries", json={
-        "kind": "assumption", "statement": "Hours are reported honestly", "target": "Workload"})
+    client.post("/api/provenance/assumptions", json={
+        "statement": "Hours are reported honestly", "target": "Workload"})
     client.post("/api/provenance/signoffs", json={"role": "Reviewer"})
 
-    block = client.get("/api/provenance", params={"target": "Workload"}).json()["result"]
+    block = client.get("/api/provenance", params={"target": "Workload"}).json()
     assert block["kind"] == "factor" and block["name"] == "Workload" and block["rung"] == "proposed"
     assert block["origin_words"] == "written by a person"
     assert [v["statement"] for v in block["entries"]["assumption"]] == ["Hours are reported honestly"]
 
-    model = client.get("/api/provenance", params={"model": True}).json()["result"]
+    model = client.get("/api/provenance", params={"model": True}).json()
     assert model["target_id"] is None and model["rung"] == "signed-off"
 
-    register = client.get("/api/provenance").json()["result"]
+    register = client.get("/api/provenance").json()
     assert [(v["kind"], v["about"]) for v in register] == [("assumption", "Workload"), ("signoff", "the model")]
     assert client.get("/api/provenance", params={"target": "Nothing"}).status_code in (404, 422)

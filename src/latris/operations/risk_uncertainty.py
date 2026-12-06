@@ -35,32 +35,16 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
-from latris.operations import uncertainty as unc
-from latris.operations._actor import check
 from latris.operations._resolve import resolve_entity
-from latris.operations.commit import auto_commit
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.yaml_io import load_model
 from latris.schema import Entity, Substrate
-from latris.schema.attributes import ParameterUncertainty
-from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPES = ("fault_tree", "bow_tie", "event_tree")
 KINDS = {"fault_tree": "ft-monte-carlo", "bow_tie": "bt-monte-carlo", "event_tree": "et-monte-carlo"}
-Z95 = 1.6448536269514722
 MAX_RUNS = 100_000
-
-
-def error_factor_lognormal(median: float, error_factor: float) -> dict[str, float]:
-    """Lognormal mean and sd from a median and error factor (95th percentile / median)."""
-    if median <= 0:
-        raise ValueError("the median must be positive")
-    if error_factor <= 1:
-        raise ValueError("the error factor (95th percentile over the median) must be greater than 1")
-    sigma = math.log(error_factor) / Z95
-    mean = median * math.exp(sigma**2 / 2)
-    return {"mean": mean, "sd": mean * math.sqrt(math.exp(sigma**2) - 1)}
+error_factor_lognormal = smp.error_factor_lognormal  # where risk analyses have long found it
 
 
 # ── what can be uncertain, and its point value ───────────────────────
@@ -167,79 +151,6 @@ def _bounded(distribution: str, params: dict[str, float], quantity: str) -> dict
     return p
 
 
-def set_uncertainty(
-    model_type: str,
-    target: str,
-    distribution: str,
-    params: dict[str, float],
-    *,
-    given: list[tuple[str, str]] | None = None,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    checked: bool = False,
-    root: Path | None = None,
-) -> tuple[ParameterUncertainty, str]:
-    """Give a risk model's probability or frequency a distribution (replacing any previous one).
-
-    ``params`` may be ``{"median": m, "error_factor": ef}`` for a lognormal, converted to mean and sd, or
-    ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
-    """
-    if model_type not in MODEL_TYPES:
-        raise ValueError(f"Monte Carlo uncertainty here is for {', '.join(MODEL_TYPES)}")
-    paths = require_project(root)
-    t = _target(model_type, target, given, paths)
-    params = dict(params)
-    if "median" in params or "error_factor" in params:
-        if distribution != "lognormal" or set(params) - {"median", "error_factor", "min", "max"} \
-                or not {"median", "error_factor"} <= set(params):
-            raise ValueError("a median and error factor describe a lognormal: give both, and nothing but "
-                             "optional min/max")
-        m, ef = params.pop("median"), params.pop("error_factor")
-        params.update(error_factor_lognormal(m, ef))
-        rationale = f"median {m:g}, error factor {ef:g}" + (f"; {rationale}" if rationale else "")
-    params, rationale = smp.from_mean_sd(distribution, params, rationale)
-    params = _bounded(distribution, params, t["quantity"])
-    entry = ParameterUncertainty(target_id=t["id"], distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=t["cell"], rationale=rationale, source_id=source_id, origin=origin,
-                                 checked=check(paths.root, checked))
-    sampler = smp.Sampler(entry)
-    lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
-    if not lo <= t["value"] <= hi:
-        raise ValueError(f"{t['label']}'s current {t['quantity']} {t['value']:g} lies outside this distribution "
-                         f"(99.8% of it is between {lo:.3g} and {hi:.3g})")
-    s = unc.load(paths)
-    s.entries = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])] + [entry]
-    path = paths.parameter_uncertainty_yaml
-    dump_model(s, path)
-    pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
-    subject = f"Set uncertainty on {t['label']} ({t['quantity']}): {distribution}({pretty})"
-    sha = auto_commit(paths.root, subject=subject,
-                      body=f"target: {t['id']}\ncell: {t['cell']}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {rationale}", paths=[path])
-    return entry, sha
-
-
-def clear_uncertainty(model_type: str, target: str, *, given: list[tuple[str, str]] | None = None,
-                      root: Path | None = None) -> str:
-    paths = require_project(root)
-    t = _target(model_type, target, given, paths)
-    s = unc.load(paths)
-    kept = [e for e in s.entries if not (e.target_id == t["id"] and e.parameter_cell_id == t["cell"])]
-    if len(kept) == len(s.entries):
-        raise ValueError(f"{t['label']} has no uncertainty range to clear")
-    s.entries = kept
-    dump_model(s, paths.parameter_uncertainty_yaml)
-    return auto_commit(paths.root, subject=f"Clear uncertainty on {t['label']}",
-                       paths=[paths.parameter_uncertainty_yaml])
-
-
-def specs(model_type: str, paths) -> dict[str, ParameterUncertainty]:
-    """This type's ranges by cell key ``<target id>|<cell>``."""
-    return {f"{e.target_id}|{e.parameter_cell_id}": e for e in unc.load(paths).entries
-            if (e.parameter_cell_id or "").startswith(f"{model_type}:") and e.distribution != "unknown"}
-
-
 # ── the models, as functions of their inputs ─────────────────────────
 
 
@@ -313,71 +224,32 @@ _RANGE_HOW = {"fault_tree": ("ft", "event"), "bow_tie": ("bowtie", "barrier or t
               "event_tree": ("et", "heading or initiating event")}
 
 
-def _summary(values: list[float], point: float) -> dict[str, Any]:
-    s = sorted(values)
-    mean = math.fsum(s) / len(s)
-    return {"point": point, "mean": mean, "p5": smp.percentile(s, 5), "p50": smp.percentile(s, 50),
-            "p95": smp.percentile(s, 95), "min": s[0], "max": s[-1],
-            "mean_over_point": mean / point if point > 0 else None,
-            "share_above_point": sum(1 for v in s if v > point) / len(s)}
-
-
 def _is_probability(key: str) -> bool:
     return not key.split("|", 1)[1].endswith(":frequency")
 
 
 def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
                 output: str | None = None, root: Path | None = None) -> dict[str, Any]:
-    """Sample every input with a distribution; summarise each output and rank what drives it.
+    """Sample every input with a distribution; summarise each output and rank what drives it
+    (``operations/monte_carlo.py``, on the type's uncertainty problem).
 
     ``output`` picks the headline result (an event tree's end state, a bow-tie's consequence); by default the
     top event, or an event tree's rarest end state.
     """
+    from latris.operations import formalisms
+    from latris.operations import monte_carlo as mc
+
     if model_type not in _BUILD:
         raise ValueError(f"Monte Carlo here is for {', '.join(MODEL_TYPES)}")
-    if not 10 <= runs <= MAX_RUNS:
-        raise ValueError(f"runs must be between 10 and {MAX_RUNS}")
+    mc.check_runs(runs, MAX_RUNS)
     paths = require_project(root)
-    model = _BUILD[model_type](paths)
-    ranges = {k: v for k, v in specs(model_type, paths).items() if k in model.inputs}
-    if not ranges:
-        cmd, what = _RANGE_HOW[model_type]
-        raise ValueError("no input has an uncertainty range yet; give some a distribution first "
+    prob = formalisms.get(model_type).problem.build(paths, {})  # type: ignore[union-attr]
+    cmd, what = _RANGE_HOW[model_type]
+    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling, output=output,
+               no_ranges="no input has an uncertainty range yet; give some a distribution first "
                          f"(e.g. `latris {cmd} uncertainty <{what}> lognormal --median 1e-3 --error-factor 3`)")
-    draws = smp.sample(ranges, runs, seed=seed, method=sampling)
-    point_out = model.evaluate(model.inputs)
-    outputs: dict[str, list[float]] = {n: [] for n in point_out}
-    for d in draws:
-        x = {**model.inputs, **{k: min(max(v, 0.0), 1.0) if _is_probability(k) else max(v, 0.0)
-                                for k, v in d.items()}}
-        for n, v in model.evaluate(x).items():
-            outputs[n].append(v)
-    primary = model.primary
-    if output:
-        match = [n for n in outputs if n.casefold().startswith(output.casefold())]
-        if len(match) != 1:
-            raise ValueError(f"no single output matches {output!r}; outputs: {', '.join(outputs)}")
-        primary = match[0]
-    keys = sorted(ranges, key=lambda k: model.labels[k])
-    correlations = {n: {model.labels[k]: smp.spearman([d[k] for d in draws], v) for k in keys}
-                    for n, v in outputs.items()}
-    drivers: list[dict[str, Any]] = []
-    for k in keys:
-        rho = correlations[primary][model.labels[k]]
-        e = ranges[k]
-        drivers.append({"input": model.labels[k], "point": model.inputs[k], "distribution": e.distribution,
-                        "params": e.params, "reason": e.rationale, "origin": e.origin, "source": e.source_id,
-                        "weak": e.checked is None or e.contested,
-                        "p5": smp.Sampler(e).quantile(0.05), "p95": smp.Sampler(e).quantile(0.95),
-                        "spearman": rho})
-    drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
-    fixed = sorted(model.labels[k] for k in model.inputs if k not in ranges)
-    return {
-        "model_type": model_type, "quantity": model.quantity, "primary": primary,
-        "runs": runs, "seed": seed, "sampling": sampling,
-        "outputs": [{"output": n, **_summary(v, point_out[n])} for n, v in outputs.items()],
-        "drivers": drivers, "correlations": correlations, "fixed": fixed,
-    }
+    p.pop("evaluated")
+    return {"model_type": model_type, "quantity": prob.units, **p}
 
 
 def _g(x: float | None) -> str:

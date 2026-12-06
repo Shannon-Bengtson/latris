@@ -15,8 +15,8 @@ Builder contract — every ``_build_*`` function:
 - populates ``target_ids`` / ``related_attributes`` so the resulting
   ``AIInteraction`` record is retrievable as memory for future calls;
 - is registered in ``_BUILDERS`` under its prompt name (dispatched by
-  ``build_context``), in 1:1 correspondence with ``PROMPT_LIBRARY`` and
-  ``call.RESPONSE_MODELS``.
+  ``build_context``), in 1:1 correspondence with ``PROMPT_LIBRARY`` (each
+  spec's ``response_model``).
 """
 
 from __future__ import annotations

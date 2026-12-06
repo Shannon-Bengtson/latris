@@ -173,7 +173,7 @@ def _clean_doi(doi: str | None) -> str | None:
     """A bare DOI ("10.1234/abc"), from any of its usual spellings; refuses what isn't one.
 
     This checks the form only: a well-formed DOI can still be wrong, which
-    is why `check handover` flags sources with nothing on file showing they
+    is why `gate communicate` flags sources with nothing on file showing they
     were read (`ref fetch`, `ref snapshot`).
     """
     if doi is None or not doi.strip():

@@ -22,9 +22,10 @@ import pytest
 
 from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
-from latris.operations import evidence, integrity, model_tests, provenance, sd_scenarios, targets
+from latris.operations import evidence, model_tests, provenance, sd_scenarios, targets
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
+from latris.operations.checks import integrity
 from latris.operations.datasets import remove_dataset, upload_dataset
 from latris.operations.edges import add_edge, remove_edge
 from latris.operations.findings import record_new_finding

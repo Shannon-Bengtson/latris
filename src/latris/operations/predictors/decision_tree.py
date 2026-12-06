@@ -30,7 +30,7 @@ class DecisionTreePredictor:
 
         self._dt = dt
         self.t = t = tree
-        self.problems = (["the decision tree is incomplete; `latris dt check` lists what's missing"]
+        self.problems = (["the decision tree is incomplete; run `latris check structure --type decision_tree`"]
                          if t.problems else [])
         self.units = t.settings.units or "dimensionless"
         self.parent = {e: n for n, kids in t.children.items() for e, _ in kids}

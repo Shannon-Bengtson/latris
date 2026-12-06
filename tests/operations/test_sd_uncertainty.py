@@ -9,7 +9,7 @@ import math
 
 import pytest
 
-from latris.operations import _sampling, uncertainty
+from latris.operations import _sampling, ranges, uncertainty
 from latris.operations import analysis_results as ar
 from latris.operations import sd as sd_ops
 from latris.schema.attributes import ParameterUncertainty
@@ -91,26 +91,26 @@ def test_percentile_and_spearman():
 def test_set_uncertainty_checks_target_and_value(sd_bathtub_root):
     root = sd_bathtub_root
     with pytest.raises(ValueError, match="lies outside"):
-        uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.5, "max": 1}, root=root)
+        ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.5, "max": 1}, root=root)
     with pytest.raises(ValueError):
-        uncertainty.set_uncertainty("Inflow", "uniform", {"min": 1, "max": 9}, root=root)  # a flow
-    entry, _ = uncertainty.set_uncertainty(
+        ranges.set_range("sd", "Inflow", "uniform", {"min": 1, "max": 9}, root=root)  # a flow
+    entry, _ = ranges.set_range("sd",
         "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, rationale="plumber's estimate", origin="ai-proposed",
         root=root,
     )
     assert entry.parameter_cell_id == "sd:constant" and entry.origin == "ai-proposed"
-    uncertainty.set_uncertainty("Water", "triangular", {"min": 80, "mode": 100, "max": 110}, root=root)
-    assert set(uncertainty.sd_specs(sd_ops.require_project(root))) == {
-        e.target_id for e in uncertainty.list_uncertainty(root=root)
+    ranges.set_range("sd", "Water", "triangular", {"min": 80, "mode": 100, "max": 110}, root=root)
+    assert set(ranges.by_target("sd", sd_ops.require_project(root))) == {
+        e.target_id for e in uncertainty.load(sd_ops.require_project(root)).entries
     }
-    uncertainty.clear_uncertainty("Water", root=root)
-    assert len(uncertainty.list_uncertainty(root=root)) == 1
+    ranges.clear_range("sd", "Water", root=root)
+    assert len(uncertainty.load(sd_ops.require_project(root)).entries) == 1
 
 
 def test_a_beta_or_gamma_takes_a_mean_and_sd(sd_bathtub_root):
     """As a decision tree's or Markov model's ranges already do (``psa``): converted by the method of
     moments, with the mean and sd as given kept in the reason."""
-    entry, _ = uncertainty.set_uncertainty("Drain Rate", "gamma", {"mean": 0.1, "sd": 0.02}, rationale="guess",
+    entry, _ = ranges.set_range("sd", "Drain Rate", "gamma", {"mean": 0.1, "sd": 0.02}, rationale="guess",
                                            root=sd_bathtub_root)
     assert entry.params == pytest.approx({"shape": 25.0, "scale": 0.004})
     assert entry.rationale == "mean 0.1, sd 0.02; guess"
@@ -147,7 +147,7 @@ def test_monte_carlo_bands_match_closed_form(sd_bathtub_root):
     root = sd_bathtub_root
     with pytest.raises(ValueError, match="no uncertain values"):
         sd_ops.run_monte_carlo(runs=10, settings=SETTINGS, root=root)
-    uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
     payload = sd_ops.run_monte_carlo(runs=200, seed=11, settings=SETTINGS, root=root)
     water = payload["variables"][0]
     assert payload["labels"][water] == "Water" and payload["succeeded"] == 200
@@ -167,18 +167,18 @@ def test_monte_carlo_bands_match_closed_form(sd_bathtub_root):
 
 def test_monte_carlo_is_recorded_and_goes_stale_with_its_ranges(sd_bathtub_root):
     root = sd_bathtub_root
-    uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
     payload = sd_ops.run_monte_carlo(runs=20, settings=SETTINGS, root=root)
     _, run_id = sd_ops.record_monte_carlo(payload, root=root)
     shown = ar.report_results(root=root)
     assert [r.run.id for r in shown] == [run_id] and not shown[0].stale
     assert shown[0].run.seed == 1234
-    uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.3}, root=root)
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.3}, root=root)
     assert ar.report_results(root=root)[0].stale
 
 
 def test_monte_carlo_time_guard(sd_bathtub_root):
-    uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=sd_bathtub_root)
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=sd_bathtub_root)
     with pytest.raises(ValueError, match="would take about"):
         sd_ops.run_monte_carlo(runs=1000, max_seconds=0.0001, settings=SETTINGS, root=sd_bathtub_root)
 
@@ -186,8 +186,8 @@ def test_monte_carlo_time_guard(sd_bathtub_root):
 def _bathtub_model(root):
     from latris.operations.sd import compile_project
 
-    uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
-    return compile_project(**SETTINGS, root=root), uncertainty.sd_specs(sd_ops.require_project(root))
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
+    return compile_project(**SETTINGS, root=root), ranges.by_target("sd", sd_ops.require_project(root))
 
 
 def test_monte_carlo_refusals_and_failed_draws(sd_bathtub_root, monkeypatch):
@@ -247,7 +247,7 @@ def test_monte_carlo_payload_shape(sd_bathtub_root):
 
 def test_tornado_ranks_by_swing_with_closed_form_values(sd_bathtub_root):
     root = sd_bathtub_root
-    uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
     payload = sd_ops.run_sensitivity("Water", metric="final", settings=SETTINGS, root=root)
     rows = {r["label"]: r for r in payload["parameters"]}
     assert [r["label"] for r in payload["parameters"]][0] == "Drain Rate"

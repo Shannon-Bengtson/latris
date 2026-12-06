@@ -90,7 +90,7 @@ with (no numeric strength: weighing reasons numerically is out of scope).
 
 ## Surfaces
 
-`latris argument element|link|claim|show|check|analyse`, `/api/argument/*`, the
+`latris argument element|link|claim|show|analyse` and `/api/argument/*` (one spec each, `operations/specs/argument.py`; readiness is `latris check structure`), the
 `argument_map` build-spec block (elements, links, claims), result kind
 `argument-analysis` with a Mermaid diagram (supports solid, attacks dashed, the
 conclusion's status coloured), interpretation claims, the foundations entry

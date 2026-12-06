@@ -10,9 +10,9 @@ from typing import Any
 
 from latris.operations import sd as sd_ops
 from latris.operations import sd_inference
-from latris.operations._units import Quantity
 from latris.operations.predictors import Candidate, Run
 from latris.operations.sd_sensitivity import measure, parse_metric
+from latris.operations.units import Quantity
 
 
 class SDPredictor:

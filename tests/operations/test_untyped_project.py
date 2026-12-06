@@ -10,7 +10,7 @@ import pytest
 from latris.operations import build as build_ops
 from latris.operations.edges import list_edges
 from latris.operations.findings import record_new_finding
-from latris.operations.handover import handover_check
+from latris.operations.gates import gate
 from latris.operations.project import active_model_type, update_selected_models
 from latris.operations.share_link import export_spec, make_link
 
@@ -18,15 +18,15 @@ MAP = "factors: [{label: Depth}, {label: Area}]\nlinks: [{from: Depth, to: Area}
 
 
 def test_the_handover_check_says_no_type_is_chosen(two_node_project_root: Path) -> None:
-    report = handover_check(root=two_node_project_root)
-    assert report.model_types == [] and report.model_type == ""
+    report = gate("communicate", root=two_node_project_root)
+    assert report.model_types == []
     kinds = {i.kind for i in report.items}
     assert "no_model_type" in kinds and "missing_rationale" not in kinds
     assert "Causal Loop Diagram" not in " ".join(x for i in report.items for x in [i.message, *i.examples])
     links = next(i for i in report.items if i.kind == "unsourced_links")
     assert "description" in links.command and "polarity" not in links.command  # a map's link has no sign
     update_selected_models(["cld"], root=two_node_project_root)
-    report = handover_check(root=two_node_project_root)
+    report = gate("communicate", root=two_node_project_root)
     assert "no_model_type" not in {i.kind for i in report.items}
     assert "polarity" in next(i for i in report.items if i.kind == "unsourced_links").command
 

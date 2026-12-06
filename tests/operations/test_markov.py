@@ -9,10 +9,10 @@ import numpy as np
 import pytest
 
 from latris.operations import edges as edge_ops
-from latris.operations import markov
+from latris.operations import markov, ranges
 from latris.operations import nodes as node_ops
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 
 def test_incremental_dominance_and_extended_dominance():
@@ -90,11 +90,11 @@ def _full(root):
 
 
 def test_readiness_and_problems(project):
-    assert {"mk_too_few_states", "mk_no_start"} <= {g.gap_type for g in assess_readiness("markov", root=project).gaps}
+    assert {"mk_too_few_states", "mk_no_start"} <= {g.kind for g in structure("markov", root=project).gaps}
     _full(project)
-    assert assess_readiness("markov", root=project).can_switch
+    assert structure("markov", root=project).ready
     markov.set_transition("Healthy -> Dead", 0.95, root=project)
-    assert {p.gap_type for p in markov.structure_problems(root=project)} == {"mk_prob_sum"}
+    assert {p.kind for p in markov.structure_problems(root=project)} == {"mk_prob_sum"}
 
 
 def test_cost_effectiveness(project):
@@ -206,7 +206,7 @@ def test_routes_and_cli(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/markov/check").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "markov"}).json()[0]["ready"] is True
     m = c.get("/api/markov/model").json()
     assert "state" in m["elements"].values() and m["transitions"] and m["start"]
     assert c.post("/api/markov/settings", json={"time_units": "fortnights"}).status_code == 422
@@ -216,7 +216,7 @@ def test_routes_and_cli(built):
     assert "Transitions per cycle" in runner.invoke(app, ["markov", "show"]).output
     out = runner.invoke(app, ["markov", "analyse"])
     assert out.exit_code == 0 and "Discounted per person" in out.output and "recorded" in out.output
-    assert runner.invoke(app, ["markov", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "markov"]).exit_code == 0
 
 
 def test_the_horizon_reads_as_a_person_would_say_it():
@@ -277,7 +277,7 @@ def test_overlapping_values_are_a_problem(project):
     _full(project)
     markov.set_transition("Healthy -> Sick", 0.2, from_cycle=1, to_cycle=5, root=project)
     markov.set_transition("Healthy -> Sick", 0.3, from_cycle=4, to_cycle=8, root=project)
-    assert "mk_overlap" in {p.gap_type for p in markov.structure_problems(root=project)}
+    assert "mk_overlap" in {p.kind for p in markov.structure_problems(root=project)}
     with pytest.raises(ValueError, match="before from_cycle"):
         markov.set_transition("Healthy -> Sick", 0.3, from_cycle=4, to_cycle=2, root=project)
 
@@ -287,7 +287,7 @@ def test_leaving_sums_are_checked_in_every_cycle(project):
     markov.set_transition("Healthy -> Sick", 0.2, from_cycle=4, to_cycle=8, root=project)
     markov.set_transition("Healthy -> Dead", 0.95, from_cycle=3, to_cycle=3, root=project)
     problems = markov.structure_problems(root=project)
-    assert {p.gap_type for p in problems} == {"mk_prob_sum"} and len(problems) == 2  # under each strategy
+    assert {p.kind for p in problems} == {"mk_prob_sum"} and len(problems) == 2  # under each strategy
     assert all("in cycle 3" in p.message for p in problems)
 
 
@@ -306,7 +306,7 @@ def test_time_varying_spec_round_trip_psa_and_cli(built, tmp_path, git_identity)
     assert out.exit_code == 0 and "cycles 1–3" in out.output
     assert runner.invoke(app, ["markov", "reward", "Well", "--strategy", "Screening", "--cost", "900",
                                "--to-cycle", "1"]).exit_code == 0
-    assert runner.invoke(app, ["markov", "settings", "--no-half-cycle", "--count-at", "end"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "set-settings", "--no-half-cycle", "--count-at", "end"]).exit_code == 0
     show = runner.invoke(app, ["markov", "show"]).output
     assert "Values for some cycles only" in show and "cycle 1" in show
     p = markov.analyse(root=root)
@@ -320,7 +320,7 @@ def test_time_varying_spec_round_trip_psa_and_cli(built, tmp_path, git_identity)
     from latris.operations import uncertainty  # noqa: F401  (ranges on the every-cycle values still sample)
 
     markov.set_settings(num_cycles=10, root=root)
-    psa.set_range("markov", "Ill -> Dead", "beta", {"mean": 0.15, "sd": 0.03}, root=root)
+    ranges.set_range("markov", "Ill -> Dead", "beta", {"mean": 0.15, "sd": 0.03}, root=root)
     run = psa.markov_psa(runs=20, seed=1, root=root)
     assert run["strategies"]  # draws run the timed values too (they stay fixed)
     from fastapi.testclient import TestClient
@@ -448,7 +448,7 @@ def test_clocks_cannot_mix_and_hazards_travel_in_specs(built, tmp_path, git_iden
     root, _ = built
     markov.set_transition("Ill -> Dead", 0.3, to_cycle=2, root=root)
     markov.set_transition("Ill -> Dead", 0.4, from_cycle=3, clock="state", root=root)
-    assert "mk_overlap" in {p.gap_type for p in markov.structure_problems(root=root)}
+    assert "mk_overlap" in {p.kind for p in markov.structure_problems(root=root)}
     markov.set_transition("Ill -> Dead", 0.3, to_cycle=2, clock="state", root=root)
     store = markov.get_transitions(root=root)
     store.entries = [e for e in store.entries if not (e.timed and e.clock == "model")]
@@ -484,13 +484,13 @@ def test_hazard_cli_and_route(built):
     assert "Hazards" in runner.invoke(app, ["markov", "show"]).output
     assert runner.invoke(app, ["markov", "transition", "Ill -> Dead", "0.4", "--to-cycle", "1", "--clock",
                                "state"]).exit_code == 0
-    assert runner.invoke(app, ["markov", "settings", "--state-time-limit", "15"]).exit_code == 0
-    assert runner.invoke(app, ["markov", "hazard", "Well -> Ill", "weibull", "--rate", "1", "--remove"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "set-settings", "--state-time-limit", "15"]).exit_code == 0
+    assert runner.invoke(app, ["markov", "remove-hazard", "Well -> Ill"]).exit_code == 0
     c = TestClient(create_app(project_root=root))
     r = c.post("/api/markov/hazard", json={"link": "Well -> Ill", "distribution": "exponential", "rate": 0.05})
     assert r.status_code == 200 and r.json()["result"]["distribution"] == "exponential"
     assert c.get("/api/markov/model").json()["hazards"]
-    assert c.delete("/api/markov/hazard", params={"link": "Well -> Ill"}).status_code == 200
+    assert c.post("/api/markov/hazard/remove", json={"link": "Well -> Ill"}).status_code == 200
     assert c.post("/api/markov/hazard", json={"link": "Well -> Ill", "distribution": "weibull",
                                                "rate": 0.05}).status_code == 422
 
@@ -530,7 +530,7 @@ def test_a_hazard_ratio_needs_a_strategy_and_a_shared_hazard(project):
         markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.5, hazard_ratio=-1, strategy="New drug",
                           root=project)
     markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=project)
-    assert "mk_bad_transition" in {p.gap_type for p in markov.structure_problems(root=project)}  # no shared one
+    assert "mk_bad_transition" in {p.kind for p in markov.structure_problems(root=project)}  # no shared one
 
 
 def test_hazard_parameters_take_ranges_and_vary_in_the_psa(project):
@@ -539,16 +539,16 @@ def test_hazard_parameters_take_ranges_and_vary_in_the_psa(project):
 
     _two_arms(project)
     markov.set_settings(wtp=1000, root=project)
-    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.02, "sd": 0.004}, quantity="rate",
+    ranges.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.02, "sd": 0.004}, quantity="rate",
                   root=project)
-    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 1.5, "sd": 0.1}, quantity="shape",
+    ranges.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 1.5, "sd": 0.1}, quantity="shape",
                   root=project)
-    psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
+    ranges.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
                   strategy="New drug", root=project)
-    psa.set_correlation("markov", "Healthy -> Dead", "Healthy -> Dead", -0.5, quantity="rate",
+    ranges.set_correlation("markov", "Healthy -> Dead", "Healthy -> Dead", -0.5, quantity="rate",
                         other_quantity="shape", root=project)
     with pytest.raises(ValueError):  # the standard arm has no ratio of its own
-        psa.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
+        ranges.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
                       strategy="Standard care", root=project)
     out = psa.markov_psa(runs=200, seed=3, root=project)
     spread = {s["strategy"]: s["outcome"]["p95"] - s["outcome"]["p5"] for s in out["strategies"]}
@@ -574,8 +574,8 @@ def test_hazard_ratio_cli(project):
                               "New drug"])
     assert out.exit_code == 0, out.output
     assert "hazard ratio 0.4" in runner.invoke(app, ["markov", "show"]).output
-    out = runner.invoke(app, ["markov", "range", "Healthy -> Dead", "lognormal", "--quantity", "rate", "--mean",
-                              "0.02", "--sd", "0.004"])
+    out = runner.invoke(app, ["range", "set", "--type", "markov", "Healthy -> Dead", "lognormal", "--quantity", "rate",
+                              "--mean", "0.02", "--sd", "0.004"])
     assert out.exit_code == 0, out.output
 
 
@@ -589,7 +589,7 @@ def test_a_sampled_hazard_value_the_hazard_cannot_take_is_refused(project):
 
     _two_states(project)
     markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.2, root=project)
-    psa.set_range("markov", "Healthy -> Dead", "normal", {"mean": 1.2, "sd": 2}, quantity="shape", root=project)
+    ranges.set_range("markov", "Healthy -> Dead", "normal", {"mean": 1.2, "sd": 2}, quantity="shape", root=project)
     with pytest.raises(ValueError, match="hazard shape can't be .*must be above 0"):
         psa.markov_psa(runs=200, seed=1, root=project)
     pred = MarkovPredictor(markov.load(root=project))
@@ -611,8 +611,8 @@ def test_overlapping_values_show_in_readiness(project):
     _two_states(project)
     markov.set_transition("Healthy -> Dead", 0.1, from_cycle=1, to_cycle=5, root=project)
     markov.set_transition("Healthy -> Dead", 0.2, from_cycle=4, to_cycle=8, root=project)
-    r = assess_readiness("markov", root=project)
-    assert not r.can_switch and "mk_overlap" in {g.gap_type for g in r.gaps}
+    r = structure("markov", root=project)
+    assert not r.ready and "mk_overlap" in {g.kind for g in r.gaps}
     assert markov.analyse(root=project)["problems"]
 
 
@@ -672,8 +672,8 @@ def test_a_value_past_the_state_time_limit_is_a_problem(project):
     assert not markov.structure_problems(root=project)
     markov.set_settings(state_time_limit=2, root=project)
     (p,) = markov.structure_problems(root=project)
-    assert p.gap_type == "mk_state_time_limit" and "never be used" in p.message and "limit 4" in p.message
-    assert not assess_readiness("markov", root=project).can_switch
+    assert p.kind == "mk_state_time_limit" and "never be used" in p.message and "limit 4" in p.message
+    assert not structure("markov", root=project).ready
     markov.set_settings(state_time_limit=4, root=project)
     assert not markov.structure_problems(root=project)
     # A value that stops after the limit would be held for ever in the last cycle told apart.
@@ -706,21 +706,21 @@ def test_timed_values_can_be_removed(project):
 
     runner = CliRunner()
     assert runner.invoke(app, ["markov", "transition", "Sick -> Dead", "0.2", "--from-cycle", "2"]).exit_code == 0
-    out = runner.invoke(app, ["markov", "transition", "Sick -> Dead", "--from-cycle", "2", "--remove"])
+    out = runner.invoke(app, ["markov", "remove-transition", "Sick -> Dead", "--from-cycle", "2"])
     assert out.exit_code == 0 and "removed" in out.output, out.output
     assert runner.invoke(app, ["markov", "transition", "Sick -> Dead"]).exit_code != 0  # no probability
-    out = runner.invoke(app, ["markov", "reward", "Sick", "--remove"])
+    out = runner.invoke(app, ["markov", "remove-reward", "Sick"])
     assert out.exit_code == 0 and "removed" in out.output, out.output
     assert not markov.get_rewards(root=project).entries
 
     c = TestClient(create_app(project_root=project))
     markov.set_transition("Sick -> Dead", 0.2, from_cycle=2, clock="state", root=project)
     markov.set_reward("Sick", cost=1, strategy=None, from_cycle=3, root=project)
-    assert c.delete("/api/markov/transition", params={"link": "Sick -> Dead", "from_cycle": 2}).status_code == 422
-    r = c.delete("/api/markov/transition", params={"link": "Sick -> Dead", "from_cycle": 2, "clock": "state"})
+    assert c.post("/api/markov/transition/remove", json={"link": "Sick -> Dead", "from_cycle": 2}).status_code == 422
+    r = c.post("/api/markov/transition/remove", json={"link": "Sick -> Dead", "from_cycle": 2, "clock": "state"})
     assert r.status_code == 200 and r.json()["commit_sha"]
-    assert c.delete("/api/markov/reward", params={"state": "Sick", "from_cycle": 3}).status_code == 200
-    assert c.delete("/api/markov/reward", params={"state": "Sick"}).status_code == 422
+    assert c.post("/api/markov/reward/remove", json={"state": "Sick", "from_cycle": 3}).status_code == 200
+    assert c.post("/api/markov/reward/remove", json={"state": "Sick"}).status_code == 422
 
 
 def test_show_json_lists_hazards(project):
@@ -733,6 +733,7 @@ def test_show_json_lists_hazards(project):
     _two_arms(project)
     markov.set_hazard("Healthy -> Dead", hazard_ratio=0.5, strategy="New drug", root=project)
     data = json.loads(CliRunner().invoke(app, ["--json", "markov", "show"]).output)
-    by = {h["strategy"]: h for h in data.get("result", data)["hazards"]}
-    assert by["all"]["distribution"] == "weibull" and by["all"]["shape"] == 1.5 and by["all"]["to"] == "Dead"
+    res = data["result"]
+    by = {res["labels"][h["strategy"]] if h["strategy"] else "all": h for h in res["hazards"]}
+    assert by["all"]["distribution"] == "weibull" and by["all"]["shape"] == 1.5
     assert by["New drug"]["hazard_ratio"] == 0.5 and by["New drug"]["distribution"] is None

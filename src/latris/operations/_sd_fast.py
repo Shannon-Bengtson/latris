@@ -56,7 +56,7 @@ from latris.operations._sd_eval import (
     _min,
     interpolate,
 )
-from latris.operations._units import Quantity
+from latris.operations.units import Quantity
 
 if TYPE_CHECKING:
     from latris.operations.sd_inference import SDModel

@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from latris.cli.app import app
-from latris.operations import model_tests, sd_calibration, test_kinds
+from latris.operations import model_tests, ranges, sd_calibration, test_kinds
 from latris.operations.test_kinds import data as data_kind
 from latris.repo.layout import ProjectPaths
 from latris.testing import build_example
@@ -196,10 +196,9 @@ def test_from_the_command_line_and_over_http(members: Path) -> None:
 
     client = TestClient(create_app(project_root=members))
     resp = client.post("/api/tests", json={
-        "kind": "held-out-fit", "observe": {"target": "Members"}, "rationale": WHY, "max": 10,
-        "data": {"dataset": "members", "time": "month", "after": 7, "fit": ["Referral rate", "Members"],
-                 "scale": "log"}})
-    assert resp.status_code == 201, resp.text
+        "kind": "held-out-fit", "observe": "Members", "rationale": WHY, "max": 10, "dataset": "members",
+        "time": "month", "hold_out_after": 7, "fit": ["Referral rate", "Members"], "log_scale": True})
+    assert resp.status_code == 200, resp.text
     assert resp.json()["result"]["data"]["split"]["design"] == "temporal"
     ran = client.post("/api/tests/run", json={}).json()["result"]
     assert [t["state"] for t in ran["ran"]] == ["passed", "passed"]
@@ -288,14 +287,13 @@ def test_too_few_held_out_rows_decide_nothing(members: Path) -> None:
 
 
 def test_coverage_of_the_models_interval(members: Path) -> None:
-    from latris.operations import uncertainty
 
     with pytest.raises(ValueError, match="no naive forecast to beat"):
         _add(members, data={"measure": "coverage"})
     test = _add(members, data={"measure": "coverage"}, minimum=0.8)
     [s], _ = model_tests.run_tests([test.id], root=members)
     assert s.state == "inconclusive" and "no uncertain values to sample" in s.run.detail
-    uncertainty.set_uncertainty("Referral rate", "uniform", {"min": 0.01, "max": 0.6}, root=members)
+    ranges.set_range("sd", "Referral rate", "uniform", {"min": 0.01, "max": 0.6}, root=members)
     [s], _ = model_tests.run_tests([test.id], root=members)
     detail = s.run.detail
     assert s.state in ("passed", "failed"), detail

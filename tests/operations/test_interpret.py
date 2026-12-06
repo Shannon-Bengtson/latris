@@ -6,6 +6,7 @@ import pytest
 
 from latris.operations.edges import add_edge
 from latris.operations.findings import record_new_finding
+from latris.operations.gates import gate
 from latris.operations.init import init_project
 from latris.operations.interpret import (
     coverage_ratio,
@@ -21,7 +22,6 @@ from latris.operations.interpret_registry import (
     get_sections_for_model_types,
 )
 from latris.operations.nodes import add_node
-from latris.operations.readiness import assess_interpret_readiness
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema.project import ProjectFoundation
@@ -101,21 +101,24 @@ class TestInterpretRegistry:
         assert len(specs) == 0
 
 
-class TestInterpretReadiness:
-    def test_not_ready_no_model_types(self, tmp_path: Path, git_identity):
-        """No model types selected → cannot enter interpret."""
+class TestGateIntoAnalyse:
+    def test_closed_with_no_model_types(self, tmp_path: Path, git_identity):
+        """No model types selected → the gate into Analyse (and every gate after it) is red."""
         root = tmp_path / "empty_proj"
         init_project(root, statement="Q?")
-        result = assess_interpret_readiness(root=root)
-        assert not result.can_enter
-        assert result.score == 0
-        assert len(result.missing) > 0
+        result = gate("analyse", root=root)
+        assert result.light == "red"
+        assert [i.kind for i in result.items] == ["no_model_type"]
 
-    def test_ready_when_model_type_ready(self, project: Path):
-        """CLD selected + model ready → can enter interpret."""
-        result = assess_interpret_readiness(root=project)
-        assert result.can_enter
-        assert result.score == 100
+    def test_asks_for_every_links_polarity(self, project: Path):
+        """CLD selected, its structure complete (a loop): the gate into Analyse still asks for each link's
+        polarity, the value a CLD's links carry."""
+        from latris.operations.checks.structure import structure
+
+        assert structure("cld", root=project).ready
+        result = gate("analyse", root=project)
+        assert result.light == "red"
+        assert [(i.kind, i.count) for i in result.items] == [("model_incomplete", 2)]
 
 
 class TestClaimExtraction:

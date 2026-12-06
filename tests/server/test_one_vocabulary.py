@@ -19,10 +19,10 @@ from latris.server.app import create_app
 FORBIDDEN = {"reason", "why", "because", "target_attribute"}
 # Another word for an entry's statement or rationale, on the models that take an entry.
 ENTRY_WORDS = {
-    "OpenChallengeRequest": {"argument"},
-    "ResolveChallengeRequest": {"state"},
-    "QuestionRequest": {"question"},
-    "SignoffRequest": {"scope", "notes"},
+    "ChallengeAddInput": {"argument"},
+    "ChallengeCloseBody": {"state"},
+    "QuestionAddInput": {"question"},
+    "SignoffAddInput": {"scope", "notes"},
     "MaturityRequest": {"scope", "notes"},
     "SpecChallenge": {"argument"},
     "SpecLink": {"reason"},
@@ -31,10 +31,15 @@ ENTRY_WORDS = {
 # A field that says something else by the same word, not the rationale: each one explained.
 DOMAIN_WORDS: dict[str, set[str]] = {
     # An argument map's link names the reason its premises share (premises under one reason support jointly).
-    "LinkRequest": {"reason"},
+    "ArgumentLinkInput": {"reason"},
+    "ArgumentLinkEntry": {"reason"},
     "SpecArgumentLink": {"reason"},
     # A response: why a model type has no interpretation yet. Nobody writes it.
     "SkippedModelType": {"reason"},
+    # A response: why Latris asks a checkpoint's questions now, in its own words. Nobody writes it.
+    "Checkpoint": {"why"},
+    # A response: why the coherence check flags a factor (the words it matched). Nobody writes it.
+    "CoherenceFinding": {"reason"},
 }
 
 # Where today's models fall short. Remove a line when the model is renamed; never add one.
@@ -65,7 +70,16 @@ def test_the_gap_list_only_shrinks(empty_project_root: Path) -> None:
 
 
 def test_the_shared_entry_routes_take_the_shared_names(empty_project_root: Path) -> None:
+    """Each kind's routes (``operations/specs/_entries.py``) take the shared names: what is added, edited and
+    closed, for every kind that has the verb."""
+    from latris.schema.provenance import ENTRY_KINDS, VERBS_NOT_FOR
+
     schemas = create_app(project_root=empty_project_root).openapi()["components"]["schemas"]
-    assert set(schemas["EntryRequest"]["properties"]) == {"kind", "statement", "rationale", "target", "attribute"}
-    assert set(schemas["EditEntryRequest"]["properties"]) == {"statement", "rationale", "target", "attribute"}
-    assert set(schemas["CloseEntryRequest"]["properties"]) == {"outcome", "rationale"}
+    for kind in (k.name for k in ENTRY_KINDS):
+        title = kind.capitalize()
+        if kind not in ("evidence", "signoff"):  # a citation names its source; a sign-off its signer's role
+            assert set(schemas[f"{title}AddInput"]["properties"]) == {"statement", "rationale", "target", "attribute"}
+        if (kind, "edit") not in VERBS_NOT_FOR:
+            assert set(schemas[f"{title}EditBody"]["properties"]) == {"statement", "rationale", "target", "attribute"}
+        if (kind, "close") not in VERBS_NOT_FOR:
+            assert set(schemas[f"{title}CloseBody"]["properties"]) == {"outcome", "rationale"}

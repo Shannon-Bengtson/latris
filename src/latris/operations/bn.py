@@ -15,13 +15,14 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import math
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from latris.operations import bn_uncertainty
 from latris.operations._bn_canonical import effective_cpt_map
 from latris.operations._resolve import resolve_target
 from latris.operations.bn_inference import BNInferenceResult, bn_infer
+from latris.operations.checks.problem import Problem
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -40,6 +41,9 @@ from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 _MODEL_TYPE = "bn"
+
+if TYPE_CHECKING:
+    from latris.operations.checks.structure import ValidationContext
 
 
 # ── storage helpers ──────────────────────────────────────────────────
@@ -72,23 +76,30 @@ def _load_noisy_or(paths) -> NoisyOrSet:
     return load_model_or_default(NoisyOrSet, p)
 
 
-def bn_structure(substrate: Substrate) -> tuple[set[str], dict[str, list[str]]]:
-    """BN node set + ordered parents from the causal-edge projection.
+def bn_structure(substrate: Substrate, edge_ids: set[str] | None = None) -> tuple[set[str], dict[str, list[str]]]:
+    """BN node set + ordered parents from the causal-edge projection (of ``edge_ids`` only, if given).
 
-    A BN node is any entity touched by a causal edge; parents preserve
-    first-seen edge order (CPT column order). Mirrors the readiness layer's
-    ``_bn_parent_map`` for use outside a ValidationContext (learning,
-    sensitivity)."""
+    A BN node is any entity touched by a causal edge; parents are deduplicated in first-seen edge order (the
+    table's column order). Non-causal kinds (governance, flow, ...) are not mechanism and are left out."""
     from latris.operations.graph_analysis import causal_edges
 
     nodes: set[str] = set()
     parents: dict[str, list[str]] = {}
-    for e in causal_edges(substrate.edges):
+    for e in causal_edges(x for x in substrate.edges if edge_ids is None or x.id in edge_ids):
         nodes.add(e.from_id)
         nodes.add(e.to_id)
         parents.setdefault(e.to_id, []).append(e.from_id)
     parents = {nid: list(dict.fromkeys(ps)) for nid, ps in parents.items()}
     return nodes, parents
+
+
+def network_structure(paths, substrate: Substrate) -> tuple[set[str], dict[str, list[str]]]:
+    """``bn_structure`` of the network itself: in a project whose map other model types share, only the factors
+    with states and the links among them (``membership.check_scope``), as the structure check reads it."""
+    from latris.operations.membership import check_scope
+
+    scope = check_scope(paths, _MODEL_TYPE)
+    return bn_structure(substrate, None if scope is None else set(scope.edge_ids))
 
 
 def _effective_cpt_map(paths) -> dict[str, CPTEntry]:
@@ -403,21 +414,141 @@ def effective_cpts(*, root: Path | None = None) -> dict[str, CPTEntry]:
     return _effective_cpt_map(require_project(root))
 
 
-# ── readiness check ──────────────────────────────────────────────────
+# ── structure check ──────────────────────────────────────────────────
 
 
-def check(*, root: Path | None = None):
-    """Run the BN readiness validators directly and return the gaps.
+def state_space_gaps(ctx: ValidationContext) -> list[Problem]:
+    """Every chance node in the BN must declare a discrete state space."""
+    from latris.repo.yaml_io import load_model_or_default
+    from latris.schema.bn import StateSpaceSet
 
-    Bypasses ``assess_readiness`` (which short-circuits while BN is "planned").
+    ss_path = ctx.paths.view_attribute_path(ctx.spec.id, "state_space")
+    store = load_model_or_default(StateSpaceSet, ss_path)
+    have = {e.target_id for e in store.entries}
+
+    nodes, _ = bn_structure(ctx.substrate, set(ctx.view_edge_ids))
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    gaps: list[Problem] = []
+    for nid in sorted(nodes):
+        if nid not in have:
+            gaps.append(
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="missing_state_space",
+                    message="Node has no state space. Define its discrete states (e.g. 'low,high').",
+                )
+            )
+    return gaps
+
+
+def cpt_gaps(ctx: ValidationContext) -> list[Problem]:
+    """Every BN node needs a CPT covering all parent-state combinations,
+    with each conditional distribution normalised to 1 (±1e-6).
+
+    State-space gaps are reported by ``state_space_gaps``; nodes
+    still missing a state space here are skipped to avoid duplicate noise.
     """
+    import itertools
+
+    from latris.operations._bn_canonical import expand_noisy_or
+    from latris.repo.yaml_io import load_model_or_default
+    from latris.schema.bn import CPTSet, NoisyOrSet, StateSpaceSet
+
+    ss_path = ctx.paths.view_attribute_path(ctx.spec.id, "state_space")
+    cpt_path = ctx.paths.view_attribute_path(ctx.spec.id, "cpt")
+    noisy_path = ctx.paths.view_attribute_path(ctx.spec.id, "noisy_or")
+    ss = load_model_or_default(StateSpaceSet, ss_path)
+    cpts = load_model_or_default(CPTSet, cpt_path)
+    noisy = load_model_or_default(NoisyOrSet, noisy_path)
+    ss_map = {e.target_id: e.states for e in ss.entries}
+    cpt_map = {e.target_id: e for e in cpts.entries}
+
+    # Expand canonical (Noisy-OR) specs into the effective CPT map. A node with
+    # a valid spec counts as having a complete, normalised CPT.
+    canonical_problems: dict[str, str] = {}
+    for ne in noisy.entries:
+        if ne.target_id in cpt_map:
+            canonical_problems[ne.target_id] = (
+                "Node has both a tabular CPT and a Noisy-OR spec; keep only one."
+            )
+            continue
+        try:
+            cpt_map[ne.target_id] = expand_noisy_or(ne, ss_map)
+        except (ValueError, KeyError) as exc:  # malformed spec — surface as a readiness gap
+            canonical_problems[ne.target_id] = f"Invalid Noisy-OR spec: {exc}"
+
+    nodes, parent_map = bn_structure(ctx.substrate, set(ctx.view_edge_ids))
+    labels = {e.id: e.label for e in ctx.substrate.entities}
+    gaps: list[Problem] = []
+
+    for nid in sorted(nodes):
+        if nid in canonical_problems:
+            gaps.append(
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="cpt_conflict",
+                    message=canonical_problems[nid],
+                )
+            )
+            continue
+        cpt = cpt_map.get(nid)
+        if cpt is None:
+            gaps.append(
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="missing_cpt",
+                    message="Node has no conditional probability table.",
+                )
+            )
+            continue
+
+        parents = parent_map.get(nid, [])
+        if nid not in ss_map or any(p not in ss_map for p in parents):
+            continue  # state-space gap already reported; can't judge completeness
+
+        expected = set(itertools.product(*[ss_map[p] for p in parents])) if parents else {()}
+        seen: set[tuple[str, ...]] = set()
+        unnormalised = False
+        for row in cpt.rows:
+            try:
+                key = tuple(row.parent_states[p] for p in parents)
+            except KeyError:
+                continue  # row doesn't match this node's parents; counts as missing combo
+            seen.add(key)
+            if abs(sum(row.p) - 1.0) > 1e-6:
+                unnormalised = True
+
+        missing = expected - seen
+        if missing:
+            gaps.append(
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="cpt_incomplete",
+                    message=f"CPT is missing {len(missing)} of {len(expected)} parent-state combination(s).",
+                )
+            )
+        if unnormalised:
+            gaps.append(
+                Problem(
+                    target_id=nid,
+                    label=labels.get(nid, nid),
+                    kind="cpt_unnormalised",
+                    message="A CPT row for this node does not sum to 1.0.",
+                )
+            )
+    return gaps
+
+
+def _gaps(*, root: Path | None = None) -> list[Problem]:
+    """The BN view's structural gaps: a cycle, a node without states, a table missing or not summing to 1.
+
+    In a model sharing its map, only the factors with states (and the links among them) are checked."""
+    from latris.operations.checks.structure import ValidationContext, check_acyclicity
     from latris.operations.membership import check_scope
-    from latris.operations.readiness import (
-        ValidationContext,
-        _check_acyclicity,
-        _check_cpt_complete,
-        _check_state_space_defined,
-    )
     from latris.schema.model_types import get_model_type
     from latris.schema.roles import RoleSet
 
@@ -432,49 +563,33 @@ def check(*, root: Path | None = None):
         roles=RoleSet(),
         paths=paths,
     )
-    gaps = []
-    gaps.extend(_check_acyclicity(ctx))
-    gaps.extend(_check_state_space_defined(ctx))
-    gaps.extend(_check_cpt_complete(ctx))
-    return gaps
+    return [*check_acyclicity(ctx), *state_space_gaps(ctx), *cpt_gaps(ctx)]
 
 
-@dataclass(frozen=True)
-class BNProblem:
-    """One structural problem of the BN view (a readiness gap, without the label)."""
-
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-def structure_problems(*, root: Path | None = None) -> list[BNProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     """The BN view's structural problems: cycles, missing state spaces, incomplete CPTs.
 
-    Readiness reports them through the formalism plugin's validators; the
+    The structure check reports them through the formalism plugin's validators; the
     interpretation's claims quote them. A model with no BN nodes yet reports
     one problem — an empty network is not a complete one.
     """
-    problems = [
-        BNProblem(target_id=g.element_id or None, gap_type=g.gap_type, message=g.message)
-        for g in check(root=root)
-    ]
+    problems = _gaps(root=root)
     from latris.operations.membership import check_scope
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     scope = check_scope(paths, _MODEL_TYPE)
     if scope is not None and not scope.entity_ids:
-        problems.append(BNProblem(
+        problems.append(Problem(
             target_id=None,
-            gap_type="bn_no_nodes",
+            kind="bn_no_nodes",
             message="No factor is in the Bayesian network yet — a factor joins it when it gets states; "
             "the rest stay in the model map, outside the network.",
         ))
     elif not any(e.kind in MECHANISM_EDGE_KINDS for e in substrate.edges):
-        problems.append(BNProblem(
+        problems.append(Problem(
             target_id=None,
-            gap_type="bn_no_nodes",
+            kind="bn_no_nodes",
             message="No Bayesian-network nodes yet — a BN node is a factor on a link; "
             "add factors, link them, then give each a state space.",
         ))
@@ -813,7 +928,7 @@ def run_monte_carlo(
 
     ``scenario`` applies a saved BN scenario: its overridden rows and the factors it sets are held at the
     scenario's values (they carry no sampled uncertainty of their own)."""
-    from latris.operations import bn_montecarlo, uncertainty
+    from latris.operations import bn_montecarlo
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
@@ -828,7 +943,7 @@ def run_monte_carlo(
     if resolve_target(target, substrate) in applied.interventions:
         raise ValueError(f"{target!r} is set, so it has no uncertainty to show; ask about a factor that isn't set")
     out = bn_montecarlo.monte_carlo(
-        ss_map, tables, noisy, uncertainty.bn_specs(paths), resolve_target(target, substrate),
+        ss_map, tables, noisy, bn_uncertainty.bn_specs(paths), resolve_target(target, substrate),
         state=state, evidence=applied.evidence, soft=applied.soft, likelihood=applied.likelihood, runs=runs,
         seed=seed, max_seconds=max_seconds, labels=labels, fixed_rows=applied.fixed_rows,
         held=set(applied.interventions),
@@ -900,7 +1015,7 @@ def run_compare(
     say about a factor gives way to it). ``reference``: 'baseline' or a compared scenario every option
     is measured against; left out, an option extending a compared scenario is measured against it.
     ``runs=0`` (or no table uncertainty) compares point probabilities only."""
-    from latris.operations import bn_compare, uncertainty
+    from latris.operations import bn_compare
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
@@ -913,7 +1028,7 @@ def run_compare(
     arms = [with_scenario(n, paths, cpt_map, labels=labels, **given) for n in [None, *names]]
     noisy = {e.target_id: e for e in _load_noisy_or(paths).entries}
     return bn_compare.compare_options(
-        ss_map, cpt_map, noisy, uncertainty.bn_specs(paths), arms, resolve_target(target, substrate),
+        ss_map, cpt_map, noisy, bn_uncertainty.bn_specs(paths), arms, resolve_target(target, substrate),
         state=state, runs=runs, seed=seed, reference=reference, max_seconds=max_seconds, labels=labels,
         intervene=lambda tables, do: intervene(tables, ss_map, do),
     )

@@ -13,7 +13,7 @@ def test_sd_settings_round_trip_and_are_validated(sd_bathtub_root):
     r = c.post("/api/sd/settings", json={"time_units": "month", "final_time": 36})
     assert r.status_code == 200 and r.json()["commit_sha"]
     s = c.get("/api/sd/settings").json()
-    assert s["time_units"] == "month" and s["final_time"] == 36
+    assert s["stored"]["time_units"] == "month" and s["effective"]["final_time"] == 36
     assert c.post("/api/sd/settings", json={}).status_code == 422  # nothing to set
 
 

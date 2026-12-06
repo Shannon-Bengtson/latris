@@ -50,7 +50,7 @@ class ReviewManifest(_Base):
     exported_at: datetime = Field(default_factory=now_utc)
     exported_by: HumanActor
     pack: str
-    # Formalism this review was scoped to ("" = whole project / legacy export).
+    # The model type this review was scoped to ("" = the whole model map).
     model_type: str = ""
     sections: list[str]
     element_ids: dict[str, str] = Field(default_factory=dict)  # id → label
@@ -78,7 +78,7 @@ class ReviewSession(_Base):
     exported_by: HumanActor
     reviewer: ReviewerInfo | None = None
     pack: str
-    # Formalism this review was scoped to ("" = whole project / legacy session).
+    # The model type this review was scoped to ("" = the whole model map).
     model_type: str = ""
     sections: list[str]
     item_count: int = 0

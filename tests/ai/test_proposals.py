@@ -127,7 +127,7 @@ class TestCitationsProposal:
     def test_ai_proposed_evidence_has_conservative_audit_axes(
         self, project: Path, paths: ProjectPaths
     ) -> None:
-        """AI-proposed evidence links must default to verified_by=ai,
+        """AI-proposed evidence links must default to origin ai-proposed,
         source_access=title_only, support_verdict=unverified — the
         AI never read the source at proposal time. The capability run
         labelled AI-proposed links 'ai-verified' which conflated
@@ -146,7 +146,7 @@ class TestCitationsProposal:
 
         store = load_model(EvidenceLog, paths.evidence_yaml)
         link = next(e for e in store.entries if e.bibkey == "ai2024")
-        assert link.verified_by == "ai"
+        assert link.origin == "ai-proposed"
         assert link.source_access == "title_only"
         assert link.support_verdict == "unverified"
         assert link.quote is None
@@ -505,7 +505,7 @@ class TestEntityProvenanceCapture:
         assert (nodes["Fertiliser use"], "smith2020") in linked
         assert (edge_id, "smith2020") in linked
         assert not any(bib == "ghost2099" for _, bib in linked)
-        assert all(e.verified_by == "ai" for e in ev)
+        assert all(e.origin == "ai-proposed" for e in ev)
 
         # Polarity + rationale co-authored into the CLD store.
         pol = {p.target_id: p for p in load_model(PolaritySet, paths.view_attribute_path("cld", "polarity")).entries}

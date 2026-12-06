@@ -40,7 +40,7 @@ def test_parallel_writes_all_land(project: Path) -> None:
     with TestClient(create_app(project_root=project)) as client:
 
         def post(i: int) -> int:
-            return client.post("/api/ft/probability", json={"node": f"E{i}", "probability": 0.01 * (i + 1)}).status_code
+            return client.post("/api/ft/probability", json={"target": f"E{i}", "probability": 0.01 * (i + 1)}).status_code
 
         with ThreadPoolExecutor(N) as pool:
             codes = list(pool.map(post, range(N)))

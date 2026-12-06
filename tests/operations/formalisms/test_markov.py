@@ -73,14 +73,14 @@ def test_two_strategies_report_and_claims(project):
     assert "| Strategy | Cost (discounted) | QALY (discounted) |" in text
     assert "Incremental analysis, cheapest first." in text
     new = next(r for r in p["incremental"] if r["strategy"] == "New drug")
-    assert f"| {markov._money(new['icer'], '£')} per QALY vs Standard care |" in text
+    assert f"| {markov.money(new['icer'], '£')} per QALY vs Standard care |" in text
     assert f"At a willingness to pay of £20,000 per QALY, {p['choice']} has the highest net monetary benefit." in text
     assert "Note:" not in text
     assert KIND.charts(p) == [("markov-trace", {}), ("markov-ce", {})]
     assert _claims(project, "answer") == [markov.describe(p) + "."]
     sens = _claims(project, "sensitivity")
     assert sens[0] == (f"New drug is worth choosing over Standard care only if a unit of QALY is worth more than "
-                       f"{markov._money(new['icer'], '£')} — its ICER is the threshold.")
+                       f"{markov.money(new['icer'], '£')} — its ICER is the threshold.")
     assert sens[1] == "Transition probabilities not verified: Healthy → Dead, Healthy → Sick, Sick → Dead."
     assert _claims(project, "implications") == [f"At £20,000 per QALY, choose {p['choice']}."]
     assert _claims(project, "gaps") == ["Transitions with no source: Healthy → Dead, Sick → Dead."]
@@ -98,7 +98,7 @@ def test_no_willingness_to_pay_and_a_dominated_strategy(project):
     assert "willingness to pay of" not in text
     impl = _claims(project, "implications")
     assert impl == ["Never cost-effective, whatever the willingness to pay: New drug (dominated).",
-                    "Set a willingness to pay (`latris markov settings --wtp`) to name the strategy to choose."]
+                    "Set a willingness to pay (`latris markov set-settings --wtp`) to name the strategy to choose."]
     assert not any("ICER is the threshold" in c for c in _claims(project, "sensitivity"))
 
 

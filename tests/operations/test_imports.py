@@ -42,23 +42,10 @@ def test_a_library_load_is_recorded_once(loaded: Path, git_identity: tuple[str, 
     assert (record.kind, record.library_id, record.author.name) == ("library", MODEL, git_identity[0])
     assert record.name.endswith("(library)")
     assert {e.id for e in substrate.entities} | {e.id for e in substrate.edges} <= set(record.things)
-    assert not paths.library_origin_yaml.exists()  # the record replaced it
     began = library.origin(loaded)
     assert began is not None and began.id == MODEL and began.latris_version == record.latris_version
     shown = origins.resolve_origin_record(record.id, root=loaded)
     assert shown is not None and shown.words == "a model brought in" and record.name in shown.summary
-
-
-def test_a_project_made_before_the_record_still_says_where_it_began(loaded: Path) -> None:
-    from latris.repo.yaml_io import dump_model
-    from latris.schema.replication import LibraryOrigin
-
-    paths = ProjectPaths(loaded)
-    paths.imports_yaml.unlink()
-    dump_model(LibraryOrigin(id=MODEL, title="Front door", latris_version="0.20.0"), paths.library_origin_yaml)
-    began = library.origin(loaded)
-    assert began is not None and (began.id, began.latris_version) == (MODEL, "0.20.0")
-    assert imports.source_changes(root=loaded) == []
 
 
 def _corrected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:

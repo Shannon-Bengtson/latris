@@ -279,7 +279,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     statement="The headline estimate.",
                     rationale="verdict unverified → supports (checked by a person): read section 3",
                     checked=Check(author=HumanActor(name="Ada")),
-                    verified_by="human",
+                    origin="human-direct",
                     source_access="full_text",
                     support_verdict="supports",
                     quote="Lower prices increase demand in liquid markets.",
@@ -406,6 +406,7 @@ def _fixtures() -> dict[str, BaseModel]:
             response_summary="Generated 3 candidate framings.",
             proposal_ids=[],
             adoption="pending",
+            at=datetime(2026, 11, 2, 9, 30, tzinfo=UTC),
         ),
         # -- M11: provenance axes on existing models --
         "entity_with_provenance": Substrate(
@@ -451,7 +452,6 @@ def _fixtures() -> dict[str, BaseModel]:
                     attribute="polarity",
                     bibkey="jones2024",
                     origin="ai-proposed",
-                    verified_by="ai",
                     source_access="abstract",
                     support_verdict="orthogonal",
                     source_id="interaction_01EXAMPLE",
@@ -548,6 +548,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     name="Draft 1",
                     commit_sha="b" * 40,
                     author=ALICE,
+                    latris_version="0.23.0",
                 ),
             ]
         ),

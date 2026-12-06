@@ -60,7 +60,7 @@ WAIVER = "failure"  # the attribute of a test that a decision accepting its fail
 
 
 def load(paths: ProjectPaths) -> ModelTestRegister:
-    """The register; empty for a project with no tests (older projects need no migration)."""
+    """The register; empty for a project with no tests yet (the file is written with the first)."""
     return load_model_or_default(ModelTestRegister, paths.tests_yaml)
 
 
@@ -573,7 +573,7 @@ def add_test(
 
     def cited() -> None:
         auto_commit(paths.root, subject=subject, paths=[_save(paths, register)])
-        add_evidence(test.id, "criterion", source, verified_by="ai" if _actor.agent() else "human",
+        add_evidence(test.id, "criterion", source, origin="ai-proposed" if _actor.agent() else None,
                      root=paths.root)
 
     if get_active_batch() is not None:

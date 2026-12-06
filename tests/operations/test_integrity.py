@@ -9,10 +9,10 @@ import pytest
 
 from latris.operations import build as build_ops
 from latris.operations.challenges import open_challenge
+from latris.operations.checks.integrity import check_integrity, remove_dangling_rows
 from latris.operations.edges import DuplicateEdgeError, add_edge, list_edges, remove_edge
-from latris.operations.handover import handover_check
+from latris.operations.gates import gate
 from latris.operations.init import init_project
-from latris.operations.integrity import check_integrity, remove_dangling_rows
 from latris.operations.nodes import add_node, get_node, remove_node, rename_node
 from latris.operations.project import update_selected_models
 from latris.operations.references import add_reference, set_source_snapshot
@@ -129,7 +129,7 @@ def test_hand_edited_dangling_endpoint_and_target(project: Path) -> None:
     report = check_integrity(root=project)
     assert not report.ok
     assert {"dangling_edge_endpoint", "dangling_target"} <= _kinds(project)
-    assert handover_check(root=project).items[-1].kind == "integrity"
+    assert gate("communicate", root=project).items[-1].kind == "integrity"
 
 
 def test_unknown_bibkey_and_duplicates_by_hand(project: Path) -> None:

@@ -34,6 +34,9 @@ class AIInteraction(_Base):
     related_attributes: list[str] = Field(default_factory=list)
     response_summary: str  # short human-readable summary
     response_full: str | None = None  # full model output, inline; swap to blob ref if it grows
+    # The proposal as Latris built it from the response, where the two differ: a bibliography search turns
+    # the model's search plan into the references found. Applying the call applies this one. JSON.
+    built_proposal: str | None = None
     proposal_ids: list[str] = Field(default_factory=list)
     # Whether a human adopted the AI proposal. Renamed from `approval`
     # to `adoption` to avoid colliding with the Maturity ladder's
@@ -59,13 +62,11 @@ class AIInteraction(_Base):
     error_message: str | None = None
     raw_response_excerpt: str | None = None
     # Telemetry fields (2026-11, docs/engineering/TELEMETRY.md). ``at`` is set
-    # at write time; it is None only for records written before this field
-    # existed (the ULID in ``id`` still carries a creation timestamp for
-    # those). ``surface`` names where the call was driven from (cli / gui /
+    # at write time. ``surface`` names where the call was driven from (cli / gui /
     # mcp / server); ``rejection_reason`` is the optional human note captured
     # on the reject path — rejections are signal, and the reason is the
     # useful part.
-    at: datetime | None = None
+    at: datetime
     surface: str | None = None
     session_id: str | None = None
     latency_ms: int | None = None

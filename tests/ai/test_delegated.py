@@ -142,7 +142,7 @@ def test_apply_mutating_happy_path(project) -> None:
     assert "Reverse causality" in (rec.response_full or "")
 
 
-def test_apply_rejected_via_stdin_no_mutation(project) -> None:
+def test_apply_without_yes_waits_then_is_rejected(project) -> None:
     root, _, _, edge = project
     task_path = root / "task.json"
     result = CliRunner().invoke(
@@ -160,18 +160,20 @@ def test_apply_rejected_via_stdin_no_mutation(project) -> None:
         "recommended_state": None,
     })
 
-    # No --yes: answer "n" at the confirm gate.
+    # No --yes: the proposal waits, pending, until a person rejects it by its ID.
     result = CliRunner().invoke(
         app,
         ["ai", "task", "apply", "--task", str(task_path), "--from", str(response_path)],
-        input="n\n",
     )
     assert result.exit_code == 0, result.output
-    assert "rejected" in result.output.lower()
+    assert "pending" in result.output.lower()
 
     from latris.operations import challenges as ch_ops
 
     assert ch_ops.list_challenges(root=root) == []  # no mutation
+    pending = inter_ops.list_interactions(root=root)[0]
+    result = CliRunner().invoke(app, ["ai", "reject", pending.id])
+    assert result.exit_code == 0, result.output
 
     records = inter_ops.list_interactions(root=root)
     assert len(records) == 1
@@ -394,7 +396,7 @@ def test_finalize_rejects_an_unreadable_response_file(project) -> None:
     root, a, _, _ = project
     with pytest.raises(ValueError, match="cannot read response file"):
         delegated.finalize_delegated(
-            task_path=_emit(root, a.id), response_path=root / "missing.json", actor=None,
+            task=_emit(root, a.id), response=root / "missing.json", actor=None,
             approver=None, confirm=lambda *a: True, render=lambda p: "", root=root,
         )
     assert inter_ops.list_interactions(root=root) == []
@@ -410,6 +412,6 @@ def test_finalize_surfaces_the_validation_error_even_if_logging_it_fails(project
     monkeypatch.setattr(inter_ops, "record_interaction", broken_log)
     with pytest.raises(LLMCallError, match="failed validation"):
         delegated.finalize_delegated(
-            task_path=_emit(root, a.id), response_path=response, actor=None,
+            task=_emit(root, a.id), response=response, actor=None,
             approver=None, confirm=lambda *a: True, render=lambda p: "", root=root,
         )

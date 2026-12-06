@@ -112,6 +112,11 @@ class ResultKind:
     # compares options → options; varies inputs one by one or apportions → sensitivity; samples the inputs
     # together → uncertainty; otherwise → base_case). Required: construction fails without one.
     step: str = ""
+    # The methods it offers at its step, which `latris analyse <step> --method` picks between: a sensitivity
+    # analysis is a "tornado" (one input at a time over its range), a "sweep" (one input over a grid) or
+    # global ("sobol", "morris"; the method is then one of its options). Every one at analyse.sensitivity
+    # declares at least one (``operations/analyse_step.py``).
+    methods: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         require_step(self.step, "analyse")
@@ -121,8 +126,7 @@ class ResultKind:
 class Analysis:
     """An analysis layer on an existing model type — e.g. effect estimation on a DAG.
 
-    Not a model type of its own: it adds a recorded result kind to ``model_type`` (which may be one of the
-    older types not registered as a :class:`Formalism`).
+    Not a model type of its own: it adds a recorded result kind to ``model_type``.
     """
 
     model_type: str
@@ -134,11 +138,11 @@ class Analysis:
 class Verification:
     """A check Latris makes of every model of a type, reported as a verification test (the Test stage).
 
-    Either the type's structure problems of the ``gap_types`` named (none: it passed, and ``passed`` says
+    Either the type's structure problems of the ``kinds`` named (none: it passed, and ``passed`` says
     what that means), or ``run``: paths → (outcome, what was found), raising ``ValueError`` when the model
     can't be run."""
 
-    gap_types: tuple[str, ...] = ()
+    kinds: tuple[str, ...] = ()
     passed: str = ""
     run: Callable[[Any], tuple[str, str]] | None = None
     # paths → whether this model has anything for the check to hold (a model with no stock declared
@@ -158,9 +162,10 @@ class Formalism:
     outcome_ids: Callable[[Any], set[str]]  # paths → ids of the outcome(s) of interest
     set_outcome: Callable[[str, Path], Any] | None = None  # (target, root): give the outcome its role
 
-    # ── readiness ──
-    structure_problems: Callable[[Path], list[Any]] | None = None  # root → problems (target_id, gap_type, message)
-    validators: dict[str, tuple[str, ...]] = field(default_factory=dict)  # validator name → gap types it reports
+    # ── the structure check (``operations/checks/structure.py``) ──
+    structure_problems: Callable[[Path], list[Any]] | None = None  # root → its structure's ``Problem``s
+    validators: dict[str, tuple[str, ...]] = field(default_factory=dict)  # validator name → problem kinds it reports
+    advisories: Callable[[Path], list[Any]] | None = None  # root → ``Problem``s worth knowing that never block
     whole_label: str = "(model)"  # how a problem about the whole model is labelled
     # verification test kind (``operations/test_kinds/verification``) → the check behind it
     verification: dict[str, Verification] = field(default_factory=dict)
@@ -238,6 +243,13 @@ class Formalism:
     # ↑ paths → (group order, group names, entity id → group): columns for the generic diagram
 
     # ── surfaces (module paths; the CLI and server layers import them) ──
+    # Its uncertainty problem (``operations/uncertainty_problem.ProblemSource``): its values that can carry a
+    # range and a function from them to its outputs. Global sensitivity reads it (latris#151).
+    problem: Any = None
+    # How a person's target names one of its values that can carry a range (``operations/ranges.py``):
+    # ``(paths, target, RangeOptions) -> InputSlot``, and which of the options it reads.
+    range_slot: Callable[[Any, str, Any], Any] | None = None
+    range_options: frozenset[str] = frozenset()
     cli: tuple[str, str] | None = None  # (module, command name), e.g. ("latris.cli.ft_cmd", "ft")
     routes: str | None = None  # module with a FastAPI ``router``
 
@@ -455,7 +467,7 @@ _MODULES = (
     "sd", "bn",  # first: SD's then BN's results lead the report, as before they registered
     "theory_of_change", "fault_tree", "bow_tie", "event_tree", "dag_estimation", "mcda", "ach", "decision_tree",
     "markov", "argument_map", "equation_model", "toc_impact", "sd_calibration", "survival", "causal",
-    "fcm_steady_state", "global_sensitivity",
+    "fcm_steady_state", "global_sensitivity", "tornado",
 )
 
 

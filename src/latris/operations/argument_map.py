@@ -35,6 +35,7 @@ from typing import Any
 from latris.operations._actor import with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -167,13 +168,6 @@ def set_claim(
 
 
 @dataclass
-class AMProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Link:
     edge: str
     premise: str
@@ -199,7 +193,7 @@ class Map:
     evidence: dict[str, str]  # claim → checked | cited | contested | none
     conclusion: str | None = None
     question: str | None = None
-    problems: list[AMProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
 
     @property
     def claims(self) -> list[str]:
@@ -254,27 +248,27 @@ def load(*, root: Path | None = None) -> Map:
     conclusions = sorted((c for c, k in kind.items() if k == "conclusion"), key=lambda c: labels[c])
     questions = sorted((c for c, k in kind.items() if k == "question"), key=lambda c: labels[c])
     if not conclusions:
-        P.append(AMProblem(None, "am_no_conclusion", "No conclusion: say what is being argued for "
+        P.append(Problem(None, "am_no_conclusion", "No conclusion: say what is being argued for "
                                                      "(`latris argument element <factor> conclusion`)."))
     elif len(conclusions) > 1:
-        P.append(AMProblem(conclusions[1], "am_many_conclusions",
+        P.append(Problem(conclusions[1], "am_many_conclusions",
                            "More than one conclusion; map one argument at a time (make the others claims)."))
     else:
         m.conclusion = conclusions[0]
         if not any(ln.claim == m.conclusion for ln in links):
-            P.append(AMProblem(m.conclusion, "am_no_reasons", "Nothing argues for or against the conclusion yet: "
+            P.append(Problem(m.conclusion, "am_no_reasons", "Nothing argues for or against the conclusion yet: "
                                                               "link a premise to it."))
         if any(ln.premise == m.conclusion for ln in links):
-            P.append(AMProblem(m.conclusion, "am_conclusion_not_top",
+            P.append(Problem(m.conclusion, "am_conclusion_not_top",
                                "The conclusion is offered for another claim; it should be what the argument ends in."))
     if len(questions) > 1:
-        P.append(AMProblem(questions[1], "am_many_questions", "More than one question; keep the one the conclusion "
+        P.append(Problem(questions[1], "am_many_questions", "More than one question; keep the one the conclusion "
                                                               "answers."))
     m.question = questions[0] if questions else None
     return m
 
 
-def structure_problems(*, root: Path | None = None) -> list[AMProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load(root=root).problems
 
 
@@ -454,7 +448,7 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     m = load(root=root)
     lb = m.labels
     payload: dict[str, Any] = {
-        "problems": [{"label": lb.get(p.target_id or "", "(map)"), "gap_type": p.gap_type, "message": p.message}
+        "problems": [{"label": lb.get(p.target_id or "", "(map)"), "kind": p.kind, "message": p.message}
                      for p in m.problems],
     }
     top = m.conclusion

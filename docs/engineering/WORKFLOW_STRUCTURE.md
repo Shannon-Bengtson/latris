@@ -96,8 +96,8 @@ add stages or tracks.
 
 The Checks track was called "Verification and validation" (`validation`)
 until the Test stage existed. It never held validation: it holds what is
-needed while building, at every stage (a type's `check`, coherence,
-integrity, readiness). Holding the model against a criterion and recording
+needed while building, at every stage (the structure check, coherence,
+integrity, the gates). Holding the model against a criterion and recording
 whether it held is the Test stage. Place ids are declared in code and not
 stored in projects, so the rename needs no migration; an app reading an
 older latris treats `validation` as `checks`.
@@ -243,7 +243,7 @@ Each placement follows from the rules.
 | Base-case analysis | `sd-simulation`, `sd-loops`, `bn-query`, `bn-explanation`, `toc-process-trace`, `ft-analysis`, `bt-analysis`, `et-analysis`, `ach-analysis`, `argument-analysis`, `eq-evaluation`, `fcm-inference` |
 | Option comparison | `mcda-analysis`, `dt-analysis`, `markov-analysis`, `sd-options`, `bn-options` |
 | Uncertainty analysis | `sd-monte-carlo`, `bn-monte-carlo`, `ft-monte-carlo`, `bt-monte-carlo`, `et-monte-carlo`, `eq-monte-carlo`, `dt-psa`, `markov-psa` |
-| Sensitivity analysis | `sd-sensitivity`, `bn-sensitivity`, `eq-sweep`, `sd-gsa`, `bn-gsa`, `ft-gsa`, `bt-gsa`, `et-gsa`, `dt-gsa`, `markov-gsa` |
+| Sensitivity analysis | `sd-sensitivity`, `bn-sensitivity`, `eq-sweep`, `sd-gsa`, `bn-gsa`, `ft-gsa`, `bt-gsa`, `et-gsa`, `dt-gsa`, `markov-gsa`, `ft-tornado`, `bt-tornado`, `et-tornado`, `dt-tornado`, `markov-tornado` |
 | Estimation from data | `dag-estimate`, `dag-external-estimate`, `toc-impact`, `sd-calibration`, `markov-survival` |
 
 1 + 12 + 5 + 8 + 10 + 5 = 41.
@@ -331,9 +331,11 @@ fails for anything that doesn't, or that uses an id not in the registry.
 3. **Edit operations.** `ChatOp` gains a required `step`.
 4. **CLI commands and server routes.** Each module declares `PLACE`: one
    place, or a place per function with a module default
-   (`operations/places.py`). A route built by a shared factory carries its
-   own (`x-latris-place`), so `POST /api/mcda/analyse` is option comparison
-   and `POST /api/ft/analyse` base-case. The server writes every route's
+   (`operations/places.py`). A route built from an operation's spec, or by a
+   shared factory, carries its own (`x-latris-place`): `<type> analyse`
+   (`operations/specs/_formalism.analyse_op`) takes the step of the type's
+   main analysis, so `POST /api/mcda/analyse` is option comparison and
+   `POST /api/ft/analyse` base-case. The server writes every route's
    place into its OpenAPI entry; `latris capabilities` lists every command
    with its place; the CLI reference opens with a generated index by place.
    A composite also declares what it can carry out (`CARRIES`).
@@ -341,7 +343,7 @@ fails for anything that doesn't, or that uses an id not in the registry.
    subject. Model-type topics are at model type selection, where people read
    what each type is for. The older free-text `category` stays until the app
    groups by place.
-6. **Checkpoints and readiness.** Both read stages from the registry. The
+6. **Checkpoints and gates.** Both read stages from the registry. The
    values checkpoint finds sensitivity analyses by step (fixes #61).
 7. **Capabilities.** `latris capabilities` and `GET /api/analyses` serve the
    place with each entry, and the registry itself, so a surface generating

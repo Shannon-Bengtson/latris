@@ -68,7 +68,7 @@ def test_add_run_show_waive_retire(channel: Path) -> None:
     ran = runner.invoke(app, ["test", "run"])
     assert ran.exit_code == 0  # a failing test refuses nothing
     assert "passed" in ran.output and "failed" in ran.output and "2 tests: 1 passed, 1 failed." in ran.output
-    listed = _json("test", "list")["result"]
+    listed = _json("test", "list")["result"]["tests"]
     assert [(t["id"], t["state"]) for t in listed] == [(deeper["id"], "passed"), (low["id"], "failed")]
 
     shown = runner.invoke(app, ["test", "show", low["id"]]).output
@@ -81,8 +81,8 @@ def test_add_run_show_waive_retire(channel: Path) -> None:
     refused = runner.invoke(app, ["test", "remove", low["id"]])
     assert refused.exit_code != 0 and "retire it" in refused.output
     assert _json("test", "retire", low["id"], "--rationale", "Not a real expectation.")["result"]["retired"]
-    assert [t["id"] for t in _json("test", "list")["result"]] == [deeper["id"]]
-    assert len(_json("test", "list", "--retired")["result"]) == 2
+    assert [t["id"] for t in _json("test", "list")["result"]["tests"]] == [deeper["id"]]
+    assert len(_json("test", "list", "--retired")["result"]["tests"]) == 2
 
 
 def test_an_agent_proposes_a_test_and_needs_the_person_to_confirm_it(channel: Path, monkeypatch) -> None:
@@ -109,7 +109,7 @@ def test_a_network_test_observes_a_state_and_reads_a_probability(tmp_path: Path,
                  "--do", "Air Quality Index=good", "--expect", "decreases",
                  "--rationale", "Cleaning the air helps, however it is done.")["result"]
     assert done["setup_words"] == "Air Quality Index made good"
-    ran = _json("test", "run")["result"]
+    ran = _json("test", "run")["result"]["ran"]
     assert [t["state"] for t in ran] == ["passed", "passed"]
     no_state = runner.invoke(app, ["test", "add", "magnitude", "-m", "bn", "--observe", "Respiratory Health",
                                    "--max", "1", "--rationale", "x"])
@@ -128,7 +128,7 @@ def test_the_other_kinds_and_edit_from_the_command_line(channel: Path) -> None:
     known = run("add", "limiting-case", "--observe", "Velocity", "--set", "Roughness=0.03", "--equals", "2",
                 "--tolerance", "5%", "--rationale", "A hand calculation.")
     assert known["criterion_words"] == "Velocity is 2 (within 5%)"
-    assert [t["state"] for t in run("run")] == ["passed", "passed", "failed"]
+    assert [t["state"] for t in run("run")["ran"]] == ["passed", "passed", "failed"]
 
     edited = run("edit", known["id"], "--equals", "1", "--clear", "tolerance", "--rationale", "Checked again.")
     assert (edited["criterion"]["equals"], edited["criterion"]["tolerance"]) == (1, None)
@@ -141,7 +141,7 @@ def test_the_other_kinds_and_edit_from_the_command_line(channel: Path) -> None:
           "--rationale", "x"], "not both"),
         (["add", "ordering", "--observe", "Discharge", "--above", "Velocity", "--rationale", "x"],
          "different units"),
-        (["edit", known["id"], "--clear", "equals"], "--clear takes"),
+        (["edit", known["id"], "--clear", "equals"], "is not one of"),
     ):
         result = runner.invoke(app, ["test", *args])
         assert result.exit_code != 0 and message in " ".join(result.output.split()), result.output

@@ -70,22 +70,18 @@ def test_get_model_type_not_found(client: TestClient) -> None:
     assert resp.status_code in (404, 422, 500)
 
 
-# ── Readiness ─────────────────────────────────────────────────────────
+# ── The structure check (``/api/checks/structure``) ───────────────────
 
 
-def test_all_readiness(client: TestClient) -> None:
-    resp = client.get("/api/model-types/readiness")
+def test_all_structures(client: TestClient) -> None:
+    resp = client.get("/api/checks/structure", params={"every_type": True})  # without it, the project's own types
     assert resp.status_code == 200
     results = resp.json()
-    assert isinstance(results, list)
     assert len(results) >= 1
-    # Each entry should have a type_id and some score
     for r in results:
-        assert "type_id" in r or "model_type_id" in r or "id" in r
+        assert {"model_type", "score", "ready", "problems"} <= set(r)
 
 
-def test_single_type_readiness(client: TestClient) -> None:
-    resp = client.get("/api/model-types/cld/readiness")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert isinstance(data, dict)
+def test_one_structure(client: TestClient) -> None:
+    data = client.get("/api/checks/structure", params={"model_type": "cld"}).json()[0]
+    assert data["model_type"] == "cld" and isinstance(data["problems"], list)

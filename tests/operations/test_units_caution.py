@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from latris.operations._units import caution, cautions
 from latris.operations.build import build_from_spec, load_spec
 from latris.operations.init import init_project
+from latris.operations.units import caution, cautions
 
 
 @pytest.mark.parametrize("spec", ["megametre ** 3", "megameter**3", "Mm**3", "kilogram / Mm**3", "gigameter**3"])

@@ -15,6 +15,7 @@ from latris.ai.context._shared import (
     _project_activity_summary,
     _relevant_assumptions_exclusions,
 )
+from latris.operations.project import active_model_type
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
 from latris.schema import ChallengeLog, EvidenceLog, QuestionLog, ReferenceLibrary
@@ -226,7 +227,7 @@ def _build_scan_evidence_gaps(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
     refs = load_model(ReferenceLibrary, paths.references_yaml)
     evidence = load_model(EvidenceLog, paths.evidence_yaml)
     asex = _relevant_assumptions_exclusions(paths)
-    model_type = inputs.get("model_type", "cld")
+    model_type = active_model_type(inputs.get("model_type"), root=paths.root)
 
     entity_lines = [f'- "{e.label}" ({e.kind}, id={e.id})' for e in substrate.entities]
     edge_lines = []

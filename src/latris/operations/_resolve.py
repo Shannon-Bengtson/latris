@@ -9,12 +9,8 @@ Users rarely type full 26-char ULIDs. These helpers accept:
 
 from __future__ import annotations
 
+from latris.operations.errors import ResolveError
 from latris.schema import Edge, Entity
-
-
-class ResolveError(ValueError):
-    """Raised when a reference cannot be resolved uniquely."""
-
 
 _MIN_PREFIX = 4
 

@@ -1,0 +1,36 @@
+# Model-type ids written in shared code, per module (tests/test_no_type_tables.py; latris#153).
+# Only goes down: move the table onto the type's formalism, or derive it from the registry.
+ai/adapters/mock_fixtures.py 3
+ai/context/_shared.py 1
+ai/context/model.py 3
+ai/prompts/_spec.py 2
+ai/proposals/_shared.py 1
+cli/export_cmd.py 2
+exporters/dot.py 2
+exporters/markdown.py 1
+exporters/narrative.py 1
+operations/_activations.py 3
+operations/_sampling.py 9
+operations/analysis.py 4
+operations/build.py 4
+operations/checkpoints.py 1
+operations/equation_model.py 1
+operations/estimation.py 1
+operations/estimation_brief.py 1
+operations/feedback.py 2
+operations/findings.py 7
+operations/formalisms/__init__.py 12
+operations/formalisms/_psa.py 13
+operations/formalisms/_risk_mc.py 6
+operations/formalisms/global_sensitivity.py 9
+operations/foundations.py 30
+operations/global_sensitivity.py 7
+operations/impact.py 1
+operations/process_tracing.py 1
+operations/psa.py 30
+operations/risk_uncertainty.py 19
+operations/share_link.py 3
+operations/survival.py 8
+schema/attributes.py 3
+schema/settings.py 8
+server/state.py 2

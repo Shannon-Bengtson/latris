@@ -16,6 +16,7 @@ from latris.ai.context._shared import (
     _past_interactions_for_target,
     _project_activity_summary,
 )
+from latris.operations.project import active_model_type
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import DescriptionSet, EvidenceLog, PolaritySet, ReferenceLibrary
@@ -167,7 +168,7 @@ def _build_challenge_edge(paths: ProjectPaths, inputs: dict[str, Any]) -> Contex
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
     edge_id = inputs.get("edge_id", "")
-    model_type = inputs.get("model_type", "cld")
+    model_type = active_model_type(inputs.get("model_type"), root=paths.root)
     edge = next((e for e in substrate.edges if e.id == edge_id), None)
     if edge is None:
         raise ValueError(f"unknown edge_id {edge_id!r}")
@@ -332,7 +333,7 @@ def _build_edge_reclassify(paths: ProjectPaths, inputs: dict[str, Any]) -> Conte
     """
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
-    model_type = inputs.get("model_type", "cld")
+    model_type = active_model_type(inputs.get("model_type"), root=paths.root)
 
     label_by_id = {e.id: e.label for e in substrate.entities}
     descs = load_model(DescriptionSet, paths.descriptions_yaml)
@@ -384,11 +385,12 @@ def _build_completeness_gate(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
     """Context builder for AI interrogation Phase 2c CompletenessGate."""
     from latris.operations.completeness import load_report
     from latris.operations.interpret import coverage_ratio
-    from latris.schema import ExclusionLog
+    from latris.operations.provenance import load_entries
+    from latris.schema import Exclusion
 
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
-    model_type = inputs.get("model_type", "cld")
+    model_type = active_model_type(inputs.get("model_type"), root=paths.root)
     claims = inputs.get("claims", [])
 
     cited, total, ratio = coverage_ratio(model_type, paths)
@@ -418,13 +420,8 @@ def _build_completeness_gate(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
         if mv.disposition == "added_to_model"
     ]
 
-    # Project-wide ExclusionLog statements (legacy / human-authored).
-    log = (
-        load_model(ExclusionLog, paths.exclusions_yaml)
-        if paths.exclusions_yaml.exists()
-        else ExclusionLog()
-    )
-    project_exclusions = [f"- {ex.statement}" for ex in log.entries]
+    # What the project leaves out on purpose (its standing exclusions).
+    project_exclusions = [f"- {ex.statement}" for ex in load_entries(paths, Exclusion).entries if ex.closed is None]
     activity = _project_activity_summary(paths)
 
     user_message = (

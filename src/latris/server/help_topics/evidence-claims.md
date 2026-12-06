@@ -1,6 +1,5 @@
 ---
 title: Evidence and Claims
-category: evidence
 summary: How references and datasets support specific model attributes.
 place: evidence
 ---
@@ -20,7 +19,7 @@ Latris does not treat a reference as evidence for an entire node or edge by defa
 
 Each evidence link carries five orthogonal axes so a reviewer can answer five separate questions about it:
 
-- **Who proposed it?** `verified_by`: human or ai.
+- **Who proposed it?** Its origin: a person, or an AI (`ai-proposed`). An AI agent running `latris evidence add` attaches the citation as its proposal.
 - **What did the proposer see?** `source_access`: title only, abstract, full-text chunk, or full text.
 - **Does the source actually support the specific claim?** `support_verdict`: unverified, supports, contradicts, orthogonal, or insufficient extract — the result of someone reading it.
 - **Is it offered for the claim or against it?** `stance`: for or against. Citing a source as against a claim (`--contradicts`) sets the stance; it stays unchecked until someone reads it.

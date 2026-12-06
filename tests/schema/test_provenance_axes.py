@@ -52,14 +52,13 @@ def test_description_entry_defaults():
 def test_evidence_link_defaults():
     """Evidence no longer carries the vestigial `verification` field
     or `reviewed_by_human` flag (Phase 1 of the AI interrogation layer).
-    The new audit axes are verified_by, source_access, support_verdict,
+    The new audit axes are source_access, support_verdict,
     quote, and quote_location."""
     e = _evidence(target_id="x", attribute="polarity", bibkey="ref1")
     assert e.origin == "human-direct"
     assert e.source_id is None
     assert e.checked is None and e.statement == "" and e.rationale == "" and e.closed is None
     # New axes — conservative defaults.
-    assert e.verified_by == "human"
     assert e.source_access == "title_only"
     assert e.support_verdict == "unverified"
     assert e.quote is None
@@ -241,7 +240,7 @@ def test_evidence_link_with_full_audit_trail():
         target_id="edge_01ABC",
         attribute="polarity",
         bibkey="smith2023",
-        verified_by="ai",
+        origin="ai-proposed",
         source_access="full_text_chunk",
         support_verdict="supports",
         quote="Lower prices increase demand in liquid markets.",
@@ -251,7 +250,7 @@ def test_evidence_link_with_full_audit_trail():
             offset=440,
         ),
     )
-    assert link.verified_by == "ai"
+    assert link.origin == "ai-proposed"
     assert link.source_access == "full_text_chunk"
     assert link.support_verdict == "supports"
     assert link.quote_location is not None

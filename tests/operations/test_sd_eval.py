@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from latris.operations._sd_eval import EquationError, Evaluator, interpolate, parse, slugify
-from latris.operations._units import UnitError, describe, parse_unit, quantity
+from latris.operations.units import UnitError, describe, parse_unit, quantity
 from latris.schema.sd import SDTableEntry, TablePoint
 
 

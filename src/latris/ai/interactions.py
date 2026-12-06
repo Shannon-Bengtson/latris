@@ -116,6 +116,23 @@ def apply_proposal(proposal, paths, *, interaction_id: str, model_id: str) -> li
         return proposal.apply(paths)
 
 
+def set_built_proposal(query: str, proposal_json: str, *, root: Path | None = None) -> str:
+    """Record the proposal Latris built from an interaction's response (``AIInteraction.built_proposal``), so
+    applying it later, from any surface, applies what the person was shown. Returns the commit."""
+    from ..repo.yaml_io import rewrite_jsonl
+
+    paths = require_project(root)
+    target = get_interaction(query, root=paths.root)
+    records = list(iter_interactions(root=paths.root))
+    for r in records:
+        if r.id == target.id:
+            r.built_proposal = proposal_json
+    rewrite_jsonl(records, paths.interactions_jsonl)
+    return auto_commit(paths.root, subject=f"AI interaction {target.id[:20]}…: proposal built",
+                       body=f"prompt: {target.prompt_name}", provenance="human-authored",
+                       paths=[paths.interactions_jsonl])
+
+
 def iter_interactions(root: Path | None = None) -> Iterable[AIInteraction]:
     """Iterate validated AIInteraction records."""
     paths = require_project(root)
@@ -167,7 +184,9 @@ def get_interaction(
     if len(prefix) > 1:
         ids = ", ".join(r.id for r in prefix)
         raise ValueError(f"interaction prefix {query!r} is ambiguous (matches: {ids})")
-    raise ValueError(f"no interaction matches {query!r}")
+    from latris.operations.errors import NotFoundError
+
+    raise NotFoundError(f"no interaction matches {query!r}")
 
 
 def set_adoption(

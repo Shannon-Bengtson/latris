@@ -33,6 +33,7 @@ from typing import Any
 from latris.operations import _ft_engine as engine
 from latris.operations._actor import check
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
+from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -147,13 +148,6 @@ def set_probability(
 
 
 @dataclass
-class FTProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Tree:
     labels: dict[str, str]
     events: dict[str, str]
@@ -161,7 +155,7 @@ class Tree:
     gates: dict[str, FTGateEntry]
     probabilities: dict[str, FTProbabilityEntry]
     top: str | None
-    problems: list[FTProblem] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
     outside_inputs: list[tuple[str, str]] = field(default_factory=list)  # (from, to) left out of the tree
 
     def engine_gates(self) -> engine.Gates:
@@ -209,29 +203,29 @@ def _tree_inputs(substrate: Substrate, events: dict[str, str]) -> tuple[dict[str
     return inputs, outside
 
 
-def _event_problems(events: dict[str, str], inputs: dict[str, list[str]], gates: dict[str, Any]) -> list[FTProblem]:
+def _event_problems(events: dict[str, str], inputs: dict[str, list[str]], gates: dict[str, Any]) -> list[Problem]:
     """A gated event needs a gate and inputs (and a vote it can reach); a leaf takes no inputs."""
-    problems: list[FTProblem] = []
+    problems: list[Problem] = []
     for eid, t in events.items():
         n_in = len(inputs.get(eid, []))
         if t not in GATED:
             if n_in:
-                problems.append(FTProblem(eid, "ft_leaf_has_inputs", f"{EVENT_NAMES[t]} with input events: make it "
+                problems.append(Problem(eid, "ft_leaf_has_inputs", f"{EVENT_NAMES[t]} with input events: make it "
                                                                       "an intermediate event with a gate."))
             continue
         if eid not in gates:
-            problems.append(FTProblem(eid, "ft_no_gate", "No gate: say whether its inputs combine with and, "
+            problems.append(Problem(eid, "ft_no_gate", "No gate: say whether its inputs combine with and, "
                                                          "or, or vote (`latris ft gate`)."))
         if n_in == 0:
-            problems.append(FTProblem(eid, "ft_no_inputs", "No input events: link the events that cause it, "
+            problems.append(Problem(eid, "ft_no_inputs", "No input events: link the events that cause it, "
                                                            "or make it a basic or undeveloped event."))
         g = gates.get(eid)
         if g and g.gate == "vote" and g.k and g.k > n_in:
-            problems.append(FTProblem(eid, "ft_vote_k", f"Vote gate needs {g.k} of {n_in} input(s)."))
+            problems.append(Problem(eid, "ft_vote_k", f"Vote gate needs {g.k} of {n_in} input(s)."))
     return problems
 
 
-def _not_in_tree(events: dict[str, str], inputs: dict[str, list[str]], top: str) -> list[FTProblem]:
+def _not_in_tree(events: dict[str, str], inputs: dict[str, list[str]], top: str) -> list[Problem]:
     reach: set[str] = set()
     stack = [top]
     while stack:
@@ -239,7 +233,7 @@ def _not_in_tree(events: dict[str, str], inputs: dict[str, list[str]], top: str)
         if n not in reach:
             reach.add(n)
             stack.extend(inputs.get(n, []))
-    return [FTProblem(eid, "ft_not_in_tree", "Doesn't lead to the top event.") for eid in events if eid not in reach]
+    return [Problem(eid, "ft_not_in_tree", "Doesn't lead to the top event.") for eid in events if eid not in reach]
 
 
 def load_tree(*, root: Path | None = None) -> Tree:
@@ -251,24 +245,24 @@ def load_tree(*, root: Path | None = None) -> Tree:
     gates = {g.target_id: g for g in get_gates(root=paths.root).entries if g.target_id in events}
     probs = {p.target_id: p for p in get_probabilities(root=paths.root).entries if p.target_id in events}
 
-    problems: list[FTProblem] = []
+    problems: list[Problem] = []
     tops = [eid for eid, t in events.items() if t == "top_event"]
     if not tops:
-        problems.append(FTProblem(None, "ft_no_top", "No top event: say which undesired event the tree explains."))
+        problems.append(Problem(None, "ft_no_top", "No top event: say which undesired event the tree explains."))
     for t in tops[1:]:
-        problems.append(FTProblem(t, "ft_many_tops", "A fault tree has one top event; make the others "
+        problems.append(Problem(t, "ft_many_tops", "A fault tree has one top event; make the others "
                                                       "intermediate events or build a tree for each."))
     problems += _event_problems(events, inputs, gates)
     cyc = _find_cycle(list(events), inputs)
     if cyc:
-        problems.append(FTProblem(cyc, "ft_cycle", "The tree loops back on itself through this event."))
+        problems.append(Problem(cyc, "ft_cycle", "The tree loops back on itself through this event."))
     elif len(tops) == 1:
         problems += _not_in_tree(events, inputs, tops[0])
     return Tree(labels=labels, events=events, inputs=dict(inputs), gates=gates, probabilities=probs,
                 top=tops[0] if len(tops) == 1 else None, problems=problems, outside_inputs=outside)
 
 
-def structure_problems(*, root: Path | None = None) -> list[FTProblem]:
+def structure_problems(*, root: Path | None = None) -> list[Problem]:
     return load_tree(root=root).problems
 
 
@@ -284,7 +278,7 @@ def analyse(*, max_order: int | None = None, root: Path | None = None) -> dict[s
     payload: dict[str, Any] = {
         "top": lab.get(tree.top) if tree.top else None,
         "counts": {t: sum(1 for v in tree.events.values() if v == t) for t in FT_EVENT_TYPES},
-        "problems": [{"label": lab.get(p.target_id or "", "(tree)"), "gap_type": p.gap_type, "message": p.message}
+        "problems": [{"label": lab.get(p.target_id or "", "(tree)"), "kind": p.kind, "message": p.message}
                      for p in tree.problems],
         "outside_inputs": [f"{lab.get(a, a)} → {lab.get(b, b)}" for a, b in tree.outside_inputs],
         "max_order": max_order,

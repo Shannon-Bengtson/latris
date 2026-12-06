@@ -94,7 +94,7 @@ class M:
         )
 
     def problems(self, **settings) -> set[str]:
-        return {p.gap_type for p in analyse(*self.args(**settings))[1]}
+        return {p.kind for p in analyse(*self.args(**settings))[1]}
 
     def run(self, **settings):
         return simulate(build_model(*self.args(**settings)))
@@ -313,7 +313,7 @@ def test_algebraic_loop_detected():
     m.aux("B", "a * 2", "liter", inputs=["a"])
     m.edge("b", "a", "causal")
     probs = analyse(*m.args())[1]
-    loops = [p for p in probs if p.gap_type == "algebraic_loop"]
+    loops = [p for p in probs if p.kind == "algebraic_loop"]
     assert loops and "A" in loops[0].message and "B" in loops[0].message
 
 
@@ -414,7 +414,7 @@ def test_every_problem_is_reported_in_phase_order():
 
     model, problems = analyse(*m.args())
     assert model is None
-    assert [(p.target_id, p.gap_type) for p in problems] == [
+    assert [(p.target_id, p.kind) for p in problems] == [
         ("mystery", "unclassified"),
         ("e5", "flow_edge_invalid"),
         ("drift", "flow_not_connected"),
@@ -438,4 +438,4 @@ def test_every_problem_is_reported_in_phase_order():
     assert all(p.severity == "gap" for p in problems)
     # Sharing its map with a loop map, the diagram-only links are advisories, listed after the gaps.
     _, lenient = analyse(*m.args(), lenient=True)
-    assert [(p.gap_type, p.severity) for p in lenient[-1:]] == [("unused_information_link", "advisory")]
+    assert [(p.kind, p.severity) for p in lenient[-1:]] == [("unused_information_link", "advisory")]

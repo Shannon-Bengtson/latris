@@ -46,7 +46,7 @@ def test_set_polarity_on_edge(client: TestClient, two_nodes_and_edge) -> None:
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["target_id"] == edge.id
+    assert data["result"]["target_id"] == edge.id
     assert len(data["commit_sha"]) == 40
 
 
@@ -57,7 +57,7 @@ def test_set_polarity_negative(client: TestClient, two_nodes_and_edge) -> None:
         json={"value": "-"},
     )
     assert resp.status_code == 200
-    assert resp.json()["target_id"] == edge.id
+    assert resp.json()["result"]["target_id"] == edge.id
 
 
 # ── Get attributes ────────────────────────────────────────────────────

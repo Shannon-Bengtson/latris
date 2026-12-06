@@ -12,15 +12,11 @@ from latris.ai.adapters.base import ChatAdapter, ChatResult
 from latris.ai.adapters.mock_adapter import MockAdapter
 
 MOCK_ENV_VAR = "LATRIS_AI_MOCK"
-# One-release back-compat: environments exported before the rename (and the
-# private app repo's CI during the transition) may still set the old name.
-_LEGACY_MOCK_ENV_VAR = "GRAPH_TOOLING_AI_MOCK"
 
 
 def mock_enabled() -> bool:
-    """True when AI mocking is requested via env: ``LATRIS_AI_MOCK``, falling
-    back to the pre-rename ``GRAPH_TOOLING_AI_MOCK`` for one release."""
-    value = os.environ.get(MOCK_ENV_VAR) or os.environ.get(_LEGACY_MOCK_ENV_VAR) or ""
+    """True when AI mocking is requested via env: ``LATRIS_AI_MOCK``."""
+    value = os.environ.get(MOCK_ENV_VAR) or ""
     return value.lower() in ("1", "true", "yes")
 
 

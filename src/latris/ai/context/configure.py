@@ -12,6 +12,7 @@ from latris.ai.context._shared import (
     _load_foundation,
     _load_substrate,
 )
+from latris.operations.project import active_model_type
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import AssumptionLog, DescriptionSet, EvidenceLog, PolaritySet, ReferenceLibrary
@@ -20,7 +21,7 @@ from latris.schema import AssumptionLog, DescriptionSet, EvidenceLog, PolaritySe
 def _build_suggest_edge_polarities(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
-    model_type = inputs.get("model_type", "cld")
+    model_type = active_model_type(inputs.get("model_type"), root=paths.root)
     edges_in = inputs.get("edges", [])
     source_hint = inputs.get("source_hint", "ai")
 

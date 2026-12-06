@@ -37,7 +37,7 @@ class EventTreePredictor:
         self.ends: list[str] = []
         self.fkey: str | None = None
         if tree.problems:
-            self.problems = ["the event tree is incomplete; `latris et check` lists what's missing"]
+            self.problems = ["the event tree is incomplete; run `latris check structure --type event_tree`"]
             return
         payload = et.analyse(root=paths.root)
         if not payload["quantified"]:

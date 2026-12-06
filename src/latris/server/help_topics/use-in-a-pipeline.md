@@ -1,6 +1,5 @@
 ---
 title: Using a Model Elsewhere (Contract and Predict)
-category: communicate
 summary: Declare a model's inputs and outputs, then run it from a script on a version you pin.
 place: use
 ---
@@ -19,7 +18,7 @@ Every model type that computes something from inputs can have a contract: equati
 `latris contract init equation_model` drafts one from the model: what the model treats as given goes in, what it is for comes out. Then prune it. Every input is a promise to whoever calls the model, so expose only what a caller should set.
 
 - `latris contract available <model type>` lists everything the model could expose.
-- `latris contract input <model type> <factor> --name depth --min 0.2 --max 3` adds or changes an input: its name, units, default and valid range. For a Bayesian network an input is a factor's state, observed (`--observe`) or made so (`--set`).
+- `latris contract input <model type> <factor> --name depth --min 0.2 --max 3` adds or changes an input: its name, units, default and valid range. For a Bayesian network an input is a factor's state, observed (`--mode observe`, the default) or made so (`--mode set`).
 - Some factors hold several things a caller could set: a bow-tie barrier has a failure probability and a status, and an event-tree heading has a probability on each branch. Each one is named by its **cell** (listed by `contract available`): `latris contract input bow_tie "Gas detection" --cell bow_tie:status`. What belongs to the whole model rather than one factor, such as a Markov model's discount rate, is named `model`: `latris contract input markov model --cell markov:discount_rate`.
 - `latris contract output <model type> <factor>` adds an output. A system dynamics variable can be returned as its whole run (`--kind series`) or as one value of it (`--metric final`, `peak`, `mean`…).
 - `latris contract show` prints the contract; `latris contract check` says whether it still fits the model.

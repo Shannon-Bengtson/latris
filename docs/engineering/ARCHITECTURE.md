@@ -171,6 +171,9 @@ deliberately thin:
 > A CLI command is one parse + one call into `operations/` + one print.
 > No business logic in `cli/`.
 
+Most commands are now built from an operation's declaration, so the parse
+and the call are generated (see "Operations, described once").
+
 The GUI's Python API server imports `operations/` directly. Same invariants,
 same tests, same schema. See "GUI architecture" below for how the app
 talks to the server.
@@ -211,8 +214,9 @@ src/latris/
 │   ├── evidence.py, challenges.py, provenance.py, views.py
 │   ├── mappings.py, lineage.py, elicitation.py
 │   ├── datasets.py    # upload, apply_operation, versioning, preview
-│   ├── references.py  # CRUD, BibTeX import, DOI import, Semantic Scholar search
-│   ├── readiness.py   # per-model-type readiness assessment
+│   ├── references.py  # CRUD, BibTeX import, DOI import, OpenAlex search
+│   ├── checks/        # facts, no stage: structure.py (each type's problems + score), integrity.py, coherence.py
+│   ├── gates/         # stage gates: what moving on to each stage asks (stages.py), the handover list (communicate.py)
 │   ├── graph_analysis.py # pure CLD loop / DAG structural analysis algorithms
 │   ├── activation.py  # registry-driven model type dispatch
 │   ├── _activations.py # model type registrations (CLD, DAG)
@@ -269,7 +273,7 @@ declares a `Formalism` with the hooks the shared code calls:
 
 | Hook | Used by |
 |---|---|
-| `structure_problems`, `validators` (name → gap types), `whole_label` | readiness (`_STRUCTURAL_VALIDATORS`) |
+| `structure_problems`, `validators` (name → problem kinds), `advisories`, `whole_label` | the structure check (`checks/structure.py`: `STRUCTURAL_VALIDATORS`, which adds the two shared graph checks, `acyclicity` and `loops_present`; advisories never block) |
 | `outcome_role`, `outcome_refusal`, `outcome_ids`, `set_outcome` | `view_roles.set_role`, interpretation, `build --spec` `outcome:` |
 | `claims(paths, section)`, `centrality`, `own_implications`, `sensitivity_fallback` | interpretation claims |
 | `results` (`ResultKind`: kind, title, `render`, analysis, `run`, `definition`), `fingerprint_files` | `analysis_results` (report order, staleness; an estimate that writes its values into the model records them as `fitted`, and its fingerprint leaves them out), the report's Results section, `analysis_replay` (build-spec analyses and share links) |
@@ -280,7 +284,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `spec_info` | what applying the values tells the author (`build`'s `info`, e.g. which factors an SD equation reads), shown in chat after the operation |
 | `mermaid` (full diagram) or `mermaid_groups` (columns) | the report's diagram |
 | `cli` (module, command), `routes` (module) | `cli/app.py`, `server/app.py` |
-| `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), Build's connectivity gate, readiness |
+| `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check |
 | `source_label`, `scope_noun`, `loop_claims`, `acyclicity_claims`, `feedback_via_stocks`, `findings_priority` | interpretation wording and claims |
 | `link_attribute` (the value its links carry: CLD polarity, FCM weight) and `link_attribute_step` (where setting it sits: polarity `build.structure`, weight `formalise.values`) | the AI context; the surface manifest's `link_attribute`; `formalisms.attribute_home("polarity")` tells exporters where polarity is stored |
 | `diagram_direction`, `polarity_labels` | the generic Mermaid and DOT sketches |
@@ -290,6 +294,9 @@ declares a `Formalism` with the hooks the shared code calls:
 | `implies_independences` | its links read as a causal DAG, so two factors d-separated by others can be held independent in a dataset (the `implied-independence` test) |
 | `data_tester` (module with `MEASURES`, `observations`, `check` and `evaluate`) | tests against data: the type's outputs at a dataset's held-out rows, fitted on the training rows inside the test where the split says so ([MODEL_TESTING.md](MODEL_TESTING.md)) |
 | `links_from_values` | the Build → Formalise gate: a type whose formulas add its links (the equation model) needn't be connected in Build |
+| `problem` (`operations/uncertainty_problem.ProblemSource`) | uncertainty: the values that can carry a range and a function from them to the type's outputs; global sensitivity (Sobol, Morris) is for every type that declares one, and reads nothing else of it. Monte Carlo is one loop on a problem (`operations/monte_carlo.py`: `draw`, honouring the problem's `correlations` and drawing its sets of probabilities, `evaluate`, and `run`, which summarises; `driver_row` and `driver_table` are the one row and the one report table of what drives a result, for `run` and the PSA alike): the risk types' and the equation model's call `run`, adding only their own columns; the decision tree's and Markov model's PSA draw and evaluate there and add the decision's own results (EVPI, EVPPI, the CEAC), and a Bayesian network's (its problem is `bn_montecarlo.table_problem`, under a scenario's evidence, fixed rows and set factors; the options comparison asks every option on the same draws). System dynamics' outputs are series (`sd_montecarlo.series_problem`): its bands, its options comparison and its tests against data draw and evaluate there too. A problem keeps the random stream its sets were always drawn from (`set_stream`, `point_parts`), so recorded results re-run the same. `tests/operations/test_monte_carlo.py` holds each to the payloads its own loop gave The one-at-a-time tornado (`operations/tornado.py`) runs on it too: a type with a `problem` and no tornado declared at the `analyse.sensitivity` step gets one, its result kind named from its global sensitivity's (`ft-gsa` → `ft-tornado`, `formalisms/tornado.py`), and the foundations entries for both analyses derive their `applies_to` from the formalisms |
+| `ResultKind.methods` | the methods an `analyse.sensitivity` kind offers (`sobol`, `morris`, `tornado`, `sweep`): `latris analyse uncertainty` and `latris analyse sensitivity --method M` (`/api/analysis/uncertainty|sensitivity`, `operations/analyse_step.py`) find a type's kind at the step by it, check the options given against its build-spec analysis, and run it through its own `run`. No two kinds of a type share a method (`tests/operations/test_analyse_step.py`) |
+| `range_slot`, `range_options` | ranges (`operations/ranges.py`): how a person's target names one of its values that can carry a distribution (an `InputSlot`: where it is stored, its current point, its truncation), and which of `quantity`, `given`, `strategy`, `row` it reads; setting, clearing, listing and correlating a range is then the same call for every type, behind one command and route (`latris range set|clear|list|correlate`, `/api/ranges`); there is no per-type setter, and code reads a type's ranges with `ranges.entries`, `by_key` or `by_target`. A clear of a slot with `clears_parts` takes its parts' ranges too (a Bayesian network's table and its rows). Correlations are for the types whose problem sets `ProblemSource.correlated` (their Monte Carlo samples them together). Every type with a `problem` has one (`tests/operations/test_ranges.py`) |
 | `parameter_sources` | evidence coverage for a type whose claims are its own values and formulas, each naming its source (the equation model), not its links |
 | `ResultKind.superseded_by_wider` | which runs reports show (a newer run over a wider scope replaces an older one) |
 
@@ -298,7 +305,11 @@ outside the type's own modules — add a field here instead: `tests/test_no_type
 whole package apart from each type's own code (its operations, CLI, routes, schema), and
 `tests/operations/test_no_type_branches.py` scans the shared layers (`operations/`, `exporters/`,
 `server/`, `ai/`, `diff/`) with a wider pattern (`mt`, `in (...)` lists). Both read the type ids from the
-registry, so a new type is covered when it is registered.
+registry, so a new type is covered when it is registered. A third, `tests/test_no_type_tables.py`,
+catches a type named without a branch: nothing may default to a type, and type ids written as literals
+in shared code (a dict keyed by type, an `applies_to` tuple) only go down, from the per-module counts in
+`tests/type_literals.txt` (latris#153). A type's CLI and route modules count as its own only when its
+formalism declares them (`cli`, `routes`).
 
 Four things stay central on purpose, because each is a single registry or a
 static schema:
@@ -370,6 +381,24 @@ Tight single-source-of-truth helps correctness stay tractable:
 
 If you're touching one of these, pause and think — changes ripple.
 
+## Operations, described once
+
+Each user-facing operation is declared once, in `operations/specs/<group>.py`, with
+`@operation` (`operations/spec.py`): its inputs (a pydantic model, the one definition of its
+options, defaults, validation and help), its output shape, whether it changes the project, its
+place in the workflow, and examples. Two adapters build the surfaces from that declaration:
+`cli/_spec.py` makes the command (a group's CLI module keeps only how the result reads to a
+person) and `server/routes/_spec.py` the route. A change answers `{"result", "commit_sha"}` on
+both; a read answers its result (the CLI's `--json` wraps it as `{"result"}`). Who is acting
+(a person, or an AI agent driving the CLI, and whether it says the person confirmed) reaches the
+operation through `OpContext`, so identity rules hold on every surface.
+
+`tests/test_operation_parity.py` runs every example through the CLI and the route and compares
+the JSON. The few commands that aren't operations are listed there with why: they read this
+machine (`init`, `doctor`, `data add`), hold a key (`ai key`), talk to the shared copy with
+credentials (`sync push`, `version publish`, ...), or write a document rather than a result
+(`export md`, `export dot`).
+
 ## Data flow for a typical mutation
 
 ```
@@ -415,6 +444,29 @@ schema migration. See `SCHEMA_NOTES.md` → "Extensibility hypothesis"
 for per-formalism fit notes and the open design question
 (assumption-as-node vs assumption-as-log) that GSN would force.
 
+## Checks and gates
+
+Three answers to "is this model OK?", each with one module and one surface:
+
+1. **Checks** (`operations/checks/`): is the model well-formed? Facts about its files and structure, with no
+   stage and no judgement. `structure.py` runs each model type's formalism hooks (`Formalism.validators`
+   over `structure_problems`, plus `acyclicity` and `loops_present` where a type names them), the link
+   values it requires, and its `advisories`; every problem is one `checks/problem.Problem` (target, kind,
+   message, severity, label, fix), and the 0–100 score is derived from them. `integrity.py` (references
+   between files resolve) and `coherence.py` (stores that contradict each other) sit beside it.
+   `latris check structure|integrity|coherence`, `/api/checks*`.
+2. **Gates** (`operations/gates/`): can the model move from one stage to the next, and what is left? One
+   function per gate, keyed by the stage it leads into (`stages.py`), composing the checks with what the stage
+   before should leave: a question, a connected map, link values, recorded results, tests, the completeness
+   check's open variables, an interpretation. The gate into Communicate is the handover list
+   (`communicate.py`). Each item says what to do; an item that blocks turns the gate red, and a red gate holds
+   the rest red. `gates.enforce` is how a stage refuses: prose generation calls it, so the CLI and the server
+   refuse alike. `latris gate [<stage>]`, `/api/gates*`.
+3. **The ladder** (`operations/maturity.py`): has a person checked or signed off this thing?
+
+Dependencies run one way: gates read checks and the interpretation; checks read the formalisms; nothing but
+surfaces and checkpoints reads gates. Checkpoints (what to ask the person) stay separate, and read gates.
+
 ## Built and future modules beyond the original M0–M10 plan
 
 Several modules that were originally planned as future namespaces have
@@ -423,13 +475,14 @@ been built:
 | Module | Status | Notes |
 |--------|--------|-------|
 | `operations/datasets.py` + `_data_engine.py` | **built** | Dataset registration, 39 pandas operations, versioning |
-| `operations/references.py` | **built** | CRUD, BibTeX import, DOI import, Semantic Scholar search |
+| `operations/references.py` | **built** | CRUD, BibTeX import, DOI import, OpenAlex search |
 | `operations/lineage.py` | **built** | Milestones, alternatives, version tree |
 | `operations/elicitation.py` | **built** | Session lifecycle, basic Q&A protocol |
-| `operations/readiness.py` | **built** | Per-model-type readiness with structural validators |
+| `operations/checks/` | **built** | Checks: each model type's structure (its formalism's validators, the link values it requires, a score), integrity, coherence |
+| `operations/gates/` | **built** | Stage gates composed from the checks; the gate into Communicate is the handover list |
 | `operations/graph_analysis.py` | **built** | CLD loop analysis + DAG structural analysis (pure algorithms) |
 | `operations/activation.py` + `_activations.py` | **built** | Registry-driven model type dispatch; single-call registration |
-| `operations/formalisms/` | **built** | Formalism plugins: everything a newer model type adds (readiness, outcome, claims, results, build spec, share link, diagram, CLI and routes) in one module each |
+| `operations/formalisms/` | **built** | Formalism plugins: everything a newer model type adds (structure check, outcome, claims, results, build spec, share link, diagram, CLI and routes) in one module each |
 | `operations/view_roles.py` + `schema/roles.py` | **built** | Formalism-specific entity role assignments |
 | `schema/settings.py` | **built** | Per-model-type settings schemas (SD, FCM, Markov) |
 | `operations/compose.py` | **built** | Gather→Build bridge: node/edge suggestions from data, refs, AI |
@@ -601,8 +654,7 @@ function calls. In practice, the server also owns:
   and pushes `state_changed` via WebSocket.
 - **Layout persistence** — `GET/PUT /api/layout` stores canvas positions
   (separate from the git-tracked model data).
-- **Readiness computation** — `GET /api/readiness` and
-  `GET /api/model-types/readiness` compute scores from current state.
+- **Checks and gates** — `GET /api/checks*` and `GET /api/gates*` compute them from current state.
 
 ---
 

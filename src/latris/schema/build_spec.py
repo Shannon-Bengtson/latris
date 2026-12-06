@@ -35,9 +35,9 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Annotated, Any, ClassVar, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field
 
 from latris.schema._base import SchemaModel
 from latris.schema.attributes import PARAMS_HELP, Confidence
@@ -48,23 +48,6 @@ from latris.schema.substrate import EdgeKind, EntityKind
 
 class _Spec(SchemaModel):
     """Shared base for build-spec models (strict; see ``schema._base``)."""
-
-
-class _Reworded(_Spec):
-    """A block whose key was renamed to the shared word (``rationale``, ``statement``).
-
-    A spec written before the rename, and every share link already in circulation, still spells it the old
-    way, so the old key is read as the new one. Nothing writes it."""
-
-    _old_keys: ClassVar[dict[str, str]] = {"reason": "rationale"}
-
-    @model_validator(mode="before")
-    @classmethod
-    def _read_old_keys(cls, data: object) -> object:
-        if not isinstance(data, dict):
-            return data
-        renamed = {old: new for old, new in cls._old_keys.items() if old in data and new not in data}
-        return {renamed.get(key, key): value for key, value in data.items()} if renamed else data
 
 
 class SpecChecked(_Spec):
@@ -110,7 +93,7 @@ class SpecFactor(_Spec):
     checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecLink(_Reworded):
+class SpecLink(_Spec):
     from_: str = Field(alias="from")
     to: str
     kind: EdgeKind | None = None  # default: the model type's own (causal; dependency in an equation model…)
@@ -303,10 +286,8 @@ class SpecDecision(_Spec):
     closed: SpecClosed | None = None  # how it stopped standing, in the model the spec was written from
 
 
-class SpecChallenge(_Reworded):
+class SpecChallenge(_Spec):
     """An open challenge: someone disputes a factor or link."""
-
-    _old_keys: ClassVar[dict[str, str]] = {"argument": "statement"}
 
     statement: str
     # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
@@ -379,7 +360,7 @@ class SpecSDTable(_SpecParam):
     extrapolate: Literal["clamp", "linear"] = "clamp"
 
 
-class SpecUncertainty(_SpecParam, _Reworded):
+class SpecUncertainty(_SpecParam):
     """A distribution over a constant's or stock's value, in its own units."""
 
     node: str
@@ -388,7 +369,7 @@ class SpecUncertainty(_SpecParam, _Reworded):
     rationale: str = ""
 
 
-class SpecScenario(_Reworded):
+class SpecScenario(_Spec):
     """A named what-if: ``set`` holds 'Variable=value [units]' assignments."""
 
     name: str
@@ -478,7 +459,7 @@ class SpecFTProbability(_Spec):
     notes: str | None = None
 
 
-class SpecRiskUncertainty(_SpecParam, _Reworded):
+class SpecRiskUncertainty(_SpecParam):
     """How uncertain a risk model's number is, for Monte Carlo: a fault-tree event's probability, a bow-tie
     barrier's PFD or threat's frequency, an event-tree heading's P(yes) (``given`` its condition, as in the
     probability entry) or initiating frequency.
@@ -651,7 +632,7 @@ class SpecEquationFormula(_SpecParam):
     checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecEquationUncertainty(_SpecParam, _Reworded):
+class SpecEquationUncertainty(_SpecParam):
     """A distribution over an input's or parameter's value, in its own units."""
 
     node: str
@@ -662,7 +643,7 @@ class SpecEquationUncertainty(_SpecParam, _Reworded):
     checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecEquationScenario(_SpecParam, _Reworded):
+class SpecEquationScenario(_SpecParam):
     """A named set of input values: ``set`` holds 'Quantity=value [units]' assignments."""
 
     name: str
@@ -749,7 +730,7 @@ class SpecArgumentMap(_Spec):
     claims: list[SpecArgumentClaim] = Field(default_factory=list)
 
 
-class SpecPsaRange(_SpecParam, _Reworded):
+class SpecPsaRange(_SpecParam):
     """How uncertain a decision tree's or Markov model's input is, for probabilistic sensitivity analysis.
 
     ``target`` names a factor or a link ('A -> B'); ``quantity`` says which of its numbers (decision tree:
@@ -768,7 +749,7 @@ class SpecPsaRange(_SpecParam, _Reworded):
     checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
-class SpecPsaCorrelation(_SpecParam, _Reworded):
+class SpecPsaCorrelation(_SpecParam):
     """Two ranged values that move together (``rho``, a rank correlation): each end named as in
     :class:`SpecPsaRange`, with its quantity and (Markov) strategy where needed."""
 
@@ -939,7 +920,7 @@ class SpecNoisyOr(_SpecParam):
     active: str | None = None  # the node's state the causes push toward (the effect happening)
 
 
-class SpecBNUncertainty(_SpecParam, _Reworded):
+class SpecBNUncertainty(_SpecParam):
     """How well a probability table is known: worth about ``n`` observations (``row``: one row only)."""
 
     node: str
@@ -948,7 +929,7 @@ class SpecBNUncertainty(_SpecParam, _Reworded):
     rationale: str = ""
 
 
-class SpecBNScenario(_Reworded):
+class SpecBNScenario(_Spec):
     """A named what-if over the network. ``observe``/``set``: {factor: state}; ``soft``/``likelihood``:
     {factor: {state: value}}; ``tables``: 'Factor[Parent=state,…]=p1,p2,…' or 'Factor=p1,p2,…'."""
 
@@ -1152,15 +1133,6 @@ class _Analysis(_Spec):
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True, json_schema_extra=_describe_options)
 
-    @model_validator(mode="before")
-    @classmethod
-    def _drop_empty_foreign_keys(cls, data: Any) -> Any:
-        # Specs and links written before analyses were typed carried every option of every kind; an
-        # empty one this kind doesn't take is dropped, a set one is still refused.
-        if isinstance(data, dict):
-            return {k: v for k, v in data.items() if k in cls.model_fields or v not in (None, {}, [], "")}
-        return data
-
 
 class _Settings(_Analysis):
     # initial_time, final_time, dt, saveper, method, time_units
@@ -1276,6 +1248,7 @@ class BnSensitivityAnalysis(_Target):
 
     kind: Literal["bn_sensitivity"]
     evidence: dict[str, str] = Field(default_factory=dict)
+    interventions: dict[str, str] = Field(default_factory=dict)  # factors SET to a state (the do-operator)
 
 
 class TocCheckAnalysis(_Analysis):
@@ -1459,6 +1432,15 @@ class GsaAnalysis(_Analysis):
     evidence: dict[str, str] = Field(default_factory=dict)  # BN: the question's observed states
 
 
+class TornadoAnalysis(_Analysis):
+    """One-at-a-time sensitivity (a tornado) of a fault tree, bow-tie, event tree, decision tree or Markov
+    model: each input with a range swung from its 5th to its 95th percentile, the rest at their points.
+    ``output``: the result to headline."""
+
+    kind: Literal["ft_tornado", "bt_tornado", "et_tornado", "dt_tornado", "markov_tornado"]
+    output: str | None = None
+
+
 class ArgumentAnalyseAnalysis(_Analysis):
     """Argument map: whether the conclusion stands, its reasons, objections and linchpins."""
 
@@ -1506,7 +1488,7 @@ ANALYSIS_MODELS: tuple[type[_Analysis], ...] = (
     EtAnalyseAnalysis, RiskMonteCarloAnalysis, DagEstimateAnalysis, DagExternalEstimateAnalysis,
     FcmInferAnalysis, McdaAnalyseAnalysis,
     SdCalibrateAnalysis, MarkovFitSurvivalAnalysis, AchAnalyseAnalysis, DtAnalyseAnalysis, MarkovAnalyseAnalysis,
-    PsaAnalysis, GsaAnalysis, ArgumentAnalyseAnalysis,
+    PsaAnalysis, GsaAnalysis, TornadoAnalysis, ArgumentAnalyseAnalysis,
     EqEvaluateAnalysis, EqSweepAnalysis, EqMonteCarloAnalysis,
 )
 
@@ -1517,7 +1499,8 @@ SpecAnalysis = Annotated[
     | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | DagExternalEstimateAnalysis
     | FcmInferAnalysis | McdaAnalyseAnalysis
     | SdCalibrateAnalysis | MarkovFitSurvivalAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis
-    | PsaAnalysis | GsaAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis | EqMonteCarloAnalysis,
+    | PsaAnalysis | GsaAnalysis | TornadoAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis
+    | EqMonteCarloAnalysis,
     Field(discriminator="kind"),
 ]
 

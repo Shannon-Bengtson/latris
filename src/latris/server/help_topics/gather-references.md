@@ -1,6 +1,5 @@
 ---
 title: References Workspace
-category: evidence
 summary: Import, search, review, and reuse citations as project evidence.
 place: evidence
 ---

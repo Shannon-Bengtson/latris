@@ -110,11 +110,9 @@ def _foundation_summary(
 ) -> str:
     """Return a project-context block for inclusion in user messages.
 
-    Drop-in replacement for the legacy
-    ``f"Modelling question: {foundation.statement}\\n\\n"`` line. Threads
-    the project ``background`` and ``boundary``/``exclusions`` into every
-    prompt's user message so AI suggestions are project-aware. Trailing
-    blank line keeps existing block separation intact.
+    Threads the project ``background`` and ``boundary``/``exclusions`` into
+    every prompt's user message so AI suggestions are project-aware. Ends
+    with a blank line, separating it from the next block.
     """
     lines = [
         f"{header}: {foundation.statement}",

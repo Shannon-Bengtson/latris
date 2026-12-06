@@ -53,7 +53,7 @@ def test_get_current_version(client: TestClient) -> None:
 
 def test_create_milestone(client: TestClient) -> None:
     resp = client.post("/api/lineage/milestone", json={"name": "Draft 1"})
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     data = resp.json()
     assert data["result"]["name"] == "Draft 1"
     assert data["result"]["maturity"] == "proposed"
@@ -65,7 +65,7 @@ def test_create_approved_milestone(client: TestClient) -> None:
         "/api/lineage/milestone",
         json={"name": "v1", "maturity": "signed-off"},
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert resp.json()["result"]["maturity"] == "signed-off"
 
 
@@ -77,12 +77,12 @@ def test_create_alternative(client: TestClient, project: Path) -> None:
         "/api/lineage/alternative",
         json={"name": "What-if scenario"},
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     data = resp.json()
     assert data["result"]["relationship"] == "alternative"
-    assert data["branch"].startswith("lineage/")
+    assert data["result"]["branch"].startswith("lineage/")
     # Server should now be on the new branch.
-    assert git.current_branch(project) == data["branch"]
+    assert git.current_branch(project) == data["result"]["branch"]
 
 
 # -- POST /api/lineage/switch --
@@ -91,7 +91,7 @@ def test_create_alternative(client: TestClient, project: Path) -> None:
 def test_switch_version(client: TestClient, project: Path) -> None:
     # Create an alternative.
     alt = client.post("/api/lineage/alternative", json={"name": "Alt"})
-    assert alt.status_code == 201
+    assert alt.status_code == 200
     assert git.current_branch(project) != "main"
 
     # Switch back to main.
@@ -154,7 +154,7 @@ def test_set_preferred(client: TestClient) -> None:
     # Set the alternative as preferred.
     resp = client.post("/api/lineage/preferred", json={"version_query": alt_id})
     assert resp.status_code == 200
-    assert resp.json()["version_id"] == alt_id
+    assert resp.json()["result"]["version_id"] == alt_id
 
     # Verify the tree shows it as preferred.
     tree = client.get("/api/lineage/tree").json()
@@ -193,15 +193,15 @@ def test_restore_from_milestone(client: TestClient, project: Path) -> None:
     from latris.operations.nodes import add_node, list_nodes
 
     add_node("Kept", root=project)
-    assert client.post("/api/lineage/milestone", json={"name": "M1"}).status_code == 201
+    assert client.post("/api/lineage/milestone", json={"name": "M1"}).status_code == 200
     add_node("Later", root=project)
 
     resp = client.post("/api/lineage/restore", json={"milestone_query": "M1", "name": "Back to M1",
                                                      "notes": "try again"})
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     body = resp.json()
     assert (body["result"]["name"], body["result"]["notes"]) == ("Back to M1", "try again")
-    assert body["branch"].startswith("lineage/") and git.current_branch(project) == body["branch"]
+    assert body["result"]["branch"].startswith("lineage/") and git.current_branch(project) == body["result"]["branch"]
     # The working tree is the milestone's state, on a new version.
     assert {n.label for n in list_nodes(root=project)} == {"Kept"}
     assert lineage.ensure_root_lineage(project).id == body["result"]["id"]

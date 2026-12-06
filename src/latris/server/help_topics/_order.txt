@@ -1,4 +1,4 @@
-# The order help topics are listed in (the app groups them by category, keeping this order within each).
+# The order help topics are listed in (the app groups them by place, keeping this order within each).
 # One topic id per line: the name of its file here, without .md.
 welcome
 library

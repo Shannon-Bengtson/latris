@@ -1,15 +1,20 @@
-"""CLI wiring for lineage operations — milestones, alternatives, version tree."""
+"""``latris version …``: the version tree. Built from the operations' specs (``operations/specs/version.py``),
+as the routes are; this module holds how a person reads them, and the per-version sync commands (publish, get
+the latest, add, reconcile), which push to and fetch from the remote and stay hand-written."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import typer
 from rich.console import Console
+from rich.markup import escape
 
-from latris.cli._agent import CONFIRMED_BY_PERSON, require_person
 from latris.cli._errors import handle_cli_errors
+from latris.cli._spec import command
 from latris.operations import lineage as ops
 from latris.operations import sync as sync_ops
-from latris.operations.maturity import RUNG_WORDS, rungs
+from latris.operations.maturity import RUNG_WORDS
 
 console = Console()
 
@@ -19,145 +24,121 @@ app = typer.Typer(help="Version tree: milestones, alternatives, switch.", no_arg
 PLACE = "versions"
 
 
-@app.command("milestone")
-@handle_cli_errors
-def milestone(
-    name: str = typer.Argument(..., help="Name for this milestone."),
-    maturity: str = typer.Option("proposed", "--maturity", "-m", help="proposed | checked | signed-off."),
-    notes: str = typer.Option(None, "--notes", "-n", help="Optional notes."),
-    confirmed_by_person: bool = CONFIRMED_BY_PERSON,
-) -> None:
-    """Mark the current state as a named milestone."""
-    if maturity != "proposed":
-        require_person(confirmed_by_person, "Marking a milestone checked or signed off")
-    entry, sha = ops.create_milestone(name, maturity=maturity, notes=notes)  # type: ignore[arg-type]
-    console.print(
-        f"[green]milestone[/green] [cyan]{entry.id}[/cyan] '{entry.name}' "
-        f"({RUNG_WORDS[rungs([entry])[entry.id]]}) · commit [cyan]{sha[:10]}[/cyan]"
-    )
+def _sha(sha: str | None) -> str:
+    return f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""
 
 
-@app.command("alternative")
-@handle_cli_errors
-def alternative(
-    name: str = typer.Argument(..., help="Name for the new version."),
-    from_milestone: str = typer.Option(None, "--from", "-f", help="Start from a milestone (ID or name)."),
-    notes: str = typer.Option(None, "--notes", "-n", help="Optional notes."),
-) -> None:
-    """Create a new version as an alternative from the current state."""
-    node, branch = ops.create_alternative(name, from_milestone=from_milestone, notes=notes)
-    console.print(f"[green]created alternative[/green] [cyan]{node.id}[/cyan] '{node.name}' on branch {branch}")
+def _milestone(m: dict[str, Any], sha: str | None) -> None:
+    console.print(f"[green]milestone[/green] [cyan]{m['id']}[/cyan] '{escape(m['name'])}' "
+                  f"({RUNG_WORDS[m['maturity']]}){_sha(sha)}")
 
 
-@app.command("restore")
-@handle_cli_errors
-def restore(
-    milestone_query: str = typer.Argument(..., help="Milestone to restore from (ID or name)."),
-    name: str = typer.Argument(..., help="Name for the new version."),
-    notes: str = typer.Option(None, "--notes", "-n", help="Optional notes."),
-) -> None:
-    """Create a new version by restoring a milestone's state."""
-    node, branch = ops.restore_milestone(milestone_query, name, notes=notes)
-    console.print(f"[green]restored[/green] [cyan]{node.id}[/cyan] '{node.name}' on branch {branch}")
+def _made(word: str) -> Any:
+    def show(v: dict[str, Any]) -> None:
+        console.print(f"[green]{word}[/green] [cyan]{v['id']}[/cyan] '{escape(v['name'])}' on branch {v['branch']}")
+    return show
 
 
-@app.command("switch")
-@handle_cli_errors
-def switch(
-    version_query: str = typer.Argument(..., help="Version ID, name, or 'main'."),
-) -> None:
-    """Switch to a different version."""
-    result = ops.switch_version(version_query)
-    name = result["name"] if isinstance(result, dict) else result.name
-    console.print(f"[green]switched to[/green] '{name}'")
+def _switched(v: dict[str, Any], sha: str | None) -> None:
+    console.print(f"[green]switched to[/green] '{escape(v['name'])}'"
+                  + (f" (unsaved changes saved{_sha(sha)})" if sha else ""))
 
 
-@app.command("tree")
-@handle_cli_errors
-def tree() -> None:
-    """Show the lineage version tree."""
-    data = ops.get_lineage_tree()
-    nodes = data["nodes"]
-    edges = data.get("edges", [])
-    current_id = data["current_version_id"]
-    milestones = data["milestones"]
+def _current(v: dict[str, Any]) -> None:
+    console.print(f"[bold]{escape(v['name'])}[/bold] ({v['relationship']}, {RUNG_WORDS[v['maturity']]}) "
+                  f"[dim]{v['id']}[/dim]")
 
+
+def _tree(data: dict[str, Any]) -> None:
+    nodes, current_id, milestones = data["nodes"], data["current_version_id"], data["milestones"]
     if not nodes:
         console.print("[dim](no lineage data)[/dim]")
         return
-
-    # Build a simple text tree. Parent map is derived from server-side edges
-    # (which come from git topology); root nodes are those with no incoming edge.
-    parent_of: dict[str, str | None] = {}
-    for n in nodes:
-        nid = n["id"] if isinstance(n, dict) else n.id
-        parent_of[nid] = None
-    for e in edges:
+    # Parents come from the edges (git topology); a root has no incoming edge.
+    parent_of: dict[str, str | None] = {n["id"]: None for n in nodes}
+    for e in data.get("edges", []):
         parent_of[e["target"]] = e["source"]
-
-    by_parent: dict[str | None, list] = {}
+    by_parent: dict[str | None, list[dict[str, Any]]] = {}
     for n in nodes:
-        nid = n["id"] if isinstance(n, dict) else n.id
-        by_parent.setdefault(parent_of.get(nid), []).append(n)
+        by_parent.setdefault(parent_of.get(n["id"]), []).append(n)
 
-    def _get(n, key):
-        return n[key] if isinstance(n, dict) else getattr(n, key)
-
-    def _print_subtree(parent_id: str | None, indent: int = 0) -> None:
+    def subtree(parent_id: str | None, indent: int = 0) -> None:
         for n in by_parent.get(parent_id, []):
-            nid = _get(n, "id")
-            name = _get(n, "name")
-            maturity = RUNG_WORDS[_get(n, "maturity")]
-            rel = _get(n, "relationship")
-            marker = " [bold cyan]← current[/bold cyan]" if nid == current_id else ""
+            marker = " [bold cyan]← current[/bold cyan]" if n["id"] == current_id else ""
             prefix = "  " * indent + ("├─ " if indent > 0 else "")
-            console.print(f"{prefix}[bold]{name}[/bold] ({rel}, {maturity}){marker}")
+            console.print(f"{prefix}[bold]{escape(n['name'])}[/bold] ({n['relationship']}, "
+                          f"{RUNG_WORDS[n['maturity']]}){marker}")
+            for m in milestones.get(n["id"], []):
+                console.print(f"{'  ' * (indent + 1)}  ◆ [dim]{escape(m['name'])} ({RUNG_WORDS[m['maturity']]})[/dim]")
+            subtree(n["id"], indent + 1)
 
-            # Show milestones for this node.
-            node_milestones = milestones.get(nid, [])
-            for m in node_milestones:
-                m_name = m["name"] if isinstance(m, dict) else m.name
-                m_maturity = RUNG_WORDS[m["maturity"]]
-                m_prefix = "  " * (indent + 1) + "  ◆ "
-                console.print(f"{m_prefix}[dim]{m_name} ({m_maturity})[/dim]")
-
-            _print_subtree(nid, indent + 1)
-
-    _print_subtree(None)
+    subtree(None)
 
 
-@app.command("preferred")
-@handle_cli_errors
-def preferred(
-    version_query: str = typer.Argument(..., help="Version ID, name, or 'main'."),
-) -> None:
-    """Tag a version as the preferred (canonical) model."""
-    version_id, sha = ops.set_preferred(version_query)
-    console.print(f"[green]preferred[/green] → [cyan]{version_id}[/cyan] · commit [cyan]{sha[:10]}[/cyan]")
+def _preferred(p: Any, sha: str | None) -> None:
+    console.print(f"[green]preferred[/green] → [cyan]{p.version_id}[/cyan]{_sha(sha)}")
 
 
-@app.command("update")
-@handle_cli_errors
-def update(
-    name: str = typer.Option(None, "--name", help="New version name."),
-    maturity: str = typer.Option(None, "--maturity", "-m", help="proposed | checked | signed-off."),
-    notes: str = typer.Option(None, "--notes", "-n", help="New notes."),
-    confirmed_by_person: bool = CONFIRMED_BY_PERSON,
-) -> None:
-    """Update the current version's name or notes, or move it on the ladder."""
-    if maturity not in (None, "proposed"):
-        require_person(confirmed_by_person, "Marking a version checked or signed off")
-    node, sha = ops.update_version(name=name, maturity=maturity, notes=notes)  # type: ignore[arg-type]
-    if sha:
-        console.print(
-            f"[green]updated version[/green] '{node.name}' ({RUNG_WORDS[rungs([node])[node.id]]}) "
-            f"· commit [cyan]{sha[:10]}[/cyan]"
-        )
-    else:
+def _updated(v: dict[str, Any], sha: str | None) -> None:
+    if not sha:
         console.print("[dim]no changes[/dim]")
+        return
+    console.print(f"[green]updated version[/green] '{escape(v['name'])}' ({RUNG_WORDS[v['maturity']]}){_sha(sha)}")
 
 
-# -- Per-version sync: publish / get latest / add / status --------------------
+def _compared(events: list[Any]) -> None:
+    if not events:
+        console.print("No changes.")
+        return
+    for change in ("added", "changed", "removed"):
+        group = [e for e in events if e.change == change]
+        if group:
+            console.print(f"[bold]{change.capitalize()} ({len(group)})[/bold]")
+            for e in group:
+                console.print(f"  · {e.summary}", markup=False, highlight=False)
+
+
+_STATE_WORDS = {
+    "local_only": "[dim]local only[/dim]",
+    "in_sync": "[green]in sync[/green]",
+    "unpublished": "[yellow]unpublished changes[/yellow]",
+    "updates": "[cyan]updates available[/cyan]",
+    "diverged": "[red]diverged — reconcile[/red]",
+}
+
+
+def _sync_states(info: Any) -> None:
+    if not info.shared:
+        console.print("[dim](project not shared — all versions are local)[/dim]")
+    for v in info.versions:
+        console.print(f"  [bold]{escape(v.name)}[/bold] — {_STATE_WORDS.get(v.state, v.state)}")
+    for g in info.ghosts:
+        console.print(f"  [dim]{escape(str(g['name']))} — published by a collaborator (not in your workspace)[/dim]")
+
+
+def _preview(events: list[dict[str, Any]]) -> None:
+    if not events:
+        console.print("[dim](no differences)[/dim]")
+    for e in events:
+        console.print(f"  {e.get('summary') or e.get('kind', '')}", markup=False, highlight=False)
+
+
+command(app, "version.tree", human=_tree)
+command(app, "version.current", human=_current)
+command(app, "version.milestone", human=_milestone)
+command(app, "version.alternative", human=_made("created alternative"))
+command(app, "version.restore", human=_made("restored"))
+command(app, "version.switch", human=_switched)
+command(app, "version.preferred", human=_preferred)
+command(app, "version.update", human=_updated)
+command(app, "version.compare", human=_compared)
+command(app, "version.sync-status", human=_sync_states)
+command(app, "version.reconcile-preview", human=_preview)
+
+
+# -- Per-version sync: publish / get latest / add / reconcile -----------------
+# Hand-written: each pushes to or fetches from the project's remote (a network sync that can take a while,
+# and that the app runs with the signed-in account's credentials: server/routes/lineage.py).
 
 
 @app.command("publish")
@@ -195,46 +176,6 @@ def add(
     console.print(f"[green]added[/green] '{result['branch']}' to your workspace")
 
 
-@app.command("sync-status")
-@handle_cli_errors
-def sync_status() -> None:
-    """Show per-version sync state (published / local / ahead / behind)."""
-    info = sync_ops.version_sync_states()
-    tree = ops.get_lineage_tree()  # hides archived versions
-    if not info["shared"]:
-        console.print("[dim](project not shared — all versions are local)[/dim]")
-    labels = {
-        "local_only": "[dim]local only[/dim]",
-        "in_sync": "[green]in sync[/green]",
-        "unpublished": "[yellow]unpublished changes[/yellow]",
-        "updates": "[cyan]updates available[/cyan]",
-        "diverged": "[red]diverged — reconcile[/red]",
-    }
-    for node in tree["nodes"]:
-        state = info["sync_state"].get(node["id"])
-        if state is None:
-            continue
-        console.print(f"  [bold]{node['name']}[/bold] — {labels.get(state['state'], state['state'])}")
-    for g in info["ghosts"]:
-        console.print(
-            f"  [dim]{g['name']} — published by a collaborator (not in your workspace)[/dim]"
-        )
-
-
-@app.command("reconcile-preview")
-@handle_cli_errors
-def reconcile_preview(
-    version_query: str = typer.Argument(..., help="Version ID, name, or 'main'."),
-) -> None:
-    """Show what changed on the shared copy of a diverged version."""
-    events = ops.reconcile_preview(version_query)
-    if not events:
-        console.print("[dim](no differences)[/dim]")
-        return
-    for e in events:
-        console.print(f"  {e.get('summary') or e.get('kind', '')}")
-
-
 @app.command("reconcile")
 @handle_cli_errors
 def reconcile(
@@ -247,30 +188,3 @@ def reconcile(
         f"[green]reconciled[/green] '{result['branch']}' (kept {result['keep']}); "
         f"the other line is archived as [cyan]{result['archived_version_id']}[/cyan]"
     )
-
-
-@app.command("compare")
-@handle_cli_errors
-def compare(
-    a: str = typer.Argument(..., help="From: a version (id, name or branch) or a model checkpoint (id or name)."),
-    b: str = typer.Argument(..., help="To: a version or a model checkpoint."),
-) -> None:
-    """What changed from A to B: factors and links added, changed and removed, and the rest of the record."""
-    from dataclasses import asdict
-
-    from latris.cli._output import emit
-
-    events = ops.compare_versions(a, b)
-
-    def human() -> None:
-        if not events:
-            console.print("No changes.")
-            return
-        for change in ("added", "changed", "removed"):
-            group = [e for e in events if e.change == change]
-            if group:
-                console.print(f"[bold]{change.capitalize()} ({len(group)})[/bold]")
-                for e in group:
-                    console.print(f"  · {e.summary}", markup=False, highlight=False)
-
-    emit([asdict(e) for e in events], human=human)

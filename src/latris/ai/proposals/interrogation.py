@@ -147,9 +147,12 @@ class ChallengeEdgeProposal(_Base):
         None,
         description="Required when action=polarity_flip. One of: +, -, ~ (ambiguous).",
     )
-    model_type: str = Field(
-        "cld",
-        description="Active model type — needed for polarity_flip to write to the right view-attribute file.",
+    model_type: str | None = Field(
+        None,
+        description=(
+            "Active model type — needed for polarity_flip to write to the right view-attribute file. "
+            "Default: the project's first selected model type."
+        ),
     )
 
     def apply(self, paths: ProjectPaths) -> list[str]:
@@ -167,9 +170,11 @@ class ChallengeEdgeProposal(_Base):
                     f"ChallengeEdge polarity_flip requires new_polarity in {sorted(_VALID_POLARITIES)}; "
                     f"got {self.new_polarity!r}"
                 )
+            from latris.operations.project import active_model_type
+
             target_id, _ = set_view_attribute(
                 self.target_id,
-                self.model_type,
+                active_model_type(self.model_type, root=paths.root),
                 "polarity",
                 self.new_polarity,
                 root=paths.root,
@@ -366,9 +371,9 @@ class CompletenessGateResult(_Base):
         description="cited / total ratio across substrate elements at run time.",
     )
     entries: list[MissingVariableProposal] = Field(default_factory=list)
-    model_type: str = Field(
-        "cld",
-        description="Model type the gate ran for. Echoed from inputs.",
+    model_type: str | None = Field(
+        None,
+        description="Model type the gate ran for. Echoed from inputs; default: the project's first selected type.",
     )
 
     def apply(self, paths: ProjectPaths) -> list[str]:

@@ -32,7 +32,7 @@ def _ok(args: list[str]):
 
 
 def test_full_workflow_from_diagram_to_simulation(diagram):
-    before = runner.invoke(app, ["sd", "check"])
+    before = runner.invoke(app, ["check", "structure", "--type", "sd"])
     assert before.exit_code == 1
     assert "unclassified" in before.stdout
 
@@ -44,8 +44,8 @@ def test_full_workflow_from_diagram_to_simulation(diagram):
     _ok(["set-equation", "Inflow", "inflow_rate", "-u", "liter/year"])
     _ok(["set-equation", "Outflow", "water * drain_rate", "-u", "liter/year"])
 
-    after = _ok(["check"])
-    assert "ready to simulate" in after.stdout
+    after = runner.invoke(app, ["check", "structure", "--type", "sd"])
+    assert after.exit_code == 0 and "complete" in after.stdout
 
 
 def test_listings(bathtub):
@@ -70,7 +70,7 @@ def test_equation_errors_are_reported(diagram):
 
 def test_check_reports_unit_errors(bathtub):
     _ok(["set-equation", "Inflow", "inflow_rate", "-u", "liter"])
-    r = runner.invoke(app, ["sd", "check"])
+    r = runner.invoke(app, ["check", "structure", "--type", "sd"])
     assert r.exit_code == 1
     assert "flow_units_incompatible" in r.stdout
     flat = "".join(r.stdout.split()).replace("│", "")  # undo rich's table wrapping
@@ -80,12 +80,12 @@ def test_check_reports_unit_errors(bathtub):
 def test_table_round_trip(bathtub):
     # Equations have no unit literals: a unit-bearing number is a named, sourced constant.
     _ok(["set-equation", "Outflow", "water * drain_rate * TABLE(water / water)", "-u", "liter/year"])
-    r = runner.invoke(app, ["sd", "check"])
+    r = runner.invoke(app, ["check", "structure", "--type", "sd"])
     assert r.exit_code == 1 and "missing_table" in r.stdout
 
     _ok(["set-table", "Outflow", "-p", "0:0", "-p", "1:0.2", "--x-units", "dimensionless", "--y-units", "dimensionless"])
     assert "(0, 0), (1, 0.2)" in _ok(["tables"]).stdout
-    _ok(["check"])
+    assert runner.invoke(app, ["check", "structure", "--type", "sd"]).exit_code == 0
 
 
 def test_set_table_validates_points(bathtub):
@@ -103,12 +103,13 @@ def test_simulate_summary(bathtub):
 
 def test_simulate_json_and_record(bathtub):
     pytest.importorskip("scipy")
-    r = _ok(["simulate", "--final-time", "10", "--saveper", "5", "--method", "adaptive", "--json"])
-    payload = json.loads(r.stdout)
+    r = runner.invoke(app, ["--json", "sd", "simulate", "--final-time", "10", "--saveper", "5", "--method", "adaptive"])
+    assert r.exit_code == 0, r.output
+    payload = json.loads(r.stdout)["result"]
     assert payload["success"] is True
-    assert payload["times"] == [0.0, 5.0, 10.0]
-    water = next(i for i, label in payload["labels"].items() if label == "Water")
-    assert payload["series"][water][-1] == pytest.approx(50 + 50 * 2.718281828459045**-1, rel=1e-5)
+    assert payload["baseline"]["times"] == [0.0, 5.0, 10.0]
+    water = next(i for i, label in payload["baseline"]["labels"].items() if label == "Water")
+    assert payload["baseline"]["series"][water][-1] == pytest.approx(50 + 50 * 2.718281828459045**-1, rel=1e-5)
     assert payload["run_id"].startswith("analysis-run_")
 
 

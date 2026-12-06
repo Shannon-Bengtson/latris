@@ -134,7 +134,7 @@ def _kitchen_sink_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         # EvidenceDemote / VerifyClaimAgainstSource builders find a
         # matching (target_id, attribute, bibkey) tuple in the store.
         ev_ops.add_evidence(
-            edge.id, "polarity", _FIXTURE_BIBKEY, verified_by="human", root=root
+            edge.id, "polarity", _FIXTURE_BIBKEY, root=root
         )
 
         # Provenance rows so builders that surface assumptions /

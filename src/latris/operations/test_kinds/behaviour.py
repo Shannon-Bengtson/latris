@@ -20,9 +20,9 @@ from typing import Any
 
 from latris.operations import contract as contract_ops
 from latris.operations import formalisms
-from latris.operations._units import with_units
 from latris.operations.predictors import MODEL, Candidate, Predictor, key
 from latris.operations.test_kinds import Kind, Measured, register
+from latris.operations.units import with_units
 from latris.repo.layout import ProjectPaths
 from latris.schema.contract import ContractOutput
 from latris.schema.model_tests import Change, ModelTest, Observation

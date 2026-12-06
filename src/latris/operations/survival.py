@@ -26,6 +26,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.repo.project import require_project
 
 MODEL_TYPE = "markov"
@@ -460,26 +461,25 @@ def run(
 def _apply_ranges(payload: dict[str, Any], f: dict[str, Any], link: str, strategies: dict[str, str], run_id: str,
                   paths) -> list[str]:  # noqa: ANN001
     """PSA ranges from the fit: each parameter's sampling distribution, and their rank correlations."""
-    from latris.operations import psa
 
     est, se, cov = f["estimates"], f["se"], f["covariance"]
     why = f"from the {f['distribution']} fit to {payload['dataset']['name']}"
     common = {"rationale": why, "source_id": run_id, "origin": "data-derived", "root": paths.root}
     slots: list[tuple[int, str, str | None]] = [(0, "rate", None)]
-    shas = [psa.set_range("markov", link, "lognormal", _lognormal(est[0], se[0]), quantity="rate", **common)[1]]
+    shas = [rg.set_range("markov", link, "lognormal", _lognormal(est[0], se[0]), quantity="rate", **common)[1]]
     if f["distribution"] == "weibull":
-        shas.append(psa.set_range("markov", link, "lognormal", _lognormal(est[1], se[1]), quantity="shape",
+        shas.append(rg.set_range("markov", link, "lognormal", _lognormal(est[1], se[1]), quantity="shape",
                                   **common)[1])
         slots.append((1, "shape", None))
     elif f["distribution"] == "gompertz":
-        shas.append(psa.set_range("markov", link, "normal", {"mean": est[1], "sd": se[1]}, quantity="shape",
+        shas.append(rg.set_range("markov", link, "normal", {"mean": est[1], "sd": se[1]}, quantity="shape",
                                   **common)[1])
         slots.append((1, "shape", None))
     first = len(est) - len(f["hazard_ratios"])
     for j, g in enumerate(f["hazard_ratios"]):
         if g in strategies:
             i = first + j
-            shas.append(psa.set_range("markov", link, "lognormal", _lognormal(est[i], se[i]),
+            shas.append(rg.set_range("markov", link, "lognormal", _lognormal(est[i], se[i]),
                                       quantity="hazard_ratio", strategy=strategies[g], **common)[1])
             slots.append((i, "hazard_ratio", strategies[g]))
     pairs = []
@@ -492,6 +492,6 @@ def _apply_ranges(payload: dict[str, Any], f: dict[str, Any], link: str, strateg
                 pairs.append({"target": link, "other": link, "rho": round(rho, 4), "quantity": qa, "strategy": sa,
                               "other_quantity": qb, "other_strategy": sb})
     if pairs:
-        shas.append(psa.set_correlations("markov", pairs, rationale=why, source_id=run_id, origin="data-derived",
+        shas.append(rg.set_correlations("markov", pairs, rationale=why, source_id=run_id, origin="data-derived",
                                          root=paths.root)[1])
     return shas

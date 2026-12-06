@@ -84,7 +84,7 @@ def test_close_with_an_outcome_a_challenge_does_not_have(project: Path, outcome:
     cid = _open()
     result = runner.invoke(app, ["challenge", "close", cid, "-o", outcome, "-r", "x"])
     assert result.exit_code == 2
-    assert f"not '{outcome}'" in result.output
+    assert f"'{outcome}' is not one of" in result.output and "retained-unchanged" in result.output
 
 
 def test_close_by_an_agent_needs_the_person(project: Path, monkeypatch) -> None:

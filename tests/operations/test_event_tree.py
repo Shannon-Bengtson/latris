@@ -9,8 +9,8 @@ import pytest
 from latris.operations import event_tree as et
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import report_results
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 ELEMENTS = {
     "Gas release": "initiating_event",
@@ -53,26 +53,26 @@ def _quantify(root):
 
 
 def test_readiness(project):
-    assert {g.gap_type for g in assess_readiness("event_tree", root=project).gaps} >= {"et_no_initiator"}
+    assert {g.kind for g in structure("event_tree", root=project).gaps} >= {"et_no_initiator"}
     _build(project)
-    r = assess_readiness("event_tree", root=project)
-    assert r.can_switch, r.gaps
+    r = structure("event_tree", root=project)
+    assert r.ready, r.gaps
 
 
 def test_missing_branch_and_overlap(project):
     _build(project, sequences=SEQUENCES[:-1])
     probs = et.structure_problems(root=project)
-    assert [p.gap_type for p in probs] == ["et_missing_branch"]
+    assert [p.kind for p in probs] == ["et_missing_branch"]
     assert "Gas detected=no, Ignition=no" in probs[0].message
     et.set_sequence("Fire", [("Gas detected", "no")], root=project)  # ends while a sibling continues
-    assert "et_overlap" in {p.gap_type for p in et.structure_problems(root=project)}
+    assert "et_overlap" in {p.kind for p in et.structure_problems(root=project)}
 
 
 def test_inconsistent_next_question(project):
     seqs = SEQUENCES[:3] + [("Fire", ["Gas detected=no", "Isolation succeeds=yes"]),
                             ("Fire", ["Gas detected=no", "Ignition=no"])]
     _build(project, sequences=seqs)
-    assert "et_inconsistent" in {p.gap_type for p in et.structure_problems(root=project)}
+    assert "et_inconsistent" in {p.kind for p in et.structure_problems(root=project)}
 
 
 def test_unordered_unused(project):
@@ -81,13 +81,13 @@ def test_unordered_unused(project):
     et.set_element("Deluge works", "functional_event", root=project)
     node_ops.add_node("Explosion", root=project)
     et.set_element("Explosion", "end_state", root=project)
-    kinds = {p.gap_type for p in et.structure_problems(root=project)}
+    kinds = {p.kind for p in et.structure_problems(root=project)}
     assert {"et_heading_unordered", "et_end_state_unused"} <= kinds
 
 
 def _problems(root) -> list[tuple[str | None, str]]:
     t = et.load_tree(root=root)
-    return [(t.labels.get(p.target_id or "", None), p.gap_type) for p in t.problems]
+    return [(t.labels.get(p.target_id or "", None), p.kind) for p in t.problems]
 
 
 def test_element_problems_in_order(project):
@@ -386,11 +386,11 @@ def test_routes(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/et/check").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "event_tree"}).json()[0]["ready"] is True
     assert len(c.get("/api/et/tree").json()["structure"]["sequences"]) == 3
     r = c.post("/api/et/sequence/remove", json={"answers": [{"heading": "Gas detected", "answer": "yes"}]})
     assert r.status_code == 200
-    assert c.get("/api/et/check").json()["ready"] is False
+    assert c.get("/api/checks/structure", params={"model_type": "event_tree"}).json()[0]["ready"] is False
     r = c.post("/api/et/sequence", json={"end_state": "Contained release",
                                          "answers": [{"heading": "Gas detected", "answer": "yes"}]})
     assert r.status_code == 200
@@ -405,14 +405,14 @@ def test_cli(project):
     from latris.cli.app import app
 
     runner = CliRunner()
-    assert runner.invoke(app, ["et", "check"]).exit_code == 1
+    assert runner.invoke(app, ["check", "structure", "--type", "event_tree"]).exit_code == 1
     for label, el in ELEMENTS.items():
         assert runner.invoke(app, ["et", "element", label, el]).exit_code == 0
     assert runner.invoke(app, ["et", "order", "Gas detected", "Isolation succeeds", "Ignition"]).exit_code == 0
     for end, answers in SEQUENCES:
         out = runner.invoke(app, ["et", "sequence", end, *answers])
         assert out.exit_code == 0, out.output
-    assert runner.invoke(app, ["et", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "event_tree"]).exit_code == 0
     for args in (["Gas detected", "0.9", "--verified"], ["Isolation succeeds", "0.95"], ["Ignition", "0.1"],
                  ["Ignition", "0.3", "--given", "Gas detected=no"]):
         assert runner.invoke(app, ["et", "probability", *args]).exit_code == 0
@@ -423,7 +423,7 @@ def test_cli(project):
     assert out.exit_code == 0, out.output
     assert "Dominant" in out.output and "recorded" in out.output
     out = runner.invoke(app, ["et", "remove-sequence", "Gas detected=no", "Ignition=no"])
-    assert out.exit_code == 0 and runner.invoke(app, ["et", "check"]).exit_code == 1
+    assert out.exit_code == 0 and runner.invoke(app, ["check", "structure", "--type", "event_tree"]).exit_code == 1
 
 
 def test_no_centrality_claims_for_risk_formalisms(built):

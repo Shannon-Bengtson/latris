@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 from latris.cli.app import app
 from latris.exporters import markdown
 from latris.operations import build as build_ops
-from latris.operations.handover import handover_check
+from latris.operations.gates import gate
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.repo import git
@@ -64,7 +64,7 @@ def _report(root: Path) -> str:
 
 
 def _kinds(root: Path) -> dict[str, int]:
-    return {i.kind: i.count for i in handover_check(root=root).items}
+    return {i.kind: i.count for i in gate("communicate", root=root).items}
 
 
 # ── Quotes are looked up ─────────────────────────────────────────────

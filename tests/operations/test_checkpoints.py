@@ -257,11 +257,11 @@ def test_values_names_the_estimates_sensitivity_ranks_highest(sd_bathtub_root: P
     [
         ("sd", {"sd_sensitivity", "gsa_sd"}),
         ("bn", {"bn_sensitivity", "gsa_bn"}),
-        ("fault_tree", {"gsa_fault_tree"}),
-        ("bow_tie", {"gsa_bow_tie"}),
-        ("event_tree", {"gsa_event_tree"}),
-        ("decision_tree", {"gsa_decision_tree"}),
-        ("markov", {"gsa_markov"}),
+        ("fault_tree", {"gsa_fault_tree", "tornado_fault_tree"}),
+        ("bow_tie", {"gsa_bow_tie", "tornado_bow_tie"}),
+        ("event_tree", {"gsa_event_tree", "tornado_event_tree"}),
+        ("decision_tree", {"gsa_decision_tree", "tornado_decision_tree"}),
+        ("markov", {"gsa_markov", "tornado_markov"}),
         ("equation_model", {"sweep_equations"}),
     ],
 )

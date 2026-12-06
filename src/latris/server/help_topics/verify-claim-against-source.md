@@ -1,6 +1,5 @@
 ---
 title: VerifyClaimAgainstSource
-category: ai
 summary: Apply-time verbatim quote validation against the stored source snapshot. The model cannot self-attest.
 place: ai
 ---
@@ -36,6 +35,8 @@ After a reference has a `source_snapshot` (abstract or full text). If the snapsh
 
 ```
 latris ai call run VerifyClaimAgainstSource \
-    --inputs '{"target_id": "edge_xxx", "attribute": "polarity", "bibkey": "smith2023", "claim": "..."}' \
-    --yes
+    --inputs '{"target_id": "edge_xxx", "attribute": "polarity", "bibkey": "smith2023", "claim": "..."}'
 ```
+
+The proposal waits, pending: `latris ai apply ID` applies it (`--yes` on the call applies it at once),
+`latris ai reject ID --rationale …` rejects it.

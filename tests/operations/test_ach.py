@@ -8,8 +8,8 @@ import pytest
 
 from latris.operations import ach
 from latris.operations import nodes as node_ops
+from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
-from latris.operations.readiness import assess_readiness
 
 HYPS = ["Hardware failure", "Software bug", "Cyber attack"]
 # item: (credibility, relevance, ratings per hypothesis)
@@ -50,11 +50,11 @@ def _build(root, *, rate_all=True):
 
 
 def test_readiness(project):
-    assert {"ach_too_few_hypotheses", "ach_no_items"} <= {g.gap_type for g in assess_readiness("ach", root=project).gaps}
+    assert {"ach_too_few_hypotheses", "ach_no_items"} <= {g.kind for g in structure("ach", root=project).gaps}
     _build(project, rate_all=False)
-    assert {g.gap_type for g in assess_readiness("ach", root=project).gaps} == {"ach_missing_rating"}
+    assert {g.kind for g in structure("ach", root=project).gaps} == {"ach_missing_rating"}
     _build(project)
-    assert assess_readiness("ach", root=project).can_switch
+    assert structure("ach", root=project).ready
 
 
 def test_analysis(project):
@@ -175,7 +175,7 @@ def test_routes_and_cli(built):
 
     root, _ = built
     c = TestClient(create_app(project_root=root))
-    assert c.get("/api/ach/check").json()["ready"] is True
+    assert c.get("/api/checks/structure", params={"model_type": "ach"}).json()[0]["ready"] is True
     assert c.post("/api/ach/rating", json={"item": "Window forced", "hypothesis": "Insider",
                                            "rating": "Z"}).status_code == 422
     r = c.post("/api/ach/analyse", json={"record": False}).json()
@@ -184,4 +184,4 @@ def test_routes_and_cli(built):
     assert "Window forced" in runner.invoke(app, ["ach", "show"]).output
     out = runner.invoke(app, ["ach", "analyse"])
     assert out.exit_code == 0 and "Linchpin" in out.output and "recorded" in out.output
-    assert runner.invoke(app, ["ach", "check"]).exit_code == 0
+    assert runner.invoke(app, ["check", "structure", "--type", "ach"]).exit_code == 0

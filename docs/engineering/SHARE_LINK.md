@@ -75,10 +75,10 @@ carried is never silently claimed.
    interpretation section a fingerprint of the facts it was written against
    (citations checked, findings checked, open challenges; the inputs to its
    claims). On import, recompute it. If it differs, mark the section stale so
-   the report, `interpret list` and `check handover` say it was written
+   the report, `interpret list` and `gate communicate` say it was written
    against a different version. This also catches any future path that
    changes evidence under existing prose.
-4. **Flag prose that claims more than the record.** A `check handover` (and
+4. **Flag prose that claims more than the record.** A `gate communicate` (and
    connector `check_model`) warning when a section's prose or a finding's
    detail uses verification language ("checked against", "verified", "quote
    on record", "approved", "signed off") while the matching counts are lower.

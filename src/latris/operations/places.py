@@ -25,7 +25,11 @@ from latris.schema.workflow import is_place
 
 
 def declared_place(func: Callable[..., Any]) -> str | None:
-    """The place ``func``'s module declares for it, or None if it declares none."""
+    """The place ``func``'s module declares for it, or None if it declares none. A command or route built from
+    an operation's spec carries its step itself (``__latris_place__``)."""
+    own = getattr(func, "__latris_place__", None)
+    if own:
+        return own
     module = sys.modules.get(getattr(func, "__module__", "") or "")
     spec = getattr(module, "PLACE", None)
     if isinstance(spec, str):
@@ -46,7 +50,7 @@ def place_of(func: Callable[..., Any]) -> str:
 
 
 def cli_places() -> list[tuple[str, str | None]]:
-    """(command path, declared place) for every CLI command, e.g. ("sd monte-carlo", "analyse.uncertainty")."""
+    """(command path, declared place) for every CLI command, e.g. ("analyse uncertainty", "analyse.uncertainty")."""
     from typer.main import get_command
 
     from latris.cli.app import app
@@ -89,7 +93,13 @@ def route_places(app: Any) -> list[tuple[str, str, str | None]]:
 
 
 def composite_places(func: Callable[..., Any]) -> tuple[str, ...]:
-    """The places a composite command or route can carry out: its module's ``CARRIES``."""
+    """The places a composite command or route can carry out: its module's ``CARRIES`` (for one built from an
+    operation's spec, the spec module's)."""
+    name = getattr(func, "__latris_operation__", None)
+    if name:
+        from latris.operations.spec import OPERATIONS
+
+        func = OPERATIONS[name].fn
     module = sys.modules.get(getattr(func, "__module__", "") or "")
     return tuple(getattr(module, "CARRIES", ()))
 

@@ -98,9 +98,9 @@ def test_cross_reference_attaches_suggested_links_as_ai_verified(paths) -> None:
         f"evidence:jones2018->{node.id}/description",
     ]
     links = _links(paths)
-    assert [(lk.target_id, lk.attribute, lk.verified_by) for lk in links] == [
-        (node.id, "existence", "ai"),
-        (node.id, "description", "ai"),
+    assert [(lk.target_id, lk.attribute, lk.origin) for lk in links] == [
+        (node.id, "existence", "ai-proposed"),
+        (node.id, "description", "ai-proposed"),
     ]
     assert links[0].notes == "Measures it directly."
     assert links[1].notes == ""  # an empty rationale is not stored as a note
@@ -156,8 +156,8 @@ def test_gap_scan_can_skip_questions_and_still_attach_links(paths) -> None:
     assert result.apply(paths) == [f"evidence:lee2021->{node.id}/existence"]
     assert _questions(paths) == []
     [link] = _links(paths)
-    assert (link.target_id, link.bibkey, link.verified_by, link.notes) == (
-        node.id, "lee2021", "ai", "Budget study.",
+    assert (link.target_id, link.bibkey, link.origin, link.notes) == (
+        node.id, "lee2021", "ai-proposed", "Budget study.",
     )
 
 

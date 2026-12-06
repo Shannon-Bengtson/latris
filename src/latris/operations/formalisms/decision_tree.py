@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -16,9 +17,16 @@ from latris.operations.formalisms import (
     spec_checked,
     spec_checks,
 )
+from latris.operations.uncertainty_problem import (
+    Problem,
+    ProblemSource,
+    first_parts,
+    ignored_correlations,
+    set_groups,
+)
 
 
-def _threshold_lines(p: dict[str, Any]) -> list[str]:
+def threshold_lines(p: dict[str, Any]) -> list[str]:
     out = []
     for x in p["thresholds"]:
         moves = []
@@ -56,7 +64,7 @@ def _render(p: dict[str, Any]) -> list[str]:
                     "(treating the uncertainties as independent).", ""]
         out += [f"Not priced: {s}." for s in ev["skipped"]]
     if p["thresholds"]:
-        out += [""] + [f"- {line}" for line in _threshold_lines(p)] + [""]
+        out += [""] + [f"- {line}" for line in threshold_lines(p)] + [""]
     if p["unverified_on_path"]:
         out += [f"Values on the optimal path nobody has verified: {', '.join(p['unverified_on_path'])}.", ""]
     return out
@@ -84,7 +92,7 @@ def _claims(paths, section: str) -> list[str]:
             claims.append("Expected values: " + "; ".join(f"{o['option']} {dt.fmt(o['ev'], u)}"
                                                          for o in p["options"]) + ".")
     elif section == "sensitivity":
-        claims += _threshold_lines(p)
+        claims += threshold_lines(p)
         if p["unverified_on_path"]:
             claims.append(f"The best strategy rests on unverified values: {', '.join(p['unverified_on_path'])}.")
     elif section == "implications":
@@ -145,7 +153,7 @@ def _check(block, known, outcome: str | None) -> list[str]:
 
     problems = [f"dt node: no factor named {x.node!r}" for x in block.elements if not known(x.node)]
     problems += [f"dt payoff: no factor named {x.node!r}" for x in block.payoffs if not known(x.node)]
-    problems += [f"dt uncertainty: no factor named {x.node!r}" for x in block.uncertainties if not known(x.node)]
+    problems += [f"dt share-chance: no factor named {x.node!r}" for x in block.uncertainties if not known(x.node)]
     for b in block.branches:
         ends = split_link(b.link)
         if ends is None:
@@ -259,6 +267,36 @@ _CHAT_OPS = (
         'Dirichlet worth n observations. Beta and gamma take a mean and sd.'),
 )
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, _opts) -> Problem:
+    from latris.operations import decision_tree as dt
+    from latris.operations import psa
+
+    t = dt.load_tree(root=paths.root)
+    if t.problems:
+        raise ValueError("the decision tree is incomplete; run `latris check structure --type decision_tree`")
+    scalar, sets, labels, points, apply = psa._dt_inputs(t, rg.entries("decision_tree", paths))
+    point = psa._dt_options(t, dt.rollback(t)[0])
+    order = sorted(point, key=lambda o: (-t.sign * point[o], list(point).index(o)))
+    gap = f"advantage of {order[0]} over {order[1]}" if len(order) > 1 else None
+
+    def evaluate(x: dict[str, Any]) -> dict[str, float]:
+        opts = psa._dt_options(t, dt.rollback(apply(first_parts(x, sets)))[0])
+        out = {f"{o} (expected value)": v for o, v in opts.items()}
+        if gap:
+            out[gap] = t.sign * (opts[order[0]] - opts[order[1]])
+        return out
+
+    keys = sorted([*scalar, *sets], key=lambda k: labels[k])
+    return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
+                   {k: points[k] for k in keys}, evaluate, gap or f"{order[0]} (expected value)",
+                   psa._dt_fixed(t, set(scalar)), ignored_correlations("decision_tree", paths, labels),
+                   units=t.settings.units, groups=set_groups(sets),
+                   correlations=rg.correlations("decision_tree", paths=paths))
+
+
 register(Formalism(
     model_type="decision_tree",
     predictor="latris.operations.predictors.decision_tree",
@@ -288,6 +326,9 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    problem=ProblemSource(_problem, "latris range set", correlated=True),
+    range_slot=_psa.range_slot("decision_tree"),
+    range_options=frozenset({"quantity"}),
     cli=("latris.cli.dt_cmd", "dt"),
     routes="latris.server.routes.dt",
 ))

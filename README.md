@@ -56,8 +56,8 @@ report in the app. Send it as it is — no wrapper page or separate document.
   - **Equations:** equation models — sourced formulas with units checked
     and no clock.
 
-  Global sensitivity analysis (Sobol, Morris) runs across the quantitative
-  types. [docs/README.md](docs/README.md) says what each does;
+  Global sensitivity analysis (Sobol, Morris) and a one-at-a-time tornado
+  run across the quantitative types. [docs/README.md](docs/README.md) says what each does;
   <https://latris.app/formalisms/> is the guide to choosing.
 
 Status: **alpha**. Apache-2.0 licensed.
@@ -183,14 +183,14 @@ latris ai config show            # default model lives in .graph-tooling/ai_conf
 ```
 
 Set `LATRIS_AI_MOCK=1` to stub all AI calls (used by the test suite and
-CI; the pre-rename `GRAPH_TOOLING_AI_MOCK` is still honoured for one
-release).
+CI).
 
 Working from an agent (Claude Code, Kimi, …) with no API key?
 `latris ai task emit <prompt> --inputs '<json>'` produces a self-contained
 task package your agent can answer; `latris ai task apply --task task.json
---from response.json` ingests the answer through the same human-approval
-pipeline (recorded as `external-agent`). See
+--from response.json` brings the answer in like any call (recorded as
+`external-agent`): a proposal waits, pending, until a person runs
+`latris ai apply ID` or `latris ai reject ID`. See
 [docs/engineering/AI_LAYER.md](docs/engineering/AI_LAYER.md).
 
 ## Tests
@@ -244,8 +244,9 @@ already in the loop via
 `latris ai task emit <PromptName> --inputs '<json>'`, which writes a
 task package (prompt + project context + response schema). The agent
 answers it as JSON, then a human runs
-`latris ai task apply --task task.json --from response.json`. Same
-approval gates apply; the interaction is recorded as `external-agent`.
+`latris ai task apply --task task.json --from response.json`, and a
+proposal waits for `latris ai apply ID` (or `reject`). Same approval gates
+apply; the interaction is recorded as `external-agent`.
 See [AI_LAYER.md](docs/engineering/AI_LAYER.md) § "Delegated calls".
 
 **What's available varies by model type.** `latris capabilities` (or
@@ -289,7 +290,7 @@ asks for it. Unless the request already says, ask the person, in one message
 of at most three short questions: the background (what's happening, and what
 decision this informs), who will read it, and what they expect the answer to
 be. Add anything they share as sources. Then, as you build, `latris checkpoint
-show` (also printed after `build` and `check handover`) gives the next
+show` (also printed after `build` and `gate communicate`) gives the next
 checkpoint — the structure once the map is connected, the values that matter
 most, whether the result surprises them, the report's reader — with questions
 built from the model. Ask, end your turn, and record their words with `latris
@@ -411,8 +412,8 @@ latris view set cld <edge-id> polarity + --rationale "More hours, more exhaustio
 latris ref add smith2021 --title "Volunteer burnout" --author "Smith, J" --year 2021
 latris ref snapshot smith2021 --url "https://..." --extract "Abstract: ..."   # what you read
 latris ref add jones2019 --title "..." --cited-via smith2021   # read only as described in smith2021
-latris evidence add <edge-id> polarity smith2021 --verified-by ai
-latris evidence add <edge-id> polarity tuohy2015 --verified-by ai --contradicts   # a source against the link
+latris evidence add <edge-id> polarity smith2021
+latris evidence add <edge-id> polarity tuohy2015 --contradicts   # a source against the link
 latris evidence check "Workload -> Burnout" polarity smith2021 supports --by ai \
   --rationale "Hours predicted exhaustion." --quote "hours predicted emotional exhaustion"   # copied, not paraphrased
 latris ref edit smith2021 --doi 10.1234/abcd     # correct a source (also --title, --url, ...; "" clears)
@@ -462,18 +463,19 @@ Tips for agents:
   view — set FCM weights or BN probability tables on the diagram you already
   have instead of starting again. A factor joins a simulation when it gets an
   SD role and a network when it gets states; the rest stays in the model map,
-  and the CLD's links into them need no parameters (`sd check` lists them as
+  and the CLD's links into them need no parameters (`check structure --type sd` lists them as
   advisories). Convert factors in place rather than duplicating them;
   `sd unset-role` / `bn remove-states` take one back out. A model of several
   types gets one answer in its report, with claims labelled by source.
 - **Quantified answers carry their evidence.** For system dynamics: save
   what-ifs (`latris sd set-scenario "Low emissions" --set "Emission Rate=80"`)
   and compare them (`sd simulate --scenario ...`); give uncertain values a
-  range (`sd set-uncertainty "Emission Rate" triangular --min 90 --mode 120
-  --max 140 --rationale "..."`), then `sd monte-carlo` (how sure: bands),
+  range (`range set "Emission Rate" triangular --min 90 --mode 120
+  --max 140 --rationale "..."`), then `analyse uncertainty` (how sure: bands),
   `sd compare <variable> -s A -s B` (which option, on the same draws, with
   paired differences; `--metric total` sums over the run),
-  `sd sensitivity <variable>` (which values matter, flagging unreviewed ones)
+  `analyse sensitivity -m tornado --variable <variable>` (which values matter,
+  flagging unreviewed ones)
   and `sd loops` (which feedback loop drives it). `--apply-to-all
   "Variable=value"` holds a value in every run (a "world"); the clock is
   yours (`sd set-settings --dt 0.02` for seasons in a yearly model, with
@@ -487,7 +489,7 @@ Tips for agents:
   `bn query --set "Levee=raised"` (an intervention: what if we make it so),
   `bn set-weighted` (a table from a weight per parent state),
   `bn explain -e "Road Closed=yes"` (the most likely combination of causes),
-  and `bn set-uncertainty Flood --n 10` + `bn monte-carlo Flood` (how sure
+  and `range set Flood --n 10` + `analyse uncertainty --target Flood` (how sure
   the probability is when the tables are estimates) — all recorded.
 - **Running a model on someone's numbers: `predict`, not an analysis.** An
   analysis (`sd simulate`, `bn query`, `eq evaluate`) is recorded for the
@@ -554,13 +556,15 @@ Tips for agents:
   a person has checked (it says how many are waiting); a person checks each
   with `latris mature review <finding-id>`, or signs it off with
   `latris mature approve <finding-id>`.
-- **`latris ai task apply` stops for a person's y/N** before it changes the
-  model — by design. Leave the task and response files for them; results
-  (e.g. completeness) reach the report only after they apply it.
+- **An AI proposal waits for a person** before it changes the model — by
+  design. `latris ai task apply` (or `ai call`) records it as pending and
+  prints its ID; leave it for them to apply (`latris ai apply ID`) or reject.
+  Results (e.g. completeness) reach the report only after they apply it.
 - **For a person, give them the client report** (`--pack client`) with the
   interpretation sections written — that's the board-ready version. It has the
   diagram, each link's reason, the evidence and the sources, without internal IDs.
-- **Before handing over, run `latris check handover`.** It lists what's
+- **Before handing over, run `latris gate communicate`** (the gate into Communicate; `latris gate`
+  shows every stage's gate, `latris check structure` each model type's problems). It lists what's
   left — links with no source, citations not checked against their source,
   cited sources with nothing on file showing they were read, checks whose
   quote isn't in the stored text, findings no person has checked, sections

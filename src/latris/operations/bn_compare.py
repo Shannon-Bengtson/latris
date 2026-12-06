@@ -14,15 +14,15 @@ given for all (``operations/_compare.py``).
 
 from __future__ import annotations
 
-import random
 import time
 from typing import Any
 
 from latris.operations import _bn_engine
+from latris.operations import monte_carlo as mc
 from latris.operations._compare import arm_label, references, share_text
 from latris.operations._sampling import percentile
 from latris.operations.bn_inference import applied_likelihood
-from latris.operations.bn_montecarlo import draw_tables, sampled_tables
+from latris.operations.bn_montecarlo import sampled_tables, table_problem
 from latris.schema.attributes import ParameterUncertainty
 from latris.schema.bn import CPTEntry, NoisyOrEntry
 
@@ -97,9 +97,8 @@ def compare_options(
     per_arm: dict[str, list[float]] = {n: [] for n in names}
     started = time.perf_counter()
     if uncertain:
-        rng = random.Random(seed)
-        order = sorted(uncertain)
-        for i in range(runs):
+        tp = table_problem(state_spaces, cpts, noisy, specs, target, labels=labels)
+        for i, d in enumerate(mc.draw(tp.problem, runs, seed=seed, sampling="random")):
             if i == 1:
                 estimate = (time.perf_counter() - started) * runs
                 if estimate > max_seconds:
@@ -107,7 +106,7 @@ def compare_options(
                         f"{runs} draws × {len(arms)} options would take about {estimate:.0f} s "
                         f"(limit {max_seconds:g} s); use fewer runs"
                     )
-            drawn = draw_tables(rng, state_spaces, cpts, noisy, uncertain, order)
+            drawn = tp.tables(d)
             for n, a in zip(names, arms, strict=True):
                 per_arm[n].append(ask(a, drawn))
 
@@ -189,7 +188,7 @@ def describe_option(p: dict[str, Any], row: dict[str, Any]) -> str:
         if b:
             bword = "lower" if b["point"] < 0 else "higher" if b["point"] > 0 else "no different"
             head += f"; vs the baseline: {_pts(b['point'])} {bword}"
-    labels = p.get("labels", {})
+    labels = p["labels"]
     given = evidence_description(p.get("evidence", {}), p.get("soft"), p.get("likelihood"), labels)
     do = p.get("interventions") or {}
     if do:

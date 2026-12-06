@@ -287,7 +287,7 @@ def _keep_checks(rep: Replication, root: Path, runs: list[str]) -> None:
 
 def origin(root: Path | None = None) -> LibraryOrigin | None:
     """The library model the project started from, or None if it didn't start from one: read from the
-    record of the import, or from the file projects made before that record kept it in."""
+    record of the import."""
     from latris.operations.imports import load_imports
 
     paths = require_project(root)
@@ -295,5 +295,4 @@ def origin(root: Path | None = None) -> LibraryOrigin | None:
         if record.kind == "library" and record.library_id:
             title = record.name.removesuffix(" (library)")
             return LibraryOrigin(id=record.library_id, title=title, latris_version=record.latris_version)
-    path = paths.library_origin_yaml
-    return load_model(LibraryOrigin, path) if path.is_file() else None
+    return None

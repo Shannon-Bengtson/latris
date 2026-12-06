@@ -7,8 +7,8 @@ import json
 import pytest
 
 from latris.exporters import markdown
+from latris.operations import ranges, sd_scenarios
 from latris.operations import sd as sd_ops
-from latris.operations import sd_scenarios, uncertainty
 from latris.repo.project import require_project
 
 pytest.importorskip("scipy")
@@ -21,7 +21,7 @@ def _record_everything(root):
                               rationale="plumber's quote", origin="ai-proposed", root=root)
     payload, runs = sd_ops.simulate_scenarios(["Faster drain"], [], **SETTINGS, root=root)
     sd_ops.record_comparison(payload, runs, root=root)
-    uncertainty.set_uncertainty("Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, origin="ai-proposed",
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, origin="ai-proposed",
                                 root=root)
     sd_ops.record_monte_carlo(sd_ops.run_monte_carlo(runs=40, settings=SETTINGS, root=root), root=root)
     sd_ops.record_sensitivity(sd_ops.run_sensitivity("Water", settings=SETTINGS, root=root), root=root)
@@ -63,7 +63,7 @@ def test_client_report_shows_results_after_the_diagram(sd_bathtub_root):
 
 def test_results_go_out_of_date_and_can_be_hidden(sd_bathtub_root):
     from latris.operations import analysis_results as ar
-    from latris.operations.handover import handover_check
+    from latris.operations.gates import gate
 
     root = sd_bathtub_root
     sd_ops.record_simulation(sd_ops.simulate(**SETTINGS, root=root), root=root)
@@ -76,12 +76,12 @@ def test_results_go_out_of_date_and_can_be_hidden(sd_bathtub_root):
     review = markdown.render(require_project(root), pack="review", ai=False)
     assert "**Out of date**" in review and "latris results hide" in review
 
-    kinds = {i.kind for i in handover_check(model_type="sd", root=root).items}
+    kinds = {i.kind for i in gate("communicate", model_type="sd", root=root).items}
     assert "stale_results" in kinds and "model_incomplete" not in kinds
     (run, _, _), = ar.list_results(root=root)
     ar.set_hidden(run.id, True, root=root)
     assert "## Results" not in markdown.render(require_project(root), pack="client", ai=False)
-    assert "stale_results" not in {i.kind for i in handover_check(model_type="sd", root=root).items}
+    assert "stale_results" not in {i.kind for i in gate("communicate", model_type="sd", root=root).items}
 
 
 def test_reader_packs_show_current_results_once_and_count_the_earlier_ones(sd_bathtub_root):

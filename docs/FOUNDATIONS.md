@@ -106,8 +106,8 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   human-elicited rows protected from overwrite and learned rows marked
   `data-derived`; one-way (tornado) sensitivity of a target node over CPT
   cells, with a provenance overlay; probabilistic sensitivity analysis by
-  Monte Carlo over uncertain CPT rows (`bn set-uncertainty --n` with
-  `bn monte-carlo`); interventions (`--set`): setting a factor to a state
+  Monte Carlo over uncertain CPT rows (`range set <node> --n` with
+  `analyse uncertainty`); interventions (`--set`): setting a factor to a state
   by Pearl's (2009) do-operator — its table becomes certainty in that state,
   cutting the links from its causes — taken by query, explanation,
   sensitivity and Monte Carlo; saved scenarios (changed table rows,
@@ -249,12 +249,12 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   reading of those distributions is Apostolakis (1990). Latin hypercube
   sampling follows McKay, Beckman & Conover (1979) and Helton & Davis
   (2003).
-- **Implemented.** `latris ft|bowtie|et uncertainty` gives a basic event's
+- **Implemented.** `latris range set` gives a basic event's
   probability, a barrier's PFD, a threat's or initiator's frequency, or a
   heading's (conditional) P(yes) a distribution — lognormal by median and
   error factor, or uniform, triangular, normal, beta, gamma — kept within
   [0, 1] for probabilities, with provenance and a reason; the range must
-  include the current value. `monte-carlo` samples them (seeded Latin
+  include the current value. `analyse uncertainty` samples them (seeded Latin
   hypercube by default) through the type's own calculation — the fault
   tree's exact decision diagram, the bow-tie's line combination, the event
   tree's sequence products — and reports each result's 5th, 50th and 95th
@@ -535,6 +535,23 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   effects are per unit of an input's quantile and comparable only within
   one result.
 
+## One-at-a-time sensitivity on the ranges (a tornado)
+
+- **Lineage.** The tornado diagram of decision analysis (Howard 1988,
+  *Management Science* 34(6)); one-at-a-time sensitivity as Saltelli et al.
+  (2008), *Global Sensitivity Analysis: The Primer*, ch. 1, describe it.
+- **Implemented.** For fault trees, bow-ties, event trees, decision trees
+  and Markov models (every type with ranges and no tornado of its own;
+  system dynamics and Bayesian networks have theirs), each input with a
+  range is set to its 5th and then its 95th percentile while every other
+  input stays at its point value, and the headline result is recomputed:
+  two runs per input. Inputs are ranked by how far the result moves, and
+  one whose range nobody has checked, or that is contested, is flagged.
+- **Limits.** One input at a time: what inputs do together (interactions,
+  a joint shift) isn't measured; the global sensitivity analysis above
+  measures it. A set of probabilities (a chance node's branches, a state's
+  transitions out) moves as a whole and is held at its point.
+
 ## Theory of change
 
 - **Lineage.** Weiss (1995), "Nothing as Practical as Good Theory" — a theory
@@ -547,7 +564,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   short-term outcome, long-term outcome, impact (the outcome of interest).
   Readiness requires a level on every factor, no link back to an earlier
   level, an activity and an impact, every impact reached from an activity and
-  no dead ends. `latris toc check` enumerates every simple pathway from an
+  no dead ends. `latris toc analyse` enumerates every simple pathway from an
   activity to an impact (up to 200) and gives each link an evidence status —
   *checked* (a source read and found to support it), *cited* (a source not yet
   checked), *untested* (none) or *contested* (a source against it) — with its

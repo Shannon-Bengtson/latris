@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges as rg
 from latris.operations.formalisms import (
     ChatOp,
     ChatTool,
@@ -17,6 +18,13 @@ from latris.operations.formalisms import (
     spec_checked,
     spec_checks,
 )
+from latris.operations.uncertainty_problem import (
+    Problem,
+    ProblemSource,
+    first_parts,
+    ignored_correlations,
+    set_groups,
+)
 from latris.schema.common import PROVENANCE_FIELDS
 
 
@@ -27,7 +35,7 @@ def _units(p: dict[str, Any]) -> tuple[str | None, str]:
 
 def _render(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
-    from latris.operations.markov import _money, describe, horizon
+    from latris.operations.markov import describe, horizon, money
 
     cu, ou = _units(p)
     s = p["settings"]
@@ -38,19 +46,19 @@ def _render(p: dict[str, Any]) -> list[str]:
             f"for outcomes; " + ("half-cycle correction on" if s["half_cycle_correction"] else
                                  "half-cycle correction off, the cohort counted at the "
                                  + ("end" if s.get("count_at") == "end" else "start") + " of each cycle") + ".", ""]
-    rows = [[r["strategy"], _money(r["cost"], cu), f"{r['outcome']:.3f}", _money(r["cost_undiscounted"], cu),
+    rows = [[r["strategy"], money(r["cost"], cu), f"{r['outcome']:.3f}", money(r["cost_undiscounted"], cu),
              f"{r['outcome_undiscounted']:.3f}"] for r in p["results"]]
     out += md.table(["Strategy", "Cost (discounted)", f"{ou} (discounted)", "Cost (undiscounted)",
                    f"{ou} (undiscounted)"], rows)
     if p.get("incremental"):
-        rows = [[r["strategy"], _money(r["cost"], cu), f"{r['outcome']:.3f}", r["status"],
-                 (_money(r["icer"], cu) + f" per {ou} vs {r['versus']}") if r["icer"] is not None
+        rows = [[r["strategy"], money(r["cost"], cu), f"{r['outcome']:.3f}", r["status"],
+                 (money(r["icer"], cu) + f" per {ou} vs {r['versus']}") if r["icer"] is not None
                  else (f"by {r['versus']}" if r["status"] == "dominated" else "—")] for r in p["incremental"]]
         out += ["Incremental analysis, cheapest first. A strategy is *dominated* when another costs no more and "
                 "achieves at least as much; *extendedly dominated* when a mix of its neighbours would beat it.", ""]
         out += md.table(["Strategy", "Cost", ou, "Status", "ICER"], rows)
         if p.get("choice"):
-            out += [f"At a willingness to pay of {_money(s['wtp'], cu)} per {ou}, {p['choice']} has the highest net "
+            out += [f"At a willingness to pay of {money(s['wtp'], cu)} per {ou}, {p['choice']} has the highest net "
                     "monetary benefit.", ""]
     rows = [[st, *(f"{r['time_in_state'][st]:.2f}" for r in p["results"])] for st in p["states"]]
     out += [f"Expected time in each state ({s['time_units']}, undiscounted):", ""]
@@ -74,7 +82,7 @@ def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 def _claims(paths, section: str) -> list[str]:
     from latris.operations import markov
-    from latris.operations.markov import _money, horizon
+    from latris.operations.markov import horizon, money
 
     p = markov.analyse(root=paths.root)
     if p["problems"]:
@@ -94,7 +102,7 @@ def _claims(paths, section: str) -> list[str]:
         for r in inc:
             if r["icer"] is not None:
                 claims.append(f"{r['strategy']} is worth choosing over {r['versus']} only if a unit of {ou} is worth "
-                              f"more than {_money(r['icer'], cu)} — its ICER is the threshold.")
+                              f"more than {money(r['icer'], cu)} — its ICER is the threshold.")
         if p["unverified_transitions"]:
             claims.append(f"Transition probabilities not verified: {', '.join(p['unverified_transitions'][:6])}.")
     elif section == "implications":
@@ -103,9 +111,10 @@ def _claims(paths, section: str) -> list[str]:
             claims.append("Never cost-effective, whatever the willingness to pay: "
                           + ", ".join(f"{r['strategy']} ({r['status']})" for r in dominated) + ".")
         if p.get("choice"):
-            claims.append(f"At {_money(s['wtp'], cu)} per {ou}, choose {p['choice']}.")
+            claims.append(f"At {money(s['wtp'], cu)} per {ou}, choose {p['choice']}.")
         elif inc and s["wtp"] is None:
-            claims.append("Set a willingness to pay (`latris markov settings --wtp`) to name the strategy to choose.")
+            claims.append("Set a willingness to pay (`latris markov set-settings --wtp`) to name the strategy to "
+                          "choose.")
     elif section == "gaps":
         if p["missing_cost"] or p["missing_utility"]:
             claims.append("States counted as costing nothing or worth nothing because no value is recorded: "
@@ -297,6 +306,52 @@ _CHAT_OPS = (
         'optionally for one strategy. Beta (probabilities, utilities) and gamma (costs) take a mean and sd.'),
 )
 
+# ── its uncertainty problem (operations/uncertainty_problem.py) ──
+
+
+def _problem(paths, opts) -> Problem:
+    """``opts["rescaled"]``, a list, if given, gets one entry for each evaluation in which a strategy's
+    sampled transitions out of a state summed past 1 and were rescaled."""
+    from latris.operations import markov, psa
+
+    m = markov.load(root=paths.root)
+    if m.problems:
+        raise ValueError("the Markov model is incomplete; run `latris check structure --type markov`")
+    scalar, sets, labels, points, _leaving, apply = psa._mk_inputs(m, rg.entries("markov", paths))
+    s = m.settings
+    strategies = m.strategy_names()
+    names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]
+    ou = s.outcome_units or "outcome"
+    point = {n: markov.totals(m, x)[:2] for n, x in zip(names, strategies, strict=True)}
+    pair = None
+    if len(names) > 1 and s.wtp is not None:
+        nmb = {n: s.wtp * o - c for n, (c, o) in point.items()}
+        a, b = sorted(nmb, key=lambda n: -nmb[n])[:2]
+        pair = (a, b, f"net monetary benefit of {a} over {b}")
+
+    def evaluate(x: dict[str, Any]) -> dict[str, float]:
+        mi = apply(first_parts(x, sets))
+        out: dict[str, float] = {}
+        rescaled = False
+        for n, st in zip(names, strategies, strict=True):
+            c, o, r = markov.totals(mi, st, rescale=True)
+            out[f"{n} cost"], out[f"{n} {ou}"] = c, o
+            rescaled = rescaled or r
+        if rescaled and "rescaled" in opts:
+            opts["rescaled"].append(1)
+        if pair:
+            a, b, label = pair
+            out[label] = (s.wtp * out[f"{a} {ou}"] - out[f"{a} cost"]) - (s.wtp * out[f"{b} {ou}"] - out[f"{b} cost"])
+        return out
+
+    keys = sorted([*scalar, *sets], key=lambda k: labels[k])
+    primary = pair[2] if pair else f"{names[0]} {ou}"
+    return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
+                   {k: points[k] for k in keys}, evaluate, primary, [], ignored_correlations("markov", paths, labels),
+                   units=s.cost_units if pair else ou, groups=set_groups(sets),
+                   correlations=rg.correlations("markov", paths=paths))
+
+
 register(Formalism(
     model_type="markov",
     predictor="latris.operations.predictors.markov",
@@ -313,7 +368,7 @@ register(Formalism(
     },
     verification={
         "conservation": Verification(
-            gap_types=("mk_prob_sum", "mk_start_sum"),
+            kinds=("mk_prob_sum", "mk_start_sum"),
             passed="The starting cohort sums to one, and no state's transition probabilities exceed one."),
     },
     claims=_claims,
@@ -331,6 +386,9 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    problem=ProblemSource(_problem, "latris range set", correlated=True),
+    range_slot=_psa.range_slot("markov"),
+    range_options=frozenset({"quantity", "strategy"}),
     cli=("latris.cli.markov_cmd", "markov"),
     routes="latris.server.routes.markov",
 ))

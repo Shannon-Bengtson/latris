@@ -112,7 +112,8 @@ A result (`AnalysisRun`) carries the provenance fields like everything else:
 | carried in a share link | as it was | the sender's run |
 
 `checked` on a result means a person has looked at the numbers and accepts
-them; a run that replaces an older one starts unchecked. `rationale` is why
+them. An external estimate is checked this way too (`latris mature review
+<run>`): its payload keeps no check of its own. A run that replaces an older one starts unchecked. `rationale` is why
 it was run. `computed` is not `data-derived`: a value fitted from a dataset
 is `data-derived` and points at the run that fitted it; the run is
 `computed`.
@@ -285,7 +286,9 @@ class Entry(Provenanced):
   with its reason (`VERBS_NOT_FOR`: a citation is never closed, a sign-off
   never edited). `close` keeps the entry with its outcome and reason;
   `remove` is for a mistake. The verbs are registered once for the CLI
-  (`cli/_entry_verbs.py`) and served under `/api/provenance/entries`.
+  (`cli/_entry_verbs.py`) and served under each kind's own path
+  (`/api/provenance/assumptions`, `/decisions`, `/exclusions`, `/questions`,
+  `/signoffs`, `/api/challenges`, `/api/evidence`).
 - **An AI's entry says so**: `origin: ai-proposed`, with the AI call in
   `source_id`. A person confirms one by checking it.
 
@@ -419,9 +422,6 @@ cited in help or foundations
 - Library models stating who wrote and checked each part, so a load shows
   more than "proposed by an AI, unchecked":
   [#114](https://github.com/Shannon-Bengtson/latris/issues/114).
-- Old spec keys, the `library-origin.yaml` reader and the per-kind routes the
-  app still calls, removed in a hard break:
-  [#154](https://github.com/Shannon-Bengtson/latris/issues/154).
 - Entries about a dataset or a result carried in a build spec, and the spec
   and share-link round trip in the every-entry guard:
   [#170](https://github.com/Shannon-Bengtson/latris/issues/170).

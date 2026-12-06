@@ -16,21 +16,26 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from latris.operations._resolve import resolve_entity
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
-from latris.operations.provenance import add_exclusion
+from latris.operations.project import active_model_type
+from latris.operations.provenance import add_exclusion, load_entries
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import (
     CompletenessReport,
-    ExclusionLog,
+    Exclusion,
     HumanActor,
     MissingVariable,
     Substrate,
 )
+
+if TYPE_CHECKING:
+    from latris.operations.gates import GateItem
 
 # ── Loading / saving ────────────────────────────────────────────────────
 
@@ -76,26 +81,16 @@ def list_missing_variables(
     return [mv for mv in report.entries if mv.disposition == disposition_filter]
 
 
-def get_missing_variable(
-    model_type: str, missing_var_id: str, *, root: Path | None = None
-) -> MissingVariable:
-    report = load_report(model_type, root=root)
-    for mv in report.entries:
-        if mv.id == missing_var_id:
-            return mv
-    raise NotFoundError(f"no missing-variable {missing_var_id!r} in {model_type} report")
-
-
 # ── Merging gate results ────────────────────────────────────────────────
 
 
 def _excluded_names(model_type: str, paths: ProjectPaths) -> set[str]:
     """Names of variables the user has previously excluded for this model.
 
-    Combines the per-model-type ``excluded`` and ``dismissed`` rows
-    (back-reference path) with name matches against project-wide
-    ``ExclusionLog`` (legacy / human-authored fallback). All names
-    are lower-cased so case mismatches don't slip through.
+    Combines the per-model-type ``excluded`` and ``dismissed`` rows with the
+    variables named by the project's standing exclusions (the statement
+    ``exclude`` writes). All names are lower-cased so case mismatches don't
+    slip through.
     """
     names: set[str] = set()
     path = _report_path(paths, model_type)
@@ -105,10 +100,9 @@ def _excluded_names(model_type: str, paths: ProjectPaths) -> set[str]:
             if mv.disposition in {"excluded", "dismissed"}:
                 names.add(mv.name.strip().lower())
 
-    if paths.exclusions_yaml.exists():
-        log = load_model(ExclusionLog, paths.exclusions_yaml)
-        prefix = "Variable '"
-        for ex in log.entries:
+    prefix = "Variable '"
+    for ex in load_entries(paths, Exclusion).entries:
+        if ex.closed is None:
             stmt = ex.statement
             if stmt.startswith(prefix) and "' deliberately excluded" in stmt:
                 # Recover the variable name from the canonical statement.
@@ -148,7 +142,7 @@ def merge_gate_result(
     from latris.operations.interpret import coverage_ratio as _compute_coverage_ratio
 
     paths = require_project(root)
-    model_type = result.model_type or "cld"
+    model_type = active_model_type(result.model_type, root=paths.root)
     existing = load_report(model_type, root=root)
     # Coverage ratio is a deterministic count over the substrate; recompute
     # rather than trusting whatever value the AI returned (the prompt now
@@ -325,19 +319,33 @@ def run_completeness_gate(
     return report, ""
 
 
-# ── Blocking-mode error ─────────────────────────────────────────────────
+# ── What the gate into Interpret reads ──────────────────────────────────
 
 
-class CompletenessGateBlockedError(RuntimeError):
-    """Raised when the gate is blocking-mode and required gaps are open.
+def gate_items(model_types: list[str], *, root: Path | None = None) -> list[GateItem]:
+    """The required variables still open, one item per model type, for the gate into Interpret
+    (``operations/gates``). They block where the project's ``ai_config`` sets
+    ``completeness_gate_blocking`` (off by default: worth doing, never refused, until the check is
+    calibrated); prose generation refuses while one blocks."""
+    from latris.ai import config as ai_config
+    from latris.operations.gates import GateItem
 
-    Carries the offending IDs so the route layer can return a 4xx
-    body the GUI can act on.
-    """
-
-    def __init__(self, model_type: str, blocking_ids: list[str]) -> None:
-        super().__init__(
-            f"CompletenessGate blocking — {len(blocking_ids)} required missing-variable(s) open for {model_type}"
-        )
-        self.model_type = model_type
-        self.blocking_ids = list(blocking_ids)
+    paths = require_project(root)
+    blocking = ai_config.load(paths).completeness_gate_blocking
+    out: list[GateItem] = []
+    for model_type in model_types:
+        open_rows = [mv for mv in load_report(model_type, root=paths.root).entries
+                     if mv.severity == "required" and mv.disposition == "open"]
+        if not open_rows:
+            continue
+        n = len(open_rows)
+        out.append(GateItem(
+            "missing_variables",
+            f"{model_type}: {n} variable{'s' if n != 1 else ''} the question needs {'is' if n == 1 else 'are'} "
+            "missing from the model.",
+            fix="Add each to the model, or settle it (override with a reason, or dismiss).",
+            command=f"latris completeness list {model_type}",
+            area="model", count=n, examples=[mv.name for mv in open_rows[:5]],
+            model_type=model_type, blocks=blocking,
+        ))
+    return out

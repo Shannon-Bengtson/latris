@@ -1,6 +1,5 @@
 ---
 title: The Workflow
-category: workflow
 summary: How the eight stages (Frame, Build, Formalise, Analyse, Test, Interpret, Communicate and Use) and the tracks beside them fit together.
 place: project
 ---
@@ -38,7 +37,7 @@ Each form names its method in its title. Recorded results are listed under the s
 
 The model held against a criterion, with the record of whether it held. Write down what the model must do (a behaviour test), run it, and keep what happened: a failure stays on the record until the model is changed or a person accepts it with a reason. The stage never blocks, and the report always says what was tested and what was not (see "Testing a Model"). The app's stepper doesn't show Test yet: write and run tests from the command line (`latris test`).
 
-Checks are different: whether the model is well-formed and ready to run (`check`, readiness). They are a track, needed at every stage while building.
+Checks are different: whether the model is well-formed and ready to run (`check structure`, `check integrity`, `check coherence`, and the gates between stages). They are a track, needed at every stage while building.
 
 ## Interpret
 
@@ -58,6 +57,6 @@ The model called by code. Declare its contract (the inputs a caller may set, the
 
 Data and References are always available from the header: they are tracks, not stages. Import datasets and references whenever they are useful; they inform structure in Build and values in Formalise.
 
-## Readiness gates
+## Stage gates
 
-The stepper shows traffic-light readiness between stages. A red transition blocks progression because required project material is missing. Yellow means work can continue but the output is not yet strong. Green means the project has the expected inputs for that transition.
+The stepper shows a traffic-light gate between stages (`latris gate`; see "Checks and Gates"). A red transition blocks progression because required project material is missing. Yellow means work can continue but the output is not yet strong. Green means the project has the expected inputs for that transition.

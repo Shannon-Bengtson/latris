@@ -79,7 +79,7 @@ def start(model_type: str, scenario_id: str, paths: ProjectPaths, inputs: dict[s
 
 def in_units_of(candidate: Any, value: float, units: str) -> float:
     """A scenario's value in the units the model holds the input in."""
-    from latris.operations._units import Quantity, parse_unit
+    from latris.operations.units import Quantity, parse_unit
 
     return float(Quantity(value, parse_unit(units)).to(parse_unit(candidate.units or "dimensionless")).magnitude)
 

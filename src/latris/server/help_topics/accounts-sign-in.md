@@ -1,6 +1,5 @@
 ---
 title: Accounts & Signing In
-category: collaboration
 summary: Passwordless sign-in, creating an account, your profile, connected chat apps, and signing out.
 place: project
 ---

@@ -17,21 +17,12 @@ from latris.schema.report_config import ReportConfig, ReportConfigStore
 
 
 def load_report_config_store(*, root: Path | None = None) -> ReportConfigStore:
-    """Load the per-model report-config store (empty if the file is absent).
-
-    Migrates the legacy single-config shape (one ``ReportConfig`` at the file
-    root, before reports were per-formalism) into a one-entry store.
-    """
+    """Load the per-model report-config store (empty if the file is absent)."""
     paths = require_project(root)
     path = paths.report_config_yaml
     if not path.exists():
         return ReportConfigStore()
-    try:
-        return load_model(ReportConfigStore, path)
-    except ValueError:  # not the store's shape (pydantic's ValidationError is a ValueError)
-        # Legacy single-config file — wrap it as one (untyped) entry.
-        legacy = load_model(ReportConfig, path)
-        return ReportConfigStore(configs=[legacy])
+    return load_model(ReportConfigStore, path)
 
 
 def load_report_config(model_type: str, *, root: Path | None = None) -> ReportConfig:

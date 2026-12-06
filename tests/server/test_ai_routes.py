@@ -61,7 +61,7 @@ def test_ai_call_explain_returns_outcome(client: TestClient, project: Path) -> N
         },
     )
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["result"]
     assert data["prompt_name"] == "ExplainThisElement"
     assert data["adoption"] == "approved"
     assert "explanation" in data["rendered"].lower() or len(data["rendered"]) > 0
@@ -72,7 +72,7 @@ def test_ai_interactions_populated_after_call(client: TestClient) -> None:
     node_id = nodes[0]["id"]
 
     # Initially empty
-    assert client.get("/api/ai/interactions").json() == []
+    assert client.get("/api/ai/interactions").json()["interactions"] == []
 
     # After a call, there should be at least 1
     client.post(
@@ -82,7 +82,7 @@ def test_ai_interactions_populated_after_call(client: TestClient) -> None:
             "inputs": {"target_id": node_id},
         },
     )
-    interactions = client.get("/api/ai/interactions").json()
+    interactions = client.get("/api/ai/interactions").json()["interactions"]
     assert len(interactions) >= 1
 
 
@@ -102,7 +102,7 @@ def test_ai_call_bad_inputs_return_422(client: TestClient) -> None:
     assert missing.status_code == 422 and "target_id" in missing.json()["detail"]
     bad = client.post("/api/ai/call", json={"prompt_name": "ProjectToFormalView", "inputs": {"view": "nope"}})
     assert bad.status_code == 422 and "view" in bad.json()["detail"]
-    assert client.get("/api/ai/interactions").json() == []
+    assert client.get("/api/ai/interactions").json()["interactions"] == []
 
 
 def test_ai_call_tolerates_missing_cld_polarity_file(client: TestClient, project: Path) -> None:

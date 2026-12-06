@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import ranges
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
 
 _ANALYSIS = {"decision_tree": "dt_psa", "markov": "markov_psa"}
@@ -34,15 +35,10 @@ def _g(x: float | None) -> str:
 
 def _drivers(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
+    from latris.operations.monte_carlo import driver_table
 
-    if not p["drivers"]:
-        return []
-    rows = [[d["input"], f"{d['distribution']} (5th–95th: {_g(d['p5'])} – {_g(d['p95'])})",
-             "—" if d["spearman"] is None else f"{d['spearman']:+.2f}", d["reason"] or "—",
-             "unverified" if d["weak"] else "verified"] for d in p["drivers"][:md.MAX_ROWS]]
-    return ([f"What drives the {md.esc(p['driver_target'])}: each uncertain input's range and its rank "
-             "correlation with it.", ""]
-            + md.table(["Input", "Range", "Rank correlation", "Why this range", "Range checked"], rows))
+    return driver_table(p["drivers"], f"What drives the {md.esc(p['driver_target'])}: each uncertain input's range "
+                        "and its rank correlation with it.", g=_g)
 
 
 def _money(p: dict[str, Any], x: float) -> str:
@@ -230,10 +226,9 @@ def spec_check_correlations(where: str, entries, known) -> list[str]:
 
 
 def spec_apply_correlations(model_type: str, entries, verified_by: str, root: Path) -> int:
-    from latris.operations import psa
 
     for c in entries:
-        psa.set_correlation(model_type, c.target, c.other, c.rho, quantity=c.quantity,
+        ranges.set_correlation(model_type, c.target, c.other, c.rho, quantity=c.quantity,
                             other_quantity=c.other_quantity, strategy=c.strategy, other_strategy=c.other_strategy,
                             rationale=c.rationale, source_id=c.source, origin=c.origin or default_origin(verified_by),
                             checked=spec_checked(c, verified_by), root=root)
@@ -279,10 +274,9 @@ def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> 
 
 
 def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
-    from latris.operations import psa
 
     for r in entries:
-        psa.set_range(model_type, r.target, r.distribution, dict(r.params), quantity=r.quantity,
+        ranges.set_range(model_type, r.target, r.distribution, dict(r.params), quantity=r.quantity,
                       strategy=r.strategy, rationale=r.rationale, source_id=r.source,
                       origin=r.origin or default_origin(verified_by),
                       checked=spec_checked(r, verified_by), root=root)
@@ -297,7 +291,7 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
 
     ends = {e.id: (e.from_id, e.to_id) for e in load_model(Substrate, paths.conceptual_yaml).edges}
     out = []
-    for e in psa.ranges(model_type, paths):
+    for e in ranges.entries(model_type, paths):
         quantity, sid = psa.describe_cell(e.parameter_cell_id or "")
         if e.target_id in ends:
             a, b = ends[e.target_id]
@@ -315,3 +309,20 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
                                 rationale=e.rationale, source=e.source_id, origin=e.origin,
                                 **spec_checks(e)))
     return sorted(out, key=lambda r: (r.target, r.quantity or "", r.strategy or ""))
+
+
+def range_slot(model_type: str):  # noqa: ANN201
+    """A decision tree's or Markov model's ranged values (``operations/ranges.py``): a payoff, a branch's value
+    or probability, a chance node's or a state's set of probabilities, a cost, a utility, a hazard's rate."""
+    from latris.operations.ranges import InputSlot
+
+    def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
+        from latris.operations import psa
+
+        t = psa._target(model_type, target, o.quantity, o.strategy, paths)
+        bounded = t["bounded"]
+        return InputSlot(t["id"], t["label"], t["cell"], t["value"],
+                         probability_set=t["quantity"] in ("probabilities", "leaving"),
+                         bound=lambda d, p: psa._bounded(d, p, bounded and d != "dirichlet"))
+
+    return resolve

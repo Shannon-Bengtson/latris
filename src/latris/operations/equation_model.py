@@ -34,17 +34,18 @@ from latris.operations import _sampling as smp
 from latris.operations import uncertainty as unc
 from latris.operations._actor import check
 from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, EquationError, Evaluator, ParsedEquation, parse, slugify
-from latris.operations._units import Quantity, UnitError, is_compatible, parse_unit, with_units
-from latris.operations._units import describe as describe_unit
-from latris.operations._units import display as display_units
 from latris.operations._view_store import ViewStore, replace_entry, resolve_factor
+from latris.operations.checks.problem import Problem as CheckProblem
 from latris.operations.commit import auto_commit
 from latris.operations.equation_model_scenarios import chain
 from latris.operations.scenarios import gone_with, kept_id
+from latris.operations.uncertainty_problem import Problem
+from latris.operations.units import Quantity, UnitError, is_compatible, parse_unit, with_units
+from latris.operations.units import describe as describe_unit
+from latris.operations.units import display as display_units
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Edge, Substrate, new_id
-from latris.schema.attributes import ParameterUncertainty
 from latris.schema.common import ProvenanceOrigin, default_provenance
 from latris.schema.equation_model import (
     EQUATION_ROLES,
@@ -61,8 +62,8 @@ from latris.schema.equation_model import (
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
 MODEL_TYPE = "equation_model"
-# The links a formula reads along: ``dependency`` (what ``eq formula`` adds), a general link, or ``causal``
-# (projects made before the dependency kind, and links a person drew as causes).
+# The links a formula reads along: ``dependency`` (what ``eq formula`` adds), a general link (read as this
+# type's own), or ``causal`` (a link a person drew as a cause): the mechanism kinds every type reads.
 LINK_KINDS = MECHANISM_EDGE_KINDS
 CELL = f"{MODEL_TYPE}:value"
 REFERENCE = "Reference"
@@ -244,7 +245,7 @@ def _carry_range(paths, tid: str, label: str, previous: EquationValueEntry | Non
     if not is_compatible(old, new):
         blockers = ([f"scenario {', '.join(repr(n) for n in scenarios)} "
                      f"(`latris eq scenario <name> --remove`, or save it again without {label})"] if scenarios else [])
-        blockers += [f"its uncertainty range (`latris eq uncertainty \"{label}\" --clear`)"] if mine else []
+        blockers += [f"its uncertainty range (`latris range clear \"{label}\"`)"] if mine else []
         if blockers:
             raise ValueError(f"{label} is in {previous.units}; {entry.units} is a different kind of quantity, so what "
                              f"was said about it in {previous.units} would no longer mean anything. Remove first: "
@@ -259,7 +260,7 @@ def _carry_range(paths, tid: str, label: str, previous: EquationValueEntry | Non
         linear = False
     if not linear:
         raise ValueError(f"{label}'s uncertainty range is in {previous.units} and can't be carried over to "
-                         f"{entry.units}; clear it first (`latris eq uncertainty \"{label}\" --clear`) and set it "
+                         f"{entry.units}; clear it first (`latris range clear \"{label}\"`) and set it "
                          "again")
     for e in mine:
         e.params = {k: (v * factor if k in _UNIT_PARAMS else v) for k, v in e.params.items()}
@@ -368,13 +369,6 @@ def set_formula(
 
 
 @dataclass
-class EquationProblem:
-    target_id: str | None
-    gap_type: str
-    message: str
-
-
-@dataclass
 class Model:
     """A loaded equation model: what :func:`compute` runs on."""
 
@@ -387,7 +381,7 @@ class Model:
     reads: dict[str, list[str]]  # computed quantity → the quantities its formula reads
     order: list[str]  # the computed quantities, each after everything it reads
     outputs: list[str]
-    problems: list[EquationProblem] = field(default_factory=list)
+    problems: list[CheckProblem] = field(default_factory=list)
 
     def quantity_units(self, i: str) -> str:
         return self.values[i].units if i in self.values else self.formulas[i].units
@@ -397,7 +391,7 @@ def _by_label(ids, labels: dict[str, str]) -> list[str]:
     return sorted(ids, key=lambda i: (labels[i].casefold(), i))
 
 
-_Add = Callable[[EquationProblem], None]
+_Add = Callable[[CheckProblem], None]
 
 
 def _name_problems(m: Model, add: _Add) -> dict[str, list[str]]:
@@ -408,7 +402,7 @@ def _name_problems(m: Model, add: _Add) -> dict[str, list[str]]:
     for s, ids in sorted(by_name.items()):
         if len(ids) > 1:
             for i in ids:
-                add(EquationProblem(i, "eq_name_collision", f"The formula name '{s}' is shared by "
+                add(CheckProblem(i, "eq_name_collision", f"The formula name '{s}' is shared by "
                                     f"{', '.join(m.labels[x] for x in _by_label(ids, m.labels))}; rename one."))
     return by_name
 
@@ -418,9 +412,9 @@ def _definition_problems(m: Model, add: _Add) -> None:
     for i in _by_label(m.roles, m.labels):
         role = m.roles[i]
         if role in VALUE_ROLES and i not in m.values:
-            add(EquationProblem(i, "eq_no_value", f"No value (`latris eq {role} <factor> <value> <units>`)."))
+            add(CheckProblem(i, "eq_no_value", f"No value (`latris eq {role} <factor> <value> <units>`)."))
         if role in FORMULA_ROLES and i not in m.formulas:
-            add(EquationProblem(i, "eq_no_formula", "No formula (`latris eq formula <factor> \"<formula>\" <units>`)."))
+            add(CheckProblem(i, "eq_no_formula", "No formula (`latris eq formula <factor> \"<formula>\" <units>`)."))
 
 
 def _formula_reads(m: Model, i: str, p: ParsedEquation, by_name: dict[str, list[str]], resolve: dict[str, str],
@@ -434,14 +428,14 @@ def _formula_reads(m: Model, i: str, p: ParsedEquation, by_name: dict[str, list[
         if ref is None or ref == i:
             ok = False
             if name not in by_name:
-                add(EquationProblem(i, "eq_unknown_reference", f"The formula refers to '{name}', which is not "
+                add(CheckProblem(i, "eq_unknown_reference", f"The formula refers to '{name}', which is not "
                                     f"in the equation model. Known: {', '.join(sorted(resolve)) or '(none)'}."))
             elif ref == i:
-                add(EquationProblem(i, "eq_unknown_reference", "The formula refers to itself."))
+                add(CheckProblem(i, "eq_unknown_reference", "The formula refers to itself."))
             continue
         deps.append(ref)
         if (ref, i) not in linked:
-            add(EquationProblem(i, "eq_missing_link", f"The formula uses {labels[ref]} but the map has no link "
+            add(CheckProblem(i, "eq_missing_link", f"The formula uses {labels[ref]} but the map has no link "
                                 f"{labels[ref]} → {labels[i]}; set the formula again to add it."))
     return deps if ok else None
 
@@ -454,7 +448,7 @@ def _parse_formulas(m: Model, by_name: dict[str, list[str]], linked: set[tuple[s
             p = _parse(m.formulas[i].expression)
             parse_unit(m.formulas[i].units)
         except (EquationError, UnitError) as exc:
-            add(EquationProblem(i, "eq_formula_invalid", str(exc)))
+            add(CheckProblem(i, "eq_formula_invalid", str(exc)))
             continue
         deps = _formula_reads(m, i, p, by_name, resolve, linked, add)
         if deps is not None:
@@ -466,10 +460,10 @@ def _unused_links(m: Model, causal: list[Any], add: _Add) -> None:
     labels, roles = m.labels, m.roles
     for e in causal:
         if e.to_id in m.reads and e.from_id not in m.reads[e.to_id]:
-            add(EquationProblem(e.id, "eq_unused_link", f"The map says {labels[e.from_id]} → {labels[e.to_id]}, but "
+            add(CheckProblem(e.id, "eq_unused_link", f"The map says {labels[e.from_id]} → {labels[e.to_id]}, but "
                                 f"{labels[e.to_id]}'s formula doesn't use {labels[e.from_id]}."))
         elif roles[e.to_id] in VALUE_ROLES:
-            add(EquationProblem(e.id, "eq_unused_link", f"{labels[e.to_id]} is {_an(roles[e.to_id])}: it is given, "
+            add(CheckProblem(e.id, "eq_unused_link", f"{labels[e.to_id]} is {_an(roles[e.to_id])}: it is given, "
                                 f"not computed, so the link from {labels[e.from_id]} means nothing here."))
 
 
@@ -484,7 +478,7 @@ def _unclassified(m: Model, substrate: Substrate, add: _Add) -> None:
                 strays.setdefault(outside, set()).add(inside)
     for i in _by_label(strays, labels):
         near = ", ".join(labels[x] for x in _by_label(strays[i], labels))
-        add(EquationProblem(i, "eq_unclassified", f"Linked to {near} "
+        add(CheckProblem(i, "eq_unclassified", f"Linked to {near} "
                             "but has no role in the equation model: make it an input, a parameter, a computed "
                             "quantity or an output, or remove the link."))
 
@@ -505,7 +499,7 @@ def load(*, root: Path | None = None, check_units: bool = True) -> Model:
               order=[], outputs=_by_label((i for i, r in roles.items() if r == "output"), labels))
     add = m.problems.append
     if not m.outputs:
-        add(EquationProblem(None, "eq_no_output", "No output: say which quantity the model is for "
+        add(CheckProblem(None, "eq_no_output", "No output: say which quantity the model is for "
                                                   "(`latris eq formula <factor> \"<formula>\" <units> --output`)."))
     by_name = _name_problems(m, add)
     _definition_problems(m, add)
@@ -516,14 +510,14 @@ def load(*, root: Path | None = None, check_units: bool = True) -> Model:
     # A formula left out of the order is waiting on something upstream that has its own problem (no value, no
     # formula); only one that reads itself through other formulas is circular.
     for i in _by_label((i for i in set(m.reads) - set(m.order) if _reads_itself(m, i)), labels):
-        add(EquationProblem(i, "eq_circular", "Its formula depends on itself through other formulas; simultaneous "
+        add(CheckProblem(i, "eq_circular", "Its formula depends on itself through other formulas; simultaneous "
                                               "equations aren't solved here."))
     if not shares_map(paths, MODEL_TYPE):  # on a shared map, a link to a loop-map factor is the loop map's
         _unclassified(m, substrate, add)
     _check_scenarios_and_ranges(paths, m)
     # The units are checked as soon as every formula can be evaluated: a model with no output yet, or a
     # link out of step with a formula, still computes.
-    if check_units and not {p.gap_type for p in m.problems} - _COMPUTABLE_WITH:
+    if check_units and not {p.kind for p in m.problems} - _COMPUTABLE_WITH:
         m.problems += _trial(m)
     return m
 
@@ -555,7 +549,7 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
             name = m.labels.get(o.target_id, o.target_id)
             entry = m.values.get(o.target_id)
             if entry is None:
-                add(EquationProblem(o.target_id if o.target_id in m.labels else None, "eq_scenario_invalid",
+                add(CheckProblem(o.target_id if o.target_id in m.labels else None, "eq_scenario_invalid",
                                     f"Scenario '{s.name}' changes {name}, which has no value in the model any more; "
                                     f"save the scenario again without it, or remove it "
                                     f"(`latris eq scenario \"{s.name}\" --remove`)."))
@@ -565,10 +559,10 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
             except UnitError:
                 continue  # the value's own units are reported by the units check
             if not fits:
-                add(EquationProblem(o.target_id, "eq_scenario_invalid",
+                add(CheckProblem(o.target_id, "eq_scenario_invalid",
                                     f"Scenario '{s.name}' gives {name} in {o.units}, but it is in {entry.units} now; "
                                     f"save the scenario again with a value in {entry.units}."))
-    for i, r in sorted(specs(paths).items()):
+    for i, r in sorted(_ranges(paths).items()):
         entry = m.values.get(i)
         if entry is None:
             continue
@@ -578,10 +572,10 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
         except (ValueError, KeyError, RuntimeError, ZeroDivisionError):
             continue
         if not lo <= entry.value <= hi:
-            add(EquationProblem(i, "eq_range_invalid",
+            add(CheckProblem(i, "eq_range_invalid",
                                 f"Its value {entry.value:g} {display_units(entry.units)} lies outside its uncertainty "
                                 f"range ({lo:.3g} to {hi:.3g}, read in the same units); set the range again "
-                                f"(`latris eq uncertainty`) or clear it (`--clear`)."))
+                                f"(`latris range set`) or clear it (`latris range clear`)."))
 
 
 def _order(m: Model) -> list[str]:
@@ -601,21 +595,21 @@ def _order(m: Model) -> list[str]:
     return done
 
 
-def _trial(m: Model) -> list[EquationProblem]:
+def _trial(m: Model) -> list[CheckProblem]:
     """Evaluate every formula once at the reference values, reporting each that fails."""
     for i, v in m.values.items():
         try:
             parse_unit(v.units)
         except UnitError as exc:
-            return [EquationProblem(i, "eq_units", str(exc))]
+            return [CheckProblem(i, "eq_units", str(exc))]
     try:
         compute(m)
     except EquationError as exc:
-        return [EquationProblem(exc.target_id, "eq_units", str(exc))]
+        return [CheckProblem(exc.target_id, "eq_units", str(exc))]
     return []
 
 
-def structure_problems(*, root: Path | None = None) -> list[EquationProblem]:
+def structure_problems(*, root: Path | None = None) -> list[CheckProblem]:
     return load(root=root).problems
 
 
@@ -626,7 +620,7 @@ def snapshot(*, root: Path | None = None) -> dict[str, Any]:
     paths = require_project(root)
     m = load(root=paths.root)
     values = compute(m) if not m.problems else {i: v.value for i, v in m.values.items()}
-    ranges = specs(paths)
+    ranges = _ranges(paths)
     rows = []
     for role in EQUATION_ROLES:
         for i in _by_label((k for k in m.roles if m.roles[k] == role), m.labels):
@@ -651,7 +645,7 @@ def snapshot(*, root: Path | None = None) -> dict[str, Any]:
                                    for o in s.overrides]}
                       for s in get_scenarios(root=paths.root).scenarios],
         "problems": [{"id": p.target_id, "label": m.labels.get(p.target_id or "", "(model)"),
-                      "gap_type": p.gap_type, "message": p.message} for p in m.problems],
+                      "kind": p.kind, "message": p.message} for p in m.problems],
     }
 
 
@@ -714,7 +708,7 @@ def _ready(root: Path | None) -> Model:
         first = m.problems[0]
         raise ValueError(f"the equation model is incomplete ({len(m.problems)} problem(s), e.g. "
                          f"{m.labels.get(first.target_id or '', 'the model')}: {first.message}); "
-                         "`latris eq check` lists them")
+                         "`latris check structure --type equation_model` lists them")
     return m
 
 
@@ -797,69 +791,18 @@ def remove_scenario(name: str, *, root: Path | None = None) -> str:
 # ── uncertainty ──────────────────────────────────────────────────────
 
 
-def specs(paths) -> dict[str, ParameterUncertainty]:
+def _ranges(paths) -> dict:  # noqa: ANN001
     """The ranges on this model's values, by factor id."""
-    return {e.target_id: e for e in unc.load(paths).entries
-            if e.parameter_cell_id == CELL and e.distribution != "unknown"}
+    from latris.operations import ranges as rg
 
-
-def set_uncertainty(
-    target: str,
-    distribution: str,
-    params: dict[str, float],
-    *,
-    rationale: str = "",
-    source_id: str | None = None,
-    origin: ProvenanceOrigin = "human-direct",
-    checked: bool = False,
-    root: Path | None = None,
-) -> tuple[ParameterUncertainty, str]:
-    """Give an input or parameter a distribution over its value, in its units (replacing any earlier one).
-
-    ``params`` may be ``{"mean": m, "sd": s}`` for a beta or gamma (converted by the method of moments).
-    """
-    paths = require_project(root)
-    params, rationale = smp.from_mean_sd(distribution, params, rationale)
-    tid, label = _factor(paths, target)
-    _require_role(paths, tid, label, VALUE_ROLES, "an uncertainty range")
-    current = next((e for e in get_values(root=paths.root).entries if e.target_id == tid), None)
-    if current is None:
-        raise ValueError(f"{label} has no value yet; set it before describing its uncertainty")
-    entry = ParameterUncertainty(target_id=tid, distribution=distribution, params=params,  # type: ignore[arg-type]
-                                 parameter_cell_id=CELL, rationale=rationale, source_id=source_id, origin=origin,
-                                 checked=check(paths.root, checked))
-    sampler = smp.Sampler(entry)
-    lo, hi = sampler.quantile(0.001), sampler.quantile(0.999)
-    if not lo <= current.value <= hi:
-        raise ValueError(f"{label}'s value {current.value:g} lies outside this distribution (99.8% of it is "
-                         f"between {lo:.3g} and {hi:.3g})")
-    store = unc.load(paths)
-    store.entries = [e for e in store.entries if not (e.target_id == tid and e.parameter_cell_id == CELL)] + [entry]
-    dump_model(store, paths.parameter_uncertainty_yaml)
-    pretty = ", ".join(f"{k}={v:.4g}" for k, v in entry.params.items())
-    sha = auto_commit(paths.root, subject=f"Set uncertainty on {label}: {distribution}({pretty})",
-                      body=f"target: {tid}\ncell: {CELL}\norigin: {origin}\nsource_id: {source_id}\n"
-                           f"reason: {rationale}", paths=[paths.parameter_uncertainty_yaml])
-    return entry, sha
-
-
-def clear_uncertainty(target: str, *, root: Path | None = None) -> str:
-    paths = require_project(root)
-    tid, label = _factor(paths, target)
-    store = unc.load(paths)
-    kept = [e for e in store.entries if not (e.target_id == tid and e.parameter_cell_id == CELL)]
-    if len(kept) == len(store.entries):
-        raise ValueError(f"{label} has no uncertainty range to clear")
-    store.entries = kept
-    dump_model(store, paths.parameter_uncertainty_yaml)
-    return auto_commit(paths.root, subject=f"Clear uncertainty on {label}", paths=[paths.parameter_uncertainty_yaml])
+    return rg.by_target(MODEL_TYPE, paths)
 
 
 # ── analysis: evaluate ───────────────────────────────────────────────
 
 
 def _problem_rows(m: Model) -> list[dict[str, Any]]:
-    return [{"label": m.labels.get(p.target_id or "", "(model)"), "gap_type": p.gap_type, "message": p.message}
+    return [{"label": m.labels.get(p.target_id or "", "(model)"), "kind": p.kind, "message": p.message}
             for p in m.problems]
 
 
@@ -1088,68 +1031,50 @@ def record_sweep(payload: dict[str, Any], *, root: Path | None = None) -> tuple[
 # ── analysis: Monte Carlo ────────────────────────────────────────────
 
 
-def _summary(values: list[float], point: float) -> dict[str, Any]:
-    s = sorted(values)
-    mean = math.fsum(s) / len(s)
-    return {"point": point, "mean": mean, "p5": smp.percentile(s, 5), "p50": smp.percentile(s, 50),
-            "p95": smp.percentile(s, 95), "min": s[0], "max": s[-1],
-            "mean_over_point": mean / point if point > 0 else None,
-            "share_above_point": sum(1 for v in s if v > point) / len(s)}
+def uncertainty_problem(paths) -> Problem:  # noqa: ANN001
+    """The model as an uncertainty problem: its ranged inputs and parameters, and the formulas from them to
+    each output (by label). A draw the formulas can't take raises :class:`EquationError`."""
+    m = _ready(paths.root)
+    ranges = {i: e for i, e in _ranges(paths).items() if i in m.values}
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        values = compute(m, x)
+        return {m.labels[o]: values[o] for o in m.outputs}
+
+    return Problem(keys=_by_label(ranges, m.labels), labels=m.labels, specs=ranges,
+                   points={k: m.values[k].value for k in ranges}, evaluate=evaluate,
+                   primary=m.labels[_pick(m, None, m.outputs, "output")],
+                   fixed=sorted(m.labels[i] for i in m.values if i not in ranges), units="value")
 
 
 def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", target: str | None = None,
                 root: Path | None = None) -> dict[str, Any]:
-    """Sample every input and parameter that has a range; summarise each output and rank what drives it.
+    """Sample every input and parameter that has a range; summarise each output and rank what drives it
+    (``operations/monte_carlo.py``), with each input's units and how often its draws leave its valid range.
 
     ``target`` picks the output to headline (default: the first). A draw the formulas can't be evaluated
     at (a negative under a square root) is left out and counted.
     """
-    if not 10 <= runs <= MAX_RUNS:
-        raise ValueError(f"runs must be between 10 and {MAX_RUNS}")
+    from latris.operations import monte_carlo as mc
+
+    mc.check_runs(runs, MAX_RUNS)
     paths = require_project(root)
     m = _ready(paths.root)
-    primary = _pick(m, target, m.outputs, "output")
-    ranges = {i: e for i, e in specs(paths).items() if i in m.values}
-    if not ranges:
-        raise ValueError("no input or parameter has an uncertainty range yet; give some a distribution first "
-                         "(e.g. `latris eq uncertainty <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)")
-    draws = smp.sample(ranges, runs, seed=seed, method=sampling)
-    point = compute(m)
-    outputs: dict[str, list[float]] = {i: [] for i in m.outputs}
-    kept: list[dict[str, float]] = []
-    for d in draws:
-        try:
-            values = compute(m, d)
-        except EquationError:
-            continue
-        kept.append(d)
-        for i in m.outputs:
-            outputs[i].append(values[i])
-    if len(kept) < max(10, runs // 2):
-        raise ValueError(f"the formulas could be evaluated for only {len(kept)} of {runs} draws; the ranges reach "
-                         "values the formulas can't take")
-    keys = _by_label(ranges, m.labels)
-    correlations = {m.labels[o]: {m.labels[k]: smp.spearman([d[k] for d in kept], vals) for k in keys}
-                    for o, vals in outputs.items()}
-    drivers: list[dict[str, Any]] = []
-    for k in keys:
-        e, v = ranges[k], m.values[k]
-        sampler = smp.Sampler(e)
-        drivers.append({"input": m.labels[k], "role": m.roles[k], "units": v.units, "point": v.value,
-                        "distribution": e.distribution, "params": e.params, "reason": e.rationale, "origin": e.origin,
-                        "source": e.source_id, "weak": e.checked is None or e.contested,
-                        "p5": sampler.quantile(0.05), "p95": sampler.quantile(0.95),
-                        "outside_valid": sum(1 for d in kept if v.outside(d[k])) / len(kept),
-                        "spearman": correlations[m.labels[primary]][m.labels[k]]})
-    drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
-    return {
-        "model_type": MODEL_TYPE, "quantity": "value", "primary": m.labels[primary],
-        "runs": runs, "seed": seed, "sampling": sampling, "evaluated": len(kept),
-        "outputs": [{"output": m.labels[i], "units": m.quantity_units(i), **_summary(v, point[i])}
-                    for i, v in outputs.items()],
-        "drivers": drivers, "correlations": correlations,
-        "fixed": sorted(m.labels[i] for i in m.values if i not in ranges),
-    }
+    prob = uncertainty_problem(paths)
+
+    def extra(k: str, kept: list[dict[str, float]]) -> dict[str, Any]:
+        v = m.values[k]
+        return {"role": m.roles[k], "units": v.units,
+                "outside_valid": sum(1 for d in kept if v.outside(d[k])) / len(kept)}
+
+    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling,
+               output=m.labels[_pick(m, target, m.outputs, "output")] if target else None, skip=(EquationError,),
+               no_ranges="no input or parameter has an uncertainty range yet; give some a distribution first "
+                         "(e.g. `latris range set <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)",
+               driver_extra=extra)
+    units = {m.labels[o]: m.quantity_units(o) for o in m.outputs}
+    p["outputs"] = [{**o, "units": units[o["output"]]} for o in p["outputs"]]
+    return {"model_type": MODEL_TYPE, "quantity": prob.units, **p}
 
 
 def describe_monte_carlo(p: dict[str, Any]) -> str:

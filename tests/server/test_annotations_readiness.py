@@ -54,7 +54,7 @@ def test_annotation_summary_with_challenge(client: TestClient, project: Path) ->
 
 
 def test_readiness_empty_project(client: TestClient) -> None:
-    resp = client.get("/api/readiness")
+    resp = client.get("/api/checks")
     assert resp.status_code == 200
     data = resp.json()
     assert "scores" in data
@@ -66,12 +66,12 @@ def test_readiness_after_descriptions(client: TestClient, project: Path) -> None
     b, _ = node_ops.add_node("Y", root=project)
 
     # Before descriptions: workshop score should be 0
-    data = client.get("/api/readiness").json()
+    data = client.get("/api/checks").json()
     assert data["scores"]["workshop"] == 0
 
     # Add descriptions to both
     attr_ops.set_attribute(a.id, "description", "Desc A", root=project)
     attr_ops.set_attribute(b.id, "description", "Desc B", root=project)
 
-    data = client.get("/api/readiness").json()
+    data = client.get("/api/checks").json()
     assert data["scores"]["workshop"] == 100

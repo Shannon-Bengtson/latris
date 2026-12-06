@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from latris.operations import build as build_ops
-from latris.operations.handover import handover_check
+from latris.operations.gates import gate
 from latris.operations.init import init_project
 from latris.server.app import create_app
 
@@ -34,7 +34,7 @@ def client(tmp_path: Path, git_identity) -> TestClient:
 
 
 def _kinds(client: TestClient) -> dict[str, dict]:
-    return {i["kind"]: i for i in client.get("/api/checks/handover").json()["items"]}
+    return {i["kind"]: i for i in client.get("/api/gates", params={"stage": "communicate"}).json()["items"]}
 
 
 def test_handover_names_the_sources(client: TestClient) -> None:
@@ -66,10 +66,10 @@ def test_remove_a_citation(client: TestClient) -> None:
 
 
 def test_review_and_approve_a_factor(client: TestClient) -> None:
-    r = client.post("/api/maturity", json={"target": "Workload", "level": "checked"})
-    assert r.status_code == 200 and r.json()["result"] == "checked"
-    r = client.post("/api/maturity", json={"target": "Workload", "level": "signed-off", "role": "Programme lead"})
-    assert r.status_code == 200 and r.json()["result"] == "signed-off"
+    r = client.post("/api/maturity/review", json={"target": "Workload"})
+    assert r.status_code == 200 and r.json()["result"]["level"] == "checked"
+    r = client.post("/api/maturity/approve", json={"target": "Workload", "role": "Programme lead"})
+    assert r.status_code == 200 and r.json()["result"]["level"] == "signed-off"
     signoffs = client.get("/api/state").json()["provenance"]["signoffs"]["entries"]
     assert signoffs[-1]["role"] == "Programme lead"
 
@@ -83,9 +83,9 @@ def test_fix_removes_leftover_rows(client: TestClient, tmp_path: Path) -> None:
     data.setdefault("entries", []).append({"target_id": "node_01GHOST0000000000000000000", "attribute": "description",
                                            "value": "left behind"})
     dump_raw(data, paths.descriptions_yaml)
-    assert "integrity" in {i.kind for i in handover_check(root=paths.root).items}
+    assert "integrity" in {i.kind for i in gate("communicate", root=paths.root).items}
     r = client.post("/api/checks/integrity/fix").json()
-    assert r["removed"] >= 1 and r["commit_sha"] and r["remaining"] == []
+    assert r["result"]["removed"] >= 1 and r["commit_sha"] and r["result"]["remaining"] == []
 
 
 def test_refreshing_sync_state_of_an_unshared_project_is_quiet(client: TestClient, monkeypatch) -> None:

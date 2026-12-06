@@ -146,9 +146,8 @@ src/latris/ai/
 ├── render.py           # proposal/result rendering
 ├── validate_urls.py    # URL sanity-checks on AI-proposed references
 ├── chains.py           # fixed prompt-chain definitions (CHAIN_LIBRARY)
-├── chain_runner.py     # step-at-a-time chain session execution
 ├── interactions.py     # JSONL log append/read/approval
-├── call.py             # end-to-end orchestrator (RESPONSE_MODELS dict, 45 entries)
+├── call.py             # end-to-end orchestrator (each spec carries its response model)
 ├── delegated.py        # bring-your-own-agent: task packages + external-answer ingestion
 └── adapters/
     ├── base.py         # ChatAdapter Protocol + ChatResult dataclass
@@ -171,12 +170,16 @@ See `docs/engineering/TELEMETRY.md`.
 
 Beyond single-shot prompts, `chains.py` defines a small set of fixed
 multi-step **prompt chains** (`CHAIN_LIBRARY` — e.g. `draft-model`,
-`find-connections`) and `chain_runner.py` executes them one step at a
-time. Each step is an ordinary `PromptSpec` call whose output feeds the
-next; the runner holds a chain session so the GUI can drive a chain
-step-by-step (preview/approve per step) rather than running the whole
-sequence opaquely. Chains compose existing prompts — they add no new
-mutation paths.
+`find-connections`) and `operations/ai_chains.py` runs them one step at a
+time. Each step is an ordinary call whose proposal is recorded as pending;
+the person advances (`ai chain advance ID`: apply it, with their choices,
+and run the next step), rejects the step with a reason (`ai chain
+reject-step ID`), or aborts. A step whose target would come from what an
+earlier step applied, when that applied nothing, is skipped. The chain in
+progress is kept in the user's cache folder (`layout.chain_session_path`,
+one folder per project), so the CLI can carry one on between commands and
+the server keeps it across a restart. Chains compose existing prompts —
+they add no new mutation paths.
 
 ## Credentials story (GUI-compatible)
 
@@ -190,7 +193,9 @@ mutation paths.
 - **Precedence:** per-call override > env var > keyring > `CredentialError`.
 - **What never happens:** keys in argv (use `typer.prompt(hide_input=True)`);
   keys in repo files (`ai_config.yaml` has a `*_api_key`-substring ValidationError);
-  keys in logs (`ai key list` prints provider + source, never values).
+  keys in logs (`ai key list` prints provider + source, never values);
+  keys through a route or in JSON (`ai key set|list|unset` are commands only, with no
+  operation spec: every other `ai` command is one, with a route).
 
 ## Model resolution
 
@@ -219,6 +224,31 @@ so structured output works without tool calling.
 
 ## Call flow (what `ai call challenge <edge>` does)
 
+Every surface runs a prompt through one operation, `ai.call.run`
+(`operations/specs/ai.py` → `operations/ai_calls.py`): `latris ai call run
+PROMPT -i name=value`, its per-prompt shortcuts (`ai call challenge`, `ai
+call draft`, …) and `POST /api/ai/call` alike. A prompt that only answers is
+recorded as read (`approved`). A prompt that proposes a change records the
+proposal as **pending**, and nothing changes until a person decides, by the
+interaction's ID, from any surface:
+
+```
+latris ai interactions show ID                   # review it
+latris ai apply ID [--select N] [--item N …]     # a framing; some items (default: every item)
+latris ai reject ID --rationale wrong-scope      # rejections are how the prompts get better
+```
+
+`--apply` (`--yes`, or `"apply": true` on the route) applies at once: the
+first framing, every item. Nothing asks interactively. The person's decision
+is mirrored as an `ai.call.completed` telemetry event (with the rejection's
+reason).
+
+A bibliography search (`ExpandBibliography`, `FindFoundationalReferences`:
+mode `server_transformed`) gets a search plan from the model; Latris runs
+the search and records the references found on the interaction
+(`AIInteraction.built_proposal`), so applying it later, after a restart or
+from another surface, applies what the person was shown.
+
 ```
 require_project()
 → check inputs against the prompt's input schema
@@ -232,15 +262,17 @@ require_project()
 → with key_in_env([provider]):
       adapter.chat(model, system, user, response_model=ChallengeProposal)
 → render the proposal for the human
-→ confirm() → [y/N]
-      yes → apply_proposal(proposal, paths, interaction_id, model_id)
+→ without --apply: record_interaction(adoption="pending", response_full=proposal)
+      later, `ai apply ID` → ai_calls.apply_pending: re-read the proposal, the
+            person's choices onto it → apply_proposal(proposal, paths,
+            interaction_id, model_id)
             # → ChallengeProposal.apply → open_challenge → auto-commit;
             #   the challenge points at this call
-            → record_interaction(interaction_id, adoption="approved", tokens, cost)
-       no → ask for an optional reason (interactive only)
-            → record_interaction(tokens, cost)
-            → set_adoption(adoption="rejected", rejection_reason)
+            → set_adoption(adoption="approved")
+      or `ai reject ID` → set_adoption(adoption="rejected", rejection_reason)
             (no substrate mutation)
+→ with --apply: apply_proposal at once, then
+      record_interaction(interaction_id, adoption="approved", tokens, cost)
 ```
 
 The orchestrator never commits directly. Every mutation path goes through an
@@ -249,12 +281,13 @@ existing `operations/*` function that already owns the auto-commit contract.
 ## Delegated calls (bring your own agent)
 
 An external terminal agent (Claude Code, Kimi, …) can answer any of the 45
-closed prompts **without an API key**. Two CLI commands wrap the same
-pipeline:
+closed prompts **without an API key**. Two operations wrap the same
+pipeline (`ai.task.emit`, `ai.task.apply`; routes `POST /api/ai/task/emit`
+and `/api/ai/task/apply`, which take the package and the answer as JSON):
 
 ```
 latris ai task emit ExplainThisElement --inputs '{"target_id": "…"}' \
-    --output task.json          # self-contained task package, or stdout
+    --output task.json          # self-contained task package (also printed)
 # …the agent answers task.json with JSON matching response_schema…
 latris ai task apply --task task.json --from response.json [--actor NAME] [--yes]
 ```
@@ -269,9 +302,9 @@ latris ai task apply --task task.json --from response.json [--actor NAME] [--yes
   back from the task file (single source of truth), validates the agent's
   answer with the same pydantic guarantee instructor provides
   (`response_model.model_validate_json`), then runs `call._finalize_call` —
-  the exact render → human-approve → apply → interaction-log pipeline that
-  adapter responses use. Read-only prompts keep their no-confirm branch;
-  mutating prompts keep the `[y/N]` gate.
+  the exact render → record → apply-or-wait → interaction-log pipeline that
+  adapter responses use. An answer is recorded as read; a proposal waits,
+  pending, for `ai apply ID` or `ai reject ID` unless `--yes`.
 - **Attribution:** the interaction's `model_id` is `external-agent` (or
   `external-agent:<name>` with `--actor`); `approved_by` remains the human
   who ran the apply. `token_usage` is `{}` and `cost_usd` is `None` — both
@@ -279,7 +312,7 @@ latris ai task apply --task task.json --from response.json [--actor NAME] [--yes
   needed.
 - **Failures:** a schema-invalid answer is recorded as an
   `adoption="failed"` interaction (`error_class` set, raw excerpt run through
-  `redact_secrets`) and the command exits 1. No auto-repair — the agent
+  `redact_secrets`) and the command exits 1 (502 on the route). No auto-repair — the agent
   fixes its answer and resubmits.
 
 Refactor seam: the post-parse half of `call.run_call` (render → branches →
@@ -341,7 +374,7 @@ values — because an agent skips generic questions it thinks it can guess.
   reason (`checkpoint skip`), or `checkpoint pace just-build`. Reads never
   write.
 - **AI-built models only.** None opens when most factors are a person's.
-  The CLI prints the open one after `build` and `check handover` only when
+  The CLI prints the open one after `build` and `gate communicate` only when
   an agent is driving (`cli/_agent.py`); the hosted chat connector returns
   it with every write.
 - **Recorded, not approved.** `provenance/person-input.yaml`
