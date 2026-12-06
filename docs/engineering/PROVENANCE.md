@@ -286,7 +286,9 @@ class Entry(Provenanced):
   with its reason (`VERBS_NOT_FOR`: a citation is never closed, a sign-off
   never edited). `close` keeps the entry with its outcome and reason;
   `remove` is for a mistake. The verbs are registered once for the CLI
-  (`cli/_entry_verbs.py`) and served under `/api/provenance/entries`.
+  (`cli/_entry_verbs.py`) and served under each kind's own path
+  (`/api/provenance/assumptions`, `/decisions`, `/exclusions`, `/questions`,
+  `/signoffs`, `/api/challenges`, `/api/evidence`).
 - **An AI's entry says so**: `origin: ai-proposed`, with the AI call in
   `source_id`. A person confirms one by checking it.
 

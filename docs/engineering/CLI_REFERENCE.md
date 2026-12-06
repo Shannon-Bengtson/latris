@@ -610,7 +610,7 @@ route answers: `GET /api/analysis/loops`, `GET /api/analysis/propagate/{target}`
 `GET /api/analysis/d-separation?x=…&y=…&given=…`, `GET /api/analysis/blanket/{target}`,
 `GET /api/analysis/paths?from_node=…&to_node=…`, `GET /api/analysis/adjustment-sets?treatment=…&outcome=…`
 (each answer gives factors by ID and by label), `POST /api/analysis/estimate`, `POST /api/analysis/brief`,
-`POST /api/analysis/external-estimates`, `POST /api/analysis/external-estimates/{run_id}/review`, and
+`POST /api/analysis/external-estimates` (a person reviews one with `POST /api/maturity/review`), and
 `POST /api/analysis/uncertainty` and `/sensitivity` (the options above as fields; any other of the type's
 options in `options`).
 
@@ -703,7 +703,11 @@ latris sd set-initial-value <stock> <value> --units <u> [--non-negative]
 latris sd set-constant <node> <value> --units <u>
 latris sd set-equation <flow|aux> "<expression>" --units <u>   # names = slugified labels; TIME; MIN MAX ABS IF_THEN_ELSE STEP TABLE EXP LN SQRT
 latris sd set-table <flow|aux> -p x:y -p x:y ... --x-units <u> --y-units <u> [--extrapolate clamp|linear]
-latris sd roles | equations | stocks | constants | tables   # listings
+latris sd roles                                # listings: roles
+latris sd equations                            # flow and auxiliary equations
+latris sd stocks                               # initial values
+latris sd constants
+latris sd tables
 latris check structure --type sd               # readiness incl. dimensional consistency
 latris sd simulate [--scenario NAME ...] [--set "Var=value [units]" ...] [--apply-to-all "Var=value [units]" ...] [--final-time T] [--dt DT] [--saveper S] [--method euler|rk2|rk4|adaptive] [--time-units U] [--max-points N] [--no-record]
 latris sd calibrate <dataset> --time COL --fit NAME ... [--column "Var=col" ...] [--log] [--apply] [--no-record]   # least squares to data
@@ -906,7 +910,7 @@ latris argument link "Premise -> Claim" [--relation supports|attacks] [--reason 
                      [--qualifier certainly|probably|possibly] [--notes] [--source] [--origin] [--verified]
 latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--verified]
 latris argument show
-latris argument check
+latris check structure --type argument_map
 latris argument analyse [--no-record]          # stands / defeated / undecided, reasons, objections, linchpins
 ```
 
@@ -1291,6 +1295,7 @@ Interpret-phase sections: template claims + AI-generated prose.
 ```bash
 latris interpret initialise            # create the sections, with their claims
 latris interpret list                  # list interpretation sections
+latris interpret sections <type>       # the sections a model type's interpretation has, and each one's prompt
 latris interpret refresh-claims        # re-derive claims after changing the model
 latris interpret generate-prose <section>  # AI prose for one section
 latris interpret generate-all          # AI prose for all sections

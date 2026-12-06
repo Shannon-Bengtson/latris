@@ -1,7 +1,7 @@
 """Guard: every model type a person can choose is in the help.
 
-A stable model type (``ModelTypeSpec.availability``) has a help topic of its own in the ``model-types``
-category, and a line in the overview topic's list of current types, where people choose between them.
+A stable model type (``ModelTypeSpec.availability``) has a help topic of its own, placed at model type
+selection (``place: frame.model_type``), and a line in the overview topic's list of current types, where people choose between them.
 A type added to the registry without them fails here, naming what to write. Planned types need neither.
 
 ``tests/operations/test_formalisms.py`` checks, per plugin, that some topic shows its commands; this
@@ -19,6 +19,7 @@ from latris.schema.model_types import ModelTypeSpec, list_model_types
 from latris.server.help import HELP_TOPICS, HelpTopic
 
 OVERVIEW = "model-types-overview"
+PLACE = "frame.model_type"  # where people read what each type is for
 STABLE = list_model_types()
 # Words of a display name that a title or a list entry may leave out ("Bow-Tie Diagram" is "Bow-Ties",
 # "Markov Cohort Model" is "Markov model").
@@ -40,8 +41,8 @@ def names(spec: ModelTypeSpec, text: str) -> bool:
 
 
 def topic_for(spec: ModelTypeSpec) -> HelpTopic | None:
-    """The type's own topic: the first in the ``model-types`` category whose title names it."""
-    own = [t for t in HELP_TOPICS if t.category == "model-types" and t.id != OVERVIEW and names(spec, t.title)]
+    """The type's own topic: the first placed at model type selection whose title names it."""
+    own = [t for t in HELP_TOPICS if t.place == PLACE and t.id != OVERVIEW and names(spec, t.title)]
     preferred = [t for t in own if t.id.startswith("model-type-")]
     return (preferred or own or [None])[0]
 
@@ -55,7 +56,7 @@ def _current_types_list() -> list[str]:
 @pytest.mark.parametrize("spec", STABLE, ids=[s.id for s in STABLE])
 def test_stable_type_has_its_own_help_topic(spec: ModelTypeSpec) -> None:
     assert topic_for(spec) is not None, (
-        f"write src/latris/server/help_topics/model-type-<name>.md (category: model-types) with "
+        f"write src/latris/server/help_topics/model-type-<name>.md (place: frame.model_type) with "
         f"{spec.display_name!r} in its title, and list it in _order.txt"
     )
 

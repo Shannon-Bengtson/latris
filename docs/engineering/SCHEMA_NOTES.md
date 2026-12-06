@@ -227,7 +227,7 @@ the schema change.
 
 Each file's shape is checked by its pydantic model on load. The
 relationships *between* files are checked by
-`operations/integrity.py::check_integrity` — read-only, run by
+`operations/checks/integrity.py::check_integrity` — read-only, run by
 `latris check integrity` and as one item of `latris gate communicate`.
 
 Errors (block handover):
@@ -720,7 +720,7 @@ so a CPT row produced by SHELF elicitation, fitted from data, or
 typed in by hand all coexist with full per-row audit. Validation
 (does every required cell exist? does it conform to the view's
 constraints?) is each type's readiness check today (`operations/readiness.py`,
-e.g. `latris bn check`); a `compile <view>` command is planned. Full design in the
+e.g. `latris check structure --type bn`); a `compile <view>` command is planned. Full design in the
 PARAMETERS design spec (held in the private design docs).
 
 ## On-disk format is ours, by design
