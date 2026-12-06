@@ -174,8 +174,8 @@ def render_result(run: Any, p: dict[str, Any], *, stale: bool = False, chart_mar
 
 
 def imported_note(run: Any) -> list[str]:
-    """Whether a person has checked a result made outside Latris: its check on the ladder (``latris mature
-    review``), said once here for every kind of result."""
+    """Whether a person has checked a result made outside Latris: its check on the ladder
+    (``latris mature review``), said once here for every kind of result."""
     if run.origin != "imported":
         return []
     if run.checked is None:
