@@ -224,9 +224,9 @@ def test_flat_criterion_reversal_is_a_boundary_tie(project):
     side = cap["up"] or cap["down"]
     assert side and side["tie"] is True
 
-    from latris.operations.formalisms.mcda import _reversal_lines
+    from latris.operations.formalisms.mcda import reversal_lines
 
-    line = next(x for x in _reversal_lines(p) if x.startswith("Capacity"))
+    line = next(x for x in reversal_lines(p) if x.startswith("Capacity"))
     assert "ties with" in line and "first" not in line
 
 
