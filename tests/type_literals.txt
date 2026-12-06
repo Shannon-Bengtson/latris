@@ -13,7 +13,6 @@ operations/_activations.py 3
 operations/_sampling.py 9
 operations/analysis.py 4
 operations/build.py 4
-operations/capabilities.py 5
 operations/checkpoints.py 1
 operations/equation_model.py 1
 operations/estimation.py 1

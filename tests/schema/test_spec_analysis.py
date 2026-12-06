@@ -32,12 +32,14 @@ def test_a_kind_takes_its_own_options():
         BuildSpec.model_validate({"analyses": [{"kind": "no_such_analysis"}]})
 
 
-def test_specs_written_before_typing_still_load():
-    """Older specs and links carried every option of every kind; empty foreign ones are dropped."""
+def test_an_analysis_with_another_kinds_options_is_refused():
+    """A spec analysis holds its own kind's options only; the untyped shape that carried every kind's is
+    refused (#154), not cleaned up on load."""
     old = {"kind": "mcda_analyse", "settings": {}, "scenarios": [], "evidence": {}, "target": None, "runs": None}
-    spec = BuildSpec.model_validate({"analyses": [old, {"kind": "ft_analyse", "max_order": 2, "query": []}]})
-    assert [a.kind for a in spec.analyses] == ["mcda_analyse", "ft_analyse"]
-    assert spec.analyses[1].max_order == 2
+    with pytest.raises(ValidationError):
+        BuildSpec.model_validate({"analyses": [old]})
+    spec = BuildSpec.model_validate({"analyses": [{"kind": "ft_analyse", "max_order": 2}]})
+    assert spec.analyses[0].max_order == 2
 
 
 def test_each_model_has_a_schema():
