@@ -127,8 +127,14 @@ black-box predictor.)
    ([#138](https://github.com/Shannon-Bengtson/latris/issues/138)), each threat's contribution and the
    frequency without the barriers ([#139](https://github.com/Shannon-Bengtson/latris/issues/139)), an event
    tree heading's probability taken from a fault tree
-   ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)), and saying when independence is assumed
-   ([#123](https://github.com/Shannon-Bengtson/latris/issues/123)). Not ranked among themselves yet.
+   ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)), and common causes in fault trees and
+   bow-ties ([#123](https://github.com/Shannon-Bengtson/latris/issues/123)), in two steps. First, say where
+   independence is assumed: when a path has two or more barriers, or a cut set two or more events, the
+   result and the report state that they are taken as independent, and the handover check
+   (`latris gate communicate`) lists it as something to confirm or record as an assumption. Then a
+   common-cause group: a named set of events or barriers with a beta factor (the share of failures that
+   take out the whole group), applied in the analysis and in the Monte Carlo. The beta factor is the only
+   common-cause model planned. Not ranked among themselves yet.
 7. Then the "Next" table above, and predict's follow-ups.
 
 Registry statuses follow this plan: influence diagram and GSN are `roadmap` (GSN as a
@@ -159,8 +165,10 @@ Not placed in the order of work yet.
 ## Out of scope by design
 
 Structure learning (see `latris capabilities`, `excluded_by_design`),
-agent-based models, dynamic fault-tree gates and common-cause failure (to be
-reconciled with [#123](https://github.com/Shannon-Bengtson/latris/issues/123),
-which proposes modelling a common cause in fault trees and bow-ties), AHP
-and outranking MCDA variants, conjoint analysis, and Excel-native modelling
-(the `latris data` round-trip plus predict covers that workflow).
+agent-based models, dynamic fault-tree gates, AHP and outranking MCDA
+variants, conjoint analysis, and Excel-native modelling (the `latris data`
+round-trip plus predict covers that workflow). Common-cause failure was on
+this list until [#123](https://github.com/Shannon-Bengtson/latris/issues/123):
+a fault tree or bow-tie whose redundant barriers share a cause looks better
+protected than it is, so a common-cause group is now in the order of work
+(item 6).
