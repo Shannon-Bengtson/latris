@@ -67,7 +67,7 @@ def test_ranking_and_contributions(project):
     a = 100 * (0.5 * 1 + 0.3 * (5 / 15) + 0.2 * (50 / 70))
     assert r["Site A"]["total"] == pytest.approx(a)
     assert p["ranking"][0]["option"] == "Site A"
-    assert p["dominated"] == [{"option": "Site C", "by": "Site A"}]
+    assert p["dominated"] == [{"option": "Site C", "by": "Site A", "by_all": ["Site A", "Site B"]}]
     assert all(w["local_scale"] for w in p["weights"])
     near = mcda.closest_reversal(p)
     assert near and near["option"] == "Site B"
@@ -318,3 +318,45 @@ def test_extend_survives_a_build_spec(project, tmp_path, git_identity):
     init_project(copy, statement="copy")
     build_from_spec(spec, root=copy)
     assert mcda.analyse(root=copy)["extended"] == ["Site A on Capacity"]
+
+
+def test_place_switches_kernel():
+    # Three options, two criteria; values on 0..1. At weight t on c1 (the rest on c2) the totals are
+    # A: t, B: 0.5, C: 0.9 - 0.9t... so with t = 0.8: A 0.8, B 0.5, C 0.18. B and C (places 2 and 3) swap
+    # where 0.5 = 0.9(1 - t): t = 4/9.
+    v = {("A", "c1"): 1.0, ("A", "c2"): 0.0, ("B", "c1"): 0.5, ("B", "c2"): 0.5, ("C", "c1"): 0.0, ("C", "c2"): 0.9}
+    w = {"c1": 0.8, "c2": 0.2}
+    found = {s["criterion"]: s for s in mcda.place_switches(v, ["A", "B", "C"], ["c1", "c2"], w)}
+    assert (found["c1"]["above"], found["c1"]["below"], found["c1"]["place"]) == ("B", "C", 2)
+    assert found["c1"]["down"] == pytest.approx(4 / 9) and found["c1"]["up"] is None
+    assert found["c2"]["up"] == pytest.approx(5 / 9) and found["c2"]["down"] is None  # the same point, on c2
+    assert mcda.place_switches(v, ["A", "B"], ["c1", "c2"], w) == []  # first place is rank_reversal's
+
+
+def test_the_second_and_third_swap_where_the_paper_prints(tmp_path: Path, git_identity):
+    """Angelis et al. (2017) print the weights at which aflibercept draws level with panitumumab, the
+    second and third options (the values are the ones tests/operations/test_replications.py recomputes)."""
+    from latris.operations import library
+
+    library.new_project("angelis-colorectal-mcda", tmp_path / "p")
+    p = mcda.analyse(root=tmp_path / "p")
+    assert [r["option"] for r in p["ranking"]] == ["Cetuximab", "Panitumumab", "Aflibercept with FOLFIRI"]
+    at = {s["criterion"]: s["up"] if s["up"] is not None else s["down"] for s in p["place_switches"]}
+    assert all((s["above"], s["below"], s["place"]) == ("Panitumumab", "Aflibercept with FOLFIRI", 2)
+               for s in p["place_switches"])
+    printed = {"Overall survival": 60.4, "Progression-free survival": 47.2, "Grade 4 adverse events": 5.4,
+               "ATC level 4 novelty": 26.4, "Phase 3 spill-over": 49.0, "Marketing authorisation spill-over": 24.6}
+    for criterion, value in printed.items():
+        assert 100 * at[criterion] == pytest.approx(value, abs=0.6), criterion
+
+
+def test_every_option_that_dominates_is_named(tmp_path: Path, git_identity):
+    """The DCLG manual's toaster example: the Kenwood TT825 is dominated by two toasters, and the manual
+    names the second."""
+    from latris.operations import library
+
+    library.new_project("dclg-toaster-mcda", tmp_path / "p")
+    p = mcda.analyse(root=tmp_path / "p")
+    (one,) = p["dominated"]
+    assert one["option"].startswith("Kenwood TT825") and len(one["by_all"]) == 2
+    assert one["by"] == one["by_all"][0] and any("Philips" in name for name in one["by_all"])
