@@ -73,6 +73,7 @@ Latris that stops a check gets an issue, and the notes link to it.
 3. Write `replication.yaml`: published values first, then exact values for full precision.
 4. Add a recomputation to `tests/operations/test_replications.py`, add the id to
    `test_every_replication_is_recomputed_here`, and add the replication to the table below.
+   Regenerate the link-sourcing table (`python scripts/gen_link_sourcing.py`).
 5. Add it to the lists in `CLAUDE.md`, `docs/FOUNDATIONS.md` and the `replications` help topic.
 
 ## Sources and how each was checked
@@ -124,6 +125,94 @@ The evidence base for the risk types (ROADMAP.md → "The shape of it"): fault t
 and `nureg-three-motor`; event trees `ngnp-hx-leak` and `nasa-lunar-base-smoldering`; bow-ties with LOPA
 `harsono-lopa-drainage` and `hse-tank-overfill-lopa`. The gaps they exposed are under "Gaps in Latris
 the replications exposed".
+
+## How well the links are sourced
+
+The checks above test a model's results. Its links are sourced one by one: each can cite a source,
+the citation can carry a check that quotes the passage supporting it, and a person can check the link
+against the source. The table counts these in each model's `spec.json` (`operations/replications.py::link_sourcing`):
+
+- **Cite a source**: links with at least one citation.
+- **Quote checked**: links with a citation whose check (`SpecCheck`) says the source supports it and
+  quotes the passage. The check doesn't say who made it.
+- **Checked by a person**: links carrying `checked` (`by`, `at`), a person's check
+  (PROVENANCE.md → "One ladder": only a person checks).
+
+A build looks each quote up again in the source's `extract` and drops a check it can't find there, and
+it keeps a check only when a person builds it. A model with no links (MCDA, ACH, an event tree) has
+nothing to count here. Don't edit the table: run `python scripts/gen_link_sourcing.py`;
+`test_link_sourcing_table_is_current` fails when it is stale.
+
+<!-- link-sourcing:start (generated: python scripts/gen_link_sourcing.py) -->
+
+| Replication | Links | Cite a source | Quote checked | Checked by a person |
+|---|---|---|---|---|
+| `alarm-learning` | 46 | 46 | 0 | 0 |
+| `angelis-colorectal-mcda` | 0 | 0 | 0 | 0 |
+| `asia` | 8 | 8 | 0 | 0 |
+| `bass-diffusion` | 7 | 5 | 0 | 0 |
+| `bernal-its` | 1 | 1 | 0 | 0 |
+| `briggs-thr` | 8 | 8 | 0 | 0 |
+| `chancellor-hiv` | 6 | 6 | 0 | 0 |
+| `dagitty-examples` | 102 | 102 | 0 | 0 |
+| `dclg-toaster-mcda` | 0 | 0 | 0 | 0 |
+| `dung-grounded` | 3 | 3 | 0 | 0 |
+| `dung-nixon-diamond` | 7 | 7 | 0 | 0 |
+| `flexsurv-bc` | 1 | 1 | 0 | 0 |
+| `fme-bacterial-growth` | 15 | 10 | 0 | 0 |
+| `harsono-lopa-drainage` | 10 | 10 | 0 | 0 |
+| `hernan-nhefs` | 37 | 37 | 0 | 0 |
+| `heuer-ach` | 0 | 0 | 0 | 0 |
+| `hse-tank-overfill-lopa` | 13 | 13 | 0 | 0 |
+| `ishigami` | 4 | 3 | 0 | 0 |
+| `kn-cancer` | 4 | 4 | 0 | 0 |
+| `kn-earthquake` | 4 | 4 | 0 | 0 |
+| `kosko-kissinger` | 7 | 7 | 0 | 0 |
+| `lotka-volterra` | 23 | 15 | 0 | 0 |
+| `ltm-bass` | 11 | 9 | 0 | 0 |
+| `lynx-hare-calibration` | 14 | 10 | 0 | 0 |
+| `manning-channel` | 10 | 10 | 0 | 0 |
+| `nasa-lunar-base-smoldering` | 0 | 0 | 0 | 0 |
+| `ngnp-hx-leak` | 0 | 0 | 0 | 0 |
+| `nureg-pressure-tank` | 10 | 10 | 0 | 0 |
+| `nureg-three-motor` | 17 | 17 | 0 | 0 |
+| `pearl-1985-blocking` | 7 | 7 | 0 | 0 |
+| `pearl-1985-detectors` | 2 | 2 | 0 | 0 |
+| `pearl-1985-holmes` | 2 | 2 | 0 | 0 |
+| `pearl-backdoor` | 10 | 10 | 0 | 0 |
+| `pearl-front-door` | 4 | 4 | 0 | 0 |
+| `pearl-sprinkler` | 5 | 5 | 0 | 0 |
+| `sir-epidemic` | 10 | 6 | 0 | 0 |
+| `system-archetypes` | 54 | 54 | 0 | 0 |
+| `tank-process-fcm` | 13 | 13 | 0 | 0 |
+| `texaco-pennzoil` | 13 | 13 | 0 | 0 |
+| `van-evera-tests` | 4 | 4 | 0 | 0 |
+| **All** | 492 | 466 | 0 | 0 |
+
+<!-- link-sourcing:end -->
+
+### Which to bring up to "every link has a source a person checked"
+
+In batches, each one issue, ordered by how little reading each needs. A check needs a person reading
+the source; each batch's issue says what done looks like.
+
+1. [#283](https://github.com/Shannon-Bengtson/latris/issues/283): the Bayesian networks and DAGs
+   whose sources have been read (`asia`, `kn-cancer`, `kn-earthquake`, the `pearl-*` models,
+   `hernan-nhefs`): a few sources cover them all.
+2. [#285](https://github.com/Shannon-Bengtson/latris/issues/285): the risk and safety models
+   (`nureg-pressure-tank`, `nureg-three-motor`, `harsono-lopa-drainage`, `hse-tank-overfill-lopa`):
+   each is one document, already read.
+3. [#286](https://github.com/Shannon-Bengtson/latris/issues/286): the health-economics and
+   time-series models (`briggs-thr`, `chancellor-hiv`, `flexsurv-bc`, `bernal-its`).
+4. [#284](https://github.com/Shannon-Bengtson/latris/issues/284): the system dynamics models and
+   FCMs, the only ones with links citing no source.
+
+Not proposed yet: models whose source hasn't been read (`dung-grounded`, `dung-nixon-diamond`,
+`ishigami`, `manning-channel`, `texaco-pennzoil`, `van-evera-tests`) need it read first;
+`dagitty-examples` and `system-archetypes` draw their links from diagrams, not sentences, and are the
+largest; `alarm-learning`'s network comes from a repository's file, which has no passage to quote. A
+project started from the library keeps none of these checks until
+[#114](https://github.com/Shannon-Bengtson/latris/issues/114) carries what was checked upstream.
 
 ## Errors found in the sources
 

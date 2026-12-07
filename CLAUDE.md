@@ -46,7 +46,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   process lifecycle for dev), `bump-version.sh` (version + tag),
   `health_report.py` (the weekly health check; see TESTING.md → "Weekly"),
   `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
-  track" index; the places guard checks it), `check_public_content.py` (the
+  track" index; the places guard checks it), `gen_link_sourcing.py`
+  (regenerates REPLICATIONS.md's link-sourcing table; a test checks it),
+  `check_public_content.py` (the
   scan for private terms; see "This repo is public"), `mutation_report.py`
   (the weekly mutation report; TESTING.md → "Weekly"), `smoke_wheel.py` (run by CI
   against the installed wheel; TESTING.md → "The built wheel").
