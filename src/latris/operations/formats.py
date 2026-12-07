@@ -92,9 +92,11 @@ class Exported:
 
 
 def _map_formats() -> tuple[ModelFormat, ...]:
+    from latris.operations.adjacency_matrix import ADJACENCY_MATRIX
+    from latris.operations.graphml import GRAPHML
     from latris.operations.link_list import LINK_LIST
 
-    return (LINK_LIST,)
+    return (LINK_LIST, ADJACENCY_MATRIX, GRAPHML)
 
 
 def _declared() -> list[tuple[str | None, ModelFormat]]:

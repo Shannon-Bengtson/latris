@@ -2630,6 +2630,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["import", "-", "--format", "links-csv", "--name", "air-quality.csv", "--dry-run"], input=link_list)
     ex.run(["import", "-", "--format", "links-csv", "--name", "air-quality.csv"], input=link_list)
     ex.run(["provenance", "Vehicle Emissions"])
+    ex.note("The same map as an adjacency matrix (a sign, a weight or x in each cell: the form fuzzy-cognitive-map "
+            "tools exchange) and as GraphML (for graph tools).")
+    ex.run(["export", "model", "--format", "matrix-csv"])
+    graphml = ex.run(["export", "model", "--format", "graphml"])
+    ex.run(["import", "-", "--format", "graphml", "--reuse", "--dry-run"], input=graphml)
     os.chdir(ex.root)
 
     # ── 11h. Analysis of competing hypotheses ─────────────────────────
