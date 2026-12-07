@@ -250,8 +250,9 @@ notes and `where`, and the check uses the value the source's own inputs give.
     above 100. `angelis-colorectal-mcda` checks the paper's totals and switching weights with it.
   - MCDA values are straight lines between worst and best. The paper's value functions mostly aren't,
     so the replication enters its printed value scores, not its raw measures.
-  - MCDA reports, for each weight, only the nearest change of the top option. The paper's other
-    switching weights (between the second and third options) are recomputed in the test suite.
+  - MCDA reported, for each weight, only the nearest change of the top option. It now also gives the
+    weight at which two neighbours below first place swap, and `tests/operations/test_mcda.py` holds
+    the paper's switching weights between its second and third options against it.
   - A bow-tie reports the frequency of the top event and of each consequence, not each threat's own
     contribution, and has no target frequency to compare with (the LOPA's last step).
   - An event tree's branches are complements, so it can't reproduce a figure that multiplies by "~1".
