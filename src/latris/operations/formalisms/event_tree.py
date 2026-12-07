@@ -132,13 +132,13 @@ def _render(p: dict[str, Any]) -> list[str]:
 
 def _mermaid(paths) -> str:
     """The tree drawn from its sequences: a question node per branch point, yes/no edges, end states as leaves."""
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations.event_tree import analyse
 
     p = analyse(root=paths.root)
     if p["problems"] or not p["sequences"]:
         return ""
-    lines = ["flowchart LR", f'    s0(["{_mermaid_text(p["initiator"])}"])']
+    lines = ["flowchart LR", f'    s0(["{mermaid_text(p["initiator"])}"])']
     questions: dict[tuple, str] = {}  # answers so far → the question node asked there
 
     def edge(src: str, answer: str | None, dst: str) -> None:
@@ -151,11 +151,11 @@ def _mermaid(paths) -> str:
             node = questions.get(prefix)
             if node is None:
                 node = questions[prefix] = f"q{len(questions) + 1}"
-                lines.append(f'    {node}{{"{_mermaid_text(a["heading"])}?"}}')
+                lines.append(f'    {node}{{"{mermaid_text(a["heading"])}?"}}')
                 edge(src, via, node)
             src, via = node, a["answer"]
             prefix = prefix + ((a["heading"], a["answer"]),)
-        text = _mermaid_text(r["end_state"])
+        text = mermaid_text(r["end_state"])
         if r["probability"] is not None:
             text += f"<br/>p = {r['probability']:.3g}"
         leaf = f"e{r['n']}"

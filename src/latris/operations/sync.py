@@ -20,6 +20,7 @@ from typing import Any
 from latris.operations.commit import auto_commit
 from latris.operations.maturity import Ladder
 from latris.repo import git
+from latris.repo.layout import LINEAGE_NODE_REL
 from latris.repo.project import ProjectPaths, require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_from_string
 from latris.schema.common import HumanActor
@@ -567,7 +568,7 @@ def _ghost_for_branch(root: Path, remote: str, branch: str) -> dict[str, Any]:
     """Describe a remote-only version from its lineage-node.yaml at the remote ref."""
     info: dict[str, Any] = {"branch": branch}
     try:
-        text = git.show_file(root, f"{remote}/{branch}", ".graph-tooling/lineage-node.yaml")
+        text = git.show_file(root, f"{remote}/{branch}", LINEAGE_NODE_REL)
         node = load_model_from_string(LineageNode, text)
         info.update(
             {
@@ -623,7 +624,7 @@ def publish_version(
     _require_remote(paths, remote)
     vid, branch = _resolve_branch(version_query, paths.root)
     git.push(paths.root, remote, branch, set_upstream=True, env=env)
-    head = git.run_git(["rev-parse", branch], cwd=paths.root).stdout.strip()
+    head = git.resolve_commit(paths.root, branch)
     return {"version_id": vid, "branch": branch, "head": head}
 
 
@@ -658,7 +659,7 @@ def get_latest(
             "this version has diverged from the shared copy — reconcile it instead "
             "of getting the latest."
         ) from exc
-    head = git.run_git(["rev-parse", branch], cwd=paths.root).stdout.strip()
+    head = git.resolve_commit(paths.root, branch)
     return {"branch": branch, "version_id": vid, "status": "ok", "head": head}
 
 
@@ -679,7 +680,7 @@ def add_to_workspace(
         git.fetch_branch(paths.root, remote, f"{branch}:{branch}", env=env)
     version_id: str | None = None
     try:
-        text = git.show_file(paths.root, branch, ".graph-tooling/lineage-node.yaml")
+        text = git.show_file(paths.root, branch, LINEAGE_NODE_REL)
         version_id = load_model_from_string(LineageNode, text).id
     except (git.GitError, ValueError):  # no lineage node on the branch, or not a readable one
         version_id = None

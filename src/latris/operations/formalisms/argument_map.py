@@ -152,7 +152,7 @@ def _claims(paths, section: str) -> list[str]:
 
 
 def _mermaid(paths, entities, edges) -> str:
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations import argument_map as am
 
     m = am.load(root=paths.root)
@@ -162,13 +162,13 @@ def _mermaid(paths, entities, edges) -> str:
     alias = {c: f"a{i}" for i, c in enumerate(m.claims)}
     lines = ["flowchart BT"]
     for c in m.claims:
-        text = _mermaid_text(m.labels[c])
+        text = mermaid_text(m.labels[c])
         shape = f'(["{text}"])' if c == m.conclusion else f'["{text}"]'
         lines.append(f"    {alias[c]}{shape}:::{lab[c]}")
     for ln in m.links:
         arrow = "-.->" if ln.relation == "attacks" else "-->"
         tag = "attacks" if ln.relation == "attacks" else (ln.entry.reason or "")
-        lines.append(f"    {alias[ln.premise]} {arrow}" + (f'|"{_mermaid_text(tag)}"|' if tag else "")
+        lines.append(f"    {alias[ln.premise]} {arrow}" + (f'|"{mermaid_text(tag)}"|' if tag else "")
                      + f" {alias[ln.claim]}")
     lines += ["    classDef in stroke-width:2px", "    classDef out stroke-dasharray:4 3,opacity:0.6",
               "    classDef undecided stroke-dasharray:2 2"]

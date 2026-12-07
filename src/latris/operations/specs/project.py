@@ -40,7 +40,7 @@ def _foundation(ctx: OpContext) -> Foundation:
     created = updated = None
     try:
         head = git.head_sha(paths.root)
-        first = git.run_git(["rev-list", "--max-parents=0", "HEAD"], cwd=paths.root).stdout.split()[0]
+        first = git.first_commit(paths.root)
         created = git.commit_timestamp(first, paths.root).isoformat()
         updated = git.commit_timestamp(head, paths.root).isoformat()
     except (GitError, IndexError):

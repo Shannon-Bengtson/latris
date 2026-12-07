@@ -85,7 +85,7 @@ def batch(
         # Revert any uncommitted working-tree changes back to HEAD, and remove the files the batch created: a
         # file it wrote for the first time (a new store) would otherwise outlive the rollback, pointing at
         # entities that no longer exist.
-        git.run_git(["checkout", "--", "."], cwd=root, check=False)
+        git.discard_changes(root)
         for rel in git.untracked_files(root) - untracked_before:
             (root / rel).unlink(missing_ok=True)
         _BATCH_STATE.reset(token)

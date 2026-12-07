@@ -97,6 +97,8 @@ dev = [
     # Exact: the type-check guard (tests/test_type_check_guard.py) counts errors per file, and another
     # mypy release finds a different set. Bump it on purpose, and update tests/type_errors.txt with it.
     "mypy==2.4.1",
+    # The layer contracts below ([tool.importlinter]); tests/test_layering.py runs them.
+    "import-linter>=2.0",
 ]
 
 [project.scripts]
@@ -146,6 +148,31 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 "src/latris/server/routes/*.py" = ["B008"]
 # Tests occasionally hit the line-length ceiling in fixture literals; tolerate.
 "tests/**/*.py" = ["E501"]
+
+# The layering ARCHITECTURE.md describes, held by tests/test_layering.py. An import inside a function counts.
+[tool.importlinter]
+root_package = "latris"
+
+[[tool.importlinter.contracts]]
+name = "cli and server on top, then operations with ai, diff and exporters, then repo, then schema"
+type = "layers"
+layers = [
+    "latris.cli | latris.server",                                        # | : neither imports the other
+    "latris.operations : latris.ai : latris.diff : latris.exporters",  # : : these import each other
+    "latris.repo",
+    "latris.schema",
+]
+# Exceptions. This list only shrinks.
+ignore_imports = [
+    # `latris capabilities` lists every command with its workflow place, read from the command tree.
+    "latris.operations.places -> latris.cli.app",
+]
+
+[[tool.importlinter.contracts]]
+name = "schema and repo import nothing else of latris"
+type = "forbidden"
+source_modules = ["latris.schema", "latris.repo"]
+forbidden_modules = ["latris.sync", "latris.telemetry", "latris.testing", "latris.api"]
 
 [tool.mypy]
 # Checked by tests/test_type_check_guard.py, which holds each file to the errors it had (type_errors.txt).
