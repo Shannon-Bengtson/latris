@@ -143,6 +143,69 @@ def untested_outputs(found: list[Any], paths: ProjectPaths, model_types: list[st
     return lines
 
 
+def _touched(test: Any) -> list[tuple[str, str]]:
+    """What a test changes and reads, each as (model type, the factor's or link's ID), in that order."""
+    mine = [*test.setup.changes, test.setup.sweep, test.observe, test.criterion.than]
+    out = [(test.model_type, x.target_id) for x in mine if x is not None]
+    if test.other is not None:
+        out += [(test.other.model_type, x.target_id) for x in (*test.other.changes, test.other.observe)]
+    return list(dict.fromkeys(out))
+
+
+def _unchecked_values(paths: ProjectPaths, model_type: str) -> dict[str, list[str]]:
+    """Each factor or link whose values in this model type nobody has checked → those values' names."""
+    from latris.repo.yaml_io import load_raw
+
+    out: dict[str, list[str]] = {}
+    for file in sorted(paths.parameters_dir.glob(f"{model_type}-*.yaml")):
+        try:
+            entries = (load_raw(file) or {}).get("entries") or []
+        except (OSError, ValueError, AttributeError):  # unreadable, or not a file of values
+            continue
+        for e in entries:
+            if isinstance(e, dict) and e.get("target_id") and not e.get("checked"):
+                name = str(e.get("attribute") or file.stem.removeprefix(f"{model_type}-")).replace("_", " ")
+                out.setdefault(e["target_id"], []).append(name)
+    return out
+
+
+def rests_on(found: list[Any], paths: ProjectPaths) -> list[tuple[Any, list[str]]]:
+    """What each test leans on that is not settled: the open questions and the values nobody has checked
+    on the factors it changes and reads. Read from those factors' provenance at each call; nothing is
+    copied onto the test. A test with nothing to say is left out."""
+    from latris.operations import provenance
+    from latris.operations.predictors import MODEL
+    from latris.operations.targets import names
+    from latris.schema.provenance import Question
+
+    asked: dict[str | None, list[str]] = {}
+    for q in provenance.load_entries(paths, Question).entries:
+        if q.stands:
+            asked.setdefault(q.target_id, []).append(q.statement)
+    unchecked: dict[str, dict[str, list[str]]] = {}
+    labels: dict[str, str] | None = None
+    out: list[tuple[Any, list[str]]] = []
+    for s in found:
+        if s.retired:
+            continue
+        lines: list[str] = []
+        for model_type, tid in _touched(s.test):
+            if tid == MODEL:
+                continue
+            if model_type not in unchecked:
+                unchecked[model_type] = _unchecked_values(paths, model_type)
+            said = []
+            if unchecked[model_type].get(tid):
+                said.append("nobody has checked its " + ", ".join(dict.fromkeys(unchecked[model_type][tid])))
+            said += [f"open question: {q}" for q in asked.get(tid, [])]
+            if said:
+                labels = labels if labels is not None else names(paths)
+                lines.append(f"{labels.get(tid, 'something since removed')}: {'; '.join(said)}")
+        if lines:
+            out.append((s, lines))
+    return out
+
+
 def evaluated_again(found: list[Any]) -> list[str]:
     """Tests against data whose held-out rows were not unseen: the model was fitted to them outside the
     test (contaminated), or they have been evaluated more than once."""
