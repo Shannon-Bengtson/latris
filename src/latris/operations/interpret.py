@@ -643,9 +643,8 @@ def _extract_structural_summary(model_type: str, paths) -> list[str]:
     from latris.operations.graph_analysis import (
         causal_edges,
         classify_loop,
-        find_loops,
+        find_all_loops,
         group_loop_mechanisms,
-        loop_count,
         loop_mechanism_summary,
     )
     from latris.schema import Substrate
@@ -680,13 +679,8 @@ def _extract_structural_summary(model_type: str, paths) -> list[str]:
             polarity_map = {e.target_id: e.value for e in pol_set.entries if e.attribute == "polarity"}
         polarity_map = {**_sd_polarity(substrate, paths), **polarity_map}
 
-        loops, more = find_loops(_feedback(substrate, paths))
-        if loops and more:
-            # Listing stopped: a count of mechanisms, or the longest loop, would describe the first loops
-            # found and not the map.
-            claims.append(f"More than {len(loops)} feedback loops: the map is too densely linked to list "
-                          "them all, so they are not counted or grouped here.")
-        elif loops:
+        loops = find_all_loops(_feedback(substrate, paths))
+        if loops:
             classified = [classify_loop(loop, polarity_map) for loop in loops]
             n_mech = len(group_loop_mechanisms(classified))
             counted = f"{n_mech} feedback mechanism(s)" + (
@@ -716,10 +710,10 @@ def _extract_structural_summary(model_type: str, paths) -> list[str]:
 
         cycle_gaps = [g for g in structure(model_type, root=paths.root).gaps if g.kind == "cycle_detected"]
         if cycle_gaps:
-            substrate_loops, more = find_loops(causal_edges(substrate.edges))
+            substrate_loops = find_all_loops(causal_edges(substrate.edges))
             claims.append(
                 f"DAG readiness FAILS: substrate contains "
-                f"{loop_count(len(substrate_loops), more)} cycle(s). The substrate is not "
+                f"{len(substrate_loops)} cycle(s). The substrate is not "
                 "projectable to a valid DAG view without dropping or "
                 "redirecting edges."
             )
@@ -742,7 +736,7 @@ def _extract_key_findings(model_type: str, paths) -> list[str]:
     from latris.operations.graph_analysis import (
         causal_edges,
         compute_centrality,
-        find_loops,
+        find_all_loops,
     )
 
     substrate = _scoped_substrate(paths, model_type)
@@ -774,8 +768,8 @@ def _extract_key_findings(model_type: str, paths) -> list[str]:
 
     # Loop participation
     if _declares(model_type, "loop_claims") and causal:
-        loops, more = find_loops(_feedback(substrate, paths))
-        if loops and not more:  # a count per factor over part of the loops would mislead
+        loops = find_all_loops(_feedback(substrate, paths))
+        if loops:
             from latris.operations.graph_analysis import compute_loop_participation
 
             participation = compute_loop_participation(substrate.entities, loops)
@@ -820,7 +814,7 @@ def _extract_sensitivity(model_type: str, paths) -> list[str]:
     from latris.operations.graph_analysis import (
         causal_edges,
         compute_centrality,
-        has_loop,
+        find_all_loops,
     )
 
     substrate = _scoped_substrate(paths, model_type)
@@ -844,7 +838,7 @@ def _extract_sensitivity(model_type: str, paths) -> list[str]:
         # not dynamic leverage. Capability-run reviewers correctly flagged
         # the "highest leverage" framing as overclaim on DAGs.
         # SD feedback runs through stocks (flow edges), so it never shows as a causal-edge cycle.
-        has_loops = has_loop(_feedback(substrate, paths)) or _declares(model_type, "feedback_via_stocks")
+        has_loops = bool(find_all_loops(_feedback(substrate, paths))) or _declares(model_type, "feedback_via_stocks")
 
         top = _leverage_candidates(centrality, causal, _outcome_ids(paths, model_type))[:3]
         if top:
@@ -1005,7 +999,7 @@ def _extract_answer(model_type: str, paths) -> list[str]:
         causal_edges,
         classify_loop,
         compute_centrality,
-        find_loops,
+        find_all_loops,
         group_loop_mechanisms,
     )
 
@@ -1030,8 +1024,8 @@ def _extract_answer(model_type: str, paths) -> list[str]:
             polarity_map = {e.target_id: e.value for e in pol_set.entries if e.attribute == "polarity"}
         polarity_map = {**_sd_polarity(substrate, paths), **polarity_map}
 
-        loops, more = find_loops(_feedback(substrate, paths))
-        if loops and not more:  # mechanisms counted over part of the loops would mislead
+        loops = find_all_loops(_feedback(substrate, paths))
+        if loops:
             classified = [classify_loop(loop, polarity_map) for loop in loops]
             groups = group_loop_mechanisms(classified)
             r_groups = sum(1 for g in groups if g[0].classification == "R")

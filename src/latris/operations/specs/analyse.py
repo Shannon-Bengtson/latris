@@ -81,24 +81,21 @@ class Loop(BaseModel):
 
 class Loops(BaseModel):
     loops: list[Loop]
-    count: int  # how many are listed
-    more: bool = False  # listing stopped at the limit: the map has more loops than these
+    count: int
 
 
 @operation("analyse.loops", cli="analyse loops", route=("GET", "/api/analysis/loops"), step=STRUCTURE,
            output=Loops, examples=[{}])
 def loops(inp: NoInput, ctx: OpContext) -> Loops:
-    """List the feedback loops with R/B classification. A densely linked map can have more loops than can
-    be listed: listing stops at a limit, and ``more`` says so."""
-    from latris.operations.analysis import analyse_loops_listed, loop_model_types
+    """List all feedback loops with R/B classification."""
+    from latris.operations.analysis import analyse_loops, loop_model_types
 
-    found, more = analyse_loops_listed(ctx.root)
+    found = analyse_loops(ctx.root)
     labels = _labels(ctx)
     tags = loop_model_types(found, root=ctx.root)
     return Loops(loops=[Loop(classification=lp.classification, node_ids=list(lp.node_ids),
                              edge_ids=list(lp.edge_ids), labels=[labels.get(n, n) for n in lp.node_ids],
-                             model_types=tag) for lp, tag in zip(found, tags, strict=True)], count=len(found),
-                 more=more)
+                             model_types=tag) for lp, tag in zip(found, tags, strict=True)], count=len(found))
 
 
 class TargetInput(BaseModel):

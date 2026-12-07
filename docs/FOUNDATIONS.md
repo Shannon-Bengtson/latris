@@ -36,11 +36,8 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   `−` edges makes a balancing loop); qualitative effect propagation along
   paths (`operations/graph_analysis.py`).
 - **Limits.** A polarity of `~` (ambiguous) is reported as "unknown", not
-  guessed. A densely linked map can have more loops than can be listed:
-  listing stops at a limit (`graph_analysis.MAX_LOOPS`) and says so. The loops
-  listed are then the first found, not the shortest or the most important, and
-  the report doesn't count or group them. Loop dominance in a simulation needs
-  every loop, so it refuses beyond its limit (`TooManyLoops`). Decision-rule, governance and
+  guessed. Loop enumeration is capped; beyond the cap Latris raises
+  `TooManyLoops` rather than silently sampling. Decision-rule, governance and
   definitional edges are excluded from loop and centrality analysis — they
   are policy or identity links, not feedback mechanisms.
 

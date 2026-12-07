@@ -45,11 +45,7 @@ def _loops(r: Any) -> None:
         kind = {"R": "[green]R[/green]", "B": "[red]B[/red]", "unknown": "[dim]?[/dim]"}[loop.classification]
         table.add_row(str(i), kind, str(len(loop.node_ids)), escape(" → ".join(loop.labels)))
     console.print(table)
-    if r.more:
-        console.print(f"\nStopped at {r.count} loops: the map has more. They are the first found, not the "
-                      "shortest or the most important.")
-    else:
-        console.print(f"\n{r.count} loop(s) found.")
+    console.print(f"\n{r.count} loop(s) found.")
 
 
 def _propagate(r: Any) -> None:

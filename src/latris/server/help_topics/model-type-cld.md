@@ -28,5 +28,3 @@ A polarity can carry its reason — the causal story for the sign ("more cars, m
 ## Structural analysis
 
 CLD analysis can identify cycles, classify loop polarity, and support polarity propagation through paths.
-
-A densely linked map can have more loops than can be listed. Listing then stops at a limit and says so: the loops shown are the first found, not the shortest or the most important, and the report doesn't count or group them.

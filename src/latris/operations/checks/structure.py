@@ -112,10 +112,11 @@ def check_loops_present(ctx: ValidationContext) -> list[Problem]:
     does not satisfy the CLD readiness gate.
     """
     from latris.operations.feedback import feedback_edges
-    from latris.operations.graph_analysis import has_loop
+    from latris.operations.graph_analysis import find_all_loops
 
     edges_in_view = feedback_edges([e for e in ctx.substrate.edges if e.id in ctx.view_edge_ids], ctx.paths)
-    if not has_loop(edges_in_view):
+    loops = find_all_loops(edges_in_view)
+    if not loops:
         return [
             Problem(
                 target_id=None,
