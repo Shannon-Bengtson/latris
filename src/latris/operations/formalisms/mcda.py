@@ -144,7 +144,7 @@ def _claims(paths, section: str) -> list[str]:
 
 
 def _mermaid(paths, entities, edges) -> str:
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations import mcda
 
     p = mcda.analyse(root=paths.root)
@@ -152,10 +152,10 @@ def _mermaid(paths, entities, edges) -> str:
         return ""
     lines = ["flowchart TB", '    goal(["Choice"])']
     for i, w in enumerate(p["weights"]):
-        lines.append(f'    c{i}["{_mermaid_text(w["criterion"])}<br/>{w["weight"]:.0%}"]')
+        lines.append(f'    c{i}["{mermaid_text(w["criterion"])}<br/>{w["weight"]:.0%}"]')
         lines.append(f"    goal --- c{i}")
     lines.append('    subgraph ranked["Options, best first"]')
-    lines += [f'        o{i}(["{i + 1}. {_mermaid_text(r["option"])}<br/>{r["total"]:.0f}"])'
+    lines += [f'        o{i}(["{i + 1}. {mermaid_text(r["option"])}<br/>{r["total"]:.0f}"])'
               for i, r in enumerate(p["ranking"])]
     lines.append("    end")
     return "\n".join(lines) + "\n"

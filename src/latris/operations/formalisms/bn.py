@@ -689,7 +689,7 @@ def _mermaid(paths, entities, edges) -> str:
 
     Numbers stay in Results — the diagram shows structure and what was observed/asked.
     """
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations import bn as bn_ops
     from latris.operations.analysis_results import report_results
 
@@ -706,12 +706,12 @@ def _mermaid(paths, entities, edges) -> str:
     alias = {e.id: f"n{i}" for i, e in enumerate(entities)}
     lines = ["flowchart LR"]
     for e in entities:
-        text = _mermaid_text(e.label)
+        text = mermaid_text(e.label)
         states = spaces.get(e.id)
         if states:
-            text += "<br/>" + " · ".join(_mermaid_text(s) for s in states)
+            text += "<br/>" + " · ".join(mermaid_text(s) for s in states)
         if e.id in evidence:
-            lines.append(f'    {alias[e.id]}(["{text}<br/>observed: {_mermaid_text(evidence[e.id])}"])')
+            lines.append(f'    {alias[e.id]}(["{text}<br/>observed: {mermaid_text(evidence[e.id])}"])')
         elif e.id in targets:
             lines.append(f'    {alias[e.id]}(("{text}"))')
         else:
@@ -720,7 +720,7 @@ def _mermaid(paths, entities, edges) -> str:
         if e.kind in MECHANISM_EDGE_KINDS:
             lines.append(f"    {alias[e.from_id]} --> {alias[e.to_id]}")
         else:
-            lines.append(f'    {alias[e.from_id]} -.->|"{_mermaid_text(e.kind)}"| {alias[e.to_id]}')
+            lines.append(f'    {alias[e.from_id]} -.->|"{mermaid_text(e.kind)}"| {alias[e.to_id]}')
     return "\n".join(lines) + "\n"
 
 

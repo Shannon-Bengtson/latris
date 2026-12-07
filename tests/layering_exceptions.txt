@@ -1,0 +1,15 @@
+# Exceptions to tests/test_layering.py, per file: `<rule> <file> <count>`. The counts only go down.
+# private: imports of another package's private name. run_git: git commands written outside repo/.
+private exporters/report/context.py 1
+private operations/ai_calls.py 1
+private operations/formalisms/bn.py 1
+private operations/formalisms/sd.py 8
+private operations/outcomes.py 1
+private operations/predictors/fault_tree.py 1
+private operations/test_kinds/independence.py 2
+private operations/test_kinds/refutation.py 2
+private operations/test_state.py 1
+run_git ai/context/_shared.py 1
+run_git diff/semantic.py 3
+run_git operations/element_history.py 1
+run_git operations/history.py 1

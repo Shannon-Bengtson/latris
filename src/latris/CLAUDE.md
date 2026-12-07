@@ -3,7 +3,8 @@
 ## Layer discipline
 
 `schema/` → `repo/` → `operations/` → `cli/` (strict dependency
-direction — never import upward). `ai/` and `diff/` sit beside
+direction — never import upward; `tests/test_layering.py` holds it, and
+fails on a new import of another package's private name). `ai/` and `diff/` sit beside
 operations. `exporters/` reads schema, repo and operations (read-only,
 imported lazily inside functions; an exporter never mutates).
 `exporters/md.py` is a leaf of pure Markdown helpers: the formalism
@@ -15,7 +16,8 @@ layer as `cli/` (both consume `operations/`).
 
 All access to these concerns goes through exactly one file:
 
-- `repo/git.py` — every subprocess/git call
+- `repo/git.py` — every subprocess/git call, and every git command: nothing new
+  outside `repo/` calls `run_git`
 - `repo/yaml_io.py` — every YAML read/write (atomic via .tmp +
   os.replace; thread-safe via per-call YAML instances in server)
 - `repo/layout.py` — every path, via the frozen `ProjectPaths`

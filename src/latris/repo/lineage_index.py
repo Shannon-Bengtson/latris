@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from latris.repo import git
+from latris.repo.layout import LINEAGE_NODE_REL
 from latris.repo.yaml_io import load_model_from_string
 from latris.schema import LineageNode
 
@@ -67,7 +68,7 @@ def _fork_point(root: Path, branch: str, version_id: str) -> str | None:
     ``lineage-node.yaml`` (renaming a version keeps its id). ``None`` when that can't be found."""
     out = git.run_git(
         ["log", "--first-parent", "--reverse", "--format=%H %P", f"-S{version_id}", branch,
-         "--", ".graph-tooling/lineage-node.yaml"],
+         "--", LINEAGE_NODE_REL],
         cwd=root, check=False,
     )
     lines = out.stdout.split("\n") if out.returncode == 0 else []
@@ -92,7 +93,7 @@ def _owner(commit: str, branch: str, own: dict[str, set[str]]) -> str | None:
 
 def _load_node_at_branch(root: Path, branch: str) -> LineageNode | None:
     try:
-        text = git.show_file(root, branch, ".graph-tooling/lineage-node.yaml")
+        text = git.show_file(root, branch, LINEAGE_NODE_REL)
     except git.GitError:
         return None
     try:

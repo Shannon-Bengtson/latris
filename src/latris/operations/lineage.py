@@ -560,7 +560,7 @@ def _commit_for(query: str, tree: dict[str, Any], root: Path) -> str:
             if query in (m.id, m.name):
                 return m.commit_sha
     node = _resolve_version(query, tree["nodes"])
-    return git.run_git(["rev-parse", _branch_for_version(node, tree)], cwd=root).stdout.strip()
+    return git.resolve_commit(root, _branch_for_version(node, tree))
 
 
 # ---------------------------------------------------------------------------
@@ -587,9 +587,9 @@ def reconcile_preview(
     tree = get_lineage_tree(root)
     node = _resolve_version(version_query, tree["nodes"])
     branch = _branch_for_version(node, tree)
-    local_sha = git.run_git(["rev-parse", branch], cwd=root).stdout.strip()
+    local_sha = git.resolve_commit(root, branch)
     try:
-        remote_sha = git.run_git(["rev-parse", f"{remote}/{branch}"], cwd=root).stdout.strip()
+        remote_sha = git.resolve_commit(root, f"{remote}/{branch}")
     except git.GitError:
         from latris.operations.sync import SyncError
 
@@ -626,7 +626,7 @@ def reconcile(
     branch = _branch_for_version(node, tree)
     remote_ref = f"{remote}/{branch}"
 
-    if git.run_git(["rev-parse", "--verify", remote_ref], cwd=root, check=False).returncode != 0:
+    if not git.ref_exists(root, remote_ref):
         raise ResolveError(f"version '{name}' has no shared copy to reconcile against")
 
     # Operate on the contested branch; auto-save and switch to it if needed.

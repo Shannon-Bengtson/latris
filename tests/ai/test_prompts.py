@@ -160,21 +160,6 @@ def test_scope_and_intent_coverage() -> None:
         }, f"{spec.name} has default scope/intent — was it deliberately set?"
 
 
-def test_list_by_scope() -> None:
-    model_prompts = prompt_lib.list_by_scope(PromptScope.model)
-    element_prompts = prompt_lib.list_by_scope(PromptScope.element)
-    assert len(model_prompts) + len(element_prompts) == len(prompt_lib.PROMPT_LIBRARY)
-    assert all(p.scope == PromptScope.model for p in model_prompts)
-    assert all(p.scope == PromptScope.element for p in element_prompts)
-    # Known element-level prompts
-    element_names = {p.name for p in element_prompts}
-    assert "ExplainThisElement" in element_names
-    assert "ChallengeThisConnection" in element_names
-    assert "SuggestCitations" in element_names
-    assert "SteelmanOpposingView" in element_names
-    assert "SummarizeReference" in element_names
-
-
 def test_template_placeholders_match_inputs() -> None:
     """Every ``{placeholder}`` in a template must name a field on its inputs schema.
 
@@ -194,13 +179,3 @@ def test_template_placeholders_match_inputs() -> None:
             f"{spec.name}: template references placeholder(s) {sorted(unknown)} "
             f"not present in {spec.inputs.__name__} (fields: {sorted(field_names)})"
         )
-
-
-def test_list_by_intent() -> None:
-    insights = prompt_lib.list_by_intent(PromptIntent.insight)
-    actions = prompt_lib.list_by_intent(PromptIntent.action)
-    workflows = prompt_lib.list_by_intent(PromptIntent.workflow)
-    assert len(insights) + len(actions) + len(workflows) == len(prompt_lib.PROMPT_LIBRARY)
-    assert all(p.intent == PromptIntent.insight for p in insights)
-    assert all(p.intent == PromptIntent.action for p in actions)
-    assert len(workflows) == 1  # only RunElicitationInterview

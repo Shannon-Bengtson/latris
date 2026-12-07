@@ -1547,7 +1547,10 @@ def analysis_model(kind: str) -> type[_Analysis]:
 
 
 def analysis_kinds() -> tuple[str, ...]:
-    """Every analysis kind a spec can name."""
+    """Every analysis kind a spec can name.
+
+    For tests (the guard that each type's kinds are entered).
+    """
     return tuple(k for m in ANALYSIS_MODELS for k in get_args(m.model_fields["kind"].annotation))
 
 

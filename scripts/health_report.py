@@ -4,7 +4,8 @@
 CI already enforces the rules that matter per change (lint, the suite, the coverage floor, the
 complexity, type and route guards). This report looks at the whole codebase from further back, the way
 a periodic review would: known vulnerabilities in the dependencies, risky patterns, how complexity,
-size, duplication, dead code and type errors stand, how far each ratchet list has shrunk, and which
+size, duplication, dead code (and code only the tests call) and type errors stand, how far each ratchet
+list has shrunk, and which
 docs still call work planned or not built while naming a closed issue (`--docs`). It runs
 from ``.github/workflows/health.yml`` (weekly, and on demand), writes Markdown to stdout and to the
 job summary, and exits 1 only on what can go wrong without any change to this repository: a known
@@ -223,6 +224,38 @@ def dead_code(rep: Report, srcs: list[str]) -> None:
     rep.note("Dead code (vulture)", f"{len(found)} found")
 
 
+def test_only_code(rep: Report, srcs: list[str], tests: str) -> None:
+    """Functions and classes only the tests name: vulture can't see them, because a test imports them.
+
+    A top-level, undecorated, public name that appears once in the source (its definition) and somewhere
+    in the tests. One whose docstring says it is for tests (a test oracle) is left out. A name another
+    repository uses is listed too: this script can't see it.
+    """
+    import ast
+
+    rep.section("Code only the tests call")
+    if not Path(tests).is_dir():
+        rep.add(f"_No `{tests}` directory._")
+        return
+    word = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+    text = {p: p.read_text(encoding="utf-8", errors="replace") for s in srcs for p in Path(s).rglob("*.py")}
+    used = Counter(w for t in text.values() for w in word.findall(t))
+    in_tests = {w for p in Path(tests).rglob("*.py")
+                for w in word.findall(p.read_text(encoding="utf-8", errors="replace"))}
+    found = []
+    for path, body in sorted(text.items()):
+        for node in ast.parse(body).body:
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                continue
+            doc = (ast.get_docstring(node) or "").lower()
+            if (node.name.startswith("_") or node.decorator_list or used[node.name] > 1
+                    or node.name not in in_tests or "for tests" in doc or "test oracle" in doc):
+                continue
+            found.append(f"- `{path.as_posix()}:{node.lineno}` `{node.name}`")
+    rep.add(*found[:40]) if found else rep.add("Nothing found.")
+    rep.note("Code only the tests call", f"{len(found)} found")
+
+
 def lint_breadth(rep: Report, srcs: list[str]) -> None:
     rep.section("Lint beyond the project's rules (ruff, information only)")
     if not have("ruff"):
@@ -235,6 +268,25 @@ def lint_breadth(rep: Report, srcs: list[str]) -> None:
             "`BLE001` (catching every exception) and `ARG` (unused arguments) are worth a look.", "")
     rep.table(["Count", "Rule", "What"], [[r[0], f"`{r[1]}`", r[2].replace("[*] ", "").replace("[ ] ", "").strip()]
                                          for r in rows[:12]])
+    lazy = next((r[0] for r in rows if r[1] == "PLC0415"), "0")
+    rep.note("Imports inside functions (PLC0415)", lazy)
+
+
+def layering(rep: Report) -> None:
+    """The import contracts (``[tool.importlinter]`` in pyproject.toml) and their listed exceptions."""
+    rep.section("Layering (import-linter)")
+    if not have("lint-imports") or not Path("pyproject.toml").is_file():
+        rep.add("_import-linter is not installed, or there is no pyproject.toml here._")
+        return
+    out = run(["lint-imports", "--no-cache"])
+    result = re.search(r"Contracts: (.+)", out.stdout)
+    if result is None:
+        rep.add("_No contracts are set._")
+        return
+    ignored = len(re.findall(r"^\s*\"[\w.]+ -> [\w.]+\",?", Path("pyproject.toml").read_text(encoding="utf-8"), re.M))
+    rep.add(f"{result.group(1).rstrip('.')}; {ignored} listed exception(s).",
+            *(f"- `{ln.strip()}`" for ln in out.stdout.splitlines() if " -> " in ln))
+    rep.note("Layering contracts", f"{result.group(1).rstrip('.')}; {ignored} exception(s)")
 
 
 def duplication(rep: Report, label: str, src: str, ignore: str = "") -> None:
@@ -377,6 +429,7 @@ def main() -> int:
     ap.add_argument("--js-src", help="a JS/TS source folder to measure duplication in")
     ap.add_argument("--pytest-args", default="", help="arguments for the test run, e.g. 'tests -n auto'")
     ap.add_argument("--skip-tests", action="store_true", help="leave out the test run (quicker, for trying it)")
+    ap.add_argument("--tests", default="tests", help="the tests folder, for the code only the tests call")
     ap.add_argument("--docs", action="append", default=[], help="docs to check status lines in (repeat)")
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name, for a bare #123")
     ap.add_argument("--out", help="also write the report here")
@@ -397,8 +450,9 @@ def main() -> int:
     if not args.skip_tests:
         steps.append(lambda: tests_and_coverage(rep, args.pytest_args.split()))
     steps += [lambda: security_patterns(rep, args.src), lambda: complexity(rep, args.src),
-              lambda: sizes(rep, args.src), lambda: dead_code(rep, args.src), dup,
-              lambda: lint_breadth(rep, args.src), lambda: ratchets(rep, args.ratchet)]
+              lambda: sizes(rep, args.src), lambda: dead_code(rep, args.src),
+              lambda: test_only_code(rep, args.src, args.tests), dup,
+              lambda: lint_breadth(rep, args.src), lambda: layering(rep), lambda: ratchets(rep, args.ratchet)]
     if args.docs and args.repo:
         steps.append(lambda: stale_status(rep, args.docs, args.repo))
     for step in steps:

@@ -633,10 +633,10 @@ def _is_model_file(path: str) -> bool:
 
 def _file_at_commit(root: Path, sha: str, relpath: str) -> str | None:
     """Raw file content at ``sha``, or ``None`` if the file didn't exist there."""
-    result = git.run_git(["show", f"{sha}:{relpath}"], cwd=root, check=False)
-    if result.returncode != 0:
+    try:
+        return git.show_file(root, sha, relpath)
+    except git.GitError:
         return None
-    return result.stdout
 
 
 def _load_at(

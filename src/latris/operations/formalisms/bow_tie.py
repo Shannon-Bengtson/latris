@@ -188,7 +188,7 @@ def _render_lopa(p: dict[str, Any], fr: dict[str, Any]) -> list[str]:
 
 def _mermaid(paths, entities, edges) -> str:
     """Threats on the left, the top event in the middle, consequences on the right; barriers as boxes."""
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations.bow_tie import EDGE_KINDS, get_barriers, get_elements
 
     el = get_elements(root=paths.root)
@@ -201,7 +201,7 @@ def _mermaid(paths, entities, edges) -> str:
               "consequence": ('(["', '"])'), "barrier": ('["', '"]'), "escalation_factor": ('>"', '"]')}
     lines = ["flowchart LR"]
     for e in members:
-        text = _mermaid_text(e.label)
+        text = mermaid_text(e.label)
         b = barriers.get(e.id)
         if b and b.status != "in_place":
             text += f"<br/>{b.status.replace('_', ' ')}"

@@ -8,7 +8,7 @@ aggregate diagrams (latris#4) and the legacy migration (latris#3) are done.
 Reports have two surfaces, and the boundary between them is deliberate:
 
 - **The library (this repo) owns the contract.** The Markdown report
-  (`exporters/markdown.py`), the Mermaid sketch (`exporters/mermaid.py`),
+  (`exporters/markdown.py`, assembled in `exporters/report/`), the Mermaid sketch (`exporters/mermaid.py`),
   recorded results (`exporters/results.py`), interpretation claims, the
   methods registry (`operations/foundations.py`), and the `latris-chart`
   markers that name a run and a chart kind. Everything here is plain text

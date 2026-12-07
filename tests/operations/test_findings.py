@@ -9,25 +9,12 @@ import pytest
 from latris.operations import edges as edge_ops
 from latris.operations import maturity as maturity_ops
 from latris.operations import nodes as node_ops
-from latris.operations.fcm_inference import FCMInferenceResult
 from latris.operations.findings import (
     check_staleness,
-    findings_from_adjustment_sets,
-    findings_from_centrality,
-    findings_from_dseparation,
-    findings_from_fcm_inference,
-    findings_from_loops,
-    findings_from_propagation,
     get_finding,
     list_findings,
     record_finding,
     record_new_finding,
-    supersede_matching,
-)
-from latris.operations.graph_analysis import (
-    CentralityResult,
-    Loop,
-    PropagationEffect,
 )
 from latris.operations.init import init_project
 from latris.repo import git
@@ -245,50 +232,6 @@ class TestFindingOnTheLadder:
         assert edited.checked is None and maturity_ops.rung(f.id, root=root) == "proposed"
 
 
-class TestSupersede:
-    def test_supersede_matching_findings(self, project):
-        root, a, b, *_ = project
-        record_new_finding("Old loops.", "structure", "cld", target_ids=[a.id, b.id], root=root)
-        record_new_finding("Also old.", "structure", "cld", target_ids=[a.id, b.id], root=root)
-        new, _ = record_new_finding("New loops.", "structure", "cld", target_ids=[a.id, b.id], root=root)
-
-        superseded = supersede_matching(
-            model_type="cld",
-            category="structure",
-            target_ids=[a.id, b.id],
-            new_finding_id=new.id,
-            root=root,
-        )
-        # All three findings have matching keys; supersede_matching includes
-        # the new one in its return list, but only the prior two should
-        # carry the new finding's id in their `supersedes` pointer.
-        assert len(superseded) == 3
-        prior = [f for f in list_findings(root=root) if f.id != new.id]
-        assert all(new.id in f.supersedes for f in prior)
-
-    def test_supersede_does_not_affect_different_category(self, project):
-        root, a, *_ = project
-        record_new_finding("Loops.", "structure", "cld", target_ids=[a.id], root=root)
-        record_new_finding("Central.", "sensitivity", "cld", target_ids=[a.id], root=root)
-
-        new_struct, _ = record_new_finding("New loops.", "structure", "cld", target_ids=[a.id], root=root)
-        superseded = supersede_matching(
-            model_type="cld",
-            category="structure",
-            target_ids=[a.id],
-            new_finding_id=new_struct.id,
-            root=root,
-        )
-        # supersede_matching returns matching findings in the same category;
-        # sensitivity findings are unaffected.
-        assert len(superseded) == 2
-
-        sensitivity = list_findings(category="sensitivity", root=root)
-        assert len(sensitivity) == 1
-        assert sensitivity[0].checked is None
-        assert sensitivity[0].supersedes == []
-
-
 # ── Staleness ───────────────────────────────────────────────────────────
 
 
@@ -355,186 +298,18 @@ class TestStaleness:
         assert not check_staleness(f, root=root)
 
 
-# ── Finding generators ──────────────────────────────────────────────────
-
-
-class TestFindingsFromLoops:
-    def test_no_loops(self):
-        findings = findings_from_loops([], model_commit="abc123")
-        assert len(findings) == 1
-        assert "No feedback loops" in findings[0].statement
-
-    def test_with_loops(self):
-        loops = [
-            Loop(node_ids=("a", "b", "c"), edge_ids=("e1", "e2", "e3"), classification="R"),
-            Loop(node_ids=("b", "c", "d"), edge_ids=("e2", "e4", "e5"), classification="B"),
-            Loop(node_ids=("x", "y"), edge_ids=("e6", "e7"), classification="R"),
-        ]
-        findings = findings_from_loops(loops, model_commit="abc123")
-        assert len(findings) == 1
-        f = findings[0]
-        assert f.category == "structure"
-        assert f.model_type == "cld"
-        assert f.checked is None
-        assert "3 feedback loops" in f.statement
-        assert "2 reinforcing" in f.statement
-        assert "1 balancing" in f.statement
-        assert f.payload["loop_count"] == 3
-        assert f.payload["reinforcing_count"] == 2
-        assert f.payload["balancing_count"] == 1
-        assert f.origin == "data-derived"
-
-
-class TestFindingsFromCentrality:
-    def test_basic_centrality(self):
-        results = [
-            CentralityResult(entity_id="a", degree_in=2, degree_out=3, degree_total=5, betweenness=0.42),
-            CentralityResult(entity_id="b", degree_in=1, degree_out=1, degree_total=2, betweenness=0.10),
-            CentralityResult(entity_id="c", degree_in=3, degree_out=0, degree_total=3, betweenness=0.25),
-        ]
-        findings = findings_from_centrality(
-            results,
-            entity_labels={"a": "Demand", "b": "Price", "c": "Quality"},
-        )
-        assert len(findings) == 1
-        f = findings[0]
-        assert f.category == "sensitivity"
-        assert "Demand" in f.statement
-        assert "0.42" in f.statement
-        assert len(f.payload["ranking"]) == 3
-        assert f.payload["ranking"][0]["entity_id"] == "a"
-
-    def test_empty_results(self):
-        assert findings_from_centrality([]) == []
-
-
-class TestFindingsFromPropagation:
-    def test_basic_propagation(self):
-        effects = [
-            PropagationEffect(entity_id="b", effect="+", paths_positive=2, paths_negative=0),
-            PropagationEffect(entity_id="c", effect="-", paths_positive=0, paths_negative=1),
-            PropagationEffect(entity_id="d", effect="ambiguous", paths_positive=1, paths_negative=1),
-        ]
-        findings = findings_from_propagation(
-            "a",
-            effects,
-            source_label="Price",
-        )
-        assert len(findings) == 1
-        f = findings[0]
-        assert f.category == "inference"
-        assert f.model_type == "cld"
-        assert "Price" in f.statement
-        assert "1 increase" in f.statement
-        assert "1 decrease" in f.statement
-        assert "1 have ambiguous" in f.statement
-
-    def test_empty_effects(self):
-        assert findings_from_propagation("a", []) == []
-
-
-class TestFindingsFromDSeparation:
-    def test_d_separated(self):
-        findings = findings_from_dseparation(
-            ["a"],
-            ["b"],
-            ["c"],
-            True,
-            entity_labels={"a": "X", "b": "Y", "c": "Z"},
-        )
-        assert len(findings) == 1
-        f = findings[0]
-        assert f.category == "inference"
-        assert f.model_type == "dag"
-        assert "independent" in f.statement
-        assert "X" in f.statement and "Y" in f.statement and "Z" in f.statement
-
-    def test_not_d_separated(self):
-        findings = findings_from_dseparation(["a"], ["b"], [], False)
-        assert "dependent" in findings[0].statement
-
-    def test_marginal_independence(self):
-        findings = findings_from_dseparation(["a"], ["b"], [], True)
-        assert "marginally independent" in findings[0].statement
-
-
-class TestFindingsFromAdjustmentSets:
-    def test_with_sets(self):
-        findings = findings_from_adjustment_sets(
-            "a",
-            "b",
-            [["c"], ["d", "e"]],
-            entity_labels={"a": "Treatment", "b": "Outcome", "c": "Age", "d": "Sex", "e": "BMI"},
-        )
-        assert len(findings) == 1
-        f = findings[0]
-        assert "2 valid adjustment set" in f.statement
-        assert "Treatment" in f.statement
-        assert "Outcome" in f.statement
-        assert f.payload["count"] == 2
-
-    def test_no_sets(self):
-        incomplete = findings_from_adjustment_sets("a", "b", [["c"]], complete=False)[0]
-        assert "may also exist" in incomplete.statement and incomplete.payload["complete"] is False
-        findings = findings_from_adjustment_sets("a", "b", [])
-        assert "No valid adjustment set" in findings[0].statement
-
-    def test_empty_set(self):
-        findings = findings_from_adjustment_sets("a", "b", [[]])
-        assert "empty adjustment set" in findings[0].statement
-
-
-class TestFindingsFromFCMInference:
-    def test_converged(self):
-        result = FCMInferenceResult(
-            activations={"a": 0.8, "b": 0.3, "c": 0.6},
-            converged=True,
-            iterations=15,
-            history=(),
-        )
-        findings = findings_from_fcm_inference(
-            result,
-            entity_labels={"a": "Demand", "b": "Price", "c": "Quality"},
-        )
-        assert len(findings) == 1
-        f = findings[0]
-        assert f.category == "dynamics"
-        assert f.model_type == "fcm"
-        assert "converged after 15 iterations" in f.statement
-        assert "Demand" in f.statement
-        assert f.payload["converged"] is True
-
-    def test_not_converged(self):
-        result = FCMInferenceResult(
-            activations={"a": 0.5},
-            converged=False,
-            iterations=100,
-            history=(),
-        )
-        findings = findings_from_fcm_inference(result)
-        assert "did not converge" in findings[0].statement
-
-    def test_scenario_label(self):
-        result = FCMInferenceResult(
-            activations={"a": 0.9},
-            converged=True,
-            iterations=5,
-            history=(),
-        )
-        findings = findings_from_fcm_inference(result, scenario_label="High demand")
-        assert "Scenario 'High demand'" in findings[0].statement
-
-
 def test_remove_finding_drops_pointers_to_it(two_node_project_root) -> None:
-    from latris.operations.findings import get_finding, record_new_finding, remove_finding, supersede_matching
+    from latris.operations.findings import remove_finding
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import rewrite_jsonl
 
     old, _ = record_new_finding("Old reading", "structure", "cld", target_ids=["Price"], root=two_node_project_root)
     new, _ = record_new_finding("New reading", "structure", "cld", target_ids=["Price"], root=two_node_project_root)
     assert old.target_ids == new.target_ids and old.target_ids[0].startswith("node_")  # stored as the ID
-    supersede_matching(
-        model_type="cld", category="structure", target_ids=new.target_ids, new_finding_id=new.id,
-        root=two_node_project_root,
-    )
+    # Nothing writes ``supersedes`` today; a file from an older version can carry it.
+    records = list_findings(root=two_node_project_root)
+    next(r for r in records if r.id == old.id).supersedes.append(new.id)
+    rewrite_jsonl(records, ProjectPaths(two_node_project_root).findings_jsonl)
     assert new.id in get_finding(old.id, root=two_node_project_root).supersedes
     remove_finding(new.id, root=two_node_project_root)
     assert get_finding(old.id, root=two_node_project_root).supersedes == []

@@ -267,12 +267,6 @@ def head_author(cwd: Path) -> tuple[str, str]:
     return out[0], out[1]
 
 
-def revert_head(cwd: Path) -> str:
-    """Revert the HEAD commit (creates a new commit). Returns the new SHA."""
-    run_git(["revert", "HEAD", "--no-edit"], cwd=cwd)
-    return head_sha(cwd)
-
-
 def is_repo(cwd: Path) -> bool:
     """True iff ``cwd`` is inside a git working tree."""
     if not cwd.exists():
@@ -418,6 +412,39 @@ def clone(url: str, dest: Path, *, env: dict[str, str] | None = None) -> None:
 def resolve_commit(cwd: Path, ref: str) -> str:
     """The full sha of the commit *ref* names (a sha, a prefix, a branch or a tag). Raises ``GitError``."""
     return run_git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=cwd).stdout.strip()
+
+
+def ref_exists(cwd: Path, ref: str) -> bool:
+    """Whether *ref* names a commit here (a branch, ``remote/branch``, a tag or a sha)."""
+    return run_git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=cwd, check=False).returncode == 0
+
+
+def first_commit(cwd: Path) -> str:
+    """The sha of the oldest commit HEAD descends from. Raises ``GitError`` when there is none."""
+    found = run_git(["rev-list", "--max-parents=0", "HEAD"], cwd=cwd).stdout.split()
+    if not found:
+        raise GitError("no commits yet")
+    return found[0]
+
+
+def discard_changes(cwd: Path) -> None:
+    """Put every tracked file back as HEAD has it (untracked files stay). Never raises."""
+    run_git(["checkout", "--", "."], cwd=cwd, check=False)
+
+
+def revert_staged(cwd: Path, shas: list[str]) -> None:
+    """Stage the reverse of *shas*, newest first, without committing. On a conflict, puts the tree back
+    and raises ``GitError``. The caller commits, then calls :func:`revert_done`."""
+    try:
+        run_git(["revert", "--no-commit", *shas], cwd=cwd)
+    except GitError:
+        run_git(["revert", "--abort"], cwd=cwd, check=False)
+        raise
+
+
+def revert_done(cwd: Path) -> None:
+    """Clear the state :func:`revert_staged` leaves, once its change is committed (or abandoned)."""
+    run_git(["revert", "--quit"], cwd=cwd, check=False)
 
 
 def export_commit(cwd: Path, sha: str, dest: Path) -> None:

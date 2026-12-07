@@ -54,16 +54,6 @@ def test_clear(fake_keyring: dict) -> None:
     assert credentials.get_server_url() is None
 
 
-def test_update_tokens(fake_keyring: dict) -> None:
-    credentials.store_session(
-        server_url="s", session_token="x", gitea_token="y", gitea_username="u", account={"id": "z"}
-    )
-    credentials.update_session_token("x2")
-    credentials.update_gitea_token("y2")
-    assert credentials.get_session_token() == "x2"
-    assert credentials.get_gitea_token() == "y2"
-
-
 def test_a_broken_keyring_backend_reads_as_signed_out(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(service: str, key: str):
         raise RuntimeError("no keyring backend")

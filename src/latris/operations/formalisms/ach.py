@@ -90,7 +90,7 @@ def _claims(paths, section: str) -> list[str]:
 
 
 def _mermaid(paths, entities, edges) -> str:
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations import ach
 
     p = ach.analyse(root=paths.root)
@@ -99,13 +99,13 @@ def _mermaid(paths, entities, edges) -> str:
     lines = ["flowchart LR"]
     hid = {h: f"h{i}" for i, h in enumerate(p["hypotheses"])}
     for r in p["ranking"]:
-        lines.append(f'    {hid[r["hypothesis"]]}(["{_mermaid_text(r["hypothesis"])}<br/>against: '
+        lines.append(f'    {hid[r["hypothesis"]]}(["{mermaid_text(r["hypothesis"])}<br/>against: '
                      f'{r["inconsistency"]:.2f}"])')
     for j, m in enumerate(p["matrix"]):
         against = [(h, v) for h, v in m["ratings"].items() if v in ("I", "II")]
         if not against:
             continue
-        lines.append(f'    e{j}["{_mermaid_text(m["item"])}"]')
+        lines.append(f'    e{j}["{mermaid_text(m["item"])}"]')
         lines += [f"    e{j} -.->|{v}| {hid[h]}" for h, v in against]
     return "\n".join(lines) + "\n"
 

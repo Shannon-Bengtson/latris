@@ -45,7 +45,7 @@ controlled, typed conceptual graph with node types, relation types,
 directionality status, formalisability flags, and definitions.
 
 Three design principles: (1) evolvable ontology (file format supports
-migration), (2) typed, not loose (not a glorified Miro board), (3)
+migration), (2) typed, not loose (not a free-form whiteboard), (3)
 pre-formal, not informal (where *structured reasoning* preceding a model
 lives).
 
@@ -155,8 +155,8 @@ project-name/
 └── .graph-tooling/     # schema version, lineage, milestones, local telemetry
 ```
 
-Layout is a separate top-level folder (GeNIe's insight extended to separate
-files). Attributes are split per type for targeted diffs. The AI interaction
+Layout is a separate top-level folder, so moving a node on the canvas never
+touches the model's meaning. Attributes are split per type for targeted diffs. The AI interaction
 log is append-only JSONL for clean Git appends. Reports are tracked; exports
 are disposable.
 
@@ -238,7 +238,10 @@ src/latris/
 │   └── semantic.py
 ├── exporters/
 │   ├── dot.py         # Graphviz DOT
-│   ├── markdown.py    # markdown report
+│   ├── markdown.py    # the Markdown report's entry point: render, write
+│   ├── report/        # how the report is put together: context.py (what every section reads, loaded once),
+│   │                  # assemble.py (the sections a pack names, in its order), sections/ (grouped by what
+│   │                  # they are about), diagrams.py, interpretation.py
 │   ├── mermaid.py     # Mermaid sketch embedded in the markdown report
 │   ├── narrative.py   # AI-assisted prose narrative
 │   └── packs.py       # pack configuration and assembly
@@ -394,12 +397,22 @@ Tight single-source-of-truth helps correctness stay tractable:
 |---|---|
 | `repo/layout.py` | Every known path inside a modelling project |
 | `repo/yaml_io.py` | All YAML reads and writes |
-| `repo/git.py` | All `subprocess` calls to `git` |
+| `repo/git.py` | All `subprocess` calls to `git`, and what the git commands are: callers ask for what they want (`resolve_commit`, `ref_exists`, `revert_staged`), not `run_git` with arguments |
 | `operations/commit.py` | All commit creation + identity enforcement |
 | `schema/ids.py` | All ID generation |
 | `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`), and the verbs every kind shares |
 
 If you're touching one of these, pause and think — changes ripple.
+
+### The layers, as enforced
+
+`cli/` and `server/` are on top and neither imports the other; below them `operations/`, with `ai/`,
+`diff/` and `exporters/` beside it (these import each other); then `repo/`; then `schema/`. Nothing
+imports upward. The contracts are in `pyproject.toml` (`[tool.importlinter]`) and
+`tests/test_layering.py` runs them; an import inside a function counts. The same test holds two more
+rules, each with a per-file list of exceptions that only shrinks (`tests/layering_exceptions.txt`): no
+module imports another package's private name, and nothing outside `repo/` calls `run_git`. It also
+keeps the `.graph-tooling` path in `repo/layout.py` alone.
 
 ## Operations, described once
 

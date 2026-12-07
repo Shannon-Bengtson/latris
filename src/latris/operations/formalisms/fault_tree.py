@@ -120,7 +120,7 @@ def _render(p: dict[str, Any]) -> list[str]:
 
 def _mermaid(paths, entities, edges) -> str:
     """Top event at the top; each gated event names its gate; leaves show their probability."""
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations.fault_tree import EDGE_KINDS, get_events, get_gates, get_probabilities
 
     events = get_events(root=paths.root)
@@ -132,7 +132,7 @@ def _mermaid(paths, entities, edges) -> str:
     alias = {e.id: f"n{i}" for i, e in enumerate(members)}
     lines = ["flowchart TB"]
     for e in members:
-        text = _mermaid_text(e.label)
+        text = mermaid_text(e.label)
         g = gates.get(e.id)
         if g:
             text += f"<br/>{'VOTE ' + str(g.k) if g.gate == 'vote' else g.gate.upper()}"

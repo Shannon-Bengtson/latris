@@ -95,7 +95,8 @@ written in prose is still yours to keep out.
   give the same JSON (`tests/test_operation_parity.py`). The server also
   imports `operations/` directly.
 - **Single chokepoints.** Six files own their concern: `repo/git.py`
-  (subprocess), `repo/yaml_io.py` (YAML), `repo/layout.py` (paths),
+  (subprocess, and the git commands themselves: add a function there
+  rather than calling `run_git` elsewhere), `repo/yaml_io.py` (YAML), `repo/layout.py` (paths),
   `operations/commit.py` (commits), `schema/ids.py` (IDs),
   `operations/provenance.py` (provenance entries: constructing one and
   writing its file).
