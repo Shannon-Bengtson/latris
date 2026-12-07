@@ -133,9 +133,10 @@ def _changed_value(change: Change, c: Candidate) -> Any:
 class _Reader:
     """The model loaded once for a test: its inputs set as the test says, one output read."""
 
-    def __init__(self, test: ModelTest, paths: ProjectPaths, *, choice: bool = False) -> None:
+    def __init__(self, test: ModelTest, paths: ProjectPaths, *, choice: bool | None = False) -> None:
         self.test = test
-        self.choice = choice  # the output read is the option the model chooses, not a number
+        # The output read is the option the model chooses, not a number. None: whichever the output is.
+        self.choice = choice
         self.predictor: Predictor = contract_ops.predictor_for(test.model_type, paths)
         self.ins = {c.key: c for c in self.predictor.inputs()}
         self.outs = {c.key: c for c in self.predictor.outputs()}
@@ -182,6 +183,8 @@ class _Reader:
         out = self.outs.get(key(o.target_id, o.cell))
         if out is None:
             raise ValueError("what the test reads is no longer an output of the model")
+        if self.choice is None:
+            self.choice = out.kinds == ("choice",)
         if self.choice:
             if "choice" not in out.kinds:
                 able = ", ".join(c.label for c in self.outs.values() if "choice" in c.kinds)
@@ -214,6 +217,10 @@ class _Reader:
         return {o.name: got[o.name] if o.kind == "choice" else float(
             got[o.name][states[o.name]] if o.kind == "distribution" else got[o.name]) for o in asked}
 
+    def chosen(self) -> str:
+        """The option the model chooses, with the test's changes made."""
+        return str(self._run(self.values, self.modes)["observed"])
+
     def read(self, *, changed: bool) -> float:
         return self._run(*((self.values, self.modes) if changed else self.start))["observed"]
 
@@ -243,6 +250,12 @@ _SAYS = {"expect": "a direction (increases, decreases, unchanged)", "min": "a lo
 def _prepare(test: ModelTest, paths: ProjectPaths, *, uses: tuple[str, ...], needs_changes: bool = False,
              sweeps: bool = False, choice: bool = False) -> _Reader:
     """Refuse a test whose kind can't hold what it says, then load the model for it."""
+    _refuse(test, uses=uses, needs_changes=needs_changes, sweeps=sweeps)
+    return _Reader(test, paths, choice=choice)
+
+
+def _refuse(test: ModelTest, *, uses: tuple[str, ...], needs_changes: bool = False, sweeps: bool = False) -> None:
+    """Refuse a test whose kind can't hold what it says."""
     c, a = test.criterion, test.kind.replace("-", " ")
     for said, what in _SAYS.items():
         if getattr(c, said) is not None and said not in uses:
@@ -252,7 +265,6 @@ def _prepare(test: ModelTest, paths: ProjectPaths, *, uses: tuple[str, ...], nee
     if sweeps != (test.setup.sweep is not None):
         raise ValueError(f"a {a} test takes one input across a range: say which, and from what to what" if sweeps
                          else f"a {a} test doesn't take an input across a range: a monotonic test does")
-    return _Reader(test, paths, choice=choice)
 
 
 def _observed(test: ModelTest, names: dict[str, str]) -> str:
@@ -623,6 +635,15 @@ def _same(a: str, b: str) -> bool:
     return a.strip().casefold() == b.strip().casefold()
 
 
+def is_choice(paths: ProjectPaths, model_type: str, named: dict[str, Any]) -> bool:
+    """Whether the output named with its cell is a choice the model makes."""
+    cell = named.get("cell")
+    if not cell or by_sign(model_type):
+        return False
+    return any(c.cell == cell and c.kinds == ("choice",)
+               for c in contract_ops.predictor_for(model_type, paths).outputs())
+
+
 def choice_named(paths: ProjectPaths, model_type: str, named: dict[str, Any]) -> dict[str, Any]:
     """What a choice test reads, with the cell filled in when the factor named (or "model") makes one
     choice: nobody should need to know that the top option is ``mcda:best``."""
@@ -656,7 +677,7 @@ def _prepare_choice(test: ModelTest, paths: ProjectPaths) -> _Reader:
 def _run_choice(test: ModelTest, paths: ProjectPaths) -> Measured:
     try:
         reader = _prepare_choice(test, paths)
-        chosen = str(reader._run(reader.values, reader.modes)["observed"])
+        chosen = reader.chosen()
     except ValueError as exc:
         return _could_not_run(exc)
     held = _same(chosen, test.criterion.choice or "")

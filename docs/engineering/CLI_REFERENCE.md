@@ -1063,7 +1063,10 @@ options say what to read and change there, in that type's own terms (the
 same factor is read when `--with-observe` is left out). With a change on
 each side and no tolerance, the two outputs must move the same way; with
 `--tolerance`, they must take the same value (same units; a share is of the
-larger). The run counts only while both model types are as they were.
+larger). When the output read on each side is a choice (name one side's with
+`--cell`, e.g. `decision_tree:best`; the other side's is found), the two must
+choose the same option, matched by name. The run counts only while both model
+types are as they were.
 
 `held-out-fit` is a test against data. For system dynamics it holds one output
 against one column of a dataset over time (`--time` is on the model's
