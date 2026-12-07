@@ -407,3 +407,25 @@ def test_seasons_at_half_the_period_drop_the_sine_that_is_always_zero(counts):
     linear = impact.estimate("Attendance", "monthly", time="month", at="2024-01-01", seasons=1, period=2,
                              column="attendance_rate", root=counts)
     assert math.isfinite(linear["effect"]["se"]) and linear["effect"]["se"] < 5
+
+
+def test_did_averages_rows_to_one_value_per_group_period(project, tmp_path):
+    """Several rows per group per period (pupils in a school-year) are averaged first, as the docs say: the
+    estimate and its standard error are those of the fit to the group-period means (#197)."""
+    rng = np.random.default_rng(11)
+    panel = _panel()
+    pupils = panel.loc[panel.index.repeat(rng.integers(1, 8, len(panel)))].copy()  # 1 to 7 rows each, unbalanced
+    pupils["Attendance"] += rng.normal(0, 2, len(pupils))
+    means = pupils.groupby(["school", "arm", "year"], as_index=False)["Attendance"].mean()
+    for name, df in (("pupils", pupils), ("means", means)):
+        df.to_csv(tmp_path / f"{name}.csv", index=False)
+        upload_dataset(tmp_path / f"{name}.csv", name=name, root=project)
+    kw = {"time": "year", "at": 2021, "group": "school", "treated": [f"s{i:02d}" for i in range(15)],
+          "root": project}
+    rows, agg = impact.estimate("Attendance", "pupils", **kw), impact.estimate("Attendance", "means", **kw)
+    for key in ("estimate", "se", "ci_low", "ci_high"):
+        assert rows["effect"][key] == pytest.approx(agg["effect"][key], rel=1e-9)
+    assert rows["means"] == pytest.approx(agg["means"])
+    assert rows["group_periods"] == agg["group_periods"] == len(means) and rows["n"] == len(pupils)
+    assert f"{len(pupils)} rows averaged to {len(means)} group-periods" in impact.describe(rows)
+    assert "averaged" not in impact.describe(agg) and rows["warnings"] == agg["warnings"] == []

@@ -508,7 +508,7 @@ class _Analysis:
 
     def algebraic_loops(self) -> None:
         """7. Algebraic loops among instantaneous variables."""
-        from latris.operations.graph_analysis import find_all_loops, topological_sort
+        from latris.operations.graph_analysis import find_loops, topological_sort
 
         name = self.name
         computed_set = set(self.computed)
@@ -520,7 +520,7 @@ class _Analysis:
         try:
             topological_sort(dep_links)
         except ValueError:
-            for loop in find_all_loops(dep_links)[:_MAX_LOOPS_REPORTED]:
+            for loop in find_loops(dep_links, cap=_MAX_LOOPS_REPORTED):  # stop there, not after listing all
                 path = " → ".join(name(n) for n in (*loop.node_ids, loop.node_ids[0]))
                 self.add(loop.node_ids[0], "algebraic_loop",
                          f"Algebraic loop among instantaneous variables: {path}. Break it with a stock "

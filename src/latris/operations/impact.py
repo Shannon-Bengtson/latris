@@ -318,7 +318,11 @@ def _did(frame, treated_values: list[str], warnings: list[str]) -> dict[str, Any
         raise ImpactError(f"no row's group is {', '.join(treated_values)}; check --treated against the group column")
     if frame["treated"].min() == 1:
         raise ImpactError("every row is in the treated group; difference-in-differences needs a comparison group")
-    frame["post"] = (frame["t"] >= frame.attrs["at"]).astype(float)
+    # One value per group per period, the mean of its rows (#197): each group-period is one observation, so a
+    # group isn't weighted by how many rows it has, and rows within a group aren't counted as independent.
+    at = frame.attrs["at"]
+    frame = frame.groupby(["g", "t"], sort=True).agg(y=("y", "mean"), treated=("treated", "first")).reset_index()
+    frame["post"] = (frame["t"] >= at).astype(float)
     pre, post = frame[frame["post"] == 0], frame[frame["post"] == 1]
     if pre.empty or post.empty:
         raise ImpactError("difference-in-differences needs rows both before and after the start")
@@ -353,6 +357,7 @@ def _did(frame, treated_values: list[str], warnings: list[str]) -> dict[str, Any
         "effect": _coef(res, "treated:post"),
         "se_type": se_type,
         "groups": groups,
+        "group_periods": int(len(frame)),
         "periods_before": int(pre_periods), "periods_after": int(post["t"].nunique()),
         "means": {"treated_before": float(means[(1.0, 0.0)]), "treated_after": float(means[(1.0, 1.0)]),
                   "comparison_before": float(means[(0.0, 0.0)]), "comparison_after": float(means[(0.0, 1.0)])},
@@ -506,8 +511,10 @@ def describe(p: dict[str, Any]) -> str:
         return (f"Interrupted time series for {p['outcome']} ({p['dataset']['name']}, {p['periods_before']} periods "
                 f"before and {p['periods_after']} after {p['at']}{model}): by the last period {size} against "
                 f"the pre-period trend ({ci}{rel})")
+    cells = p.get("group_periods")
+    averaged = f"; {p['n']} rows averaged to {cells} group-periods" if cells and cells < p["n"] else ""
     return (f"Difference-in-differences for {p['outcome']} ({p['dataset']['name']}, from {p['at']}, treated: "
-            f"{', '.join(p['treated'])}): {_g(e['estimate'])} relative to the comparison group ({ci})")
+            f"{', '.join(p['treated'])}{averaged}): {_g(e['estimate'])} relative to the comparison group ({ci})")
 
 
 ITS_DEFAULTS = {"family": "linear", "impact_model": "level_and_slope", "offset": None, "seasons": 0, "period": None}

@@ -186,14 +186,72 @@ def weakly_connected_components(
 
 
 class TooManyLoops(ValueError):
-    """More elementary circuits than the caller's ``max_loops``."""
+    """More elementary circuits than the caller's ``max_loops``; ``found`` holds those found by then."""
+
+    def __init__(self, message: str, found: list | None = None) -> None:
+        super().__init__(message)
+        self.found = found or []
+
+
+LOOP_CAP = 1000  # loops listed before enumeration stops: the count grows exponentially with how densely a map links
+
+
+class Loops(list):
+    """The feedback loops found, at most :data:`LOOP_CAP` of them; ``complete`` is False when there are more
+    and the list stopped at the cap (#193)."""
+
+    complete: bool = True
+
+    def count_text(self) -> str:
+        """How many, for a sentence: ``"12"``, or ``"more than 1000"`` when the list stopped at the cap."""
+        return str(len(self)) if self.complete else f"more than {len(self)}"
+
+
+def find_loops(edges: Sequence[_HasDirection], *, cap: int = LOOP_CAP) -> Loops:
+    """The elementary circuits, at most ``cap`` of them: enumeration stops there rather than run on (or
+    raise), and the result says so (``Loops.complete``). What every caller that lists loops uses."""
+    try:
+        found = find_all_loops(edges, max_loops=cap)
+        complete = True
+    except TooManyLoops as stopped:
+        found, complete = stopped.found, False
+    out = Loops(found[:cap])
+    out.complete = complete
+    return out
+
+
+def has_loop(edges: Sequence[_HasDirection]) -> bool:
+    """Whether there is any feedback loop: a depth-first search for a back edge, linear in the links, where
+    listing every loop can take exponential time."""
+    adj: dict[str, list[str]] = defaultdict(list)
+    for e in edges:
+        adj[e.from_id].append(e.to_id)
+    state: dict[str, int] = {}  # 1 on the current path, 2 done
+    for start in list(adj):
+        if start in state:
+            continue
+        state[start] = 1
+        stack = [(start, iter(adj[start]))]
+        while stack:
+            node, nxt = stack[-1]
+            child = next(nxt, None)
+            if child is None:
+                state[node] = 2
+                stack.pop()
+            elif state.get(child) == 1:
+                return True
+            elif child not in state:
+                state[child] = 1
+                stack.append((child, iter(adj.get(child, ()))))
+    return False
 
 
 def find_all_loops(edges: Sequence[_HasDirection], *, max_loops: int | None = None) -> list[Loop]:
     """Find all elementary circuits using Johnson's algorithm.
 
-    ``max_loops`` stops enumeration (raising :class:`TooManyLoops`) once more
-    circuits than that are found — loop counts can grow factorially.
+    ``max_loops`` stops enumeration (raising :class:`TooManyLoops`, which carries the loops found) once
+    more circuits than that are found — loop counts can grow factorially. Use :func:`find_loops`, which
+    caps them, or :func:`has_loop` to know whether there is one.
 
     Based on Donald B. Johnson, "Finding all the elementary circuits
     of a directed graph", SIAM J. Computing, 4(1), 1975, pp. 77–84.
@@ -243,7 +301,7 @@ def find_all_loops(edges: Sequence[_HasDirection], *, max_loops: int | None = No
                     )
                 )
                 if max_loops is not None and len(result) > max_loops:
-                    raise TooManyLoops(f"more than {max_loops} feedback loops")
+                    raise TooManyLoops(f"more than {max_loops} feedback loops", result)
                 found = True
             elif w not in blocked_set and _circuit(w, s):
                 found = True

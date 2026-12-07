@@ -81,13 +81,14 @@ class Loop(BaseModel):
 
 class Loops(BaseModel):
     loops: list[Loop]
-    count: int
+    count: int  # how many are listed
+    complete: bool = True  # false when there are more than the cap and the list stopped there
 
 
 @operation("analyse.loops", cli="analyse loops", route=("GET", "/api/analysis/loops"), step=STRUCTURE,
            output=Loops, examples=[{}])
 def loops(inp: NoInput, ctx: OpContext) -> Loops:
-    """List all feedback loops with R/B classification."""
+    """List the feedback loops with R/B classification (up to a cap; ``complete`` says whether that is all)."""
     from latris.operations.analysis import analyse_loops, loop_model_types
 
     found = analyse_loops(ctx.root)
@@ -95,7 +96,8 @@ def loops(inp: NoInput, ctx: OpContext) -> Loops:
     tags = loop_model_types(found, root=ctx.root)
     return Loops(loops=[Loop(classification=lp.classification, node_ids=list(lp.node_ids),
                              edge_ids=list(lp.edge_ids), labels=[labels.get(n, n) for n in lp.node_ids],
-                             model_types=tag) for lp, tag in zip(found, tags, strict=True)], count=len(found))
+                             model_types=tag) for lp, tag in zip(found, tags, strict=True)], count=len(found),
+                 complete=found.complete)
 
 
 class TargetInput(BaseModel):
