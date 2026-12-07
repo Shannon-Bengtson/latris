@@ -271,3 +271,136 @@ def test_agreement_from_the_command_line_and_over_http(system: Path) -> None:
     assert resp.json()["result"]["other"]["model_type"] == "bn"
     ran = client.post("/api/tests/run", json={}).json()["result"]
     assert [t["state"] for t in ran["ran"]] == ["passed", "failed"]
+
+
+# ── agreement on a ranking: two model types choose the same option ───
+
+MCDA = """
+model_type: mcda
+factors: [{label: Site A}, {label: Site B}, {label: Cost}, {label: Travel time}]
+mcda:
+  elements:
+    - {node: Site A, type: option}
+    - {node: Site B, type: option}
+    - {node: Cost, type: criterion}
+    - {node: Travel time, type: criterion}
+  criteria:
+    - {node: Cost, weight: 60, direction: lower, worst: 80, best: 20}
+    - {node: Travel time, weight: 40, direction: lower}
+  scores:
+    - {option: Site A, criterion: Cost, value: 40}
+    - {option: Site A, criterion: Travel time, value: 25}
+    - {option: Site B, criterion: Cost, value: 55}
+    - {option: Site B, criterion: Travel time, value: 15}
+"""
+TREE = """
+model_type: decision_tree
+factors: [{label: Which site}]
+links:
+  - {from: Which site, to: Site A, kind: conditional}
+  - {from: Which site, to: Site B, kind: conditional}
+decision_tree:
+  objective: maximise
+  elements:
+    - {node: Which site, type: decision}
+    - {node: Site A, type: terminal}
+    - {node: Site B, type: terminal}
+  payoffs:
+    - {node: Site A, value: 10}
+    - {node: Site B, value: 5}
+"""
+
+
+@pytest.fixture(scope="module")
+def two_choosers(tmp_path_factory) -> Path:
+    """An MCDA and a decision tree over the same two sites, drawn from one model map. The MCDA's top
+    option is Site B (weighted values 40 and 65); the tree's best is Site A (payoffs 10 and 5)."""
+    from latris.operations.build import build_from_spec, load_spec
+    from latris.operations.init import init_project
+
+    root = tmp_path_factory.mktemp("choosers") / "sites"
+    with pytest.MonkeyPatch.context() as mp:
+        for who in ("AUTHOR", "COMMITTER"):
+            mp.setenv(f"GIT_{who}_NAME", "Test Runner")
+            mp.setenv(f"GIT_{who}_EMAIL", "test-runner@example.invalid")
+        init_project(root, statement="Which site?")
+        mp.chdir(root)
+        for spec in (MCDA, TREE):
+            build_from_spec(load_spec(spec), root=root)
+    return root
+
+
+@pytest.fixture
+def sites(two_choosers: Path, tmp_path: Path, git_identity, monkeypatch) -> Path:
+    root = tmp_path / "sites"
+    shutil.copytree(two_choosers, root)
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(model_tests, "_add_automatic", lambda paths, register: [])
+    return root
+
+
+def _same_site(root: Path, **kwargs) -> model_tests.ModelTest:
+    said = {"observe": {"target": "Which site", "cell": "decision_tree:best"},
+            "other": {"model_type": "mcda", "observe": {"target": "model"}},
+            "rationale": "The appraisal and the tree are two readings of one decision.",
+            "model_type": "decision_tree", **kwargs}
+    test, _ = model_tests.add_test("agreement", root=root, **said)
+    return test
+
+
+def test_two_model_types_are_held_to_choose_the_same_option(sites: Path) -> None:
+    test = _same_site(sites)
+    # The other side named only the model: the one choice it makes is the one read.
+    assert test.other is not None and test.other.observe.cell == "mcda:best"
+    assert test.criterion.same_choice
+    assert test.statement == ("Which site (best option) in Decision Tree and Top option in "
+                              "Multi-Criteria Decision Analysis are the same option")
+    [s], _ = model_tests.run_tests(root=sites)
+    assert s.state == "failed"
+    assert s.run.detail == "Decision Tree chooses Site A; Multi-Criteria Decision Analysis chooses Site B."
+
+    # With Site B's payoff raised in the tree, the two agree.
+    moved = _same_site(sites, changes=[{"target": "Site B", "to": 20}])
+    assert moved.statement.startswith("With Site B") and moved.statement.endswith("are the same option")
+    [s], _ = model_tests.run_tests([moved.id], root=sites)
+    assert s.state == "passed"
+    assert s.run.detail == "Decision Tree and Multi-Criteria Decision Analysis both choose Site B."
+
+
+def test_the_choice_can_be_named_on_either_side(sites: Path) -> None:
+    test = _same_site(sites, observe={"target": "model", "cell": "mcda:best"}, model_type="mcda",
+                      other={"model_type": "decision_tree", "observe": {"target": "Which site"}})
+    assert test.other is not None and test.other.observe.cell == "decision_tree:best"
+    assert test.criterion.same_choice
+
+
+@pytest.mark.parametrize(("kwargs", "message"), [
+    ({"tolerance": 1}, "a tolerance has nothing to allow"),
+    ({"other": {"model_type": "mcda", "observe": {"target": "Site A", "cell": "mcda:total"}}},
+     "read the choice on both sides, or a number on both"),
+    ({"expect": "increases"}, "has no use for a direction"),
+])
+def test_a_same_option_test_that_cannot_hold_is_refused(sites: Path, kwargs, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        _same_site(sites, **kwargs)
+    assert model_tests.load(ProjectPaths(sites)).tests == []
+
+
+def test_two_models_that_name_no_option_alike_are_refused(sites: Path) -> None:
+    from latris.operations import decision_tree as dt
+
+    for site, label in (("Site A", "North"), ("Site B", "South")):
+        dt.set_branch(f"Which site -> {site}", label=label, root=sites)
+    with pytest.raises(ValueError, match="name no option alike .*North, South.*Site A, Site B"):
+        _same_site(sites)
+
+
+def test_a_same_option_test_round_trips_and_runs_from_the_command_line(sites: Path) -> None:
+    made = CliRunner().invoke(app, [
+        "test", "add", "agreement", "-m", "decision_tree", "--observe", "Which site", "--cell", "decision_tree:best",
+        "--with-type", "mcda", "--with-observe", "model", "--rationale", "Two readings of one decision."])
+    assert made.exit_code == 0, made.output
+    [test] = model_tests.load(ProjectPaths(sites)).tests
+    assert test.criterion.same_choice and test.other is not None and test.other.observe.cell == "mcda:best"
+    ran = CliRunner().invoke(app, ["test", "run"])
+    assert "Decision Tree chooses Site A" in " ".join(ran.output.split())

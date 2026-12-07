@@ -224,12 +224,20 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   that some route gets through), each consequence's frequency, and risk
   achievement worth per barrier. A threat's routes are combined exactly with
   the fault-tree decision diagram, so a barrier on two routes counts once.
+  Each threat's own contribution to the top event and to each consequence
+  is reported (they sum to the totals), and so are the frequencies with no
+  credit for the prevention barriers (the mitigation barriers still
+  counted). A consequence can carry a target frequency: the result is
+  compared with it, and when it is over, the probability of failure on
+  demand one further independent layer would need is target ÷ result.
 - **Limits.** Barriers are assumed to fail independently — shared barriers
   are flagged, but common-cause failure isn't modelled; LOPA is an
   order-of-magnitude method; its values are points unless given ranges for
   Monte Carlo (below). Escalation factors
   are drawn and checked but not quantified, and there is no consequence
-  severity or risk matrix.
+  severity or risk matrix. A target is a frequency someone enters with its
+  source: Latris doesn't derive one from risk criteria, and doesn't name a
+  safety integrity level for the failure probability still needed.
 
 ## Event trees
 

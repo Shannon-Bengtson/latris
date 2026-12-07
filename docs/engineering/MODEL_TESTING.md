@@ -129,9 +129,11 @@ evidence on it (`--source`). The report puts each test's block beside it
 Assumptions every use of a method shares (a holdout assumes the held-out rows
 resemble future ones) belong to the test kind's foundations entry (#172); an
 assumption entry holds what is particular to this model. A test that passes
-on an input nobody has checked has not tested much, so the report is to read
-through to the open questions and unchecked values on the factors a test
-changes and observes, and name an exclusion where a test was deliberately
+on an input nobody has checked has not tested much, so the report reads
+through: "What the tests rest on" lists, under each test, the open questions
+and the values nobody has checked on the factors it changes and observes
+(`test_state.rests_on`; read from those factors each time, never copied onto
+the test). It is still to name an exclusion where a test was deliberately
 not done (#175). Nothing beyond the test's `rationale` is required.
 
 ## Verification
@@ -304,7 +306,11 @@ tolerance. Guarded by `tests/operations/test_comparison_tests.py` and
   of structural uncertainty one type can't give. Each side states its changes
   in its own terms. With a change on each side and no tolerance, the outputs
   must move the same way; with a tolerance they must take the same value
-  (same units; a share is of the larger). The run records both fingerprints.
+  (same units; a share is of the larger). When each side reads a choice (a
+  decision tree's best option, a Markov model's best strategy, an MCDA's top
+  option), the two must agree on the ranking: choose the same option, matched
+  by name (`Criterion.same_choice`, set when the test is written). Two models
+  that name no option alike are refused. The run records both fingerprints.
 - **`library-check`**: a project started from a library model gets each of
   the model's checks ([REPLICATIONS.md](REPLICATIONS.md)) as a test, recorded
   as `imported` and set by the library, so the project keeps reproducing its
@@ -409,15 +415,15 @@ not a person's model.
   columns): [#167](https://github.com/Shannon-Bengtson/latris/issues/167).
 - Contamination across versions and by later fitting, and whether a value
   changed between evaluations: [#168](https://github.com/Shannon-Bengtson/latris/issues/168).
-- Agreement between two model types on a ranking: [#169](https://github.com/Shannon-Bengtson/latris/issues/169).
 - A build spec that carries tests against data, two-type tests, library
   checks and entries about datasets and results: [#170](https://github.com/Shannon-Bengtson/latris/issues/170).
 - Library checks in projects loaded earlier, corrected values, and the
   citation as evidence: [#171](https://github.com/Shannon-Bengtson/latris/issues/171).
 - Test kinds and measures as foundations entries, and the sources below
   checked against the originals: [#172](https://github.com/Shannon-Bengtson/latris/issues/172).
-- The report reading through to unchecked inputs, and naming exclusions
-  under what was not tested: [#175](https://github.com/Shannon-Bengtson/latris/issues/175).
+- The report naming an exclusion under what was not tested, which first
+  needs a way for an exclusion to say which step or output it leaves untested:
+  [#175](https://github.com/Shannon-Bengtson/latris/issues/175).
 - A path model's fit statistics as tests against data, once path models
   exist: [#47](https://github.com/Shannon-Bengtson/latris/issues/47).
 

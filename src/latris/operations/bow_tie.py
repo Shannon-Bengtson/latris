@@ -22,7 +22,11 @@ and every barrier on its lines a probability of failure on demand, it adds a
 layer-of-protection estimate (CCPS 2001): the top event's frequency, each
 consequence's, and how much each barrier buys. A barrier on more than one
 route is counted once — the routes are combined exactly with the fault-tree
-engine's decision diagram.
+engine's decision diagram. Beside those it gives each threat's own
+contribution (the last column of a LOPA table), the frequencies with no
+credit for the prevention barriers (how much they are relied on), and, for a
+consequence with a target frequency, whether the result meets it and the
+probability of failure on demand a further layer would need.
 """
 
 from __future__ import annotations
@@ -40,7 +44,15 @@ from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
-from latris.schema.bow_tie import BT_ELEMENTS, BTBarrierEntry, BTBarrierSet, BTFrequencyEntry, BTFrequencySet
+from latris.schema.bow_tie import (
+    BT_ELEMENTS,
+    BTBarrierEntry,
+    BTBarrierSet,
+    BTFrequencyEntry,
+    BTFrequencySet,
+    BTTargetEntry,
+    BTTargetSet,
+)
 from latris.schema.common import ProvenanceOrigin
 
 MODEL_TYPE = "bow_tie"
@@ -81,6 +93,10 @@ def get_frequencies(*, root: Path | None = None) -> BTFrequencySet:
 
 def _resolve(paths, target: str) -> tuple[str, str]:
     return resolve_factor(paths, target, link_error=f"{target!r} is a link; bow-tie elements are factors")
+
+
+def get_targets(*, root: Path | None = None) -> BTTargetSet:
+    return _store.load(root, "target", BTTargetSet)
 
 
 def set_element(target: str, element: str, *, root: Path | None = None) -> tuple[str, str]:
@@ -160,6 +176,28 @@ def set_frequency(
     return entry, sha
 
 
+def set_target(
+    target: str,
+    frequency: float,
+    *,
+    origin: ProvenanceOrigin = "human-direct",
+    source_id: str | None = None,
+    checked: bool = False,
+    notes: str | None = None,
+    root: Path | None = None,
+) -> tuple[BTTargetEntry, str]:
+    """Set the frequency a consequence must stay below, per year, with where it came from."""
+    paths = require_project(root)
+    tid, label = _require(paths, target, "consequence", "a target frequency")
+    entry = BTTargetEntry(target_id=tid, frequency=frequency, origin=origin, source_id=source_id,
+                          checked=check(paths.root, checked), notes=notes)
+    store = get_targets(root=paths.root)
+    replace_entry(store, entry)
+    sha = _store.save(paths, "target", store, subject=f"Set bow-tie target for {label} = {frequency:g}/year",
+        body=f"target: {tid}\nfrequency: {frequency}\norigin: {origin}\nsource_id: {source_id}")
+    return entry, sha
+
+
 # ── structure ────────────────────────────────────────────────────────
 
 
@@ -178,6 +216,7 @@ class BowTie:
     barriers: dict[str, BTBarrierEntry]
     frequencies: dict[str, BTFrequencyEntry]
     top: str | None
+    targets: dict[str, BTTargetEntry] = field(default_factory=dict)
     left: list[Line] = field(default_factory=list)
     right: list[Line] = field(default_factory=list)
     escalation: list[Line] = field(default_factory=list)
@@ -322,7 +361,8 @@ def load_bow_tie(*, root: Path | None = None) -> BowTie:
     for eid, t in el.items():
         of[t].append(eid)
     tops = of["top_event"]
-    bt = BowTie(labels=labels, elements=el, out=dict(out), barriers=barriers, frequencies=freqs,
+    targets = {t.target_id: t for t in get_targets(root=paths.root).entries if el.get(t.target_id) == "consequence"}
+    bt = BowTie(labels=labels, elements=el, out=dict(out), barriers=barriers, frequencies=freqs, targets=targets,
                 top=tops[0] if len(tops) == 1 else None, problems=problems, outside_inputs=outside)
     problems += _element_problems(of)
     cyc = _cycle(list(el), bt.out)
@@ -367,18 +407,48 @@ def _through(lines: list[Line], pfd: dict[str, float]) -> float:
     return bdd.probability(root, pfd)
 
 
-def _frequencies(bt: BowTie, pfd: dict[str, float], freq: dict[str, float]) -> tuple[float, dict[str, float]]:
-    """Top-event frequency (Σ over threats) and each consequence's frequency, per year."""
+def _by_threat(bt: BowTie, pfd: dict[str, float], freq: dict[str, float]) -> dict[str, float]:
+    """Each threat's own contribution to the top event's frequency: its frequency × P(its lines fail)."""
     by_threat: dict[str, list[Line]] = defaultdict(list)
     for ln in bt.left:
         by_threat[ln.start].append(ln)
-    f_top = sum(freq[t] * _through(lines, pfd) for t, lines in by_threat.items())
+    return {t: freq[t] * _through(lines, pfd) for t, lines in by_threat.items()}
+
+
+def _onward(bt: BowTie, pfd: dict[str, float]) -> dict[str, float]:
+    """P(the top event leads to each consequence): its mitigation lines all fail."""
     by_cons: dict[str, list[Line]] = defaultdict(list)
     for ln in bt.right:
         by_cons[ln.end].append(ln)
-    return f_top, {c: f_top * _through(lines, pfd) for c, lines in by_cons.items()}
+    return {c: _through(lines, pfd) for c, lines in by_cons.items()}
 
 
+def _frequencies(bt: BowTie, pfd: dict[str, float], freq: dict[str, float]) -> tuple[float, dict[str, float]]:
+    """Top-event frequency (Σ over threats) and each consequence's frequency, per year."""
+    f_top = sum(_by_threat(bt, pfd, freq).values())
+    return f_top, {c: f_top * p for c, p in _onward(bt, pfd).items()}
+
+
+def _target_rows(bt: BowTie, f_cons: dict[str, float]) -> list[dict[str, Any]]:
+    """Each consequence with a target: the result against it, and what a further layer would have to reach.
+
+    ``ratio`` is target / result (1 or more: met). ``required_pfd`` is the probability of failure on demand of
+    one more independent layer on that consequence's lines that would bring the result down to the target: the
+    same ratio, given only when the target isn't met.
+    """
+    rows = []
+    for c, t in sorted(bt.targets.items(), key=lambda kv: bt.labels[kv[0]]):
+        if c not in f_cons:
+            continue
+        result = f_cons[c]
+        met = result <= t.frequency
+        rows.append({
+            "consequence": bt.labels[c], "target": t.frequency, "frequency": result,
+            "ratio": t.frequency / result if result > 0 else None, "met": met,
+            "required_pfd": None if met else t.frequency / result,
+            "origin": t.origin, "source": t.source_id, "checked": t.checked is not None,
+        })
+    return rows
 
 
 def _line_row(bt: BowTie, ln: Line, side: str) -> dict[str, Any]:
@@ -405,10 +475,17 @@ def _quantify(bt: BowTie, payload: dict[str, Any], left_b: set[str], right_b: se
     if missing:
         return raw
     f_top, f_cons = _frequencies(bt, pfd, freq)
+    onward = _onward(bt, pfd)
+    # No credit for the prevention barriers: every threat reaches the top event (mitigation still counts).
+    bare_top, bare_cons = _frequencies(bt, {**pfd, **dict.fromkeys(left_b, 1.0)}, freq)
     payload["quantified"] = True
     payload["frequency"] = {
         "top": f_top, "consequences": {lab[c]: v for c, v in f_cons.items()},
         "threats": {lab[t]: freq[t] for t in threats},
+        "contributions": {lab[t]: {"top": v, "consequences": {lab[c]: v * p for c, p in onward.items()}}
+                          for t, v in _by_threat(bt, pfd, freq).items()},
+        "without_prevention": {"top": bare_top, "consequences": {lab[c]: v for c, v in bare_cons.items()}},
+        "targets": _target_rows(bt, f_cons),
     }
     total_cons = sum(f_cons.values())
     for b in on_lines:
@@ -515,6 +592,11 @@ def describe(payload: dict[str, Any]) -> str:
         parts.append(f"{len(f['uncontrolled_escalation'])} escalation factor(s) with no control")
     if payload["quantified"]:
         parts.append(f"top-event frequency {payload['frequency']['top']:.3g}/year")
+        targets = payload["frequency"].get("targets") or []
+        if targets:
+            missed = [t["consequence"] for t in targets if not t["met"]]
+            parts.append(f"{len(missed)} of {len(targets)} target(s) not met" if missed
+                         else f"{len(targets)} target(s) met")
     elif payload["missing"]:
         parts.append(f"{len(payload['missing'])} value(s) missing, so not quantified")
     return "; ".join(parts)
@@ -537,7 +619,9 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         model_type=MODEL_TYPE,
         metrics={"lines": len(payload["lines"]), "unprotected": len(f["unprotected"]),
                  "single_barrier": len(f["single_barrier"]), "shared": len(f["shared"]),
-                 "top_frequency": (payload["frequency"] or {}).get("top")},
+                 "top_frequency": (payload["frequency"] or {}).get("top"),
+                 "targets_not_met": sum(1 for t in (payload["frequency"] or {}).get("targets") or []
+                                        if not t["met"])},
         commit_subject="Analysis: bow-tie",
         root=root,
     )

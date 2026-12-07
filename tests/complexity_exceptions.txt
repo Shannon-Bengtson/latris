@@ -10,7 +10,7 @@ operations/formalisms/theory_of_change.py::_claims 37
 operations/equation_model.py::sweep 37
 operations/checkpoints.py::_value_rows 37
 operations/ach.py::analyse 36
-exporters/markdown.py::_render_interpretation 35
+exporters/report/interpretation.py::render_interpretation 35
 operations/sd_montecarlo.py::compare_options 34
 ai/context/configure.py::_build_suggest_edge_polarities 34
 ai/context/_shared.py::_project_activity_summary 34

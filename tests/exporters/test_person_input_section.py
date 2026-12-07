@@ -1,4 +1,4 @@
-"""The report's "What the person reviewed" section (exporters/markdown.py)."""
+"""The report's "What the person reviewed" section (exporters/report/sections/provenance.py)."""
 
 from __future__ import annotations
 

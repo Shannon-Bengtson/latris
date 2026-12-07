@@ -19,7 +19,7 @@ from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import PolaritySet, Substrate
 
 # Edge kinds that carry mechanism draw solid; everything else (policy,
-# identity, association, ...) draws dotted. Mirrors markdown._CAUSAL_EDGE_KINDS.
+# identity, association, ...) draws dotted. Mirrors report.context.MECHANISM_EDGE_KINDS.
 _SOLID_EDGE_KINDS = frozenset({"relation", "causal", "dependency", "temporal", "decomposition", "conditional", "flow"})
 
 # Link colours by polarity — mid-tone so they read on light and dark themes.

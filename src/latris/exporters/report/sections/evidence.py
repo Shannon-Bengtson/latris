@@ -1,0 +1,239 @@
+"""The sections about what the model rests on: evidence, references, elicitation, datasets and data actions."""
+
+from __future__ import annotations
+
+from latris.exporters.report.context import ReportContext, audit_text, md_escape, recorded_about, short_citation
+from latris.repo.yaml_io import load_model
+from latris.schema import (
+    DataActionLog,
+)
+from latris.schema.ids import id_timestamp
+
+
+def section_contested(rep: ReportContext) -> None:
+    # ---------- Evidence ----------
+    if rep.include("contested"):
+        rep.out.extend(_render_contested(rep.evidence, rep.challenges, rep.labels, rep.references))
+
+
+def section_evidence(rep: ReportContext) -> None:
+    if rep.include("evidence"):
+        rep.out.append("## Evidence")
+        rep.out.append("")
+        if not rep.evidence.entries:
+            rep.out.append("_No evidence attached yet._")
+        elif rep.evidence.citations:
+            by_key: dict[str, list] = {}
+            for link in rep.evidence.citations:
+                by_key.setdefault(link.bibkey, []).append(link)
+            ref_by_key = {r.bibkey: r for r in rep.references}
+
+            def _tags(link) -> list[tuple[str, str]]:
+                # A source against a claim is marked "against" (below); its
+                # check, like any other, says what the source was read as.
+                tags = [("by", "ai" if link.origin == "ai-proposed" else "human"), ("source", link.source_access)]
+                verdict = link.support_verdict
+                if link.stance == "against" and verdict == "contradicts":
+                    verdict = "confirmed_against"
+                tags.append(("verdict", verdict))
+                if link.quote:
+                    tags.append(("quote", "found" if link.quote_verified else "not_found"))
+                return tags
+
+            # The same audit tag on every line is noise: a tag every citation
+            # shares is stated once, and lines keep only the ones that differ.
+            values: dict[str, set[str]] = {}
+            for link in rep.evidence.citations:
+                for k, v in _tags(link):
+                    values.setdefault(k, set()).add(v)
+            shared = {k: next(iter(v)) for k, v in values.items() if len(v) == 1}
+            if shared:
+                common = " · ".join(audit_text(k, v) for k, v in shared.items())
+                rep.out.append(f"_Every citation below: {common}._")
+                rep.out.append("")
+            for bibkey, links in sorted(by_key.items()):
+                ref = ref_by_key.get(bibkey)
+                cite = short_citation(ref) if ref else ""
+                # Reader packs name the source, not its internal key.
+                if cite and not rep.show_ids:
+                    rep.out.append(f"### {cite}")
+                else:
+                    rep.out.append(f"### `{bibkey}` — {cite}" if cite else f"### `{bibkey}`")
+                rep.out.append("")
+                for link in links:
+                    target_label = rep.labels.get(link.target_id, link.target_id)
+                    # Who proposed the citation and whether the source supports the claim are
+                    # separate axes, each said in its own words.
+                    own = " · ".join(audit_text(k, v) for k, v in _tags(link) if k not in shared)
+                    audit = f" ({own})" if own else ""
+                    if link.is_against:
+                        audit = f" — **against**{audit}"
+                    note = f" — _{link.notes}_" if link.notes else ""
+                    # "existence" is a sentinel attribute meaning the
+                    # reference supports the existence/presence of the
+                    # entity or edge itself, not one of its sub-fields.
+                    # Render without the "/ attribute" suffix in that case.
+                    if link.attribute == "existence":
+                        rep.out.append(f"- {target_label}{audit}{note}")
+                    else:
+                        rep.out.append(f"- {target_label} / **{link.attribute}**{audit}{note}")
+                    if link.quote:
+                        rep.out.append(f"  > {link.quote}")
+                rep.out.append("")
+        _evidence_from_data(rep)
+
+
+def _evidence_from_data(rep: ReportContext) -> None:
+    """The evidence that cites a dataset, worded as ``latris provenance`` words it."""
+    from latris.operations import provenance_view as pv
+
+    measured = pv.views(list(rep.evidence.from_data), root=rep.paths.root)
+    if not measured:
+        return
+    rep.out += ["### From the project's data", ""]
+    for v in measured:
+        claim = "" if v.attribute in (None, "existence") else f" / **{v.attribute}**"
+        rep.out.append(f"- {md_escape(v.about)}{claim}: {md_escape(v.statement)}")
+    rep.out.append("")
+
+
+def section_references(rep: ReportContext) -> None:
+    if rep.include("references"):
+        rep.out.append("## References")
+        rep.out.append("")
+        if not rep.references:
+            rep.out.append("_None._")
+        else:
+            # Reader packs list sources by author and year, without keys.
+            order = (lambda r: r.bibkey) if rep.show_ids else (
+                lambda r: ((r.authors or [r.title])[0].lower(), r.year or 0)
+            )
+            for r in sorted(rep.references, key=order):
+                # "Surname, Given" names already hold commas; separate them
+                # with semicolons so the list stays readable.
+                sep = "; " if any("," in a for a in r.authors or []) else ", "
+                authors = sep.join(r.authors) if r.authors else ""
+                year = f"({r.year})" if r.year else ""
+                # Names ending in an initial ("L.") already close with a stop.
+                bits = [x.rstrip(".") for x in [authors, year, f"*{r.title}*"] if x]
+                line = f"- **`{r.bibkey}`** — {'. '.join(bits)}." if rep.show_ids else f"- {'. '.join(bits)}."
+                if r.doi:
+                    line += f" DOI: {r.doi}"
+                if r.url:
+                    line += f" · <{r.url}>"
+                via = next((v for v in rep.references if v.bibkey == r.cited_via), None) if r.cited_via else None
+                if via is not None:
+                    line += f" _Read as cited in {short_citation(via)}, not first-hand._"
+                rep.out.append(line)
+        rep.out.append("")
+        recorded_about(rep, list(rep.references), "source", "What is recorded about each source")
+
+
+def section_elicitations(rep: ReportContext) -> None:
+    if rep.include("elicitations"):
+        rep.out.append("## Elicitation Sessions")
+        rep.out.append("")
+        if not rep.elicit_sessions:
+            rep.out.append("_None._")
+        else:
+            for s in rep.elicit_sessions:
+                experts = ", ".join(e.name for e in s.experts) if s.experts else "none listed"
+                targets = (
+                    ", ".join(f"{rep.labels.get(t.target_id, t.target_id)}/{t.attribute}" for t in s.target_attributes)
+                    if s.target_attributes
+                    else "none"
+                )
+                notes = f" — _{s.notes}_" if s.notes else ""
+                rep.out.append(
+                    f"- **{s.held_at.isoformat()}** — {s.protocol.name} "
+                    f"(facilitated by {s.facilitator.name}; "
+                    f"experts: {experts}; targets: {targets}; "
+                    f"phase: {s.phase}){notes}"
+                )
+        rep.out.append("")
+
+
+def section_datasets(rep: ReportContext) -> None:
+    if rep.include("datasets"):
+        rep.out.append("## Datasets")
+        rep.out.append("")
+        if not rep.datasets:
+            rep.out.append("_None registered._")
+        else:
+            rep.out.append("| Name | Source | Rows | Columns | Description |")
+            rep.out.append("|------|--------|------|---------|-------------|")
+            for d in rep.datasets:
+                cols = len(d.columns) if d.columns else "?"
+                rows = d.rows if d.rows is not None else "?"
+                rep.out.append(
+                    f"| {md_escape(d.name)} | {d.source_type} | {rows} | {cols} | {md_escape(d.description)} |"
+                )
+        rep.out.append("")
+        recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
+
+
+def section_data_actions(rep: ReportContext) -> None:
+    if rep.include("data_actions"):
+        rep.out.append("## Data Actions")
+        rep.out.append("")
+        # Collect actions from per-dataset log files.
+        all_actions = []
+        for d in rep.datasets:
+            log_path = rep.paths.data_action_log(d.id)
+            if log_path.exists():
+                log = load_model(DataActionLog, log_path)
+                for a in log.entries:
+                    all_actions.append((d.name, a))
+        if not all_actions:
+            rep.out.append("_No data actions recorded._")
+        else:
+            rep.out.append("| Dataset | Action | Summary | Date |")
+            rep.out.append("|---------|--------|---------|------|")
+            for dname, a in all_actions:
+                rep.out.append(
+                    f"| {md_escape(dname)} | {a.kind} | "
+                    f"{md_escape(a.summary)} | "
+                    f"{id_timestamp(a.id).date().isoformat()} |"
+                )
+        rep.out.append("")
+
+
+def _render_contested(evidence, challenges, labels: dict[str, str], references) -> list[str]:
+    """Links and factors where sources disagree or a challenge is open.
+
+    Nothing (not even a heading) when the model has no disagreement, so
+    reader packs don't carry an empty section.
+    """
+    against: dict[str, list[str]] = {}
+    for e in evidence.citations:
+        if e.target_id and e.is_against:
+            against.setdefault(e.target_id, []).append(e.bibkey)
+    open_challenges: dict[str, list[str]] = {}
+    for c in challenges:
+        if c.state == "open" and c.target_id:
+            open_challenges.setdefault(c.target_id, []).append(c.statement)
+    targets = sorted(set(against) | set(open_challenges), key=lambda t: labels.get(t, t))
+    if not targets:
+        return []
+    ref_by_key = {r.bibkey: r for r in references}
+
+    def _cite(key: str) -> str:
+        ref = ref_by_key.get(key)
+        return short_citation(ref) if ref else f"`{key}`"
+
+    out = ["## Contested links", ""]
+    out.append("_Where sources disagree, or someone has challenged the link and it isn't resolved._")
+    out.append("")
+    for t in targets:
+        out.append(f"- **{md_escape(labels.get(t, t))}**")
+        for_keys = sorted(
+            {e.bibkey for e in evidence.citations if e.target_id == t and not e.is_against}
+        )
+        if for_keys:
+            out.append(f"  - For: {'; '.join(_cite(k) for k in for_keys)}")
+        if t in against:
+            out.append(f"  - Against: {'; '.join(_cite(k) for k in sorted(set(against[t])))}")
+        for arg in open_challenges.get(t, []):
+            out.append(f"  - Open challenge: {md_escape(arg)}")
+    out.append("")
+    return out

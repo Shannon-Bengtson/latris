@@ -9,7 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.specs._formalism import AnalysePayload, analyse_op
-from latris.schema.bow_tie import BarrierStatus, BarrierType, BTBarrierEntry, BTElement, BTFrequencyEntry
+from latris.schema.bow_tie import (
+    BarrierStatus,
+    BarrierType,
+    BTBarrierEntry,
+    BTElement,
+    BTFrequencyEntry,
+    BTTargetEntry,
+)
 from latris.schema.common import ProvenanceOrigin
 
 ORIGIN_HELP = "Where the value comes from (human-direct, human-elicited, data-derived, literature, ai-proposed, …)."
@@ -89,6 +96,32 @@ def frequency(inp: BowtieFrequencyInput, ctx: OpContext) -> Done[BTFrequencyEntr
     return Done(entry, sha)
 
 
+class BowtieTargetInput(BaseModel):
+    target: str = Arg(help="A consequence.")
+    frequency: float = Arg(help="The frequency it must stay below, per year.", metavar="PER_YEAR")
+    source_id: str | None = Opt(None, "--source", help="Who set it (a reference key: a standard, a risk policy, …).")
+    origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
+    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the value.")
+    notes: str | None = Opt(None, "--notes")
+
+
+@operation("bowtie.target", cli="bowtie target", route=("POST", "/api/bowtie/target"),
+           step="formalise.values", mutates=True, output=BTTargetEntry,
+           examples=[{"target": "Spill", "frequency": 0.001, "notes": "Site risk criteria."}])
+def target(inp: BowtieTargetInput, ctx: OpContext) -> Done[BTTargetEntry]:
+    """Set the frequency a consequence must stay below, with its provenance.
+
+    Once the bow-tie is quantified, `bowtie analyse` compares each consequence's frequency with its target: the
+    ratio of target to result, whether it is met, and if not the probability of failure on demand a further
+    independent layer would need.
+    """
+    from latris.operations import bow_tie as bt
+
+    entry, sha = bt.set_target(inp.target, inp.frequency, root=ctx.root,
+                               **inp.model_dump(exclude={"target", "frequency"}))
+    return Done(entry, sha)
+
+
 BarrierSide = Literal["prevention", "mitigation", "escalation control"]
 
 
@@ -140,12 +173,47 @@ class BtBarrier(BaseModel):
     raw: float | None
 
 
+class BtContribution(BaseModel):
+    """One threat's own contribution to the top event's frequency and to each consequence's, per year."""
+
+    top: float
+    consequences: dict[str, float]
+
+
+class BtWithoutPrevention(BaseModel):
+    """The frequencies with no credit for the prevention barriers (mitigation still counted), per year."""
+
+    top: float
+    consequences: dict[str, float]
+
+
+class BtTarget(BaseModel):
+    """A consequence's frequency against its target: ``ratio`` is target / result (1 or more: met), and
+    ``required_pfd`` the probability of failure on demand a further independent layer would need (none when
+    the target is met)."""
+
+    consequence: str
+    target: float
+    frequency: float
+    ratio: float | None
+    met: bool
+    required_pfd: float | None
+    origin: ProvenanceOrigin | None
+    source: str | None
+    checked: bool
+
+
 class BtFrequency(BaseModel):
-    """The top event's frequency, each consequence's and each threat's, per year."""
+    """The top event's frequency, each consequence's and each threat's, per year; each threat's own
+    contribution; the frequencies without the prevention barriers; and each target against its result."""
 
     top: float
     consequences: dict[str, float]
     threats: dict[str, float]
+    # Absent from an analysis recorded before these were computed.
+    contributions: dict[str, BtContribution] = {}
+    without_prevention: BtWithoutPrevention | None = None
+    targets: list[BtTarget] = []
 
 
 class BtAnalysis(AnalysePayload):
@@ -167,12 +235,13 @@ class BtAnalysis(AnalysePayload):
 
 
 class BowtieView(BaseModel):
-    """What the bow-tie is made of (``elements``; ``barriers`` and ``frequencies`` as stored, by ID), and the
-    bow-tie line by line as the analysis reads it (``lines``), unrecorded."""
+    """What the bow-tie is made of (``elements``; ``barriers``, ``frequencies`` and ``targets`` as stored, by
+    ID), and the bow-tie line by line as the analysis reads it (``lines``), unrecorded."""
 
     elements: dict[str, BTElement]
     barriers: list[BTBarrierEntry]
     frequencies: list[BTFrequencyEntry]
+    targets: list[BTTargetEntry] = []
     lines: BtAnalysis
 
 
@@ -183,11 +252,15 @@ def show(inp: NoInput, ctx: OpContext) -> BowtieView:
     from latris.operations import bow_tie as bt
 
     return BowtieView(elements=bt.get_elements(root=ctx.root), barriers=bt.get_barriers(root=ctx.root).entries,
-                  frequencies=bt.get_frequencies(root=ctx.root).entries, lines=bt.analyse(root=ctx.root))
+                  frequencies=bt.get_frequencies(root=ctx.root).entries,
+                  targets=bt.get_targets(root=ctx.root).entries, lines=bt.analyse(root=ctx.root))
 
 
 analyse_op("bowtie", "bow_tie", model_type="bow_tie", output=BtAnalysis,
            doc="Lines and their effective barriers, what weakens them, and — once every threat has a frequency "
                "and every barrier a failure probability — the top-event and consequence frequencies (layer of "
-               "protection).\n\nRAW per barrier: how many times more often the top event (prevention) or its "
+               "protection), each threat's own contribution, the frequencies with no credit for the prevention "
+               "barriers, and each consequence's frequency against its target (`bowtie target`): whether it is "
+               "met, and the failure probability a further layer would need.\n\nRAW per barrier: how many times more "
+               "often the top event (prevention) or its "
                "consequences (mitigation) would happen if the barrier always failed.")

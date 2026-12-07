@@ -148,9 +148,7 @@ below stands, behind the groundwork its items need.
    principle guides the rest of this list: build the numerical analyses that work on a model's own
    structure, and hand off the ones that work only on a dataset.
 6. **Risk and safety follow-ups**, alongside the list above: what the safety replications showed the
-   risk types lack. A bow-tie's target frequency and the risk reduction still needed
-   ([#138](https://github.com/Shannon-Bengtson/latris/issues/138)), each threat's contribution and the
-   frequency without the barriers ([#139](https://github.com/Shannon-Bengtson/latris/issues/139)), an event
+   risk types lack. An event
    tree heading's probability taken from a fault tree
    ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)), and common causes in fault trees and
    bow-ties ([#123](https://github.com/Shannon-Bengtson/latris/issues/123)), in two steps. First, say where

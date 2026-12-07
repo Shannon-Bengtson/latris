@@ -319,6 +319,7 @@ or leaves out one it can.
 | Fault-tree event types (top/intermediate/basic/undeveloped) | `RoleSet` | `views/roles/fault_tree-roles.yaml` |
 | Bow-tie barriers (type, status, owner, PFD) | `BTBarrierSet` | `views/parameters/bow_tie-barrier.yaml` |
 | Bow-tie threat frequencies | `BTFrequencySet` | `views/parameters/bow_tie-frequency.yaml` |
+| Bow-tie consequence targets | `BTTargetSet` | `views/parameters/bow_tie-target.yaml` |
 | Bow-tie elements (hazard/top event/threat/consequence/barrier/escalation factor) | `RoleSet` | `views/roles/bow_tie-roles.yaml` |
 | Event-tree heading order and sequences | `ETStructure` | `views/parameters/event_tree-structure.yaml` |
 | Event-tree branch probabilities (P(yes), optionally conditional) | `ETProbabilitySet` | `views/parameters/event_tree-probability.yaml` |
@@ -529,7 +530,7 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
   its origin in words, its check, its rung, its rationale, the record of
   what produced it, and its entries by kind, in `ENTRY_KINDS` order). The
   CLI (`latris provenance`, every `list` and `show`), the API
-  (`GET /api/provenance`) and the report (`exporters/markdown.py`, beside
+  (`GET /api/provenance`) and the report (`exporters/report/`, beside
   each factor and link) render those, so they can't disagree. A reader
   pack leaves out closed entries, the record of what produced the thing
   and who-did-what notes. A source is named by its authors and year,

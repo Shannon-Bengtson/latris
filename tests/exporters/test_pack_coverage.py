@@ -1,6 +1,6 @@
 """Every report pack shows the sections it declares, and no others.
 
-The packs (``exporters/packs.py``) name sections; the Markdown exporter (``exporters/markdown.py``) writes
+The packs (``exporters/packs.py``) name sections; the Markdown exporter (``exporters/report/``) writes
 them. Nothing else ties the two together: a pack that names a section the exporter doesn't have, or a
 section the exporter gains that no list names, renders without an error and without the section. These
 tests hold them together, and hold the report to what the packs declare for a project with something in
@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from markdown_it import MarkdownIt
 
-from latris.exporters import markdown
+from latris.exporters import markdown, report
 from latris.exporters.packs import ALL_SECTIONS, PACKS, PART_CHUNKS
 from latris.repo.layout import ProjectPaths
 from latris.testing import FULL_REPORT_FINDINGS, build_full_report
@@ -81,9 +81,9 @@ def _has(text: str, section: str) -> bool:
 
 
 def test_the_exporter_writes_exactly_the_sections_the_packs_can_name() -> None:
-    written = [name for name, _ in markdown._SECTIONS]
+    written = [name for name, _ in report.SECTIONS]
     assert len(written) == len(set(written))
-    assert set(written) == set(ALL_SECTIONS), "a section is in one of markdown._SECTIONS and packs.ALL_SECTIONS only"
+    assert set(written) == set(ALL_SECTIONS), "a section is in one of report.SECTIONS and packs.ALL_SECTIONS only"
     assert set(SHOWS) == set(ALL_SECTIONS), "say in SHOWS what the new section shows"
 
 

@@ -107,14 +107,19 @@ def test_the_psa_gives_what_it_gave(examples, case, model_type, sampling):
       around 1e4, so summing in another order (a threaded BLAS reduction) moves them by ~1e-12 of the costs,
       where the 1e-15 the other goldens use fails;
     - relative, 1e-6 where the hazard comes from a survival fit (an optimiser run to a gradient tolerance of
-      1e-8, whose path, and so its last digits, follows the same rounding), 1e-9 elsewhere.
+      1e-8, whose path, and so its last digits, follows the same rounding), 1e-9 elsewhere;
+    - with a survival fit the absolute tolerance is 1e-9 of the largest value, not 1e-12: the fit's last
+      digits move every cost, and EVPI is a difference of costs, so a relative tolerance on it is the wrong
+      measure. CI gave an EVPI of 2.29026191 against 2.29025802 (3.9e-6 apart, 3.4e-11 of the costs) on a
+      commit that touched none of this.
 
-    Both are far below any change a code change would make to a result.
+    All are far below any change a code change would make to a result.
     """
     got = psa.run(model_type, runs=300, seed=7, sampling=sampling, root=examples[case])
     want = PSA[f"{case}-{sampling}"]
     scale = max(_magnitudes(want), default=1.0)
-    _same(json.loads(json.dumps(got)), want, rel=1e-6 if case == "markov_survival" else 1e-9, abs_=1e-12 * scale)
+    fitted = case == "markov_survival"
+    _same(json.loads(json.dumps(got)), want, rel=1e-6 if fitted else 1e-9, abs_=(1e-9 if fitted else 1e-12) * scale)
 
 
 def _magnitudes(x):

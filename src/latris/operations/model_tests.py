@@ -359,6 +359,29 @@ def _counterpart(paths: ProjectPaths, other: dict[str, Any] | None) -> Counterpa
                        observe=_observation(paths, model_type, other["observe"]))
 
 
+def _choice_on_both_sides(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
+                          other: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """An agreement test that reads a choice on one side reads the choice on the other: when that side names
+    a factor (or "model") that makes one choice, its cell is filled in, as a choice test's is."""
+    from latris.operations.project import active_model_type
+    from latris.operations.test_kinds import behaviour
+
+    theirs = (other or {}).get("observe")
+    if not other or not theirs or not other.get("model_type"):
+        return observe, other
+    try:
+        other_type = active_model_type(str(other["model_type"]).strip(), root=paths.root)
+        if behaviour.unable(other_type):
+            return observe, other
+        if behaviour.is_choice(paths, model_type, observe):
+            theirs = behaviour.choice_named(paths, other_type, theirs)
+        elif behaviour.is_choice(paths, other_type, theirs):
+            observe = behaviour.choice_named(paths, model_type, observe)
+    except ValueError:  # what is wrong is said where the test is made
+        return observe, other
+    return observe, {**other, "observe": theirs}
+
+
 def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
                 data: dict[str, Any] | None) -> DataSetup | None:
     """What a test against data reads, from what a caller named: the dataset as it is now, the split, and a
@@ -540,6 +563,7 @@ def add_test(
     reads, claim, refuted = _structure(k, paths, observe, independence, refutation)
     if choice:
         observe = behaviour.choice_named(paths, model_type, observe)
+    observe, other = _choice_on_both_sides(paths, model_type, observe, other)
     starts = None
     if scenario and scenario.strip():
         from latris.operations import scenarios
