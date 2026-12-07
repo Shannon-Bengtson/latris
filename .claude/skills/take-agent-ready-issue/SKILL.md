@@ -15,6 +15,17 @@ server, latris-examples pins latris, and latris-site generates pages from it. Re
 four repos and a release" before choosing. A change here that passes every test in this repo can
 still break a sibling, and then the next release stops at its `siblings` check.
 
+## Service open drafts first
+
+A scheduled run starts with the agent pull requests already open (branches `agent/…`, all four
+repos) before any new issue; each copy takes those whose number leaves its remainder when
+divided by six. A draft needs it when a comment newer than the last agent reply asks for
+something (do it, or answer, and reply saying which commit; a design question goes back to the
+founder with the options), when a check failed (fix the cause, never the test), or when it
+conflicts with or has fallen behind its base (`git merge origin/<base>`, no force-push). Same
+checks as new work before pushing; it stays a draft. Servicing doesn't count against the draft
+limit.
+
 ## Choose one
 
 1. List them: `gh api "repos/Shannon-Bengtson/latris/issues?labels=agent-ready&state=open&per_page=100"`.
