@@ -150,7 +150,8 @@ class McdaDominated(BaseModel):
     """An option another is at least as good as on every criterion, and better on one."""
 
     option: str
-    by: str
+    by: str  # the first of them
+    by_all: list[str] = []  # every option that dominates it
 
 
 class McdaCrossing(BaseModel):
@@ -169,6 +170,19 @@ class McdaReversal(BaseModel):
     weight: float
     up: McdaCrossing | None
     down: McdaCrossing | None
+
+
+class McdaPlaceSwitch(BaseModel):
+    """Two neighbours below first place, and the nearest weights of one criterion (above and below its weight
+    now, the others keeping their proportions) at which they swap. ``place`` is the upper one's."""
+
+    criterion: str
+    weight: float
+    place: int
+    above: str
+    below: str
+    up: float | None
+    down: float | None
 
 
 class McdaPoints(BaseModel):
@@ -199,6 +213,7 @@ class McdaAnalysis(AnalysePayload):
     ranking: list[McdaRank] | None = None
     dominated: list[McdaDominated] | None = None
     rank_reversal: list[McdaReversal] | None = None
+    place_switches: list[McdaPlaceSwitch] | None = None
     margin: McdaMargin | None = None
     flat: list[str] | None = None  # criteria on which every option scores the same
     outside: list[str] | None = None  # "Option on Criterion": held at the scale's end
@@ -208,4 +223,4 @@ class McdaAnalysis(AnalysePayload):
 
 analyse_op("mcda", "mcda", model_type="mcda", output=McdaAnalysis,
            doc="Rank the options, show each criterion's contribution, dominated options, and how far each weight "
-               "would have to move before the top choice changes.")
+               "would have to move before the top choice changes, or two lower places swap.")

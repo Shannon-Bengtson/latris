@@ -107,8 +107,14 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     for line in reversal_lines(payload):
         console.print(f"  {escape(line)}")
     if payload["dominated"]:
-        console.print("Dominated: " + escape("; ".join(f"{d['option']} (by {d['by']})"
+        console.print("Dominated: " + escape("; ".join(f"{d['option']} (by {', '.join(d['by_all'])})"
                                                        for d in payload["dominated"])))
+    if payload["place_switches"]:
+        console.print("[bold]Lower places, and the weight at which two neighbours swap:[/bold]")
+        for s in payload["place_switches"]:
+            at = s["up"] if s["up"] is not None else s["down"]
+            console.print(escape(f"  {s['criterion']} (weight {s['weight']:.0%}): {s['above']} and {s['below']} "
+                                 f"(places {s['place']} and {s['place'] + 1}) swap at {at:.1%}"))
     _notes(payload)
     if sha:
         console.print(f"\nrecorded{_sha(sha)}")

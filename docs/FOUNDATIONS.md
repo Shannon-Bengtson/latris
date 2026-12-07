@@ -301,9 +301,11 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   value from 0 to 1 on a linear scale between the criterion's worst and best
   (stated, or the options' range, flagged); values are combined by
   normalised weights into a total out of 100. The analysis gives the
-  ranking with each criterion's contribution, dominated options, and for
+  ranking with each criterion's contribution, dominated options (with every
+  option that dominates each), and for
   each weight the nearest values — the others keeping their proportions —
-  at which the top choice changes (exact, since totals are linear in one
+  at which the top choice changes, and at which two neighbours below first
+  place swap (exact, since totals are linear in one
   weight). It names the scores the winning margin rests on that nobody has
   verified. Every weight and score keeps its provenance.
   A criterion whose worst and best are reference levels, not limits (as in

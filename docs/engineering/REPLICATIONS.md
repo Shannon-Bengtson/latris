@@ -250,16 +250,17 @@ notes and `where`, and the check uses the value the source's own inputs give.
     above 100. `angelis-colorectal-mcda` checks the paper's totals and switching weights with it.
   - MCDA values are straight lines between worst and best. The paper's value functions mostly aren't,
     so the replication enters its printed value scores, not its raw measures.
-  - MCDA reports, for each weight, only the nearest change of the top option. The paper's other
-    switching weights (between the second and third options) are recomputed in the test suite.
+  - MCDA reported, for each weight, only the nearest change of the top option. It now also gives the
+    weight at which two neighbours below first place swap, and `tests/operations/test_mcda.py` holds
+    the paper's switching weights between its second and third options against it.
   - A bow-tie reported the frequency of the top event and of each consequence, not each threat's own
     contribution, and had no target frequency to compare with (the LOPA's last step).
   - An event tree's branches are complements, so it can't reproduce a figure that multiplies by "~1".
     That is the source's inconsistency, not a gap; `ngnp-hx-leak` records it.
   - Two classic sources followed: `dclg-toaster-mcda` (the UK government's manual, with scores scaled
     by Latris from the prices and features) and `nasa-lunar-base-smoldering` (NASA's PRA Procedures
-    Guide). They turned up two more limits. MCDA names one option that dominates a dominated one, not
-    all of them (the manual names another). An event tree takes each heading's probability as a
+    Guide). They turned up two more limits. MCDA named one option that dominates a dominated one, not
+    all of them (the manual names another); it now lists every one. An event tree takes each heading's probability as a
     number: it doesn't link a heading to a fault tree, as the guide's SAPHIRE model does, so the
     replication enters the sum of each heading's cut sets.
   - `hse-tank-overfill-lopa` followed, from one of the tank overfill LOPAs HSE's laboratory reviewed
