@@ -118,14 +118,15 @@ def loop_legend(paths: ProjectPaths, *, model_type: str | None = None) -> list[s
     from latris.operations.feedback import feedback_edges, link_polarity
     from latris.operations.graph_analysis import (
         classify_loop,
-        find_all_loops,
+        find_loops,
         group_loop_mechanisms,
     )
 
     entities, edges, polarity = _scoped(paths, model_type)
     labels = {e.id: e.label for e in entities}
     polarity = {**link_polarity(edges, paths), **polarity}
-    loops = [classify_loop(loop, polarity) for loop in find_all_loops(feedback_edges(edges, paths))]
+    found = find_loops(feedback_edges(edges, paths))
+    loops = [classify_loop(loop, polarity) for loop in found]
     counters = {"R": 0, "B": 0}
     out = []
     for group in group_loop_mechanisms([loop for loop in loops if loop.classification in counters]):
@@ -136,4 +137,7 @@ def loop_legend(paths: ProjectPaths, *, model_type: str | None = None) -> list[s
         word = "reinforcing" if cls == "R" else "balancing"
         extra = f" (+{len(group) - 1} alternative route{'s' if len(group) > 2 else ''})" if len(group) > 1 else ""
         out.append(f"**{cls}{counters[cls]}** ({word}): {path}{extra}")
+    if not found.complete:
+        out.append(f"*The map has {found.count_text()} feedback loops; these are the mechanisms among the first "
+                   f"{len(found)}.*")
     return out

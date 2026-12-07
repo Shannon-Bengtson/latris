@@ -36,8 +36,13 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   `−` edges makes a balancing loop); qualitative effect propagation along
   paths (`operations/graph_analysis.py`).
 - **Limits.** A polarity of `~` (ambiguous) is reported as "unknown", not
-  guessed. Loop enumeration is capped; beyond the cap Latris raises
-  `TooManyLoops` rather than silently sampling. Decision-rule, governance and
+  guessed. Loop enumeration is capped (`LOOP_CAP` in
+  `operations/graph_analysis.py`): beyond the cap the list stops and says so
+  (`latris analyse loops` gives `complete: false`, and the report and claims
+  say "more than N") rather than silently sampling; system-dynamics loop
+  dominance refuses a model with more loops than it can score. Whether a map
+  has any loop at all (the structure check) is a linear search, not a
+  listing. Decision-rule, governance and
   definitional edges are excluded from loop and centrality analysis — they
   are policy or identity links, not feedback mechanisms.
 
