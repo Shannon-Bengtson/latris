@@ -10,7 +10,5 @@ cli/export_cmd.py 2
 exporters/dot.py 2
 # fuzzy cognitive map inference, recorded under its type
 operations/analysis.py 1
-# the finding generators for loops, DAG identification and FCM inference, each naming the type it reads
-operations/findings.py 7
 # the share link's wire-format default (ALLOWED_DEFAULTS)
 operations/share_link.py 1

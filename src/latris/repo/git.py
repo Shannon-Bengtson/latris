@@ -267,12 +267,6 @@ def head_author(cwd: Path) -> tuple[str, str]:
     return out[0], out[1]
 
 
-def revert_head(cwd: Path) -> str:
-    """Revert the HEAD commit (creates a new commit). Returns the new SHA."""
-    run_git(["revert", "HEAD", "--no-edit"], cwd=cwd)
-    return head_sha(cwd)
-
-
 def is_repo(cwd: Path) -> bool:
     """True iff ``cwd`` is inside a git working tree."""
     if not cwd.exists():
