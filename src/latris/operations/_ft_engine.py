@@ -281,7 +281,7 @@ def leaves_under(top: str, gates: Gates) -> list[str]:
 
 
 def brute_force_probability(top: str, gates: Gates, p: dict[str, float]) -> float:
-    """Truth-table enumeration — for tests only (exponential in the number of leaves)."""
+    """Truth-table enumeration: a test oracle (exponential in the number of leaves)."""
     leaves = _leaf_order(top, gates)
 
     def occurs(n: str, state: dict[str, bool]) -> bool:

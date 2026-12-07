@@ -147,7 +147,10 @@ def operation(
 
 
 def load_all() -> dict[str, Operation]:
-    """Every operation: imports each module in ``operations/specs``."""
+    """Every operation: imports each module in ``operations/specs``.
+
+    For tests (the parity guard).
+    """
     from latris.operations import specs
 
     for info in pkgutil.iter_modules(specs.__path__):

@@ -40,7 +40,10 @@ def declared_place(func: Callable[..., Any]) -> str | None:
 
 
 def place_of(func: Callable[..., Any]) -> str:
-    """``func``'s place; a ValueError if it has none or names one the registry doesn't have."""
+    """``func``'s place; a ValueError if it has none or names one the registry doesn't have.
+
+    For tests (the places guard).
+    """
     place = declared_place(func)
     if place is None:
         raise ValueError(f"{func.__module__}.{func.__name__} declares no workflow place (PLACE)")

@@ -86,14 +86,6 @@ def store_session(
     _set(_ACCOUNT, json.dumps(account))
 
 
-def update_session_token(token: str) -> None:
-    _set(_SESSION, token)
-
-
-def update_gitea_token(token: str) -> None:
-    _set(_GITEA_TOKEN, token)
-
-
 def update_cached_account(account: dict) -> None:
     """Replace the cached account JSON (e.g. after a profile edit)."""
     _set(_ACCOUNT, json.dumps(account))

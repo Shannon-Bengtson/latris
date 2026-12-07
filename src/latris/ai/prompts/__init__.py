@@ -316,17 +316,3 @@ def get(name: str) -> PromptSpec:
 
 def list_all() -> list[PromptSpec]:
     return sorted(PROMPT_LIBRARY.values(), key=lambda p: p.name)
-
-
-def list_by_scope(scope: PromptScope) -> list[PromptSpec]:
-    return sorted(
-        [p for p in PROMPT_LIBRARY.values() if p.scope == scope],
-        key=lambda p: p.name,
-    )
-
-
-def list_by_intent(intent: PromptIntent) -> list[PromptSpec]:
-    return sorted(
-        [p for p in PROMPT_LIBRARY.values() if p.intent == intent],
-        key=lambda p: p.name,
-    )
