@@ -80,6 +80,33 @@ def test_ft_monte_carlo_matches_independent_sampling(cooling):
     assert "Loss of cooling: 90% of 20000 runs" in ru.describe(p)
 
 
+def test_a_threshold_is_the_share_of_the_runs_that_meet_it(cooling):
+    root = cooling
+    ranges.set_range("fault_tree", "Pump A fails", "lognormal", {"median": 0.01, "error_factor": 3}, root=root)
+    plain = ru.monte_carlo("fault_tree", runs=2000, seed=1, root=root)
+    assert "thresholds" not in plain
+    (top,) = [o for o in plain["outputs"] if o["output"] == "Loss of cooling"]
+    p = ru.monte_carlo("fault_tree", runs=2000, seed=1, root=root,
+                       thresholds=[f"Loss of cooling < {top['p50']!r}", "loss > 1", "Loss of cooling <= 1"])
+    half, never, always = p["thresholds"]
+    assert half["share"] == pytest.approx(0.5, abs=0.005) and half["runs"] == 2000
+    assert half["se"] == pytest.approx(math.sqrt(half["share"] * (1 - half["share"]) / 2000))
+    assert (never["met"], never["share"], always["share"]) == (0, 0.0, 1.0)
+    assert "; Loss of cooling <= 1: 100% of runs (2000 of 2000; ±0.0 points)" in ru.describe(p)
+    assert p["outputs"] == plain["outputs"]  # the same draws
+    with pytest.raises(ValueError, match="no time axis"):
+        ru.monte_carlo("fault_tree", runs=100, thresholds=["Loss of cooling < 1 at 3"], root=root)
+    _, run_id = ru.record(p, root=root)
+    from latris.operations.analysis_results import get_result
+    from latris.operations.formalisms import for_analysis
+
+    run, payload = get_result(run_id, root=root)
+    kind = for_analysis("ft_monte_carlo")
+    assert run.hyperparameters["thresholds"][1] == "loss > 1"
+    assert "| Loss of cooling > 1 | 0 of 2000 | **0%** ± 0.0 points |" in "\n".join(kind.render(payload))
+    assert kind.definition(payload).thresholds == [t["asked"] for t in p["thresholds"]]
+
+
 def test_seed_reproduces_and_ranges_are_checked(cooling):
     root = cooling
     ranges.set_range("fault_tree", "Pump A fails", "triangular", {"min": 0.005, "mode": 0.01, "max": 0.05},
@@ -285,9 +312,10 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
     r = runner.invoke(app, ["range", "set", "-t", "event_tree", "Gas release", "uniform", "--min", "0.01", "--max", "0.04",
                             "--verified"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["analyse", "uncertainty", "-t", "event_tree", "--runs", "500", "--target", "Fire"])
+    r = runner.invoke(app, ["analyse", "uncertainty", "-t", "event_tree", "--runs", "500", "--target", "Fire",
+                            "--threshold", "Fire < 1"])
     assert r.exit_code == 0, r.output
-    assert "et-monte-carlo" in r.output and "Fire (per year)" in r.output
+    assert "et-monte-carlo" in r.output and "Fire (per year)" in r.output and "500 of 500" in r.output
 
     md = render(ProjectPaths(root), model_type="event_tree", ai=False)
     assert "Event tree: uncertainty (Monte Carlo)" in md and "Rank correlation" in md

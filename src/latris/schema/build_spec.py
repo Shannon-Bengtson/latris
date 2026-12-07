@@ -1046,6 +1046,8 @@ ANALYSIS_OPTIONS: dict[str, AnalysisOption] = {
     "seed": _o("Seed", "Random seed; the same seed gives the same draws."),
     "sampling": _o("Sampling", "lhs (Latin hypercube, default) or random."),
     "variables": _o("Report these factors", "Factors to report (default: the stocks).", input="factors"),
+    "thresholds": _o("Chance of meeting a threshold", "Each 'Factor < value [units] [at T]' (or >, <=, >=): the "
+                     "share of the runs that meet it (system dynamics: at time T, or at the end of the run)."),
     "variable": _o("Factor measured", "The factor whose result is measured.", input="factor"),
     "metric": _o("Measure",
         "final | peak | peak-time | min | mean | total | at:T (the value at time T).", input="metric"),
@@ -1216,6 +1218,8 @@ class MonteCarloAnalysis(_World, _Draws):
     kind: Literal["monte_carlo"]
     variables: list[str] = Field(default_factory=list)
     scenario: str | None = None
+    # Each 'Variable < value [units] [at T]' (or >, <=, >=): the share of the runs that meet it.
+    thresholds: list[str] = Field(default_factory=list)
 
 
 class CompareAnalysis(_World, _Draws):
@@ -1349,6 +1353,7 @@ class RiskMonteCarloAnalysis(_Draws):
 
     kind: Literal["ft_monte_carlo", "bowtie_monte_carlo", "et_monte_carlo"]
     target: str | None = None
+    thresholds: list[str] = Field(default_factory=list)
 
 
 class SdCalibrateAnalysis(_Analysis):
@@ -1520,6 +1525,7 @@ class EqMonteCarloAnalysis(_Draws):
 
     kind: Literal["eq_monte_carlo"]
     target: str | None = Field(default=None, description="The output to headline (default: the first output).")
+    thresholds: list[str] = Field(default_factory=list)
 
 
 SpecAnalysis = Annotated[

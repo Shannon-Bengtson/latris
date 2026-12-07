@@ -156,7 +156,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   expanded into stock-and-flow structure (Sterman 2000, ch. 11);
   unit-checked scenario overrides with provenance (`latris sd …`); uncertainty
   by seeded Latin-hypercube sampling (McKay, Beckman & Conover 1979) with
-  percentile bands and Spearman rank correlations; one-at-a-time sensitivity;
+  percentile bands and Spearman rank correlations, and for a stated
+  threshold the share of the runs that meet it with its binomial standard
+  error √(p(1−p)/n) (an upper bound under Latin-hypercube sampling, which
+  only lowers it); one-at-a-time sensitivity;
   per-step loop dominance scores with dominant loops flagged
   (`latris sd loops`). Calibration to data (`latris sd calibrate`): least
   squares (trust-region reflective; Branch, Coleman & Li 1999) on the linear
@@ -274,7 +277,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   hypercube by default) through the type's own calculation — the fault
   tree's exact decision diagram, the bow-tie's line combination, the event
   tree's sequence products — and reports each result's 5th, 50th and 95th
-  percentiles and mean beside the point estimate, and Spearman rank
+  percentiles and mean beside the point estimate, for a stated threshold
+  (`--threshold "Loss of cooling < 1e-4"`) the share of the runs that meet
+  it with its binomial standard error, and Spearman rank
   correlations for what drives the spread. Each input takes one value per
   run wherever it appears, so a barrier on two lines or an event under two
   gates is not treated as two independent copies.
@@ -461,7 +466,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   inconsistent, or gives other units than it declares, is refused. Named
   scenarios; a sweep of one input across a range with the output's shape and
   its elasticity at the reference value; Monte Carlo over the stated ranges
-  with Spearman rank correlations for what drives the spread. A value
+  with Spearman rank correlations for what drives the spread, and for a
+  stated threshold on an output (`--threshold "Discharge < 40 m^3/s"`) the
+  share of the runs that meet it with its binomial standard error. A value
   outside its stated valid range is reported in every result and never
   clamped.
 - **Limits.** Explicit formulas only: a circular set is refused, not solved,

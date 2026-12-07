@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -98,6 +99,101 @@ def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exc
     return kept, outputs
 
 
+_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+_THRESHOLD = re.compile(rf"^\s*(?P<name>.+?)\s*(?P<op><=|>=|<|>)\s*(?P<value>{_NUMBER})(?P<rest>.*)$")
+_AT = re.compile(rf"(?:^|\s)at\s+(?P<at>{_NUMBER})\s*$")
+MEETS = {"<": lambda x, v: x < v, "<=": lambda x, v: x <= v, ">": lambda x, v: x > v, ">=": lambda x, v: x >= v}
+
+
+def parse_threshold(text: str) -> dict[str, Any]:
+    """``"Stock < 30 tonne at 10"`` → the variable named, the comparison, the value, its units (if given)
+    and the time (if given; otherwise the end of the run)."""
+    m = _THRESHOLD.match(text or "")
+    if m is None:
+        raise ValueError(f"a threshold reads 'Variable < value [units] [at T]' (or >, <=, >=), got {text!r}")
+    rest = m["rest"]
+    at = _AT.search(rest)
+    units = (rest[:at.start()] if at else rest).strip()
+    return {"name": m["name"], "op": m["op"], "value": float(m["value"]), "units": units or None,
+            "at": float(at["at"]) if at else None}
+
+
+def in_own_units(value: float, given: str | None, own: str, label: str) -> float:
+    """A threshold's value in the units of what it is compared with."""
+    if given is None or given == own:
+        return value
+    from latris.operations.units import parse_unit, quantity
+
+    try:
+        return float(quantity(value, given).to(parse_unit(own)).magnitude)
+    except Exception as exc:  # noqa: BLE001 - pint raises its own errors for unknown and incompatible units
+        raise ValueError(f"{label} is in {own or 'no units'}: a threshold in {given} can't be compared with "
+                         "it") from exc
+
+
+def share_meeting(values: list[float], op: str, value: float) -> tuple[int, float, float]:
+    """How many of ``values`` meet the comparison, the share, and its Monte Carlo standard error.
+
+    The error is the binomial one, sqrt(p(1−p)/n): right for random sampling, and no smaller than the true
+    error under Latin hypercube sampling, which only reduces it."""
+    n = len(values)
+    met = sum(1 for x in values if MEETS[op](x, value))
+    share = met / n
+    return met, share, math.sqrt(share * (1 - share) / n)
+
+
+def _pick_output(outputs: dict[str, Any], name: str) -> str:
+    exact = [n for n in outputs if n.casefold() == name.casefold()]
+    match = exact or [n for n in outputs if n.casefold().startswith(name.casefold())]
+    if len(match) != 1:
+        raise ValueError(f"no single output matches {name!r}; outputs: {', '.join(outputs)}")
+    return match[0]
+
+
+def threshold_rows(outputs: dict[str, list[float]], texts: list[str],
+                   units: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """The share of the draws in which an output meets each threshold ("Output < value [units]"), with its
+    standard error. ``units``: each output's own units, which a threshold's value is converted to."""
+    rows = []
+    for text in texts:
+        said = parse_threshold(text)
+        if said["at"] is not None:
+            raise ValueError(f"{text!r}: this model has no time axis, so a threshold has no 'at'")
+        name = _pick_output(outputs, said["name"])
+        own = (units or {}).get(name) or ""
+        value = in_own_units(said["value"], said["units"], own, name)
+        met, share, se = share_meeting(outputs[name], said["op"], value)
+        rows.append({"asked": text, "output": name, "op": said["op"], "value": value, "units": own,
+                     "met": met, "runs": len(outputs[name]), "share": share, "se": se})
+    return rows
+
+
+def describe_threshold(row: dict[str, Any]) -> str:
+    """'Annual cost < 1200 USD: 83% of runs (1660 of 2000; ±0.8 points)'."""
+    units = f" {row['units']}" if row["units"] else ""
+    return (f"{row['output']} {row['op']} {row['value']:g}{units}: {row['share']:.0%} of runs "
+            f"({row['met']} of {row['runs']}; ±{row['se'] * 100:.1f} points)")
+
+
+def threshold_table(rows: list[dict[str, Any]]) -> list[str]:
+    """The report's table of thresholds (nothing when none was asked)."""
+    from latris.exporters import md
+
+    if not rows:
+        return []
+    body = [[f"{r['output']} {r['op']} {r['value']:g}{' ' + r['units'] if r['units'] else ''}",
+             f"{r['met']} of {r['runs']}", f"**{r['share']:.0%}** ± {r['se'] * 100:.1f} points"] for r in rows]
+    return ["The share of the runs that meet each threshold (± its Monte Carlo standard error):", "",
+            *md.table(["Threshold", "Runs that meet it", "Share"], body)]
+
+
+def threshold_claims(rows: list[dict[str, Any]], out: dict[str, list[str]]) -> None:
+    for row in rows:
+        claim = f"Across the sampled runs, {describe_threshold(row)}."
+        out["answer_to_question"].append(claim)
+        out["confidence_assessment"].append(claim)
+
+
 def driver_row(label: str, e: ParameterUncertainty, point: float | None, column: list[float],
                target: list[float]) -> dict[str, Any]:
     """One input's row of a driver table: its range (5th–95th percentile; a set of probabilities' from its
@@ -132,8 +228,12 @@ def driver_table(drivers: list[dict[str, Any]], lead: str, *, noun: str = "Input
 
 def run(prob: Problem, *, runs: int, seed: int, sampling: str, output: str | None = None,
         skip: tuple[type[Exception], ...] = (), no_ranges: str = "no input has an uncertainty range yet",
-        driver_extra: Callable[[str, list[dict[str, float]]], dict[str, Any]] | None = None) -> dict[str, Any]:
+        driver_extra: Callable[[str, list[dict[str, float]]], dict[str, Any]] | None = None,
+        thresholds: list[str] | None = None, units: dict[str, str] | None = None) -> dict[str, Any]:
     """Sample ``prob``'s ranged inputs ``runs`` times and summarise its outputs.
+
+    ``thresholds`` ("Output < value [units]") adds the share of the draws that meet each (``units``: each
+    output's own).
 
     ``output`` picks the headline output by the start of its name (default: the problem's primary). A draw
     whose evaluation raises one of ``skip`` is left out and counted (``evaluated``); fewer than half kept
@@ -150,13 +250,8 @@ def run(prob: Problem, *, runs: int, seed: int, sampling: str, output: str | Non
     if skip and len(kept) < max(10, runs // 2):
         raise ValueError(f"the model could be evaluated for only {len(kept)} of {runs} draws; the ranges reach "
                          "values it can't take")
-    primary = prob.primary
-    if output:
-        exact = [n for n in outputs if n.casefold() == output.casefold()]
-        match = exact or [n for n in outputs if n.casefold().startswith(output.casefold())]
-        if len(match) != 1:
-            raise ValueError(f"no single output matches {output!r}; outputs: {', '.join(outputs)}")
-        primary = match[0]
+    primary = _pick_output(outputs, output) if output else prob.primary
+    asked = threshold_rows(outputs, thresholds, units) if thresholds else None
     correlations = {n: {prob.labels[k]: smp.spearman([d[k] for d in kept], v) for k in prob.keys}
                     for n, v in outputs.items()}
     drivers: list[dict[str, Any]] = []
@@ -168,4 +263,5 @@ def run(prob: Problem, *, runs: int, seed: int, sampling: str, output: str | Non
     drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
     return {"primary": primary, "runs": runs, "seed": seed, "sampling": sampling, "evaluated": len(kept),
             "outputs": [{"output": n, **summary(v, point[n])} for n, v in outputs.items()],
-            "drivers": drivers, "correlations": correlations, "fixed": list(prob.fixed)}
+            "drivers": drivers, "correlations": correlations, "fixed": list(prob.fixed),
+            **({"thresholds": asked} if asked else {})}

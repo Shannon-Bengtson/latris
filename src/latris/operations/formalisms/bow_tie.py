@@ -404,7 +404,8 @@ _MC_TOOL = (
     "monte_carlo_bow_tie",
     "How sure are the bow-tie's frequencies? Samples every frequency and failure probability given an "
     'uncertainty, then gives percentiles, the mean against the point estimate, and which inputs drive the'
-    ' spread (runs, seed, sampling; target). Recorded with a chart.',
+    ' spread (runs, seed, sampling; target; thresholds: each "Output < value" gives the share '
+    'of runs that meet it). Recorded with a chart.',
 )
 
 

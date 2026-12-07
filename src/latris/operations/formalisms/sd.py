@@ -116,6 +116,12 @@ def _monte_carlo(p: dict[str, Any]) -> list[str]:
             ]
         )
     out += _table(["Variable", "Baseline", "Median", "50% of runs", "95% of runs"], rows)
+    if p.get("thresholds"):
+        out += ["The share of the runs that meet each threshold (± its Monte Carlo standard error):", ""]
+        out += _table(["Threshold", "At", "Runs that meet it", "Share"], [
+            [f"{p['labels'][t['variable']]} {t['op']} {_f(t['value'])} {p['units'][t['variable']]}".rstrip(),
+             f"{t['at']:g} {p['time_units']}", f"{t['met']} of {t['runs']}",
+             f"**{t['share']:.0%}** ± {t['se'] * 100:.1f} points"] for t in p["thresholds"]])
     out.append("Uncertain values sampled:")
     out.append("")
     for prm in p["parameters"]:
@@ -252,7 +258,7 @@ def _run_monte_carlo(a: Any, root: Path) -> str:
     payload = sd_ops.run_monte_carlo(
         runs=a.runs or 200, seed=a.seed if a.seed is not None else 1234, sampling=a.sampling or "lhs",
         variables=a.variables or None, scenario=a.scenario, settings=_settings(a), apply_to_all=a.apply_to_all or None,
-        root=root,
+        thresholds=a.thresholds or None, root=root,
     )
     return sd_ops.record_monte_carlo(payload, root=root)[1]
 
@@ -311,7 +317,7 @@ def _def_monte_carlo(p: dict[str, Any], h: dict[str, Any]) -> Any:
     return make_analysis(
         kind="monte_carlo", **_definition_args(h), runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
         variables=[labels.get(v, v) for v in p["variables"]], scenario=p.get("scenario"),
-        apply_to_all=p.get("world") or [],
+        apply_to_all=p.get("world") or [], thresholds=[t["asked"] for t in p.get("thresholds") or []],
     )
 
 
@@ -570,8 +576,10 @@ _TOOLS = {
     'sd-monte-carlo': ('monte_carlo_sd',
         'How sure is the simulation? Samples every constant and initial value with an uncertainty range '
         '(set_uncertainty), runs the model for each draw (Latin hypercube, seeded) and gives each '
-        "variable's spread at the end (median, 50% and 95% of runs) and which values drive it. Recorded: "
-        'the report shows the bands as a chart.'),
+        "variable's spread at the end (median, 50% and 95% of runs) and which values drive it. For a "
+        "threshold question (the chance the stock stays below 30 by year 10), pass thresholds, each "
+        "'Variable < value [units] [at T]' (or >): the share of the runs that meet it, with its Monte "
+        'Carlo error. Recorded: the report shows the bands as a chart.'),
     'sd-options': ('compare_sd_options',
         'Which option is better, and how sure is that? Runs the baseline (the model with no scenario '
         'changes) and each saved scenario on the same sampled draws of every uncertain value '

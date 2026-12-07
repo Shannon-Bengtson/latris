@@ -1585,6 +1585,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "unset-role", "Airshed volume"])
     ex.run(["node", "remove", "Airshed volume"])
     ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5"])
+    ex.note("The question asked of a spread is often a threshold: what is the chance the load stays below 150 "
+            "tonne by year 10, or has passed 100 by year 5? `--threshold` answers it from the same runs: the "
+            "share that meet it, with its Monte Carlo error.")
+    ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5",
+            "--threshold", "PM2.5 Load < 150 tonne", "--threshold", "PM2.5 Load > 100 at 5"])
 
     # ── 7.13 SD sensitivity ───────────────────────────────────────────
     ex.section(
@@ -2276,6 +2281,11 @@ def build_example(ex: WorkedExample) -> None:
             "estimate — skewed ranges pull it up — and the control fault's wide range drives most of the spread. "
             "The supplies have no range, so they are held fixed and listed.")
     ex.run(["analyse", "uncertainty", "--type", "fault_tree", "--runs", "5000"])
+    ex.note("Asked as a chance: `--threshold` gives the share of the runs in which a result meets a stated "
+            "value, with its Monte Carlo standard error. It works the same way for a bow-tie, an event tree and "
+            "an equation model's outputs.")
+    ex.run(["analyse", "uncertainty", "--type", "fault_tree", "--runs", "5000",
+            "--threshold", "Loss of cooling < 1e-3"])
     ex.note("A quantified fault tree can be called like any model with a contract (see Contract and Predict "
             "below): the basic events' probabilities go in, the top event's probability comes out. A "
             "probability above 1 is impossible, so it is refused rather than reported as an extrapolation.")

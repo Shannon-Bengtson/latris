@@ -134,12 +134,14 @@ def _is_probability(key: str) -> bool:
 
 
 def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
-                output: str | None = None, root: Path | None = None) -> dict[str, Any]:
+                output: str | None = None, thresholds: list[str] | None = None,
+                root: Path | None = None) -> dict[str, Any]:
     """Sample every input with a distribution; summarise each output and rank what drives it
     (``operations/monte_carlo.py``, on the type's uncertainty problem).
 
     ``output`` picks the headline result (an event tree's end state, a bow-tie's consequence); by default the
-    top event, or an event tree's rarest end state.
+    top event, or an event tree's rarest end state. ``thresholds`` ("Result < value") adds the share of the
+    runs that meet each.
     """
     from latris.operations import monte_carlo as mc
 
@@ -148,7 +150,7 @@ def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling
     paths = require_project(root)
     prob = source.build(paths, {})
     cmd, what = source.hint
-    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling, output=output,
+    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling, output=output, thresholds=thresholds,
                no_ranges="no input has an uncertainty range yet; give some a distribution first "
                          f"(e.g. `latris {cmd} uncertainty <{what}> lognormal --median 1e-3 --error-factor 3`)")
     p.pop("evaluated")
@@ -168,7 +170,9 @@ def describe(p: dict[str, Any]) -> str:
         s += f"; most of the spread comes from {top['input']} (rank correlation {top['spearman']:.2f})"
     if p["fixed"]:
         s += f"; {len(p['fixed'])} input(s) held at their point value"
-    return s
+    from latris.operations.monte_carlo import describe_threshold
+
+    return s + "".join(f"; {describe_threshold(t)}" for t in p.get("thresholds") or [])
 
 
 def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, str]:
@@ -185,7 +189,9 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         library_version="latris",
         summary=describe(payload),
         model_type=payload["model_type"],
-        hyperparameters={"runs": payload["runs"], "sampling": payload["sampling"], "output": payload["primary"]},
+        hyperparameters={"runs": payload["runs"], "sampling": payload["sampling"], "output": payload["primary"],
+                         **({"thresholds": [t["asked"] for t in payload["thresholds"]]}
+                            if payload.get("thresholds") else {})},
         uncertainty=True,
         seed=payload["seed"],
         metrics={"p5": main["p5"], "p50": main["p50"], "p95": main["p95"], "mean": main["mean"],

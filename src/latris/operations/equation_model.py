@@ -1048,12 +1048,13 @@ def uncertainty_problem(paths) -> Problem:  # noqa: ANN001
 
 
 def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", target: str | None = None,
-                root: Path | None = None) -> dict[str, Any]:
+                thresholds: list[str] | None = None, root: Path | None = None) -> dict[str, Any]:
     """Sample every input and parameter that has a range; summarise each output and rank what drives it
     (``operations/monte_carlo.py``), with each input's units and how often its draws leave its valid range.
 
     ``target`` picks the output to headline (default: the first). A draw the formulas can't be evaluated
-    at (a negative under a square root) is left out and counted.
+    at (a negative under a square root) is left out and counted. ``thresholds`` ("Output < value [units]")
+    adds the share of the runs that meet each.
     """
     from latris.operations import monte_carlo as mc
 
@@ -1067,12 +1068,12 @@ def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", ta
         return {"role": m.roles[k], "units": v.units,
                 "outside_valid": sum(1 for d in kept if v.outside(d[k])) / len(kept)}
 
+    units = {m.labels[o]: m.quantity_units(o) for o in m.outputs}
     p = mc.run(prob, runs=runs, seed=seed, sampling=sampling,
                output=m.labels[_pick(m, target, m.outputs, "output")] if target else None, skip=(EquationError,),
                no_ranges="no input or parameter has an uncertainty range yet; give some a distribution first "
                          "(e.g. `latris range set <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)",
-               driver_extra=extra)
-    units = {m.labels[o]: m.quantity_units(o) for o in m.outputs}
+               driver_extra=extra, thresholds=thresholds, units=units)
     p["outputs"] = [{**o, "units": units[o["output"]]} for o in p["outputs"]]
     return {"model_type": MODEL_TYPE, "quantity": prob.units, **p}
 
@@ -1087,7 +1088,18 @@ def describe_monte_carlo(p: dict[str, Any]) -> str:
         s += f"; most of the spread comes from {top['input']} (rank correlation {top['spearman']:.2f})"
     if p["fixed"]:
         s += f"; {len(p['fixed'])} value(s) held fixed"
-    return s
+    return s + _thresholds_text(p)
+
+
+def _thresholds_text(p: dict[str, Any]) -> str:
+    from latris.operations.monte_carlo import describe_threshold
+
+    return "".join(f"; {describe_threshold(t)}" for t in p.get("thresholds") or [])
+
+
+def _asked(payload: dict[str, Any]) -> dict[str, Any]:
+    asked = [t["asked"] for t in payload.get("thresholds") or []]
+    return {"thresholds": asked} if asked else {}
 
 
 def record_monte_carlo(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, str]:
@@ -1104,7 +1116,8 @@ def record_monte_carlo(payload: dict[str, Any], *, root: Path | None = None) -> 
         library_version="latris",
         summary=describe_monte_carlo(payload),
         model_type=MODEL_TYPE,
-        hyperparameters={"runs": payload["runs"], "sampling": payload["sampling"], "target": payload["primary"]},
+        hyperparameters={"runs": payload["runs"], "sampling": payload["sampling"], "target": payload["primary"],
+                         **_asked(payload)},
         uncertainty=True,
         seed=payload["seed"],
         metrics={"p5": main["p5"], "p50": main["p50"], "p95": main["p95"], "mean": main["mean"],

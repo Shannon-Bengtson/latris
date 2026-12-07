@@ -9,7 +9,7 @@ import math
 
 import pytest
 
-from latris.operations import _sampling, ranges, uncertainty
+from latris.operations import _sampling, ranges, sd_montecarlo, uncertainty
 from latris.operations import analysis_results as ar
 from latris.operations import sd as sd_ops
 from latris.schema.attributes import ParameterUncertainty
@@ -163,6 +163,78 @@ def test_monte_carlo_bands_match_closed_form(sd_bathtub_root):
 
     again = sd_ops.run_monte_carlo(runs=200, seed=11, settings=SETTINGS, root=root)
     assert again["end"] == payload["end"]
+
+
+def test_a_threshold_is_the_share_of_runs_that_meet_it(sd_bathtub_root):
+    root = sd_bathtub_root
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
+    # W(t) falls as k rises, so W(t) < W(t; k*) exactly when k > k*: a share (0.2 − k*) / 0.15 of the range.
+    half, third = _exact(10, k=0.125), _exact(5, k=0.15)
+    payload = sd_ops.run_monte_carlo(runs=200, seed=11, settings=SETTINGS, root=root, thresholds=[
+        f"Water < {half!r}", f"Water > {half!r} liter at 10", f"Water <= {third!r} at 5",
+        f"water < {half / 1000!r} m**3"])
+    below, above, earlier, converted = payload["thresholds"]
+    water = payload["variables"][0]
+    assert (below["variable"], below["op"], below["at"], below["runs"]) == (water, "<", 10, 200)
+    assert below["share"] == pytest.approx(0.5, abs=0.01)  # Latin hypercube: one draw per 1/200 of the range
+    assert below["se"] == pytest.approx(math.sqrt(below["share"] * (1 - below["share"]) / 200), rel=1e-5)
+    assert below["met"] + above["met"] == 200 and above["share"] == pytest.approx(0.5, abs=0.01)
+    assert earlier["at"] == 5 and earlier["share"] == pytest.approx(1 / 3, abs=0.01)
+    # A value in other units of the same dimension is converted to the stock's own.
+    assert converted["value"] == pytest.approx(half) and converted["met"] == below["met"]
+    assert sd_montecarlo.describe_threshold(payload, below).startswith(f"Water < {half:g} liter at 10 ")
+    assert "of runs (" in sd_montecarlo.describe_threshold(payload, below)
+
+    # No threshold, no key: a result recorded before thresholds existed reads the same.
+    assert "thresholds" not in sd_ops.run_monte_carlo(runs=20, settings=SETTINGS, root=root)
+    # A variable only a threshold names is followed too.
+    flows = sd_ops.run_monte_carlo(runs=20, settings=SETTINGS, thresholds=["Outflow > 0"], root=root)
+    assert [flows["labels"][v] for v in flows["variables"]] == ["Water", "Outflow"]
+    assert flows["thresholds"][0]["share"] == 1.0 and flows["thresholds"][0]["se"] == 0.0
+
+
+@pytest.mark.parametrize(("threshold", "message"), [
+    ("Water below 30", "a threshold reads 'Variable < value"),
+    ("Level < 30", "'Level' is not a stock, flow or auxiliary"),
+    ("Water < 30 at 25", "the run covers 0 to 10"),
+    ("Water < 30 second", "a threshold in second can't be compared"),
+])
+def test_a_threshold_that_cannot_be_read_is_refused(sd_bathtub_root, threshold, message):
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=sd_bathtub_root)
+    with pytest.raises(ValueError, match=message):
+        sd_ops.run_monte_carlo(runs=20, settings=SETTINGS, thresholds=[threshold], root=sd_bathtub_root)
+
+
+def test_a_threshold_is_recorded_reported_and_run_again(sd_bathtub_root, monkeypatch):
+    from latris.exporters.markdown import render
+    from latris.operations import analyse_step, analysis_replay
+    from latris.operations.interpret import extract_claims
+    from latris.repo.layout import ProjectPaths
+
+    root = sd_bathtub_root
+    monkeypatch.chdir(root)
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=root)
+    out = analyse_step.analyse("uncertainty", model_type="sd", root=root, options_given={
+        "runs": 40, "seed": 3, "thresholds": ["Water < 60 at 10"], "settings": SETTINGS})
+    [row] = out["result"]["thresholds"]
+    run, _ = ar.get_result(out["run_id"], root=root)
+    assert "Water < 60 liter at 10" in run.output_summary and run.hyperparameters["thresholds"] == ["Water < 60 at 10"]
+    # The same analysis with another threshold is another result, not a newer run of this one.
+    other = analyse_step.analyse("uncertainty", model_type="sd", root=root, options_given={
+        "runs": 40, "seed": 3, "thresholds": ["Water < 70 at 10"], "settings": SETTINGS})
+    assert len(ar.report_results(root=root)) == 2 and other["run_id"] != out["run_id"]
+
+    report = render(ProjectPaths(root), model_type="sd", ai=False)
+    assert "The share of the runs that meet each threshold" in report
+    assert f"| Water < 60 liter | 10 years | {row['met']} of 40 | **{row['share']:.0%}** ± " in report
+    claims = extract_claims("answer_to_question", "sd", root=root)
+    assert any(c.startswith("Across the sampled runs, Water < 60 liter at 10 ") for c in claims)
+
+    # Its definition carries the threshold, so running it again asks the same question.
+    definition = next(a for a in analysis_replay.definitions(root=root)
+                      if getattr(a, "thresholds", None) == ["Water < 60 at 10"])
+    _, again = analysis_replay.compute(definition, root=root)
+    assert again["thresholds"] == out["result"]["thresholds"]
 
 
 def test_monte_carlo_is_recorded_and_goes_stale_with_its_ranges(sd_bathtub_root):
