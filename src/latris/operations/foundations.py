@@ -462,7 +462,7 @@ _WRITTEN: tuple[Foundation, ...] = (
     ),
     Foundation(
         id="risk-monte-carlo",
-        applies_to=("fault_tree", "bow_tie", "event_tree"),
+        applies_to=(),  # derived: every type whose uncertainty problem is a risk source
         method="Monte Carlo propagation of parameter uncertainty in risk models",
         citation=(
             "US Nuclear Regulatory Commission (1983), *PRA Procedures Guide* (NUREG/CR-2300), ch. 12 (uncertainty, "
@@ -639,18 +639,14 @@ _ANALYSIS_KIND_TO_ID = {
     "toc-impact": "toc-impact",
     "sd-calibration": "sd-calibration",
     "markov-survival": "survival-extrapolation",
-    "ft-monte-carlo": "risk-monte-carlo",
-    "bt-monte-carlo": "risk-monte-carlo",
-    "et-monte-carlo": "risk-monte-carlo",
     "dt-psa": "decision-psa",
     "markov-psa": "decision-psa",
-    **{k: "global-sensitivity" for k in ("ft-gsa", "bt-gsa", "et-gsa", "dt-gsa", "markov-gsa", "sd-gsa",
-                                         "bn-gsa")},
 }
 
 _DERIVED_APPLIES_TO = {
     "global-sensitivity": lambda: tuple(_gsa_types()),
     "tornado": lambda: tuple(_tornado_types()),
+    "risk-monte-carlo": lambda: tuple(_risk_types()),
 }
 
 
@@ -658,6 +654,12 @@ def _gsa_types() -> list[str]:
     from latris.operations.global_sensitivity import model_types
 
     return model_types()
+
+
+def _risk_types() -> list[str]:
+    from latris.operations.risk_uncertainty import risk_types
+
+    return risk_types()
 
 
 def _tornado_types() -> list[str]:
@@ -674,10 +676,14 @@ def _resolved() -> tuple[Foundation, ...]:
 
 @cache
 def _kind_to_id() -> dict[str, str]:
-    """Each analysis result kind's entry, the tornado's generated kinds included."""
-    from latris.operations.tornado import kind
+    """Each analysis result kind's entry, with the kinds generated per type (global sensitivity, the risk
+    types' Monte Carlo, the tornado)."""
+    from latris.operations import global_sensitivity, risk_uncertainty, tornado
 
-    return {**_ANALYSIS_KIND_TO_ID, **{kind(mt): "tornado" for mt in _tornado_types()}}
+    return {**_ANALYSIS_KIND_TO_ID,
+            **{global_sensitivity.kind(mt): "global-sensitivity" for mt in _gsa_types()},
+            **{risk_uncertainty.kind(mt): "risk-monte-carlo" for mt in _risk_types()},
+            **{tornado.kind(mt): "tornado" for mt in _tornado_types()}}
 
 
 def __getattr__(name: str):  # noqa: ANN202

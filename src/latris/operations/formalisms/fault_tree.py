@@ -266,6 +266,51 @@ _CHAT_OPS = (
         'monte_carlo_fault_tree samples it.'),
 )
 
+
+def _mc_target(ent, given: list[tuple[str, str]] | None, paths, _sub) -> dict[str, Any]:  # noqa: ANN001
+    """What a person's target names that can be uncertain here, with its point value (``RiskSource.target``)."""
+    from latris.operations import fault_tree as ft
+    from latris.operations import risk_uncertainty as ru
+
+    if given:
+        raise ValueError("--given applies to event-tree headings only")
+    if ft.get_events(root=paths.root).get(ent.id) not in ("basic_event", "undeveloped_event"):
+        raise ValueError(f"{ent.label} isn't a basic or undeveloped event; only those have probabilities")
+    cur = next((p for p in ft.get_probabilities(root=paths.root).entries if p.target_id == ent.id), None)
+    if cur is None:
+        raise ValueError(f"{ent.label} has no probability yet; set one (`latris ft probability`) first")
+    return {"id": ent.id, "label": ent.label, "cell": ru.cell("fault_tree", "probability"),
+            "quantity": "probability", "value": cur.probability}
+
+
+def _mc_model(paths):  # noqa: ANN001, ANN202
+    """The model as a function of its inputs, for the Monte Carlo the risk types share (``RiskSource.model``):
+    the predictor's own calculation, so a prediction and a sampled run go through the same code."""
+    from latris.operations import risk_uncertainty as ru
+    from latris.operations.predictors import fault_tree
+
+    p = fault_tree.build(paths)
+    if p.incomplete:
+        raise ValueError(p.problems[0])
+    if p.missing:
+        raise ValueError(f"no probability yet for {', '.join(p.missing)}; Monte Carlo needs every basic event's value")
+    top_id: str = p.top  # type: ignore[assignment]  # a complete tree has one
+    top = p.labels[top_id]
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        return {top: p.evaluate(x)[top_id]}
+
+    return ru.Model(dict(p.point), ru.labels(p), evaluate, top, "probability")
+
+
+_MC_TOOL = (
+    "monte_carlo_fault_tree",
+    'How sure is the top-event probability? Samples every probability given an uncertainty, then gives '
+    'percentiles, the mean against the point estimate, and which inputs drive the spread (runs, seed, '
+    'sampling; target: the output to headline). Recorded with a chart.',
+)
+
+
 register(Formalism(
     model_type="fault_tree",
     predictor="latris.operations.predictors.fault_tree",
@@ -291,14 +336,17 @@ register(Formalism(
                         kind="ft-analysis", title="Fault tree: cut sets, probability and importance", render=_render,
                         analysis="ft_analyse", run=_run, definition=_definition, charts=_charts,
                         chart_kinds=("ft-importance",)),
-             _risk_mc.result_kind("fault_tree")),
+             _risk_mc.result_kind(
+                 "fault_tree", kind="ft-monte-carlo", analysis="ft_monte_carlo",
+                 title="Fault tree: uncertainty (Monte Carlo)", tool=ChatTool(*_MC_TOOL))),
     spec_field="ft",
     spec_check=_check,
     spec_apply=_apply,
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
-    problem=_risk_mc.problem("fault_tree", "latris range set"),
+    problem=_risk_mc.problem("fault_tree", "latris range set", short="ft", noun="Fault tree", model=_mc_model,
+                             target=_mc_target, hint=("ft", "event")),
     range_slot=_risk_mc.range_slot("fault_tree"),
     cli=("latris.cli.ft_cmd", "ft"),
     routes="latris.server.routes.ft",

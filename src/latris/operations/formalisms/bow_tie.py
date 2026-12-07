@@ -282,6 +282,59 @@ _CHAT_OPS = (
         'An uncertainty on a frequency or failure probability; monte_carlo_bow_tie samples it.'),
 )
 
+
+def _mc_target(ent, given: list[tuple[str, str]] | None, paths, _sub) -> dict[str, Any]:  # noqa: ANN001
+    """What a person's target names that can be uncertain here, with its point value (``RiskSource.target``)."""
+    from latris.operations import bow_tie as bt
+    from latris.operations import risk_uncertainty as ru
+
+    if given:
+        raise ValueError("--given applies to event-tree headings only")
+    role = bt.get_elements(root=paths.root).get(ent.id)
+    if role == "barrier":
+        barrier = next((b for b in bt.get_barriers(root=paths.root).entries if b.target_id == ent.id), None)
+        if barrier is None or barrier.pfd is None:
+            raise ValueError(f"{ent.label} has no failure probability yet; set one (`latris bowtie barrier "
+                             "--pfd`) first")
+        if barrier.status == "not_in_place":
+            raise ValueError(f"{ent.label} is not in place, so it always fails; it has nothing uncertain")
+        return {"id": ent.id, "label": ent.label, "cell": ru.cell("bow_tie", "pfd"), "quantity": "probability",
+                "value": barrier.pfd}
+    if role == "threat":
+        freq = next((f for f in bt.get_frequencies(root=paths.root).entries if f.target_id == ent.id), None)
+        if freq is None:
+            raise ValueError(f"{ent.label} has no frequency yet; set one (`latris bowtie frequency`) first")
+        return {"id": ent.id, "label": ent.label, "cell": ru.cell("bow_tie", "frequency"),
+                "quantity": "frequency", "value": freq.frequency}
+    raise ValueError(f"{ent.label} is neither a barrier nor a threat; only their numbers can be uncertain")
+
+
+def _mc_model(paths):  # noqa: ANN001, ANN202
+    """The model as a function of its inputs, for the Monte Carlo the risk types share (``RiskSource.model``):
+    the predictor's own calculation, so a prediction and a sampled run go through the same code."""
+    from latris.operations import risk_uncertainty as ru
+    from latris.operations.predictors import bow_tie
+
+    p = bow_tie.build(paths)
+    if p.problems:
+        raise ValueError(p.problems[0])
+    top: str = p.bt.top  # type: ignore[assignment]  # a complete bow-tie has one
+    names = {e: f"{p.labels[e]} (per year)" for e in [top, *(ln.end for ln in p.bt.right)]}
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        return {names[e]: v for e, v in p.evaluate(x).items()}
+
+    return ru.Model(dict(p.point), ru.labels(p), evaluate, names[top], "frequency")
+
+
+_MC_TOOL = (
+    "monte_carlo_bow_tie",
+    "How sure are the bow-tie's frequencies? Samples every frequency and failure probability given an "
+    'uncertainty, then gives percentiles, the mean against the point estimate, and which inputs drive the'
+    ' spread (runs, seed, sampling; target). Recorded with a chart.',
+)
+
+
 register(Formalism(
     model_type="bow_tie",
     predictor="latris.operations.predictors.bow_tie",
@@ -310,14 +363,17 @@ register(Formalism(
                         kind="bt-analysis", title="Bow-tie: lines, barriers and frequencies", render=_render,
                         analysis="bowtie_analyse", run=_run, definition=_definition,
                         charts=lambda p: [("bt-lines", {})] if p.get("lines") else [], chart_kinds=("bt-lines",)),
-             _risk_mc.result_kind("bow_tie")),
+             _risk_mc.result_kind(
+                 "bow_tie", kind="bt-monte-carlo", analysis="bowtie_monte_carlo",
+                 title="Bow-tie: uncertainty (Monte Carlo)", tool=ChatTool(*_MC_TOOL))),
     spec_field="bowtie",
     spec_check=_check,
     spec_apply=_apply,
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
-    problem=_risk_mc.problem("bow_tie", "latris range set"),
+    problem=_risk_mc.problem("bow_tie", "latris range set", short="bt", noun="Bow-tie", model=_mc_model,
+                             target=_mc_target, hint=("bowtie", "barrier or threat")),
     range_slot=_risk_mc.range_slot("bow_tie"),
     cli=("latris.cli.bowtie_cmd", "bowtie"),
     routes="latris.server.routes.bowtie",

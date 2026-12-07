@@ -769,11 +769,11 @@ Open backlog items:
 - **Model type registry evolution.** The `ModelTypeSpec` registry
   (built) defines 15 stable (CLD, DAG, FCM, BN, SD, Theory of Change, Fault Tree, Bow-Tie, Event Tree, MCDA, ACH,
   Decision Tree, Markov, Argument Map, Equation Model) + 8 planned
-  model types. Registry-driven
-  activation (`operations/activation.py`) eliminates scattered dicts:
-  each model type registers view class, validators, attribute handlers,
-  and settings in a single call. When planned types become stable,
-  they add one `activate_model_type()` call in `_activations.py`.
+  model types. Each stable type's behaviour is its formalism plugin
+  (`operations/formalisms/`, ARCHITECTURE.md → "Adding a formalism"):
+  its validators, and for a type whose links carry a value (polarity,
+  weight) how that value is stored and read (`Formalism.link_store`).
+  A planned type that becomes stable adds its plugin module there.
   View role layer (`schema/roles.py`) assigns formalism-specific
   entity classifications without touching the substrate `EntityKind`.
   Model settings schemas (`schema/settings.py`) define per-formalism

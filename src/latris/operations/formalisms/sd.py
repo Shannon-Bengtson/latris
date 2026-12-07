@@ -841,7 +841,8 @@ register(Formalism(
     mermaid=_mermaid,
     # SD runs are slower, so fewer by default; each variable and metric is its own result.
     problem=ProblemSource(_problem, "latris range set", options=frozenset({"variable", "metric"}),
-                          default_n=(128, 10), keyed_by_output=True),
+                          default_n=(128, 10), keyed_by_output=True, short="sd", noun="System dynamics",
+                          gsa_options="; variable and metric (final, peak, peak-time, min, mean, total, at:T)"),
     range_slot=_range_slot,
     cli=("latris.cli.sd_cmd", "sd"),
     routes="latris.server.routes.sd",

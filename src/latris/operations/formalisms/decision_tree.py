@@ -326,7 +326,7 @@ register(Formalism(
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
-    problem=ProblemSource(_problem, "latris range set", correlated=True),
+    problem=ProblemSource(_problem, "latris range set", correlated=True, short="dt", noun="Decision tree"),
     range_slot=_psa.range_slot("decision_tree"),
     range_options=frozenset({"quantity"}),
     cli=("latris.cli.dt_cmd", "dt"),

@@ -66,10 +66,37 @@ def test_analysis(project):
     assert by["Hardware failure"]["inconsistency"] == pytest.approx(1.0)
     assert by["Cyber attack"]["inconsistency"] == pytest.approx(2.0)
     assert by["Cyber attack"]["against"] == ["No unusual network traffic"]
-    assert set(p["non_diagnostic"]) == {"Restart fixed it"}
+    # Neither counts against any hypothesis: consistent with all, or with one and neutral to the rest.
+    assert set(p["non_diagnostic"]) == {"Restart fixed it", "Disk errors in logs"}
     # Without either, another hypothesis would tie with the software bug.
     assert {x["item"] for x in p["linchpins"]} == {"No unusual network traffic", "Outage began right after a deploy"}
     assert "Software bug has the least evidence against it" in ach.describe(p)
+
+
+def test_an_item_that_counts_against_no_hypothesis_is_not_diagnostic(project):
+    """Very consistent with one hypothesis and neutral to the rest counts against none, so it can't move the
+    ranking: the list, the row's number and the report give the one reading (latris#195)."""
+    from latris.operations.formalisms.ach import _render
+
+    _build(project)
+    before = ach.analyse(root=project)
+    node_ops.add_node("A vendor said so", root=project)
+    ach.set_element("A vendor said so", "evidence_item", root=project)
+    for h, r in zip(HYPS, ("CC", "N", "N"), strict=True):
+        ach.set_rating("A vendor said so", h, r, rationale="test", root=project)
+    p = ach.analyse(root=project)
+    rows = {m["item"]: m for m in p["matrix"]}
+    assert rows["A vendor said so"]["diagnosticity"] == 0 and "A vendor said so" in p["non_diagnostic"]
+    assert set(p["non_diagnostic"]) == {m["item"] for m in p["matrix"] if m["diagnosticity"] == 0}
+    assert [(r["hypothesis"], r["inconsistency"]) for r in p["ranking"]] == [
+        (r["hypothesis"], r["inconsistency"]) for r in before["ranking"]]  # it moved nothing
+    assert f"{len(p['non_diagnostic'])} item(s) that don't discriminate" in ach.describe(p)
+    assert "A vendor said so" in next(line for line in _render(p) if "don't help choose" in line)
+    # Counting more against one hypothesis than another is diagnostic, even when it counts against both.
+    for h, r in zip(HYPS, ("I", "II", "I"), strict=True):
+        ach.set_rating("A vendor said so", h, r, rationale="test", root=project)
+    p = ach.analyse(root=project)
+    assert "A vendor said so" not in p["non_diagnostic"]
 
 
 def test_linchpin_and_source_status(project):

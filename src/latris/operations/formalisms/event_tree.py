@@ -318,6 +318,62 @@ _CHAT_OPS = (
         'An uncertainty on a probability or the frequency; monte_carlo_event_tree samples it.'),
 )
 
+
+def _mc_target(ent, given: list[tuple[str, str]] | None, paths, sub) -> dict[str, Any]:  # noqa: ANN001
+    """What a person's target names that can be uncertain here, with its point value (``RiskSource.target``)."""
+    from latris.operations import event_tree as et
+    from latris.operations import risk_uncertainty as ru
+    from latris.operations._resolve import resolve_entity
+
+    role = et.get_elements(root=paths.root).get(ent.id)
+    if role == "initiating_event":
+        if given:
+            raise ValueError("--given applies to headings, not the initiating event")
+        freq = next((f for f in et.get_frequencies(root=paths.root).entries if f.target_id == ent.id), None)
+        if freq is None:
+            raise ValueError(f"{ent.label} has no frequency yet; set one (`latris et frequency`) first")
+        return {"id": ent.id, "label": ent.label, "cell": ru.cell("event_tree", "frequency"), "quantity": "frequency",
+                "value": freq.frequency}
+    if role != "functional_event":
+        raise ValueError(f"{ent.label} is neither a heading nor the initiating event")
+    cond = [(resolve_entity(h, sub.entities).id, a) for h, a in (given or [])]
+    want = frozenset(cond)
+    prob = next((p for p in et.get_probabilities(root=paths.root).entries
+                 if p.target_id == ent.id and frozenset((c.heading, c.answer) for c in p.given) == want), None)
+    if prob is None:
+        where = f" given {', '.join(f'{h}={a}' for h, a in given or [])}" if given else ""
+        raise ValueError(f"{ent.label} has no probability{where} yet; set it (`latris et probability`) first")
+    return {"id": ent.id, "label": ent.label, "cell": ru.cell("event_tree", "probability", ru.given_key(cond)),
+            "quantity": "probability", "value": prob.p_yes}
+
+
+def _mc_model(paths):  # noqa: ANN001, ANN202
+    """The model as a function of its inputs, for the Monte Carlo the risk types share (``RiskSource.model``):
+    the predictor's own calculation, so a prediction and a sampled run go through the same code."""
+    from latris.operations import risk_uncertainty as ru
+    from latris.operations.predictors import event_tree
+
+    p = event_tree.build(paths)
+    if p.problems:
+        raise ValueError(p.problems[0])
+    unit = " (per year)" if p.fkey else " (probability)"
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        return {p.labels[e] + unit: v for e, v in p.evaluate(x).items()}
+
+    point = evaluate(p.point)
+    rarest = min(point, key=lambda n: (point[n], n))  # the usual concern: the rare, bad end state
+    return ru.Model(dict(p.point), dict(p.input_labels), evaluate, rarest, "frequency" if p.fkey else "probability")
+
+
+_MC_TOOL = (
+    "monte_carlo_event_tree",
+    'How sure are the end-state frequencies? Samples every value given an uncertainty, then gives '
+    'percentiles, the mean against the point estimate, and which inputs drive the spread (runs, seed, '
+    'sampling; target: the end state to headline). Recorded with a chart.',
+)
+
+
 register(Formalism(
     connected_structure=False,  # headings and sequences, not links
     model_type="event_tree",
@@ -346,14 +402,17 @@ register(Formalism(
                         kind="et-analysis", title="Event tree: sequences and end states", render=_render,
                         analysis="et_analyse", run=_run, definition=_definition, charts=_charts,
                         chart_kinds=("et-endstates",)),
-             _risk_mc.result_kind("event_tree")),
+             _risk_mc.result_kind(
+                 "event_tree", kind="et-monte-carlo", analysis="et_monte_carlo",
+                 title="Event tree: uncertainty (Monte Carlo)", tool=ChatTool(*_MC_TOOL))),
     spec_field="event_tree",
     spec_check=_check,
     spec_apply=_apply,
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=lambda paths, entities, edges: _mermaid(paths),
-    problem=_risk_mc.problem("event_tree", "latris range set"),
+    problem=_risk_mc.problem("event_tree", "latris range set", short="et", noun="Event tree", model=_mc_model,
+                             target=_mc_target, hint=("et", "heading or initiating event")),
     range_slot=_risk_mc.range_slot("event_tree"),
     range_options=frozenset({"given"}),
     cli=("latris.cli.et_cmd", "et"),

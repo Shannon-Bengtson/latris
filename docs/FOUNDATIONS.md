@@ -310,9 +310,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   rated against every hypothesis (CC very consistent, C, N neutral or not
   applicable, I, II very inconsistent) with its reasoning and provenance;
   each item's credibility and relevance. Hypotheses ranked by weighted
-  inconsistency; items rated identically against every hypothesis flagged as
-  non-diagnostic; linchpins — items without which the lead changes or ties —
-  found by leaving each out in turn, with whether their own sources (the
+  inconsistency; items that count equally against every hypothesis, or
+  against none, flagged as non-diagnostic (they can't move a ranking made
+  from inconsistency, whatever their consistent ratings); linchpins — items
+  without which the lead changes or ties — found by leaving each out in turn, with whether their own sources (the
   item's citations) were checked.
 - **Limits.** Ratings and weights are judgements. The weights — high 1.0,
   medium 0.7, low 0.4 (credibility × relevance), an inconsistency 1 and a

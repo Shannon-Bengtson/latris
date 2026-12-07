@@ -15,9 +15,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-# Ensure activations are loaded so ATTR_SET_MODELS is populated.
-import latris.operations._activations  # noqa: F401
-from latris.operations.activation import ATTR_SET_MODELS
 from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_or_default
@@ -207,6 +204,8 @@ def _check_model_attributes(
     if not attrs_to_check:
         return 0, 0, []
 
+    from latris.operations import formalisms
+
     labels = {e.id: e.label for e in substrate.entities}
     labels.update({e.id: f"{e.from_id[:8]}→{e.to_id[:8]}" for e in substrate.edges})
 
@@ -215,9 +214,10 @@ def _check_model_attributes(
     gaps: list[Problem] = []
 
     for attr_name in attrs_to_check:
-        model_cls = ATTR_SET_MODELS.get(attr_name)
-        if model_cls is None:
+        kept = formalisms.link_store(attr_name)
+        if kept is None:
             continue
+        model_cls = kept.set_model
 
         file_path = paths.view_attribute_path(spec.id, attr_name)
         store = model_cls() if not file_path.exists() else load_model(model_cls, file_path)

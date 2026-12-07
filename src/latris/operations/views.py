@@ -2,10 +2,8 @@
 
 Every mutation auto-commits.  Validation is registry-driven: the
 ``ModelTypeSpec`` for each view kind declares structural validators
-and required model-specific attributes.
-
-Dispatch tables are populated by ``activation.py`` / ``_activations.py``
-rather than hardcoded here.
+and required model-specific attributes; how an attribute is stored comes
+from the formalism whose links carry it (``Formalism.link_store``).
 """
 
 from __future__ import annotations
@@ -13,12 +11,7 @@ from __future__ import annotations
 import warnings
 from pathlib import Path
 
-# Ensure activations are loaded so registries are populated.
-import latris.operations._activations  # noqa: F401
-from latris.operations.activation import (
-    ATTR_SET_MODELS,
-    PROJECTION_VALIDATORS,
-)
+from latris.operations import formalisms
 from latris.operations.commit import auto_commit, bookkeeping
 from latris.operations.mappings import map_to_view
 from latris.repo.project import require_project
@@ -38,10 +31,10 @@ from latris.schema.model_types import get_model_type
 
 def _check_model_attribute(paths, view_kind: str, edge_ids: list[str], attr_name: str) -> list[str]:
     """Warn about elements missing a model-specific attribute. Returns missing IDs."""
-    model_cls = ATTR_SET_MODELS.get(attr_name)
-    if model_cls is None:
+    kept = formalisms.link_store(attr_name)
+    if kept is None:
         return []
-    store = load_model_or_default(model_cls, paths.view_attribute_path(view_kind, attr_name))
+    store = load_model_or_default(kept.set_model, paths.view_attribute_path(view_kind, attr_name))
     has_attr = {e.target_id for e in store.entries if e.attribute == attr_name}
     missing = [eid for eid in edge_ids if eid not in has_attr]
     if missing:
@@ -52,6 +45,18 @@ def _check_model_attribute(paths, view_kind: str, edge_ids: list[str], attr_name
             stacklevel=3,
         )
     return missing
+
+
+def _refuse_cycle(substrate: Substrate, edge_ids: list[str]) -> None:
+    """Raise ValueError if the view's causal links form a cycle. Other kinds of link (decision_rule,
+    governance, flow, ...) aren't part of the mechanism and don't count."""
+    from latris.operations._graph_checks import find_cycle
+    from latris.operations.graph_analysis import causal_edges
+
+    wanted = set(edge_ids)
+    has_cycle, _ = find_cycle(causal_edges(e for e in substrate.edges if e.id in wanted))
+    if has_cycle:
+        raise ValueError("DAG view contains a cycle. Remove or redirect edges to make the graph acyclic.")
 
 
 # ---------------------------------------------------------------------------
@@ -85,11 +90,10 @@ def project_view(
     members = set(entity_ids)
     edge_ids = [m.l2_id for m in mapped if m.l2_id in edge_id_set and set(ends[m.l2_id]) <= members]
 
-    # Registry-driven structural validators
-    for validator_name in spec.structural_validators:
-        validator_fn = PROJECTION_VALIDATORS.get(validator_name)
-        if validator_fn is not None:
-            validator_fn(substrate, edge_ids, paths)
+    # A type that must be acyclic refuses a projection with a cycle (the one check made at projection;
+    # the rest of ``spec.structural_validators`` are reported by the structure check).
+    if "acyclicity" in spec.structural_validators:
+        _refuse_cycle(substrate, edge_ids)
 
     # Registry-driven model-attribute checks (warnings, not blockers)
     for attr_name in spec.model_attributes:

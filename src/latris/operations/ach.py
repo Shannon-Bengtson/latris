@@ -15,7 +15,8 @@ them against all the evidence at once:
   and one solid inconsistency can rule a hypothesis out.
 
 The analysis ranks hypotheses by weighted inconsistency, flags evidence that
-doesn't discriminate (rated the same against every hypothesis), and finds the
+doesn't discriminate (it counts equally against every hypothesis, or against
+none: consistent with one and neutral to the rest moves nothing), and finds the
 **linchpins** — items without which the lead would change or be tied —
 then says whether each linchpin's own sources have been checked (the item's
 citations, ``latris evidence``). Ratings are judgements; each keeps its
@@ -243,9 +244,12 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
             continue
         if leaders(scores(m.hypotheses, rest, rating, weight)) != lead:
             linchpins.append(i)
-    non_diagnostic = [i for i in m.items if len({rating[(i, h)] for h in m.hypotheses}) == 1]
+    # How far an item tells the hypotheses apart: the spread of how much it counts against them. The ranking
+    # is by inconsistency, where CC, C and N all count nothing, so an item that counts equally against every
+    # hypothesis (or against none, however its consistent ratings differ) can't move it: it isn't diagnostic.
     diag = {i: max(INCONSISTENCY[rating[(i, h)]] for h in m.hypotheses)
             - min(INCONSISTENCY[rating[(i, h)]] for h in m.hypotheses) for i in m.items}
+    non_diagnostic = [i for i in m.items if diag[i] == 0]
     payload.update(
         ranking=[{"hypothesis": lab[h], "inconsistency": score[h],
                   "against": [lab[i] for i in m.items if INCONSISTENCY[rating[(i, h)]] > 0],

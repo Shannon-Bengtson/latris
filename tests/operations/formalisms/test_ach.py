@@ -54,7 +54,8 @@ def test_report_section(project):
     assert "| Outage began right after a deploy | C | I | CC | high/high | no source |" in text
     assert "CC very consistent" in text
     assert "Linchpins — without any one of these the lead would change or be tied: " in text
-    assert "Rated the same against every hypothesis, so they don't help choose: Restart fixed it." in text
+    assert ("Counting equally against every hypothesis, or against none, so they don't help choose: "
+            "Disk errors in logs, Restart fixed it.") in text
     assert KIND.charts(p) == [("ach-matrix", {})]
 
 
@@ -71,7 +72,7 @@ def test_claims_by_section(project):
     assert impl[0] == ("Look next for evidence that would be inconsistent with Software bug but not "
                        "Hardware failure, or the reverse.")
     assert any(c.startswith("Check the sources behind these linchpins first: ") for c in impl)
-    assert "These items don't discriminate and can be set aside: Restart fixed it." in impl
+    assert "These items don't discriminate and can be set aside: Disk errors in logs, Restart fixed it." in impl
     gaps = _claims(project, "gaps")
     assert gaps[0] == f"Evidence items with no source: {', '.join(sorted(ITEMS))}."
     # Ratings entered through the operations are a person's, so no AI share is named.

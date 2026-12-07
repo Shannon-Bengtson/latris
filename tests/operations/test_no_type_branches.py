@@ -19,7 +19,6 @@ LAYERS = ("operations", "exporters", "server", "ai", "diff")
 
 # Modules that legitimately name types, and why.
 ALLOWED = {
-    "operations/risk_uncertainty.py": "the Monte Carlo engine the three risk types share (their implementation)",
     "operations/psa.py": "the probabilistic sensitivity analysis decision trees and Markov models share (theirs)",
     "operations/init.py": "scaffolds each causal type's view files in a new project (data paths)",
 }

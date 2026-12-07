@@ -1,8 +1,8 @@
 """Global sensitivity (Sobol indices, Morris screening) as an analysis layer (``operations/global_sensitivity``).
 
-Not a model type: it adds a result to each type whose inputs can carry a range — fault trees, bow-ties, event
-trees, decision trees, Markov models and system dynamics — read from the same ranges their Monte Carlo or
-probabilistic sensitivity analysis uses.
+Not a model type: it adds a result to each type whose formalism declares an uncertainty problem
+(``Formalism.problem``), read from the same ranges its Monte Carlo or probabilistic sensitivity analysis
+uses. What it is recorded as and called comes from that declaration (``ProblemSource.short``, ``noun``).
 """
 
 from __future__ import annotations
@@ -10,22 +10,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import formalisms
 from latris.operations.formalisms import Analysis, ChatTool, ResultKind, register_analysis
 
-_TYPES = {
-    "fault_tree": ("ft_gsa", "gsa_fault_tree", "Fault tree"),
-    "bow_tie": ("bt_gsa", "gsa_bow_tie", "Bow-tie"),
-    "event_tree": ("et_gsa", "gsa_event_tree", "Event tree"),
-    "decision_tree": ("dt_gsa", "gsa_decision_tree", "Decision tree"),
-    "markov": ("markov_gsa", "gsa_markov", "Markov cohort model"),
-    "sd": ("sd_gsa", "gsa_sd", "System dynamics"),
-    "bn": ("bn_gsa", "gsa_bn", "Bayesian network"),
-}
-_OPTS = {
-    "sd": "; variable and metric (final, peak, peak-time, min, mean, total, at:T)",
-    "bn": "; variable (the factor asked about), state and evidence: each probability table worth n observations "
-          "is one input",
-}
 _TOOL = ("Which uncertain inputs does the {what}'s result depend on, alone and through interactions? Varies every "
          "input with a range together: Sobol indices (method 'sobol': the share of the result's variance each "
          "explains alone and in total) or a cheaper Morris screen ('morris'). n, seed, output (the result to "
@@ -91,13 +78,12 @@ def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _kind(model_type: str) -> ResultKind:
-    from latris.operations.global_sensitivity import KINDS
+    from latris.operations import global_sensitivity as gs
 
-    analysis, tool, what = _TYPES[model_type]
+    source = formalisms.FORMALISMS[model_type].problem
+    analysis, what = f"{source.short}_gsa", source.noun
 
     def run(a, root: Path) -> str:
-        from latris.operations import global_sensitivity as gs
-
         payload = gs.analyse(model_type, method=a.method or "sobol", n=a.n, seed=1234 if a.seed is None else a.seed,
                              output=a.output, variable=a.variable, metric=a.metric, state=a.state,
                              evidence=a.evidence or None, root=root)
@@ -111,13 +97,15 @@ def _kind(model_type: str) -> ResultKind:
                              evidence=p.get("evidence") or {})
 
     return ResultKind(step="analyse.sensitivity",
-                      tool=ChatTool(tool, _TOOL.format(what=what.lower(), sd=_OPTS.get(model_type, ""))),
-                      kind=KINDS[model_type],
+                      tool=ChatTool(f"gsa_{model_type}", _TOOL.format(what=what.lower(), sd=source.gsa_options)),
+                      kind=gs.kind(model_type),
                       title=f"{what}: global sensitivity",
                       title_for=lambda p: f"{what}: global sensitivity of {p['primary']}",
                       render=_render, analysis=analysis, run=run, definition=definition, claims=_claims,
                       charts=_charts, chart_kinds=("gsa-indices",), methods=("sobol", "morris"))
 
 
-for _mt in _TYPES:
-    register_analysis(Analysis(model_type=_mt, result=_kind(_mt)))
+# Loaded after every model type (``formalisms/_order.py``), so each type with a problem is registered by now.
+for _f in formalisms.all_formalisms():
+    if _f.problem is not None:
+        register_analysis(Analysis(model_type=_f.model_type, result=_kind(_f.model_type)))

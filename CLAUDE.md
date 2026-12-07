@@ -21,9 +21,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   the collaboration control plane — the service itself is separate and
   proprietary; `sync.latris.app` is its public URL).
 - [`src/latris/operations/formalisms/`](./src/latris/operations/formalisms/)
-  — one plugin module per newer model type; adding a formalism is one
-  module plus four central entries (ARCHITECTURE.md → "Adding a
-  formalism"). What comes next is in
+  — one plugin module per model type; adding a formalism is one
+  module plus the central entries (ARCHITECTURE.md → "Adding a
+  formalism"; `tests/test_new_formalism.py` holds it). What comes next is in
   [`docs/engineering/ROADMAP.md`](./docs/engineering/ROADMAP.md).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
   (the list, with each one's source, is [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md)) with the results each

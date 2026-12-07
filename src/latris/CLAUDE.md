@@ -51,13 +51,16 @@ All access to these concerns goes through exactly one file:
 ## Adding a model type (formalism)
 
 One module in `operations/formalisms/` declaring a `Formalism`, plus
-four central entries: `ModelTypeSpec` (schema/model_types.py; its `values`
+the central entries: `ModelTypeSpec` (schema/model_types.py; its `values`
 are the values its factors and links hold, which entries name as
 `<type>:<value>`), the
 `BuildSpec` field and a model per analysis kind in the `SpecAnalysis` union
 (schema/build_spec.py), the
-foundations entry, and the help topic. `tests/operations/test_formalisms.py`
-names anything missing. Declare how shared code should treat the type (fields
+foundations entry, the help topic, and the module's name in
+`operations/formalisms/_order.py`. `tests/operations/test_formalisms.py`
+names anything missing, and `tests/test_new_formalism.py` adds a type through
+those places alone and uses it: if it fails, shared code has grown a per-type
+table. Declare how shared code should treat the type (fields
 on `Formalism`) and its chat surface (`ResultKind.tool`, `Formalism.chat_ops`)
 rather than branching on its name in shared code — `test_no_type_branches.py`
 fails if you do, and `test_no_type_tables.py` if you key a table by it or default to it. Full list in ARCHITECTURE.md → "Adding a formalism".

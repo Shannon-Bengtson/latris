@@ -96,14 +96,13 @@ def set_(inp: SetInput, ctx: OpContext) -> Done[ViewAttributeSet]:
 
 def _attribute_sets() -> Any:
     """The file a model-specific attribute's values are kept in: one of the attribute set models the model types
-    register (``operations/activation.py``), whichever the attribute has."""
+    declare (``Formalism.link_store``), whichever the attribute has."""
     import functools
     import operator
 
-    import latris.operations._activations  # noqa: F401 — fills the registry
-    from latris.operations.activation import ATTR_SET_MODELS
+    from latris.operations import formalisms
 
-    return functools.reduce(operator.or_, dict.fromkeys(ATTR_SET_MODELS.values()))
+    return functools.reduce(operator.or_, dict.fromkeys(s.set_model for s in formalisms.link_stores().values()))
 
 
 class AttributesInput(BaseModel):

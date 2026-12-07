@@ -31,18 +31,19 @@ dependence that sampling each occurrence separately would miss.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
 from latris.operations._resolve import resolve_entity
+from latris.operations.uncertainty_problem import ProblemSource, source_for
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Entity, Substrate
 
-MODEL_TYPES = ("fault_tree", "bow_tie", "event_tree")
-KINDS = {"fault_tree": "ft-monte-carlo", "bow_tie": "bt-monte-carlo", "event_tree": "et-monte-carlo"}
 MAX_RUNS = 100_000
 error_factor_lognormal = smp.error_factor_lognormal  # where risk analyses have long found it
 
@@ -50,88 +51,65 @@ error_factor_lognormal = smp.error_factor_lognormal  # where risk analyses have 
 # ── what can be uncertain, and its point value ───────────────────────
 
 
-def _given_key(given) -> str:
+def given_key(given) -> str:
     return ",".join(f"{h}={a}" for h, a in sorted(given))
 
 
-def _cell(model_type: str, quantity: str, given_key: str = "") -> str:
-    return f"{model_type}:{quantity}" + (f":{given_key}" if given_key else "")
+def cell(model_type: str, quantity: str, given: str = "") -> str:
+    return f"{model_type}:{quantity}" + (f":{given}" if given else "")
 
 
-def _ft_target(ent: Entity, given: list[tuple[str, str]] | None, paths: ProjectPaths) -> dict[str, Any]:
-    from latris.operations import fault_tree as ft
-
-    if given:
-        raise ValueError("--given applies to event-tree headings only")
-    if ft.get_events(root=paths.root).get(ent.id) not in ("basic_event", "undeveloped_event"):
-        raise ValueError(f"{ent.label} isn't a basic or undeveloped event; only those have probabilities")
-    cur = next((p for p in ft.get_probabilities(root=paths.root).entries if p.target_id == ent.id), None)
-    if cur is None:
-        raise ValueError(f"{ent.label} has no probability yet; set one (`latris ft probability`) first")
-    return {"id": ent.id, "label": ent.label, "cell": _cell("fault_tree", "probability"),
-            "quantity": "probability", "value": cur.probability}
+# ── the models, as functions of their inputs ─────────────────────────
 
 
-def _bt_target(ent: Entity, given: list[tuple[str, str]] | None, paths: ProjectPaths) -> dict[str, Any]:
-    from latris.operations import bow_tie as bt
+class Model:
+    """Point inputs by cell key, their labels, and a function from inputs to named outputs. Each risk type
+    builds its own from its predictor (``operations/predictors``), so a prediction and a sampled run go
+    through the same code."""
 
-    if given:
-        raise ValueError("--given applies to event-tree headings only")
-    role = bt.get_elements(root=paths.root).get(ent.id)
-    if role == "barrier":
-        barrier = next((b for b in bt.get_barriers(root=paths.root).entries if b.target_id == ent.id), None)
-        if barrier is None or barrier.pfd is None:
-            raise ValueError(f"{ent.label} has no failure probability yet; set one (`latris bowtie barrier "
-                             "--pfd`) first")
-        if barrier.status == "not_in_place":
-            raise ValueError(f"{ent.label} is not in place, so it always fails; it has nothing uncertain")
-        return {"id": ent.id, "label": ent.label, "cell": _cell("bow_tie", "pfd"), "quantity": "probability",
-                "value": barrier.pfd}
-    if role == "threat":
-        freq = next((f for f in bt.get_frequencies(root=paths.root).entries if f.target_id == ent.id), None)
-        if freq is None:
-            raise ValueError(f"{ent.label} has no frequency yet; set one (`latris bowtie frequency`) first")
-        return {"id": ent.id, "label": ent.label, "cell": _cell("bow_tie", "frequency"),
-                "quantity": "frequency", "value": freq.frequency}
-    raise ValueError(f"{ent.label} is neither a barrier nor a threat; only their numbers can be uncertain")
+    def __init__(self, inputs: dict[str, float], labels: dict[str, str], evaluate, primary: str, quantity: str):
+        self.inputs, self.labels, self.evaluate, self.primary, self.quantity = (inputs, labels, evaluate, primary,
+                                                                                quantity)
 
 
-def _et_target(ent: Entity, given: list[tuple[str, str]] | None, paths: ProjectPaths, sub: Substrate
-               ) -> dict[str, Any]:
-    from latris.operations import event_tree as et
-
-    role = et.get_elements(root=paths.root).get(ent.id)
-    if role == "initiating_event":
-        if given:
-            raise ValueError("--given applies to headings, not the initiating event")
-        freq = next((f for f in et.get_frequencies(root=paths.root).entries if f.target_id == ent.id), None)
-        if freq is None:
-            raise ValueError(f"{ent.label} has no frequency yet; set one (`latris et frequency`) first")
-        return {"id": ent.id, "label": ent.label, "cell": _cell("event_tree", "frequency"), "quantity": "frequency",
-                "value": freq.frequency}
-    if role != "functional_event":
-        raise ValueError(f"{ent.label} is neither a heading nor the initiating event")
-    cond = [(resolve_entity(h, sub.entities).id, a) for h, a in (given or [])]
-    want = frozenset(cond)
-    prob = next((p for p in et.get_probabilities(root=paths.root).entries
-                 if p.target_id == ent.id and frozenset((c.heading, c.answer) for c in p.given) == want), None)
-    if prob is None:
-        where = f" given {', '.join(f'{h}={a}' for h, a in given or [])}" if given else ""
-        raise ValueError(f"{ent.label} has no probability{where} yet; set it (`latris et probability`) first")
-    return {"id": ent.id, "label": ent.label, "cell": _cell("event_tree", "probability", _given_key(cond)),
-            "quantity": "probability", "value": prob.p_yes}
+def labels(predictor) -> dict[str, str]:  # noqa: ANN001
+    return {c.key: c.label for c in predictor.inputs() if c.key in predictor.point}
 
 
-def _target(model_type: str, target: str, given: list[tuple[str, str]] | None, paths: ProjectPaths
-            ) -> dict[str, Any]:
+@dataclass(frozen=True, kw_only=True)
+class RiskSource(ProblemSource):
+    """A risk type's uncertainty problem (``Formalism.problem``), with what the Monte Carlo the risk types
+    share needs from each: its model as a function of its inputs, and how a person's target names one."""
+
+    model: Callable[[ProjectPaths], Model]
+    # (factor, given, paths, model map) → {id, label, cell, quantity ("probability"/"frequency"), value}
+    target: Callable[[Entity, list[tuple[str, str]] | None, ProjectPaths, Substrate], dict[str, Any]]
+    hint: tuple[str, str]  # its CLI group and what its `uncertainty` command takes, when nothing has a range
+
+
+def risk_types() -> list[str]:
+    """The model types this Monte Carlo is for: those whose formalism declares a :class:`RiskSource`."""
+    from latris.operations import formalisms
+
+    return [f.model_type for f in formalisms.all_formalisms() if isinstance(f.problem, RiskSource)]
+
+
+def risk_source(model_type: str) -> RiskSource:
+    source = source_for(model_type)
+    if not isinstance(source, RiskSource):
+        raise ValueError(f"Monte Carlo here is for {', '.join(risk_types())}")
+    return source
+
+
+def kind(model_type: str) -> str:
+    """A risk type's Monte Carlo result kind (``ft-monte-carlo``)."""
+    return f"{risk_source(model_type).short}-monte-carlo"
+
+
+def target(model_type: str, name: str, given: list[tuple[str, str]] | None, paths: ProjectPaths) -> dict[str, Any]:
     """Resolve what is uncertain: {id, label, cell, quantity ("probability"/"frequency"), value}."""
     sub = load_model(Substrate, paths.conceptual_yaml)
-    ent = resolve_entity(target, sub.entities)
-    if model_type == "fault_tree":
-        return _ft_target(ent, given, paths)
-    if model_type == "bow_tie":
-        return _bt_target(ent, given, paths)
-    return _et_target(ent, given, paths, sub)
+    return risk_source(model_type).target(resolve_entity(name, sub.entities), given, paths, sub)
 
 
 def _bounded(distribution: str, params: dict[str, float], quantity: str) -> dict[str, float]:
@@ -151,79 +129,6 @@ def _bounded(distribution: str, params: dict[str, float], quantity: str) -> dict
     return p
 
 
-# ── the models, as functions of their inputs ─────────────────────────
-
-
-class _Model:
-    """Point inputs by cell key, their labels, and a function from inputs to named outputs."""
-
-    def __init__(self, inputs: dict[str, float], labels: dict[str, str], evaluate, primary: str, quantity: str):
-        self.inputs, self.labels, self.evaluate, self.primary, self.quantity = (inputs, labels, evaluate, primary,
-                                                                                quantity)
-
-
-def _labels(predictor) -> dict[str, str]:  # noqa: ANN001
-    return {c.key: c.label for c in predictor.inputs() if c.key in predictor.point}
-
-
-# The functions themselves are the predictors' (``operations/predictors``): a prediction and a sampled run
-# go through the same code.
-
-
-def _ft_model(paths) -> _Model:
-    from latris.operations.predictors import fault_tree
-
-    p = fault_tree.build(paths)
-    if p.incomplete:
-        raise ValueError(p.problems[0])
-    if p.missing:
-        raise ValueError(f"no probability yet for {', '.join(p.missing)}; Monte Carlo needs every basic event's value")
-    top_id: str = p.top  # type: ignore[assignment]  # a complete tree has one
-    top = p.labels[top_id]
-
-    def evaluate(x: dict[str, float]) -> dict[str, float]:
-        return {top: p.evaluate(x)[top_id]}
-
-    return _Model(dict(p.point), _labels(p), evaluate, top, "probability")
-
-
-def _bt_model(paths) -> _Model:
-    from latris.operations.predictors import bow_tie
-
-    p = bow_tie.build(paths)
-    if p.problems:
-        raise ValueError(p.problems[0])
-    top: str = p.bt.top  # type: ignore[assignment]  # a complete bow-tie has one
-    names = {e: f"{p.labels[e]} (per year)" for e in [top, *(ln.end for ln in p.bt.right)]}
-
-    def evaluate(x: dict[str, float]) -> dict[str, float]:
-        return {names[e]: v for e, v in p.evaluate(x).items()}
-
-    return _Model(dict(p.point), _labels(p), evaluate, names[top], "frequency")
-
-
-def _et_model(paths) -> _Model:
-    from latris.operations.predictors import event_tree
-
-    p = event_tree.build(paths)
-    if p.problems:
-        raise ValueError(p.problems[0])
-    unit = " (per year)" if p.fkey else " (probability)"
-
-    def evaluate(x: dict[str, float]) -> dict[str, float]:
-        return {p.labels[e] + unit: v for e, v in p.evaluate(x).items()}
-
-    point = evaluate(p.point)
-    rarest = min(point, key=lambda n: (point[n], n))  # the usual concern: the rare, bad end state
-    return _Model(dict(p.point), dict(p.input_labels), evaluate, rarest, "frequency" if p.fkey else "probability")
-
-
-_BUILD = {"fault_tree": _ft_model, "bow_tie": _bt_model, "event_tree": _et_model}
-# The CLI group and the inputs its `uncertainty` command takes, for the hint when nothing has a range.
-_RANGE_HOW = {"fault_tree": ("ft", "event"), "bow_tie": ("bowtie", "barrier or threat"),
-              "event_tree": ("et", "heading or initiating event")}
-
-
 def _is_probability(key: str) -> bool:
     return not key.split("|", 1)[1].endswith(":frequency")
 
@@ -236,15 +141,13 @@ def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling
     ``output`` picks the headline result (an event tree's end state, a bow-tie's consequence); by default the
     top event, or an event tree's rarest end state.
     """
-    from latris.operations import formalisms
     from latris.operations import monte_carlo as mc
 
-    if model_type not in _BUILD:
-        raise ValueError(f"Monte Carlo here is for {', '.join(MODEL_TYPES)}")
+    source = risk_source(model_type)
     mc.check_runs(runs, MAX_RUNS)
     paths = require_project(root)
-    prob = formalisms.get(model_type).problem.build(paths, {})  # type: ignore[union-attr]
-    cmd, what = _RANGE_HOW[model_type]
+    prob = source.build(paths, {})
+    cmd, what = source.hint
     p = mc.run(prob, runs=runs, seed=seed, sampling=sampling, output=output,
                no_ranges="no input has an uncertainty range yet; give some a distribution first "
                          f"(e.g. `latris {cmd} uncertainty <{what}> lognormal --median 1e-3 --error-factor 3`)")
@@ -273,8 +176,8 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
 
     main = next(o for o in payload["outputs"] if o["output"] == payload["primary"])
     sha, run = record_result(
-        kind=KINDS[payload["model_type"]],
-        key=KINDS[payload["model_type"]],
+        kind=kind(payload["model_type"]),
+        key=kind(payload["model_type"]),
         payload=payload,
         purpose="sensitivity-analysis",
         algorithm=f"Monte Carlo ({'Latin hypercube' if payload['sampling'] == 'lhs' else 'random'} sampling) "

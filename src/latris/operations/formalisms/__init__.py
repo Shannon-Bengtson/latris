@@ -10,10 +10,11 @@ shared code reads :data:`FORMALISMS`.
 
 Adding a type: register its :class:`~latris.schema.model_types.ModelTypeSpec`
 (schema), its foundations entry (``operations/foundations.py``), its help
-topic (``server/help_topics/``) and its build-spec block (``schema/build_spec.py``,
-a static pydantic field), then write one module here and add it to the
-imports at the bottom. ``tests/operations/test_formalisms.py`` checks every
-stable type is fully wired.
+topic (``server/help_topics/``) and its build-spec block and analysis kinds
+(``schema/build_spec.py``, static pydantic fields), then write one module here
+and add it to the import list (``_order.py``). ``tests/operations/test_formalisms.py``
+checks every stable type is fully wired, and ``tests/test_new_formalism.py`` adds a
+type through those places alone and uses it, so no shared file needs editing.
 
 Every stable type is registered: the causal types (CLD, DAG, FCM) from ``causal.py``, whose shared
 interpretation, readiness and diagram code reads their declared fields rather than their names.
@@ -30,6 +31,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel
 
 from latris.schema.common import Check, HumanActor, ProvenanceOrigin
 from latris.schema.workflow import is_place, require_step
@@ -151,6 +154,17 @@ class Verification:
 
 
 @dataclass(frozen=True)
+class LinkStore:
+    """How the value a type's links carry (``Formalism.link_attribute``: a polarity, a weight) is kept: the
+    file's model, how a value given as text is read (raising ``ValueError`` on one it can't be), and how an
+    entry is made for a link."""
+
+    set_model: type[BaseModel]  # the attribute set written to ``view_attribute_path(type, attribute)``
+    coerce: Callable[[str], Any]  # raw value → the value stored
+    entry: Callable[[str, Any], Any]  # (target id, value) → an entry of ``set_model``
+
+
+@dataclass(frozen=True)
 class Formalism:
     model_type: str
 
@@ -212,6 +226,9 @@ class Formalism:
     # Where setting that value sits in the workflow (``schema/workflow.py``): a link's sign is Build's
     # structure, a link's strength a Formalise value. Required with ``link_attribute``.
     link_attribute_step: str | None = None
+    # How that value is stored and read (``view set``, ``configure``, the structure check). Required with
+    # ``link_attribute``.
+    link_store: LinkStore | None = None
     # (gap type, message): readiness when nothing has joined it yet, for a type sharing the map
     empty_scope_gap: tuple[str, str] | None = None
     source_label: str | None = None  # how a claim pooled from several types names this one ("Network")
@@ -279,6 +296,10 @@ def register(f: Formalism) -> Formalism:
         raise ValueError(f"formalism {f.model_type!r} registered twice")
     if (f.link_attribute is None) != (f.link_attribute_step is None):
         raise ValueError(f"{f.model_type}: link_attribute and link_attribute_step go together")
+    if f.problem is not None and not (f.problem.short and f.problem.noun):
+        raise ValueError(f"{f.model_type}: its uncertainty problem needs a short name and a noun")
+    if (f.link_attribute is None) != (f.link_store is None):
+        raise ValueError(f"{f.model_type}: link_attribute and link_store go together")
     if f.link_attribute_step is not None and not is_place(f.link_attribute_step):
         raise ValueError(f"{f.model_type}: {f.link_attribute_step!r} is not a workflow place")
     _check_declared(list(f.results))
@@ -348,6 +369,15 @@ def attribute_home(attribute: str) -> str | None:
     """The model type whose links carry ``attribute`` (where its values are stored), e.g. polarity → cld."""
     return next((f.model_type for f in FORMALISMS.values() if f.link_attribute and f.link_attribute[0] == attribute),
                 None)
+
+
+def link_stores() -> dict[str, LinkStore]:
+    """Attribute → how its values are kept, for every attribute a type's links carry."""
+    return {f.link_attribute[0]: f.link_store for f in FORMALISMS.values() if f.link_attribute and f.link_store}
+
+
+def link_store(attribute: str) -> LinkStore | None:
+    return link_stores().get(attribute)
 
 
 def fingerprint_files(model_type: str, paths: Any) -> list[Path]:
@@ -461,20 +491,12 @@ def default_origin(verified_by: str) -> ProvenanceOrigin:
     return _SPEC_ORIGIN.get() or ("ai-proposed" if verified_by == "ai" else "human-direct")
 
 
-# Registration order is the order commands, routes and report sections appear in — kept explicit here
-# (not as import statements, which formatters re-sort).
-_MODULES = (
-    "sd", "bn",  # first: SD's then BN's results lead the report, as before they registered
-    "theory_of_change", "fault_tree", "bow_tie", "event_tree", "dag_estimation", "mcda", "ach", "decision_tree",
-    "markov", "argument_map", "equation_model", "toc_impact", "sd_calibration", "survival", "causal",
-    "fcm_steady_state", "global_sensitivity", "tornado",
-)
-
-
 def _load() -> None:
     import importlib
 
-    for name in _MODULES:
+    from latris.operations.formalisms._order import MODULES
+
+    for name in MODULES:
         importlib.import_module(f"{__name__}.{name}")
 
 
