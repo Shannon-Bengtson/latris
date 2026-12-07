@@ -13,7 +13,6 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 from pydantic import BaseModel
@@ -50,7 +49,7 @@ yaml_lookalikes = st.sampled_from([
     "0o17", "1_000", "2026-12-05", "12:30:00", "- item", "key: value", "# not a comment", "a #b", "'", '"',
     "{a: 1}", "[1, 2]", "&anchor", "*alias", "!tag", "|", ">", "%directive", "@at", "`tick", "? q", ": c",
     "trailing ", " leading", "line\nbreak", "tab\there", "two\n\nbreaks\n", "\n", "\u00e9", "\u65e5\u672c\u8a9e",
-    "\U0001f642", "\u2028", "\ufeff", "a\u00a0b",
+    "\U0001f642", "\u2028", "\ufeff", "a\u00a0b", "\x85", "wait\x85then", "two\x85\nbreaks",
 ])
 text = st.one_of(typed_text, yaml_lookalikes)
 numbers = st.floats(allow_nan=False, allow_infinity=False)
@@ -136,10 +135,7 @@ def test_uncertainty_round_trips(spec: ParameterUncertaintySet) -> None:
     _round_trip(spec)
 
 
-@pytest.mark.xfail(strict=True, reason="found by these properties: U+0085 (NEL, 'next line') in any text is "
-                   "written as a line break inside a quoted scalar and read back as a space, so the stored "
-                   "text changes silently. It reaches text pasted from a Windows-1252 source read as Latin-1, "
-                   "where it is the ellipsis byte. Take the xfail off, and put the character back in "
-                   "``yaml_lookalikes``, when yaml_io escapes or refuses it.")
+# U+0085 (NEL, "next line") is a YAML line break: written bare it read back as a space (#176). It
+# reaches text pasted from a Windows-1252 source read as Latin-1, where it is the ellipsis byte.
 def test_next_line_character_round_trips() -> None:
     _round_trip(Substrate(entities=[Entity(id=new_id("node"), kind="concept", label="wait\x85then")]))

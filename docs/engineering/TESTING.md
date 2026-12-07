@@ -59,9 +59,8 @@ bound, a sum, a symmetry, agreement with a slower exact method) and write the ge
 
 When a property finds a real bug, don't narrow the generator to hide it. Fix it, or keep the smallest
 failing case as its own test marked `xfail(strict=True)` with the reason and open an issue; the strict
-mark fails the suite the day the bug is fixed, so the test gets its mark taken off. One stands now: a
-"next line" character (U+0085) in any text is read back as a space
-(`test_next_line_character_round_trips`).
+mark fails the suite the day the bug is fixed, so the test gets its mark taken off (as
+`test_next_line_character_round_trips` did, once a "next line" character stopped reading back as a space).
 
 ## Guards
 
