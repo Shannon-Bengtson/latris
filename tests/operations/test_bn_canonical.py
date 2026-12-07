@@ -153,3 +153,40 @@ def test_expand_handles_parentless_noisy_or():
     assert cpt.rows[0].parent_states == {}
     assert cpt.rows[0].p[0] == pytest.approx(0.25)
     assert cpt.rows[0].p[1] == pytest.approx(0.75)
+
+
+# ── What the first mutation report found nothing holding in place (#177) ──────────────────────────────────────
+
+
+def test_expansion_puts_the_active_probability_at_the_active_states_place():
+    """With the active state listed second, each row is [1 − p, p]: the place follows ``active``."""
+    ss = {"fail": ["no", "yes"], "A": ["on", "off"]}
+    entry = NoisyOrEntry(target_id="fail", parents=["A"], states=["no", "yes"], active="yes", leak=0.1,
+                         links=[NoisyOrLink(parent_id="A", active_state="on", prob=0.6)])
+    rows = {r.parent_states["A"]: r.p for r in expand_noisy_or(entry, ss).rows}
+    assert rows["on"] == pytest.approx([0.9 * 0.4, 1 - 0.9 * 0.4])
+    assert rows["off"] == pytest.approx([0.9, 0.1])
+
+
+def test_expansion_keeps_where_the_numbers_came_from():
+    """The table and each of its rows carry the spec's origin, check and source, so a reader of the expanded
+    table sees who entered the canonical numbers and whether they were checked."""
+    from latris.schema.common import Check, HumanActor
+
+    check = Check(author=HumanActor(name="Ada", email="ada@example.org"))
+    entry = _noisy_or_fail().model_copy(update={"origin": "data-derived", "checked": check,
+                                                "source_id": "run_01"})
+    cpt = expand_noisy_or(entry, _state_spaces())
+    assert (cpt.origin, cpt.checked, cpt.source_id) == ("data-derived", check, "run_01")
+    assert (cpt.target_id, cpt.parents, cpt.states) == ("fail", ["A", "B"], ["yes", "no"])
+    assert len(cpt.rows) == 4
+    for row in cpt.rows:
+        assert (row.origin, row.checked, row.source_id) == ("data-derived", check, "run_01")
+
+
+def test_expand_errors_when_the_node_is_not_binary():
+    ss = _state_spaces()
+    ss["fail"] = ["yes", "no", "maybe"]
+    entry = _noisy_or_fail().model_copy(update={"states": ["yes", "no", "maybe"]})
+    with pytest.raises(ValueError, match="Noisy-OR node 'fail' must be binary"):
+        expand_noisy_or(entry, ss)

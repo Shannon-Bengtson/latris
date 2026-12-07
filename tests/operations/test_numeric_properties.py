@@ -564,3 +564,124 @@ def test_a_probability_drawn_around_another_is_a_probability(p, n, seed) -> None
         assert drawn == p
     else:
         assert drawn == random.Random(seed).betavariate(n * p, n * (1 - p))
+
+
+# ── truncated sampling (#177: nothing held the min/max truncation in place) ───────────────────────────
+
+
+@st.composite
+def truncated(draw) -> tuple[ParameterUncertainty, float | None, float | None]:
+    """A normal, lognormal or gamma cut off below, above or both, with the cut-offs inside its bulk."""
+    name = draw(st.sampled_from(["normal", "lognormal", "gamma"]))
+    params = {
+        "normal": {"mean": draw(st.floats(-50.0, 50.0)), "sd": draw(st.floats(0.5, 10.0))},
+        "lognormal": {"mean": draw(st.floats(1.0, 50.0)), "sd": draw(st.floats(0.5, 10.0))},
+        "gamma": {"shape": draw(st.floats(1.0, 10.0)), "scale": draw(st.floats(0.5, 5.0))},
+    }[name]
+    whole = _sampling.Sampler(ParameterUncertainty(target_id="x", distribution=name, params=params))
+    a, b = sorted((draw(st.floats(0.05, 0.95)), draw(st.floats(0.05, 0.95))))
+    assume(b - a > 0.05)
+    lo, hi = whole.ppf(a), whole.ppf(b)
+    side = draw(st.sampled_from(["both", "min", "max"]))
+    lo, hi = (lo if side != "max" else None), (hi if side != "min" else None)
+    cut = params | ({"min": lo} if lo is not None else {}) | ({"max": hi} if hi is not None else {})
+    return ParameterUncertainty(target_id="x", distribution=name, params=cut), lo, hi
+
+
+@PROPERTY
+@given(truncated(), st.floats(0.001, 0.999))
+def test_a_truncated_distribution_stays_within_its_cut_offs_and_keeps_its_shape(case, u) -> None:
+    """Every draw lies between min and max, and the quantile at u is the whole distribution's quantile at
+    F(min) + u·(F(max) − F(min)): the distribution conditioned on the range, not clipped to it."""
+    spec, lo, hi = case
+    whole = _sampling.Sampler(spec.model_copy(update={"params": {k: v for k, v in spec.params.items()
+                                                                 if k not in ("min", "max")}}))
+    cut = _sampling.Sampler(spec)
+    q = cut.ppf(u)
+    tol = 1e-6 * (1 + abs(q))
+    assert (lo is None or q >= lo - tol) and (hi is None or q <= hi + tol)
+    f_lo = whole._cdf(lo) if lo is not None else 0.0
+    f_hi = whole._cdf(hi) if hi is not None else 1.0
+    assert (cut._u_lo, cut._u_hi) == (pytest.approx(f_lo), pytest.approx(f_hi))
+    assert q == pytest.approx(whole.ppf(f_lo + u * (f_hi - f_lo)), rel=1e-9, abs=1e-9)
+    assert cut.quantile(u) == q
+    assert whole._cdf(q) == pytest.approx(f_lo + u * (f_hi - f_lo), abs=1e-6)
+
+
+def test_truncation_by_hand_and_where_it_does_not_apply() -> None:
+    def sampler(name: str, **params: float) -> _sampling.Sampler:
+        return _sampling.Sampler(ParameterUncertainty(target_id="x", distribution=name, params=params))
+
+    # A standard normal kept above 0 is the half-normal: its median is the whole's 75th percentile.
+    half = sampler("normal", mean=0.0, sd=1.0, min=0.0)
+    assert (half._u_lo, half._u_hi) == (pytest.approx(0.5), 1.0)
+    assert half.ppf(0.5) == pytest.approx(0.6744897501960817)
+    below = sampler("normal", mean=0.0, sd=1.0, max=0.0)
+    assert (below._u_lo, below._u_hi) == (0.0, pytest.approx(0.5))
+    assert below.ppf(0.5) == pytest.approx(-0.6744897501960817)
+    both = sampler("normal", mean=0.0, sd=1.0, min=-1.0, max=1.0)
+    assert both.ppf(0.5) == pytest.approx(0.0, abs=1e-12) and both.ppf(0.0) == pytest.approx(-1.0, abs=1e-6)
+    assert both.ppf(1.0) == pytest.approx(1.0, abs=1e-6)
+    # For a uniform, triangular or beta, min and max are the range itself, not a truncation.
+    for plain in (sampler("uniform", min=2.0, max=4.0), sampler("triangular", min=2.0, mode=3.0, max=4.0),
+                  sampler("beta", alpha=2.0, beta=2.0, min=2.0, max=4.0)):
+        assert (plain._u_lo, plain._u_hi) == (0.0, 1.0) and plain.ppf(0.5) == pytest.approx(3.0)
+    # A cut that leaves nothing, and a distribution not yet chosen, are refused.
+    with pytest.raises(ValueError, match="no probability mass"):
+        sampler("normal", mean=0.0, sd=1.0, min=50.0)
+    with pytest.raises(ValueError, match="no probability mass"):
+        sampler("normal", mean=0.0, sd=1.0, min=8.0, max=9.0)
+    with pytest.raises(ValueError, match="unknown"):
+        sampler("unknown")
+    # The quantile is clamped away from 0 and 1, where an unbounded distribution has no value.
+    whole = sampler("normal", mean=0.0, sd=1.0)
+    assert whole.ppf(0.0) == pytest.approx(whole.ppf(1e-12)) and math.isfinite(whole.ppf(1.0))
+    assert whole.ppf(1.0) == pytest.approx(-whole.ppf(0.0))
+
+
+def test_truncation_without_scipy_matches_with_it(monkeypatch) -> None:
+    """The pure-Python fallback truncates a normal and a lognormal the same way."""
+    specs = [ParameterUncertainty(target_id="x", distribution="normal", params={"mean": 3.0, "sd": 2.0, "min": 1.0,
+                                                                              "max": 6.0}),
+             ParameterUncertainty(target_id="x", distribution="lognormal", params={"mean": 3.0, "sd": 2.0,
+                                                                                 "min": 1.0})]
+    with_scipy = [[_sampling.Sampler(s).ppf(u) for u in (0.1, 0.5, 0.9)] for s in specs]
+    monkeypatch.setattr(_sampling, "_scipy_dist", lambda spec: None)
+    for spec, want in zip(specs, with_scipy, strict=True):
+        pure = _sampling.Sampler(spec)
+        assert pure._dist is None
+        assert [pure.ppf(u) for u in (0.1, 0.5, 0.9)] == pytest.approx(want, rel=1e-6)
+    assert _sampling._pure_cdf(specs[1], 0.0) == 0.0 and _sampling._pure_cdf(specs[1], -1.0) == 0.0
+
+
+def test_moments_and_error_factor_at_their_edges() -> None:
+    """The refusals at each boundary, in words, and the conversions by hand (#177)."""
+    with pytest.raises(ValueError, match="^the standard deviation must be positive$"):
+        _sampling.moments("gamma", 1.0, 0.0)
+    for mean in (0.0, 1.0):
+        with pytest.raises(ValueError, match="^a beta's mean must lie strictly between 0 and 1$"):
+            _sampling.moments("beta", mean, 0.1)
+    # A beta's variance must be below mean·(1 − mean): at 0.5 that is an sd below 0.5.
+    with pytest.raises(ValueError, match=r"^a beta with mean 0\.5 needs a standard deviation below 0\.5$"):
+        _sampling.moments("beta", 0.5, 0.5)
+    with pytest.raises(ValueError, match=r"needs a standard deviation below 0\.4$"):
+        _sampling.moments("beta", 0.2, 0.45)
+    assert _sampling.moments("beta", 0.5, 0.25) == pytest.approx({"alpha": 1.5, "beta": 1.5})
+    with pytest.raises(ValueError, match="^a gamma's mean must be positive$"):
+        _sampling.moments("gamma", 0.0, 1.0)
+    assert _sampling.moments("gamma", 2.0, 1.0) == pytest.approx({"shape": 4.0, "scale": 0.5})
+    with pytest.raises(ValueError, match="convert for beta or gamma; a normal or lognormal takes them as they are$"):
+        _sampling.moments("normal", 1.0, 1.0)
+
+    # An error factor of e^z95 is a log-sd of 1: mean = median·e^½, sd = mean·√(e − 1).
+    ef = math.exp(_sampling.Z95)
+    got = _sampling.error_factor_lognormal(2.0, ef)
+    assert got == pytest.approx({"mean": 2.0 * math.exp(0.5), "sd": 2.0 * math.exp(0.5) * math.sqrt(math.e - 1)})
+    spec = ParameterUncertainty(target_id="x", distribution="lognormal", params=got)
+    sampler = _sampling.Sampler(spec)
+    assert sampler.ppf(0.5) == pytest.approx(2.0) and sampler.ppf(0.95) == pytest.approx(2.0 * ef)
+    with pytest.raises(ValueError, match="^the median must be positive$"):
+        _sampling.error_factor_lognormal(0.0, 3.0)
+    with pytest.raises(ValueError, match=r"^the error factor \(95th percentile over the median\) must be greater "
+                                         "than 1$"):
+        _sampling.error_factor_lognormal(1.0, 1.0)
