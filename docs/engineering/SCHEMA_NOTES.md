@@ -529,7 +529,7 @@ closed      {outcome, rationale, author, at}, or none while the entry stands
   its origin in words, its check, its rung, its rationale, the record of
   what produced it, and its entries by kind, in `ENTRY_KINDS` order). The
   CLI (`latris provenance`, every `list` and `show`), the API
-  (`GET /api/provenance`) and the report (`exporters/markdown.py`, beside
+  (`GET /api/provenance`) and the report (`exporters/report/`, beside
   each factor and link) render those, so they can't disagree. A reader
   pack leaves out closed entries, the record of what produced the thing
   and who-did-what notes. A source is named by its authors and year,
