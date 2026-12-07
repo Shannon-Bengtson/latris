@@ -410,8 +410,8 @@ If you're touching one of these, pause and think — changes ripple.
 `diff/` and `exporters/` beside it (these import each other); then `repo/`; then `schema/`. Nothing
 imports upward. The contracts are in `pyproject.toml` (`[tool.importlinter]`) and
 `tests/test_layering.py` runs them; an import inside a function counts. The same test holds two more
-rules, each with a per-file list of exceptions that only shrinks (`tests/layering_exceptions.txt`): no
-module imports another package's private name, and nothing outside `repo/` calls `run_git`. It also
+rules, no module imports another package's private name (with a per-file list of exceptions that only
+shrinks, `tests/layering_exceptions.txt`), and nothing outside `repo/` calls `run_git`. It also
 keeps the `.graph-tooling` path in `repo/layout.py` alone.
 
 ## Operations, described once

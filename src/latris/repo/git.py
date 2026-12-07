@@ -347,6 +347,37 @@ def recent_commits(cwd: Path, limit: int = 20) -> list[dict[str, str]]:
     return entries
 
 
+def log_text(
+    cwd: Path,
+    fmt: str,
+    *,
+    limit: int,
+    first_parent: bool = False,
+    name_only: bool = False,
+    follow: bool = False,
+    paths: list[str] | None = None,
+) -> str:
+    """``git log`` in the caller's own format: the newest *limit* commits, optionally only those touching
+    *paths*. The caller parses the text; raises ``GitError`` when git does."""
+    args = ["log", f"-n{limit}", f"--format={fmt}"]
+    args += ["--first-parent"] if first_parent else []
+    args += ["--name-only"] if name_only else []
+    args += ["--follow"] if follow else []
+    args += ["--", *paths] if paths else []
+    return run_git(args, cwd=cwd).stdout
+
+
+def changed_between(cwd: Path, base: str, head: str) -> str:
+    """What changed from *base* to *head*, as ``git diff --name-status -z`` writes it (NUL-separated)."""
+    return run_git(["diff", "--name-status", "-z", f"{base}..{head}"], cwd=cwd).stdout
+
+
+def status_text(cwd: Path) -> str:
+    """The working tree and index against HEAD, untracked files included, as ``git status
+    --porcelain=v1 -z`` writes it (NUL-separated)."""
+    return run_git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd=cwd).stdout
+
+
 def untracked_files(cwd: Path) -> set[str]:
     """Files git doesn't track and doesn't ignore, as paths relative to ``cwd``; empty outside a repository."""
     result = run_git(["ls-files", "--others", "--exclude-standard", "-z"], cwd=cwd, check=False)

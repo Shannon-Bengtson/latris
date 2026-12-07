@@ -427,15 +427,7 @@ def _project_activity_summary(
 
     try:
         with span("git_log_recent", limit=recent_commits):
-            log = _git_chokepoint.run_git(
-                [
-                    "log",
-                    f"-{recent_commits}",
-                    "--name-only",
-                    "--format=__COMMIT__%n%s",
-                ],
-                cwd=paths.root,
-            ).stdout
+            log = _git_chokepoint.log_text(paths.root, "__COMMIT__%n%s", limit=recent_commits, name_only=True)
     except Exception:  # noqa: BLE001 — log errors silently; the block is optional
         return None
     if not log:

@@ -89,7 +89,7 @@ def _log(root: Path) -> list[_Commit]:
             f"%(trailers:key={BOOKKEEPING_TRAILER},valueonly,separator=%x20)",
         ]
     ) + _END
-    out = git.run_git(["log", "--first-parent", f"-n{_WALK_LIMIT}", f"--format={fmt}"], cwd=root).stdout
+    out = git.log_text(root, fmt, limit=_WALK_LIMIT, first_parent=True)
     commits: list[_Commit] = []
     for record in out.split(_END):
         record = record.strip("\n")
