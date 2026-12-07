@@ -128,6 +128,52 @@ class Inference(BaseModel):
     run_id: str | None
 
 
+class FactorIndices(BaseModel):
+    variable: str
+    outdegree: float
+    indegree: float
+    centrality: float
+    role: Literal["transmitter", "receiver", "ordinary", "unconnected"]
+
+
+class Indices(BaseModel):
+    factors: int
+    connections: int
+    density: float | None
+    connections_per_factor: float | None
+    transmitters: int
+    receivers: int
+    ordinary: int
+    unconnected: int
+    complexity: float | None  # receivers per transmitter; none with no transmitter
+    hierarchy: float | None
+    unweighted: list[str]  # links with no weight: counted, and adding nothing to a degree
+    by_factor: list[FactorIndices]
+    run_id: str | None
+
+
+class IndicesInput(BaseModel):
+    record: bool = Opt(True, "--record/--no-record", help="Save the result for reports, and log a run.")
+
+
+@operation("fcm.indices", cli="fcm indices", route=("POST", "/api/fcm/indices"), step="analyse.base_case",
+           mutates=True, output=Indices, examples=[{"record": False}, {}])
+def indices(inp: IndicesInput, ctx: OpContext) -> Done[Indices]:
+    """The map's structural indices (Özesmi & Özesmi 2004): density, the hierarchy index, complexity, and
+    each factor's outdegree, indegree, centrality and role (recorded for reports)."""
+    from latris.operations.fcm_indices import project_indices, record
+
+    payload = project_indices(ctx.root)
+    sha = run_id = None
+    if inp.record:
+        sha, run_id = record(payload, root=ctx.root)
+    out = Indices(**{k: v for k, v in payload.items() if k != "by_factor"}, run_id=run_id,
+                  by_factor=[FactorIndices(variable=f["label"], outdegree=f["outdegree"], indegree=f["indegree"],
+                                           centrality=f["centrality"], role=f["role"])
+                             for f in payload["by_factor"]])
+    return Done(out, sha)
+
+
 @operation("fcm.infer", cli="fcm infer", route=("POST", "/api/fcm/infer"), step="analyse.base_case", mutates=True,
            output=Inference, examples=[{"record": False}, {"clamp": ["Workload=1.0"]}])
 def infer(inp: InferInput, ctx: OpContext) -> Done[Inference]:

@@ -2073,6 +2073,10 @@ def build_example(ex: WorkedExample) -> None:
             "the tests of the model all run with what is stored, so they agree.")
     ex.run(["fcm", "settings"])
     ex.run(["fcm", "set-settings", "--max-iterations", "200"])
+    ex.note("The indices an FCM study reports about the map's shape (Özesmi & Özesmi 2004): density, the "
+            "hierarchy index, complexity (receivers per transmitter), and each factor's outdegree, indegree, "
+            "centrality and role, read from the weights.")
+    ex.run(["fcm", "indices"])
     ex.run(["fcm", "infer"])
     ex.run(["fcm", "infer", "--clamp", "Transport Policy=1.0"])
     ex.note("A run can take a setting of its own. `--memory` adds each factor's own previous level to what its "

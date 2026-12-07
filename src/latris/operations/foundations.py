@@ -182,6 +182,20 @@ _WRITTEN: tuple[Foundation, ...] = (
         limits="Fixed-point only — non-convergence is flagged; limit cycles are not analysed.",
     ),
     Foundation(
+        id="fcm-indices",
+        applies_to=("fcm",),
+        method="Fuzzy cognitive map structural indices",
+        citation='Özesmi & Özesmi (2004), "Ecological models based on people\'s knowledge: a multi-step fuzzy '
+                 'cognitive mapping approach", *Ecological Modelling* 176(1–2); the hierarchy index is '
+                 "MacDonald (1983)",
+        used_for=(
+            "density, links per factor, each factor's outdegree, indegree and centrality from the absolute "
+            "weights, transmitter / receiver / ordinary factors, complexity (receivers per transmitter) and "
+            "the hierarchy index"
+        ),
+        limits="Describes the map's shape only; a link with no weight is counted and adds nothing to a degree.",
+    ),
+    Foundation(
         id="ft-analysis",
         applies_to=("fault_tree",),
         method="Fault tree analysis",
@@ -638,6 +652,7 @@ _ANALYSIS_KIND_TO_ID = {
     "dag-estimate": "dag-estimation",
     "dag-external-estimate": "dag-estimation",
     "fcm-inference": "fcm-steady-state",
+    "fcm-indices": "fcm-indices",
     "toc-process-trace": "toc-process-tracing",
     "toc-impact": "toc-impact",
     "sd-calibration": "sd-calibration",

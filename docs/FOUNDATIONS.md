@@ -139,6 +139,24 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   the transfer function and its steepness are the model's settings
   (`latris fcm set-settings`), stored with it, so inference, `latris predict`
   and the tests of the model run the same rule; a run can override one.
+- **Structural indices.** `latris fcm indices` gives the indices of Özesmi &
+  Özesmi (2004), "Ecological models based on people's knowledge: a multi-step
+  fuzzy cognitive mapping approach", *Ecological Modelling* 176(1–2). With
+  `a_ij` the weight from factor i to factor j and N factors: outdegree
+  `od(i) = Σ_j |a_ij|`, indegree `id(i) = Σ_j |a_ji|`, centrality `od + id`;
+  a transmitter has `od > 0, id = 0`, a receiver the reverse, an ordinary
+  factor both; density `C / (N(N − 1))` with C the number of links (the
+  source's other form, `C / N²`, is for maps where a factor acts on itself,
+  which Latris doesn't draw); complexity `R / T`, receivers per transmitter;
+  and MacDonald's (1983) hierarchy index
+  `h = 12 / ((N − 1)N(N + 1)) · Σ_i (od(i) − mean od)²`, 0 for a fully
+  democratic map and 1 for a fully hierarchical one. The formulas were read as
+  U. Özesmi restates them in "Ecosystems in the Mind: Fuzzy Cognitive Maps of
+  the Kizilirmak Delta Wetlands in Turkey" (arXiv q-bio/0603022), not in the
+  2004 paper itself, and no published map's indices have been reproduced yet.
+  A factor with no weighted link is none of the three roles, complexity has
+  no value with no transmitter, and a link with no weight is counted in C and
+  adds nothing to a degree: the sources don't say, so these are Latris's.
 - **Limits.** Fixed-point analysis only. A run that does not converge is
   flagged `converged=False`; limit cycles are not detected or classified.
 
