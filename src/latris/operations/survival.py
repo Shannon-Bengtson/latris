@@ -137,6 +137,19 @@ def _median(dist: str, lam: float, shape: float | None, hr: float) -> float | No
     return math.log(inner) / g if inner > 0 else None
 
 
+def _number(v: Any) -> float | None:
+    """``v`` as a float, or None where it isn't a finite number: JSON has no NaN (#190)."""
+    v = float(v)
+    return v if math.isfinite(v) else None
+
+
+def _interval(x: float, se: Any, z: float, f: Any = float) -> list[float | None]:
+    """The 95% interval ``f(x ± z·se)``, or two Nones when the fit gave no standard error."""
+    if _number(se) is None:
+        return [None, None]
+    return [f(x - z * se), f(x + z * se)]
+
+
 def _fit_one(dist: str, t: Any, d: Any, Z: Any, groups: list[str], warnings: list[str]) -> dict[str, Any]:
     import numpy as np
     from scipy.optimize import minimize
@@ -162,21 +175,21 @@ def _fit_one(dist: str, t: Any, d: Any, Z: Any, groups: list[str], warnings: lis
     z = 1.959963984540054
     out = {
         "distribution": dist, "rate": lam, "shape": shape,
-        "rate_ci": [math.exp(res.x[0] - z * se[0]), math.exp(res.x[0] + z * se[0])],
-        "hazard_ratios": {g: {"estimate": math.exp(b), "ci_low": math.exp(b - z * s), "ci_high": math.exp(b + z * s)}
+        "rate_ci": _interval(res.x[0], se[0], z, math.exp),
+        "hazard_ratios": {g: {"estimate": math.exp(b), **dict(zip(("ci_low", "ci_high"), _interval(b, s, z, math.exp),
+                                                                  strict=True))}
                           for g, b, s in zip(groups[1:], beta, se[len(se) - len(groups) + 1:], strict=True)},
-        "parameters": names, "estimates": [float(v) for v in res.x], "se": [float(v) for v in se],
-        "covariance": [[float(v) for v in row] for row in cov],
+        "parameters": names, "estimates": [float(v) for v in res.x], "se": [_number(v) for v in se],
+        "covariance": [[_number(v) for v in row] for row in cov],
         "loglik": ll, "aic": 2 * k - 2 * ll, "bic": k * math.log(n) - 2 * ll, "k": k,
         "converged": bool(res.success),
     }
     if dist == "weibull":
-        sl = se[1]
-        out["shape_ci"] = [math.exp(res.x[1] - z * sl), math.exp(res.x[1] + z * sl)]
+        out["shape_ci"] = _interval(res.x[1], se[1], z, math.exp)
         out["aft"] = {"scale": lam ** (-1 / shape), "coefficients": {g: -float(b) / shape for g, b in  # type: ignore[operator]
                                                                      zip(groups[1:], beta, strict=True)}}
     elif dist == "gompertz":
-        out["shape_ci"] = [res.x[1] - z * se[1], res.x[1] + z * se[1]]
+        out["shape_ci"] = _interval(res.x[1], se[1], z)
         if shape is not None and shape < 0:
             warnings.append(f"the Gompertz shape is negative ({shape:.3g}): its survival levels off above zero, so "
                             "it extrapolates that some never have the event (a cure fraction)")
@@ -408,7 +421,7 @@ def check_apply(payload: dict[str, Any], link: str, *, distribution: str | None 
     markov._transition_edge(paths, link)
     for strategy in (strategies or {}).values():
         markov._strategy(paths, strategy)
-    if ranges and not all(math.isfinite(v) and v > 0 for v in f["se"]):
+    if ranges and not all(v is not None and math.isfinite(v) and v > 0 for v in f["se"]):
         raise SurvivalError(f"the {name} fit has no usable standard errors (the data don't pin its values down), "
                             "so it can't give ranges; apply it without them")
     return f

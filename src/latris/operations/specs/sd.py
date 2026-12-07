@@ -553,9 +553,9 @@ class CalibrationParameter(BaseModel):
     start: float
     units: str
     estimate: float
-    se: float
-    ci_low: float
-    ci_high: float
+    se: float | None  # none when the fit is singular, as are the interval's ends
+    ci_low: float | None
+    ci_high: float | None
 
 
 class CalibrationPoint(BaseModel):

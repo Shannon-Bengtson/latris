@@ -415,8 +415,8 @@ class SurvivalHazardRatio(BaseModel):
     """A group's hazard ratio against the reference group, with its 95% interval."""
 
     estimate: float
-    ci_low: float
-    ci_high: float
+    ci_low: float | None  # none when the fit is singular
+    ci_high: float | None
 
 
 class SurvivalAft(BaseModel):
@@ -434,13 +434,13 @@ class SurvivalFit(BaseModel):
     distribution: Distribution
     rate: float
     shape: float | None  # none for the exponential
-    rate_ci: list[float]
-    shape_ci: list[float] | None = None  # Weibull and Gompertz only
+    rate_ci: list[float | None]  # [None, None] when the fit is singular, as is every value that needs its covariance
+    shape_ci: list[float | None] | None = None  # Weibull and Gompertz only
     hazard_ratios: dict[str, SurvivalHazardRatio]
     parameters: list[str]
     estimates: list[float]
-    se: list[float]
-    covariance: list[list[float]]
+    se: list[float | None]
+    covariance: list[list[float | None]]
     loglik: float
     aic: float
     bic: float
