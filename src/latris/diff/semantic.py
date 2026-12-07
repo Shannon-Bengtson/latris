@@ -659,24 +659,17 @@ def _load_at(
 
 def _changed_files_between(root: Path, base: str, head: str) -> list[tuple[str, str]]:
     """Return (status, posix_path) pairs — status is A/M/D/R..."""
-    result = git.run_git(
-        ["diff", "--name-status", "-z", f"{base}..{head}"],
-        cwd=root,
-    )
-    return _parse_name_status_z(result.stdout)
+    return _parse_name_status_z(git.changed_between(root, base, head))
 
 
 def _working_tree_changes(root: Path) -> list[tuple[str, str]]:
     """Return (status, posix_path) pairs for working-tree + index changes vs HEAD."""
-    result = git.run_git(
-        ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        cwd=root,
-    )
+    status = git.status_text(root)
     out: list[tuple[str, str]] = []
     # Each record is "XY path\0" — X is index, Y is worktree; both space means clean.
     # A rename or copy is "XY new\0old\0": the source path is its own chunk,
     # with no status in front, so skip it rather than read it as a record.
-    chunks = result.stdout.split("\x00")
+    chunks = status.split("\x00")
     i = 0
     while i < len(chunks):
         chunk = chunks[i]
@@ -801,12 +794,8 @@ def _diff_working_tree(root: Path) -> list[SemanticEvent]:
 def read_log(root: Path, limit: int = 20) -> list[dict[str, str]]:
     """Return the last ``limit`` commits as dicts with sha, subject, iso_date, author."""
     fmt = "%H%x1f%s%x1f%aI%x1f%an"
-    result = git.run_git(
-        ["log", f"--format={fmt}", f"-n{limit}"],
-        cwd=root,
-    )
     out: list[dict[str, str]] = []
-    for line in result.stdout.strip().split("\n"):
+    for line in git.log_text(root, fmt, limit=limit).strip().split("\n"):
         if not line:
             continue
         parts = line.split("\x1f")

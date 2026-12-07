@@ -16,7 +16,7 @@ layer as `cli/` (both consume `operations/`).
 
 All access to these concerns goes through exactly one file:
 
-- `repo/git.py` — every subprocess/git call, and every git command: nothing new
+- `repo/git.py` — every subprocess/git call, and every git command: nothing
   outside `repo/` calls `run_git`
 - `repo/yaml_io.py` — every YAML read/write (atomic via .tmp +
   os.replace; thread-safe via per-call YAML instances in server)

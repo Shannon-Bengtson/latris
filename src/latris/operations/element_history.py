@@ -102,19 +102,14 @@ def element_history_snippet(
     # `--follow` only works with a single pathspec, so use it only in
     # that case; with multiple files we accept the (rare) case of
     # rename-blindness in exchange for a single log call.
-    follow_arg = ["--follow"] if len(rel_paths) == 1 else []
     try:
-        out = _git.run_git(
-            [
-                "log",
-                *follow_arg,
-                f"-{recent_commits * len(rel_paths) * 4}",  # generous; we filter
-                "--format=__COMMIT__%x00%H%x00%aI%x00%s%x00%b%x00__END__",
-                "--",
-                *rel_paths,
-            ],
-            cwd=paths.root,
-        ).stdout
+        out = _git.log_text(
+            paths.root,
+            "__COMMIT__%x00%H%x00%aI%x00%s%x00%b%x00__END__",
+            limit=recent_commits * len(rel_paths) * 4,  # generous; we filter
+            follow=len(rel_paths) == 1,
+            paths=rel_paths,
+        )
     except Exception:  # noqa: BLE001 — history is an optional context block
         return None
     if not out:
