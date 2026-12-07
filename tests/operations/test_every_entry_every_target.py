@@ -22,6 +22,7 @@ import pytest
 
 from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
+from latris.exporters.report.context import md_escape
 from latris.operations import evidence, model_tests, provenance, sd_scenarios, targets
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
@@ -174,7 +175,7 @@ def test_an_entry_goes_on_a_thing_of_every_kind(project, entry: str, kind: str) 
         beside = [part.split("\n## ")[0] for part in report.split("### What is recorded about ")[1:]]
         row = dict(pv.block_rows(block))
         heading = next(k.heading for k in ENTRY_KINDS if k.name == entry)
-        assert any(f"**{markdown._md_escape(block.name)}**" in part and markdown._md_escape(row[heading]) in part
+        assert any(f"**{md_escape(block.name)}**" in part and md_escape(row[heading]) in part
                    for part in beside), f"a {entry} about a {kind} isn't shown beside it in the report"
 
     # The diff shows it, and says what it is about.

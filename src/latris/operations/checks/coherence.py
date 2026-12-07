@@ -145,7 +145,7 @@ def check_polarity_description_coherence(
     Parameters:
         edges: iterable of Edge objects (each with at least .id).
         descriptions: mapping (target_id, "description") → DescriptionEntry
-            (matches the lookup shape already used in exporters/markdown.py).
+            (matches the lookup shape already used in exporters/report/).
         polarities: mapping (target_id, "polarity") → PolarityEntry.
 
     Returns a list of CoherenceFinding. Empty list = no contradictions
