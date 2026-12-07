@@ -96,8 +96,9 @@ black-box predictor.)
 
 Deepening the model types (more analyses on each, more ways to give a value, formats to exchange models
 in) mostly fits the plugin contract as it is. Some of it meets a seam that doesn't exist yet, and built
-without it each type would grow its own answer. So the seams come first
-([#203](https://github.com/Shannon-Bengtson/latris/issues/203) keeps the order):
+without it each type would grow its own answer. So those seams come before the work that needs them
+([#203](https://github.com/Shannon-Bengtson/latris/issues/203) maps which work needs which; it is not a gate on
+the rest):
 
 - **"A formalism is one module" made true** ([#153](https://github.com/Shannon-Bengtson/latris/issues/153)),
   so new work lands on the plugin and not in per-type tables in shared code.
@@ -106,16 +107,17 @@ without it each type would grow its own answer. So the seams come first
   XMILE / Vensim import (item 1 below) is built on it.
 - **One shared model for how a probability is given** ([#200](https://github.com/Shannon-Bengtson/latris/issues/200)):
   a rate and a time, repairable, periodically tested; for the fault tree, bow-tie and event tree together.
+- **A decision: several models of one type in a project**
+  ([#202](https://github.com/Shannon-Bengtson/latris/issues/202)), before anything that sums or chains
+  across trees, and before the next item.
 - **A value read from another model's result** ([#201](https://github.com/Shannon-Bengtson/latris/issues/201)):
   the one mechanism behind an event-tree heading taken from a fault tree
   ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)) and the links like it.
-- **A decision: several models of one type in a project**
-  ([#202](https://github.com/Shannon-Bengtson/latris/issues/202)), before anything that sums or chains
-  across trees.
 
-The extension work that follows is listed by model type in
+The extension work is listed by model type in
 [#249](https://github.com/Shannon-Bengtson/latris/issues/249); each issue there says which of these it
-waits on. The order of work below stands, behind the groundwork its items need.
+waits on, if any, and the open defects listed there come before new numerical depth. The order of work
+below stands, behind the groundwork its items need.
 
 ## Order of work
 
