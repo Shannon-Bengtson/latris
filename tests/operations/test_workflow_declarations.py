@@ -33,7 +33,7 @@ def test_every_chat_op_is_in_a_formalise_step() -> None:
 def test_analysis_classification() -> None:
     by_step = Counter(k.step for k in formalisms.result_kinds())
     assert by_step == {
-        "analyse.structural": 4,
+        "analyse.structural": 7,
         "analyse.base_case": 13,
         "analyse.options": 5,
         "analyse.uncertainty": 8,

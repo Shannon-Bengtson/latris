@@ -51,6 +51,9 @@
   },
   {
    "kind": "dag_influence"
+  },
+  {
+   "kind": "dag_network"
   }
  ]
 }

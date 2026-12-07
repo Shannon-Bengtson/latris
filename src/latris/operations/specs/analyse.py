@@ -1,6 +1,7 @@
-"""The model map's graph analyses (loops, propagation, d-separation, the Markov blanket, paths, adjustment
-sets), effect estimates and their hand-off (a brief out, an external estimate back), each type's
-uncertainty and sensitivity analysis, and influence and dependence for the types that are the whole map
+"""The model map's graph analyses (loops, propagation, drivers, d-separation, the Markov blanket, paths,
+adjustment sets), effect estimates and their hand-off (a brief out, an external estimate back), each type's
+uncertainty and sensitivity analysis, and influence and dependence and the network measures for the types
+that are the whole map
 (``latris analyse …``, ``/api/analysis``)."""
 
 from __future__ import annotations
@@ -805,3 +806,138 @@ def influence(inp: InfluenceInput, ctx: OpContext) -> Done[Influence]:
     return Done(Influence(result_kind=inf.kind(payload["model_type"]), by_factor=rows, run_id=run_id,
                           **{k: payload[k] for k in ("model_type", "factors", "links", "power", "settled",
                                                      "longest_chain", "cap", "classes")}), sha)
+
+
+# ── Network measures, drivers and the shortest path ───────────────────────────────────────────────────
+
+
+class NetworkInput(BaseModel):
+    model_type: str | None = Opt(None, "--type", "-t", help=TYPE_HELP)
+    record: bool = Opt(True, "--record/--no-record", help=RECORD_HELP)
+
+
+class FactorMeasures(BaseModel):
+    variable: str
+    in_degree: int
+    out_degree: int
+    weighted_in: float | None  # None where the type's links carry no numbers
+    weighted_out: float | None
+    betweenness: float
+    closeness: float
+    eigenvector: float
+    reach: int  # factors a chain of directed links leads to
+    reached_by: int
+    outcomes_reached: int
+    part: int  # which connected part of the map it is in, from 1 (the largest)
+    community: int
+
+
+class Network(BaseModel):
+    model_type: str
+    result_kind: str
+    factors: int
+    links: int
+    parts: int
+    communities: int
+    modularity: float
+    weighted: bool
+    unweighted: list[str]  # links with no weight, where the type's links carry them
+    outcomes: list[str]
+    definitions: dict[str, str]  # each measure as it was computed
+    by_factor: list[FactorMeasures]
+    run_id: str | None
+
+
+def _network_examples() -> list[dict[str, Any]]:
+    from latris.operations import network_measures as nm
+
+    return [{"model_type": nm.model_types()[0], "record": False}, {"model_type": nm.model_types()[0]}]
+
+
+@operation("analyse.network", cli="analyse network", route=("POST", "/api/analysis/network"), step=STRUCTURE,
+           mutates=True, output=Network, examples=_network_examples)
+def network(inp: NetworkInput, ctx: OpContext) -> Done[Network]:
+    """Network measures of the map, a row per factor (recorded for reports).
+
+    In- and out-degree, weighted degree where the links carry weights,
+    betweenness, closeness, eigenvector centrality, how many factors and
+    outcomes it reaches, and its community. The measures aren't defined the
+    same way on every graph, so the result states each as computed: what
+    follows direction, that a link's sign is never read, and how a map in
+    several unconnected parts is treated. For a type whose model is the
+    whole map.
+    """
+    from latris.operations import network_measures as nm
+    from latris.operations.project import active_model_type
+
+    payload = nm.analyse(active_model_type(inp.model_type, root=ctx.root), root=ctx.root)
+    sha = run_id = None
+    if inp.record:
+        sha, run_id = nm.record(payload, root=ctx.root)
+    rows = [FactorMeasures(variable=r["label"], **{k: v for k, v in r.items() if k not in ("id", "label")})
+            for r in payload["by_factor"]]
+    return Done(Network(result_kind=nm.kind(payload["model_type"]), by_factor=rows, run_id=run_id,
+                        **{k: v for k, v in payload.items() if k != "by_factor"}), sha)
+
+
+class DriversInput(BaseModel):
+    target: str = Arg(help="The factor (ID, label or ID prefix).")
+    steps: int | None = Opt(None, "--steps", "-n", ge=1, help="Only the factors within this many links of it "
+                                                               "(default: every factor with a chain to it).")
+
+
+class Driver(BaseModel):
+    entity_id: str
+    label: str
+    steps: int  # links on the shortest chain to the target
+    shortest_chains: int  # how many chains are that short
+    next_id: str  # the factor the first such chain goes through next
+    next_label: str
+
+
+class Drivers(BaseModel):
+    target_id: str
+    target: str
+    steps: int | None
+    drivers: list[Driver]
+    count: int
+
+
+@operation("analyse.drivers", cli="analyse drivers", route=("GET", "/api/analysis/drivers/{target}"),
+           step=STRUCTURE, output=Drivers, examples=[{"target": "Burnout"}, {"target": "Burnout", "steps": 1}])
+def drivers(inp: DriversInput, ctx: OpContext) -> Drivers:
+    """What drives a factor: every factor with a chain of directed links to it, nearest first (upstream;
+    `analyse propagate` runs downstream). A link's sign isn't read."""
+    from latris.operations import network_measures as nm
+
+    target = _node(inp.target, ctx)
+    found = nm.project_drivers(target, steps=inp.steps, root=ctx.root)
+    return Drivers(target_id=target, target=_labels(ctx)[target], steps=inp.steps, count=len(found), drivers=[
+        Driver(entity_id=d["id"], label=d["label"], steps=d["steps"], shortest_chains=d["shortest_chains"],
+               next_id=d["next"], next_label=d["next_label"]) for d in found])
+
+
+class ShortestPath(BaseModel):
+    from_id: str
+    to_id: str
+    found: bool
+    node_ids: list[str]  # the factors along it, in order; empty when there is no directed chain
+    labels: list[str]
+    steps: int | None
+    shortest_chains: int | None  # how many chains are that short
+
+
+@operation("analyse.shortest-path", cli="analyse shortest-path", route=("GET", "/api/analysis/shortest-path"),
+           step=STRUCTURE, output=ShortestPath, examples=[{"from_node": "Workload", "to_node": "Burnout"}])
+def shortest_path(inp: PathsInput, ctx: OpContext) -> ShortestPath:
+    """The shortest chain of directed links from one factor to another, and how many are that short."""
+    from latris.operations import network_measures as nm
+
+    a, b = _node(inp.from_node, ctx), _node(inp.to_node, ctx)
+    found = nm.project_shortest_path(a, b, root=ctx.root)
+    if not found:
+        return ShortestPath(from_id=a, to_id=b, found=False, node_ids=[], labels=[], steps=None,
+                            shortest_chains=None)
+    return ShortestPath(from_id=a, to_id=b, found=True, node_ids=found["path"], labels=found["labels"],
+                        steps=found["steps"], shortest_chains=found["shortest_chains"])
+

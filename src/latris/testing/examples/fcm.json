@@ -15,6 +15,7 @@
  "analyses": [
   {"kind": "fcm_infer", "clamp": {"Fuel price": 1.0}},
   {"kind": "fcm_indices"},
-  {"kind": "fcm_influence"}
+  {"kind": "fcm_influence"},
+  {"kind": "fcm_network"}
  ]
 }
