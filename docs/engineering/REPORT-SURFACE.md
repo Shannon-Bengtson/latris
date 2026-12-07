@@ -88,6 +88,11 @@ The app doesn't copy lists or payloads from here:
   builds all and returns every recorded payload by result kind. Together
   they record every result kind (tested), so the app can render each one
   against the pinned release instead of copies that drift.
+  `build_full_report(root)` builds the `system` example with something in
+  every section of a report (`FULL_REPORT_FINDINGS`: the findings it
+  records, one on each rung), for a test that a format of the report
+  shows every section a pack declares
+  (`tests/exporters/test_pack_coverage.py`).
 - **`exporters.markdown.diagram_sections(paths, model_type=None)`**: what
   each diagram in the report's Diagram section draws (model type, or
   `WHOLE_MODEL`, and its `###` heading), in order. `render` composes the

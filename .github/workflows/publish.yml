@@ -23,6 +23,14 @@ name: Publish
 #   GitHub publisher: owner Shannon-Bengtson, repo latris,
 #   workflow publish.yml, no environment.
 #
+# Before anything is bumped or published, the `siblings` job (siblings.yml)
+# builds this commit's wheel and runs the app's tests and the examples'
+# gallery build against it: a release can't be taken back, and each sibling's
+# own CI only ever tested the latris it pins. A failure there stops the
+# release. If the failure is the sibling's own (its main is broken for another
+# reason), or the break is meant and the sibling's side lands with its pin,
+# release anyway with `-f skip_siblings=true`.
+#
 # After PyPI serves the new version, the `follow-ups` job asks each sibling
 # repo (latris-site, latris-examples, latris-app) to open its follow-up pull
 # request: a `repository_dispatch` event `latris-released` carrying
@@ -43,14 +51,27 @@ on:
         description: "New version, e.g. 0.19.0 (no leading v)"
         required: true
         type: string
+      skip_siblings:
+        description: "Publish without trying the app and the examples against it first"
+        type: boolean
+        default: false
 
 concurrency:
   group: publish
   cancel-in-progress: false
 
 jobs:
+  siblings:
+    name: the app and the examples against this latris
+    if: ${{ !inputs.skip_siblings }}
+    uses: ./.github/workflows/siblings.yml
+    secrets: inherit
+
   publish:
     name: build + publish to PyPI
+    needs: siblings
+    # Runs when siblings passed, or was skipped on purpose; never when it failed.
+    if: ${{ !cancelled() && (needs.siblings.result == 'success' || needs.siblings.result == 'skipped') }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -111,6 +132,9 @@ jobs:
   follow-ups:
     name: ask the sibling repos for their follow-up PRs
     needs: publish
+    # Stated because `publish` has a condition of its own: a job after one that
+    # was skipped upstream is skipped too unless it says when it runs.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

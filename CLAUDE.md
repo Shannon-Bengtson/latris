@@ -48,7 +48,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
   track" index; the places guard checks it), `check_public_content.py` (the
   scan for private terms; see "This repo is public"), `mutation_report.py`
-  (the weekly mutation report; TESTING.md → "Weekly").
+  (the weekly mutation report; TESTING.md → "Weekly"), `smoke_wheel.py` (run by CI
+  against the installed wheel; TESTING.md → "The built wheel").
 - [`.claude/skills/`](./.claude/skills/) — the repeated recipes as skills an
   agent runs: `add-formalism`, `add-replication`, `add-cli-command`,
   `pr-ready` (the "Done means" check before a commit or pull request) and
@@ -217,7 +218,10 @@ bash scripts/bump-version.sh 0.3.1 --no-tag  # bump + commit only
 main with the new version — `gh workflow run publish.yml -f version=X.Y.Z`
 (or Actions → Publish → Run workflow). It runs the bump script, pushes the
 bump commit and the `v*` tag to main, and publishes to PyPI. Watch it with
-`gh run watch`. Pushing a `v*` tag cut locally still publishes too. Either
+`gh run watch`. Before it bumps or publishes anything, its `siblings` job tries
+the commit against the app and the examples ("The four repos and a release");
+a failure there stops the release. Pushing a `v*` tag cut locally still
+publishes too. Either
 way, confirm version numbers with the user rather than choosing
 unilaterally. **Releasing is the founder's call:** a release publishes to
 PyPI and can't be taken back, so never start one (workflow run or tag push)
@@ -237,6 +241,20 @@ release; the others link here and keep only what is their own.
 | **latris-examples** (public) | the gallery's example models and the library pages, built and committed into latris-site | latris in `requirements.txt`; the app commit whose `latris_present` renders the pages in `latris-app-ref.txt` | rebuilds the gallery, which publishes latris.app |
 
 Every merge to `main` and every release is the founder's call.
+
+**Before a release, the siblings are tried against it.** Each sibling's CI
+tests it against the latris it pins, so a release could break one with every
+repo green. Publish's first job, `siblings` (`.github/workflows/siblings.yml`),
+builds the wheel from the commit being released and runs against it the app's
+Python tests and GUI typecheck (API types regenerated from that latris) and the
+examples' gallery and library build, rendered by the app commit the examples
+pin. Nothing is published unless it passes (and from Actions, nothing is
+bumped or tagged). When the failure
+is the sibling's own (its `main` is broken for another reason), or the break is
+meant and the sibling's side lands with its pin, release with
+`-f skip_siblings=true`. Run it by hand on any branch to try a change before it
+merges: `gh workflow run siblings.yml --ref <branch>`. It reads the app with
+`SIBLING_DISPATCH_TOKEN` and changes nothing in any repo.
 
 **After a release, the siblings follow**, each as a pull request on branch
 `latris-<version>` that nothing merges by itself: the app re-pins it;

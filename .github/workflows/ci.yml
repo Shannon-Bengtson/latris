@@ -150,5 +150,17 @@ jobs:
 
       - name: Build
         run: python -m build .
-        # No upload-artifact: CI only verifies the package builds. Uploading
-        # sdist/wheel to Actions storage on every push burned the quota.
+        # No upload-artifact: uploading sdist/wheel to Actions storage on
+        # every push burned the quota.
+
+      # The suite runs from the source tree, where every file is present
+      # whether or not the wheel packs it. Install the wheel alone and use
+      # what only packaging can lose (TESTING.md → "The built wheel").
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/pip" install "$(ls dist/latris-*.whl)[server,data]"
+
+      - name: Smoke-test the installed wheel
+        working-directory: ${{ runner.temp }}
+        run: '"$RUNNER_TEMP/smoke/bin/python" "$GITHUB_WORKSPACE/scripts/smoke_wheel.py"'

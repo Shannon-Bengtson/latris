@@ -100,6 +100,7 @@ what to do.
 | `tests/test_wording_guard.py` | What a person or a prompt reads (help topics; the strings and pydantic descriptions in `ai/prompts/`, `ai/context/`, `ai/proposals/`) says "model map", never "substrate" (code, paths and anything in backticks are left alone); the help topic of a model type whose links aren't causes says "causal" only to name a causal type; nothing describes Latris itself as a causal-modelling tool. |
 | `tests/test_docs_guard.py` | The docs say what the code does. In every Markdown doc (README, `docs/`, the help topics, the agent notes, `llms.txt`): relative links and `#anchors` resolve; every `latris ...` command and its `--options` exist (`latris <kind> <verb>` stands for every kind of entry); every command has a line in `CLI_REFERENCE.md`; every `/api/...` path is a route; every `src/latris/...` file, and every name a doc gives as <code>file.py::name</code>, exists; a count of ten or more model types is the registry's; every doc under `docs/` is linked from `docs/README.md`; a help topic's "see *Title*" names a topic. A section cited as `DOC.md → "Heading"` (in a doc or the code) exists; SCHEMA_NOTES' file map names every file `repo/layout.py` makes, and nothing else. What a doc names on purpose that isn't here (the app's routes, the planned `compile/`) is listed in the test with why. |
 | `tests/server/test_responses_are_typed.py` | Every route says what its JSON response is (#187): no 2xx JSON response in the OpenAPI document is free-form (a `dict[str, Any]`, or a list of them), since the app's API types are generated from it. A route built from an operation declares its `output`; a hand-written route's model subclasses `routes/_envelope.py::Response`, which forbids extra fields, so a model that misses one fails the route's tests rather than FastAPI dropping the field; a file or text download declares its `response_class`. The `Result` envelope's `commit_sha` is required in every response schema. |
+| `tests/exporters/test_pack_coverage.py` | Every report pack shows the sections it declares and no others: the exporter's sections (`exporters/markdown.py::_SECTIONS`) are exactly the ones a pack can name (`exporters/packs.py::ALL_SECTIONS`), a pack names only those and places each in a part, and on a project with something in every section (`latris.testing.build_full_report`) each pack's report has each of its sections and none of the rest. What a section shows is written in the test, not read back from the exporter. A pack that names a section nobody writes, or a new section no pack list names, would otherwise render without an error and without the section. |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
 
@@ -198,10 +199,38 @@ python -m mypy                                      # type-check (the guard runs
 python scripts/mutation_report.py "latris.operations._ft_engine*"  # mutation-test one kernel (needs mutmut)
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, the suite with coverage (on Python 3.14, see "Speed"), and the
-worked example. A test that fails with a git
+CI (`.github/workflows/ci.yml`) runs lint, the suite with coverage (on Python 3.14, see "Speed"), the
+worked example, and the built wheel's smoke test (below). A test that fails with a git
 error (`GitError`: git can trip over itself on a busy runner) is run again, up to twice; any other failure
 fails the first time, so a flaky test shows up instead of passing on a retry.
+
+## The built wheel
+
+The suite runs from the source tree, where every file is present whether or not the wheel packs it. A
+help topic, a library model or an example project left out of the wheel passes every test and fails
+for whoever installs the release. CI's `build` job therefore installs the wheel it has just built into
+an empty environment and runs `scripts/smoke_wheel.py` from another directory: the console script, the
+bundled guide (`latris docs`), a project started from the library with its checks and its report, an
+example project (`latris.testing`), and the server's health, help topics, library and state. The script
+refuses to run against the source tree. Locally:
+
+```bash
+python -m build --wheel . && python -m venv /tmp/smoke
+/tmp/smoke/bin/pip install "$(ls dist/latris-*.whl)[server,data]"
+(cd /tmp && /tmp/smoke/bin/python "$OLDPWD/scripts/smoke_wheel.py")
+```
+
+When the package gains a kind of file that isn't Python (a new folder of templates, data or docs), add
+a step there that reads it.
+
+## Before a release: the siblings
+
+Each sibling repo's CI tests it against the latris it pins, so all four can be green while the next
+latris breaks one. `.github/workflows/siblings.yml` builds a commit's wheel and runs against it the
+app's Python tests and GUI typecheck (with API types regenerated from that latris) and the examples'
+gallery and library build. Publish runs it first and stops if it fails (CLAUDE.md → "The four repos and
+a release"). To try a change against the siblings before it merges, run it on the branch:
+`gh workflow run siblings.yml --ref <branch>`. It changes nothing in any repo.
 
 ## Weekly
 
