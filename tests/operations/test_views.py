@@ -47,6 +47,30 @@ def test_auto_project_maps_all(project):
     assert len(view.edge_ids) == 2
 
 
+def test_auto_project_writes_the_mappings_once(project, monkeypatch):
+    """Every new mapping lands in one write of the mappings file and one commit, so nothing reading the model
+    type meanwhile sees part of it (#182)."""
+    from latris.repo import yaml_io
+    from latris.repo.git import run_git
+
+    root = project[0]
+    paths = ProjectPaths(root)
+    writes: list[int] = []
+    real = yaml_io.dump_model
+
+    def counting(model, path):
+        if Path(path) == paths.mappings_yaml:
+            writes.append(len(model.entries))
+        real(model, path)
+
+    monkeypatch.setattr(mapping_ops, "dump_model", counting)
+    before = run_git(["rev-list", "--count", "HEAD"], cwd=root).stdout.strip()
+    created = view_ops.auto_project("markov", root=root)
+    assert len(created) == 5 and writes == [5]
+    after = run_git(["rev-list", "--count", "HEAD"], cwd=root).stdout.strip()
+    assert int(after) - int(before) <= 2  # the mappings, then the projection
+
+
 def test_project_view_from_mappings(project):
     root, a, b, _, e1, _ = project
     mapping_ops.map_to_view(a.id, "dag", root=root)

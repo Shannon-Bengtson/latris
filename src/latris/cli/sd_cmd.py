@@ -216,8 +216,8 @@ def _calibration(p, sha) -> None:
     t = _table("Fitted", "Was", "Estimate", "95% CI", "Units")
     for q in p["parameters"]:
         name = q["name"] + (" (start)" if q["kind"] == "initial" else "")
-        t.add_row(escape(name), g(q["start"]), g(q["estimate"]), f"{g(q['ci_low'])} to {g(q['ci_high'])}",
-                  escape(q["units"]))
+        ci = f"{g(q['ci_low'])} to {g(q['ci_high'])}" if q["ci_low"] is not None else "none (singular fit)"
+        t.add_row(escape(name), g(q["start"]), g(q["estimate"]), ci, escape(q["units"]))
     console.print(t)
     for s in p["series"]:
         r2 = f", R² {s['r2']:.3f}" if s["r2"] is not None else ""

@@ -67,6 +67,32 @@ def map_to_view(
     return mapping, sha
 
 
+def map_all(l2_ids: list[str], view_kind: str, *, root: Path | None = None) -> tuple[list[Mapping], str | None]:
+    """Map each of ``l2_ids`` (substrate IDs not yet in the view) to it, in one write of the mappings file and
+    one commit, so a reader never sees part of them (#182). Returns (the mappings, commit_sha); no IDs, no
+    write."""
+    if not l2_ids:
+        return [], None
+    paths, registry, _ = _load(root)
+    already = {m.l2_id for m in registry.entries if m.l3_view == view_kind}
+    if dup := next((i for i in l2_ids if i in already), None):
+        raise ValueError(f"{dup} is already mapped to {view_kind}")
+    checked = None if default_origin() != "human-direct" else check(paths.root)
+    created = [Mapping(l2_id=i, l3_view=view_kind, l3_id=i, origin="human-direct", checked=checked) for i in l2_ids]
+    registry.entries.extend(created)
+    ids = set(l2_ids)
+    registry.left_out = [x for x in registry.left_out if not (x.l2_id in ids and x.l3_view == view_kind)]
+    dump_model(registry, paths.mappings_yaml)
+    sha = auto_commit(
+        paths.root,
+        subject=f"Map {len(created)} element(s) to {view_kind}",
+        body=None,
+        provenance="human-authored",
+        paths=[paths.mappings_yaml],
+    )
+    return created, sha
+
+
 def leave_out(
     l2_query: str,
     view_kind: str,

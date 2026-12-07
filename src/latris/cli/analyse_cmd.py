@@ -45,7 +45,11 @@ def _loops(r: Any) -> None:
         kind = {"R": "[green]R[/green]", "B": "[red]B[/red]", "unknown": "[dim]?[/dim]"}[loop.classification]
         table.add_row(str(i), kind, str(len(loop.node_ids)), escape(" → ".join(loop.labels)))
     console.print(table)
-    console.print(f"\n{r.count} loop(s) found.")
+    if r.complete:
+        console.print(f"\n{r.count} loop(s) found.")
+    else:
+        console.print(f"\nMore than {r.count} loops: the list stopped at {r.count}. A map this densely linked has "
+                      "too many loops to list them all; the mechanisms above are among them.")
 
 
 def _propagate(r: Any) -> None:

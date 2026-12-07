@@ -485,6 +485,7 @@ class ImpactDid(_Impact):
 
     method: Literal["did"]
     groups: int
+    group_periods: int  # what the fit is on: the rows averaged to one value per group per period
     means: DidMeans
     pre_trend_difference: PreTrendDifference
 

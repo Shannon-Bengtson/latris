@@ -229,3 +229,38 @@ def test_applying_the_fit_doesnt_make_it_out_of_date(project):
     assert not is_stale(run, paths)
     sd_ops.set_constant("Rate multiplier", 2, "dimensionless", root=project)
     assert is_stale(run, paths)
+
+
+def test_a_singular_fit_answers_null_not_nan(project, monkeypatch):
+    """When the fit is singular its values have no standard error: the CLI's --json and the route send null,
+    which JSON can carry, not NaN, which it can't (#190)."""
+    import json
+
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.server.app import create_app
+
+    def singular(_a):
+        raise np.linalg.LinAlgError("singular matrix")
+
+    monkeypatch.setattr(np.linalg, "inv", singular)
+
+    def strict(text: str):
+        return json.loads(text, parse_constant=lambda c: pytest.fail(f"{c} in the JSON"))
+
+    r = CliRunner().invoke(app, ["--json", "sd", "calibrate", "counts", "--time", "year", "--fit", "Growth rate",
+                                 "--log", "--no-record"])
+    assert r.exit_code == 0, r.output
+    (q,) = strict(r.output)["result"]["parameters"]
+    assert q["estimate"] > 0 and (q["se"], q["ci_low"], q["ci_high"]) == (None, None, None)
+    human = CliRunner().invoke(app, ["sd", "calibrate", "counts", "--time", "year", "--fit", "Growth rate", "--log",
+                                     "--no-record"])
+    assert human.exit_code == 0 and "singular" in human.output, human.output
+
+    res = TestClient(create_app(project_root=project)).post(
+        "/api/sd/calibrate", json={"dataset": "counts", "time": "year", "fit": ["Growth rate"], "log": True,
+                                   "record": False})
+    assert res.status_code == 200, res.text
+    assert strict(res.text)["result"]["parameters"][0]["se"] is None

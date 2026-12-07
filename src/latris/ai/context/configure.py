@@ -143,18 +143,18 @@ def _build_recommend_approach(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
     Each candidate's structural fit is derived from the registry. Read-only.
     """
     from latris.ai import prompts as prompt_mod
-    from latris.operations.graph_analysis import causal_edges, find_all_loops
+    from latris.operations.graph_analysis import causal_edges, find_loops
     from latris.schema.model_types import get_model_type
 
     foundation = _load_foundation(paths)
     substrate = _load_substrate(paths)
-    loops = find_all_loops(causal_edges(substrate.edges)) if substrate.edges else []
+    loops = find_loops(causal_edges(substrate.edges))
     has_loops = len(loops) > 0
     structure = (
         f"Current model structure: {len(substrate.entities)} node(s), "
         f"{len(substrate.edges)} edge(s); "
         + (
-            f"the model map contains {len(loops)} feedback loop(s)."
+            f"the model map contains {loops.count_text()} feedback loop(s)."
             if has_loops
             else "the model map is acyclic (no feedback loops)."
         )

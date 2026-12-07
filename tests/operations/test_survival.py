@@ -292,3 +292,40 @@ def test_writing_the_fit_onto_a_link_doesnt_make_it_out_of_date(project):
     assert not is_stale(run, paths)
     markov.set_reward("Ill", cost=100, root=project)
     assert is_stale(run, paths)
+
+
+def test_a_singular_fit_answers_null_not_nan(project, monkeypatch):
+    """A fit whose information matrix is singular has no standard errors: the CLI's --json and the route send
+    null for them and for the intervals that need them, not NaN, which JSON can't carry (#190)."""
+    import json
+
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.server.app import create_app
+
+    def singular(_a):
+        raise np.linalg.LinAlgError("singular matrix")
+
+    monkeypatch.setattr(np.linalg, "inv", singular)
+
+    def strict(text: str):
+        return json.loads(text, parse_constant=lambda c: pytest.fail(f"{c} in the JSON"))
+
+    r = CliRunner().invoke(app, ["--json", "markov", "fit-survival", "trial", "--time", "years", "--event", "event",
+                                 "--group", "arm", "--no-record"])
+    assert r.exit_code == 0, r.output
+    for f in strict(r.output)["result"]["fits"]:
+        assert all(v is None for v in f["se"]) and f["rate_ci"] == [None, None]
+        assert all(v is None for row in f["covariance"] for v in row)
+        assert f["hazard_ratios"]["treated"]["estimate"] > 0
+        assert f["hazard_ratios"]["treated"]["ci_low"] is None
+        if f["distribution"] != "exponential":
+            assert f["shape_ci"] == [None, None]
+
+    res = TestClient(create_app(project_root=project)).post(
+        "/api/markov/fit-survival", json={"dataset": "trial", "time": "years", "event": "event", "group": "arm",
+                                          "record": False})
+    assert res.status_code == 200, res.text
+    assert strict(res.text)["result"]["fits"][0]["se"][0] is None

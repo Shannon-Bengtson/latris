@@ -24,12 +24,32 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 from ruamel.yaml import YAML
+from ruamel.yaml.representer import SafeRepresenter
 
 T = TypeVar("T", bound=BaseModel)
 
 
+class _Representer(SafeRepresenter):
+    r"""The safe representer, except that text holding U+0085 (NEL, "next line") is double-quoted.
+
+    YAML counts U+0085 as a line break, and a line break inside a single-quoted or plain scalar folds
+    to a space on reading, so ``"a\x85b"`` came back as ``"a b"`` (#176). A double-quoted scalar
+    escapes it as ``\N``. It reaches text pasted from a Windows-1252 source read as Latin-1, where
+    0x85 is the ellipsis. Every other string is written as before.
+    """
+
+    def represent_str(self, data: str):
+        if "\x85" in data:
+            return self.represent_scalar("tag:yaml.org,2002:str", data, style='"')
+        return super().represent_str(data)
+
+
+_Representer.add_representer(str, _Representer.represent_str)
+
+
 def _make_yaml() -> YAML:
     y = YAML(typ="safe", pure=True)
+    y.Representer = _Representer
     y.default_flow_style = False
     y.allow_unicode = True
     y.indent(mapping=2, sequence=4, offset=2)

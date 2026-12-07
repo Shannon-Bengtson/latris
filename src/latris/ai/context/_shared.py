@@ -156,13 +156,13 @@ def _cld_loop_guidance(
     if home not in foundation.selected_model_types:
         return ""
 
-    from latris.operations.graph_analysis import causal_edges, classify_loop, find_all_loops
+    from latris.operations.graph_analysis import causal_edges, classify_loop, find_loops
 
     # Loop counts and reachability use causal edges only — including
     # decision_rule / governance edges yields phantom loops and would
     # suggest spurious closure candidates to the AI.
     causal = causal_edges(substrate.edges)
-    loops = find_all_loops(causal)
+    loops = find_loops(causal)
     polarity_path = paths.view_attribute_path(home, "polarity")
     polarity_map: dict[str, str] = {}
     if polarity_path.exists():
@@ -227,8 +227,9 @@ def _cld_loop_guidance(
         )
     else:
         loop_status = (
-            f"The current model has {n_total} feedback loop(s) detected "
-            f"({n_r} reinforcing, {n_b} balancing, {n_unknown} unclassifiable "
+            f"The current model has {loops.count_text()} feedback loop(s) detected "
+            f"({'' if loops.complete else f'of the first {n_total}: '}{n_r} reinforcing, {n_b} balancing, "
+            f"{n_unknown} unclassifiable "
             "due to missing polarity)."
         )
 

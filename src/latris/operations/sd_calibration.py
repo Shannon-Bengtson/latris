@@ -186,8 +186,11 @@ def _uncertainty(res, params, warnings: list[str]) -> None:
                         "have no standard errors")
     se = np.sqrt(np.clip(np.diag(cov), 0, None))
     for p, v, e, at_bound in zip(params, res.x, se, res.active_mask != 0, strict=True):
-        p.update(estimate=float(v), se=float(e), ci_low=float(v - 1.959963984540054 * e),
-                 ci_high=float(v + 1.959963984540054 * e))
+        # A singular fit has no standard error: None, not NaN, which JSON can't carry (#190).
+        known = bool(np.isfinite(e))
+        p.update(estimate=float(v), se=float(e) if known else None,
+                 ci_low=float(v - 1.959963984540054 * e) if known else None,
+                 ci_high=float(v + 1.959963984540054 * e) if known else None)
         if at_bound:
             warnings.append(f"{p['name']} stopped at zero, the edge of its allowed range; the data may want it "
                             "to change sign, or the model may be missing something")
@@ -293,9 +296,15 @@ def _g(x: float) -> str:
     return f"{x:.4g}"
 
 
+def _ci(q: dict[str, Any]) -> str:
+    """A fitted value's interval, or that it has none (a singular fit)."""
+    if q["ci_low"] is None:
+        return "no interval: the fit is singular"
+    return f"95% CI {_g(q['ci_low'])} to {_g(q['ci_high'])}"
+
+
 def describe(p: dict[str, Any]) -> str:
-    fitted = ", ".join(f"{q['name']} {_g(q['estimate'])} (95% CI {_g(q['ci_low'])} to {_g(q['ci_high'])})"
-                       for q in p["parameters"])
+    fitted = ", ".join(f"{q['name']} {_g(q['estimate'])} ({_ci(q)})" for q in p["parameters"])
     observed = ", ".join(s["column"] for s in p["series"])
     return (f"Calibrated to {p['dataset']['name']} ({observed}; {p['n']} observations, {p['scale']} scale): "
             f"{fitted}")
