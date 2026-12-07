@@ -170,8 +170,9 @@ labels of one you work on when they're wrong or missing:
 - **Priority**, at most one: `priority` or `low priority`; none means normal.
 - **Who takes it**, at most one: `agent-ready` (below), or `parked`
   (deliberately deferred; agents leave it alone). The private app repo adds
-  `founder` (needs the founder: a decision, an account, a conversation) and
-  its own area and kind labels.
+  `founder` (needs the founder: a decision, an account, a conversation),
+  `agent-blocked` (an agent's command was refused and it couldn't fix the
+  cause) and its own area and kind labels.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - `health-report` marks the one issue the weekly health check rewrites.
@@ -186,10 +187,10 @@ aside); and it isn't `parked`. An agent that applies it says why in one line
 on the issue. If a question turns up later, remove the label and ask the
 question on the issue.
 
-A scheduled agent takes `agent-ready` issues each evening, up to three small
-related ones at a time, to a draft pull request on branch `agent/issue-<n>`,
-checked against the sibling repos (the `take-agent-ready-issue` skill); it
-never merges. The weekly health report is also written to the open issue
+Several copies of a scheduled agent take `agent-ready` issues each evening,
+each claiming its issue by pushing branch `agent/issue-<n>` first, up to
+three small related ones at a time, to a draft pull request checked against
+the sibling repos (the `take-agent-ready-issue` skill); they never merge. The weekly health report is also written to the open issue
 labelled `health-report`, where a scheduled triage agent reads it and opens
 issues for what needs doing.
 

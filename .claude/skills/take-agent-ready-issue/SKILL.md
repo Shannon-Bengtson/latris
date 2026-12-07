@@ -23,8 +23,12 @@ still break a sibling, and then the next release stops at its `siblings` check.
    saying someone is on it. Prefer `priority`, then the oldest.
 3. One issue per run, or up to three small ones in the same area that one pull request can
    carry (branch `agent/issue-<n>` after the first). If none is free, say so and stop. Also stop
-   if four or more draft pull requests from branches starting `agent/` are already open in this
+   if eight or more draft pull requests from branches starting `agent/` are already open in this
    repo or its siblings.
+4. Claim it before reading in depth, since other sessions may choose at the same moment:
+   `git push origin HEAD:refs/heads/agent/issue-<n>` from the latest `main`. If the branch already
+   exists, someone else has it: choose the next. A branch with no open pull request and no commit
+   in 24 hours is abandoned and can be taken over.
 
 ## Before writing code
 
@@ -63,3 +67,9 @@ is a good outcome, not a failure.
   branch; never skip or weaken a test to get it green.
 - If you stopped part-way, push what is sound, open the draft anyway and say exactly what is
   unfinished.
+- Commits and pull requests carry no link to a Claude session (no `Claude-Session:` trailer):
+  this repo is public, and a commit with a session link is refused.
+- If a command is refused by the session's permission check, fix what you were sending (the
+  message, a file) and retry; never route around the check. Where the app repo is checked out
+  beside this one, its `diagnose-refusal` skill lists the known causes and where to report one
+  that can't be fixed. Report it there, not here: the evidence can name a private term.
