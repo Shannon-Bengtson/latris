@@ -45,7 +45,7 @@ controlled, typed conceptual graph with node types, relation types,
 directionality status, formalisability flags, and definitions.
 
 Three design principles: (1) evolvable ontology (file format supports
-migration), (2) typed, not loose (not a glorified Miro board), (3)
+migration), (2) typed, not loose (not a free-form whiteboard), (3)
 pre-formal, not informal (where *structured reasoning* preceding a model
 lives).
 
@@ -155,8 +155,8 @@ project-name/
 └── .graph-tooling/     # schema version, lineage, milestones, local telemetry
 ```
 
-Layout is a separate top-level folder (GeNIe's insight extended to separate
-files). Attributes are split per type for targeted diffs. The AI interaction
+Layout is a separate top-level folder, so moving a node on the canvas never
+touches the model's meaning. Attributes are split per type for targeted diffs. The AI interaction
 log is append-only JSONL for clean Git appends. Reports are tracked; exports
 are disposable.
 
@@ -238,7 +238,10 @@ src/latris/
 │   └── semantic.py
 ├── exporters/
 │   ├── dot.py         # Graphviz DOT
-│   ├── markdown.py    # markdown report
+│   ├── markdown.py    # the Markdown report's entry point: render, write
+│   ├── report/        # how the report is put together: context.py (what every section reads, loaded once),
+│   │                  # assemble.py (the sections a pack names, in its order), sections/ (grouped by what
+│   │                  # they are about), diagrams.py, interpretation.py
 │   ├── mermaid.py     # Mermaid sketch embedded in the markdown report
 │   ├── narrative.py   # AI-assisted prose narrative
 │   └── packs.py       # pack configuration and assembly
