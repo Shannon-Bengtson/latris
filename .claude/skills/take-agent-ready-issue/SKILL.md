@@ -5,9 +5,8 @@ description: Pick one open latris issue labelled agent-ready and carry it to a d
 
 # Take an agent-ready issue
 
-`agent-ready` marks an issue an agent can take without asking: its done-criteria are clear and no
-design decision is open. The founder sets the label; an agent may propose it in a comment, not
-apply it to its own find.
+`agent-ready` marks an issue an agent can take without asking. Its conditions, and who applies
+it, are in CLAUDE.md → "Labels".
 
 ## The repos are connected
 
@@ -22,8 +21,10 @@ still break a sibling, and then the next release stops at its `siblings` check.
 2. Skip any that already has an open pull request (search the open pull requests for `#<n>` in
    title or body, and for a branch named `agent/issue-<n>`) or a comment from the last fortnight
    saying someone is on it. Prefer `priority`, then the oldest.
-3. One issue per run. If none is free, say so and stop. Also stop if two or more draft pull
-   requests from branches starting `agent/` are already open in this repo or its siblings.
+3. One issue per run, or up to three small ones in the same area that one pull request can
+   carry (branch `agent/issue-<n>` after the first). If none is free, say so and stop. Also stop
+   if four or more draft pull requests from branches starting `agent/` are already open in this
+   repo or its siblings.
 
 ## Before writing code
 
