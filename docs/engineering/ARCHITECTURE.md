@@ -394,12 +394,22 @@ Tight single-source-of-truth helps correctness stay tractable:
 |---|---|
 | `repo/layout.py` | Every known path inside a modelling project |
 | `repo/yaml_io.py` | All YAML reads and writes |
-| `repo/git.py` | All `subprocess` calls to `git` |
+| `repo/git.py` | All `subprocess` calls to `git`, and what the git commands are: callers ask for what they want (`resolve_commit`, `ref_exists`, `revert_staged`), not `run_git` with arguments |
 | `operations/commit.py` | All commit creation + identity enforcement |
 | `schema/ids.py` | All ID generation |
 | `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`), and the verbs every kind shares |
 
 If you're touching one of these, pause and think — changes ripple.
+
+### The layers, as enforced
+
+`cli/` and `server/` are on top and neither imports the other; below them `operations/`, with `ai/`,
+`diff/` and `exporters/` beside it (these import each other); then `repo/`; then `schema/`. Nothing
+imports upward. The contracts are in `pyproject.toml` (`[tool.importlinter]`) and
+`tests/test_layering.py` runs them; an import inside a function counts. The same test holds two more
+rules, each with a per-file list of exceptions that only shrinks (`tests/layering_exceptions.txt`): no
+module imports another package's private name, and nothing outside `repo/` calls `run_git`. It also
+keeps the `.graph-tooling` path in `repo/layout.py` alone.
 
 ## Operations, described once
 

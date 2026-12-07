@@ -367,7 +367,7 @@ def _section_foundation(rep: _Report) -> None:
         rep.out.append("")
         try:
             head_ts = git_repo.commit_timestamp(
-                git_repo.run_git(["rev-parse", "HEAD"], cwd=rep.paths.root).stdout.strip(),
+                git_repo.head_sha(rep.paths.root),
                 rep.paths.root,
             )
             utc = head_ts.astimezone(UTC)

@@ -107,7 +107,7 @@ def _claims(paths, section: str) -> list[str]:
 
 
 def _mermaid(paths, entities, edges) -> str:
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations import decision_tree as dt
 
     p = dt.analyse(root=paths.root)
@@ -120,7 +120,7 @@ def _mermaid(paths, entities, edges) -> str:
     def walk(d: dict[str, Any]) -> str:
         nid = f"n{counter[0]}"
         counter[0] += 1
-        text = _mermaid_text(d["node"])
+        text = mermaid_text(d["node"])
         if d["type"] == "decision":
             lines.append(f'    {nid}["{text}<br/>EV {d["ev"]:,.4g}"]')
         elif d["type"] == "chance":
@@ -129,7 +129,7 @@ def _mermaid(paths, entities, edges) -> str:
             lines.append(f'    {nid}>"{text}<br/>{d["payoff"]:,.4g}"]')
         for b in d.get("branches", []):
             child = walk(b["to"])
-            label = _mermaid_text(b["label"]) + (f" {b['probability']:.3g}" if b["probability"] is not None else "")
+            label = mermaid_text(b["label"]) + (f" {b['probability']:.3g}" if b["probability"] is not None else "")
             if b["chosen"]:
                 chosen.append(sum(1 for ln in lines if " --> " in ln))
             lines.append(f'    {nid} -->|"{label}"| {child}')

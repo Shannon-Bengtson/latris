@@ -140,15 +140,14 @@ def status(root: Path | None = None) -> HistoryStatus:
 def _revert(root: Path, shas: list[str], *, subject: str, trailer: str) -> str:
     """Revert ``shas`` (given newest first) as one commit."""
     try:
-        git.run_git(["revert", "--no-commit", *shas], cwd=root)
+        git.revert_staged(root, shas)
     except git.GitError as exc:
-        git.run_git(["revert", "--abort"], cwd=root, check=False)
         raise CannotUndo("This change can't be taken back by itself: later changes build on it.") from exc
     try:
         return auto_commit(root, subject=subject, paths=[], trailers=[trailer], allow_empty=True)
     finally:
         # ``revert --no-commit`` leaves a sequencer state behind; the commit above ends it.
-        git.run_git(["revert", "--quit"], cwd=root, check=False)
+        git.revert_done(root)
 
 
 def undo(root: Path | None = None) -> tuple[str, str]:

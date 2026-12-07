@@ -33,6 +33,8 @@ def contained_path(base: Path, candidate: Path) -> Path:
     return candidate
 
 STATE_DIR_NAME = ".graph-tooling"
+# The lineage node's path inside a project, as git names it (for reading it at another commit or branch).
+LINEAGE_NODE_REL = f"{STATE_DIR_NAME}/lineage-node.yaml"
 VERSION_FILE_NAME = "version"
 
 

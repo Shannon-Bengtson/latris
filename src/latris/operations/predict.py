@@ -28,7 +28,7 @@ from latris.operations.maturity import Ladder, Ladders
 from latris.operations.predictors import Candidate, Predictor
 from latris.operations.units import with_units
 from latris.repo import git
-from latris.repo.layout import ProjectPaths, pinned_cache_dir
+from latris.repo.layout import LINEAGE_NODE_REL, STATE_DIR_NAME, ProjectPaths, pinned_cache_dir
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_from_string
 from latris.schema.contract import Contract, ContractInput
@@ -65,9 +65,6 @@ class Pin:
     written_with: str | None = None  # the latris the milestone was marked with (None: no milestone named)
 
 
-_LINEAGE_NODE = ".graph-tooling/lineage-node.yaml"
-
-
 def _version_refs(paths: ProjectPaths) -> list[tuple[Any, str]]:
     """Every version git has here, as (its lineage node or None, the ref to read it at): local branches
     first, then remote-tracking ones. A fresh clone has only its default branch locally; the other
@@ -75,16 +72,15 @@ def _version_refs(paths: ProjectPaths) -> list[tuple[Any, str]]:
     from latris.schema.lineage import LineageNode
 
     refs = [b for b in ("main", *git.list_branches(paths.root, pattern="lineage/*"))]
-    for remote in git.run_git(["remote"], cwd=paths.root, check=False).stdout.split():
+    for remote in git.list_remotes(paths.root):
         refs += [f"{remote}/{b}" for b in git.list_remote_branches(paths.root, remote)
                  if b == "main" or b.startswith("lineage/")]
     out: list[tuple[Any, str]] = []
     for ref in refs:
-        if git.run_git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=paths.root,
-                       check=False).returncode != 0:
+        if not git.ref_exists(paths.root, ref):
             continue
         try:
-            node = load_model_from_string(LineageNode, git.show_file(paths.root, ref, _LINEAGE_NODE))
+            node = load_model_from_string(LineageNode, git.show_file(paths.root, ref, LINEAGE_NODE_REL))
         except (git.GitError, ValueError):  # main before a version is named has no record; or it can't be read
             node = None
         out.append((node, ref))
@@ -187,18 +183,18 @@ def resolve_ref(ref: str, paths: ProjectPaths) -> str:
 def materialise(commit: str, paths: ProjectPaths) -> Path:
     """A folder holding the project exactly as it was at ``commit`` (exported once, then reused)."""
     dest = pinned_cache_dir() / commit
-    if (dest / ".graph-tooling").is_dir():
+    if (dest / STATE_DIR_NAME).is_dir():
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f"{commit[:12]}-", dir=dest.parent)) / "tree"
     try:
         git.export_commit(paths.root, commit, staging)
-        if not (staging / ".graph-tooling").is_dir():
+        if not (staging / STATE_DIR_NAME).is_dir():
             raise ValueError(f"commit {commit[:10]} is not a Latris project")
         try:
             staging.rename(dest)
         except OSError:  # another process exported it first
-            if not (dest / ".graph-tooling").is_dir():
+            if not (dest / STATE_DIR_NAME).is_dir():
                 raise
     finally:
         git.remove_tree(staging.parent)

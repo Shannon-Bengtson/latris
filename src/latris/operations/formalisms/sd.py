@@ -638,7 +638,7 @@ _SHAPES = {
 
 def _mermaid(paths, entities, edges) -> str:  # noqa: ANN001
     """Stocks as boxes, flows as hexagons, sources and sinks as circles; flows thick, links with polarity."""
-    from latris.exporters.mermaid import _mermaid_text, polarities
+    from latris.exporters.mermaid import mermaid_text, polarities
     from latris.operations import sd as sd_ops
 
     roles = {r.target_id: r.value for r in sd_ops.get_roles(root=paths.root).entries}
@@ -649,14 +649,14 @@ def _mermaid(paths, entities, edges) -> str:  # noqa: ANN001
     lines = ["flowchart LR"]
     for e in entities:
         left, right = _SHAPES.get(roles.get(e.id, ""), ('["', '"]'))
-        lines.append(f"    {alias[e.id]}{left}{_mermaid_text(e.label)}{right}")
+        lines.append(f"    {alias[e.id]}{left}{mermaid_text(e.label)}{right}")
     for e in edges:
         if e.from_id not in alias or e.to_id not in alias:
             continue
         if e.kind == "flow":
             lines.append(f"    {alias[e.from_id]} ==> {alias[e.to_id]}")
         elif polarity.get(e.id):
-            lines.append(f'    {alias[e.from_id]} -->|"{_mermaid_text(polarity[e.id])}"| {alias[e.to_id]}')
+            lines.append(f'    {alias[e.from_id]} -->|"{mermaid_text(polarity[e.id])}"| {alias[e.to_id]}')
         else:
             lines.append(f"    {alias[e.from_id]} --> {alias[e.to_id]}")
     return "\n".join(lines) + "\n"

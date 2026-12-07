@@ -237,7 +237,7 @@ _SHAPES = {"input": ('(["', '"])'), "parameter": ('("', '")'), "computed": ('["'
 
 def _mermaid(paths, entities, edges) -> str:  # noqa: ANN001
     """Inputs and parameters on the left with their values, formulas to the right; an arrow is "is read by"."""
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations import equation_model as eq
 
     m = eq.load(root=paths.root, check_units=False)
@@ -248,11 +248,11 @@ def _mermaid(paths, entities, edges) -> str:  # noqa: ANN001
     lines = ["flowchart LR"]
     for i in ids:
         left, right = _SHAPES[m.roles[i]]
-        text = _mermaid_text(m.labels[i])
+        text = mermaid_text(m.labels[i])
         if i in m.values:
-            text += f"<br/>{_mermaid_text(_v(m.values[i].value, m.values[i].units))}"
+            text += f"<br/>{mermaid_text(_v(m.values[i].value, m.values[i].units))}"
         elif i in m.formulas and _u(m.formulas[i].units):
-            text += f"<br/>{_mermaid_text(_u(m.formulas[i].units))}"
+            text += f"<br/>{mermaid_text(_u(m.formulas[i].units))}"
         lines.append(f"    {alias[i]}{left}{text}{right}")
     for i in ids:
         lines += [f"    {alias[d]} --> {alias[i]}" for d in m.reads.get(i, []) if d in alias]

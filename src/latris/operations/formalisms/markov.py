@@ -124,7 +124,7 @@ def _claims(paths, section: str) -> list[str]:
 
 
 def _mermaid(paths, entities, edges) -> str:
-    from latris.exporters.mermaid import _mermaid_text
+    from latris.exporters.mermaid import mermaid_text
     from latris.operations import markov
 
     m = markov.load(root=paths.root)
@@ -134,7 +134,7 @@ def _mermaid(paths, entities, edges) -> str:
     leaving = {a for a, _ in m.edges.values()}
     lines = ["flowchart LR"]
     for st in m.states:
-        text = _mermaid_text(m.labels[st])
+        text = mermaid_text(m.labels[st])
         lines.append(f'    {alias[st]}(["{text}"])' if st in leaving else f'    {alias[st]}[["{text}"]]')
     for e, (a, b) in m.edges.items():
         base = m.prob(e, None)
