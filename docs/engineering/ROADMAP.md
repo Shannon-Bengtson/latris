@@ -79,8 +79,6 @@ every formula and parameter stays one a person can source, check and challenge.
 
 ## Easy, but needs a decision first ([#54](https://github.com/Shannon-Bengtson/latris/issues/54))
 
-- **`DoWhy` (MIT)** — refutation tests on top of DAG effect estimation; heavy dependency, so
-  `statsmodels` first.
 - **MDP value iteration** — trivial maths, narrow audience.
 - **Fishbone** — better as a CLD template than a type.
 - **State machine, flowchart, Petri net, HMM** — weak fit with the causal
