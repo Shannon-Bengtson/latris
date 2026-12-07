@@ -53,8 +53,8 @@ _WRITTEN: tuple[Foundation, ...] = (
             "and propagating qualitative effects along paths"
         ),
         limits=(
-            "Ambiguous polarity (~) is reported as unknown, not guessed; loop enumeration "
-            "is capped and raises beyond it."
+            "Ambiguous polarity (~) is reported as unknown, not guessed; a densely linked map can have "
+            "more loops than can be listed, and listing then stops at a limit and says so."
         ),
     ),
     Foundation(

@@ -41,14 +41,21 @@ def _polarity_map(paths: ProjectPaths) -> dict[str, str]:
 
 
 def analyse_loops(root: Path | None = None) -> list[ga.Loop]:
-    """All feedback loops — causal links plus stock-and-flow structure — R/B-classified."""
+    """The feedback loops — causal links plus stock-and-flow structure — R/B-classified; the first
+    ``graph_analysis.MAX_LOOPS`` of them (:func:`analyse_loops_listed` also says whether there are more)."""
+    return analyse_loops_listed(root)[0]
+
+
+def analyse_loops_listed(root: Path | None = None) -> tuple[list[ga.Loop], bool]:
+    """The feedback loops, R/B-classified, and whether listing stopped at ``graph_analysis.MAX_LOOPS`` with
+    more to find."""
     from latris.operations.feedback import feedback_edges, link_polarity
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     polarity = {**link_polarity(substrate.edges, paths), **_polarity_map(paths)}
-    raw = ga.find_all_loops(feedback_edges(substrate.edges, paths))
-    return [ga.classify_loop(loop, polarity) for loop in raw]
+    raw, more = ga.find_loops(feedback_edges(substrate.edges, paths))
+    return [ga.classify_loop(loop, polarity) for loop in raw], more
 
 
 def loop_model_types(loops: list[ga.Loop], root: Path | None = None) -> list[list[str]]:

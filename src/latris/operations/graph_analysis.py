@@ -189,11 +189,48 @@ class TooManyLoops(ValueError):
     """More elementary circuits than the caller's ``max_loops``."""
 
 
-def find_all_loops(edges: Sequence[_HasDirection], *, max_loops: int | None = None) -> list[Loop]:
-    """Find all elementary circuits using Johnson's algorithm.
+# How many loops a report, a check or a prompt lists before it stops and says so. The number of elementary
+# circuits grows exponentially with how densely a map is linked; the time between two circuits doesn't
+# (Johnson 1975: at most the map's size), so stopping at a count bounds the time.
+MAX_LOOPS = 1000
 
-    ``max_loops`` stops enumeration (raising :class:`TooManyLoops`) once more
-    circuits than that are found — loop counts can grow factorially.
+
+class _Enough(Exception):
+    pass
+
+
+def find_all_loops(edges: Sequence[_HasDirection], *, max_loops: int | None = None) -> list[Loop]:
+    """Every elementary circuit, or :class:`TooManyLoops` when there are more than ``max_loops``: for an
+    analysis that is wrong on part of the loops. With no ``max_loops`` nothing bounds the time; anything
+    that reports loops uses :func:`find_loops`."""
+    loops, more = _circuits(edges, max_loops)
+    if more:
+        raise TooManyLoops(f"more than {max_loops} feedback loops")
+    return loops
+
+
+def find_loops(edges: Sequence[_HasDirection], *, limit: int = MAX_LOOPS) -> tuple[list[Loop], bool]:
+    """The first ``limit`` elementary circuits, and whether there are more. The order is fixed (by factor
+    id), so the same map gives the same loops; they are not the shortest or the most important ones."""
+    return _circuits(edges, limit)
+
+
+def has_loop(edges: Sequence[_HasDirection]) -> bool:
+    """Whether any circuit exists, without listing them."""
+    try:
+        topological_sort(edges)
+    except ValueError:
+        return True
+    return False
+
+
+def loop_count(n: int, more: bool) -> str:
+    """How a count of loops reads when listing may have stopped: ``12``, or ``more than 1000``."""
+    return f"more than {n}" if more else str(n)
+
+
+def _circuits(edges: Sequence[_HasDirection], stop_after: int | None) -> tuple[list[Loop], bool]:
+    """Elementary circuits by Johnson's algorithm, up to ``stop_after`` of them, and whether one more exists.
 
     Based on Donald B. Johnson, "Finding all the elementary circuits
     of a directed graph", SIAM J. Computing, 4(1), 1975, pp. 77–84.
@@ -242,8 +279,8 @@ def find_all_loops(edges: Sequence[_HasDirection], *, max_loops: int | None = No
                         edge_ids=tuple(cycle_edges),
                     )
                 )
-                if max_loops is not None and len(result) > max_loops:
-                    raise TooManyLoops(f"more than {max_loops} feedback loops")
+                if stop_after is not None and len(result) > stop_after:
+                    raise _Enough
                 found = True
             elif w not in blocked_set and _circuit(w, s):
                 found = True
@@ -264,9 +301,12 @@ def find_all_loops(edges: Sequence[_HasDirection], *, max_loops: int | None = No
         blocked_set: set[str] = set()
         b_lists: dict[str, set[str]] = defaultdict(set)
         stack: list[str] = []
-        _circuit(s, s)
+        try:
+            _circuit(s, s)
+        except _Enough:
+            return result[:stop_after], True
 
-    return result
+    return result, False
 
 
 def classify_loop(

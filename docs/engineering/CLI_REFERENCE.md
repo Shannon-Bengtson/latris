@@ -545,7 +545,7 @@ The routes take the same fields, flat: `POST /api/ranges` (`target`, `distributi
 ## Graph Analysis
 
 ```bash
-latris analyse loops
+latris analyse loops                                    # R/B-classified; a densely linked map has more loops than can be listed, so it stops at a limit and says so (--json: more)
 latris analyse propagate <variable>
 latris analyse d-sep <x> <y> [--given <z> ...]
 latris analyse blanket <variable>
