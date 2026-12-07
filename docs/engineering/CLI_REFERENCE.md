@@ -553,11 +553,12 @@ latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
 latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|random] [--target R]
     [--state S -e "Factor=state" ... (BN)] [--variable V ... (SD)] [--scenario NAME] [--set "name=value" (SD settings)]
-    [--option "name=value" ...] [--no-record]
+    [--threshold "Variable < value [units] [at T]" ... (SD)] [--option "name=value" ...] [--no-record]
     # how sure the result is: every value with a range (`range set`) sampled together, the model rerun each
     # time. The type's own analysis: a Monte Carlo (ft-, bt-, et-, eq-, sd-, bn-monte-carlo) or, for a decision
     # tree or Markov model, a PSA (dt-psa, markov-psa). --option passes any other option of it
-    # (`GET /api/analyses` lists them), JSON where it parses
+    # (`GET /api/analyses` lists them), JSON where it parses. --threshold (system dynamics; <, >, <=, >=)
+    # gives the share of the runs that meet it at T, or at the end, with its Monte Carlo standard error
 latris analyse sensitivity [--type T] --method sobol|morris|tornado|sweep [-n N] [--seed S] [--output R]
     [--target R] [--variable V --metric M --pct P (SD)] [--state S -e "Factor=state" ... (BN)]
     [--input I --low X --high X --steps N (equation model sweep)] [--set ...] [--option ...] [--no-record]

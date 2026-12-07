@@ -562,7 +562,8 @@ _WRITTEN: tuple[Foundation, ...] = (
         applies_to=("sd",),
         method="Uncertainty by Latin-hypercube sampling",
         citation="McKay, Beckman & Conover (1979), *Technometrics* 21(2)",
-        used_for="seeded sampling of uncertain constants with percentile bands and Spearman rank correlations",
+        used_for="seeded sampling of uncertain constants with percentile bands and Spearman rank correlations, and "
+                 "the share of runs that meet a stated threshold with its binomial standard error",
         limits="Capped at 1000 runs; rank correlations only, no variance decomposition.",
     ),
     Foundation(

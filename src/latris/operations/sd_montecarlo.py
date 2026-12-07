@@ -11,6 +11,9 @@ correlation between each sampled parameter and the variable's end value.
 That, together with each range's provenance, is what lets a report say
 "the spread comes mostly from the dispersal rate, whose range is AI-proposed".
 
+A threshold ("Stock < 30 at 10") is answered from the same runs: the share of them that meet it, with its
+Monte Carlo error (:func:`parse_threshold`, :func:`_threshold_rows`).
+
 The draws and the runs are the shared Monte Carlo's (``operations/monte_carlo.py``), on the model as a
 problem whose outputs are series (:func:`series_problem`).
 """
@@ -18,6 +21,7 @@ problem whose outputs are series (:func:`series_problem`).
 from __future__ import annotations
 
 import math
+import re
 import time
 from typing import Any
 
@@ -56,6 +60,84 @@ def resolve_variables(model: SDModel, names: list[str] | None) -> list[str]:
             raise ValueError(f"{n!r} is not a stock, flow or auxiliary of this model; choose from: {known}")
         out.append(v)
     return list(dict.fromkeys(out))
+
+
+_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+_THRESHOLD = re.compile(rf"^\s*(?P<name>.+?)\s*(?P<op><=|>=|<|>)\s*(?P<value>{_NUMBER})(?P<rest>.*)$")
+_AT = re.compile(rf"(?:^|\s)at\s+(?P<at>{_NUMBER})\s*$")
+_MEETS = {"<": lambda x, v: x < v, "<=": lambda x, v: x <= v, ">": lambda x, v: x > v, ">=": lambda x, v: x >= v}
+
+
+def parse_threshold(text: str) -> dict[str, Any]:
+    """``"Stock < 30 tonne at 10"`` → the variable named, the comparison, the value, its units (if given)
+    and the time (if given; otherwise the end of the run)."""
+    m = _THRESHOLD.match(text or "")
+    if m is None:
+        raise ValueError(f"a threshold reads 'Variable < value [units] [at T]' (or >, <=, >=), got {text!r}")
+    rest = m["rest"]
+    at = _AT.search(rest)
+    units = (rest[:at.start()] if at else rest).strip()
+    return {"name": m["name"], "op": m["op"], "value": float(m["value"]), "units": units or None,
+            "at": float(at["at"]) if at else None}
+
+
+def _in_model_units(value: float, given: str | None, own: str, label: str) -> float:
+    """A threshold's value in the variable's own units."""
+    if given is None or given == own:
+        return value
+    from latris.operations.units import parse_unit, quantity
+
+    try:
+        return float(quantity(value, given).to(parse_unit(own)).magnitude)
+    except Exception as exc:  # noqa: BLE001 - pint raises its own errors for unknown and incompatible units
+        raise ValueError(f"{label} is in {own or 'no units'}: a threshold in {given} can't be compared with "
+                         "it") from exc
+
+
+def resolve_thresholds(model: SDModel, texts: list[str] | None, times: list[float],
+                       units: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Each threshold with its variable found, its value in the variable's units and its time as the run's
+    nearest reported time. ``units``: the run's units by variable, once it has run."""
+    out = []
+    for text in texts or []:
+        said = parse_threshold(text)
+        (v,) = resolve_variables(model, [said["name"]])
+        label = model.labels[v]
+        at = said["at"]
+        if at is not None and not times[0] <= at <= times[-1]:
+            raise ValueError(f"{text!r}: the run covers {times[0]:g} to {times[-1]:g}, so it has no value at {at:g}")
+        index = len(times) - 1 if at is None else min(range(len(times)), key=lambda i: abs(times[i] - at))
+        own = (units or model.unit_text).get(v, "")
+        out.append({"asked": text, "variable": v, "op": said["op"],
+                    "value": _in_model_units(said["value"], said["units"], own, label), "index": index})
+    return out
+
+
+def _threshold_rows(resolved: list[dict[str, Any]], collected: dict[str, list[list[float]]],
+                    times: list[float]) -> list[dict[str, Any]]:
+    """The share of the runs that meet each threshold, with its Monte Carlo standard error.
+
+    The error is the binomial one, sqrt(p(1−p)/n): right for random sampling, and no smaller than the true
+    error under Latin hypercube sampling, which only reduces it."""
+    rows = []
+    for t in resolved:
+        values = [row[t["index"]] for row in collected[t["variable"]]]
+        n = len(values)
+        met = sum(1 for x in values if _MEETS[t["op"]](x, t["value"]))
+        share = met / n
+        rows.append({"asked": t["asked"], "variable": t["variable"], "op": t["op"], "value": _r(t["value"]),
+                     "at": _r(times[t["index"]]), "met": met, "runs": n, "share": _r(share),
+                     "se": _r(math.sqrt(share * (1 - share) / n))})
+    return rows
+
+
+def describe_threshold(payload: dict[str, Any], row: dict[str, Any]) -> str:
+    """'PM2.5 Load < 120 tonne at 10 year: 83% of runs (166 of 200; ±2.7 points)'."""
+    v = row["variable"]
+    units = payload["units"].get(v, "")
+    return (f"{payload['labels'][v]} {row['op']} {row['value']:g}{' ' + units if units else ''} at "
+            f"{row['at']:g} {payload['time_units']}: {row['share']:.0%} of runs ({row['met']} of {row['runs']}; "
+            f"±{row['se'] * 100:.1f} points)")
 
 
 def _with_draw(model: SDModel, draw: dict[str, float]) -> SDModel:
@@ -186,8 +268,13 @@ def monte_carlo(
     variables: list[str] | None = None,
     scenario: SDScenario | None = None,
     max_seconds: float = 60.0,
+    thresholds: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Run ``runs`` sampled simulations and summarise the chosen variables as percentile bands."""
+    """Run ``runs`` sampled simulations and summarise the chosen variables as percentile bands.
+
+    ``thresholds``: each 'Variable < value [units] [at T]' (or >, <=, >=) is answered with the share of the
+    runs that meet it at T (the end of the run when no time is given). A variable a threshold names is
+    followed too."""
     if not 2 <= runs <= MAX_RUNS:
         raise ValueError(f"runs must be between 2 and {MAX_RUNS}")
     base, uncertain, skipped = _uncertain(model, specs, scenario)
@@ -196,6 +283,8 @@ def monte_carlo(
     reference = simulate(base)
     if not reference.success:
         raise ValueError(f"the baseline run failed before sampling: {reference.message}")
+    asked = resolve_thresholds(base, thresholds, list(reference.times), reference.units)
+    var_ids = list(dict.fromkeys([*var_ids, *(t["variable"] for t in asked)]))
     n_times = len(reference.times)
     started = time.perf_counter()
     draws = mc.draw(series_problem(base, uncertain, var_ids, n_times), runs, seed=seed, sampling=sampling)
@@ -233,6 +322,7 @@ def monte_carlo(
         "bands": bands,
         "end": end,
         "influence": influence,
+        **({"thresholds": _threshold_rows(asked, collected, list(reference.times))} if asked else {}),
         "seconds": round(time.perf_counter() - started, 3),
     }
 

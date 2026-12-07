@@ -1585,6 +1585,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "unset-role", "Airshed volume"])
     ex.run(["node", "remove", "Airshed volume"])
     ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5"])
+    ex.note("The question asked of a spread is often a threshold: what is the chance the load stays below 150 "
+            "tonne by year 10, or has passed 100 by year 5? `--threshold` answers it from the same runs: the "
+            "share that meet it, with its Monte Carlo error.")
+    ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5",
+            "--threshold", "PM2.5 Load < 150 tonne", "--threshold", "PM2.5 Load > 100 at 5"])
 
     # ── 7.13 SD sensitivity ───────────────────────────────────────────
     ex.section(

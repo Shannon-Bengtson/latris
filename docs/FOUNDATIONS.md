@@ -156,7 +156,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   expanded into stock-and-flow structure (Sterman 2000, ch. 11);
   unit-checked scenario overrides with provenance (`latris sd …`); uncertainty
   by seeded Latin-hypercube sampling (McKay, Beckman & Conover 1979) with
-  percentile bands and Spearman rank correlations; one-at-a-time sensitivity;
+  percentile bands and Spearman rank correlations, and for a stated
+  threshold the share of the runs that meet it with its binomial standard
+  error √(p(1−p)/n) (an upper bound under Latin-hypercube sampling, which
+  only lowers it); one-at-a-time sensitivity;
   per-step loop dominance scores with dominant loops flagged
   (`latris sd loops`). Calibration to data (`latris sd calibrate`): least
   squares (trust-region reflective; Branch, Coleman & Li 1999) on the linear

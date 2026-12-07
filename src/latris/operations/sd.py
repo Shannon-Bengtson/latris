@@ -712,9 +712,11 @@ def run_monte_carlo(
     max_seconds: float = 60.0,
     settings: dict | None = None,
     apply_to_all: list[str] | None = None,
+    thresholds: list[str] | None = None,
     root: Path | None = None,
 ) -> dict:
-    """Sample every value that has an uncertainty range and summarise the runs as bands."""
+    """Sample every value that has an uncertainty range and summarise the runs as bands; with ``thresholds``
+    ('Variable < value [units] [at T]'), also the share of the runs that meet each."""
     from latris.operations import sd_montecarlo
 
     paths = require_project(root)
@@ -723,7 +725,7 @@ def run_monte_carlo(
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_montecarlo.monte_carlo(
         model, {k: v for k, v in ranges.by_target("sd", paths).items() if k not in fixed}, runs=runs, seed=seed,
-        sampling=sampling, variables=variables, scenario=chosen, max_seconds=max_seconds,
+        sampling=sampling, variables=variables, scenario=chosen, max_seconds=max_seconds, thresholds=thresholds,
     )
     if world:
         payload["world"] = world
@@ -732,17 +734,21 @@ def run_monte_carlo(
 
 def record_monte_carlo(payload: dict, *, root: Path | None = None) -> tuple[str, str]:
     from latris.operations.analysis_results import record_result
-    from latris.operations.sd_montecarlo import describe_end
+    from latris.operations.sd_montecarlo import describe_end, describe_threshold
 
     scenario = payload.get("scenario")
+    thresholds = payload.get("thresholds") or []
     summary = (
         f"Monte Carlo, {payload['succeeded']}/{payload['runs']} runs ({payload['sampling']}, seed {payload['seed']}"
         f"{', scenario ' + scenario if scenario else ''}): "
-        + "; ".join(describe_end(payload, v) for v in payload["variables"])
+        + "; ".join([*(describe_end(payload, v) for v in payload["variables"]),
+                     *(describe_threshold(payload, t) for t in thresholds)])
     )
+    asked = "|" + ";".join(t["asked"] for t in thresholds) if thresholds else ""
     sha, run = record_result(
         kind="sd-monte-carlo",
-        key=f"sd-monte-carlo|{scenario or 'baseline'}|{','.join(payload['variables'])}" + _world_key(payload),
+        key=f"sd-monte-carlo|{scenario or 'baseline'}|{','.join(payload['variables'])}" + asked
+            + _world_key(payload),
         payload=payload,
         purpose="sensitivity-analysis",
         algorithm=f"monte-carlo[{payload['sampling']}]; {payload['algorithm']}",
@@ -752,6 +758,7 @@ def record_monte_carlo(payload: dict, *, root: Path | None = None) -> tuple[str,
         hyperparameters={
             **payload["settings"], "runs": payload["runs"], "sampling": payload["sampling"],
             "variables": payload["variables"], "scenario": scenario,
+            **({"thresholds": [t["asked"] for t in thresholds]} if thresholds else {}),
         },
         scenarios=[scenario] if scenario else None,
         uncertainty=True,
