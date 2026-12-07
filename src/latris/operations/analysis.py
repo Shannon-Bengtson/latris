@@ -124,7 +124,10 @@ def infer_fcm(
     clamped: dict[str, float] | None = None,
     settings: FCMSettings | None = None,
 ) -> FCMInferenceResult:
-    """Run FCM inference to steady state from a project's edges + weights."""
+    """Run FCM inference to steady state from a project's edges + weights, with the model's stored settings
+    (``operations/fcm.py``) unless ``settings`` are given."""
+    from latris.operations import fcm
+
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     from latris.operations import formalisms
@@ -138,7 +141,7 @@ def infer_fcm(
         entity_ids,
         initial_activations=initial_activations,
         clamped=clamped,
-        settings=settings,
+        settings=settings or fcm.get_settings(root=paths),
     )
 
 
@@ -150,7 +153,11 @@ def fcm_steady_state(
     root: Path | None = None,
 ) -> dict[str, Any]:
     """FCM inference as a result: factors named by label (as a build spec names them), each factor's
-    activation at the end, ranked, whether it settled, and the scenario (``clamp``) it ran under."""
+    activation at the end, ranked, whether it settled, and the scenario (``clamp``) it ran under.
+
+    It runs with the model's stored settings, with ``settings`` (those not ``None``) over them for this run;
+    the result's ``settings`` are what it ran with that isn't the default."""
+    from latris.operations import fcm
     from latris.operations._resolve import resolve_target
 
     paths = require_project(root)
@@ -161,9 +168,9 @@ def fcm_steady_state(
         for k, v in (values or {}).items():
             if not 0.0 <= float(v) <= 1.0:
                 raise ValueError(f"{name} {k} = {v}: activations run from 0 to 1")
-    given = {k: v for k, v in (settings or {}).items() if v is not None}
+    used, given = fcm.for_run(paths, settings)
     result = infer_fcm(paths.root, initial_activations=ids(initial) or None, clamped=ids(clamp) or None,
-                       settings=FCMSettings(**given) if given else None)
+                       settings=used)
     clamped = ids(clamp)
     ranked = sorted(result.activations.items(), key=lambda kv: -kv[1])
     return {

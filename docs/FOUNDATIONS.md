@@ -133,7 +133,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   previous activation is added, `A ← f(A + A·W)`: the rule of Stylios &
   Groumpos (2000, 2004) that most applied FCM work uses. The two rules settle
   at different levels; the `tank-process-fcm` replication reproduces
-  Papageorgiou & Groumpos's (2004) equilibrium with the second.
+  Papageorgiou & Groumpos's (2004) equilibrium with the second. The rule,
+  the transfer function and its steepness are the model's settings
+  (`latris fcm set-settings`), stored with it, so inference, `latris predict`
+  and the tests of the model run the same rule; a run can override one.
 - **Limits.** Fixed-point analysis only. A run that does not converge is
   flagged `converged=False`; limit cycles are not detected or classified.
 

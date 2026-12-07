@@ -45,3 +45,18 @@ def test_its_place_is_a_formalise_value(project) -> None:
     root, _ = project
     spec = create_app(project_root=root).openapi()
     assert spec["paths"]["/api/fcm/weight"]["post"]["x-latris-place"] == "formalise.values"
+
+
+def test_settings_are_read_and_set(project) -> None:
+    """GET and POST /api/fcm/settings: the settings the map runs with, the same store as `latris fcm settings`."""
+    from latris.operations import fcm
+
+    root, _ = project
+    client = TestClient(create_app(project_root=root))
+    assert client.get("/api/fcm/settings").json()["memory"] is False
+    r = client.post("/api/fcm/settings", json={"memory": True, "lambda_steepness": 2})
+    assert r.status_code == 200, r.text
+    assert fcm.differing(fcm.get_settings(root=root)) == {"memory": True, "lambda_steepness": 2.0}
+    assert client.get("/api/fcm/settings").json()["transfer_function"] == "sigmoid"  # what wasn't given stays
+    assert client.post("/api/fcm/settings", json={}).status_code == 422
+    assert client.post("/api/fcm/settings", json={"transfer_function": "relu"}).status_code == 422

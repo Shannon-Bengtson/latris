@@ -113,6 +113,10 @@ def build(inp: BuildInput, ctx: OpContext) -> Done[BuildResult | BuildPreview]:
     - ``interpretation``: section, prose, by (ai | human)
     - ``outcome``: the factor the model explains (in a theory of change, the
       impact; in a fault tree or bow-tie, the top event)
+    - ``fcm``: settings (transfer_function: sigmoid | tanh | step,
+      lambda_steepness, memory, convergence_threshold, max_iterations) —
+      the inference settings the map runs with; a link's weight is on the
+      link
     - ``sd``: roles, stocks, constants, equations, tables, uncertainty
       (node, distribution, params, reason), scenarios (name, set:
       ["Variable=value units"], extends, description, reason)

@@ -110,3 +110,27 @@ def test_the_report_names_the_memory_rule(project):
     payload = {"activations": [], "converged": True, "iterations": 3, "clamp": {}, "initial": {}, "settings": {}}
     assert not any("Stylios" in line for line in _render(payload))
     assert any("Stylios" in line for line in _render({**payload, "settings": {"memory": True}}))
+
+
+def test_settings_are_shown_set_and_used_by_infer(project):
+    """`fcm set-settings` stores the rule; `fcm infer` runs it, and `--no-memory` overrides it for one run."""
+    _, _, _, _, e1, e2, e3 = project
+    for edge in (e1, e2, e3):
+        runner.invoke(app, ["fcm", "set-weight", edge.id, "0.6"])
+    shown = runner.invoke(app, ["fcm", "settings"])
+    assert shown.exit_code == 0 and "memory: False" in shown.stdout
+    kosko = runner.invoke(app, ["fcm", "infer", "--no-record"]).stdout
+
+    done = runner.invoke(app, ["fcm", "set-settings", "--memory", "--steepness", "2"])
+    assert done.exit_code == 0, done.output
+    shown = runner.invoke(app, ["fcm", "settings"]).stdout
+    assert "memory: True" in shown and "lambda steepness: 2.0" in shown
+    with_memory = runner.invoke(app, ["fcm", "infer", "--no-record"]).stdout
+    assert with_memory != kosko
+    # one run without memory: the stored steepness still applies, so it isn't the first run either
+    once = runner.invoke(app, ["fcm", "infer", "--no-record", "--no-memory"]).stdout
+    assert once not in (with_memory, kosko)
+
+    nothing = runner.invoke(app, ["fcm", "set-settings"])
+    assert nothing.exit_code != 0 and "give at least one setting" in nothing.output
+    assert runner.invoke(app, ["fcm", "set-settings", "--steepness", "0"]).exit_code != 0

@@ -1,11 +1,11 @@
 """The causal types — causal loop diagram, causal DAG and fuzzy cognitive map — as formalism plugins.
 
 They are made of the substrate itself (factors, links, polarity, weights on links), so they have no
-build-spec block, and CLD and DAG no command group of their own (FCM has ``latris fcm``); the shared
-interpretation, readiness and diagram code is written for them. What sets each apart is declared here,
-so shared code reads a field instead of testing the type's name: loop claims and polarity labels for the
-loop maps, acyclicity claims and a top-to-bottom diagram for the DAG, how a link's polarity or weight is
-stored and read (``LinkStore``), and an outcome that is an ordinary role
+build-spec block (FCM's holds only its inference settings), and CLD and DAG no command group of their own
+(FCM has ``latris fcm``); the shared interpretation, readiness and diagram code is written for them. What
+sets each apart is declared here, so shared code reads a field instead of testing the type's name: loop
+claims and polarity labels for the loop maps, acyclicity claims and a top-to-bottom diagram for the DAG,
+how a link's polarity or weight is stored and read (``LinkStore``), and an outcome that is an ordinary role
 (``latris view role <type> <factor> outcome``). DAG's effect estimation is an analysis layer on it
 (``dag_estimation.py``).
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, get_args
 
 from latris.operations.checks.problem import Problem
-from latris.operations.formalisms import Formalism, LinkStore, register
+from latris.operations.formalisms import ChatOp, Formalism, LinkStore, register
 from latris.schema import FloatEntry, FloatSet, Polarity, PolarityEntry, PolaritySet
 
 
@@ -96,6 +96,31 @@ register(_causal("cld", loop_claims=True, polarity_labels=True, signs_propagate=
                  link_store=_POLARITY))
 register(_causal("dag", acyclicity_claims=True, implies_independences=True, diagram_direction="TB",
                  source_label="Causal DAG"))
-register(_causal("fcm", loop_claims=True, source_label="FCM", link_attribute=("weight", "weight (float in [-1, +1])"),
+def _fcm_apply(block, _verified_by: str, root: Path) -> int:  # noqa: ANN001
+    from latris.operations import fcm
+
+    given = block.settings.model_dump(exclude_none=True) if block.settings else {}
+    if not given:
+        return 0
+    fcm.set_settings(root=root, **given)
+    return 1
+
+
+def _fcm_export(paths, _labels: dict[str, str]):  # noqa: ANN001, ANN202
+    """The block, when the map runs with anything but the defaults: a spec without it means the defaults."""
+    from latris.operations import fcm
+    from latris.schema.build_spec import SpecFcm, SpecFcmSettings
+
+    given = fcm.differing(fcm.get_settings(root=paths))
+    return SpecFcm(settings=SpecFcmSettings(**given)) if given else None
+
+
+register(_causal("fcm", spec_field="fcm", spec_check=lambda block, known, outcome: [], spec_apply=_fcm_apply,
+                 spec_export=_fcm_export, loop_claims=True,
+                 chat_ops=(ChatOp("formalise.definitions", "set_fcm_settings", ("settings",),
+                                  "The inference settings the map runs with: the transfer function and its "
+                                  "steepness, whether a factor keeps its own previous level (memory), and when "
+                                  "a run stops. Inference, predictions and tests all read them."),),
+                 source_label="FCM", link_attribute=("weight", "weight (float in [-1, +1])"),
                  link_attribute_step="formalise.values", link_store=_WEIGHT, cli=("latris.cli.fcm_cmd", "fcm"),
                  routes="latris.server.routes.fcm", predictor="latris.operations.predictors.fcm"))

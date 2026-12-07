@@ -777,7 +777,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="fcm",
-        values=("weight", "clamp", "initial"),
+        values=("weight", "clamp", "initial", "settings"),
         display_name="Fuzzy Cognitive Map",
         short_name="FCM",
         description="Weighted directed graph with edge strengths in [\u22121, +1]; cycles allowed.",

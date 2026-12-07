@@ -1,12 +1,14 @@
-"""Fuzzy cognitive maps: a link's weight and inference to a steady state (``latris fcm …``, ``/api/fcm``)."""
+"""Fuzzy cognitive maps: a link's weight, the inference settings and inference to a steady state
+(``latris fcm …``, ``/api/fcm``)."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
+from latris.schema.settings import FCMSettings
 
 MODEL_TYPE = "fcm"
 
@@ -55,15 +57,56 @@ def weights(inp: NoInput, ctx: OpContext) -> list[LinkWeight]:
                        weight=given.get(e.id), rung=RUNG_WORDS[on[e.id]]) for e in links]
 
 
+@operation("fcm.settings", cli="fcm settings", route=("GET", "/api/fcm/settings"), step="formalise.definitions",
+           output=FCMSettings, examples=[{}])
+def settings(inp: NoInput, ctx: OpContext) -> FCMSettings:
+    """The inference settings the map runs with: the transfer function and its steepness, whether a factor
+    keeps its own previous level (the rule with memory), and when a run stops."""
+    from latris.operations import fcm
+
+    return fcm.get_settings(root=ctx.root)
+
+
+class FCMSettingsInput(BaseModel):
+    transfer_function: Literal["sigmoid", "tanh", "step"] | None = Opt(
+        None, "--transfer", help="What squashes a factor's input to an activation: sigmoid | tanh | step.")
+    lambda_steepness: float | None = Opt(None, "--steepness", gt=0,
+                                         help="How sharply the transfer function turns (default 1).")
+    memory: bool | None = Opt(None, "--memory/--no-memory",
+                              help="Add each factor's own previous activation to what its links bring (Stylios & "
+                                   "Groumpos's rule); without it, Kosko's.")
+    convergence_threshold: float | None = Opt(
+        None, "--threshold", gt=0, help="Settled when no activation moves by more than this in a step.")
+    max_iterations: int | None = Opt(None, "--max-iterations", ge=1, help="Steps before a run gives up settling.")
+
+
+@operation("fcm.set-settings", cli="fcm set-settings", route=("POST", "/api/fcm/settings"),
+           step="formalise.definitions", mutates=True, output=FCMSettings,
+           examples=[{"memory": True}, {"transfer_function": "tanh", "lambda_steepness": 2}])
+def set_settings(inp: FCMSettingsInput, ctx: OpContext) -> Done[FCMSettings]:
+    """Set the inference settings the map runs with, stored with the model: `fcm infer`, `predict` and the
+    behaviour tests all read them. Only what you give changes."""
+    from latris.operations import fcm
+
+    given = inp.model_dump(exclude_none=True)
+    if not given:
+        raise ValueError("give at least one setting to change (`latris fcm set-settings --help`)")
+    s, sha = fcm.set_settings(root=ctx.root, **given)
+    return Done(s, sha)
+
+
 class InferInput(BaseModel):
     clamp: dict[str, float] = Opt({}, "--clamp", "-c", help="'Factor=value' held fixed, e.g. 'Price=1.0' "
                                                              "(repeatable).")
     initial: dict[str, float] = Opt({}, "--initial", "-i", help="'Factor=value' to start from (the rest start at "
                                                                  "0.5; repeatable).")
-    memory: bool = Opt(False, "--memory", help="Add each factor's own previous activation to what its links "
-                                               "bring (Stylios & Groumpos's rule).")
-    threshold: float | None = Opt(None, "--threshold", help="Settled when no activation moves by more than this "
-                                                            "in a step (default 0.001).")
+    memory: bool | None = Opt(None, "--memory/--no-memory",
+                              help="For this run, add each factor's own previous activation to what its links "
+                                   "bring (Stylios & Groumpos's rule), or don't. Default: the model's setting "
+                                   "(`latris fcm set-settings`).")
+    threshold: float | None = Opt(None, "--threshold", help="For this run, settled when no activation moves by "
+                                                            "more than this in a step. Default: the model's "
+                                                            "setting.")
     record: bool = Opt(True, "--record/--no-record", help="Save the result for reports, and log a run.")
 
     @field_validator("clamp", "initial", mode="before")
@@ -88,11 +131,12 @@ class Inference(BaseModel):
 @operation("fcm.infer", cli="fcm infer", route=("POST", "/api/fcm/infer"), step="analyse.base_case", mutates=True,
            output=Inference, examples=[{"record": False}, {"clamp": ["Workload=1.0"]}])
 def infer(inp: InferInput, ctx: OpContext) -> Done[Inference]:
-    """Run FCM inference to a steady state (recorded for reports, one result per clamp scenario)."""
+    """Run FCM inference to a steady state with the model's settings (recorded for reports, one result per
+    clamp scenario)."""
     from latris.operations.analysis import fcm_steady_state, record_fcm
 
     payload = fcm_steady_state(clamp=inp.clamp, initial=inp.initial, root=ctx.root,
-                               settings={"memory": inp.memory or None, "convergence_threshold": inp.threshold})
+                               settings={"memory": inp.memory, "convergence_threshold": inp.threshold})
     sha = run_id = None
     if inp.record:
         sha, run_id = record_fcm(payload, root=ctx.root)
