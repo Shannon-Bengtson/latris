@@ -103,6 +103,12 @@ def _monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
                     f"How wide is {top['label']} really? Its uncertainty range drives most of the spread in "
                     f"{p['labels'][v]} but is {_who(prm.get('origin'))} and not yet reviewed."
                 )
+    for row in p.get("thresholds") or []:
+        from latris.operations.sd_montecarlo import describe_threshold
+
+        claim = f"Across the sampled runs{on}, {describe_threshold(p, row)}."
+        out["answer_to_question"].append(claim)
+        out["confidence_assessment"].append(claim)
 
 
 def _options(p: dict[str, Any], out: dict[str, list[str]]) -> None:

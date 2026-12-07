@@ -43,7 +43,7 @@ Each is `latris sd …` on the command line (e.g. `latris check structure --type
 
 ## Uncertainty analysis (Monte Carlo)
 
-- **`latris analyse uncertainty`** — samples every value that has a range (`latris range set`) (Latin hypercube by default, `--seed` for repeatability, `--runs` up to 1000) and reports each variable's percentile bands over time (50/75/95/100% of runs) and which uncertain values drive the spread (rank correlation).
+- **`latris analyse uncertainty`** — samples every value that has a range (`latris range set`) (Latin hypercube by default, `--seed` for repeatability, `--runs` up to 1000) and reports each variable's percentile bands over time (50/75/95/100% of runs) and which uncertain values drive the spread (rank correlation). For a threshold question ("what is the chance the stock stays below 30 by year 10?"), add `--threshold "Stock < 30 at 10"` (or `>`; units after the value are converted; without `at`, the end of the run; repeatable): the result, the report and the interpretation's claims give the share of the runs that meet it, with its Monte Carlo standard error.
 
 ## Sensitivity analysis
 

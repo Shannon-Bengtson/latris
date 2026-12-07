@@ -256,7 +256,8 @@ _WRITTEN: tuple[Foundation, ...] = (
             "evaluating formulas in dependency order with every value carrying its units, so a dimensionally "
             "inconsistent formula is refused; comparing named scenarios; one-at-a-time sweeps of an input with the "
             "elasticity at the reference value; and Monte Carlo propagation of the stated ranges through the "
-            "formulas, with rank correlations for what drives the spread"
+            "formulas, with rank correlations for what drives the spread and the share of the runs that meet "
+            "a stated threshold"
         ),
         limits=(
             "Explicit formulas only: a circular set is refused, not solved, and there are no lookup tables or "
@@ -475,7 +476,8 @@ _WRITTEN: tuple[Foundation, ...] = (
             "how sure a fault tree's top-event probability, a bow-tie's frequencies or an event tree's end-state "
             "frequencies are: a distribution (or a lognormal median and error factor) on each uncertain input, "
             "seeded Latin hypercube sampling through the model's own calculation, percentiles and the mean against "
-            "the point estimate, and Spearman rank correlation for what drives the spread"
+            "the point estimate, the share of the runs that meet a stated threshold, and Spearman rank "
+            "correlation for what drives the spread"
         ),
         limits=(
             "Inputs are sampled independently, except that each input takes one value per run wherever it appears "
@@ -562,7 +564,8 @@ _WRITTEN: tuple[Foundation, ...] = (
         applies_to=("sd",),
         method="Uncertainty by Latin-hypercube sampling",
         citation="McKay, Beckman & Conover (1979), *Technometrics* 21(2)",
-        used_for="seeded sampling of uncertain constants with percentile bands and Spearman rank correlations",
+        used_for="seeded sampling of uncertain constants with percentile bands and Spearman rank correlations, and "
+                 "the share of runs that meet a stated threshold with its binomial standard error",
         limits="Capped at 1000 runs; rank correlations only, no variance decomposition.",
     ),
     Foundation(

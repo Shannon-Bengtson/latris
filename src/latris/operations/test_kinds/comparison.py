@@ -8,7 +8,9 @@ citation is shown, checked and carried like any other. Design: ``docs/engineerin
 ``agreement`` holds two model types of one project to agree. Every type is drawn from one model map, so
 the same question can be asked of two of them: each side says what to change and what to read in its own
 terms (``ModelTest.other``), and the test holds the two outputs to move the same way, or, with a
-tolerance, to take the same value.
+tolerance, to take the same value. When what each side reads is a choice (a decision tree's best option, a
+Markov model's best strategy, an MCDA's top option), it holds them to the same ranking: the two choose the
+same option, by its name.
 """
 
 from __future__ import annotations
@@ -95,13 +97,34 @@ def _prepare_agreement(test: ModelTest, paths: ProjectPaths) -> tuple[b._Reader,
     why_not = b.unable(o.model_type)
     if why_not:
         raise ValueError(why_not)
-    if c.tolerance is None and not (test.setup.changes and o.changes):
-        raise ValueError("an agreement test says what must agree: change an input on each side (the two "
-                         "outputs must then move the same way), or give a tolerance (they must take the "
-                         "same value)")
-    b._prepare(test, paths, uses=("tolerance",))  # refuses what the kind has no use for
+    b._refuse(test, uses=("tolerance",))  # what the kind has no use for
     mine, theirs = _sides(test)
-    return b._Reader(mine, paths), b._Reader(theirs, paths)
+    here, there = b._Reader(mine, paths, choice=None), b._Reader(theirs, paths, choice=None)
+    if here.choice or there.choice:
+        _prepare_same_choice(test, here, there)
+    elif c.same_choice:
+        raise ValueError("neither output is a choice any more, so the two can't choose the same option")
+    elif c.tolerance is None and not (test.setup.changes and o.changes):
+        raise ValueError("an agreement test says what must agree: change an input on each side (the two "
+                         "outputs must then move the same way), give a tolerance (they must take the "
+                         "same value), or read a choice on each side (they must choose the same option)")
+    return here, there
+
+
+def _prepare_same_choice(test: ModelTest, here: b._Reader, there: b._Reader) -> None:
+    """Refuse two choices that can't be held to the same option."""
+    a, z = _names(test)
+    if not (here.choice and there.choice):
+        number, option = (z, a) if here.choice else (a, z)
+        raise ValueError(f"the output read in {option} is the option it chooses and the one read in {number} is "
+                         "a number: read the choice on both sides, or a number on both")
+    if test.criterion.tolerance is not None:
+        raise ValueError("two choices are the same option or they aren't: a tolerance has nothing to allow")
+    mine, theirs = b._options(here), b._options(there)
+    if mine and theirs and not any(b._same(m, t) for m in mine for t in theirs):
+        raise ValueError(f"the two model types name no option alike ({a}: {', '.join(mine)}; {z}: "
+                         f"{', '.join(theirs)}), so they could never choose the same one: give the options the "
+                         "same names in both")
 
 
 def _check_agreement(test: ModelTest, paths: ProjectPaths) -> None:
@@ -109,6 +132,8 @@ def _check_agreement(test: ModelTest, paths: ProjectPaths) -> None:
     differ = _different_units(here, there) if test.criterion.tolerance is not None else None
     if differ:
         raise ValueError(differ)
+    # The words are written without the model, so the test itself says which agreement it is.
+    test.criterion.same_choice = bool(here.choice)
 
 
 def _different_units(here: b._Reader, there: b._Reader) -> str | None:
@@ -124,6 +149,8 @@ def _different_units(here: b._Reader, there: b._Reader) -> str | None:
 def _run_agreement(test: ModelTest, paths: ProjectPaths) -> Measured:
     try:
         here, there = _prepare_agreement(test, paths)
+        if here.choice:
+            return _same_choice(test, here, there)
         return _same_value(test, here, there) if test.criterion.tolerance is not None \
             else _same_way(test, here, there)
     except ValueError as exc:
@@ -133,6 +160,14 @@ def _run_agreement(test: ModelTest, paths: ProjectPaths) -> Measured:
 def _names(test: ModelTest) -> tuple[str, str]:
     assert test.other is not None
     return _type_name(test.model_type), _type_name(test.other.model_type)
+
+
+def _same_choice(test: ModelTest, here: b._Reader, there: b._Reader) -> Measured:
+    a, z = _names(test)
+    mine, theirs = here.chosen(), there.chosen()
+    if b._same(mine, theirs):
+        return Measured("passed", f"{a} and {z} both choose {mine}.")
+    return Measured("failed", f"{a} chooses {mine}; {z} chooses {theirs}.")
 
 
 def _same_way(test: ModelTest, here: b._Reader, there: b._Reader) -> Measured:
@@ -176,12 +211,16 @@ def _words_agreement(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
     a, z = _type_name(test.model_type), _type_name(o.model_type)
     setup = "; ".join(f"{b._changes(side, names)} in {name}"
                       for side, name in ((mine, a), (theirs, z)) if side.setup.changes)
-    how = "move the same way" if test.criterion.tolerance is None else f"take the same value{_within(test)}"
+    if test.criterion.same_choice:
+        how = "are the same option"
+    else:
+        how = "move the same way" if test.criterion.tolerance is None else f"take the same value{_within(test)}"
     return setup, f"{b._observed(mine, names)} in {a} and {b._observed(theirs, names)} in {z} {how}"
 
 
 AGREEMENT = register(Kind(
     name="agreement", step=STEP, title="Agreement between model types",
-    holds="Two model types of the project say the same: two outputs move the same way, or take the same value.",
+    holds="Two model types of the project say the same: two outputs move the same way, take the same value, "
+          "or (two choices) are the same option.",
     unable=b.unable, prepare=_check_agreement, run=_run_agreement, words=_words_agreement,
 ))

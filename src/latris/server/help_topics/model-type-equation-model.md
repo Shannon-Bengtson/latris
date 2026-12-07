@@ -27,7 +27,7 @@ Each analysis below is recorded for the report with a chart, and goes out of dat
 
 ## Uncertainty analysis (Monte Carlo)
 
-`latris analyse uncertainty` answers "how sure is the result?": give inputs and parameters a range (`latris range set Roughness triangular --min 0.025 --mode 0.035 --max 0.05 --rationale "range across the cited channels"`; a beta or gamma also takes `--mean --sd`), and it samples them, recomputes, and reports each output's spread and which values drive it.
+`latris analyse uncertainty` answers "how sure is the result?": give inputs and parameters a range (`latris range set Roughness triangular --min 0.025 --mode 0.035 --max 0.05 --rationale "range across the cited channels"`; a beta or gamma also takes `--mean --sd`), and it samples them, recomputes, and reports each output's spread and which values drive it. `--threshold "Discharge > 40 m^3/s"` adds the share of the runs that meet it, with its Monte Carlo standard error. The value is converted to the output's units.
 
 ## Sensitivity analysis (one input at a time)
 

@@ -307,7 +307,8 @@ _MC_TOOL = (
     "monte_carlo_fault_tree",
     'How sure is the top-event probability? Samples every probability given an uncertainty, then gives '
     'percentiles, the mean against the point estimate, and which inputs drive the spread (runs, seed, '
-    'sampling; target: the output to headline). Recorded with a chart.',
+    'sampling; target: the output to headline; thresholds: each "Output < value" gives the share '
+    'of runs that meet it). Recorded with a chart.',
 )
 
 

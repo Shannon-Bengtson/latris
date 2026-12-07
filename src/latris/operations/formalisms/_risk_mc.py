@@ -11,7 +11,7 @@ from typing import Any
 
 from latris.operations import ranges as rg
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
-from latris.operations.monte_carlo import driver_table
+from latris.operations.monte_carlo import driver_table, threshold_claims, threshold_table
 from latris.operations.uncertainty_problem import Problem
 
 
@@ -26,6 +26,7 @@ def _render(p: dict[str, Any]) -> list[str]:
     rows = [[o["output"], g(o["point"]), g(o["mean"]), g(o["p5"]), g(o["p50"]), g(o["p95"])]
             for o in p["outputs"][:md.MAX_ROWS]]
     out += md.table(["Result", "Point estimate", "Mean", "5th pct", "Median", "95th pct"], rows)
+    out += threshold_table(p.get("thresholds") or [])
     out += driver_table(p["drivers"], f"What drives the spread in {p['primary']}: each uncertain input's range and "
                         "its rank correlation with the result.", g=g)
     if p["fixed"]:
@@ -40,6 +41,7 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     from latris.operations.risk_uncertainty import describe
 
     out["sensitivity"].append(describe(p) + ".")
+    threshold_claims(p.get("thresholds") or [], out)
     main = next(o for o in p["outputs"] if o["output"] == p["primary"])
     if main["mean_over_point"] and main["mean_over_point"] > 1.2:
         out["confidence_assessment"].append(
@@ -70,14 +72,16 @@ def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: 
         from latris.operations import risk_uncertainty as ru
 
         payload = ru.monte_carlo(model_type, runs=a.runs or 2000, seed=a.seed if a.seed is not None else 1234,
-                                 sampling=a.sampling or "lhs", output=a.target, root=root)
+                                 sampling=a.sampling or "lhs", output=a.target,
+                                 thresholds=a.thresholds or None, root=root)
         return ru.record(payload, root=root)[1]
 
     def definition(p: dict[str, Any]):
         from latris.schema.build_spec import make_analysis
 
         return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"],  # type: ignore[arg-type]
-                            sampling=p["sampling"], target=p["primary"])
+                            sampling=p["sampling"], target=p["primary"],
+                            thresholds=[t["asked"] for t in p.get("thresholds") or []])
 
     return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title, render=_render,
                       analysis=analysis, run=run, definition=definition, claims=_claims,

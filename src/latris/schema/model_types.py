@@ -361,7 +361,7 @@ register_model_type(
 register_model_type(
     ModelTypeSpec(
         id="bow_tie",
-        values=("barrier", "frequency", "pfd"),
+        values=("barrier", "frequency", "pfd", "target"),
         display_name="Bow-Tie Diagram",
         short_name="BT",
         description=(

@@ -68,8 +68,9 @@ def _claims(paths, section: str) -> list[str]:
                           "barriers assumed independent).")
             claims.append("Consequences per year: " + "; ".join(f"{c} {v:.3g}" for c, v in fr["consequences"].items())
                           + ".")
+            claims += _target_claims(fr)
     elif section == "sensitivity" and p["quantified"]:
-        claims += _sensitivity(p)
+        claims += _sensitivity(p) + _reliance_claims(p)
     elif section == "implications":
         if f["unprotected"] or f["single_barrier"]:
             claims.append("Where another independent barrier would help most: "
@@ -103,6 +104,7 @@ def _render(p: dict[str, Any]) -> list[str]:
         cons = "; ".join(f"{c} {md.fmt(v)}" for c, v in fr["consequences"].items())
         out += [f"Top-event frequency: **{md.fmt(fr['top'])} per year** (layer of protection, barriers assumed "
                 f"independent); consequences per year: {cons}.", ""]
+        out += _render_lopa(p, fr)
     rows = [[ln["side"], ln["from"] + " → " + ln["to"], " → ".join(ln["barriers"]) or "—", str(ln["effective"])]
             for ln in sorted(p["lines"], key=lambda ln: (ln["effective"], ln["side"]))[: md.MAX_ROWS * 2]]
     if rows:
@@ -123,6 +125,64 @@ def _render(p: dict[str, Any]) -> list[str]:
         out += ["*RAW*: how many times more often the top event (prevention) or its consequences (mitigation) "
                 "would happen if the barrier always failed.", ""]
         out += md.table(["Barrier", "Side", "Failure probability", "RAW", "Where it came from"], rows)
+    return out
+
+
+def _target_claims(fr: dict[str, Any]) -> list[str]:
+    """Each consequence's frequency against its target, and what a further layer would need."""
+    claims = []
+    for t in fr.get("targets") or []:
+        if t["met"]:
+            claims.append(f"{t['consequence']} meets its target: {t['frequency']:.3g} against "
+                          f"{t['target']:.3g} per year.")
+        else:
+            claims.append(f"{t['consequence']} does not meet its target: {t['frequency']:.3g} against "
+                          f"{t['target']:.3g} per year. A further independent layer would need a "
+                          f"probability of failure on demand of {t['required_pfd']:.3g} or less.")
+    return claims
+
+
+def _reliance_claims(p: dict[str, Any]) -> list[str]:
+    """How much rests on the prevention barriers, and the threat that contributes most."""
+    fr = p["frequency"]
+    claims: list[str] = []
+    if fr["top"] <= 0:
+        return claims
+    if fr.get("without_prevention"):
+        claims.append(f"With no credit for the prevention barriers {p['top']} would happen "
+                      f"{fr['without_prevention']['top']:.3g} times a year, "
+                      f"{fr['without_prevention']['top'] / fr['top']:.3g} times as often: that is how much "
+                      "rests on them.")
+    ranked = sorted((fr.get("contributions") or {}).items(), key=lambda kv: -kv[1]["top"])
+    if len(ranked) > 1:
+        name, c = ranked[0]
+        claims.append(f"The threat that contributes most to {p['top']}: {name} "
+                      f"({c['top']:.3g} per year, {c['top'] / fr['top']:.0%}).")
+    return claims
+
+
+def _render_lopa(p: dict[str, Any], fr: dict[str, Any]) -> list[str]:
+    """Each threat's contribution, the frequencies without the prevention barriers, and the targets."""
+    from latris.exporters import md
+
+    out: list[str] = []
+    if fr.get("contributions"):
+        cons = list(fr["consequences"])
+        rows = [[name, md.fmt(fr["threats"][name]), md.fmt(c["top"]), *[md.fmt(c["consequences"][k]) for k in cons]]
+                for name, c in list(fr["contributions"].items())[:md.MAX_ROWS]]
+        out += ["Each threat's own contribution, per year:", ""]
+        out += md.table(["Threat", "Frequency", f"To {p['top']}", *cons], rows)
+    if bare := fr.get("without_prevention"):
+        cons_text = "; ".join(f"{c} {md.fmt(v)}" for c, v in bare["consequences"].items())
+        out += [f"With no credit for the prevention barriers: {p['top']} {md.fmt(bare['top'])} per year"
+                + (f"; consequences per year: {cons_text}" if cons_text else "") + ".", ""]
+    if fr.get("targets"):
+        rows = [[t["consequence"], md.fmt(t["target"]), md.fmt(t["frequency"]), "met" if t["met"] else "**not met**",
+                 "—" if t["met"] else md.fmt(t["required_pfd"]),
+                 (t["origin"] or "—") + (f" ({t['source']})" if t["source"] else "")
+                 + ("" if t["checked"] else "; not verified")] for t in fr["targets"]]
+        out += md.table(["Consequence", "Target per year", "Result per year", "", "Failure probability a further "
+                         "layer would need", "Where the target came from"], rows)
     return out
 
 
@@ -163,7 +223,7 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
     """Bow-tie elements, barriers and threat frequencies as spec entries."""
     from latris.operations import bow_tie as bt
     from latris.schema.bow_tie import BT_ELEMENTS
-    from latris.schema.build_spec import SpecBowTie, SpecBTBarrier, SpecBTElement, SpecBTFrequency
+    from latris.schema.build_spec import SpecBowTie, SpecBTBarrier, SpecBTElement, SpecBTFrequency, SpecBTTarget
 
     elements = sorted(
         (SpecBTElement(node=labels[eid], type=t) for eid, t in bt.get_elements(root=paths.root).items()
@@ -182,12 +242,17 @@ def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
                         **spec_checks(f), notes=f.notes)
         for f in bt.get_frequencies(root=paths.root).entries if f.target_id in labels
     ]
-    return SpecBowTie(elements=elements, barriers=barriers, frequencies=freqs,
+    targets = [
+        SpecBTTarget(node=labels[t.target_id], frequency=t.frequency, source=t.source_id, origin=t.origin,
+                     **spec_checks(t), notes=t.notes)
+        for t in bt.get_targets(root=paths.root).entries if t.target_id in labels
+    ]
+    return SpecBowTie(elements=elements, barriers=barriers, frequencies=freqs, targets=targets,
                       uncertainty=_risk_mc.spec_export("bow_tie", paths, labels))
 
 
 def _apply(spec_bt, verified_by: str, root: Path) -> int:
-    """Elements first (barrier values and frequencies need them), then barriers, then frequencies."""
+    """Elements first (barrier values, frequencies and targets need them), then barriers, frequencies, targets."""
     from latris.operations import bow_tie as bt_ops
 
     origin_default = default_origin(verified_by)
@@ -208,6 +273,10 @@ def _apply(spec_bt, verified_by: str, root: Path) -> int:
     for f in spec_bt.frequencies:
         bt_ops.set_frequency(f.node, f.frequency, origin=f.origin or origin_default, source_id=f.source,
                              checked=checked(f), notes=f.notes, root=root)
+        n += 1
+    for t in spec_bt.targets:
+        bt_ops.set_target(t.node, t.frequency, origin=t.origin or origin_default, source_id=t.source,
+                          checked=checked(t), notes=t.notes, root=root)
         n += 1
     return n + _risk_mc.spec_apply("bow_tie", spec_bt.uncertainty, verified_by, root)
 
@@ -234,7 +303,8 @@ def _check(block, known, outcome: str | None) -> list[str]:
     problems = []
     for where, nodes in (("bowtie element", [x.node for x in block.elements]),
                          ("bowtie barrier", [x.node for x in block.barriers]),
-                         ("bowtie frequency", [x.node for x in block.frequencies])):
+                         ("bowtie frequency", [x.node for x in block.frequencies]),
+                         ("bowtie target", [x.node for x in block.targets])):
         for n in nodes:
             if not known(n):
                 problems.append(f"{where}: no factor named {n!r}")
@@ -278,6 +348,9 @@ _CHAT_OPS = (
         "A barrier's type, status, owner and probability of failure on demand, and its source."),
     ChatOp("formalise.values", 'set_bowtie_frequency', ('frequencies',),
         "A threat's frequency per year, with its source."),
+    ChatOp("formalise.values", 'set_bowtie_target', ('targets',),
+        'The frequency per year a consequence must stay below, with who set it; the analysis then says '
+        'whether it is met and what a further layer would need.'),
     ChatOp("formalise.ranges", 'set_bowtie_uncertainty', ('uncertainty',),
         'An uncertainty on a frequency or failure probability; monte_carlo_bow_tie samples it.'),
 )
@@ -331,7 +404,8 @@ _MC_TOOL = (
     "monte_carlo_bow_tie",
     "How sure are the bow-tie's frequencies? Samples every frequency and failure probability given an "
     'uncertainty, then gives percentiles, the mean against the point estimate, and which inputs drive the'
-    ' spread (runs, seed, sampling; target). Recorded with a chart.',
+    ' spread (runs, seed, sampling; target; thresholds: each "Output < value" gives the share '
+    'of runs that meet it). Recorded with a chart.',
 )
 
 

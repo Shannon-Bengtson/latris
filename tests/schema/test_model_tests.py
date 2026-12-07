@@ -44,6 +44,7 @@ def test_a_register_round_trips_with_everything_a_test_can_carry(tmp_path: Path)
               retired=Retirement(rationale="The output was removed.", author=ADA)),
         _test(setup=Setup(changes=[Change(target_id=new_id("node"), to="yes", mode="set")]),
               observe=Observation(target_id=new_id("node"), state="poor")),
+        _test(kind="agreement", setup=Setup(), criterion=Criterion(same_choice=True)),
     ])
     path = tmp_path / "tests.yaml"
     dump_model(register, path)

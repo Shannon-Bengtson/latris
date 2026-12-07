@@ -210,6 +210,73 @@ def test_lopa_frequencies(project):
     assert bt.analyse(root=project)["frequency"]["top"] == pytest.approx(0.001 + 0.5 + 0.01)
 
 
+def test_each_threats_contribution(project):
+    _classify(project)
+    _quantify(project)
+    fr = bt.analyse(root=project)["frequency"]
+    by = {"Corrosion": 0.1 * 0.1 * 0.1, "Overpressure": 0.5 * 0.01, "Impact damage": 0.01}
+    assert list(fr["contributions"]) == list(fr["threats"])
+    for threat, top in by.items():
+        c = fr["contributions"][threat]
+        assert c["top"] == pytest.approx(top)
+        assert c["consequences"]["Fire"] == pytest.approx(top * 0.1 * 0.05)
+        assert c["consequences"]["Toxic exposure"] == pytest.approx(top * 0.1)
+    # The contributions are the whole of it: they add up to the totals.
+    assert sum(c["top"] for c in fr["contributions"].values()) == pytest.approx(fr["top"])
+    for cons, total in fr["consequences"].items():
+        assert sum(c["consequences"][cons] for c in fr["contributions"].values()) == pytest.approx(total)
+
+
+def test_frequency_without_the_prevention_barriers(project):
+    _classify(project)
+    _quantify(project)
+    fr = bt.analyse(root=project)["frequency"]
+    bare = fr["without_prevention"]
+    assert bare["top"] == pytest.approx(0.1 + 0.5 + 0.01)  # every threat arrives
+    # The mitigation barriers are still credited.
+    assert bare["consequences"]["Fire"] == pytest.approx(0.61 * 0.1 * 0.05)
+    assert bare["consequences"]["Toxic exposure"] == pytest.approx(0.61 * 0.1)
+
+
+def test_target_frequency(project):
+    _classify(project)
+    _quantify(project)
+    assert bt.analyse(root=project)["frequency"]["targets"] == []
+    f_top = 0.1 * 0.1 * 0.1 + 0.5 * 0.01 + 0.01
+    (entry, sha) = bt.set_target("Fire", 1e-5, source_id="site-criteria", root=project)
+    assert sha and entry.frequency == 1e-5 and entry.attribute == "target"
+    bt.set_target("Toxic exposure", 0.01, root=project)
+    p = bt.analyse(root=project)
+    fire, toxic = p["frequency"]["targets"]
+    assert (fire["consequence"], fire["met"], fire["source"]) == ("Fire", False, "site-criteria")
+    assert fire["frequency"] == pytest.approx(f_top * 0.005)
+    assert fire["ratio"] == pytest.approx(1e-5 / (f_top * 0.005))  # target over result: under 1, not met
+    # What one more independent layer would have to be: target over the frequency now.
+    assert fire["required_pfd"] == pytest.approx(1e-5 / (f_top * 0.005))
+    assert fire["frequency"] * fire["required_pfd"] == pytest.approx(1e-5)
+    assert (toxic["met"], toxic["required_pfd"]) == (True, None)
+    assert toxic["ratio"] == pytest.approx(0.01 / (f_top * 0.1))
+    assert "1 of 2 target(s) not met" in bt.describe(p)
+    # Setting it again replaces it; a frequency exactly on the target meets it.
+    bt.set_target("Fire", fire["frequency"], root=project)
+    assert len(bt.get_targets(root=project).entries) == 2
+    p = bt.analyse(root=project)
+    assert p["frequency"]["targets"][0]["met"] and "2 target(s) met" in bt.describe(p)
+
+
+def test_target_refusals(project):
+    _classify(project)
+    with pytest.raises(ValueError, match="consequence"):
+        bt.set_target("Corrosion", 1e-4, root=project)
+    with pytest.raises(ValueError):
+        bt.set_target("Fire", 0, root=project)
+    # A target changes what the recorded result says, so the result goes stale.
+    _quantify(project)
+    bt.record(bt.analyse(root=project), root=project)
+    bt.set_target("Fire", 1e-5, root=project)
+    assert report_results(model_types=["bow_tie"], root=project)[0].stale
+
+
 def test_shared_barrier_counted_once_across_routes(project):
     _classify(project)
     _quantify(project)
@@ -261,6 +328,8 @@ bowtie:
     - {node: Gas detection, type: active_hardware, status: degraded, pfd: 0.2}
   frequencies:
     - {node: Corrosion, frequency: 0.1, source: incident-log, origin: data-derived}
+  targets:
+    - {node: Fire, frequency: 0.001, source: site-criteria, verified: true}
 analyses:
   - kind: bowtie_analyse
 """
@@ -293,6 +362,10 @@ def test_build_spec(built):
     ins = next(b for b in p["barriers"] if b["barrier"] == "Inspection programme")
     assert (ins["type"], ins["owner"], ins["checked"]) == ("human", "Integrity engineer", True)
     assert bt.flags(p)["unprotected"] == ["Loss of containment → Fire"]  # the only mitigation barrier is degraded
+    (target,) = p["frequency"]["targets"]
+    assert (target["target"], target["met"], target["checked"], target["source"]) == (
+        0.001, False, True, "site-criteria")
+    assert target["required_pfd"] == pytest.approx(0.5)
 
 
 def test_share_link_round_trip(built, tmp_path, git_identity):
@@ -305,6 +378,7 @@ def test_share_link_round_trip(built, tmp_path, git_identity):
     copy = tmp_path / "copy"
     init_project(copy, statement="copy")
     build_from_spec(spec, root=copy)
+    assert spec.bowtie.targets[0].frequency == 0.001 and spec.bowtie.targets[0].checked
     assert bt.analyse(root=copy)["frequency"] == bt.analyse(root=root)["frequency"]
 
 
@@ -324,8 +398,12 @@ def test_report_diagram_claims(built):
     impl = extract_claims("implications", "bow_tie", root=root)
     assert any("degraded or not in place: Gas detection" in c for c in impl)
     assert any("nobody owns: Gas detection" in c for c in impl)
+    assert any("Fire does not meet its target" in c and "0.5 or less" in c for c in answer)
     sens = extract_claims("sensitivity", "bow_tie", root=root)
     assert sens[0].startswith("Barriers by how much they buy")
+    assert any("With no credit for the prevention barriers" in c and "10 times as often" in c for c in sens)
+    assert "Each threat's own contribution" in md and "With no credit for the prevention barriers" in md
+    assert "**not met**" in md and "site-criteria" in md
 
 
 def test_routes(built):
@@ -342,6 +420,13 @@ def test_routes(built):
     assert r.status_code == 200 and r.json()["result"]["pfd"] == 0.2  # untouched fields kept
     r = c.post("/api/bowtie/analyse", json={"record": False}).json()
     assert r["commit_sha"] is None and r["result"]["quantified"]
+    assert r["result"]["frequency"]["contributions"]["Corrosion"]["top"] == pytest.approx(0.01)
+    assert c.post("/api/bowtie/target", json={"target": "Corrosion", "frequency": 0.1}).status_code == 422
+    r = c.post("/api/bowtie/target", json={"target": "Fire", "frequency": 0.1})
+    assert r.status_code == 200 and r.json()["commit_sha"]
+    assert c.get("/api/bowtie/elements").status_code == 200
+    r = c.post("/api/bowtie/analyse", json={"record": False}).json()
+    assert r["result"]["frequency"]["targets"][0]["met"] is True
 
 
 def test_cli(project):
@@ -363,4 +448,16 @@ def test_cli(project):
     out = runner.invoke(app, ["bowtie", "analyse"])
     assert out.exit_code == 0, out.output
     assert "No effective barrier" in out.output and "recorded" in out.output
+    for threat, f in (("Overpressure", "0.5"), ("Impact damage", "0.01")):
+        assert runner.invoke(app, ["bowtie", "frequency", threat, f]).exit_code == 0
+    for barrier in ("Inspection programme", "Corrosion inhibitor", "Pressure relief valve", "Emergency shutdown",
+                    "Bypass permit"):
+        assert runner.invoke(app, ["bowtie", "barrier", barrier, "--pfd", "0.1"]).exit_code == 0
+    out = runner.invoke(app, ["bowtie", "target", "Fire", "1e-6", "--source", "site-criteria"])
+    assert out.exit_code == 0 and "target 1e-06/year" in out.output, out.output
+    assert runner.invoke(app, ["bowtie", "target", "Corrosion", "1e-6"]).exit_code != 0
+    out = runner.invoke(app, ["bowtie", "analyse", "--no-record"])
+    assert out.exit_code == 0, out.output
+    assert "each one's own contribution" in out.output and "With no credit for the prevention barriers" in out.output
+    assert "Target not met" in out.output and "0.00164 or less" in " ".join(out.output.split())
     assert runner.invoke(app, ["bowtie", "barrier", "Gas detection", "--type", "procedural"]).exit_code != 0

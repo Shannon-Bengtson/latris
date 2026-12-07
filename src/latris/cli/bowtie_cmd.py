@@ -51,6 +51,11 @@ def _frequency(e: Any, sha: str | None) -> None:
     console.print(f"[green]set[/green] {escape(_labels().get(e.target_id, ''))}: {e.frequency:g}/year{_sha(sha)}")
 
 
+def _target(e: Any, sha: str | None) -> None:
+    console.print(f"[green]set[/green] {escape(_labels().get(e.target_id, ''))}: target {e.frequency:g}/year"
+                  f"{_sha(sha)}")
+
+
 def _problems(payload: dict[str, Any]) -> bool:
     for p in payload["problems"]:
         console.print(f"[yellow]![/yellow] {escape(p['label'])}: {escape(p['message'])}")
@@ -110,6 +115,31 @@ def _barrier_table(payload: dict[str, Any]) -> Table:
     return t
 
 
+def _lopa(fr: dict[str, Any]) -> None:
+    """Each threat's contribution, the frequencies without the prevention barriers, and the targets."""
+    if fr.get("contributions"):
+        t = Table(show_header=True, header_style="bold", title="Threats (each one's own contribution, per year)")
+        for col in ("Threat", "Frequency", "To the top event", *fr["consequences"]):
+            t.add_column(escape(col), justify="left" if col == "Threat" else "right")
+        for name, c in fr["contributions"].items():
+            t.add_row(escape(name), f"{fr['threats'][name]:.3g}", f"{c['top']:.3g}",
+                      *[f"{c['consequences'][k]:.3g}" for k in fr["consequences"]])
+        console.print()
+        console.print(t)
+    if bare := fr.get("without_prevention"):
+        cons = "; ".join(f"{escape(c)} {v:.3g}" for c, v in bare["consequences"].items())
+        console.print(f"With no credit for the prevention barriers: top event {bare['top']:.3g} per year"
+                      + (f"; {cons}" if cons else ""))
+    for row in fr.get("targets") or []:
+        if row["met"]:
+            console.print(f"[green]Target met[/green] for {escape(row['consequence'])}: {row['frequency']:.3g} "
+                          f"against {row['target']:.3g} per year")
+        else:
+            console.print(f"[red]Target not met[/red] for {escape(row['consequence'])}: {row['frequency']:.3g} "
+                          f"against {row['target']:.3g} per year; a further layer would need a failure "
+                          f"probability of {row['required_pfd']:.3g} or less")
+
+
 def _analysed(payload: dict[str, Any], sha: str | None) -> None:
     from latris.operations import bow_tie as bt
 
@@ -128,6 +158,7 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
         console.print(f"\nTop-event frequency: [bold]{fr['top']:.3g}[/bold] per year")
         for c, v in fr["consequences"].items():
             console.print(f"  {escape(c)}: {v:.3g} per year")
+        _lopa(fr)
     console.print()
     console.print(_barrier_table(payload))
     if payload["missing"]:
@@ -139,5 +170,6 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
 command(app, "bowtie.element", human=_element)
 command(app, "bowtie.barrier", human=_barrier)
 command(app, "bowtie.frequency", human=_frequency)
+command(app, "bowtie.target", human=_target)
 command(app, "bowtie.show", human=_show)
 command(app, "bowtie.analyse", human=_analysed)

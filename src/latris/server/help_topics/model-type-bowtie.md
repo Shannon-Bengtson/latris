@@ -22,11 +22,15 @@ Each barrier can carry its **type** (passive hardware, active hardware, active h
 - barriers on **more than one line** — one failure takes them all;
 - escalation factors with **no control**, and barriers with **no owner**.
 
-Give every threat a frequency per year (`latris bowtie frequency <threat> <f> --source …`) and every barrier on a line a failure probability, and it adds a layer-of-protection estimate: the top event's frequency, each consequence's, and for each barrier how many times more often its side's outcome would happen if it always failed (RAW). A barrier on two routes from the same threat is counted once. The important values nobody has verified are flagged. The analysis is recorded for the report and goes out of date when the bow-tie or a value changes.
+Give every threat a frequency per year (`latris bowtie frequency <threat> <f> --source …`) and every barrier on a line a failure probability, and it adds a layer-of-protection estimate: the top event's frequency, each consequence's, and for each barrier how many times more often its side's outcome would happen if it always failed (RAW). A barrier on two routes from the same threat is counted once. The important values nobody has verified are flagged.
+
+It also says where the frequency comes from: each threat's own contribution to the top event and to each consequence, and what the frequencies would be with no credit for the prevention barriers. If a consequence must stay below a frequency, set it (`latris bowtie target <consequence> <per year> --source …`): the analysis says whether the target is met, and if not, the failure probability one further independent layer would need (target ÷ result).
+
+The analysis is recorded for the report and goes out of date when the bow-tie or a value changes.
 
 ## Uncertainty analysis (Monte Carlo)
 
-Give barrier failure probabilities and threat frequencies a range (`latris range set "Pressure relief valve" --median 0.01 --error-factor 10`, or `uniform --min --max` and other distributions), then `latris analyse uncertainty`: the top event's and each consequence's frequency as a 5th–95th percentile range, median and mean beside the point estimate, and which ranges drive the spread. A barrier on several lines takes one value per run everywhere it appears, as it should.
+Give barrier failure probabilities and threat frequencies a range (`latris range set "Pressure relief valve" --median 0.01 --error-factor 10`, or `uniform --min --max` and other distributions), then `latris analyse uncertainty`: the top event's and each consequence's frequency as a 5th–95th percentile range, median and mean beside the point estimate, and which ranges drive the spread. A barrier on several lines takes one value per run everywhere it appears, as it should. `--threshold "Gas release < 1e-3"` adds the share of the runs that meet it, with its Monte Carlo standard error.
 
 ## Sensitivity analysis (global)
 
