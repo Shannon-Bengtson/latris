@@ -133,7 +133,8 @@ def auto_project(
     registry = load_model(MappingRegistry, paths.mappings_yaml)
     existing = {(m.l2_id, m.l3_view) for m in registry.entries} | {(x.l2_id, x.l3_view) for x in registry.left_out}
 
-    missing = [x.id for x in (*substrate.entities, *substrate.edges) if (x.id, view_kind) not in existing]
+    ids = [e.id for e in substrate.entities] + [e.id for e in substrate.edges]
+    missing = [i for i in ids if (i, view_kind) not in existing]
     with bookkeeping():  # catching a model type up with the model isn't a person's action
         created, _ = map_all(missing, view_kind, root=root)  # one write: no reader sees part of it (#182)
 
