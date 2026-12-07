@@ -213,6 +213,8 @@ class Criterion(SchemaModel):
     rank: Literal["above", "below"] | None = None  # the output read against another one
     than: Observation | None = None
     choice: str | None = None  # the option the model must choose, by its label (a ``choice`` test)
+    # An agreement test whose two outputs are choices: the two model types must choose the same option.
+    same_choice: bool = False
     min_rows: int | None = Field(default=None, ge=1)  # a test against data: fewer held-out rows decide nothing
 
     @model_validator(mode="after")

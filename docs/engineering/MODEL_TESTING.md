@@ -304,7 +304,11 @@ tolerance. Guarded by `tests/operations/test_comparison_tests.py` and
   of structural uncertainty one type can't give. Each side states its changes
   in its own terms. With a change on each side and no tolerance, the outputs
   must move the same way; with a tolerance they must take the same value
-  (same units; a share is of the larger). The run records both fingerprints.
+  (same units; a share is of the larger). When each side reads a choice (a
+  decision tree's best option, a Markov model's best strategy, an MCDA's top
+  option), the two must agree on the ranking: choose the same option, matched
+  by name (`Criterion.same_choice`, set when the test is written). Two models
+  that name no option alike are refused. The run records both fingerprints.
 - **`library-check`**: a project started from a library model gets each of
   the model's checks ([REPLICATIONS.md](REPLICATIONS.md)) as a test, recorded
   as `imported` and set by the library, so the project keeps reproducing its
@@ -409,7 +413,6 @@ not a person's model.
   columns): [#167](https://github.com/Shannon-Bengtson/latris/issues/167).
 - Contamination across versions and by later fitting, and whether a value
   changed between evaluations: [#168](https://github.com/Shannon-Bengtson/latris/issues/168).
-- Agreement between two model types on a ranking: [#169](https://github.com/Shannon-Bengtson/latris/issues/169).
 - A build spec that carries tests against data, two-type tests, library
   checks and entries about datasets and results: [#170](https://github.com/Shannon-Bengtson/latris/issues/170).
 - Library checks in projects loaded earlier, corrected values, and the
