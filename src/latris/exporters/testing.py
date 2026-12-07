@@ -117,6 +117,22 @@ def _failures(active: list[Any]) -> list[str]:
     return [*out, ""]
 
 
+def _rests_on(active: list[Any], paths: ProjectPaths) -> list[str]:
+    """Beside each test, what it leans on that isn't settled: read through to the factors it changes and reads."""
+    from latris.operations import test_state
+
+    found = test_state.rests_on(active, paths)
+    if not found:
+        return []
+    out = ["### What the tests rest on", "",
+           "_The open questions and the values nobody has checked on the factors each test changes and reads. "
+           "A test that passes on an input nobody has checked has tested less than it seems._", ""]
+    for s, lines in found:
+        out.append(f"- **{_esc(s.test.statement)}**")
+        out += [f"  - {_esc(line)}" for line in lines]
+    return [*out, ""]
+
+
 def _tested_range(active: list[Any], paths: ProjectPaths) -> list[str]:
     """For each input a test changed, the range the tests that ran took it over."""
     from latris.operations import test_state
@@ -186,7 +202,7 @@ def render_testing(
     by_step: dict[str, list[Any]] = {}
     for s in active:
         by_step.setdefault(test_kinds.kind(s.test.kind).step, []).append(s)
-    out += _tables(by_step, result_times, show_ids) + _failures(active)
+    out += _tables(by_step, result_times, show_ids) + _failures(active) + _rests_on(active, paths)
     from latris.operations import test_state
 
     missing = _not_tested(by_step, outcomes, model_types)

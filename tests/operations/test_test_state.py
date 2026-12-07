@@ -86,6 +86,35 @@ def test_the_report_names_the_outputs_no_test_reads(project: Path) -> None:
     assert "no test reads it" not in _section(project)
 
 
+def test_the_report_reads_through_to_what_each_test_rests_on(project: Path) -> None:
+    from latris.operations.provenance import add_entry, close_entry
+
+    test = _deeper(project)
+    paths = ProjectPaths(project)
+    # Nobody has checked a value yet: the test leans on Depth's (which it changes) and Discharge's formula.
+    [(s, lines)] = test_state.rests_on(model_tests.standings(root=project), paths)
+    assert s.test.id == test.id
+    assert lines == ["Depth: nobody has checked its value", "Discharge: nobody has checked its formula"]
+    section = _section(project)
+    assert "### What the tests rest on" in section and "  - Depth: nobody has checked its value" in section
+
+    # Checking the value takes it off; an open question on a factor the test reads puts one on.
+    eq.set_value("Depth", 1.5, "m", role="input", valid_min=0.2, valid_max=3, checked=True, root=project)
+    question, _ = add_entry("question", "Is the survey depth the bankfull depth?", target="Discharge", root=project)
+    [(_, lines)] = test_state.rests_on(model_tests.standings(root=project), paths)
+    assert lines == ["Discharge: nobody has checked its formula; "
+                     "open question: Is the survey depth the bankfull depth?"]
+    # A question about a factor the test doesn't touch says nothing of it.
+    add_entry("question", "Was the width surveyed?", target="Width", root=project)
+    assert test_state.rests_on(model_tests.standings(root=project), paths)[0][1] == lines
+
+    # Nothing is copied: once the question is answered and the formula checked, the test rests on nothing open.
+    close_entry(question.id, outcome="answered", rationale="Yes, bankfull.", root=project)
+    eq.set_formula("Discharge", "velocity * flow_area", "m**3/s", role="output", checked=True, root=project)
+    assert test_state.rests_on(model_tests.standings(root=project), paths) == []
+    assert "### What the tests rest on" not in _section(project)
+
+
 def test_predict_says_how_the_tests_stand_and_warns_outside_the_tested_range(project: Path) -> None:
     _deeper(project)
     _too_high(project)

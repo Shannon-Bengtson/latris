@@ -199,3 +199,15 @@ def test_a_tighter_threshold_takes_more_steps():
     loose = fcm_infer(edges, weights, ["a", "b", "c"], settings=FCMSettings(convergence_threshold=0.01))
     tight = fcm_infer(edges, weights, ["a", "b", "c"], settings=FCMSettings(convergence_threshold=1e-8))
     assert loose.converged and tight.converged and tight.iterations > loose.iterations
+
+
+def test_the_sigmoid_saturates_where_the_exponential_would_overflow():
+    """A very negative input makes e^(−λx) overflow; the sigmoid's value there is 0, not an error (#177).
+    The other tail needs no guard: e^(−λx) underflows to 0 and the value is 1."""
+    from latris.operations.fcm_inference import _sigmoid
+
+    assert _sigmoid(-1000.0, 1.0) == 0.0
+    assert _sigmoid(1000.0, -1.0) == 0.0
+    assert _sigmoid(1000.0, 1.0) == 1.0
+    assert _sigmoid(0.0, 5.0) == 0.5
+    assert _sigmoid(1.0, 2.0) == pytest.approx(1 / (1 + 2.718281828459045 ** -2))
