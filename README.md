@@ -425,6 +425,7 @@ latris view role cld "Volunteer departures" outcome   # the outcome isn't sugges
 
 latris check coherence                           # wording vs. polarity contradictions
 latris analyse loops                             # reinforcing / balancing loops
+latris analyse influence                         # which factors drive the map, which follow (influence and dependence)
 latris finding add "Overload is a reinforcing loop." --category structure --target "Workload"
 
 latris interpret initialise                      # board-facing sections, built from the model

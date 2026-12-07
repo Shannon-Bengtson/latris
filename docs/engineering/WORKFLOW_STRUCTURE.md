@@ -239,7 +239,7 @@ Each placement follows from the rules.
 
 | Step | Result kinds |
 |---|---|
-| Structural analysis | `toc-pathways`; and, recording no result, find loops, trace effects, causal identification |
+| Structural analysis | `toc-pathways`, `<type>-influence` (influence and dependence, for each type that is the whole map); and, recording no result, find loops, trace effects, causal identification |
 | Base-case analysis | `sd-simulation`, `sd-loops`, `bn-query`, `bn-explanation`, `toc-process-trace`, `ft-analysis`, `bt-analysis`, `et-analysis`, `ach-analysis`, `argument-analysis`, `eq-evaluation`, `fcm-inference` |
 | Option comparison | `mcda-analysis`, `dt-analysis`, `markov-analysis`, `sd-options`, `bn-options` |
 | Uncertainty analysis | `sd-monte-carlo`, `bn-monte-carlo`, `ft-monte-carlo`, `bt-monte-carlo`, `et-monte-carlo`, `eq-monte-carlo`, `dt-psa`, `markov-psa` |
