@@ -12,27 +12,7 @@ from typing import Any
 from latris.operations import ranges as rg
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
 from latris.operations.monte_carlo import driver_table
-from latris.operations.uncertainty_problem import Problem, ProblemSource
-
-_ANALYSIS = {"fault_tree": "ft_monte_carlo", "bow_tie": "bowtie_monte_carlo", "event_tree": "et_monte_carlo"}
-_TITLE = {"fault_tree": "Fault tree: uncertainty (Monte Carlo)", "bow_tie": "Bow-tie: uncertainty (Monte Carlo)",
-          "event_tree": "Event tree: uncertainty (Monte Carlo)"}
-
-
-_TOOLS = {
-    'ft-monte-carlo': ('monte_carlo_fault_tree',
-        'How sure is the top-event probability? Samples every probability given an uncertainty, then '
-        'gives percentiles, the mean against the point estimate, and which inputs drive the spread (runs, '
-        'seed, sampling; target: the output to headline). Recorded with a chart.'),
-    'bt-monte-carlo': ('monte_carlo_bow_tie',
-        "How sure are the bow-tie's frequencies? Samples every frequency and failure probability given an "
-        'uncertainty, then gives percentiles, the mean against the point estimate, and which inputs drive '
-        'the spread (runs, seed, sampling; target). Recorded with a chart.'),
-    'et-monte-carlo': ('monte_carlo_event_tree',
-        'How sure are the end-state frequencies? Samples every value given an uncertainty, then gives '
-        'percentiles, the mean against the point estimate, and which inputs drive the spread (runs, seed, '
-        'sampling; target: the end state to headline). Recorded with a chart.'),
-}
+from latris.operations.uncertainty_problem import Problem
 
 
 def _render(p: dict[str, Any]) -> list[str]:
@@ -82,8 +62,9 @@ def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return [("mc-strip", {})] if p.get("outputs") else []
 
 
-def result_kind(model_type: str) -> ResultKind:
-    from latris.operations.risk_uncertainty import KINDS
+def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: ChatTool) -> ResultKind:
+    """The type's Monte Carlo result. ``kind`` and ``analysis`` are what its runs and specs are recorded
+    under, so each type names its own."""
 
     def run(a, root: Path) -> str:
         from latris.operations import risk_uncertainty as ru
@@ -95,13 +76,11 @@ def result_kind(model_type: str) -> ResultKind:
     def definition(p: dict[str, Any]):
         from latris.schema.build_spec import make_analysis
 
-        return make_analysis(kind=_ANALYSIS[model_type], runs=p["runs"], seed=p["seed"],  # type: ignore[arg-type]
+        return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"],  # type: ignore[arg-type]
                             sampling=p["sampling"], target=p["primary"])
 
-    return ResultKind(step="analyse.uncertainty",
-                      tool=ChatTool(*_TOOLS[KINDS[model_type]]), kind=KINDS[model_type], title=_TITLE[model_type],
-                      render=_render,
-                      analysis=_ANALYSIS[model_type], run=run, definition=definition, claims=_claims,
+    return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title, render=_render,
+                      analysis=analysis, run=run, definition=definition, claims=_claims,
                       charts=_charts, chart_kinds=("mc-strip",))
 
 
@@ -143,25 +122,26 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
 # ── the uncertainty problem the three share (operations/uncertainty_problem.py) ──
 
 
-def _risk_problem(model_type: str, paths, _opts) -> Problem:
+def problem(model_type: str, ranges_how: str, *, short: str, noun: str, model, target,  # noqa: ANN001
+            hint: tuple[str, str]):  # noqa: ANN201
+    """The risk type's uncertainty problem: its probabilities and frequencies with a range, its top result.
+    ``model`` and ``target`` are the type's own (``risk_uncertainty.RiskSource``)."""
     from latris.operations import risk_uncertainty as ru
 
-    model = ru._BUILD[model_type](paths)
-    ranges = {k: v for k, v in rg.by_key(model_type, paths).items() if k in model.inputs}
-    keys = sorted(ranges, key=lambda k: model.labels[k])
+    def build(paths, _opts) -> Problem:  # noqa: ANN001
+        m = model(paths)
+        ranges = {k: v for k, v in rg.by_key(model_type, paths).items() if k in m.inputs}
+        keys = sorted(ranges, key=lambda k: m.labels[k])
 
-    def evaluate(x: dict[str, float]) -> dict[str, float]:
-        vals = {k: min(max(v, 0.0), 1.0) if ru._is_probability(k) else max(v, 0.0) for k, v in x.items()}
-        return model.evaluate({**model.inputs, **vals})
+        def evaluate(x: dict[str, float]) -> dict[str, float]:
+            vals = {k: min(max(v, 0.0), 1.0) if ru._is_probability(k) else max(v, 0.0) for k, v in x.items()}
+            return m.evaluate({**m.inputs, **vals})
 
-    fixed = sorted(model.labels[k] for k in model.inputs if k not in ranges)
-    return Problem(keys, {k: model.labels[k] for k in keys}, ranges, {k: model.inputs[k] for k in keys}, evaluate,
-                   model.primary, fixed, units=model.quantity)
+        fixed = sorted(m.labels[k] for k in m.inputs if k not in ranges)
+        return Problem(keys, {k: m.labels[k] for k in keys}, ranges, {k: m.inputs[k] for k in keys}, evaluate,
+                       m.primary, fixed, units=m.quantity)
 
-
-def problem(model_type: str, ranges_how: str) -> ProblemSource:
-    """The risk type's uncertainty problem: its probabilities and frequencies with a range, its top result."""
-    return ProblemSource(lambda paths, opts: _risk_problem(model_type, paths, opts), ranges_how)
+    return ru.RiskSource(build, ranges_how, short=short, noun=noun, model=model, target=target, hint=hint)
 
 
 def range_slot(model_type: str):  # noqa: ANN201
@@ -171,7 +151,7 @@ def range_slot(model_type: str):  # noqa: ANN201
     def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
         from latris.operations import risk_uncertainty as ru
 
-        t = ru._target(model_type, target, o.given, paths)
+        t = ru.target(model_type, target, o.given, paths)
         q = t["quantity"]
         return InputSlot(t["id"], t["label"], t["cell"], t["value"], noun=q,
                          bound=lambda d, p: ru._bounded(d, p, q))

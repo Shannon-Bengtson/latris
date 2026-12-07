@@ -53,6 +53,10 @@ ALLOWED_DEFAULTS = {
 # Modules that name every type by design, and why: not counted.
 CENTRAL = {
     "schema/model_types.py": "the registry: each type's ModelTypeSpec (ARCHITECTURE.md, central entry)",
+    "operations/foundations.py": "each type's foundations entry, by its applies_to (ARCHITECTURE.md, central "
+                                 "entry); an entry for an analysis several types share derives its types",
+    "operations/formalisms/_order.py": "the plugin modules in the order they register (ARCHITECTURE.md, central "
+                                       "entry); a module is named after its type",
     "testing/__init__.py": "an example project per type: test data",
 }
 

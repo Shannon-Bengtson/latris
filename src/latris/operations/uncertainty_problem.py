@@ -72,6 +72,11 @@ class ProblemSource:
     default_n: tuple[int, int] = (512, 20)  # (Sobol base samples, Morris trajectories)
     keyed_by_output: bool = False  # recorded per output (SD: one result per variable and metric)
     correlated: bool = False  # its Monte Carlo samples correlated ranges together (`latris range correlate`)
+    # The type's short name in the result and analysis kinds of the analyses every such type gets: "ft" gives
+    # ``ft-gsa`` / ``ft_gsa`` (global sensitivity) and ``ft-tornado``. Recorded in projects, so it never changes.
+    short: str = ""
+    noun: str = ""  # what those analyses call the model in a heading ("Fault tree")
+    gsa_options: str = ""  # what the global-sensitivity chat tool's description adds about ``options``
 
 
 def source_for(model_type: str) -> ProblemSource | None:

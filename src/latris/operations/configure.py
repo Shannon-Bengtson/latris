@@ -10,15 +10,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-# Ensure activations are loaded so registries are populated.
-import latris.operations._activations  # noqa: F401
+from latris.operations import formalisms
 from latris.operations._attribute_helpers import upsert_entry
 from latris.operations._resolve import resolve_target
-from latris.operations.activation import (
-    ATTR_COERCE,
-    ATTR_ENTRY_FACTORY,
-    ATTR_SET_MODELS,
-)
 from latris.operations.batch import batch
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
@@ -55,15 +49,10 @@ def batch_set_view_attributes(
             f"{attribute!r} is not a valid attribute for {spec.display_name}. Valid: {spec.model_attributes}"
         )
 
-    coerce_fn = ATTR_COERCE.get(attribute)
-    if coerce_fn is None:
+    kept = formalisms.link_store(attribute)
+    if kept is None:
         raise ValueError(f"Unknown view attribute: {attribute!r}")
-    entry_fn = ATTR_ENTRY_FACTORY.get(attribute)
-    if entry_fn is None:
-        raise ValueError(f"No entry factory for view attribute: {attribute!r}")
-    set_model = ATTR_SET_MODELS.get(attribute)
-    if set_model is None:
-        raise ValueError(f"No set model for view attribute: {attribute!r}")
+    coerce_fn, entry_fn, set_model = kept.coerce, kept.entry, kept.set_model
 
     if not entries:
         raise ValueError("entries must not be empty")

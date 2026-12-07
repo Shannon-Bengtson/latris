@@ -942,7 +942,9 @@ register(Formalism(
     mermaid=_mermaid,
     # A BN query is quick, but each table is a group of many columns; recorded per question asked.
     problem=ProblemSource(_problem, "latris range set", options=frozenset({"variable", "state", "evidence"}),
-                          default_n=(256, 20), keyed_by_output=True),
+                          default_n=(256, 20), keyed_by_output=True, short="bn", noun="Bayesian network",
+                          gsa_options="; variable (the factor asked about), state and evidence: each probability "
+                                      "table worth n observations is one input"),
     range_slot=_range_slot,
     range_options=frozenset({"row"}),
     cli=("latris.cli.bn_cmd", "bn"),

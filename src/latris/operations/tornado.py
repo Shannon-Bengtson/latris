@@ -106,10 +106,10 @@ def describe(p: dict[str, Any]) -> str:
 
 
 def kind(model_type: str) -> str:
-    """A type's tornado result kind, named as its global sensitivity is (``ft-gsa`` → ``ft-tornado``)."""
-    from latris.operations.global_sensitivity import KINDS
+    """A type's tornado result kind, named as its global sensitivity is (``ft-gsa``, ``ft-tornado``)."""
+    from latris.operations.global_sensitivity import short
 
-    return KINDS[model_type].removesuffix("-gsa") + "-tornado"
+    return f"{short(model_type)}-tornado"
 
 
 def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, str]:

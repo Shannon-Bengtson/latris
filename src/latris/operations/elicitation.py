@@ -189,8 +189,7 @@ def aggregate_session(
 def _attribute_stores(paths: ProjectPaths) -> list[tuple[Path, type[BaseModel]]]:
     """Every store an elicited attribute can live in: the shared ones, then each model type's own
     (`ModelTypeSpec.model_attributes`, from the registry) whose file exists."""
-    import latris.operations._activations  # noqa: F401 — fills ATTR_SET_MODELS
-    from latris.operations.activation import ATTR_SET_MODELS
+    from latris.operations import formalisms
     from latris.schema import ConfidenceSet, DescriptionSet
     from latris.schema.model_types import list_model_types
 
@@ -201,8 +200,9 @@ def _attribute_stores(paths: ProjectPaths) -> list[tuple[Path, type[BaseModel]]]
     for spec in list_model_types():
         for attribute in spec.model_attributes:
             path = paths.view_attribute_path(spec.id, attribute)
-            if path.exists() and attribute in ATTR_SET_MODELS:
-                stores.append((path, ATTR_SET_MODELS[attribute]))
+            kept = formalisms.link_store(attribute)
+            if path.exists() and kept is not None:
+                stores.append((path, kept.set_model))
     return stores
 
 def finalise_session(

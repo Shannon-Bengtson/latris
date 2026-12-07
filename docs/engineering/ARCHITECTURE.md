@@ -218,8 +218,6 @@ src/latris/
 │   ├── checks/        # facts, no stage: structure.py (each type's problems + score), integrity.py, coherence.py
 │   ├── gates/         # stage gates: what moving on to each stage asks (stages.py), the handover list (communicate.py)
 │   ├── graph_analysis.py # pure CLD loop / DAG structural analysis algorithms
-│   ├── activation.py  # registry-driven model type dispatch
-│   ├── _activations.py # model type registrations (CLD, DAG)
 │   ├── formalisms/    # one plugin module per model type (every stable type) — see "Adding a formalism"
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
@@ -287,6 +285,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check |
 | `source_label`, `scope_noun`, `loop_claims`, `acyclicity_claims`, `feedback_via_stocks`, `findings_priority` | interpretation wording and claims |
 | `link_attribute` (the value its links carry: CLD polarity, FCM weight) and `link_attribute_step` (where setting it sits: polarity `build.structure`, weight `formalise.values`) | the AI context; the surface manifest's `link_attribute`; `formalisms.attribute_home("polarity")` tells exporters where polarity is stored |
+| `link_store` (`LinkStore`: the attribute set's model, how a value given as text is read, how an entry is made; required with `link_attribute`) | `view set`, `configure`, the structure check's missing-value problems and elicitation read how the value is kept from here (`formalisms.link_store("polarity")`); there is no other register of attribute handlers |
 | `diagram_direction`, `polarity_labels` | the generic Mermaid and DOT sketches |
 | `scenario_store` | result staleness when a run used saved scenarios |
 | `predictor` (module with `build(paths) -> Predictor`, in `operations/predictors/`) | contract and predict: what the type offers as inputs and outputs and a pure run on a caller's values ([PREDICT.md](PREDICT.md)); a type with no forward calculation leaves it unset |
@@ -294,7 +293,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `implies_independences` | its links read as a causal DAG, so two factors d-separated by others can be held independent in a dataset (the `implied-independence` test) |
 | `data_tester` (module with `MEASURES`, `observations`, `check` and `evaluate`) | tests against data: the type's outputs at a dataset's held-out rows, fitted on the training rows inside the test where the split says so ([MODEL_TESTING.md](MODEL_TESTING.md)) |
 | `links_from_values` | the Build → Formalise gate: a type whose formulas add its links (the equation model) needn't be connected in Build |
-| `problem` (`operations/uncertainty_problem.ProblemSource`) | uncertainty: the values that can carry a range and a function from them to the type's outputs; global sensitivity (Sobol, Morris) is for every type that declares one, and reads nothing else of it. Monte Carlo is one loop on a problem (`operations/monte_carlo.py`: `draw`, honouring the problem's `correlations` and drawing its sets of probabilities, `evaluate`, and `run`, which summarises; `driver_row` and `driver_table` are the one row and the one report table of what drives a result, for `run` and the PSA alike): the risk types' and the equation model's call `run`, adding only their own columns; the decision tree's and Markov model's PSA draw and evaluate there and add the decision's own results (EVPI, EVPPI, the CEAC), and a Bayesian network's (its problem is `bn_montecarlo.table_problem`, under a scenario's evidence, fixed rows and set factors; the options comparison asks every option on the same draws). System dynamics' outputs are series (`sd_montecarlo.series_problem`): its bands, its options comparison and its tests against data draw and evaluate there too. A problem keeps the random stream its sets were always drawn from (`set_stream`, `point_parts`), so recorded results re-run the same. `tests/operations/test_monte_carlo.py` holds each to the payloads its own loop gave The one-at-a-time tornado (`operations/tornado.py`) runs on it too: a type with a `problem` and no tornado declared at the `analyse.sensitivity` step gets one, its result kind named from its global sensitivity's (`ft-gsa` → `ft-tornado`, `formalisms/tornado.py`), and the foundations entries for both analyses derive their `applies_to` from the formalisms |
+| `problem` (`operations/uncertainty_problem.ProblemSource`) | uncertainty: the values that can carry a range and a function from them to the type's outputs; global sensitivity (Sobol, Morris) is for every type that declares one, and reads nothing else of it. Its `short` and `noun` name what those analyses are recorded as and called (`short="ft"` gives `ft-gsa`, `ft_gsa`, `ft-tornado`; `noun` the heading), so no shared module keeps a table of them; the risk types declare a `risk_uncertainty.RiskSource`, which adds the model and target their shared Monte Carlo runs on (`ft-monte-carlo`), each written in the type's own plugin module. Monte Carlo is one loop on a problem (`operations/monte_carlo.py`: `draw`, honouring the problem's `correlations` and drawing its sets of probabilities, `evaluate`, and `run`, which summarises; `driver_row` and `driver_table` are the one row and the one report table of what drives a result, for `run` and the PSA alike): the risk types' and the equation model's call `run`, adding only their own columns; the decision tree's and Markov model's PSA draw and evaluate there and add the decision's own results (EVPI, EVPPI, the CEAC), and a Bayesian network's (its problem is `bn_montecarlo.table_problem`, under a scenario's evidence, fixed rows and set factors; the options comparison asks every option on the same draws). System dynamics' outputs are series (`sd_montecarlo.series_problem`): its bands, its options comparison and its tests against data draw and evaluate there too. A problem keeps the random stream its sets were always drawn from (`set_stream`, `point_parts`), so recorded results re-run the same. `tests/operations/test_monte_carlo.py` holds each to the payloads its own loop gave The one-at-a-time tornado (`operations/tornado.py`) runs on it too: a type with a `problem` and no tornado declared at the `analyse.sensitivity` step gets one, its result kind named from its global sensitivity's (`ft-gsa` → `ft-tornado`, `formalisms/tornado.py`), and the foundations entries for both analyses derive their `applies_to` from the formalisms |
 | `ResultKind.methods` | the methods an `analyse.sensitivity` kind offers (`sobol`, `morris`, `tornado`, `sweep`): `latris analyse uncertainty` and `latris analyse sensitivity --method M` (`/api/analysis/uncertainty|sensitivity`, `operations/analyse_step.py`) find a type's kind at the step by it, check the options given against its build-spec analysis, and run it through its own `run`. No two kinds of a type share a method (`tests/operations/test_analyse_step.py`) |
 | `range_slot`, `range_options` | ranges (`operations/ranges.py`): how a person's target names one of its values that can carry a distribution (an `InputSlot`: where it is stored, its current point, its truncation), and which of `quantity`, `given`, `strategy`, `row` it reads; setting, clearing, listing and correlating a range is then the same call for every type, behind one command and route (`latris range set|clear|list|correlate`, `/api/ranges`); there is no per-type setter, and code reads a type's ranges with `ranges.entries`, `by_key` or `by_target`. A clear of a slot with `clears_parts` takes its parts' ranges too (a Bayesian network's table and its rows). Correlations are for the types whose problem sets `ProblemSource.correlated` (their Monte Carlo samples them together). Every type with a `problem` has one (`tests/operations/test_ranges.py`) |
 | `parameter_sources` | evidence coverage for a type whose claims are its own values and formulas, each naming its source (the equation model), not its links |
@@ -311,7 +310,15 @@ in shared code (a dict keyed by type, an `applies_to` tuple) only go down, from 
 `tests/type_literals.txt` (latris#153). A type's CLI and route modules count as its own only when its
 formalism declares them (`cli`, `routes`).
 
-Four things stay central on purpose, because each is a single registry or a
+`tests/test_new_formalism.py` holds the claim as a whole: it adds a small type to a copy of the package
+through one plugin module and the central entries below, and nothing else, then uses it through the
+commands every type shares (capabilities, selection, roles, the structure check, a range, the global
+sensitivity and tornado it gets for declaring a `problem`, the report) and runs the wiring guards on the
+copy. A per-type table added to shared code fails it. What it doesn't cover yet is listed in latris#153:
+the probabilistic sensitivity analysis decision trees and Markov models share (`operations/psa.py`) still
+names both, and the causal types' data paths are still written out where they are read.
+
+Five things stay central on purpose, because each is a single registry or a
 static schema:
 
 1. the `ModelTypeSpec` in `schema/model_types.py` (availability, roles,
@@ -322,15 +329,19 @@ static schema:
    (`schema/build_spec.py`), and a model per analysis kind (only its own options), added to the
    `SpecAnalysis` union;
 3. its entry in the foundations registry (`operations/foundations.py`);
-4. its help topic (a file in `server/help_topics/`), and its keys in `latris build --help`.
+4. its help topic (a file in `server/help_topics/`, listed in `_order.txt` and in the overview topic's
+   list), and its keys in `latris build --help`;
+5. its module's name in `operations/formalisms/_order.py`, the import list that fixes the order types
+   register in (the order commands, routes and report sections appear in).
+
+A type with a `problem` also adds its `<short>_gsa` and `<short>_tornado` analysis kinds to the two
+shared sensitivity models in `schema/build_spec.py` (part of entry 2: a static schema).
 
 The steps for a new type: schema for its parameters (with round-trip tests)
 → its operations module (setters, structure check, analysis, `record`; storage through
 `operations/_view_store.ViewStore` — load, `replace_entry`, `save` + commit, roles,
 `resolve_factor` — and `EntryBase.is_weak` for unverified or contested numbers) →
-CLI and routes modules → the plugin module, added to `_MODULES` in
-`formalisms/__init__.py` (registration order = the order commands, routes
-and report sections appear in) → the four central entries → tests and the
+CLI and routes modules → the plugin module → the five central entries → tests and the
 worked example → an example project in `latris/testing/examples/` that
 records every new result kind. `tests/operations/test_formalisms.py` and
 `tests/testing/test_examples.py` fail, naming what is missing, if a stable
@@ -481,7 +492,6 @@ been built:
 | `operations/checks/` | **built** | Checks: each model type's structure (its formalism's validators, the link values it requires, a score), integrity, coherence |
 | `operations/gates/` | **built** | Stage gates composed from the checks; the gate into Communicate is the handover list |
 | `operations/graph_analysis.py` | **built** | CLD loop analysis + DAG structural analysis (pure algorithms) |
-| `operations/activation.py` + `_activations.py` | **built** | Registry-driven model type dispatch; single-call registration |
 | `operations/formalisms/` | **built** | Formalism plugins: everything a newer model type adds (structure check, outcome, claims, results, build spec, share link, diagram, CLI and routes) in one module each |
 | `operations/view_roles.py` + `schema/roles.py` | **built** | Formalism-specific entity role assignments |
 | `schema/settings.py` | **built** | Per-model-type settings schemas (SD, FCM, Markov) |

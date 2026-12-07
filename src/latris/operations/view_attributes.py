@@ -4,8 +4,8 @@ Model-specific attributes (e.g. polarity for CLD, CPTs for BN) are stored
 in ``views/parameters/{model_type}-{attr}.yaml``.  This module parallels
 ``operations/attributes.py`` but is scoped to a model type.
 
-Dispatch tables are populated by ``activation.py`` / ``_activations.py``
-rather than hardcoded here.
+How an attribute is stored and read comes from the formalism whose links
+carry it (``Formalism.link_store``).
 """
 
 from __future__ import annotations
@@ -15,17 +15,11 @@ from typing import Any
 
 from pydantic import BaseModel
 
-# Ensure activations are loaded so registries are populated.
-import latris.operations._activations  # noqa: F401
+from latris.operations import formalisms
 from latris.operations import provenance as _entries
 from latris.operations._actor import closure
 from latris.operations._attribute_helpers import upsert_entry
 from latris.operations._resolve import resolve_target
-from latris.operations.activation import (
-    ATTR_COERCE,
-    ATTR_ENTRY_FACTORY,
-    ATTR_SET_MODELS,
-)
 from latris.operations.commit import auto_commit
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
@@ -69,15 +63,10 @@ def set_view_attribute(
             f"{attribute!r} is not a valid attribute for {spec.display_name}. Valid: {spec.model_attributes}"
         )
 
-    coerce_fn = ATTR_COERCE.get(attribute)
-    if coerce_fn is None:
+    kept = formalisms.link_store(attribute)
+    if kept is None:
         raise ValueError(f"Unknown view attribute: {attribute!r}")
-    entry_fn = ATTR_ENTRY_FACTORY.get(attribute)
-    if entry_fn is None:
-        raise ValueError(f"No entry factory for view attribute: {attribute!r}")
-    set_model = ATTR_SET_MODELS.get(attribute)
-    if set_model is None:
-        raise ValueError(f"No set model for view attribute: {attribute!r}")
+    coerce_fn, entry_fn, set_model = kept.coerce, kept.entry, kept.set_model
 
     rationale_sent = rationale is not None
     paths = require_project(root)
@@ -199,7 +188,7 @@ def get_view_attributes(
 
     paths = require_project(root)
     file_path = paths.view_attribute_path(model_type, attribute)
-    set_model = ATTR_SET_MODELS.get(attribute)
-    if set_model is None:
+    kept = formalisms.link_store(attribute)
+    if kept is None:
         raise ValueError(f"No set model for view attribute: {attribute!r}")
-    return load_model_or_default(set_model, file_path)
+    return load_model_or_default(kept.set_model, file_path)

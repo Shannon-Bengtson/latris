@@ -45,8 +45,6 @@ from latris.operations.uncertainty_problem import source_for
 from latris.repo.project import require_project
 
 METHODS = ("sobol", "morris")
-KINDS = {"fault_tree": "ft-gsa", "bow_tie": "bt-gsa", "event_tree": "et-gsa", "decision_tree": "dt-gsa",
-         "markov": "markov-gsa", "sd": "sd-gsa", "bn": "bn-gsa"}
 MAX_RUNS = 200_000
 BOOTSTRAP = 200
 MORRIS_LEVELS = 4
@@ -193,6 +191,19 @@ def model_types() -> list[str]:
     from latris.operations import formalisms
 
     return [f.model_type for f in formalisms.all_formalisms() if f.problem is not None]
+
+
+def short(model_type: str) -> str:
+    """A type's short name in its recorded kinds (``ProblemSource.short``): "ft" for a fault tree."""
+    source = source_for(model_type)
+    if source is None:
+        raise ValueError(f"global sensitivity here is for {', '.join(model_types())}")
+    return source.short
+
+
+def kind(model_type: str) -> str:
+    """A type's global-sensitivity result kind (``ft-gsa``)."""
+    return f"{short(model_type)}-gsa"
 
 
 _TYPE_OPTIONS = frozenset({"variable", "metric", "state", "evidence"})
@@ -371,9 +382,9 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
     main = next(o for o in payload["outputs"] if o["output"] == payload["primary"])
     top = main["indices"][0] if main["indices"] else {}
     source = source_for(mt)
-    key = KINDS[mt] + (f"|{payload['primary']}" if source and source.keyed_by_output else "")
+    key = kind(mt) + (f"|{payload['primary']}" if source and source.keyed_by_output else "")
     sha, run = record_result(
-        kind=KINDS[mt],
+        kind=kind(mt),
         key=key,
         payload=payload,
         purpose="sensitivity-analysis",

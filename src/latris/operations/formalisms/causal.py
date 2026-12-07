@@ -4,18 +4,20 @@ They are made of the substrate itself (factors, links, polarity, weights on link
 build-spec block, and CLD and DAG no command group of their own (FCM has ``latris fcm``); the shared
 interpretation, readiness and diagram code is written for them. What sets each apart is declared here,
 so shared code reads a field instead of testing the type's name: loop claims and polarity labels for the
-loop maps, acyclicity claims and a top-to-bottom diagram for the DAG, and an outcome that is an ordinary
-role (``latris view role <type> <factor> outcome``). DAG's effect estimation is an analysis layer on it
+loop maps, acyclicity claims and a top-to-bottom diagram for the DAG, how a link's polarity or weight is
+stored and read (``LinkStore``), and an outcome that is an ordinary role
+(``latris view role <type> <factor> outcome``). DAG's effect estimation is an analysis layer on it
 (``dag_estimation.py``).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from latris.operations.checks.problem import Problem
-from latris.operations.formalisms import Formalism, register
+from latris.operations.formalisms import Formalism, LinkStore, register
+from latris.schema import FloatEntry, FloatSet, Polarity, PolarityEntry, PolaritySet
 
 
 def _outcome_ids(model_type: str):  # noqa: ANN202
@@ -55,6 +57,27 @@ def _problems(model_type: str):  # noqa: ANN202
     return problems
 
 
+def _polarity(raw: str) -> str:
+    if raw not in get_args(Polarity):
+        raise ValueError(f"polarity must be '+', '-', or '~' (ambiguous), got {raw!r}")
+    return raw
+
+
+def _weight(raw: str) -> float:
+    try:
+        val = float(raw)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"FCM weight must be a number, got {raw!r}") from exc
+    if not (-1.0 <= val <= 1.0):
+        raise ValueError(f"FCM weight must be in [-1, +1], got {val}")
+    return val
+
+
+_POLARITY = LinkStore(PolaritySet, _polarity, lambda target_id, value: PolarityEntry(target_id=target_id, value=value))
+_WEIGHT = LinkStore(FloatSet, _weight,
+                    lambda target_id, value: FloatEntry(target_id=target_id, attribute="weight", value=value))
+
+
 def _causal(model_type: str, **declared: Any) -> Formalism:
     return Formalism(
         model_type=model_type,
@@ -69,9 +92,10 @@ def _causal(model_type: str, **declared: Any) -> Formalism:
 
 
 register(_causal("cld", loop_claims=True, polarity_labels=True, signs_propagate=True, source_label="Loop map",
-                 link_attribute=("polarity", "polarity (+/-)"), link_attribute_step="build.structure"))
+                 link_attribute=("polarity", "polarity (+/-)"), link_attribute_step="build.structure",
+                 link_store=_POLARITY))
 register(_causal("dag", acyclicity_claims=True, implies_independences=True, diagram_direction="TB",
                  source_label="Causal DAG"))
 register(_causal("fcm", loop_claims=True, source_label="FCM", link_attribute=("weight", "weight (float in [-1, +1])"),
-                 link_attribute_step="formalise.values", cli=("latris.cli.fcm_cmd", "fcm"),
+                 link_attribute_step="formalise.values", link_store=_WEIGHT, cli=("latris.cli.fcm_cmd", "fcm"),
                  routes="latris.server.routes.fcm", predictor="latris.operations.predictors.fcm"))

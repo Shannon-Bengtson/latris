@@ -1,7 +1,7 @@
 """Every stable model type is fully wired — the guard that makes adding a formalism safe.
 
-A formalism plugs in through one module in ``operations/formalisms/`` plus four central registries
-(model-type spec, foundations, help, build-spec field). These tests fail, naming what's missing, when a
+A formalism plugs in through one module in ``operations/formalisms/`` plus the central entries
+(model-type spec, foundations, help, build-spec field, the import list). These tests fail, naming what's missing, when a
 new type is half-wired.
 """
 
@@ -33,6 +33,40 @@ def test_duplicate_registration_refused():
     with pytest.raises(ValueError, match="registered twice"):
         formalisms.register(Formalism(model_type=IDS[0], outcome_role=None, outcome_refusal="",
                                       outcome_ids=lambda paths: set()))
+
+
+def test_a_link_value_and_how_it_is_stored_go_together():
+    with pytest.raises(ValueError, match="link_store"):
+        formalisms.register(Formalism(model_type="not-registered", outcome_role=None, outcome_refusal="",
+                                      outcome_ids=lambda paths: set(), link_attribute=("strength", "a number"),
+                                      link_attribute_step="formalise.values"))
+
+
+def test_an_uncertainty_problem_names_what_its_analyses_are_recorded_as():
+    from latris.operations.uncertainty_problem import ProblemSource
+
+    with pytest.raises(ValueError, match="short name"):
+        formalisms.register(Formalism(model_type="not-registered", outcome_role=None, outcome_refusal="",
+                                      outcome_ids=lambda paths: set(),
+                                      problem=ProblemSource(lambda paths, options: None, "latris range set")))
+    shorts = [f.problem.short for f in PLUGINS if f.problem]
+    assert len(shorts) == len(set(shorts)), "two types' analyses would be recorded under one kind"
+
+
+@pytest.mark.parametrize("f", PLUGINS, ids=IDS)
+def test_every_value_a_link_carries_has_a_store(f):
+    """``ModelTypeSpec.model_attributes`` are settable (``view set``) only through the store its formalism
+    declares; one read as text comes back as the value stored, and a wrong one is refused."""
+    spec = get_model_type(f.model_type)
+    declared = (f.link_attribute[0],) if f.link_attribute else ()
+    assert spec.model_attributes == declared
+    for attribute in declared:
+        store = formalisms.link_store(attribute)
+        assert store is f.link_store and formalisms.attribute_home(attribute) == f.model_type
+        entry = store.entry("edge_x", store.coerce({"polarity": "+", "weight": "0.5"}[attribute]))
+        assert entry.attribute == attribute and entry in store.set_model(entries=[entry]).entries
+        with pytest.raises(ValueError):
+            store.coerce("not a value")
 
 
 @pytest.mark.parametrize("f", PLUGINS, ids=IDS)
