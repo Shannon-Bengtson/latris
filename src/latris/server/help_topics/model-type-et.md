@@ -20,7 +20,7 @@ Each heading has P(yes) (`latris et probability <heading> <p>`), and can have di
 
 ## Uncertainty analysis (Monte Carlo)
 
-Give the uncertain numbers a range and sample them: `latris range set "Gas release" --median 0.02 --error-factor 3` (a lognormal whose 95th percentile is three times its median — the usual way risk assessments state it), or a branch probability, conditional ones with `--given "Gas detected=no"`; other distributions take `uniform --min --max`, `triangular`, `beta` and so on. `latris analyse uncertainty` reruns the tree for each sample and gives every end state's 5th–95th percentile, median and mean beside the point estimate, and ranks the uncertain inputs by how strongly they drive the headline end state (by default the rarest). Values without a range stay fixed and are listed, so the spread is a lower bound.
+Give the uncertain numbers a range and sample them: `latris range set "Gas release" --median 0.02 --error-factor 3` (a lognormal whose 95th percentile is three times its median — the usual way risk assessments state it), or a branch probability, conditional ones with `--given "Gas detected=no"`; other distributions take `uniform --min --max`, `triangular`, `beta` and so on. `latris analyse uncertainty` reruns the tree for each sample and gives every end state's 5th–95th percentile, median and mean beside the point estimate, and ranks the uncertain inputs by how strongly they drive the headline end state (by default the rarest). Values without a range stay fixed and are listed, so the spread is a lower bound. `--threshold "Jet fire < 1e-4"` adds the share of the runs that meet it, with its Monte Carlo standard error.
 
 ## Sensitivity analysis (global)
 

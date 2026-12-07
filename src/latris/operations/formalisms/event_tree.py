@@ -370,7 +370,8 @@ _MC_TOOL = (
     "monte_carlo_event_tree",
     'How sure are the end-state frequencies? Samples every value given an uncertainty, then gives '
     'percentiles, the mean against the point estimate, and which inputs drive the spread (runs, seed, '
-    'sampling; target: the end state to headline). Recorded with a chart.',
+    'sampling; target: the end state to headline; thresholds: each "End state < value" gives the share '
+    'of runs that meet it). Recorded with a chart.',
 )
 
 

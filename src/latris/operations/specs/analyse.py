@@ -644,9 +644,9 @@ class UncertaintyInput(StepInput):
                                                                            "random.")
     variables: list[str] = Opt([], "--variable", help="System dynamics: a variable to follow (repeatable; default "
                                                       "every stock).")
-    thresholds: list[str] = Opt([], "--threshold", help="System dynamics: 'Variable < value [units] [at T]' (or >, "
-                                                        "<=, >=): the share of the runs that meet it, at T or at "
-                                                        "the end (repeatable).")
+    thresholds: list[str] = Opt([], "--threshold", help="'Output < value [units]' (or >, <=, >=): the share of "
+                                                        "the runs that meet it (repeatable). System dynamics: a "
+                                                        "variable, and 'at T' for a time other than the end.")
 
 
 class SensitivityInput(StepInput):

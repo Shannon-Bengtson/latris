@@ -674,3 +674,43 @@ def test_a_link_drawn_as_a_cause_still_counts_for_a_formula(project):
     kinds = {e.kind for e in list_edges(root=project)}
     assert kinds == {"causal", "dependency"} and len(list_edges(root=project)) == 8
     assert not [p for p in eq.load(root=project).problems if p.kind in ("eq_unused_link", "eq_unclassified")]
+
+
+def test_a_threshold_is_the_share_of_the_runs_that_meet_it(project):
+    from latris.operations.formalisms import for_analysis
+    from latris.schema.build_spec import make_analysis
+
+    _build(project)
+    ranges.set_range("equation_model", "Roughness", "triangular", {"min": 0.02, "mode": 0.035, "max": 0.06},
+                     root=project)
+    plain = eq.monte_carlo(runs=400, seed=3, root=project)
+    assert "thresholds" not in plain  # none asked, no key
+    median = plain["outputs"][0]["p50"]
+    p = eq.monte_carlo(runs=400, seed=3, thresholds=[f"Discharge < {median!r}", f"Discharge >= {median * 1000!r} l/s",
+                                                    "disch > 0"], root=project)
+    below, above, any_ = p["thresholds"]
+    assert below["output"] == "Discharge" and below["units"] == "m**3/s" and below["runs"] == 400
+    assert below["share"] == pytest.approx(0.5, abs=0.01)
+    assert below["se"] == pytest.approx((below["share"] * (1 - below["share"]) / 400) ** 0.5)
+    assert above["value"] == pytest.approx(median) and above["met"] == 400 - below["met"]  # litres converted
+    assert any_["share"] == 1.0 and any_["se"] == 0.0
+    assert "; Discharge < " in eq.describe_monte_carlo(p) and "of runs (" in eq.describe_monte_carlo(p)
+    for bad, message in [("Discharge under 3", "a threshold reads"), ("Flow < 3", "no single output matches"),
+                         ("Discharge < 3 at 5", "no time axis"), ("Discharge < 3 kg", "can't be compared")]:
+        with pytest.raises(ValueError, match=message):
+            eq.monte_carlo(runs=50, thresholds=[bad], root=project)
+
+    # recorded, reported, claimed, and run again from its definition
+    kind = for_analysis("eq_monte_carlo")
+    run_id = kind.run(make_analysis(kind="eq_monte_carlo", runs=200, seed=3, thresholds=["Discharge > 0"]), project)
+    from latris.operations.analysis_results import get_result
+
+    run, payload = get_result(run_id, root=project)
+    assert run.hyperparameters["thresholds"] == ["Discharge > 0"] and "Discharge > 0 m**3/s: 100%" in run.output_summary
+    assert "| Discharge > 0 m**3/s | 200 of 200 | **100%** ± 0.0 points |" in "\n".join(kind.render(payload))
+    assert kind.definition(payload).thresholds == ["Discharge > 0"]
+    claims: dict[str, list[str]] = {k: [] for k in ("sensitivity", "confidence_assessment", "answer_to_question",
+                                                    "open_questions", "assumptions_limitations")}
+    kind.claims(payload, claims)
+    assert claims["answer_to_question"] == ["Across the sampled runs, Discharge > 0 m**3/s: 100% of runs (200 of 200; "
+                                            "±0.0 points)."]

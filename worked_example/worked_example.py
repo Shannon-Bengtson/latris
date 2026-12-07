@@ -2281,6 +2281,11 @@ def build_example(ex: WorkedExample) -> None:
             "estimate — skewed ranges pull it up — and the control fault's wide range drives most of the spread. "
             "The supplies have no range, so they are held fixed and listed.")
     ex.run(["analyse", "uncertainty", "--type", "fault_tree", "--runs", "5000"])
+    ex.note("Asked as a chance: `--threshold` gives the share of the runs in which a result meets a stated "
+            "value, with its Monte Carlo standard error. It works the same way for a bow-tie, an event tree and "
+            "an equation model's outputs.")
+    ex.run(["analyse", "uncertainty", "--type", "fault_tree", "--runs", "5000",
+            "--threshold", "Loss of cooling < 1e-3"])
     ex.note("A quantified fault tree can be called like any model with a contract (see Contract and Predict "
             "below): the basic events' probabilities go in, the top event's probability comes out. A "
             "probability above 1 is impossible, so it is refused rather than reported as an extrapolation.")

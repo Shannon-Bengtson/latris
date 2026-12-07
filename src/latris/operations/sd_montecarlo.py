@@ -12,7 +12,7 @@ That, together with each range's provenance, is what lets a report say
 "the spread comes mostly from the dispersal rate, whose range is AI-proposed".
 
 A threshold ("Stock < 30 at 10") is answered from the same runs: the share of them that meet it, with its
-Monte Carlo error (:func:`parse_threshold`, :func:`_threshold_rows`).
+Monte Carlo error (``monte_carlo.parse_threshold``, :func:`_threshold_rows`).
 
 The draws and the runs are the shared Monte Carlo's (``operations/monte_carlo.py``), on the model as a
 problem whose outputs are series (:func:`series_problem`).
@@ -21,7 +21,6 @@ problem whose outputs are series (:func:`series_problem`).
 from __future__ import annotations
 
 import math
-import re
 import time
 from typing import Any
 
@@ -62,45 +61,13 @@ def resolve_variables(model: SDModel, names: list[str] | None) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
-_THRESHOLD = re.compile(rf"^\s*(?P<name>.+?)\s*(?P<op><=|>=|<|>)\s*(?P<value>{_NUMBER})(?P<rest>.*)$")
-_AT = re.compile(rf"(?:^|\s)at\s+(?P<at>{_NUMBER})\s*$")
-_MEETS = {"<": lambda x, v: x < v, "<=": lambda x, v: x <= v, ">": lambda x, v: x > v, ">=": lambda x, v: x >= v}
-
-
-def parse_threshold(text: str) -> dict[str, Any]:
-    """``"Stock < 30 tonne at 10"`` → the variable named, the comparison, the value, its units (if given)
-    and the time (if given; otherwise the end of the run)."""
-    m = _THRESHOLD.match(text or "")
-    if m is None:
-        raise ValueError(f"a threshold reads 'Variable < value [units] [at T]' (or >, <=, >=), got {text!r}")
-    rest = m["rest"]
-    at = _AT.search(rest)
-    units = (rest[:at.start()] if at else rest).strip()
-    return {"name": m["name"], "op": m["op"], "value": float(m["value"]), "units": units or None,
-            "at": float(at["at"]) if at else None}
-
-
-def _in_model_units(value: float, given: str | None, own: str, label: str) -> float:
-    """A threshold's value in the variable's own units."""
-    if given is None or given == own:
-        return value
-    from latris.operations.units import parse_unit, quantity
-
-    try:
-        return float(quantity(value, given).to(parse_unit(own)).magnitude)
-    except Exception as exc:  # noqa: BLE001 - pint raises its own errors for unknown and incompatible units
-        raise ValueError(f"{label} is in {own or 'no units'}: a threshold in {given} can't be compared with "
-                         "it") from exc
-
-
 def resolve_thresholds(model: SDModel, texts: list[str] | None, times: list[float],
                        units: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """Each threshold with its variable found, its value in the variable's units and its time as the run's
     nearest reported time. ``units``: the run's units by variable, once it has run."""
     out = []
     for text in texts or []:
-        said = parse_threshold(text)
+        said = mc.parse_threshold(text)
         (v,) = resolve_variables(model, [said["name"]])
         label = model.labels[v]
         at = said["at"]
@@ -109,7 +76,7 @@ def resolve_thresholds(model: SDModel, texts: list[str] | None, times: list[floa
         index = len(times) - 1 if at is None else min(range(len(times)), key=lambda i: abs(times[i] - at))
         own = (units or model.unit_text).get(v, "")
         out.append({"asked": text, "variable": v, "op": said["op"],
-                    "value": _in_model_units(said["value"], said["units"], own, label), "index": index})
+                    "value": mc.in_own_units(said["value"], said["units"], own, label), "index": index})
     return out
 
 
@@ -123,11 +90,10 @@ def _threshold_rows(resolved: list[dict[str, Any]], collected: dict[str, list[li
     for t in resolved:
         values = [row[t["index"]] for row in collected[t["variable"]]]
         n = len(values)
-        met = sum(1 for x in values if _MEETS[t["op"]](x, t["value"]))
-        share = met / n
+        met, share, se = mc.share_meeting(values, t["op"], t["value"])
         rows.append({"asked": t["asked"], "variable": t["variable"], "op": t["op"], "value": _r(t["value"]),
                      "at": _r(times[t["index"]]), "met": met, "runs": n, "share": _r(share),
-                     "se": _r(math.sqrt(share * (1 - share) / n))})
+                     "se": _r(se)})
     return rows
 
 

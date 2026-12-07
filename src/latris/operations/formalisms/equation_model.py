@@ -17,7 +17,7 @@ from latris.operations.formalisms import (
     spec_checked,
     spec_checks,
 )
-from latris.operations.monte_carlo import driver_table
+from latris.operations.monte_carlo import driver_table, threshold_claims, threshold_table
 
 _ROLE_NAMES = {"input": "Input", "parameter": "Parameter", "computed": "Computed", "output": "Output"}
 
@@ -116,6 +116,7 @@ def _render_monte_carlo(p: dict[str, Any]) -> list[str]:
     rows = [[o["output"] + (f" ({_u(o['units'])})" if _u(o["units"]) else ""), _g(o["point"]), _g(o["mean"]),
              _g(o["p5"]), _g(o["p50"]), _g(o["p95"])] for o in p["outputs"][:md.MAX_ROWS]]
     out += md.table(["Output", "At the reference values", "Mean", "5th pct", "Median", "95th pct"], rows)
+    out += threshold_table(p.get("thresholds") or [])
     out += driver_table(p["drivers"], f"What drives the spread in {p['primary']}: each uncertain value's range and "
                         "its rank correlation with the result.", noun="Value", g=_g,
                         high=lambda d: _v(d["p95"], d["units"]))
@@ -171,6 +172,7 @@ def _claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     from latris.operations.equation_model import describe_monte_carlo
 
     out["sensitivity"].append(describe_monte_carlo(p) + ".")
+    threshold_claims(p.get("thresholds") or [], out)
     main = next(o for o in p["outputs"] if o["output"] == p["primary"])
     out["confidence_assessment"].append(
         f"Given the stated ranges, {p['primary']} is between {_g(main['p5'])} and "
@@ -416,7 +418,8 @@ def _run_monte_carlo(a, root: Path) -> str:
     from latris.operations import equation_model as eq
 
     payload = eq.monte_carlo(runs=a.runs or 2000, seed=a.seed if a.seed is not None else 1234,
-                             sampling=a.sampling or "lhs", target=a.target, root=root)
+                             sampling=a.sampling or "lhs", target=a.target, thresholds=a.thresholds or None,
+                             root=root)
     return eq.record_monte_carlo(payload, root=root)[1]
 
 
@@ -424,7 +427,7 @@ def _def_monte_carlo(p: dict[str, Any]):
     from latris.schema.build_spec import make_analysis
 
     return make_analysis(kind="eq_monte_carlo", runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
-                         target=p["primary"])
+                         target=p["primary"], thresholds=[t["asked"] for t in p.get("thresholds") or []])
 
 
 # How a chat assistant runs each analysis (latris-app generates the tool from the manifest).
@@ -440,7 +443,8 @@ _TOOLS = {
     "eq-monte-carlo": ("monte_carlo_equations",
         "How sure is an equation model's result? Samples every input and parameter given an uncertainty range, "
         "recomputes the formulas, and gives each output's percentiles and which values drive the spread (runs, "
-        "seed, sampling; target: the output to headline). Recorded with a chart."),
+        "seed, sampling; target: the output to headline; thresholds: each 'Output < value [units]' gives the share "
+        "of runs that meet it). Recorded with a chart."),
 }
 
 # How a chat assistant writes this type's build-spec block (latris-app generates each operation).
