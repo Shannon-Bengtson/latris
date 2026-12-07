@@ -12,7 +12,7 @@ Ownership: a module may name the model types it belongs to.
   ``Analysis(model_type=…)``);
 - any other module belongs to a type when a part of its path is the type's id or its command name, or
   starts with either and ``_`` (``operations/sd_montecarlo.py``, ``schema/event_tree.py``,
-  ``operations/predictors/bn.py``).
+  ``operations/predictors/bn.py``), or when ``OWNED`` names it with why.
 
 Two rules:
 
@@ -22,9 +22,10 @@ Two rules:
   type named, or ``operations/project.active_model_type``. A type's own module may default to itself.
   The exceptions are listed in ``ALLOWED_DEFAULTS`` with why.
 - **Type-id literals in shared code only go down.** Each module's count when this guard arrived is in
-  ``type_literals.txt``: a module not listed must have none, a listed module must not gain any, and one
-  whose count falls must have it lowered (or come off). The way out is a field on the type's formalism,
-  or something derived from the registry.
+  ``type_literals.txt``, with why it is still there: a module not listed must have none, a listed module
+  must not gain any, and one whose count falls must have it lowered (or come off). The way out is a field
+  on the type's formalism, or something derived from the registry. ``"sd"`` in a module about
+  distributions (``STATISTICS``) is a standard deviation and isn't counted.
 """
 
 from __future__ import annotations
@@ -57,8 +58,25 @@ CENTRAL = {
                                  "entry); an entry for an analysis several types share derives its types",
     "operations/formalisms/_order.py": "the plugin modules in the order they register (ARCHITECTURE.md, central "
                                        "entry); a module is named after its type",
+    "schema/settings.py": "each type's settings model, tagged with the type it is for (a pydantic "
+                          "discriminated union, like the build spec's blocks)",
     "testing/__init__.py": "an example project per type: test data",
+    "ai/adapters/mock_fixtures.py": "placeholder AI answers for working on the app without a model: test data",
 }
+
+# Modules that are one type's own under a name that isn't the type's, and why.
+OWNED = {
+    "operations/estimation.py": ("dag", "estimating the effect a causal DAG identifies"),
+    "operations/estimation_brief.py": ("dag", "handing a DAG's effect estimate to another tool"),
+    "operations/impact.py": ("theory_of_change", "impact estimates for a theory of change's results"),
+    "operations/process_tracing.py": ("theory_of_change", "process tracing on a theory of change's links"),
+    "operations/survival.py": ("markov", "survival curves fitted for a Markov model's hazards"),
+    "operations/feedback.py": ("sd", "the stock-and-flow feedback of a system dynamics model, read with the map's"),
+}
+
+# Modules about distributions, where "sd" is a parameter (a standard deviation), not the model type.
+STATISTICS = ("operations/_sampling.py", "operations/equation_model.py", "operations/survival.py",
+              "schema/attributes.py")
 
 
 @cache
@@ -112,6 +130,8 @@ def _tag(stmt: ast.AnnAssign) -> bool:
 
 
 def _owners(rel: str, tree: ast.AST) -> set[str]:
+    if rel in OWNED:
+        return {OWNED[rel][0]}
     if rel in _declared_modules():
         return {_declared_modules()[rel]}
     if rel.startswith("operations/formalisms/"):
@@ -179,7 +199,8 @@ def test_nothing_defaults_to_a_model_type():
 
 def test_type_literals_in_shared_code_only_go_down():
     counts = {rel: n for rel, tree, owners in _modules() if rel not in CENTRAL
-              and (n := sum(c for t, c in _literals(tree).items() if t not in owners))}
+              and (n := sum(c for t, c in _literals(tree).items()
+                            if t not in owners and not (t == "sd" and rel in STATISTICS)))}
     listed = _listed()
     more = sorted(f"{rel} {n} (listed at {listed.get(rel, 0)})" for rel, n in counts.items() if n > listed.get(rel, 0))
     assert more == [], ("model-type ids added to shared code — declare it on the type's formalism, or derive "
@@ -201,3 +222,10 @@ def test_ownership():
     assert _owners("schema/event_tree.py", ast.parse("")) == {"event_tree"}
     assert _owners("operations/global_sensitivity.py", ast.parse("")) == set()
     assert _owners("server/routes/readiness.py", ast.parse("")) == set()
+    assert _owners("operations/survival.py", ast.parse("")) == {"markov"}
+
+
+def test_the_exceptions_name_real_modules_and_types():
+    for rel in (*CENTRAL, *OWNED, *STATISTICS, *ALLOWED_DEFAULTS, *_listed()):
+        assert (SRC / rel).is_file(), f"{rel} is gone: take it off the guard's lists"
+    assert {t for t, _why in OWNED.values()} <= _ids()

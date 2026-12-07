@@ -18,9 +18,7 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "latris"
 LAYERS = ("operations", "exporters", "server", "ai", "diff")
 
 # Modules that legitimately name types, and why.
-ALLOWED = {
-    "operations/init.py": "scaffolds each causal type's view files in a new project (data paths)",
-}
+ALLOWED: dict[str, str] = {}
 
 
 def _pattern() -> re.Pattern[str]:

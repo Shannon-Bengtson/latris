@@ -289,12 +289,10 @@ def _existing_citations(paths) -> set[tuple[str, str, str]]:
 def _link_values(edge_id: str, paths) -> set[str]:
     """Which of a link's values (polarity, weight, description, confidence) it already has."""
     from latris.operations.attributes import get_attribute
-    from latris.schema import FloatSet, PolaritySet
 
     has = {a for a in ("description", "confidence") if get_attribute(edge_id, a, root=paths.root)}
-    for model_type, attribute, set_model in (("cld", "polarity", PolaritySet), ("fcm", "weight", FloatSet)):
-        path = paths.view_attribute_path(model_type, attribute)
-        if path.exists() and any(e.target_id == edge_id for e in load_model(set_model, path).entries):
+    for attribute in formalisms.link_stores():
+        if any(e.target_id == edge_id for e in formalisms.link_values(paths, attribute).entries):
             has.add(attribute)
     return has
 
@@ -605,9 +603,10 @@ class _Build:
         from latris.operations.view_attributes import set_view_attribute
 
         if link.polarity and "polarity" not in has:
-            set_view_attribute(edge_id, "cld", "polarity", link.polarity, rationale=link.rationale, root=self.root)
+            set_view_attribute(edge_id, formalisms.link_owner("polarity"), "polarity", link.polarity,
+                               rationale=link.rationale, root=self.root)
         if link.weight is not None and "weight" not in has:
-            set_view_attribute(edge_id, "fcm", "weight", str(link.weight), root=self.root)
+            set_view_attribute(edge_id, formalisms.link_owner("weight"), "weight", str(link.weight), root=self.root)
         if link.description and "description" not in has:
             set_attribute(edge_id, "description", link.description, root=self.root)
         if link.confidence and "confidence" not in has:

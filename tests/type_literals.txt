@@ -1,27 +1,16 @@
 # Model-type ids written in shared code, per module (tests/test_no_type_tables.py; latris#153).
 # Only goes down: move the table onto the type's formalism, or derive it from the registry.
-ai/adapters/mock_fixtures.py 3
-ai/context/_shared.py 1
-ai/context/model.py 3
+# Each is a feature of one or two types that lives in a shared module; the comment says which.
+
+# the prompt that projects the map onto a causal loop diagram or a DAG: its two targets and their constraints
+ai/context/model.py 2
 ai/prompts/_spec.py 2
-ai/proposals/_shared.py 1
+# `export dot --view`: the two causal views the DOT exporter draws besides the whole map
 cli/export_cmd.py 2
 exporters/dot.py 2
-exporters/markdown.py 1
-exporters/narrative.py 1
-operations/_sampling.py 9
-operations/analysis.py 4
-operations/build.py 4
-operations/checkpoints.py 1
-operations/equation_model.py 1
-operations/estimation.py 1
-operations/estimation_brief.py 1
-operations/feedback.py 2
+# fuzzy cognitive map inference, recorded under its type
+operations/analysis.py 1
+# the finding generators for loops, DAG identification and FCM inference, each naming the type it reads
 operations/findings.py 7
-operations/impact.py 1
-operations/process_tracing.py 1
-operations/share_link.py 3
-operations/survival.py 8
-schema/attributes.py 3
-schema/settings.py 8
-server/state.py 2
+# the share link's wire-format default (ALLOWED_DEFAULTS)
+operations/share_link.py 1

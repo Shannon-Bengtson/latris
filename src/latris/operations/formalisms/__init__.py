@@ -380,6 +380,23 @@ def link_store(attribute: str) -> LinkStore | None:
     return link_stores().get(attribute)
 
 
+def link_owner(attribute: str) -> str:
+    """:func:`attribute_home` for an attribute known to be a link's: the type its values are filed under."""
+    home = attribute_home(attribute)
+    if home is None:
+        raise KeyError(f"no model type's links carry {attribute!r}")
+    return home
+
+
+def link_values(paths: Any, attribute: str) -> Any:
+    """What is stored of an attribute a type's links carry: its set (``.entries``), empty when nothing has
+    been given yet. Shared code reads a polarity or a weight through this, not by the type's path."""
+    from latris.repo.yaml_io import load_model_or_default
+
+    return load_model_or_default(link_stores()[attribute].set_model,
+                                 paths.view_attribute_path(link_owner(attribute), attribute))
+
+
 def fingerprint_files(model_type: str, paths: Any) -> list[Path]:
     """Inputs beyond structure, roles and parameters that this model type's results read."""
     out: list[Path] = []

@@ -9,6 +9,7 @@ from typing import get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from latris.operations import formalisms
 from latris.operations.attributes import set_attribute
 from latris.operations.batch import batch, get_active_batch
 from latris.operations.evidence import add_evidence
@@ -137,7 +138,7 @@ def _persist_edge_polarity(
     # edge has none, so this still writes at creation time.
     set_view_attribute(
         edge_id,
-        "cld",
+        formalisms.link_owner("polarity"),
         "polarity",
         value,
         rationale=(rationale.strip() or None),

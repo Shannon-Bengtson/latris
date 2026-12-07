@@ -21,7 +21,7 @@ src/latris/operations/ach.py 2
 src/latris/operations/analysis_inputs.py 1
 src/latris/operations/attributes.py 2
 src/latris/operations/bn_montecarlo.py 1
-src/latris/operations/build.py 4
+src/latris/operations/build.py 3
 src/latris/operations/compose.py 1
 src/latris/operations/configure.py 1
 src/latris/operations/formalisms/markov.py 1

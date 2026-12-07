@@ -224,3 +224,20 @@ def test_chat_ops_cover_the_block(f):
 def test_chat_op_names_are_unique():
     names = [op.name for f in PLUGINS for op in f.chat_ops]
     assert len(names) == len(set(names))
+
+
+def test_shared_code_reads_a_link_value_without_naming_its_type(two_node_project_root: Path):
+    """``link_values`` is how shared code reads a polarity or a weight: empty before any is given, then
+    what the owning type's command stored."""
+    from latris.operations.view_attributes import set_view_attribute
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    paths = ProjectPaths(two_node_project_root)
+    assert formalisms.link_values(paths, "polarity").entries == []
+    assert formalisms.link_values(paths, "weight").entries == []
+    edge = load_model(Substrate, paths.conceptual_yaml).edges[0].id
+    set_view_attribute(edge, formalisms.link_owner("polarity"), "polarity", "+", root=two_node_project_root)
+    assert [(e.target_id, e.value) for e in formalisms.link_values(paths, "polarity").entries] == [(edge, "+")]
+    assert formalisms.link_values(paths, "weight").entries == []

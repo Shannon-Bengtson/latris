@@ -44,13 +44,11 @@ from latris.schema import (
     DecisionLog,
     DescriptionSet,
     EvidenceLog,
-    PolaritySet,
     ProjectFoundation,
     QuestionLog,
     ReferenceLibrary,
     Substrate,
 )
-from latris.schema.attributes import FloatSet
 from latris.schema.build_spec import (
     BuildSpec,
     SpecAssumption,
@@ -145,11 +143,10 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str],
     confidence = {e.target_id: e.value for e in load_model_or_default(ConfidenceSet, paths.confidence_yaml).entries}
     polarity = {
         e.target_id: e
-        for e in load_model_or_default(PolaritySet, paths.view_attribute_path("cld", "polarity")).entries
+        for e in formalisms.link_values(paths, "polarity").entries
         if e.attribute == "polarity"
     }
-    weights = {e.target_id: e.value
-               for e in load_model_or_default(FloatSet, paths.view_attribute_path("fcm", "weight")).entries}
+    weights = {e.target_id: e.value for e in formalisms.link_values(paths, "weight").entries}
     evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).citations
 
     def own(thing: Any) -> Any:
