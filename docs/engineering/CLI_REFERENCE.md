@@ -32,7 +32,7 @@ one are by command group.
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq remove-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
 | Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc analyse` |
-| Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
+| Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm indices`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `analyse uncertainty` |
 | Analyse: Sensitivity analysis | `analyse sensitivity` |
@@ -660,6 +660,7 @@ latris fcm set-settings [--transfer sigmoid|tanh|step] [--steepness L] [--memory
     [--threshold T] [--max-iterations N]
     # stored with the model: `fcm infer`, `predict` and the tests of the model all read them
 latris fcm infer [--clamp entity=value] [--initial entity=value] [--memory/--no-memory] [--threshold T]
+latris fcm indices [--no-record]                 # density, hierarchy index, complexity; each factor's degrees and role
     # run inference to steady state with the model's settings; --memory and --threshold are for this run only
                  [--initial entity=value] # start a factor at a value (the rest start at 0.5)
                  [--memory]               # A ← f(A + A·W): each factor keeps its own level (Stylios & Groumpos)

@@ -20,6 +20,7 @@ PLACE = {
     "settings": "formalise.definitions",
     "set_settings": "formalise.definitions",
     "infer": "analyse.base_case",
+    "indices": "analyse.base_case",
 }
 console = Console()
 
@@ -61,6 +62,26 @@ def _inferred(r: Any, sha: str | None) -> None:
         console.print(f"\nrecorded · {sha[:8]}")
 
 
+def _indices(r: Any, sha: str | None) -> None:
+    show = lambda v: "n/a" if v is None else f"{v:.3f}"  # noqa: E731
+    console.print(f"{r.factors} factors, {r.connections} links · density {show(r.density)} · "
+                  f"hierarchy {show(r.hierarchy)} · complexity (R/T) {show(r.complexity)}\n"
+                  f"{r.transmitters} transmitter(s), {r.receivers} receiver(s), {r.ordinary} ordinary"
+                  + (f", {r.unconnected} unconnected" if r.unconnected else "") + "\n")
+    table = Table(show_header=True, header_style="bold")
+    for column, justify in (("Factor", "left"), ("Outdegree", "right"), ("Indegree", "right"),
+                            ("Centrality", "right"), ("Role", "left")):
+        table.add_column(column, justify=justify)  # type: ignore[arg-type]
+    for f in r.by_factor:
+        table.add_row(f.variable, f"{f.outdegree:.2f}", f"{f.indegree:.2f}", f"{f.centrality:.2f}", f.role)
+    console.print(table)
+    if r.unweighted:
+        console.print(f"[yellow]note:[/yellow] {len(r.unweighted)} link(s) have no weight; each is counted as a "
+                      "link and adds nothing to a degree")
+    if sha:
+        console.print(f"\nrecorded · {sha[:8]}")
+
+
 def _settings(s: Any) -> None:
     for k, v in s.model_dump(exclude={"model_type", "origin", "source_id", "checked", "notes", "rationale"}).items():
         console.print(f"[bold]{k.replace('_', ' ')}:[/bold] {v}")
@@ -75,3 +96,4 @@ command(app, "fcm.weights", human=_weights)
 command(app, "fcm.settings", human=_settings)
 command(app, "fcm.set-settings", human=_set_settings)
 command(app, "fcm.infer", human=_inferred)
+command(app, "fcm.indices", human=_indices)
