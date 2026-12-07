@@ -258,8 +258,8 @@ notes and `where`, and the check uses the value the source's own inputs give.
     That is the source's inconsistency, not a gap; `ngnp-hx-leak` records it.
   - Two classic sources followed: `dclg-toaster-mcda` (the UK government's manual, with scores scaled
     by Latris from the prices and features) and `nasa-lunar-base-smoldering` (NASA's PRA Procedures
-    Guide). They turned up two more limits. MCDA names one option that dominates a dominated one, not
-    all of them (the manual names another). An event tree takes each heading's probability as a
+    Guide). They turned up two more limits. MCDA named one option that dominates a dominated one, not
+    all of them (the manual names another); it now lists every one. An event tree takes each heading's probability as a
     number: it doesn't link a heading to a fault tree, as the guide's SAPHIRE model does, so the
     replication enters the sum of each heading's cut sets.
   - `hse-tank-overfill-lopa` followed, from one of the tank overfill LOPAs HSE's laboratory reviewed

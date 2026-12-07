@@ -264,6 +264,36 @@ def rank_reversal(v: dict[tuple[str, str], float], options: list[str], criteria:
 
 
 
+def place_switches(v: dict[tuple[str, str], float], order: list[str], criteria: list[str],
+                   w: dict[str, float]) -> list[dict[str, Any]]:
+    """For each criterion and each pair of neighbours below first place (second and third, third and fourth,
+    …): the nearest weights, above and below the current one, at which the two swap.
+
+    ``order`` is the options from first to last. As in :func:`rank_reversal`, the other weights keep their
+    proportions. A pair that never swaps between 0 and 100% is left out, and so is the first pair: which
+    option comes first is :func:`rank_reversal`'s question, asked of every option, not only the second.
+    """
+    out: list[dict[str, Any]] = []
+    if len(criteria) < 2:
+        return out
+    for i in criteria:
+        if w[i] >= 1:
+            continue
+        rest = {o: sum(w[c] * v[(o, c)] for c in criteria if c != i) / (1 - w[i]) for o in order}
+        for place in range(1, len(order) - 1):
+            above, below = order[place], order[place + 1]
+            d0 = rest[below] - rest[above]
+            slope = (v[(below, i)] - v[(above, i)]) - d0
+            if slope == 0:
+                continue
+            t = -d0 / slope
+            if not 0 <= t <= 1 or t == w[i]:
+                continue
+            out.append({"criterion": i, "weight": w[i], "place": place + 1, "above": above, "below": below,
+                        "up": t if t > w[i] else None, "down": t if t < w[i] else None})
+    return out
+
+
 def extending(m: Any) -> set[str]:
     """The criteria whose scale's ends are reference levels: a score beyond them isn't held at the end."""
     return {c for c in m.criteria if m.settings[c].extend}
@@ -296,11 +326,11 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     order = sorted(m.options, key=lambda o: (-total[o], lab[o]))
     dominated = []
     for a in m.options:
-        for b in m.options:
-            if a != b and all(v[(b, c)] >= v[(a, c)] for c in m.criteria) and any(
-                    v[(b, c)] > v[(a, c)] for c in m.criteria):
-                dominated.append({"option": lab[a], "by": lab[b]})
-                break
+        by = [lab[b] for b in m.options
+              if a != b and all(v[(b, c)] >= v[(a, c)] for c in m.criteria)
+              and any(v[(b, c)] > v[(a, c)] for c in m.criteria)]
+        if by:
+            dominated.append({"option": lab[a], "by": by[0], "by_all": by})
     rr = rank_reversal(v, m.options, m.criteria, w)
     margin: dict[str, Any] | None = None
     if len(order) >= 2:
@@ -326,6 +356,8 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
                         "down": {"weight": r["down"]["weight"], "option": lab[r["down"]["option"]],
                                  "tie": r["down"].get("tie", False)}
                         if r["down"] else None} for c, r in rr.items()],
+        place_switches=[{**s, "criterion": lab[s["criterion"]], "above": lab[s["above"]], "below": lab[s["below"]]}
+                        for s in place_switches(v, order, m.criteria, w)],
         margin=margin,
         flat=[lab[n.split(":")[1]] for n in notes if n.startswith("flat:")],
         outside=_noted(notes, "outside:", lab),

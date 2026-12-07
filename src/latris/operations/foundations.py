@@ -276,7 +276,7 @@ _WRITTEN: tuple[Foundation, ...] = (
         used_for=(
             "options' scores turned into 0–1 values on linear scales, combined by normalised swing weights; the "
             "ranking with each criterion's contribution, dominated options, and for each weight the nearest "
-            "values (others keeping their proportions) at which the top choice changes"
+            "values (others keeping their proportions) at which the top choice changes or two lower places swap"
         ),
         limits=(
             "Additive and linear: assumes the criteria are preferentially independent and value is linear "

@@ -58,9 +58,16 @@ def _render(p: dict[str, Any]) -> list[str]:
         out += ["How far each weight would have to move, others keeping their proportions, before the top "
                 "choice changes:", ""]
         out += [f"- {line}" for line in reversal_lines(p)] + [""]
+    if p.get("place_switches"):
+        out += ["Lower places, and the weight at which two neighbours swap:", ""]
+        out += md.table(["Criterion", "Weight now", "Places", "Options", "Swap at"],
+                        [[s["criterion"], f"{s['weight']:.0%}", f"{s['place']} and {s['place'] + 1}",
+                          f"{s['above']}, {s['below']}", f"{s['up'] if s['up'] is not None else s['down']:.1%}"]
+                         for s in p["place_switches"]])
     if p["dominated"]:
         out += ["Dominated (no better on any criterion, worse on at least one): "
-                + "; ".join(f"{d['option']} by {d['by']}" for d in p["dominated"]) + ".", ""]
+                + "; ".join(f"{d['option']} by {', '.join(d.get('by_all') or [d['by']])}" for d in p["dominated"])
+                + ".", ""]
     if p["margin"] and p["margin"]["unverified_scores"]:
         out += [f"The margin of {p['margin']['first']} over {p['margin']['second']} rests on scores nobody has "
                 f"verified: {', '.join(p['margin']['unverified_scores'])}.", ""]

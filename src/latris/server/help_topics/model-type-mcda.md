@@ -15,8 +15,9 @@ A swing weight says how much moving from the worst to the best of the scale matt
 `latris mcda analyse` turns each score into a value from 0 (worst) to 1 (best), combines them by the normalised weights into a total out of 100, and shows:
 
 - the **ranking**, with each criterion's contribution to each option's total;
-- **dominated** options — no better anywhere, worse somewhere — which can be set aside whatever the weights;
+- **dominated** options — no better anywhere, worse somewhere — which can be set aside whatever the weights, each with every option that dominates it;
 - for each weight, **how far it would have to move** (the others keeping their proportions) before the top choice changes — a fragile choice shows up as a small move;
+- with three or more options, the weight at which two neighbours **below first place** swap (second and third, third and fourth);
 - the scores the winning margin rests on that nobody has verified.
 
 The result is recorded for the report and goes out of date when a weight, scale or score changes.
