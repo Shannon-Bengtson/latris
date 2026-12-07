@@ -1,0 +1,186 @@
+name: Siblings
+
+# This commit's wheel, tried against the app and the examples before a release.
+#
+# Each repo's own CI tests it against the latris it pins, so every repo can be
+# green while the next latris breaks one of them. This builds the wheel from
+# this commit and runs, against that wheel:
+#
+# - latris-app: its Python tests (after rewriting chat's tool list snapshots,
+#   which a release is expected to change), then the GUI's typecheck against
+#   API types regenerated from this latris;
+# - latris-examples: the gallery and library build (no stories, nothing
+#   published), rendered by the app commit it pins.
+#
+# Publish calls it before the release (publish.yml → `siblings`). Run it by
+# hand on any branch to try a change against the siblings before it merges:
+#
+#   gh workflow run siblings.yml --ref <branch>
+#
+# It changes nothing in any repo. It needs the SIBLING_DISPATCH_TOKEN secret
+# (CLAUDE.md → "The four repos and a release") to read the private app repo.
+# Sibling code runs here, so no checkout keeps the token (persist-credentials)
+# and no step that runs sibling code is given it.
+
+on:
+  workflow_call:
+    secrets:
+      SIBLING_DISPATCH_TOKEN:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: latris-app against this latris
+    runs-on: ubuntu-latest
+    steps:
+      - name: The token is set
+        env:
+          TOKEN: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::SIBLING_DISPATCH_TOKEN isn't set, so the app repo can't be read."; exit 1; }
+
+      - name: Checkout latris
+        uses: actions/checkout@v7
+        with:
+          path: latris
+          persist-credentials: false
+
+      - name: Checkout latris-app
+        uses: actions/checkout@v7
+        with:
+          repository: Shannon-Bengtson/latris-app
+          token: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+          path: app
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+
+      - name: Git identity
+        run: |
+          git config --global user.name "ci"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+
+      - name: Build this latris's wheel
+        run: |
+          python -m pip install build
+          python -m build --wheel latris --outdir wheel
+
+      # The app first (it brings its pinned latris and everything else), then
+      # this wheel over it. --force-reinstall: the wheel can carry the version
+      # the app already pins, and pip would keep the one from PyPI.
+      - name: Install the app, then this latris over its pin
+        run: |
+          python -m pip install -e "app[dev]"
+          python -m pip install "$(ls wheel/latris-*.whl)[server,data]"
+          python -m pip install --force-reinstall --no-deps wheel/latris-*.whl
+          echo "The app pins latris $(cat app/backend-version.txt); testing it against $(python -c 'import latris; print(latris.__version__)') built from ${GITHUB_SHA}." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # A release is expected to change chat's tool lists; the app's release
+      # pull request rewrites them the same way. Say so, then test the rest.
+      - name: Rewrite chat's tool list snapshots
+        working-directory: app
+        env:
+          LATRIS_AI_MOCK: "1"
+          LATRIS_UPDATE_TOOL_SNAPSHOTS: "1"
+        run: |
+          python -m pytest tests/latris_mcp/test_step_tools.py -q -n0 -p no:cacheprovider || true
+          if [ -n "$(git status --porcelain tests/latris_mcp/tool_lists)" ]; then
+            echo "Chat's tool lists change with this latris (the app's release pull request regenerates them):" >> "$GITHUB_STEP_SUMMARY"
+            git status --porcelain tests/latris_mcp/tool_lists | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: The app's Python tests
+        working-directory: app
+        env:
+          LATRIS_AI_MOCK: "1"
+        run: python -m pytest tests -q -n auto
+
+      - name: The GUI typechecks against this latris's API
+        working-directory: app
+        run: |
+          ( cd gui && npm ci --silent )
+          PYTHON=python bash scripts/gen-api-types.sh
+          ( cd gui && npx tsc --noEmit -p tsconfig.app.json )
+
+  examples:
+    name: latris-examples against this latris
+    runs-on: ubuntu-latest
+    steps:
+      - name: The token is set
+        env:
+          TOKEN: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::SIBLING_DISPATCH_TOKEN isn't set, so the app repo can't be read."; exit 1; }
+
+      - name: Checkout latris
+        uses: actions/checkout@v7
+        with:
+          path: latris
+          persist-credentials: false
+
+      - name: Checkout latris-examples
+        uses: actions/checkout@v7
+        with:
+          repository: Shannon-Bengtson/latris-examples
+          path: examples
+          persist-credentials: false
+
+      - name: The app commit the examples pin
+        id: ref
+        run: echo "ref=$(tr -d '[:space:]' < examples/latris-app-ref.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout latris-app at that commit
+        uses: actions/checkout@v7
+        with:
+          repository: Shannon-Bengtson/latris-app
+          token: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+          ref: ${{ steps.ref.outputs.ref }}
+          path: app
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build this latris's wheel
+        run: |
+          python -m pip install build
+          python -m build --wheel latris --outdir wheel
+
+      # As gallery.yml installs them, with this wheel where it installs the pin.
+      - name: Install the examples' requirements, the app's presenters, then this latris
+        run: |
+          python -m pip install -r examples/requirements.txt
+          python -m pip install ./app
+          python -m pip install "$(ls wheel/latris-*.whl)[quant]"
+          python -m pip install --force-reinstall --no-deps wheel/latris-*.whl
+          python -c "import latris_present"
+          echo "The examples pin latris $(sed -n -E 's/^latris\[quant\]==(.*)$/\1/p' examples/requirements.txt) and app commit ${{ steps.ref.outputs.ref }}; building them against $(python -c 'import latris; print(latris.__version__)') built from ${GITHUB_SHA}." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the gallery
+        working-directory: examples
+        env:
+          GIT_AUTHOR_NAME: latris-examples
+          GIT_AUTHOR_EMAIL: examples@latris.app
+          GIT_COMMITTER_NAME: latris-examples
+          GIT_COMMITTER_EMAIL: examples@latris.app
+        run: python tools/build_all.py --out dist --no-stories
+
+      - name: Build the library
+        working-directory: examples
+        env:
+          GIT_AUTHOR_NAME: latris-examples
+          GIT_AUTHOR_EMAIL: examples@latris.app
+          GIT_COMMITTER_NAME: latris-examples
+          GIT_COMMITTER_EMAIL: examples@latris.app
+        run: python tools/build_library.py --out dist-library

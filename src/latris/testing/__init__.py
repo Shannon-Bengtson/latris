@@ -7,7 +7,7 @@ pin the release that makes it, instead of silently breaking a live surface.
 ``build_example(name, root)`` builds one example project (structure, parameters, datasets and its
 analyses, recorded the way a person running them would); ``example_payloads(workdir)`` builds them
 all and returns every recorded payload of every result kind. Together the examples record every
-result kind the library has: ``tests/test_testing_examples.py`` fails when one is missing.
+result kind the library has: ``tests/testing/test_examples.py`` fails when one is missing.
 
 Builds commit to git, so set a git identity (``GIT_AUTHOR_NAME`` / ``GIT_AUTHOR_EMAIL`` and the
 committer pair) first; nothing here needs a network or an AI key.
@@ -17,7 +17,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from latris.schema.findings import FindingCategory
 
 EXAMPLES_DIR = Path(__file__).parent / "examples"
 
@@ -100,3 +103,72 @@ def example_payloads(workdir: Path) -> dict[str, list[dict[str, Any]]]:
             if payload is not None:
                 out.setdefault(r.run.result_kind, []).append(payload)
     return out
+
+
+# The findings ``build_full_report`` records: (statement, category, the rung it stands on).
+FULL_REPORT_FINDINGS: tuple[tuple[str, FindingCategory, str], ...] = (
+    ("Traffic policy acts through emissions.", "structure", "proposed"),
+    ("The health loop is slow.", "dynamics", "checked"),
+    ("Greening is the cheapest lever.", "sensitivity", "signed-off"),
+)
+
+
+def build_full_report(root: Path) -> Path:
+    """The ``system`` example with something in every section of a report; returns ``root``.
+
+    One or more of each kind of record a report writes up (assumptions, decisions, sign-offs, sessions,
+    questions, exclusions, predictions, challenges, an elicitation session, a dataset with an action on
+    it, a finding on each rung, interpretation prose, a milestone, why a model type was chosen and what
+    the person said at a checkpoint), so a test of a report, in any
+    format, reaches every section a pack can show. ``tests/exporters/test_pack_coverage.py`` fails when
+    a section has nothing here.
+    """
+    from datetime import date
+
+    from latris.operations import checkpoints, datasets, elicitation, lineage, provenance
+    from latris.operations.challenges import open_challenge
+    from latris.operations.edges import list_edges
+    from latris.operations.findings import record_new_finding
+    from latris.operations.interpret import initialise_sections, update_prose
+    from latris.operations.maturity import set_rung
+    from latris.operations.nodes import list_nodes
+    from latris.operations.project import add_model_choice
+
+    build_example("system", root)
+    node = list_nodes(root=root)[0]
+    edge = list_edges(root=root)[0]
+
+    provenance.add_assumption("Traffic counts stand for emissions.", "No direct measurements.",
+                              target_id=node.id, root=root)
+    provenance.add_assumption("Weather is left out.", root=root)
+    provenance.log_decision("Model one city.", "The data covers one.", target_id=node.id, root=root)
+    provenance.record_signoff(target_id=node.id, role="Reviewer", scope="structure", notes="Read in full.",
+                              root=root)
+    provenance.record_session(date(2026, 3, 2), ["Ada Field", "Sam Okoro"], notes="Walked the loops.", root=root)
+    provenance.add_question("Does street greening change exposure?", target_id=edge.id, root=root)
+    provenance.add_exclusion("Indoor air.", "Outside the question.", root=root)
+    provenance.add_prediction("PM2.5 falls within two years of the policy.", "2 years", root=root)
+    open_challenge(edge.id, "The effect may run the other way.", root=root)
+    open_challenge(None, "The boundary is drawn too tightly.", root=root)
+    elicitation.start_session("shelf", "Ada Field", ["Sam Okoro", "Lin Wei"], [(node.id, "description")],
+                              held_at=date(2026, 3, 9), root=root)
+
+    dataset, _ = datasets.upload_dataset(EXAMPLES_DIR / "survey.csv", name="Resident survey",
+                                         description="Self-reported symptoms.", root=root)
+    column = dataset.columns[0].name
+    datasets.apply_operation(dataset.id, "rename_column", {"column": column, "new_name": f"{column}_id"}, root=root)
+
+    for statement, category, rung in FULL_REPORT_FINDINGS:
+        finding, _ = record_new_finding(statement, category, "cld", detail=f"Why: {statement}", root=root)
+        if rung != "proposed":
+            set_rung(finding.id, rung, root=root)
+
+    store, _, _ = initialise_sections(root=root)
+    for section in store.sections[:3]:
+        update_prose(section.id, f"What {section.section_type} says, in a sentence.", root=root)
+
+    add_model_choice("cld", "The question is about feedback between traffic, air and health.", root=root)
+    checkpoints.record_input("structure", "The loops read right. Add wind.", root=root)
+
+    lineage.create_milestone("First review", maturity="checked", notes="Sent to the board.", root=root)
+    return root
