@@ -23,10 +23,11 @@ FCM analysis depends on edge weights and, for simulation, node activation settin
 
 - **`latris fcm set-weight <edge> <weight>`** — a link's influence, from -1 (strongly opposes) to +1 (strongly drives).
 - **`latris fcm weights`** — every weight.
+- **`latris fcm set-settings`** — the inference settings the map runs with, stored with the model: the transfer function (`--transfer sigmoid | tanh | step`) and its steepness (`--steepness`), the update rule (`--memory` for Stylios & Groumpos's, where each factor keeps its own previous level; `--no-memory` for Kosko's), and when a run stops (`--threshold`, `--max-iterations`). `latris fcm settings` shows them. Inference, `latris predict` and the tests of the model all run with these, so they give the same answer. The two rules settle at different levels, so a map's results are only comparable under one rule: store the one the map is meant to run with.
 
 ## Base-case analysis
 
-- **`latris fcm infer`** — run the map to its steady state (which factors end up high or low); `--clamp 'Factor=1.0'` holds a factor at a value as a scenario, and `--initial 'Factor=0.8'` starts one there and lets it move. `--memory` adds each factor's own previous level to what its links bring (Stylios & Groumpos's rule, common in applied work; it settles at different levels from Kosko's, so say which you used), and `--threshold` sets how still the map must be to count as settled (default 0.001). Each run is recorded (one result per scenario) and shows in the report and under **Recorded results**; `--no-record` only shows it. In the editor, Analyse → **Steady state** runs it, with the factors to hold picked from the map.
+- **`latris fcm infer`** — run the map to its steady state (which factors end up high or low); `--clamp 'Factor=1.0'` holds a factor at a value as a scenario, and `--initial 'Factor=0.8'` starts one there and lets it move. It runs with the map's stored settings. `--memory` (or `--no-memory`) and `--threshold` change the rule or how still the map must be to count as settled for that run only; the result records what it ran with. Each run is recorded (one result per scenario) and shows in the report and under **Recorded results**; `--no-record` only shows it. In the editor, Analyse → **Steady state** runs it, with the factors to hold picked from the map.
 
 ## Calling it from a script (contract and predict)
 

@@ -3,7 +3,7 @@ model's settings in; each strategy's costs and outcomes, time in each state, the
 more than one strategy) ICERs, net monetary benefit and the best strategy out.
 
 Cells follow the address probabilistic sensitivity analysis uses (``markov:transition:<strategy>``,
-``markov:cost``…), and :meth:`MarkovPredictor.apply` is the code PSA samples through (``psa.markov_psa``).
+``markov:cost``…), and :meth:`MarkovPredictor.apply` is the code PSA samples through (``markov_psa.psa``).
 What belongs to the model as a whole (its discount rate, the base case's totals, the best strategy) is
 addressed as ``model``.
 """

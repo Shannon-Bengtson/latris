@@ -22,7 +22,10 @@ citations, read as checked, cited, contested or unsourced.
 The analysis gives the conclusion's status and the reasons it stands on,
 unanswered objections, the **linchpins** — premises whose rejection would
 stop it standing — and what the premises rest on: checked sources, unchecked
-ones, a person's acceptance, or nothing.
+ones, a person's acceptance, or nothing. An objection that is out only
+because a person rejected it is **dismissed**, not answered: that rejection
+is among what the conclusion rests on, and a linchpin when withdrawing it
+would stop the conclusion standing.
 """
 
 from __future__ import annotations
@@ -295,10 +298,11 @@ def _supported(m: Map, c: str, accepted: bool, lab: dict[str, str | None]) -> bo
     return bool(ok)
 
 
-def _decide(m: Map, c: str, rejected: frozenset[str], lab: dict[str, str | None]) -> str | None:
+def _decide(m: Map, c: str, rejected: frozenset[str], lab: dict[str, str | None],
+            unrejected: frozenset[str] = frozenset()) -> str | None:
     """IN, OUT, or None while it can't be decided yet from the labels so far."""
     a = m.assessment.get(c)
-    if c in rejected or (a and a.assessment == "rejected"):
+    if c in rejected or (a and a.assessment == "rejected" and c not in unrejected):
         return OUT
     attacks = [ln for ln in m.attacks(c) if ln.edge not in m.challenged]
     if any(lab[ln.premise] == IN for ln in attacks):
@@ -311,15 +315,18 @@ def _decide(m: Map, c: str, rejected: frozenset[str], lab: dict[str, str | None]
     return None
 
 
-def label(m: Map, rejected: frozenset[str] = frozenset()) -> dict[str, str]:
-    """Grounded labelling with support: every claim in, out or undecided (see the module docstring)."""
+def label(m: Map, rejected: frozenset[str] = frozenset(), *,
+          unrejected: frozenset[str] = frozenset()) -> dict[str, str]:
+    """Grounded labelling with support: every claim in, out or undecided (see the module docstring).
+    ``rejected`` are claims taken as rejected for this labelling; ``unrejected`` are claims whose stored
+    rejection by a person is left out of it (what the map says without that rejection)."""
     lab: dict[str, str | None] = dict.fromkeys(m.claims)
     changed = True
     while changed:
         changed = False
         for c in m.claims:
             if lab[c] is None:
-                new = _decide(m, c, rejected, lab)
+                new = _decide(m, c, rejected, lab, unrejected)
                 if new is not None:
                     lab[c] = new
                     changed = True
@@ -357,10 +364,21 @@ def _sides(m: Map, top: str) -> dict[str, bool]:
     return side
 
 
+def dismissed(m: Map, lab: dict[str, str], c: str) -> bool:
+    """Whether ``c`` is out only because a person rejected it: nothing in the map defeats it, so without the
+    rejection it would not be out. An objection like this is dismissed by assertion, not answered."""
+    a = m.assessment.get(c)
+    if not (a and a.assessment == "rejected") or lab.get(c) != OUT:
+        return False
+    return label(m, unrejected=frozenset({c}))[c] != OUT
+
+
 def _rests_on(m: Map, lab: dict[str, str], top: str) -> list[str]:
-    """The premises taken as given that ``top`` stands on: through reasons that hold, and through the
+    """What ``top`` stands on: the premises taken as given, through reasons that hold and through the
     answers that keep its objections out (an objection to anything on the way that is defeated by a claim
-    that stands: without that answer the objection would stand instead)."""
+    that stands: without that answer the objection would stand instead); and the objections on the way that
+    are out only because a person rejected them (:func:`dismissed`): that rejection is taken on assertion
+    just as an accepted premise is."""
     out, seen = [], set()
 
     def walk(c: str) -> None:
@@ -378,6 +396,10 @@ def _rests_on(m: Map, lab: dict[str, str], top: str) -> list[str]:
                         walk(ln.premise)
         for objection in m.attacks(c):
             if objection.edge in m.challenged or lab[objection.premise] != OUT:
+                continue
+            if objection.premise not in seen and dismissed(m, lab, objection.premise):
+                seen.add(objection.premise)
+                out.append(objection.premise)
                 continue
             for answer in m.attacks(objection.premise):
                 if answer.edge not in m.challenged and lab[answer.premise] == IN:
@@ -424,21 +446,35 @@ def _objection_rows(m: Map, lab: dict[str, str], top: str, scope: list[str]
     answers: list[dict[str, Any]] = []
     for c in scope:
         for ln in m.attacks(c):
+            by_assertion = ln.edge not in m.challenged and dismissed(m, lab, ln.premise)
+            a = m.assessment.get(ln.premise)
             row = {"objection": lb[ln.premise], "against": lb[c], "status": lab[ln.premise],
                    "challenged": ln.edge in m.challenged,
-                   "answered": lab[ln.premise] == OUT or ln.edge in m.challenged}
+                   # answered: defeated by a claim that stands, or its inference is under challenge
+                   "answered": (lab[ln.premise] == OUT or ln.edge in m.challenged) and not by_assertion,
+                   # dismissed: out only because a person rejected it, with what they gave as the reason
+                   "dismissed": by_assertion,
+                   "rationale": (a.rationale or None) if by_assertion and a else None,
+                   "origin": a.origin if by_assertion and a else None}
             (objections if side.get(c, True) else answers).append(row)
     return objections, answers
 
 
 def _grounds(m: Map, lab: dict[str, str], top: str) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
-    """The linchpins (premises without which the conclusion would not stand) and every premise it rests on,
-    by basis."""
+    """The linchpins (what the conclusion would not stand without) and everything it rests on, by basis.
+    A premise is a linchpin when rejecting it stops the conclusion standing; a person's rejection of an
+    objection (basis ``rejected``) when withdrawing it does."""
     lb = m.labels
     rests = _rests_on(m, lab, top) if lab[top] == IN else []
-    linchpins = [{"claim": lb[c], "basis": _basis(m, c)} for c in rests
-                 if c != top and label(m, frozenset({c}))[top] != IN]
-    by_basis: dict[str, list[str]] = {k: [] for k in ("checked", "cited", "accepted", "none", "contested")}
+
+    def without(c: str) -> dict[str, str]:
+        if _basis(m, c) == "rejected":
+            return label(m, unrejected=frozenset({c}))
+        return label(m, frozenset({c}))
+
+    linchpins = [{"claim": lb[c], "basis": _basis(m, c)} for c in rests if c != top and without(c)[top] != IN]
+    by_basis: dict[str, list[str]] = {k: [] for k in ("checked", "cited", "accepted", "rejected", "none",
+                                                      "contested")}
     for c in rests:
         by_basis.setdefault(_basis(m, c), []).append(lb[c])
     return linchpins, by_basis
@@ -479,6 +515,19 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
 _STATUS_WORDS = {IN: "stands", OUT: "is defeated", UNDECIDED: "is undecided"}
 
 
+def _on_assertion(rests: dict[str, list[str]]) -> str:
+    """What a standing conclusion takes without a checked source: premises, and objections a person rejected."""
+    s = ""
+    weak = len(rests.get("none", [])) + len(rests.get("cited", []))
+    if weak:
+        s += f"; {weak} premise(s) it rests on {'has' if weak == 1 else 'have'} no checked source"
+    gone = rests.get("rejected", [])
+    if gone:
+        s += (f"; {len(gone)} objection(s) {'is' if len(gone) == 1 else 'are'} out only because a person "
+              f"rejected {'it' if len(gone) == 1 else 'them'}: {', '.join(gone[:3])}")
+    return s
+
+
 def describe(p: dict[str, Any]) -> str:
     if p["problems"]:
         return f"The argument map is incomplete ({len(p['problems'])} structure problem(s))"
@@ -486,10 +535,7 @@ def describe(p: dict[str, Any]) -> str:
     held = [r for r in p["reasons"] if r["claim"] == p["conclusion"] and r["status"] == "holds"]
     if p["status"] == IN:
         s += f" on {len(held)} reason(s)"
-        rests = p["rests_on"]
-        weak = len(rests.get("none", [])) + len(rests.get("cited", []))
-        if weak:
-            s += (f"; {weak} premise(s) it rests on {'has' if weak == 1 else 'have'} no checked source")
+        s += _on_assertion(p["rests_on"])
         if p["linchpins"]:
             s += f"; {len(p['linchpins'])} linchpin(s): {', '.join(x['claim'] for x in p['linchpins'][:3])}"
         if p["unanswered"]:

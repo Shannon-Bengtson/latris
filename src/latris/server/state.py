@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from latris.operations import formalisms
 from latris.operations.maturity import Ladder
 from latris.operations.references import load_library as load_ref_library
 from latris.perf import span
@@ -125,10 +126,8 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
 
     descriptions = load_model(DescriptionSet, paths.descriptions_yaml)
     confidence = load_model(ConfidenceSet, paths.confidence_yaml)
-    polarity_path = paths.view_attribute_path("cld", "polarity")
-    polarity = load_model_or_default(PolaritySet, polarity_path)
-    fcm_weight_path = paths.view_attribute_path("fcm", "weight")
-    fcm_weight = load_model_or_default(FloatSet, fcm_weight_path)
+    polarity = formalisms.link_values(paths, "polarity")
+    fcm_weight = formalisms.link_values(paths, "weight")
     evidence = load_model(EvidenceLog, paths.evidence_yaml)
 
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml)

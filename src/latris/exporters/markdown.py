@@ -35,7 +35,6 @@ from latris.schema import (
     EvidenceLog,
     ExclusionLog,
     MilestoneLog,
-    PolaritySet,
     PredictionLog,
     ProjectFoundation,
     QuestionLog,
@@ -151,8 +150,9 @@ def _short_citation(ref) -> str:
 def _load_attr_lookup(paths: ProjectPaths):
     descriptions = {(e.target_id, e.attribute): e for e in load_model(DescriptionSet, paths.descriptions_yaml).entries}
     confidence = {(e.target_id, e.attribute): e for e in load_model(ConfidenceSet, paths.confidence_yaml).entries}
-    pol_path = paths.view_attribute_path("cld", "polarity")
-    pol_set = load_model_or_default(PolaritySet, pol_path)
+    from latris.operations import formalisms
+
+    pol_set = formalisms.link_values(paths, "polarity")
     polarity = {(e.target_id, e.attribute): e for e in pol_set.entries}
     return descriptions, confidence, polarity
 

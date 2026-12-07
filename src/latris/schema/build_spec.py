@@ -867,6 +867,21 @@ class SpecMarkovStart(_Spec):
     proportion: float = Field(ge=0.0, le=1.0)
 
 
+class SpecFcmSettings(_Spec):
+    transfer_function: Literal["sigmoid", "tanh", "step"] | None = None
+    lambda_steepness: float | None = Field(default=None, gt=0)
+    memory: bool | None = None  # add each factor's own previous activation (Stylios & Groumpos's rule)
+    convergence_threshold: float | None = Field(default=None, gt=0)
+    max_iterations: int | None = Field(default=None, ge=1)
+
+
+class SpecFcm(_Spec):
+    """Fuzzy cognitive map: the inference settings the map runs with. Its factors and links are the model
+    map's, and a link's weight is on the link (``links[].weight``)."""
+
+    settings: SpecFcmSettings | None = None
+
+
 class SpecMarkovSettings(_Spec):
     cycle_length: float | None = Field(default=None, gt=0)
     num_cycles: int | None = Field(default=None, ge=1)
@@ -1576,6 +1591,7 @@ class BuildSpec(_Spec):
     signoffs: list[SpecSignoff] = Field(default_factory=list)
     origins: list[SpecOrigin] = Field(default_factory=list)
     interpretation: list[SpecInterpretation] = Field(default_factory=list)
+    fcm: SpecFcm | None = None  # Fuzzy cognitive map: the inference settings it runs with
     sd: SpecSD | None = None  # System Dynamics roles, values, equations, tables, uncertainty, scenarios
     bn: SpecBN | None = None  # Bayesian network states and probability tables
     toc: SpecToC | None = None  # Theory of Change levels (input … impact)

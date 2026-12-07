@@ -19,8 +19,8 @@ from latris.ai.context._shared import (
     compose_system,
 )
 from latris.repo.layout import ProjectPaths
-from latris.repo.yaml_io import load_model, load_model_or_default
-from latris.schema import ChallengeLog, EvidenceLog, ExclusionLog, PolaritySet, ReferenceLibrary
+from latris.repo.yaml_io import load_model
+from latris.schema import ChallengeLog, EvidenceLog, ExclusionLog, ReferenceLibrary
 
 
 def _build_draft(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
@@ -354,8 +354,9 @@ def _build_project_view(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextP
         edge_lines.append(f'"{src}" → "{dst}" (kind={e.kind}, id={e.id})')
 
     # Load polarity for CLD relevance
-    polarity_path = paths.view_attribute_path("cld", "polarity")
-    polarity = load_model_or_default(PolaritySet, polarity_path)
+    from latris.operations import formalisms
+
+    polarity = formalisms.link_values(paths, "polarity")
     polarity_lines = [f"{p.target_id}: {p.value}" for p in polarity.entries]
 
     view_constraints = {

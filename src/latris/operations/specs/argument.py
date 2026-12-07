@@ -171,13 +171,18 @@ class ArgumentReason(BaseModel):
 
 
 class ArgumentObjection(BaseModel):
-    """An attack on a claim: whether it stands, whether its link is challenged, and whether it is answered."""
+    """An attack on a claim: whether it stands, whether its link is challenged, and whether it is answered
+    (defeated by a claim that stands, or its inference under challenge) or only dismissed (out because a
+    person rejected it, with nothing in the map defeating it; ``rationale`` is what they gave)."""
 
     objection: str
     against: str
     status: ClaimStatus
     challenged: bool
     answered: bool
+    dismissed: bool = False
+    rationale: str | None = None
+    origin: str | None = None  # of the rejection: a person's, or proposed by AI
 
 
 class ArgumentLinchpin(BaseModel):

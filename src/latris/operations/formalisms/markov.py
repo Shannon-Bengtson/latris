@@ -20,7 +20,6 @@ from latris.operations.formalisms import (
 )
 from latris.operations.uncertainty_problem import (
     Problem,
-    ProblemSource,
     first_parts,
     ignored_correlations,
     set_groups,
@@ -312,12 +311,13 @@ _CHAT_OPS = (
 def _problem(paths, opts) -> Problem:
     """``opts["rescaled"]``, a list, if given, gets one entry for each evaluation in which a strategy's
     sampled transitions out of a state summed past 1 and were rescaled."""
-    from latris.operations import markov, psa
+    from latris.operations import markov
+    from latris.operations import markov_psa as psa
 
     m = markov.load(root=paths.root)
     if m.problems:
         raise ValueError("the Markov model is incomplete; run `latris check structure --type markov`")
-    scalar, sets, labels, points, _leaving, apply = psa._mk_inputs(m, rg.entries("markov", paths))
+    scalar, sets, labels, points, _leaving, apply = psa.inputs(m, rg.entries("markov", paths))
     s = m.settings
     strategies = m.strategy_names()
     names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]
@@ -352,6 +352,71 @@ def _problem(paths, opts) -> Problem:
                    correlations=rg.correlations("markov", paths=paths))
 
 
+def _psa_money(p: dict[str, Any], x: float) -> str:
+    from latris.operations.markov_psa import money
+
+    return money(x, p["cost_units"])
+
+
+def _psa_table(p: dict[str, Any]) -> list[str]:
+    from latris.exporters import md
+    from latris.operations.markov_psa import money
+
+    cu, ou = p["cost_units"], p["outcome_units"] or "outcome"
+    rows = [[s["strategy"], money(s["cost"]["mean"], cu),
+             f"{money(s['cost']['p5'], cu)} – {money(s['cost']['p95'], cu)}",
+             f"{s['outcome']['mean']:.3f}", f"{s['outcome']['p5']:.3f} – {s['outcome']['p95']:.3f}"]
+            for s in p["strategies"]]
+    out = md.table(["Strategy", "Mean cost", "Cost, 90% of runs", f"Mean {ou}", f"{ou}, 90% of runs"], rows)
+    if p["incremental"]:
+        rows = [[r["strategy"], r["status"],
+                 (money(r["icer"], cu) + f" per {ou} vs {r['versus']}") if r["icer"] is not None
+                 else (f"by {r['versus']}" if r["status"] == "dominated" else "—")] for r in p["incremental"]]
+        out += ["Incremental analysis on the probabilistic means:", ""]
+        out += md.table(["Strategy", "Status", "ICER"], rows)
+    c = p["ceac"]
+    if len(c["strategies"]) > 1:
+        picks = sorted({0, len(c["wtp"]) // 4, len(c["wtp"]) // 2, 3 * len(c["wtp"]) // 4, len(c["wtp"]) - 1})
+        rows = [[money(c["wtp"][i], cu), *(f"{c['p'][j][i]:.0%}" for j in range(len(c["strategies"]))),
+                 c["frontier"][i], money(c["evpi"][i], cu)] for i in picks]
+        out += [f"Probability each strategy is the most cost-effective, by willingness to pay per {ou} (the "
+                "acceptability curve), the strategy with the highest expected net benefit, and the EVPI per "
+                "person:", ""]
+        out += md.table([f"Willingness to pay per {ou}", *c["strategies"], "Choose", "EVPI"], rows)
+    if p["rescaled_runs"]:
+        out += [f"In {p['rescaled_runs']} run(s) the sampled probabilities of leaving a state summed to more "
+                "than 1 and were scaled down to 1; a Dirichlet on the state avoids this.", ""]
+    return out
+
+
+def _psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations.markov_psa import money
+
+    if not p.get("choice"):
+        return
+    if p["p_cost_effective"] < 0.8:
+        out["confidence_assessment"].append(
+            f"{p['choice']} is the most cost-effective at the willingness to pay in only "
+            f"{p['p_cost_effective']:.0%} of the runs.")
+    if p["evpi"] > 0:
+        out["implications"].append(f"Further research is worth at most {money(p['evpi'], p['cost_units'])} per person "
+                                      "affected by the decision (the EVPI at the willingness to pay).")
+
+
+_PSA = _psa.result_kind(
+    "markov", kind="markov-psa", analysis="markov_psa",
+    title="Markov cohort model: probabilistic sensitivity analysis",
+    tool=ChatTool(
+        "psa_markov",
+        "How sure is the cost-effectiveness? Samples every transition, cost and utility given a range, reruns the "
+        "cohort for each sample, and gives each strategy's spread of cost and outcome, the probabilistic ICERs, "
+        "the probability each strategy is cost-effective at each willingness to pay (acceptability curve), the "
+        "EVPI and which inputs drive the decision (runs, seed, sampling). Recorded with a chart."),
+    parts=_psa.Parts(_psa_table, _psa_money, _psa_claims, per=" per person"),
+    charts=lambda p: [("markov-ceac", {})] if len(p["ceac"]["strategies"]) > 1 else [],
+    chart_kinds=("markov-ceac",))
+
+
 register(Formalism(
     model_type="markov",
     predictor="latris.operations.predictors.markov",
@@ -379,15 +444,18 @@ register(Formalism(
                         kind="markov-analysis", title="Markov cohort model: costs, outcomes and cost-effectiveness",
                         render=_render, analysis="markov_analyse", run=_run, definition=_definition,
                         charts=_charts, chart_kinds=("markov-trace", "markov-ce")),
-             _psa.result_kind('markov')),
+             _PSA),
     spec_field="markov",
     spec_check=_check,
     spec_apply=_apply,
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
-    problem=ProblemSource(_problem, "latris range set", correlated=True, short="markov",
-                          noun="Markov cohort model"),
+    problem=_psa.problem(
+        _problem, "latris range set", short="markov", noun="Markov cohort model",
+        module="latris.operations.markov_psa",
+        algorithm="Monte Carlo through the cohort model; incremental analysis on the means; cost-effectiveness "
+                  "acceptability curve and EVPI over a willingness-to-pay grid; Spearman rank correlation"),
     range_slot=_psa.range_slot("markov"),
     range_options=frozenset({"quantity", "strategy"}),
     cli=("latris.cli.markov_cmd", "markov"),

@@ -2063,12 +2063,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["fcm", "set-weight", policy_to_em, "--", "-0.8"])
 
     ex.run(["fcm", "weights"])
+    ex.note("The inference settings are the model's: the transfer function and its steepness, the update rule "
+            "(Kosko's, or with `--memory` Stylios & Groumpos's) and when a run stops. `fcm infer`, `predict` and "
+            "the tests of the model all run with what is stored, so they agree.")
+    ex.run(["fcm", "settings"])
+    ex.run(["fcm", "set-settings", "--max-iterations", "200"])
     ex.run(["fcm", "infer"])
     ex.run(["fcm", "infer", "--clamp", "Transport Policy=1.0"])
-    ex.note("`--memory` adds each factor's own previous level to what its links bring (Stylios & Groumpos's rule, "
-            "the usual one in applied work); it settles at different levels, and is recorded as its own result. "
-            "`--initial` starts a factor at a level, and `--threshold` sets how still the map must be to count as "
-            "settled.")
+    ex.note("A run can take a setting of its own. `--memory` adds each factor's own previous level to what its "
+            "links bring (Stylios & Groumpos's rule, the usual one in applied work); it settles at different "
+            "levels, and is recorded as its own result. `--initial` starts a factor at a level, and `--threshold` "
+            "sets how still the map must be to count as settled. For a map meant to run with memory, store it: "
+            "`latris fcm set-settings --memory`.")
     ex.run(["fcm", "infer", "--memory", "--initial", "Transport Policy=0.9", "--threshold", "1e-6"])
     ex.note("The same scenario as a call (see Contract and Predict below): what nothing drives is drafted as "
             "something a caller holds at a level, what drives nothing as the result. Activations are relative: "

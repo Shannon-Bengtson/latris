@@ -143,7 +143,7 @@ def test_applying_a_fit_writes_the_hazard_ratios_and_correlated_ranges(project):
     corr = rg.correlations("markov", paths=ProjectPaths(project))
     assert corr and all(-1 < r < 1 for r in corr.values())
     # The lognormal on log λ keeps its median at the estimate.
-    out = psa.markov_psa(runs=300, seed=1, root=project)
+    out = psa.run("markov", runs=300, seed=1, root=project)
     assert {s["strategy"] for s in out["strategies"]} == {"Control", "Treatment"}
 
 

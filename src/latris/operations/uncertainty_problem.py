@@ -94,7 +94,7 @@ def ignored_correlations(model_type: str, paths, labels: dict[str, str]) -> list
     """Correlations set between ranges, which this analysis can't honour (the indices need independence)."""
     from latris.operations import psa
 
-    rows = psa._correlation_rows(model_type, paths, labels)
+    rows = psa.correlation_rows(model_type, paths, labels)
     if not rows:
         return []
     pairs = ", ".join(f"{c['a']} with {c['b']}" for c in rows)

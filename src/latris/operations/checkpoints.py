@@ -258,14 +258,15 @@ def _structure(m: _Model) -> Checkpoint | None:
 
 
 def _weakest_link(m: _Model, edges: list[Any]) -> str | None:
-    from latris.schema import ConfidenceSet, EvidenceLog, PolaritySet
+    from latris.schema import ConfidenceSet, EvidenceLog
 
     paths = m.paths
     evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).entries
     sourced = {e.target_id for e in evidence if e.stance == "for"}
     confidence = {c.target_id: c.value for c in load_model_or_default(ConfidenceSet, paths.confidence_yaml).entries}
-    polarity_path = paths.view_attribute_path("cld", "polarity")
-    polarity = {p.target_id: p.value for p in load_model_or_default(PolaritySet, polarity_path).entries}
+    from latris.operations import formalisms
+
+    polarity = {p.target_id: p.value for p in formalisms.link_values(paths, "polarity").entries}
     rank = {"low": 0, "medium": 1, "high": 2}
     causal = [e for e in edges if e.origin == "ai-proposed"]
     if not causal:

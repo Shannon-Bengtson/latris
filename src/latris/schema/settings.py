@@ -41,7 +41,9 @@ class SDSettings(_SettingsBase):
 
 
 class FCMSettings(_SettingsBase):
-    """Fuzzy Cognitive Map inference settings."""
+    """Fuzzy Cognitive Map inference settings (stored at ``views/parameters/fcm-settings.yaml``;
+    ``operations/fcm.py``). Inference, a prediction and the tests of the model run with them; a run can
+    override one."""
 
     model_type: Literal["fcm"] = "fcm"
     transfer_function: Literal["sigmoid", "tanh", "step"] = "sigmoid"

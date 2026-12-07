@@ -9,7 +9,7 @@ from typing import Any
 from latris.ai import interactions as inter_ops
 from latris.perf import span
 from latris.repo.layout import ProjectPaths
-from latris.repo.yaml_io import load_model, load_model_or_default
+from latris.repo.yaml_io import load_model
 from latris.schema import (
     AssumptionLog,
     ChallengeLog,
@@ -310,8 +310,9 @@ def _attributes_for(paths: ProjectPaths, target_id: str) -> dict[str, Any]:
                 }
                 break
     # View-specific attributes (CLD polarity)
-    polarity_path = paths.view_attribute_path("cld", "polarity")
-    polarity_store = load_model_or_default(PolaritySet, polarity_path)
+    from latris.operations import formalisms
+
+    polarity_store = formalisms.link_values(paths, "polarity")
     for e in polarity_store.entries:
         if e.target_id == target_id and e.attribute == "polarity":
             out["polarity"] = {

@@ -1,4 +1,4 @@
-"""``latris fcm …``: an FCM link's weight and inference. Built from the operations' specs
+"""``latris fcm …``: an FCM link's weight, the inference settings and inference. Built from the operations' specs
 (``operations/specs/fcm.py``), as the routes are; this module holds how a person reads them."""
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ app = typer.Typer(help="Fuzzy Cognitive Map operations.", no_args_is_help=True)
 PLACE = {
     "set_weight": "formalise.values",
     "weights": "formalise.values",
+    "settings": "formalise.definitions",
+    "set_settings": "formalise.definitions",
     "infer": "analyse.base_case",
 }
 console = Console()
@@ -59,6 +61,17 @@ def _inferred(r: Any, sha: str | None) -> None:
         console.print(f"\nrecorded · {sha[:8]}")
 
 
+def _settings(s: Any) -> None:
+    for k, v in s.model_dump(exclude={"model_type", "origin", "source_id", "checked", "notes", "rationale"}).items():
+        console.print(f"[bold]{k.replace('_', ' ')}:[/bold] {v}")
+
+
+def _set_settings(s: Any, sha: str | None) -> None:
+    console.print("[green]set[/green] the settings" + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+
+
 command(app, "fcm.set-weight", human=_set)
 command(app, "fcm.weights", human=_weights)
+command(app, "fcm.settings", human=_settings)
+command(app, "fcm.set-settings", human=_set_settings)
 command(app, "fcm.infer", human=_inferred)

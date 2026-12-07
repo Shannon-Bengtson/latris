@@ -298,7 +298,7 @@ or leaves out one it can.
 | Elicitation index | `ElicitationLog` | `provenance/elicitations.yaml` |
 | Per-session elicitation | `ElicitationSession` | `provenance/elicitations/<YYYY-MM-DD>-<slug>.yaml` |
 | View roles | `RoleSet` | `views/roles/{view_kind}-roles.yaml` |
-| Model settings | `SDSettings` / `FCMSettings` / `BNSettings` (a run's), `SDStoredSettings` (SD's stored clock, under the run's CLI options) | `views/parameters/sd-settings.yaml`; FCM and BN per run only (Markov's: below) |
+| Model settings | `SDSettings` / `BNSettings` (a run's), `SDStoredSettings` (SD's stored clock, under the run's CLI options), `FCMSettings` (stored; a run's options over them) | `views/parameters/sd-settings.yaml`, `views/parameters/fcm-settings.yaml`; BN per run only (Markov's: below) |
 | Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` |
 | Datasets | `DatasetLibrary` | `data/datasets.yaml` |
 | Committed dataset files | *(arbitrary content)* | `data/files/<name>` |

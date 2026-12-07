@@ -1,5 +1,6 @@
 """Fuzzy cognitive map: factors held at an activation (a scenario) or started from one in; each factor's
-activation at steady state out — the ``fcm-inference`` analysis (``analysis.fcm_steady_state``) as a call.
+activation at steady state out — the ``fcm-inference`` analysis (``analysis.fcm_steady_state``) as a call,
+run with the model's stored inference settings (``operations/fcm.py``) as ``latris fcm infer`` is.
 
 Activations are relative (0–1): they say how strongly a factor is driven compared with the others under the
 map's signed weights, not a measured quantity. Compare scenarios; don't read the levels as amounts. A map
@@ -17,9 +18,11 @@ CLAMP, INITIAL = "fcm:clamp", "fcm:initial"
 
 class FCMPredictor:
     def __init__(self, paths) -> None:  # noqa: ANN001
-        from latris.operations import formalisms
+        from latris.operations import fcm, formalisms
         from latris.repo.yaml_io import load_model, load_model_or_default
         from latris.schema import FloatSet, Substrate
+
+        self.settings = fcm.get_settings(root=paths)
 
         sub = load_model(Substrate, paths.conceptual_yaml)
         self.edges = sub.edges
@@ -63,7 +66,8 @@ class FCMPredictor:
             target, cell = split_key(k)
             (clamped if cell == CLAMP else initial)[target] = float(v)
         result = fcm_infer(self.edges, self.weights, self.ids,  # type: ignore[arg-type]  # an Edge has id, from_id, to_id
-                           initial_activations=initial or None, clamped=clamped or None)
+                           initial_activations=initial or None, clamped=clamped or None,
+                           settings=self.settings)
         warnings: list[tuple[str | None, str]] = []
         if not result.converged:
             warnings.append((None, f"the map hadn't settled after {result.iterations} steps (it may cycle): the "
