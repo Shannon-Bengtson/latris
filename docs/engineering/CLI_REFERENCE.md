@@ -27,7 +27,7 @@ one are by command group.
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `edge retype`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node remove-many`, `node rename`, `node retype`, `node show`, `view attributes`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `fcm set-settings`, `fcm settings`, `ft event`, `ft gate`, `markov element`, `markov set-settings`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
-| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov remove-hazard`, `markov remove-reward`, `markov remove-transition`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc remove-test`, `toc test`, `toc tests` |
+| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `bowtie target`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov remove-hazard`, `markov remove-reward`, `markov remove-transition`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc remove-test`, `toc test`, `toc tests` |
 | Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set`, `range uncorrelate` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq remove-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
@@ -793,9 +793,12 @@ latris bowtie element <node> <hazard|top_event|threat|consequence|barrier|escala
 latris bowtie barrier <barrier> [--type passive_hardware|active_hardware|active_hardware_human|human]
                       [--status in_place|degraded|not_in_place] [--owner] [--pfd P] [--source] [--origin] [--verified]
 latris bowtie frequency <threat> <per_year> [--source] [--origin] [--verified] [--notes]
+latris bowtie target <consequence> <per_year> [--source] [--origin] [--verified] [--notes]   # the frequency it must stay below
 latris bowtie show                                    # line by line
 latris check structure --type bow_tie                 # structure; exits 1 until complete
-latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier
+latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier;
+                                                      # each threat's contribution, the frequencies without the
+                                                      # prevention barriers, and each target: met, or the PFD a further layer needs
 # ranges and Monte Carlo: `latris range set <target> --median M --error-factor EF`, then `latris analyse uncertainty` (see Ranges)
 ```
 

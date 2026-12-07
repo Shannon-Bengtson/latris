@@ -102,13 +102,84 @@ checks:
   basis: published
   where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 4, column ''Frequency (yr-1)''.'
   checked: ai
+- id: cause-1-mitigated
+  claim: 'Initiating cause 1, mitigated: 1.00E-06 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.contributions.Blockage in the drainage header.consequences.Infection of susceptible animals
+  expected: 1e-06
+  rel_tol: 1.0e-09
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 1, the mitigated event
+    frequency.'
+  checked: ai
+- id: cause-2-mitigated
+  claim: 'Initiating cause 2, mitigated: 1.00E-05 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.contributions.Operator closes a valve in error.consequences.Infection of susceptible animals
+  expected: 1e-05
+  rel_tol: 1.0e-09
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 2, the mitigated event
+    frequency.'
+  checked: ai
+- id: cause-3-mitigated
+  claim: 'Initiating cause 3, mitigated: 1.00E-06 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.contributions.Control system failure.consequences.Infection of susceptible animals
+  expected: 1e-06
+  rel_tol: 1.0e-09
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 3, the mitigated event
+    frequency.'
+  checked: ai
+- id: cause-4-mitigated
+  claim: 'Initiating cause 4, mitigated: 2.00E-06 per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.contributions.Blockage in one of the building's drains.consequences.Infection of susceptible animals
+  expected: 2e-06
+  rel_tol: 1.0e-09
+  basis: published
+  where: 'Harsono et al. (2025), Table 4 (''Complete worked example of a LOPA study''): row 4, the mitigated event
+    frequency.'
+  checked: ai
+- id: required-pfd
+  claim: 'A further safety function would need a probability of failure on demand of 7.14E-02 to reach the target of 1E-06
+    per year'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.targets.0.required_pfd
+  expected: 0.0714
+  abs_tol: 5.0e-05
+  basis: published
+  where: 'Harsono et al. (2025), the worked example: the target mitigated event frequency of 1.00E-06 per year over the
+    total of 1.40E-05, given as 7.14E-02 (SIL 1).'
+  checked: ai
+- id: required-pfd-exact
+  claim: 'The same, unrounded: 1E-06 / 1.4E-05'
+  measure:
+    kind: result_value
+    analysis: 0
+    path: frequency.targets.0.required_pfd
+  expected: 0.07142857142857142
+  rel_tol: 1.0e-09
+  basis: exact
+  where: 'Recomputed in tests/operations/test_replications.py: the target over the sum of the four causes'' mitigated
+    frequencies.'
+  checked: ai
 notes:
 - 'The paper''s own caution: the frequencies and probabilities are illustrative, chosen to show the calculation.'
-- 'Latris reports the frequency of the top event and of each consequence, not each cause''s own mitigated frequency (the
-  table''s last column: 1.00E-06, 1.00E-05, 1.00E-06, 2.00E-06). Those are recomputed in the test suite and sum to the total
-  checked here.'
-- The paper goes on to the probability of failure a new safety function would need to reach the target of 10⁻⁶ per year
-  (7.14E-02, SIL 1). Latris has no target frequency on a bow-tie, so that step isn't checked.
+- 'Each cause''s own mitigated frequency (the table''s last column) is the threat''s contribution to the consequence. The
+  target of 10⁻⁶ per year is set on the consequence (`bowtie target`); the model doesn''t meet it, and the probability of
+  failure a further layer would need is the paper''s 7.14E-02. The paper''s SIL band for that figure is not computed.'
 - The conditional modifier D (probability of infection, 0.01) is entered as a mitigation barrier with that probability of
   failure; a bow-tie has no separate kind for it.
 - 'The paper''s Table 2, a generic example whose layers apply to some causes and not others, is not replicated: its causes

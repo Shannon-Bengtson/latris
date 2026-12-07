@@ -9,10 +9,12 @@ are ordinary ``causal`` (or ``logical``) edges::
     escalation factor → barrier → … → the barrier it degrades
 
 What a barrier is, who owns it, whether it is in place and how often it fails
-when called on is stored per barrier; a threat may carry how often it occurs:
+when called on is stored per barrier; a threat may carry how often it occurs,
+and a consequence the frequency it must stay below:
 
 - ``views/parameters/bow_tie-barrier.yaml``   — :class:`BTBarrierSet`
 - ``views/parameters/bow_tie-frequency.yaml`` — :class:`BTFrequencySet`
+- ``views/parameters/bow_tie-target.yaml``    — :class:`BTTargetSet`
 
 Each entry carries its own provenance (``EntryBase``).
 """
@@ -63,3 +65,16 @@ class BTFrequencyEntry(EntryBase):
 
 class BTFrequencySet(_Base):
     entries: list[BTFrequencyEntry] = Field(default_factory=list)
+
+
+class BTTargetEntry(EntryBase):
+    """The frequency a consequence must stay below, per year: the tolerable frequency a layer of protection
+    analysis compares its result with (CCPS 2001). Its source says who set it."""
+
+    attribute: str = "target"
+    frequency: float = Field(gt=0.0)
+    notes: str | None = None
+
+
+class BTTargetSet(_Base):
+    entries: list[BTTargetEntry] = Field(default_factory=list)

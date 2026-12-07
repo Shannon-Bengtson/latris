@@ -2350,6 +2350,10 @@ def build_example(ex: WorkedExample) -> None:
                      ("Bypass permit", "0.5")):
         ex.run(["bowtie", "barrier", _n, "--pfd", _pfd, "--source", "lopa-generic-values"])
     ex.run(["bowtie", "barrier", "Pressure relief valve", "--verified"])
+    ex.note("A consequence can carry the frequency it must stay below. The analysis then says whether the target "
+            "is met and, if not, the failure probability one more independent layer would need; it also gives "
+            "each threat's own contribution and the frequencies with no credit for the prevention barriers.")
+    ex.run(["bowtie", "target", "Fire", "1e-5", "--source", "site-risk-criteria"])
     ex.run(["bowtie", "analyse"])
     ex.note("Generic LOPA values are order-of-magnitude: give the barriers and threats ranges and see how wide the "
             "frequencies really are. The relief valve sits on one line but carries the overpressure threat alone.")

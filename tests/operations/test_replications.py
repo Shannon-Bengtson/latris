@@ -1120,7 +1120,17 @@ def test_harsono_lopa_by_products() -> None:
     assert mitigated == pytest.approx([1e-6, 1e-6, 2e-6, 1e-5], rel=1e-12)  # the table's last column
     assert _check(rep, "top-event-frequency").expected == pytest.approx(sum(to_top.values()), rel=1e-12)
     assert _check(rep, "consequence-frequency").expected == pytest.approx(sum(mitigated), rel=1e-12)
-    assert 1e-6 / sum(mitigated) == pytest.approx(7.14e-2, rel=1e-3)  # the paper's PFD target; Latris has none
+    by_cause = {cause: v * through(top, consequence) for cause, v in to_top.items()}
+    for n, cause in enumerate(freq, start=1):  # the spec lists the causes in the table's order
+        assert _check(rep, f"cause-{n}-mitigated").expected == pytest.approx(by_cause[cause], rel=1e-12)
+        assert cause in _check(rep, f"cause-{n}-mitigated").measure.path
+    (target,) = spec["bowtie"]["targets"]
+    assert (target["node"], target["frequency"]) == (consequence, 1e-6)  # the paper's target
+    needed = target["frequency"] / sum(mitigated)
+    assert f"{needed:.2E}" == "7.14E-02"  # the paper's figure for the new safety function
+    published = _check(rep, "required-pfd")
+    assert published.expected == 7.14e-2 and abs(needed - published.expected) <= published.abs_tol  # type: ignore[operator]
+    assert _check(rep, "required-pfd-exact").expected == pytest.approx(needed, rel=1e-12)
     for n, f in enumerate((0.1, 1, 0.1, 0.2), start=1):
         assert _check(rep, f"cause-{n}").expected == f
     assert (_check(rep, "threats").expected, _check(rep, "barriers").expected) == (4, 4)
@@ -1149,7 +1159,9 @@ def test_hse_tank_overfill_lopa_by_products() -> None:
     assert sum(freq.values()) == pytest.approx(9.50e-1) and layers == pytest.approx(5.04e-2) and modifiers == pytest.approx(4.00e-2)
     overfill = sum(f * through(cause, top) for cause, f in freq.items())
     mitigated = overfill * modifiers
-    assert f"{sum(freq.values()) * modifiers:.2E}" == "3.80E-02"  # Table 27: 'Freq of Unmitigated Consequence'
+    unmitigated = sum(freq.values()) * modifiers
+    assert f"{unmitigated:.2E}" == "3.80E-02"  # Table 27: 'Freq of Unmitigated Consequence'
+    assert _check(rep, "unmitigated-frequency").expected == pytest.approx(unmitigated, rel=1e-12)
     assert f"{mitigated:.2E}" == "1.92E-03"  # Table 27: 'Freq of Mitigated Consequence'
     published = _check(rep, "mitigated-frequency")
     assert published.expected == 1.92e-3 and abs(mitigated - published.expected) <= published.abs_tol  # type: ignore[operator]
