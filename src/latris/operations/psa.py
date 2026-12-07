@@ -43,164 +43,60 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from latris.operations import _sampling as smp
-from latris.operations import monte_carlo as mc
-from latris.operations import ranges as rg
 from latris.operations import uncertainty as unc
-from latris.operations._resolve import resolve_target
-from latris.repo.project import require_project
-from latris.repo.yaml_io import load_model
-from latris.schema import Substrate
-from latris.schema.attributes import ParameterUncertainty
-from latris.schema.markov import HAZARD_WORDS
+from latris.operations.uncertainty_problem import ProblemSource, source_for
 
-MODEL_TYPES = ("decision_tree", "markov")
-KINDS = {"decision_tree": "dt-psa", "markov": "markov-psa"}
 MAX_RUNS = 20_000
-CEAC_POINTS = 41
-DT_QUANTITIES = ("payoff", "value", "probability", "probabilities")
-MARKOV_QUANTITIES = ("transition", "cost", "utility", "leaving", "rate", "shape", "hazard_ratio")  # a hazard's
 
 
 moments = smp.moments  # a beta's or gamma's parameters from its mean and sd (method of moments)
 
 
+# ── what each type gives ─────────────────────────────────────────────
+
+
+@dataclass(frozen=True, kw_only=True)
+class PsaSource(ProblemSource):
+    """A decision type's uncertainty problem (``Formalism.problem``), with what the probabilistic sensitivity
+    analysis needs from each: its own run, how a person's target names a value, and how its result reads."""
+
+    psa: Callable[..., dict[str, Any]]  # (runs=, seed=, sampling=, root=) → the payload
+    # (target, quantity, strategy, paths) → {id, label, cell, quantity, value, bounded}
+    target: Callable[[str, str | None, str | None, Any], dict[str, Any]]
+    summary: Callable[[dict[str, Any]], str]  # payload → what the runs say, in a sentence
+    metrics: Callable[[dict[str, Any]], dict[str, Any]]  # payload → the recorded run's metrics
+    algorithm: str  # how the recorded run names its method
+
+
+def psa_types() -> list[str]:
+    """The model types this analysis is for: those whose formalism declares a :class:`PsaSource`."""
+    from latris.operations import formalisms
+
+    return [f.model_type for f in formalisms.all_formalisms() if isinstance(f.problem, PsaSource)]
+
+
+def psa_source(model_type: str) -> PsaSource:
+    source = source_for(model_type)
+    if not isinstance(source, PsaSource):
+        raise ValueError(f"probabilistic sensitivity analysis here is for {', '.join(psa_types())}")
+    return source
+
+
+def kind(model_type: str) -> str:
+    """A type's result kind for this analysis (``dt-psa``)."""
+    return f"{psa_source(model_type).short}-psa"
+
+
 # ── what can be uncertain ────────────────────────────────────────────
 
 
-def _cell(model_type: str, quantity: str, strategy: str | None = None) -> str:
+def cell(model_type: str, quantity: str, strategy: str | None = None) -> str:
     return f"{model_type}:{quantity}" + (f":{strategy}" if strategy else "")
-
-
-def _dt_target(target: str, quantity: str | None, paths) -> dict[str, Any]:
-    from latris.operations import decision_tree as dt
-
-    t = dt.load_tree(root=paths.root)
-    sub = load_model(Substrate, paths.conceptual_yaml)
-    tid = resolve_target(target, sub)
-    edge = next((e for e in sub.edges if e.id == tid), None)
-    if quantity is not None and quantity not in DT_QUANTITIES:
-        raise ValueError(f"a decision-tree range is on a {', '.join(DT_QUANTITIES)}")
-    if edge is None:
-        kind = t.kind.get(tid)
-        label = t.labels.get(tid, target)
-        if kind == "terminal" and quantity in (None, "payoff"):
-            if tid not in t.payoffs:
-                raise ValueError(f"{label} has no payoff yet; set one (`latris dt payoff`) first")
-            return {"id": tid, "label": f"{label} (payoff)", "cell": _cell("decision_tree", "payoff"),
-                    "quantity": "payoff", "value": t.payoffs[tid].value, "bounded": False}
-        if kind == "chance" and quantity in (None, "probabilities"):
-            kids = t.children.get(tid, [])
-            if not kids or any(e not in t.branches or t.branches[e].probability is None for e, _ in kids):
-                raise ValueError(f"{label}'s branches need probabilities first (`latris dt branch -p`)")
-            return {"id": tid, "label": f"{label} (branch probabilities)",
-                    "cell": _cell("decision_tree", "probabilities"), "quantity": "probabilities", "value": None,
-                    "bounded": True}
-        raise ValueError(f"{label} isn't a terminal node (its payoff) or a chance node (its branch probabilities); "
-                         "for a branch, name the link 'Parent -> Child'")
-    a, b = edge.from_id, edge.to_id
-    label = f"{t.labels[a]} → {t.branch_label(edge.id, b) if t.kind.get(b) else t.labels[b]}"
-    kind = t.kind.get(a)
-    if kind not in ("decision", "chance") or b not in t.kind:
-        raise ValueError("a branch runs from a decision or chance node to another decision-tree node")
-    br = t.branches.get(edge.id)
-    if quantity is None:
-        quantity = "probability" if kind == "chance" else "value"
-    if quantity == "probability":
-        if kind != "chance":
-            raise ValueError("only branches from a chance node have a probability")
-        if len(t.children.get(a, [])) != 2:
-            raise ValueError(f"{t.labels[a]} has {len(t.children.get(a, []))} branches; a range on one branch's "
-                             "probability needs exactly two (the other takes the rest). For more, give the chance "
-                             "node a Dirichlet: `latris range set <chance node> dirichlet --n 50`")
-        if br is None or br.probability is None:
-            raise ValueError(f"{label} has no probability yet; set one (`latris dt branch -p`) first")
-        return {"id": edge.id, "label": f"P({t.uncertainty[a]} = {t.branch_label(edge.id, b)})",
-                "cell": _cell("decision_tree", "probability"), "quantity": "probability", "value": br.probability,
-                "bounded": True}
-    if quantity == "value":
-        if br is None:
-            raise ValueError(f"{label} has no value along it yet; set one (`latris dt branch --value`) first")
-        return {"id": edge.id, "label": f"{label} (value)", "cell": _cell("decision_tree", "value"),
-                "quantity": "value", "value": br.value, "bounded": False}
-    raise ValueError(f"a branch's range is on its probability or its value, not its {quantity}")
-
-
-def _mk_target(target: str, quantity: str | None, strategy: str | None, paths) -> dict[str, Any]:
-    from latris.operations import markov
-
-    m = markov.load(root=paths.root)
-    sub = load_model(Substrate, paths.conceptual_yaml)
-    tid = resolve_target(target, sub)
-    sid = markov._strategy(paths, strategy)
-    who = f" under {m.labels[sid]}" if sid else ""
-    if quantity is not None and quantity not in MARKOV_QUANTITIES:
-        raise ValueError(f"a Markov range is on a {', '.join(MARKOV_QUANTITIES)}")
-    edge = next((e for e in sub.edges if e.id == tid), None)
-    if edge is not None and quantity in ("rate", "shape", "hazard_ratio"):
-        return _mk_hazard_target(m, tid, quantity, sid, edge, who)
-    if edge is not None:
-        if quantity not in (None, "transition"):
-            raise ValueError("a link's range is on its transition probability, or its hazard's rate or shape")
-        cur = m.transitions.get((tid, sid))
-        name = f"{m.labels.get(edge.from_id, '?')} → {m.labels.get(edge.to_id, '?')}"
-        if cur is None:
-            where = f" for {m.labels[sid]}" if sid else ""
-            raise ValueError(f"{name} has no transition probability{where} yet; set it (`latris markov "
-                             "transition`) first" + (" — a range for one strategy needs that strategy's own value"
-                                                     if sid else ""))
-        return {"id": tid, "label": f"P({name}){who}", "cell": _cell("markov", "transition", sid),
-                "quantity": "transition", "value": cur.probability, "bounded": True}
-    if m.labels.get(tid) is None or tid not in m.states:
-        raise ValueError(f"{target!r} is neither a state nor a transition between states")
-    label = m.labels[tid]
-    if quantity is None:
-        raise ValueError(f"say what about {label} is uncertain: --quantity cost, utility, or leaving (a Dirichlet "
-                         "over its transitions out)")
-    if quantity == "leaving":
-        out = [e for e, (a, _) in m.edges.items() if a == tid and m.prob(e, sid)]
-        if not out:
-            raise ValueError(f"no transition leaves {label}{who}")
-        return {"id": tid, "label": f"Leaving {label}{who}", "cell": _cell("markov", "leaving", sid),
-                "quantity": "leaving", "value": None, "bounded": True}
-    if quantity == "transition":
-        raise ValueError("a transition's range goes on the link, 'From state -> To state'")
-    r = m.rewards.get((tid, sid))
-    v = getattr(r, quantity) if r is not None else None
-    if v is None:
-        where = f" for {m.labels[sid]}" if sid else ""
-        raise ValueError(f"{label} has no {quantity}{where} yet; set it (`latris markov reward --{quantity}`) first")
-    return {"id": tid, "label": f"{label} {quantity}{who}", "cell": _cell("markov", quantity, sid),
-            "quantity": quantity, "value": v, "bounded": quantity == "utility" and 0 <= v <= 1}
-
-
-def _mk_hazard_target(m, tid: str, quantity: str, sid: str | None, edge, who: str) -> dict[str, Any]:  # noqa: ANN001
-    """A hazard's rate or shape, as a PSA input."""
-    name = f"{m.labels.get(edge.from_id, '?')} → {m.labels.get(edge.to_id, '?')}"
-    h = m.hazards.get((tid, sid))
-    if h is None:
-        where = f" for {m.labels[sid]}" if sid else ""
-        raise ValueError(f"{name} has no hazard{where} (`latris markov hazard`); a range on a rate or shape goes on "
-                         "the hazard" + (" — one strategy's range needs that strategy's own hazard" if sid else ""))
-    value = getattr(h, quantity)
-    if value is None:
-        raise ValueError(f"{name}'s hazard has no {quantity.replace('_', ' ')}" + (
-            "; give it one (`latris markov hazard … --hazard-ratio`) first" if quantity == "hazard_ratio" else ""))
-    return {"id": tid, "label": f"{name} {HAZARD_WORDS[quantity]}{who}", "cell": _cell("markov", quantity, sid),
-            "quantity": quantity, "value": value, "bounded": False}
-
-
-def _target(model_type: str, target: str, quantity: str | None, strategy: str | None, paths) -> dict[str, Any]:
-    if model_type == "decision_tree":
-        if strategy:
-            raise ValueError("--strategy applies to Markov models")
-        return _dt_target(target, quantity, paths)
-    if model_type == "markov":
-        return _mk_target(target, quantity, strategy, paths)
-    raise ValueError(f"probabilistic sensitivity analysis here is for {', '.join(MODEL_TYPES)}")
 
 
 def _bounded(distribution: str, params: dict[str, float], probability: bool) -> dict[str, float]:
@@ -218,7 +114,7 @@ def _bounded(distribution: str, params: dict[str, float], probability: bool) -> 
     return p
 
 
-def _correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[dict[str, Any]]:
+def correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[dict[str, Any]]:
     """The correlations a run used, by input label (both ends must be inputs of this run)."""
     store = unc.load(paths)
     prefix = f"|{model_type}:"
@@ -236,14 +132,14 @@ def describe_cell(cell: str) -> tuple[str, str | None]:
 # ── sampling ─────────────────────────────────────────────────────────
 
 
-def _summary(values, point: float | None) -> dict[str, Any]:
+def summary_of(values, point: float | None) -> dict[str, Any]:
     s = sorted(float(v) for v in values)
     mean = math.fsum(s) / len(s)
     return {"point": point, "mean": mean, "p5": smp.percentile(s, 5), "p50": smp.percentile(s, 50),
             "p95": smp.percentile(s, 95), "min": s[0], "max": s[-1]}
 
 
-def _check_runs(runs: int) -> None:
+def check_runs(runs: int) -> None:
     if not 10 <= runs <= MAX_RUNS:
         raise ValueError(f"runs must be between 10 and {MAX_RUNS}")
 
@@ -318,7 +214,7 @@ def evppi(nb, x) -> float:
     return value
 
 
-def _evppi_rows(draws: list[dict[str, Any]], keys: list[str], labels: dict[str, str], nb,
+def evppi_rows(draws: list[dict[str, Any]], keys: list[str], labels: dict[str, str], nb,
                 corr: dict[tuple[str, str], float] | None = None) -> list[dict[str, Any]]:
     """Each input's partial EVPI, and each correlated pair's together: when two values move together, it is
     often knowing both — their difference — that would change the choice, while either alone is worth little."""
@@ -335,382 +231,6 @@ def _evppi_rows(draws: list[dict[str, Any]], keys: list[str], labels: dict[str, 
     return sorted(rows, key=lambda r: -r["evppi"])
 
 
-# ── decision tree ────────────────────────────────────────────────────
-
-
-def _dt_inputs(t, rs: list[ParameterUncertainty]):
-    """Map ranges onto the tree: scalar ranges by key, Dirichlet ranges by key, and how to apply a draw."""
-    from latris.operations import decision_tree as dt
-
-    groups, nodes, _ = dt._groups(t)
-    group_of = {n: u for u, ns in nodes.items() for n in ns}
-    parent = {e: n for n, kids in t.children.items() for e, _ in kids}
-    scalar: dict[str, ParameterUncertainty] = {}
-    sets: dict[str, tuple[ParameterUncertainty, list[float]]] = {}
-    labels: dict[str, str] = {}
-    points: dict[str, float | None] = {}
-    claimed: dict[str, str] = {}  # uncertainty → key already ranging it
-
-    def claim(n: str, key: str) -> None:
-        u = group_of.get(n, n)
-        if u in claimed:
-            raise ValueError(f"{t.uncertainty.get(n, t.labels[n])} has more than one probability range; give it "
-                             "one (on one of its chance nodes)")
-        claimed[u] = key
-
-    for e in sorted(rs, key=lambda x: (x.parameter_cell_id or "", x.target_id)):
-        q = describe_cell(e.parameter_cell_id or "")[0]
-        key = f"{e.target_id}|{e.parameter_cell_id}"
-        if q == "payoff" and e.target_id in t.payoffs:
-            scalar[key] = e
-            labels[key], points[key] = f"{t.labels[e.target_id]} (payoff)", t.payoffs[e.target_id].value
-        elif q == "value" and e.target_id in parent and e.target_id in t.branches:
-            n = parent[e.target_id]
-            child = dict(t.children[n])[e.target_id]
-            scalar[key] = e
-            labels[key] = f"{t.labels[n]} → {t.branch_label(e.target_id, child)} (value)"
-            points[key] = t.branches[e.target_id].value
-        elif q == "probability" and e.target_id in parent and len(t.children[parent[e.target_id]]) == 2:
-            n = parent[e.target_id]
-            claim(n, key)
-            child = dict(t.children[n])[e.target_id]
-            scalar[key] = e
-            labels[key] = f"P({t.uncertainty[n]} = {t.branch_label(e.target_id, child)})"
-            points[key] = t.branches[e.target_id].probability
-        elif q == "probabilities" and t.kind.get(e.target_id) == "chance":
-            claim(e.target_id, key)
-            kids = t.children[e.target_id]
-            sets[key] = (e, [t.branches[x].probability or 0.0 for x, _ in kids])
-            labels[key] = f"{t.uncertainty[e.target_id]} (branch probabilities)"
-            points[key] = None
-
-    from latris.operations.predictors.decision_tree import DecisionTreePredictor
-
-    apply = DecisionTreePredictor(t).apply  # the same code a prediction runs through
-
-    return scalar, sets, labels, points, apply
-
-
-def _dt_options(t, ev: dict[str, float]) -> dict[str, float]:
-    if t.kind[t.root] != "decision":
-        return {t.labels[t.root]: ev[t.root]}
-    return {t.branch_label(e, c): (t.branches[e].value if e in t.branches else 0.0) + ev[c]
-            for e, c in t.children[t.root]}
-
-
-def _dt_fixed(t, used: set[str]) -> list[str]:
-    out = []
-    for n, k in t.kind.items():
-        if k == "terminal" and f"{n}|decision_tree:payoff" not in used:
-            out.append(f"{t.labels[n]} (payoff)")
-    return sorted(out)
-
-
-def dt_psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
-           root: Path | None = None) -> dict[str, Any]:
-    """Sample every decision-tree input with a range; each option's expected value, how often it's best, EVPI.
-
-    The draws and the tree's evaluation are the shared Monte Carlo's (``operations/monte_carlo.py``, on the
-    type's uncertainty problem); what is the decision's own (EVPI, EVPPI, the rival) is here."""
-    from latris.operations import decision_tree as dt
-    from latris.operations import formalisms
-    from latris.operations.uncertainty_problem import first_parts
-
-    _check_runs(runs)
-    paths = require_project(root)
-    t = dt.load_tree(root=paths.root)
-    if t.problems or t.root is None:  # a tree without problems has its root
-        raise ValueError("the decision tree is incomplete; run `latris check structure --type decision_tree`")
-    scalar, sets, labels, points, _ = _dt_inputs(t, rg.entries("decision_tree", paths))
-    if not scalar and not sets:
-        raise ValueError("no input has a range yet; give some a distribution first "
-                         "(e.g. `latris range set 'Launched, high demand' normal --mean 500 --sd 100`)")
-    sign = t.sign
-    point = _dt_options(t, dt.rollback(t)[0])
-    prob = formalisms.get("decision_tree").problem.build(paths, {})  # type: ignore[union-attr]
-    sampled = mc.draw(prob, runs, seed=seed, sampling=sampling)
-    _, columns = mc.evaluate(prob, sampled)
-    draws = [first_parts(d, sets) for d in sampled]
-    values: dict[str, list[float]] = {o: columns[f"{o} (expected value)"] for o in point}
-    best_count = dict.fromkeys(point, 0)
-    for i in range(runs):
-        best_count[max(point, key=lambda o: (sign * values[o][i], -list(point).index(o)))] += 1
-    means = {o: math.fsum(v) / runs for o, v in values.items()}
-    order = sorted(point, key=lambda o: (-sign * means[o], list(point).index(o)))
-    best = order[0]
-    point_best = max(point, key=lambda o: (sign * point[o], -list(point).index(o)))
-    per_run_best = [max(sign * values[o][i] for o in point) for i in range(runs)]
-    evpi = max(0.0, math.fsum(per_run_best) / runs - sign * means[best])
-    outputs = []
-    for o in order:
-        row = {"output": o, **_summary(values[o], point[o]), "p_best": best_count[o] / runs}
-        row["mean_over_point"] = (row["mean"] / point[o] if point[o] > 0
-                                  else 1.0 if point[o] == 0 and row["mean"] == 0 else None)
-        outputs.append(row)
-    if len(order) > 1:
-        rival = order[1]
-        target = [values[best][i] - values[rival][i] for i in range(runs)]
-        driver_target = f"advantage of {best} over {rival}"
-    else:
-        rival = None
-        target = values[best]
-        driver_target = f"expected value of {best}"
-    drivers = []
-    for key in sorted(scalar, key=lambda k: labels[k]):
-        drivers.append(mc.driver_row(labels[key], scalar[key], points[key], [d[key] for d in draws], target))
-    for key in sorted(sets, key=lambda k: labels[k]):
-        e, _ = sets[key]
-        kids = t.children[key.split("|", 1)[0]]
-        for i, (x, c) in enumerate(kids[:-1] if len(kids) == 2 else kids):
-            n = key.split("|", 1)[0]
-            drivers.append(mc.driver_row(f"P({t.uncertainty[n]} = {t.branch_label(x, c)})", e,
-                                         t.branches[x].probability, [d[key][i] for d in draws], target))
-    drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
-    evppi_rows: list[dict[str, Any]] = []
-    if len(order) > 1:
-        import numpy as np
-
-        nb = sign * np.array([values[o] for o in order], dtype=float).T
-        evppi_rows = _evppi_rows(draws, sorted([*scalar, *sets], key=lambda k: labels[k]), labels, nb,
-                                 rg.correlations("decision_tree", paths=paths))
-    return {
-        "model_type": "decision_tree", "quantity": "expected value", "objective": t.settings.objective,
-        "units": t.settings.units,
-        "runs": runs, "seed": seed, "sampling": sampling, "decision": t.labels[t.root],
-        "primary": best, "best": best, "point_best": point_best, "rival": rival,
-        "p_best": best_count[best] / runs, "evpi": evpi, "evppi": evppi_rows, "outputs": outputs,
-        "driver_target": driver_target, "drivers": drivers,
-        "fixed": _dt_fixed(t, set(scalar)),
-        "correlations": _correlation_rows("decision_tree", paths, labels),
-    }
-
-
-# ── Markov ───────────────────────────────────────────────────────────
-
-
-def _mk_inputs(m, rs: list[ParameterUncertainty]):
-    scalar: dict[str, ParameterUncertainty] = {}
-    sets: dict[str, tuple[ParameterUncertainty, list[float]]] = {}
-    labels: dict[str, str] = {}
-    points: dict[str, float | None] = {}
-    leaving: dict[str, list[str]] = {}  # key → the edges out, in the Dirichlet's order (stay last)
-    for e in sorted(rs, key=lambda x: (x.parameter_cell_id or "", x.target_id)):
-        q, sid = describe_cell(e.parameter_cell_id or "")
-        if sid is not None and sid not in m.strategies:
-            continue
-        who = f" under {m.labels[sid]}" if sid else ""
-        key = f"{e.target_id}|{e.parameter_cell_id}"
-        if q == "transition" and (e.target_id, sid) in m.transitions:
-            a, b = m.edges[e.target_id]
-            scalar[key] = e
-            labels[key] = f"P({m.labels[a]} → {m.labels[b]}){who}"
-            points[key] = m.transitions[(e.target_id, sid)].probability
-        elif q in ("rate", "shape", "hazard_ratio") and (e.target_id, sid) in m.hazards:
-            a, b = m.edges[e.target_id]
-            scalar[key] = e
-            labels[key] = f"{m.labels[a]} → {m.labels[b]} {HAZARD_WORDS[q]}{who}"
-            points[key] = getattr(m.hazards[(e.target_id, sid)], q)
-        elif q in ("cost", "utility") and (e.target_id, sid) in m.rewards \
-                and getattr(m.rewards[(e.target_id, sid)], q) is not None:
-            scalar[key] = e
-            labels[key] = f"{m.labels[e.target_id]} {q}{who}"
-            points[key] = getattr(m.rewards[(e.target_id, sid)], q)
-        elif q == "leaving" and e.target_id in m.states:
-            out = sorted((x for x, (a, _) in m.edges.items() if a == e.target_id and m.prob(x, sid)),
-                         key=lambda x: m.labels[m.edges[x][1]])
-            if not out:
-                continue
-            ps = [m.prob(x, sid).probability for x in out]  # type: ignore[union-attr]
-            sets[key] = (e, [*ps, max(0.0, 1.0 - sum(ps))])
-            leaving[key] = out
-            labels[key] = f"Leaving {m.labels[e.target_id]}{who}"
-            points[key] = None
-    for key in sets:
-        sid = describe_cell(key.split("|", 1)[1])[1]
-        for x in leaving[key]:
-            clash = f"{x}|markov:transition" + (f":{sid}" if sid else "")
-            if clash in scalar:
-                raise ValueError(f"{labels[clash]} has a range of its own and is also in {labels[key]}'s Dirichlet; "
-                                 "keep one")
-
-    from latris.operations.predictors.markov import MarkovPredictor
-
-    predictor = MarkovPredictor(m)  # a draw is applied by the same code a prediction runs through
-
-    def apply(d: dict[str, Any]):
-        return predictor.apply(d, leaving)
-
-    return scalar, sets, labels, points, leaving, apply
-
-
-def _nice_ceiling(x: float) -> float:
-    if x <= 0:
-        return 1.0
-    mag = 10 ** math.floor(math.log10(x))
-    for step in (1, 2, 2.5, 5, 10):
-        if step * mag >= x:
-            return step * mag
-    return 10 * mag
-
-
-def _wtp_grid(wtp: float | None, icers: list[float]) -> list[float]:
-    top = max([2 * wtp if wtp else 0.0] + [2 * i for i in icers if i and i > 0])
-    top = _nice_ceiling(top if top > 0 else 100_000.0)
-    return [top * i / (CEAC_POINTS - 1) for i in range(CEAC_POINTS)]
-
-
-def _mk_ceac(grid: list[float], names: list[str], cost: Any, out: Any) -> dict[str, Any]:
-    """The cost-effectiveness acceptability curve: at each WTP, each strategy's chance of the highest net
-    benefit, the strategy with the highest mean (the frontier), and the EVPI."""
-    p: list[list[float]] = [[] for _ in names]
-    frontier: list[str] = []
-    evpi: list[float] = []
-    for w in grid:
-        nmb = w * out - cost
-        win = nmb.argmax(axis=1)
-        for j in range(len(names)):
-            p[j].append(float((win == j).mean()))
-        mean_nmb = nmb.mean(axis=0)
-        frontier.append(names[int(mean_nmb.argmax())])
-        evpi.append(float(nmb.max(axis=1).mean() - mean_nmb.max()))
-    return {"wtp": grid, "strategies": names, "p": p, "frontier": frontier, "evpi": evpi}
-
-
-def _mk_strategy_rows(names: list[str], cost: Any, out: Any, point: dict[str, tuple[float, float]],
-                      wtp: float | None) -> list[dict[str, Any]]:
-    rows = []
-    for j, n in enumerate(names):
-        row = {"strategy": n, "cost": _summary(cost[:, j], point[n][0]), "outcome": _summary(out[:, j], point[n][1])}
-        if wtp is not None:
-            row["nmb"] = _summary(wtp * out[:, j] - cost[:, j], wtp * point[n][1] - point[n][0])
-        rows.append(row)
-    return rows
-
-
-def _mk_decision(payload: dict[str, Any], names: list[str], cost: Any, out: Any, wtp: float | None,
-                 outcome_units: str | None, evppi: Callable[[Any], list[dict[str, Any]]]) -> tuple[Any, str]:
-    """What drives the decision: incremental net benefit at the willingness to pay (with the choice, its
-    chance of being cost-effective, EVPI and EVPPI into ``payload``), else incremental outcome. Returns the
-    per-draw target the drivers are ranked against, and what it is."""
-    import numpy as np
-
-    if len(names) > 1 and wtp is not None:
-        nmb = wtp * out - cost
-        means = nmb.mean(axis=0)
-        order = list(np.argsort(-means, kind="stable"))
-        a, b = int(order[0]), int(order[1])
-        win = nmb.argmax(axis=1)
-        payload.update(choice=names[a], rival=names[b], p_cost_effective=float((win == a).mean()),
-                       evpi=float(nmb.max(axis=1).mean() - means.max()), evppi=evppi(nmb))
-        return nmb[:, a] - nmb[:, b], f"net monetary benefit of {names[a]} over {names[b]}"
-    if len(names) > 1:
-        a = int(np.argmax(out.mean(axis=0)))
-        b = int(np.argmin(out.mean(axis=0)))
-        target = out[:, a] - out[:, b] if a != b else out[:, a]
-        return target, f"{outcome_units or 'outcome'} gained by {names[a]} over {names[b]}"
-    return out[:, 0], f"{outcome_units or 'outcome'} of {names[0]}"
-
-
-def _mk_drivers(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str, Any], labels: dict[str, str],
-                points: dict[str, float | None], leaving: dict[str, list[str]], draws: list[dict[str, Any]],
-                target: list[float]) -> list[dict[str, Any]]:
-    """Each sampled input's rank correlation with the target, strongest first; a Dirichlet set gives one
-    row per transition leaving its state."""
-    drivers = [mc.driver_row(labels[k], scalar[k], points[k], [d[k] for d in draws], target)
-               for k in sorted(scalar, key=lambda k: labels[k])]
-    for k in sorted(sets, key=lambda k: labels[k]):
-        e, _ = sets[k]
-        sid = describe_cell(k.split("|", 1)[1])[1]
-        who = f" under {m.labels[sid]}" if sid else ""
-        for i, x in enumerate(leaving[k]):
-            a_, b_ = m.edges[x]
-            prob = m.prob(x, sid)
-            drivers.append(mc.driver_row(f"P({m.labels[a_]} → {m.labels[b_]}){who}", e,
-                                         prob.probability if prob is not None else None,
-                                         [d[k][i] for d in draws], target))
-    drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
-    return drivers
-
-
-def _mk_fixed(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str, Any],
-              leaving: dict[str, list[str]]) -> list[str]:
-    """The transitions and rewards no range moves."""
-    used = {(k.split("|", 1)[0], describe_cell(k.split("|", 1)[1])[1]) for k in scalar
-            if describe_cell(k.split("|", 1)[1])[0] == "transition"}
-    used |= {(x, describe_cell(k.split("|", 1)[1])[1]) for k in sets for x in leaving[k]}
-    fixed = sorted(f"P({m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]})"
-                   + (f" under {m.labels[sid]}" if sid else "")
-                   for (e, sid) in m.transitions if (e, sid) not in used)
-    fixed += sorted(f"{m.labels[st]} {q}" + (f" under {m.labels[sid]}" if sid else "")
-                    for (st, sid), r in m.rewards.items() for q in ("cost", "utility")
-                    if getattr(r, q) is not None and f"{st}|{_cell('markov', q, sid)}" not in scalar)
-    who = lambda sid: f" under {m.labels[sid]}" if sid else ""  # noqa: E731
-    fixed += sorted(f"{m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]} {HAZARD_WORDS[q]}{who(sid)}"
-                    for (e, sid), h in m.hazards.items() for q in ("rate", "shape", "hazard_ratio")
-                    if getattr(h, q) is not None and f"{e}|{_cell('markov', q, sid)}" not in scalar)
-    fixed += sorted(f"P({m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]}), {t.cycles_text()}{who(sid)}"
-                    for (e, sid), ts in m.timed_transitions.items() for t in ts)
-    fixed += sorted(f"{m.labels[st]} {q}, {r.cycles_text()}{who(sid)}"
-                    for (st, sid), rs in m.timed_rewards.items() for r in rs for q in ("cost", "utility")
-                    if getattr(r, q) is not None)
-    return fixed
-
-
-def markov_psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
-               root: Path | None = None) -> dict[str, Any]:
-    """Sample every Markov input with a range; costs and outcomes per strategy, the CEAC and the EVPI.
-
-    The draws and the model's evaluation are the shared Monte Carlo's (``operations/monte_carlo.py``); the
-    decision's own results (the CEAC, EVPI, EVPPI) are here."""
-    import numpy as np
-
-    from latris.operations import formalisms, markov
-    from latris.operations.uncertainty_problem import first_parts
-
-    _check_runs(runs)
-    paths = require_project(root)
-    m = markov.load(root=paths.root)
-    if m.problems:
-        raise ValueError("the Markov model is incomplete; run `latris check structure --type markov`")
-    scalar, sets, labels, points, leaving, _ = _mk_inputs(m, rg.entries("markov", paths))
-    if not scalar and not sets:
-        raise ValueError("no input has a range yet; give some a distribution first "
-                         "(e.g. `latris range set 'Healthy -> Sick' beta --mean 0.1 --sd 0.02`)")
-    s = m.settings
-    strategies = m.strategy_names()
-    names = [m.labels[x] if x else markov.BASE_CASE for x in strategies]
-    point = {n: markov.totals(m, x)[:2] for n, x in zip(names, strategies, strict=True)}
-    hits: list[int] = []
-    prob = formalisms.get("markov").problem.build(paths, {"rescaled": hits})  # type: ignore[union-attr]
-    sampled = mc.draw(prob, runs, seed=seed, sampling=sampling)
-    _, columns = mc.evaluate(prob, sampled)
-    draws = [first_parts(d, sets) for d in sampled]
-    ou = s.outcome_units or "outcome"
-    cost = np.ascontiguousarray(np.array([columns[f"{n} cost"] for n in names], dtype=float).T)
-    out = np.ascontiguousarray(np.array([columns[f"{n} {ou}"] for n in names], dtype=float).T)
-    rescaled = len(hits)
-    results = [{"strategy": n, "cost": float(cost[:, j].mean()), "outcome": float(out[:, j].mean())}
-               for j, n in enumerate(names)]
-    rows = markov.incremental(results) if len(names) > 1 else []
-    grid = _wtp_grid(s.wtp, [r["icer"] for r in rows if r["icer"] is not None])
-    payload: dict[str, Any] = {
-        "model_type": "markov", "runs": runs, "seed": seed, "sampling": sampling,
-        "cost_units": s.cost_units, "outcome_units": s.outcome_units, "wtp": s.wtp,
-        "strategies": _mk_strategy_rows(names, cost, out, point, s.wtp), "incremental": rows,
-        "ceac": _mk_ceac(grid, names, cost, out), "rescaled_runs": rescaled,
-    }
-
-    def evppi(nmb: Any) -> list[dict[str, Any]]:
-        return _evppi_rows(draws, sorted([*scalar, *sets], key=lambda k: labels[k]), labels, nmb,
-                           rg.correlations("markov", paths=paths))
-
-    target, driver_target = _mk_decision(payload, names, cost, out, s.wtp, s.outcome_units, evppi)
-    drivers = _mk_drivers(m, scalar, sets, labels, points, leaving, draws, [float(v) for v in target])
-    payload.update(driver_target=driver_target, drivers=drivers, fixed=_mk_fixed(m, scalar, sets, leaving),
-                   correlations=_correlation_rows("markov", paths, labels))
-    return payload
-
-
 # ── describing and recording ─────────────────────────────────────────
 
 
@@ -718,37 +238,9 @@ def _g(x: float | None) -> str:
     return "—" if x is None else f"{x:,.4g}"
 
 
-def money(x: float | None, units: str | None) -> str:
-    from latris.operations.markov import money
-
-    return "—" if x is None else money(x, units)
-
-
 def describe(p: dict[str, Any]) -> str:
-    if p["model_type"] == "decision_tree":
-        from latris.operations.decision_tree import fmt
-
-        u = p["units"]
-        main = next(o for o in p["outputs"] if o["output"] == p["best"])
-        s = (f"Over {p['runs']} runs, {p['best']} has the best expected value (mean {fmt(main['mean'], u)}, 90% "
-             f"between {fmt(main['p5'], u)} and {fmt(main['p95'], u)}) and is best in {p['p_best']:.0%} of them")
-        if p["point_best"] != p["best"]:
-            s += f"; on the point values {p['point_best']} is best instead"
-        s += f"; removing all the parameter uncertainty before choosing is worth up to {fmt(p['evpi'], u)}"
-    else:
-        cu, ou = p["cost_units"], p["outcome_units"] or "outcome unit"
-        if p.get("choice"):
-            s = (f"At {money(p['wtp'], cu)} per {ou}, {p['choice']} is the most cost-effective in "
-                 f"{p['p_cost_effective']:.0%} of {p['runs']} runs; the expected value of perfect information is "
-                 f"{money(p['evpi'], cu)} per person")
-        else:
-            st = p["strategies"][0]
-            s = (f"Over {p['runs']} runs, {st['strategy']}: cost {money(st['cost']['mean'], cu)} (90% "
-                 f"{money(st['cost']['p5'], cu)}–{money(st['cost']['p95'], cu)}), {st['outcome']['mean']:.3f} {ou} "
-                 f"(90% {st['outcome']['p5']:.3f}–{st['outcome']['p95']:.3f})")
-        for r in p["incremental"]:
-            if r["icer"] is not None:
-                s += f"; probabilistic ICER of {r['strategy']} vs {r['versus']} {money(r['icer'], cu)} per {ou}"
+    """The run in a sentence: the type's own summary (``PsaSource.summary``), then what drives the decision."""
+    s = psa_source(p["model_type"]).summary(p)
     top = p["drivers"][0] if p["drivers"] else None
     if top and top["spearman"] is not None:
         s += f"; the {p['driver_target']} depends most on {top['input']} (rank correlation {top['spearman']:+.2f})"
@@ -757,42 +249,30 @@ def describe(p: dict[str, Any]) -> str:
 
 def run(model_type: str, *, runs: int | None = None, seed: int | None = None, sampling: str | None = None,
         root: Path | None = None) -> dict[str, Any]:
-    fn = {"decision_tree": dt_psa, "markov": markov_psa}.get(model_type)
-    if fn is None:
-        raise ValueError(f"probabilistic sensitivity analysis here is for {', '.join(MODEL_TYPES)}")
     kw: dict[str, Any] = {"seed": 1234 if seed is None else seed, "sampling": sampling or "lhs", "root": root}
     if runs is not None:
         kw["runs"] = runs
-    return fn(**kw)
+    return psa_source(model_type).psa(**kw)
 
 
 def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, str]:
     from latris.operations.analysis_results import record_result
 
     mt = payload["model_type"]
-    if mt == "decision_tree":
-        main = next(o for o in payload["outputs"] if o["output"] == payload["best"])
-        metrics = {"best": payload["best"], "p_best": payload["p_best"], "evpi": payload["evpi"],
-                   "mean": main["mean"], "p5": main["p5"], "p95": main["p95"]}
-        algorithm = "Monte Carlo rollback of the decision tree; EVPI over the parameters; Spearman rank correlation"
-    else:
-        metrics = {"choice": payload.get("choice"), "p_cost_effective": payload.get("p_cost_effective"),
-                   "evpi": payload.get("evpi")}
-        algorithm = ("Monte Carlo through the cohort model; incremental analysis on the means; cost-effectiveness "
-                     "acceptability curve and EVPI over a willingness-to-pay grid; Spearman rank correlation")
+    source = psa_source(mt)
     sha, r = record_result(
-        kind=KINDS[mt],
-        key=KINDS[mt],
+        kind=kind(mt),
+        key=kind(mt),
         payload=payload,
         purpose="sensitivity-analysis",
-        algorithm=f"{algorithm} ({'Latin hypercube' if payload['sampling'] == 'lhs' else 'random'} sampling)",
+        algorithm=f"{source.algorithm} ({'Latin hypercube' if payload['sampling'] == 'lhs' else 'random'} sampling)",
         library_version="latris",
         summary=describe(payload),
         model_type=mt,
         hyperparameters={"runs": payload["runs"], "sampling": payload["sampling"]},
         uncertainty=True,
         seed=payload["seed"],
-        metrics=metrics,
+        metrics=source.metrics(payload),
         commit_subject=f"Analysis: probabilistic sensitivity analysis of the {mt.replace('_', ' ')}",
         root=root,
     )

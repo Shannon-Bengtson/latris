@@ -6,27 +6,23 @@ adds :func:`result_kind` to its results and calls the spec helpers from its own 
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from latris.operations import ranges
 from latris.operations.formalisms import ChatTool, ResultKind, default_origin, spec_checked, spec_checks
 
-_ANALYSIS = {"decision_tree": "dt_psa", "markov": "markov_psa"}
-_TITLE = {"decision_tree": "Decision tree: probabilistic sensitivity analysis",
-          "markov": "Markov cohort model: probabilistic sensitivity analysis"}
-_TOOLS = {
-    "decision_tree": ("psa_decision_tree",
-        "How sure is the best choice? Samples every payoff, branch value and probability given a range, rolls "
-        "the tree back for each sample, and gives each option's spread of expected value, how often each is "
-        "best, the value of removing the parameter uncertainty (EVPI) and which inputs drive the choice (runs, "
-        "seed, sampling). Recorded with a chart."),
-    "markov": ("psa_markov",
-        "How sure is the cost-effectiveness? Samples every transition, cost and utility given a range, reruns the "
-        "cohort for each sample, and gives each strategy's spread of cost and outcome, the probabilistic ICERs, "
-        "the probability each strategy is cost-effective at each willingness to pay (acceptability curve), the "
-        "EVPI and which inputs drive the decision (runs, seed, sampling). Recorded with a chart."),
-}
+
+@dataclass(frozen=True)
+class Parts:
+    """What is one type's own in the report of its probabilistic sensitivity analysis."""
+
+    table: Callable[[dict[str, Any]], list[str]]  # payload → its results, after the summary sentence
+    money: Callable[[dict[str, Any], float], str]  # (payload, a value of the decision) → as the type writes it
+    claims: Callable[[dict[str, Any], dict[str, list[str]]], None]  # its own claims about the decision
+    per: str = ""  # what a value of information is per (" per person" for a cohort)
 
 
 def _g(x: float | None) -> str:
@@ -41,26 +37,16 @@ def _drivers(p: dict[str, Any]) -> list[str]:
                         "and its rank correlation with it.", g=_g)
 
 
-def _money(p: dict[str, Any], x: float) -> str:
-    from latris.operations import psa
-
-    if p["model_type"] == "decision_tree":
-        from latris.operations.decision_tree import fmt
-
-        return fmt(x, p["units"])
-    return psa.money(x, p["cost_units"])
-
-
-def _evppi(p: dict[str, Any]) -> list[str]:
+def _evppi(p: dict[str, Any], parts: Parts) -> list[str]:
     from latris.exporters import md
 
     rows = p.get("evppi") or []
     if not rows:
         return []
-    per = " per person" if p["model_type"] == "markov" else ""
-    out = [f"What knowing each input exactly before choosing would be worth{per}, the rest still uncertain "
-           f"(partial EVPI; all of them together: {_money(p, p['evpi'])}):", ""]
-    out += md.table(["Input", "Partial EVPI"], [[r["input"], _money(p, r["evppi"])] for r in rows[:md.MAX_ROWS]])
+    out = [f"What knowing each input exactly before choosing would be worth{parts.per}, the rest still uncertain "
+           f"(partial EVPI; all of them together: {parts.money(p, p['evpi'])}):", ""]
+    out += md.table(["Input", "Partial EVPI"],
+                    [[r["input"], parts.money(p, r["evppi"])] for r in rows[:md.MAX_ROWS]])
     return out
 
 
@@ -81,50 +67,14 @@ def _footer(p: dict[str, Any]) -> list[str]:
     return out
 
 
-def _render(p: dict[str, Any]) -> list[str]:
+def _render(p: dict[str, Any], parts: Parts) -> list[str]:
     from latris.exporters import md
     from latris.operations import psa
 
-    out = [md.esc(psa.describe(p)) + ".", ""]
-    if p["model_type"] == "decision_tree":
-        from latris.operations.decision_tree import fmt
-
-        u = p["units"]
-        rows = [[o["output"], fmt(o["point"], u), fmt(o["mean"], u), fmt(o["p5"], u), fmt(o["p95"], u),
-                 f"{o['p_best']:.0%}"] for o in p["outputs"]]
-        out += md.table([f"{p['decision']} — option", "Point estimate", "Mean", "5th pct", "95th pct", "Best in"],
-                        rows)
-        out += [f"Expected value of perfect information on the parameters: {fmt(p['evpi'], u)} — the most it is "
-                "worth to remove all of this uncertainty before choosing.", ""]
-    else:
-        cu, ou = p["cost_units"], p["outcome_units"] or "outcome"
-        rows = [[s["strategy"], psa.money(s["cost"]["mean"], cu),
-                 f"{psa.money(s['cost']['p5'], cu)} – {psa.money(s['cost']['p95'], cu)}",
-                 f"{s['outcome']['mean']:.3f}", f"{s['outcome']['p5']:.3f} – {s['outcome']['p95']:.3f}"]
-                for s in p["strategies"]]
-        out += md.table(["Strategy", "Mean cost", "Cost, 90% of runs", f"Mean {ou}", f"{ou}, 90% of runs"], rows)
-        if p["incremental"]:
-            rows = [[r["strategy"], r["status"],
-                     (psa.money(r["icer"], cu) + f" per {ou} vs {r['versus']}") if r["icer"] is not None
-                     else (f"by {r['versus']}" if r["status"] == "dominated" else "—")] for r in p["incremental"]]
-            out += ["Incremental analysis on the probabilistic means:", ""]
-            out += md.table(["Strategy", "Status", "ICER"], rows)
-        c = p["ceac"]
-        if len(c["strategies"]) > 1:
-            picks = sorted({0, len(c["wtp"]) // 4, len(c["wtp"]) // 2, 3 * len(c["wtp"]) // 4, len(c["wtp"]) - 1})
-            rows = [[psa.money(c["wtp"][i], cu), *(f"{c['p'][j][i]:.0%}" for j in range(len(c["strategies"]))),
-                     c["frontier"][i], psa.money(c["evpi"][i], cu)] for i in picks]
-            out += [f"Probability each strategy is the most cost-effective, by willingness to pay per {ou} (the "
-                    "acceptability curve), the strategy with the highest expected net benefit, and the EVPI per "
-                    "person:", ""]
-            out += md.table([f"Willingness to pay per {ou}", *c["strategies"], "Choose", "EVPI"], rows)
-        if p["rescaled_runs"]:
-            out += [f"In {p['rescaled_runs']} run(s) the sampled probabilities of leaving a state summed to more "
-                    "than 1 and were scaled down to 1; a Dirichlet on the state avoids this.", ""]
-    return out + _evppi(p) + _drivers(p) + _footer(p)
+    return [md.esc(psa.describe(p)) + ".", "", *parts.table(p), *_evppi(p, parts), *_drivers(p), *_footer(p)]
 
 
-def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+def _claims(p: dict[str, Any], out: dict[str, list[str]], parts: Parts) -> None:
     from latris.operations import psa
 
     out["sensitivity"].append(psa.describe(p) + ".")
@@ -132,31 +82,13 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     if weak:
         out["open_questions"].append(f"The ranges driving most of the uncertainty in the {p['driver_target']} "
                                      f"haven't been checked: {', '.join(weak)}.")
-    if p["model_type"] == "decision_tree":
-        from latris.operations.decision_tree import fmt
-
-        if p["p_best"] < 0.8 and p["rival"]:
-            out["confidence_assessment"].append(
-                f"The best choice is not settled by the evidence: {p['rival']} comes out best in "
-                f"{next(o['p_best'] for o in p['outputs'] if o['output'] == p['rival']):.0%} of the runs.")
-        if p["evpi"] > 0:
-            out["implications"].append(f"Research that removes the parameter uncertainty is worth at most "
-                                          f"{fmt(p['evpi'], p['units'])}; anything costing more isn't.")
-    elif p.get("choice"):
-        cu = p["cost_units"]
-        if p["p_cost_effective"] < 0.8:
-            out["confidence_assessment"].append(
-                f"{p['choice']} is the most cost-effective at the willingness to pay in only "
-                f"{p['p_cost_effective']:.0%} of the runs.")
-        if p["evpi"] > 0:
-            out["implications"].append(f"Further research is worth at most {psa.money(p['evpi'], cu)} per person "
-                                          "affected by the decision (the EVPI at the willingness to pay).")
+    parts.claims(p, out)
     worth = [r for r in p.get("evppi") or [] if r["evppi"] > 0]
     if worth:
-        per = " per person" if p["model_type"] == "markov" else ""
+        m = parts.money
         out["implications"].append(
-            f"Of the uncertain inputs, learning {worth[0]['input']} is worth most: up to {_money(p, worth[0]['evppi'])}"
-            f"{per}" + (f"; next {worth[1]['input']} ({_money(p, worth[1]['evppi'])})" if len(worth) > 1 else "")
+            f"Of the uncertain inputs, learning {worth[0]['input']} is worth most: up to {m(p, worth[0]['evppi'])}"
+            f"{parts.per}" + (f"; next {worth[1]['input']} ({m(p, worth[1]['evppi'])})" if len(worth) > 1 else "")
             + ". A study of anything else costing more than its partial EVPI isn't worth doing.")
     elif p.get("evppi") and p["evpi"] > 0:
         out["implications"].append(
@@ -168,14 +100,11 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             "a lower bound on the real uncertainty.")
 
 
-def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    if p["model_type"] == "decision_tree":
-        return [("mc-strip", {})] if p.get("outputs") else []
-    return [("markov-ceac", {})] if len(p["ceac"]["strategies"]) > 1 else []
-
-
-def result_kind(model_type: str) -> ResultKind:
-    from latris.operations.psa import KINDS
+def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: ChatTool, parts: Parts,
+                charts: Callable[[dict[str, Any]], list[tuple[str, dict[str, Any]]]],
+                chart_kinds: tuple[str, ...]) -> ResultKind:
+    """The type's probabilistic sensitivity analysis as a result. ``kind`` and ``analysis`` are what its runs
+    and specs are recorded under, so each type names its own, with the parts of the report that are its."""
 
     def run(a, root: Path) -> str:
         from latris.operations import psa
@@ -186,13 +115,28 @@ def result_kind(model_type: str) -> ResultKind:
     def definition(p: dict[str, Any]):
         from latris.schema.build_spec import make_analysis
 
-        return make_analysis(kind=_ANALYSIS[model_type], runs=p["runs"], seed=p["seed"], sampling=p["sampling"])
+        return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"], sampling=p["sampling"])
 
-    return ResultKind(step="analyse.uncertainty",
-                      tool=ChatTool(*_TOOLS[model_type]), kind=KINDS[model_type], title=_TITLE[model_type],
-                      render=_render, analysis=_ANALYSIS[model_type], run=run, definition=definition,
-                      claims=_claims, charts=_charts,
-                      chart_kinds=("mc-strip",) if model_type == "decision_tree" else ("markov-ceac",))
+    return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title,
+                      render=lambda p: _render(p, parts), analysis=analysis, run=run, definition=definition,
+                      claims=lambda p, out: _claims(p, out, parts), charts=charts, chart_kinds=chart_kinds)
+
+
+def problem(build, ranges_how: str, *, short: str, noun: str, module: str,  # noqa: ANN001, ANN201
+            algorithm: str):
+    """The type's uncertainty problem, with what the analysis reads from its own module
+    (``operations/<type>_psa.py``: ``psa``, ``target``, ``summary``, ``metrics``), imported when first used.
+    ``algorithm`` is how a recorded run names its method."""
+    import importlib
+
+    from latris.operations.psa import PsaSource
+
+    def lazy(name: str):  # noqa: ANN202
+        return lambda *args, **kw: getattr(importlib.import_module(module), name)(*args, **kw)
+
+    return PsaSource(build, ranges_how, correlated=True, short=short, noun=noun, psa=lazy("psa"),
+                     target=lazy("target"), summary=lazy("summary"), metrics=lazy("metrics"),
+                     algorithm=algorithm)
 
 
 # ── build spec ───────────────────────────────────────────────────────
@@ -319,7 +263,7 @@ def range_slot(model_type: str):  # noqa: ANN201
     def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
         from latris.operations import psa
 
-        t = psa._target(model_type, target, o.quantity, o.strategy, paths)
+        t = psa.psa_source(model_type).target(target, o.quantity, o.strategy, paths)
         bounded = t["bounded"]
         return InputSlot(t["id"], t["label"], t["cell"], t["value"],
                          probability_set=t["quantity"] in ("probabilities", "leaving"),

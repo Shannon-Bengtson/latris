@@ -18,10 +18,8 @@ operations/estimation.py 1
 operations/estimation_brief.py 1
 operations/feedback.py 2
 operations/findings.py 7
-operations/formalisms/_psa.py 13
 operations/impact.py 1
 operations/process_tracing.py 1
-operations/psa.py 30
 operations/share_link.py 3
 operations/survival.py 8
 schema/attributes.py 3

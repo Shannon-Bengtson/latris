@@ -7,7 +7,7 @@ from statistics import NormalDist
 
 import pytest
 
-from latris.operations import formalisms, markov, monte_carlo, psa, ranges
+from latris.operations import formalisms, markov, markov_psa, monte_carlo, psa, ranges
 from latris.repo.layout import ProjectPaths
 from tests.operations import test_decision_tree as DT
 from tests.operations import test_markov as MK
@@ -36,7 +36,7 @@ def test_dt_payoff_ranges_match_closed_form(dt_project):
     DT._build(dt_project)
     ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
     ranges.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 60}, root=dt_project)
-    p = psa.dt_psa(runs=8000, root=dt_project)
+    p = psa.run("decision_tree", runs=8000, root=dt_project)
     out = {o["output"]: o for o in p["outputs"]}
     # Launch = 0.4·X + 0.6·Y, normal with mean 80 and sd √(0.16·100² + 0.36·60²); License is fixed at 90.
     sigma = math.sqrt(0.16 * 100**2 + 0.36 * 60**2)
@@ -52,7 +52,7 @@ def test_dt_payoff_ranges_match_closed_form(dt_project):
     assert p["driver_target"] == "advantage of License over Launch"
     assert {d["input"] for d in p["drivers"]} == {"Launched, high (payoff)", "Launched, low (payoff)"}
     assert "Licensed, high (payoff)" in p["fixed"]
-    assert psa.dt_psa(runs=200, root=dt_project) == psa.dt_psa(runs=200, root=dt_project)  # seeded
+    assert psa.run("decision_tree", runs=200, root=dt_project) == psa.run("decision_tree", runs=200, root=dt_project)  # seeded
 
 
 def test_dt_probability_range_moves_the_whole_uncertainty(dt_project):
@@ -61,7 +61,7 @@ def test_dt_probability_range_moves_the_whole_uncertainty(dt_project):
     DT._build(dt_project)
     ranges.set_range("decision_tree", "Demand if launched -> Launched, high", "beta", {"mean": 0.4, "sd": 0.1},
                   root=dt_project)
-    p = psa.dt_psa(runs=8000, root=dt_project)
+    p = psa.run("decision_tree", runs=8000, root=dt_project)
     out = {o["output"]: o for o in p["outputs"]}
     # Demand is one uncertainty: licensing takes the same sampled P(high) as launching.
     assert out["License"]["mean"] == pytest.approx(90, abs=0.5) and out["License"]["p95"] > out["License"]["p5"]
@@ -73,11 +73,11 @@ def test_dt_probability_range_moves_the_whole_uncertainty(dt_project):
 
     ranges.clear_range("decision_tree", "Demand if launched -> Launched, high", root=dt_project)
     ranges.set_range("decision_tree", "Demand if licensed", "dirichlet", {"n": 30}, root=dt_project)
-    p = psa.dt_psa(runs=4000, root=dt_project)
+    p = psa.run("decision_tree", runs=4000, root=dt_project)
     assert next(o for o in p["outputs"] if o["output"] == "License")["mean"] == pytest.approx(90, abs=1)
     ranges.set_range("decision_tree", "Demand if launched", "dirichlet", {"n": 10}, root=dt_project)
     with pytest.raises(ValueError, match="more than one probability range"):
-        psa.dt_psa(runs=50, root=dt_project)
+        psa.run("decision_tree", runs=50, root=dt_project)
 
 
 def test_dt_range_refusals(dt_project):
@@ -94,7 +94,7 @@ def test_dt_range_refusals(dt_project):
         ranges.set_range("decision_tree", "Demand if launched -> Launched, high", "uniform", {"min": 0.2, "max": 1.4},
                       root=dt_project)
     with pytest.raises(ValueError, match="no input has a range"):
-        psa.dt_psa(root=dt_project)
+        psa.run("decision_tree", root=dt_project)
 
 
 # ── Markov ──────────────────────────────────────────────────────────
@@ -104,7 +104,7 @@ def test_markov_tiny_model_by_hand(mk_project):
     MK._tiny(mk_project)
     # Two yearly cycles, no discounting: cost = 100 + 100·(1 − p), outcome = 1 + (1 − p); E[p] = 0.5.
     ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.4, "max": 0.6}, root=mk_project)
-    p = psa.markov_psa(runs=2000, root=mk_project)
+    p = psa.run("markov", runs=2000, root=mk_project)
     (s,) = p["strategies"]
     assert s["strategy"] == "Base case"
     assert s["cost"]["point"] == pytest.approx(150) and s["cost"]["mean"] == pytest.approx(150, abs=0.1)
@@ -119,7 +119,7 @@ def test_markov_ceac_evpi_and_strategy_scope(mk_project):
     point = {r["strategy"]: r for r in markov.analyse(root=mk_project)["results"]}
     # A range on the cost of being sick moves costs only; its mean is the point value.
     ranges.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=mk_project)
-    p = psa.markov_psa(runs=2000, root=mk_project)
+    p = psa.run("markov", runs=2000, root=mk_project)
     for s in p["strategies"]:
         assert s["cost"]["mean"] == pytest.approx(point[s["strategy"]]["cost"], rel=0.005)
         assert s["outcome"]["p5"] == pytest.approx(s["outcome"]["p95"])
@@ -127,15 +127,15 @@ def test_markov_ceac_evpi_and_strategy_scope(mk_project):
     ranges.set_range("markov", "Healthy", "dirichlet", {"n": 200}, quantity="leaving", strategy="Standard care",
                   root=mk_project)
     ranges.set_range("markov", "Sick", "beta", {"mean": 0.6, "sd": 0.05}, quantity="utility", root=mk_project)
-    p = psa.markov_psa(runs=1000, root=mk_project)
+    p = psa.run("markov", runs=1000, root=mk_project)
     drug = next(s for s in p["strategies"] if s["strategy"] == "New drug")
     assert drug["outcome"]["p95"] > drug["outcome"]["p5"]  # the sick utility still moves it
     ranges.clear_range("markov", "Sick", quantity="utility", root=mk_project)
-    p = psa.markov_psa(runs=1000, root=mk_project)
+    p = psa.run("markov", runs=1000, root=mk_project)
     drug = next(s for s in p["strategies"] if s["strategy"] == "New drug")
     assert drug["outcome"]["p5"] == pytest.approx(drug["outcome"]["p95"])
     c = p["ceac"]
-    assert len(c["wtp"]) == psa.CEAC_POINTS and c["wtp"][0] == 0
+    assert len(c["wtp"]) == markov_psa.CEAC_POINTS and c["wtp"][0] == 0
     for i in range(len(c["wtp"])):
         assert sum(col[i] for col in c["p"]) == pytest.approx(1)
         assert c["evpi"][i] >= -1e-9
@@ -159,21 +159,21 @@ def test_markov_rescales_and_refuses(mk_project):
     markov.set_transition("Healthy -> Dead", 0.45, root=mk_project)
     ranges.set_range("markov", "Healthy -> Sick", "uniform", {"min": 0.3, "max": 0.7}, root=mk_project)
     ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.25, "max": 0.65}, root=mk_project)
-    p = psa.markov_psa(runs=200, root=mk_project)
+    p = psa.run("markov", runs=200, root=mk_project)
     assert p["rescaled_runs"] > 0
     ranges.set_range("markov", "Healthy", "dirichlet", {"n": 50}, quantity="leaving", root=mk_project)
     with pytest.raises(ValueError, match="keep one"):
-        psa.markov_psa(runs=50, root=mk_project)
+        psa.run("markov", runs=50, root=mk_project)
 
 
 def test_markov_psa_without_a_willingness_to_pay(mk_project):
     """Two strategies and no WTP: no cost-effectiveness choice; the drivers explain the outcome gained."""
     MK._full(mk_project)
     with pytest.raises(ValueError, match="no input has a range yet"):
-        psa.markov_psa(runs=50, root=mk_project)
+        psa.run("markov", runs=50, root=mk_project)
     markov.set_settings(wtp=None, root=mk_project)
     ranges.set_range("markov", "Sick", "beta", {"mean": 0.6, "sd": 0.05}, quantity="utility", root=mk_project)
-    p = psa.markov_psa(runs=200, root=mk_project)
+    p = psa.run("markov", runs=200, root=mk_project)
     assert p["wtp"] is None and "choice" not in p and "evpi" not in p
     assert all("nmb" not in s for s in p["strategies"])
     assert p["driver_target"] in {"QALY gained by New drug over Standard care",
@@ -184,7 +184,7 @@ def test_markov_psa_without_a_willingness_to_pay(mk_project):
 
 def test_markov_psa_refuses_an_incomplete_model(mk_project):
     with pytest.raises(ValueError, match="the Markov model is incomplete"):
-        psa.markov_psa(runs=50, root=mk_project)
+        psa.run("markov", runs=50, root=mk_project)
 
 
 # ── surfaces ────────────────────────────────────────────────────────
@@ -227,7 +227,7 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     assert not is_stale(run, ProjectPaths(root))
     ranges.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 50}, root=root)
     assert is_stale(run, ProjectPaths(root))  # a new range ages the PSA
-    psa.record(psa.dt_psa(runs=500, root=root), root=root)
+    psa.record(psa.run("decision_tree", runs=500, root=root), root=root)
 
     _, spec = export_spec(model_type="decision_tree", root=root)
     assert {(x.target, x.quantity, x.verified) for x in spec.decision_tree.ranges} == {
@@ -307,7 +307,7 @@ def test_partial_evpi_matches_the_closed_form(dt_project):
     DT._build(dt_project)
     ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
     ranges.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 60}, root=dt_project)
-    p = psa.dt_psa(runs=10000, root=dt_project)
+    p = psa.run("decision_tree", runs=10000, root=dt_project)
     z = NormalDist()
 
     def gain(sigma: float) -> float:  # E[(N(80, σ) − 90)⁺]: knowing one payoff, the other still at its mean
@@ -389,7 +389,7 @@ def test_correlated_ranges(mk_project):
     ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.10, "sd": 0.02}, root=root)
     ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug", root=root)
     ranges.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=root)
-    apart = psa.markov_psa(runs=1000, root=root)
+    apart = psa.run("markov", runs=1000, root=root)
     psa.record(apart, root=root)
     (run,) = [x.run for x in report_results(root=root) if x.run.result_kind == "markov-psa"]
 
@@ -398,7 +398,7 @@ def test_correlated_ranges(mk_project):
                                  "--other-strategy", "New drug", "--rationale", "same registry cohort"])
     assert r.exit_code == 0, r.output
     assert is_stale(run, ProjectPaths(root))  # a correlation ages the PSA
-    together = psa.markov_psa(runs=1000, root=root)
+    together = psa.run("markov", runs=1000, root=root)
     assert together["correlations"] == [{"a": "P(Healthy → Sick)", "b": "P(Healthy → Sick) under New drug",
                                          "rho": 0.8, "reason": "same registry cohort", "weak": True}]
     # Sampled together, the drug's advantage is surer: the rates' noise largely cancels in the difference.

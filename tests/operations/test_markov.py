@@ -321,7 +321,7 @@ def test_time_varying_spec_round_trip_psa_and_cli(built, tmp_path, git_identity)
 
     markov.set_settings(num_cycles=10, root=root)
     ranges.set_range("markov", "Ill -> Dead", "beta", {"mean": 0.15, "sd": 0.03}, root=root)
-    run = psa.markov_psa(runs=20, seed=1, root=root)
+    run = psa.run("markov", runs=20, seed=1, root=root)
     assert run["strategies"]  # draws run the timed values too (they stay fixed)
     from fastapi.testclient import TestClient
 
@@ -550,7 +550,7 @@ def test_hazard_parameters_take_ranges_and_vary_in_the_psa(project):
     with pytest.raises(ValueError):  # the standard arm has no ratio of its own
         ranges.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.5, "sd": 0.1}, quantity="hazard_ratio",
                       strategy="Standard care", root=project)
-    out = psa.markov_psa(runs=200, seed=3, root=project)
+    out = psa.run("markov", runs=200, seed=3, root=project)
     spread = {s["strategy"]: s["outcome"]["p95"] - s["outcome"]["p5"] for s in out["strategies"]}
     assert all(v > 0.01 for v in spread.values()), spread
     # The predictor applies a draw on a hazard as the engine would: a new ratio, a new trace.
@@ -591,7 +591,7 @@ def test_a_sampled_hazard_value_the_hazard_cannot_take_is_refused(project):
     markov.set_hazard("Healthy -> Dead", "weibull", 0.02, shape=1.2, root=project)
     ranges.set_range("markov", "Healthy -> Dead", "normal", {"mean": 1.2, "sd": 2}, quantity="shape", root=project)
     with pytest.raises(ValueError, match="hazard shape can't be .*must be above 0"):
-        psa.markov_psa(runs=200, seed=1, root=project)
+        psa.run("markov", runs=200, seed=1, root=project)
     pred = MarkovPredictor(markov.load(root=project))
     rate = next(c for c in pred.inputs() if c.cell == "markov:rate")
     with pytest.raises(ValueError, match="hazard rate can't be -0.5"):  # not clipped to a probability of 0

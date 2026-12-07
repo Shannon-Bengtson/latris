@@ -2,7 +2,7 @@
 the best option (a ``choice``), the tree's expected value and EVPI out.
 
 The calculation is ``decision_tree.rollback`` on the tree with the inputs applied (:meth:`apply`), which
-probabilistic sensitivity analysis (``psa.dt_psa``) samples through too.
+probabilistic sensitivity analysis (``decision_tree_psa.psa``) samples through too.
 
 A chance node with two branches offers one probability (the other branch takes the rest); with more, each
 branch is an input, and the node's branches must still sum to 1 (they are not rescaled: that would hide a

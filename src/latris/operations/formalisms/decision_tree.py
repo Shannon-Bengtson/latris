@@ -19,7 +19,6 @@ from latris.operations.formalisms import (
 )
 from latris.operations.uncertainty_problem import (
     Problem,
-    ProblemSource,
     first_parts,
     ignored_correlations,
     set_groups,
@@ -272,18 +271,18 @@ _CHAT_OPS = (
 
 def _problem(paths, _opts) -> Problem:
     from latris.operations import decision_tree as dt
-    from latris.operations import psa
+    from latris.operations import decision_tree_psa as psa
 
     t = dt.load_tree(root=paths.root)
     if t.problems:
         raise ValueError("the decision tree is incomplete; run `latris check structure --type decision_tree`")
-    scalar, sets, labels, points, apply = psa._dt_inputs(t, rg.entries("decision_tree", paths))
-    point = psa._dt_options(t, dt.rollback(t)[0])
+    scalar, sets, labels, points, apply = psa.inputs(t, rg.entries("decision_tree", paths))
+    point = psa.options(t, dt.rollback(t)[0])
     order = sorted(point, key=lambda o: (-t.sign * point[o], list(point).index(o)))
     gap = f"advantage of {order[0]} over {order[1]}" if len(order) > 1 else None
 
     def evaluate(x: dict[str, Any]) -> dict[str, float]:
-        opts = psa._dt_options(t, dt.rollback(apply(first_parts(x, sets)))[0])
+        opts = psa.options(t, dt.rollback(apply(first_parts(x, sets)))[0])
         out = {f"{o} (expected value)": v for o, v in opts.items()}
         if gap:
             out[gap] = t.sign * (opts[order[0]] - opts[order[1]])
@@ -292,9 +291,51 @@ def _problem(paths, _opts) -> Problem:
     keys = sorted([*scalar, *sets], key=lambda k: labels[k])
     return Problem(keys, {k: labels[k] for k in keys}, {**scalar, **{k: e for k, (e, _) in sets.items()}},
                    {k: points[k] for k in keys}, evaluate, gap or f"{order[0]} (expected value)",
-                   psa._dt_fixed(t, set(scalar)), ignored_correlations("decision_tree", paths, labels),
+                   psa.fixed(t, set(scalar)), ignored_correlations("decision_tree", paths, labels),
                    units=t.settings.units, groups=set_groups(sets),
                    correlations=rg.correlations("decision_tree", paths=paths))
+
+
+def _psa_money(p: dict[str, Any], x: float) -> str:
+    from latris.operations.decision_tree import fmt
+
+    return fmt(x, p["units"])
+
+
+def _psa_table(p: dict[str, Any]) -> list[str]:
+    from latris.exporters import md
+    from latris.operations.decision_tree import fmt
+
+    u = p["units"]
+    rows = [[o["output"], fmt(o["point"], u), fmt(o["mean"], u), fmt(o["p5"], u), fmt(o["p95"], u),
+             f"{o['p_best']:.0%}"] for o in p["outputs"]]
+    out = md.table([f"{p['decision']} — option", "Point estimate", "Mean", "5th pct", "95th pct", "Best in"], rows)
+    return [*out, f"Expected value of perfect information on the parameters: {fmt(p['evpi'], u)} — the most it is "
+            "worth to remove all of this uncertainty before choosing.", ""]
+
+
+def _psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations.decision_tree import fmt
+
+    if p["p_best"] < 0.8 and p["rival"]:
+        out["confidence_assessment"].append(
+            f"The best choice is not settled by the evidence: {p['rival']} comes out best in "
+            f"{next(o['p_best'] for o in p['outputs'] if o['output'] == p['rival']):.0%} of the runs.")
+    if p["evpi"] > 0:
+        out["implications"].append(f"Research that removes the parameter uncertainty is worth at most "
+                                      f"{fmt(p['evpi'], p['units'])}; anything costing more isn't.")
+
+
+_PSA = _psa.result_kind(
+    "decision_tree", kind="dt-psa", analysis="dt_psa", title="Decision tree: probabilistic sensitivity analysis",
+    tool=ChatTool(
+        "psa_decision_tree",
+        "How sure is the best choice? Samples every payoff, branch value and probability given a range, rolls "
+        "the tree back for each sample, and gives each option's spread of expected value, how often each is "
+        "best, the value of removing the parameter uncertainty (EVPI) and which inputs drive the choice (runs, "
+        "seed, sampling). Recorded with a chart."),
+    parts=_psa.Parts(_psa_table, _psa_money, _psa_claims),
+    charts=lambda p: [("mc-strip", {})] if p.get("outputs") else [], chart_kinds=("mc-strip",))
 
 
 register(Formalism(
@@ -319,14 +360,17 @@ register(Formalism(
                         kind="dt-analysis", title="Decision tree: best choice and the value of information",
                         render=_render, analysis="dt_analyse", run=_run, definition=_definition, charts=_charts,
                         chart_kinds=("dt-ev",)),
-             _psa.result_kind('decision_tree')),
+             _PSA),
     spec_field="decision_tree",
     spec_check=_check,
     spec_apply=_apply,
     spec_export=_export,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
-    problem=ProblemSource(_problem, "latris range set", correlated=True, short="dt", noun="Decision tree"),
+    problem=_psa.problem(
+        _problem, "latris range set", short="dt", noun="Decision tree",
+        module="latris.operations.decision_tree_psa",
+        algorithm="Monte Carlo rollback of the decision tree; EVPI over the parameters; Spearman rank correlation"),
     range_slot=_psa.range_slot("decision_tree"),
     range_options=frozenset({"quantity"}),
     cli=("latris.cli.dt_cmd", "dt"),

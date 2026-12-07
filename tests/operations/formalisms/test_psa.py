@@ -69,7 +69,7 @@ def test_decision_tree_section_and_claims(dt_project):
     ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, rationale="sales | survey",
                   root=dt_project)
     ranges.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 60}, root=dt_project)
-    p = psa.dt_psa(runs=2000, root=dt_project)
+    p = psa.run("decision_tree", runs=2000, root=dt_project)
     text = "\n".join(_kind("dt_psa").render(p))
     assert text.startswith(psa.describe(p).replace("|", "\\|") + ".")
     assert "— option | Point estimate | Mean | 5th pct | 95th pct | Best in |" in text
@@ -100,7 +100,7 @@ def test_decision_tree_section_and_claims(dt_project):
 
 def test_no_single_input_worth_learning(dt_project):
     ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
-    p = psa.dt_psa(runs=500, root=dt_project)
+    p = psa.run("decision_tree", runs=500, root=dt_project)
     assert p["evpi"] > 0
     p["evppi"] = [{**r, "evppi": 0.0} for r in p["evppi"]]  # each within noise of zero
     assert "No single input is worth learning on its own" in _claims(p)["implications"][-1]
@@ -111,7 +111,7 @@ def test_no_single_input_worth_learning(dt_project):
 
 def test_decision_tree_definition_reruns(dt_project):
     ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
-    p = psa.dt_psa(runs=300, seed=7, sampling="random", root=dt_project)
+    p = psa.run("decision_tree", runs=300, seed=7, sampling="random", root=dt_project)
     assert "300 runs, random sampling, seed 7." in "\n".join(_kind("dt_psa").render(p))
     a = _kind("dt_psa").definition(p)
     assert (a.kind, a.runs, a.seed, a.sampling) == ("dt_psa", 300, 7, "random")
@@ -124,7 +124,7 @@ def test_markov_section_and_claims(mk_project):
     ranges.set_range("markov", "Healthy -> Sick", "beta", {"mean": 0.06, "sd": 0.015}, strategy="New drug",
                   root=mk_project)
     ranges.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=mk_project)
-    p = psa.markov_psa(runs=500, root=mk_project)
+    p = psa.run("markov", runs=500, root=mk_project)
     text = "\n".join(_kind("markov_psa").render(p))
     assert "| Strategy | Mean cost | Cost, 90% of runs | Mean QALY | QALY, 90% of runs |" in text
     assert "Incremental analysis on the probabilistic means:" in text and " per QALY vs Standard care |" in text
@@ -148,7 +148,7 @@ def test_correlated_inputs_are_not_said_to_be_sampled_independently(mk_project):
                   root=mk_project)
     ranges.set_correlation("markov", "Healthy -> Sick", "Healthy -> Sick", 0.8, other_strategy="New drug",
                         rationale="same registry cohort", root=mk_project)
-    p = psa.markov_psa(runs=200, root=mk_project)
+    p = psa.run("markov", runs=200, root=mk_project)
     text = "\n".join(_kind("markov_psa").render(p))
     assert ("Sampled together: P(Healthy → Sick) and P(Healthy → Sick) under New drug (rank correlation +0.8: "
             "same registry cohort).") in text
@@ -170,7 +170,7 @@ def test_markov_one_strategy_and_rescaled_runs(tmp_path, git_identity, monkeypat
     markov.set_start("Healthy", 1, root=root)
     ranges.set_range("markov", "Healthy -> Sick", "uniform", {"min": 0.3, "max": 0.7}, root=root)
     ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.25, "max": 0.65}, root=root)
-    p = psa.markov_psa(runs=200, root=root)
+    p = psa.run("markov", runs=200, root=root)
     assert p["rescaled_runs"] > 0
     text = "\n".join(_kind("markov_psa").render(p))
     assert f"In {p['rescaled_runs']} run(s) the sampled probabilities of leaving a state summed to more than 1" \

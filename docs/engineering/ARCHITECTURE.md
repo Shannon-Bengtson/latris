@@ -315,8 +315,13 @@ through one plugin module and the central entries below, and nothing else, then 
 commands every type shares (capabilities, selection, roles, the structure check, a range, the global
 sensitivity and tornado it gets for declaring a `problem`, the report) and runs the wiring guards on the
 copy. A per-type table added to shared code fails it. What it doesn't cover yet is listed in latris#153:
-the probabilistic sensitivity analysis decision trees and Markov models share (`operations/psa.py`) still
-names both, and the causal types' data paths are still written out where they are read.
+the causal types' data paths are still written out where they are read.
+
+An analysis two types share keeps its shared part type-free and reads each type's part from what the
+type declares. Probabilistic sensitivity analysis is the pattern: `operations/psa.py` holds the sampling
+checks, EVPPI and the recording; `operations/decision_tree_psa.py` and `operations/markov_psa.py` hold
+what each type samples and reports; and each plugin declares its own through `PsaSource` (its `problem`)
+and `formalisms/_psa.py`'s `result_kind`.
 
 Five things stay central on purpose, because each is a single registry or a
 static schema:
