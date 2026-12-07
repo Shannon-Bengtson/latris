@@ -268,6 +268,25 @@ def lint_breadth(rep: Report, srcs: list[str]) -> None:
             "`BLE001` (catching every exception) and `ARG` (unused arguments) are worth a look.", "")
     rep.table(["Count", "Rule", "What"], [[r[0], f"`{r[1]}`", r[2].replace("[*] ", "").replace("[ ] ", "").strip()]
                                          for r in rows[:12]])
+    lazy = next((r[0] for r in rows if r[1] == "PLC0415"), "0")
+    rep.note("Imports inside functions (PLC0415)", lazy)
+
+
+def layering(rep: Report) -> None:
+    """The import contracts (``[tool.importlinter]`` in pyproject.toml) and their listed exceptions."""
+    rep.section("Layering (import-linter)")
+    if not have("lint-imports") or not Path("pyproject.toml").is_file():
+        rep.add("_import-linter is not installed, or there is no pyproject.toml here._")
+        return
+    out = run(["lint-imports", "--no-cache"])
+    result = re.search(r"Contracts: (.+)", out.stdout)
+    if result is None:
+        rep.add("_No contracts are set._")
+        return
+    ignored = len(re.findall(r"^\s*\"[\w.]+ -> [\w.]+\",?", Path("pyproject.toml").read_text(encoding="utf-8"), re.M))
+    rep.add(f"{result.group(1).rstrip('.')}; {ignored} listed exception(s).",
+            *(f"- `{ln.strip()}`" for ln in out.stdout.splitlines() if " -> " in ln))
+    rep.note("Layering contracts", f"{result.group(1).rstrip('.')}; {ignored} exception(s)")
 
 
 def duplication(rep: Report, label: str, src: str, ignore: str = "") -> None:
@@ -433,7 +452,7 @@ def main() -> int:
     steps += [lambda: security_patterns(rep, args.src), lambda: complexity(rep, args.src),
               lambda: sizes(rep, args.src), lambda: dead_code(rep, args.src),
               lambda: test_only_code(rep, args.src, args.tests), dup,
-              lambda: lint_breadth(rep, args.src), lambda: ratchets(rep, args.ratchet)]
+              lambda: lint_breadth(rep, args.src), lambda: layering(rep), lambda: ratchets(rep, args.ratchet)]
     if args.docs and args.repo:
         steps.append(lambda: stale_status(rep, args.docs, args.repo))
     for step in steps:
