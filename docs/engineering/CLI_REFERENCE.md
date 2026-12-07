@@ -43,7 +43,7 @@ one are by command group.
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret sections`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
-| Communicate: Sharing | `export spec`, `link`, `sync link`, `sync report-link` |
+| Communicate: Sharing | `export formats`, `export model`, `export spec`, `link`, `sync link`, `sync report-link` |
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
@@ -53,7 +53,7 @@ one are by command group.
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
 | *Project* (track) | `capabilities`, `docs`, `doctor`, `foundations`, `init`, `replicate build`, `replicate changed`, `replicate check`, `replicate list`, `sync clone`, `sync fetch`, `sync login`, `sync members`, `sync projects`, `sync pull`, `sync push`, `sync remote`, `sync share`, `sync status` |
-| Composite | `build` |
+| Composite | `build`, `import` |
 
 <!-- commands-by-place:end -->
 
@@ -166,12 +166,19 @@ latris project choose <model-type> --rationale "..."   # choose one and record w
 latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen
 latris project retire <model-type> [--rationale "..."] # stop using it; the decision is closed, kept on record
 latris build --spec model.yaml [--verified-by human|ai] [--reuse] [--dry-run]   # '-' reads stdin
+latris import links.csv --format links-csv [--name NAME] [--reuse] [--dry-run]   # another tool's file; '-' reads stdin
 ```
 
 `build` is one operation with a route (`operations/specs/build.py`): `POST /api/build` takes the spec as
 data (`spec`) or as written in a file (`text`), with `verified_by`, `reuse` and `dry_run` (what it would add,
 reuse and change, or why it can't; nothing changes). Run by an AI agent, its result also carries the open
 `checkpoint`.
+
+`import` reads a file in another tool's format (`latris export formats` lists them) into a build spec and
+builds it the same way: checked in full first, one commit. What comes in is recorded as `imported`, whoever
+runs it, and the import itself once (`provenance/imports.yaml`: the file's name, its format, who, when).
+It lists what the file holds that wasn't taken (a column the format doesn't have). `POST /api/import`
+takes the file's contents as `text`, with `format`, `name`, `reuse` and `dry_run`.
 
 `build` adds a whole model from one YAML or JSON spec — `factors` (label,
 kind, description, sources, contradicts), `links` (from, to, kind, polarity,
@@ -470,8 +477,16 @@ SHELF, Delphi, IDEA, Cooke, AHP, and related methods remain future work.
 latris export md [--pack client|audit|review|workshop|publication] [--report-url URL] [--no-ai] [--no-link]
 latris export dot --view system_map|cld|dag
 latris export spec [-m TYPE]                     # the model as a build spec (what a link carries; build --spec reads it)
+latris export model --format F                   # the model in a format another tool reads, on stdout
+latris export formats                            # the formats a model can be read from or written in
 latris link [--model-type cld] [--app-url URL]   # a link that opens the model in the Latris app
 ```
+
+`latris export model` writes the file to stdout and, on stderr, each thing the model holds that the format
+can't carry (`left_out` in the JSON); `latris export spec` carries everything. The formats come from one
+registry (`operations/formats.py`): the model map's own (`links-csv`, a link list: `from`, `to`, `polarity`,
+`kind`, `confidence`, `rationale`, `description`, and a row with no `to` for a factor with no links), and
+those a model type declares. `GET /api/export/model` and `GET /api/export/formats` are the same operations.
 
 `latris link` (and `GET /api/link`, built from the same operation, `operations/specs/link.py`) needs no
 network: it packs the project (as a `build` spec:

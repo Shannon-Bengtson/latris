@@ -100,9 +100,9 @@ the rest):
 
 - **"A formalism is one module" made true** ([#153](https://github.com/Shannon-Bengtson/latris/issues/153)),
   so new work lands on the plugin and not in per-type tables in shared code.
-- **A hook for interchange formats** ([#199](https://github.com/Shannon-Bengtson/latris/issues/199)): a format
-  translates to and from the build spec, so every import is checked and recorded like any build. The
-  XMILE / Vensim import (item 1 below) is built on it.
+- **A hook for interchange formats** (`operations/formats.py`; ARCHITECTURE.md → "Adding a formalism"): a
+  format translates to and from the build spec, so every import is checked and recorded like any build. The
+  link list is the first; the XMILE / Vensim import (item 1 below) is built on it.
 - **One shared model for how a probability is given** ([#200](https://github.com/Shannon-Bengtson/latris/issues/200)):
   a rate and a time, repairable, periodically tested; for the fault tree, bow-tie and event tree together.
 - **A decision: several models of one type in a project**

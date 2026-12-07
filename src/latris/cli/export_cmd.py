@@ -6,6 +6,7 @@ from typing import Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from latris.cli._errors import handle_cli_errors
 from latris.cli._output import json_mode
@@ -15,7 +16,8 @@ from latris.exporters import markdown as md_exporter
 from latris.operations import sync as sync_ops
 from latris.repo.project import require_project
 
-app = typer.Typer(help="Export the project to Markdown, Graphviz DOT or a build spec.", no_args_is_help=True)
+app = typer.Typer(help="Export the project to Markdown, Graphviz DOT, a build spec or another tool's format.",
+                  no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
@@ -23,6 +25,7 @@ PLACE = {
     "export_dot": "communicate.diagram",
     "spec": "communicate.sharing",
 }
+err = Console(stderr=True)
 console = Console()
 
 
@@ -153,3 +156,22 @@ def _spec(spec: Any) -> None:
 # `export md` and `export dot` print a document or write it to a file, so they stay commands of their own;
 # `export spec` is built from its operation's spec (operations/specs/export.py), as its route is.
 command(app, "export.spec", human=_spec)
+
+
+def _model(exported: Any) -> None:
+    """The file on stdout (so it can be redirected), what it leaves out on stderr."""
+    _emit(exported.text)
+    for item in exported.left_out:
+        err.print(f"[yellow]not in the file:[/yellow] {escape(item)}", soft_wrap=True)
+
+
+def _formats(formats: Any) -> None:
+    for f in formats:
+        does = " and ".join(w for w, on in (("import", f.reads), ("export", f.writes)) if on)
+        console.print(f"[cyan]{f.id}[/cyan]  {escape(f.title)} · {f.model_type or 'the model map'} · {does}\n"
+                      f"  {escape(f.carries)}")
+
+
+# `export model` and `export formats`: a model in another tool's format (operations/specs/export.py).
+command(app, "export.model", human=_model)
+command(app, "export.formats", human=_formats)

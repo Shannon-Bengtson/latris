@@ -306,6 +306,8 @@ def build_from_spec(
     checks_from: str | None = None,
     import_kind: ImportKind = "spec",
     library_id: str | None = None,
+    imported_from: str | None = None,
+    import_format: str | None = None,
     root: Path | None = None,
 ) -> BuildResult:
     """Apply ``spec`` to the project as one commit.
@@ -315,6 +317,10 @@ def build_from_spec(
     builds the spec (as made in the spec's ``made_in``), and dropped when an AI agent does: an agent can
     write any name into a spec, and only a person checks. An import is also recorded once
     (``operations/imports``): ``import_kind`` and ``library_id`` say what was brought in.
+
+    ``imported_from``: the file the spec was read from, when it came in another tool's format
+    (``operations/formats``; ``import_format`` names it). Recorded as an import too, but nothing is kept as
+    checked: such a file carries no checks, and whoever runs the import hasn't made any.
 
     ``existing``: what to do with a factor, link or source the project already has. "refuse" (the default)
     refuses the spec; "reuse" uses it as it is — its description, kind and link values are kept, the spec
@@ -363,6 +369,11 @@ def build_from_spec(
 
             record_import(paths, kind=import_kind, name=checks_from, spec=given, things=build.made,
                           library_id=library_id)
+        elif imported_from:
+            from latris.operations.imports import record_import
+
+            record_import(paths, kind="file", name=imported_from, spec=given, things=build.made,
+                          format=import_format)
         build.carried()  # last: a sign-off covers the model as it now is
     if result.carried_checks:
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "

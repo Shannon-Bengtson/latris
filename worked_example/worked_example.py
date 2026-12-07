@@ -2616,6 +2616,21 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["build", "--spec", "-"], input=exported)
     ex.run(["provenance", "Riverside"])
     os.chdir(ex.root)
+    ex.note("A model can also leave and arrive in a format another tool reads. `export formats` lists them; "
+            "the link list is the model map as a CSV, one row per link. Writing one says what the file "
+            "doesn't carry (here the model types' values, the sources and the records), and reading one builds it as a single "
+            "commit, recorded as imported whoever runs it, with the import itself on record.")
+    ex.run(["export", "formats"])
+    link_list = ex.run(["export", "model", "--format", "links-csv"])
+    # The transcript shows the notes the command writes beside the file; the file itself is the rest.
+    link_list = "\n".join(ln for ln in link_list.splitlines() if not ln.startswith("not in the file:"))
+    list_root = ex.root.parent / "air-quality-links"
+    ex.run(["init", str(list_root), "--question", "What drives urban air quality?"])
+    os.chdir(list_root)
+    ex.run(["import", "-", "--format", "links-csv", "--name", "air-quality.csv", "--dry-run"], input=link_list)
+    ex.run(["import", "-", "--format", "links-csv", "--name", "air-quality.csv"], input=link_list)
+    ex.run(["provenance", "Vehicle Emissions"])
+    os.chdir(ex.root)
 
     # ── 11h. Analysis of competing hypotheses ─────────────────────────
     ex.section(

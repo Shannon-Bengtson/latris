@@ -35,6 +35,7 @@ from latris.cli import (  # noqa: E402
     foundations_cmd,
     gate_cmd,
     history_cmd,
+    import_cmd,
     interpret_cmd,
     lineage_cmd,
     link_cmd,
@@ -72,6 +73,7 @@ PLACE = "project"
 
 app.command("init")(init_command)
 app.command("build")(build_cmd.build)
+app.command("import")(import_cmd.import_)
 command(app, "link", human=link_cmd.show_link)
 app.add_typer(project_cmd.app, name="project")
 app.add_typer(node_cmd.app, name="node")

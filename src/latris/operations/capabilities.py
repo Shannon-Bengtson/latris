@@ -313,11 +313,16 @@ def build_surface_manifest() -> dict[str, Any]:
 
     Per type: whether it's a registered plugin, its outcome role, its build-spec block (field and JSON
     schema), its CLI group, and each result kind with its analysis (kind and JSON schema of its options),
-    chart kinds and whether it needs a dataset (such results can't be re-run from a share link).
+    chart kinds and whether it needs a dataset (such results can't be re-run from a share link), and the
+    formats another tool reads or writes that carry it (``operations/formats.py``).
     """
+    from dataclasses import asdict
+
     from latris import __version__
     from latris.operations import formalisms
+    from latris.operations.formats import list_formats
 
+    formats = list_formats()
     results: dict[str, list[dict[str, Any]]] = {}
     for entry in analysis_catalog():
         results.setdefault(entry.pop("model_type"), []).append(entry)
@@ -341,10 +346,13 @@ def build_surface_manifest() -> dict[str, Any]:
             "link_attribute": ({"name": f.link_attribute[0], "description": f.link_attribute[1],
                                 "step": f.link_attribute_step} if f and f.link_attribute else None),
             "results": results.get(spec.id, []),
+            "formats": [asdict(f) for f in formats if f.model_type == spec.id],
         })
     return {
         "manifest_version": SURFACE_MANIFEST_VERSION,
         "latris_version": __version__,
         "workflow": workflow_structure().model_dump(mode="json"),
         "model_types": types,
+        # Formats another tool reads or writes that carry the model map alone, whatever the type.
+        "map_formats": [asdict(f) for f in formats if f.model_type is None],
     }

@@ -89,13 +89,14 @@ def load_imports(paths: ProjectPaths) -> list[ImportRecord]:
 
 def record_import(
     paths: ProjectPaths, *, kind: ImportKind, name: str, spec: BuildSpec, things: list[str],
-    library_id: str | None = None,
+    library_id: str | None = None, format: str | None = None,  # noqa: A002
 ) -> ImportRecord:
     """Write the record of an import; the caller's commit (the build's) takes the file with it."""
     from latris import __version__
 
     record = ImportRecord(
-        id=new_id("import"), kind=kind, name=name, library_id=library_id, latris_version=__version__,
+        id=new_id("import"), kind=kind, name=name, library_id=library_id, format=format,
+        latris_version=__version__,
         author=author(paths.root), things=things, items=spec_items(spec),
     )
     log = load_model_or_default(ImportLog, paths.imports_yaml)

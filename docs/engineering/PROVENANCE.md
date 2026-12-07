@@ -251,6 +251,10 @@ closed.
 
 `imported` keeps one meaning: the thing came from outside Latris with no
 provenance of its own (another tool's file, an estimate computed elsewhere).
+`latris import` is how another tool's file comes in (`operations/formats.py`):
+everything it makes is `imported`, whoever ran it, nothing arrives checked,
+and the import is recorded once like the others (kind `file`, with the
+file's name and its format).
 
 ## Entries
 
