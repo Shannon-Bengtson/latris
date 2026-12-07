@@ -33,7 +33,7 @@ SUMMARY, THE_MODEL, ANALYSIS, CONFIDENCE, APPENDIX = (
 )
 
 
-# Section names match the heading keys used in markdown.py
+# Section names match the keys of report/assemble.py::SECTIONS
 ALL_SECTIONS = [
     "foundation",
     "structure",
