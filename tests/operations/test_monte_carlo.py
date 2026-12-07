@@ -36,17 +36,18 @@ ULID = re.compile(r"[a-z-]+_[0-9A-HJKMNP-TV-Z]{26}")
 RISK = ("fault_tree", "bow_tie", "event_tree")
 
 
-def _same(a, b, where="") -> None:
+def _same(a, b, where="", *, rel: float = 1e-9, abs_: float = 1e-15) -> None:
     if isinstance(a, float) or isinstance(b, float):
-        assert a is not None and b is not None and math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-15), where
+        assert a is not None and b is not None and math.isclose(a, b, rel_tol=rel, abs_tol=abs_), \
+            f"{where}: {a!r} against {b!r}"
     elif isinstance(a, dict):
         assert set(a) == set(b), f"{where}: {sorted(set(a) ^ set(b))}"
         for k in a:
-            _same(a[k], b[k], f"{where}.{k}")
+            _same(a[k], b[k], f"{where}.{k}", rel=rel, abs_=abs_)
     elif isinstance(a, list):
         assert len(a) == len(b), where
         for i, (x, y) in enumerate(zip(a, b, strict=True)):
-            _same(x, y, f"{where}[{i}]")
+            _same(x, y, f"{where}[{i}]", rel=rel, abs_=abs_)
     elif isinstance(a, str) and ULID.fullmatch(a):  # an ID the example's build made (a fitted range's run)
         assert isinstance(b, str) and ULID.fullmatch(b) and a.split("_")[0] == b.split("_")[0], where
     else:
@@ -100,8 +101,35 @@ def test_the_equation_model_gives_what_it_gave(examples, sampling):
                                                   ("decision_tree_sets", "decision_tree"),
                                                   ("markov_sets", "markov")])
 def test_the_psa_gives_what_it_gave(examples, case, model_type, sampling):
+    """The PSA gives what it gave, to stated tolerances (#188):
+
+    - absolute, 1e-12 of the largest value in the result: EVPI and the CEAC's values are differences of costs
+      around 1e4, so summing in another order (a threaded BLAS reduction) moves them by ~1e-12 of the costs,
+      where the 1e-15 the other goldens use fails;
+    - relative, 1e-6 where the hazard comes from a survival fit (an optimiser run to a gradient tolerance of
+      1e-8, whose path, and so its last digits, follows the same rounding), 1e-9 elsewhere.
+
+    Both are far below any change a code change would make to a result.
+    """
     got = psa.run(model_type, runs=300, seed=7, sampling=sampling, root=examples[case])
-    _same(json.loads(json.dumps(got)), PSA[f"{case}-{sampling}"])
+    want = PSA[f"{case}-{sampling}"]
+    scale = max(_magnitudes(want), default=1.0)
+    _same(json.loads(json.dumps(got)), want, rel=1e-6 if case == "markov_survival" else 1e-9, abs_=1e-12 * scale)
+
+
+def _magnitudes(x):
+    """Every number's size in a nested result."""
+    if isinstance(x, bool):
+        return
+    if isinstance(x, int | float):
+        if math.isfinite(x):
+            yield abs(x)
+    elif isinstance(x, dict):
+        for v in x.values():
+            yield from _magnitudes(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from _magnitudes(v)
 
 
 def _asia(root: Path) -> Path:
