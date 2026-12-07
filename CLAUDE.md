@@ -164,7 +164,7 @@ it. Scoping a piece of work in a temporary Markdown plan is fine.
 The label `agent-ready` marks an issue an agent can take without asking:
 clear done-criteria, no open design decision. The founder applies it; an
 agent proposes it in a comment. A scheduled agent takes one a week to a
-draft pull request on branch `agent/issue-<n>` (the `take-agent-ready-issue`
+draft pull request on branch `agent/issue-<n>`, checked against the sibling repos (the `take-agent-ready-issue`
 skill); it never merges. The weekly health report is also written to the
 open issue labelled `health-report`, where a scheduled triage agent reads it
 and opens issues for what needs doing.

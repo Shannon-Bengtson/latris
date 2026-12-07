@@ -9,18 +9,28 @@ description: Pick one open latris issue labelled agent-ready and carry it to a d
 design decision is open. The founder sets the label; an agent may propose it in a comment, not
 apply it to its own find.
 
+## The repos are connected
+
+latris has three sibling repos that depend on it: the app pins a released latris and plugs into its
+server, latris-examples pins latris, and latris-site generates pages from it. Read CLAUDE.md → "The
+four repos and a release" before choosing. A change here that passes every test in this repo can
+still break a sibling, and then the next release stops at its `siblings` check.
+
 ## Choose one
 
 1. List them: `gh api "repos/Shannon-Bengtson/latris/issues?labels=agent-ready&state=open&per_page=100"`.
 2. Skip any that already has an open pull request (search the open pull requests for `#<n>` in
    title or body, and for a branch named `agent/issue-<n>`) or a comment from the last fortnight
    saying someone is on it. Prefer `priority`, then the oldest.
-3. One issue per run. If none is free, say so and stop.
+3. One issue per run. If none is free, say so and stop. Also stop if two or more draft pull
+   requests from branches starting `agent/` are already open in this repo or its siblings.
 
 ## Before writing code
 
 Read the whole issue and what it links to, then the design doc for the area
-(`docs/engineering/`). If, on reading, a design decision turns out to be open, or the work is much
+(`docs/engineering/`). Then work out whether the change reaches a sibling: server routes or
+response shapes, the schema, the `latris.server_plugins` hook, CLI output, help topics, the
+changelog, or anything latris-site generates. If, on reading, a design decision turns out to be open, or the work is much
 larger than the issue says, don't guess: comment on the issue with the question, and stop. That
 is a good outcome, not a failure.
 
@@ -33,14 +43,22 @@ is a good outcome, not a failure.
   compute it without Latris in the test suite, then make Latris agree.
 - Finish with `pr-ready`: every step, with the full suite and the worked example where a command
   changed.
+- Check the siblings: `gh workflow run siblings.yml --ref agent/issue-<n>`, then `gh run watch`.
+  It tries the branch against the app and the examples and changes nothing in any repo. Where the
+  siblings are checked out beside this one, also run their tests against the branch installed
+  editable. A sibling change that can land now goes on the same branch name there as a draft pull
+  request; one that has to wait for a release (a pin) is described in this pull request.
 
 ## Hand over
 
 - Open a **draft** pull request: what changed, how it was tested (the commands and their
-  results), anything left out and why, `Closes #<n>`. Follow the repository's pull-request
+  results), anything left out and why, `Closes #<n>`, and a "Sibling repos" section: for each of
+  the app, latris-site and latris-examples, affected or not and why, what was run, and what has to
+  follow (release, pin, regenerated pages) in which order. Follow the repository's pull-request
   conventions and the public-content rule.
 - Comment on the issue with the pull request's link.
-- Don't merge, mark ready for review, bump the version or release. If CI fails, fix it on the
+- Don't merge, mark ready for review, bump the version or release. The siblings check is the
+  only workflow to start. If CI fails, fix it on the
   branch; never skip or weaken a test to get it green.
 - If you stopped part-way, push what is sound, open the draft anyway and say exactly what is
   unfinished.
