@@ -916,7 +916,7 @@ latris argument link "Premise -> Claim" [--relation supports|attacks] [--reason 
 latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--verified]
 latris argument show
 latris check structure --type argument_map
-latris argument analyse [--no-record]          # stands / defeated / undecided, reasons, objections, linchpins
+latris argument analyse [--no-record]          # stands / defeated / undecided, reasons, objections (answered by a claim, or only dismissed by a person's rejection), linchpins
 ```
 
 ## Equation model

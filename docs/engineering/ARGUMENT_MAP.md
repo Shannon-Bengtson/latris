@@ -72,6 +72,12 @@ premises the conclusion rests on into **checked**, **cited but unchecked**,
 **unsourced** and **accepted by a person**, so "it stands" never hides "it
 stands on assertion".
 
+A person's rejection of an objection is an assertion too. An objection that
+is out only because a person rejected it, with nothing in the map defeating
+it, is reported as **dismissed**, apart from one **answered** by a claim
+that stands, with the rationale given for the rejection. An objection both
+rejected and defeated by a claim is answered.
+
 The analysis then gives:
 
 - the conclusion's status, and the chain of reasons it stands on;
@@ -81,7 +87,9 @@ The analysis then gives:
   standing (leave-one-out, as ACH's linchpins), with their evidence status.
   What the conclusion rests on includes the answers that keep its
   objections out, not only what supports it: an unsourced rebuttal that
-  is the one thing defeating an objection is a linchpin too;
+  is the one thing defeating an objection is a linchpin too. So is a
+  person's rejection of an objection, when withdrawing it would stop the
+  conclusion standing (`rests_on.rejected`);
 - **unsupported links** — reasons with no warrant stated, inferences under
   challenge.
 

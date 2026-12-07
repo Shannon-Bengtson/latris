@@ -21,6 +21,18 @@ BASIS = {"checked": "a checked source", "cited": "a source not yet checked", "no
 _STATUS = {"in": "stands", "out": "defeated", "undecided": "undecided"}
 
 
+def _objection_state(o: dict[str, Any]) -> str:
+    """How an objection stands in the report: answered by a claim, dismissed by a person's rejection alone
+    (with the reason they gave, or that they gave none), or unanswered."""
+    if o["challenged"]:
+        return "inference challenged"
+    if o.get("dismissed"):
+        who = "a rejection proposed by AI" if o.get("origin") == "ai-proposed" else "a person's rejection"
+        why = f": {o['rationale']}" if o.get("rationale") else ", with no reason given"
+        return f"**dismissed** by {who}, not answered by a claim{why}"
+    return "answered" if o["answered"] else "**unanswered**"
+
+
 def _render(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
     from latris.operations.argument_map import describe
@@ -34,8 +46,7 @@ def _render(p: dict[str, Any]) -> list[str]:
         out += ["Reasons offered (premises joined by + only work together):", ""]
         out += md.table(["For", "Because", "Holds?", "Qualifier", "Warrant"], rows)
     if p["objections"]:
-        rows = [[o["objection"], o["against"], _STATUS[o["status"]],
-                 "inference challenged" if o["challenged"] else ("answered" if o["answered"] else "**unanswered**")]
+        rows = [[o["objection"], o["against"], _STATUS[o["status"]], _objection_state(o)]
                 for o in p["objections"][:md.MAX_ROWS]]
         out += md.table(["Objection", "Against", "Its status", ""], rows)
     if p.get("answers"):
@@ -43,13 +54,20 @@ def _render(p: dict[str, Any]) -> list[str]:
         out += ["Answers to objections:", ""]
         out += md.table(["Answer", "To the objection", "Its status"], rows)
     if p["status"] == "in":
-        parts = [f"{len(v)} with {BASIS[k]}" for k, v in p["rests_on"].items() if v]
+        parts = [f"{len(v)} with {BASIS[k]}" for k, v in p["rests_on"].items() if v and k != "rejected"]
         out += ["The conclusion rests on premises taken as given: " + "; ".join(parts) + ".", ""]
+        gone = p["rests_on"].get("rejected", [])
+        if gone:
+            out += ["It also rests on a person's rejection of "
+                    + ("an objection" if len(gone) == 1 else f"{len(gone)} objections")
+                    + " that nothing in the map answers: " + md.esc(", ".join(gone[:md.MAX_ROWS])) + ".", ""]
         unsourced = p["rests_on"].get("none", []) + p["rests_on"].get("cited", [])
         if unsourced:
             out += ["Without a checked source: " + md.esc(", ".join(unsourced[:md.MAX_ROWS])) + ".", ""]
     if p["linchpins"]:
-        out += ["Linchpins — if any one were rejected, the conclusion would no longer stand: "
+        withdrawn = (" (or, for an objection a person rejected, that rejection withdrawn)"
+                     if any(x["basis"] == "rejected" for x in p["linchpins"]) else "")
+        out += [f"Linchpins — if any one were rejected{withdrawn}, the conclusion would no longer stand: "
                 + "; ".join(f"{md.esc(x['claim'])} ({BASIS.get(x['basis'], x['basis'])})" for x in p["linchpins"])
                 + ".", ""]
     if p["challenged"]:
@@ -93,7 +111,11 @@ def _claims(paths, section: str) -> list[str]:
         claims.append(am.describe(p) + ".")
     elif section == "sensitivity":
         for x in p["linchpins"]:
-            claims.append(f"The conclusion turns on {x['claim']} ({BASIS.get(x['basis'], x['basis'])}).")
+            if x["basis"] == "rejected":
+                claims.append(f"The conclusion turns on a person's rejection of the objection '{x['claim']}': "
+                              "nothing in the map answers it.")
+            else:
+                claims.append(f"The conclusion turns on {x['claim']} ({BASIS.get(x['basis'], x['basis'])}).")
         if p["status"] == "in" and not p["linchpins"]:
             claims.append("No single premise, rejected, would stop the conclusion standing.")
         for o in _decisive(paths.root, p):
@@ -103,6 +125,10 @@ def _claims(paths, section: str) -> list[str]:
         weak = [x["claim"] for x in p["linchpins"] if x["basis"] in ("none", "cited")]
         if weak:
             claims.append(f"Find or check sources for the linchpins first: {', '.join(weak)}.")
+        gone = [x["claim"] for x in p["linchpins"] if x["basis"] == "rejected"]
+        if gone:
+            claims.append("Answer these objections with a claim, rather than a rejection, before relying on the "
+                          f"conclusion: {', '.join(gone)}.")
         if p["unanswered"]:
             claims.append("Answer the open objection(s) before relying on the conclusion: "
                           + "; ".join(o["objection"] for o in p["unanswered"]) + ".")
@@ -115,6 +141,10 @@ def _claims(paths, section: str) -> list[str]:
         unsourced = p["rests_on"].get("none", [])
         if unsourced:
             claims.append(f"Premises asserted with no source: {', '.join(unsourced[:6])}.")
+        gone = p["rests_on"].get("rejected", [])
+        if gone:
+            claims.append(f"Objections dismissed by a person's rejection, with no claim answering them: "
+                          f"{', '.join(gone[:6])}.")
         if p["unverified_links"]:
             claims.append(f"{p['unverified_links']} link(s) not reviewed by a person"
                           + (f" ({p['ai_links']} proposed by AI)." if p["ai_links"] else "."))

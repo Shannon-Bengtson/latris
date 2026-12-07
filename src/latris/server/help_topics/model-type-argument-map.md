@@ -22,6 +22,7 @@ A claim's **grounds** are its ordinary sources: `latris evidence add <claim> des
 - **unanswered objections** — those still standing, anywhere under the conclusion;
 - **linchpins** — premises whose rejection alone would stop the conclusion standing, with whether their sources are checked;
 - what the premises rest on: checked sources, unchecked ones, a person's acceptance, or nothing — so "it stands" never hides "it stands on assertion";
+- **dismissed objections** — an objection that is out only because a person rejected it, with nothing in the map defeating it. It is shown apart from an objection answered by a claim, with the reason given for the rejection, and it counts among what the conclusion rests on (and as a linchpin, when withdrawing the rejection would stop the conclusion standing). To answer it instead, add a claim that attacks it;
 - reasons with no warrant, and inferences under challenge.
 
 The result is recorded for the report with a diagram, and goes out of date when the map, a source or a challenge changes.

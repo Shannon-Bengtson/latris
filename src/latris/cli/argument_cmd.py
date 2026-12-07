@@ -83,7 +83,8 @@ def _analysed(payload: dict[str, Any], sha: str | None) -> None:
                   BASIS.get(c["basis"], c["basis"]) if c["given"] else "argued")
     console.print(t)
     for o in payload["objections"]:
-        tag = "answered" if o["answered"] else "[red]unanswered[/red]"
+        tag = ("[yellow]dismissed by a person's rejection, not answered[/yellow]" if o.get("dismissed")
+               else "answered" if o["answered"] else "[red]unanswered[/red]")
         console.print(f"Objection: {escape(o['objection'])} → {escape(o['against'])} ({tag})")
     for x in payload["linchpins"]:
         console.print(f"[bold]Linchpin:[/bold] {escape(x['claim'])} — {BASIS.get(x['basis'], x['basis'])}")

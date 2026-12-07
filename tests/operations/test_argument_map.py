@@ -215,6 +215,80 @@ def test_an_answer_that_keeps_the_conclusion_standing_is_a_linchpin(tmp_path, gi
     assert "2 premise(s) it rests on have no checked source" in am.describe(p)
 
 
+
+def _case(root, *, answer: bool = False):
+    """P supports C; O objects to C; with ``answer``, R answers O."""
+    init_project(root, statement="Should we?")
+    names = ("Do it", "It pays", "It is risky") + (("The risk is insured",) if answer else ())
+    for c in names:
+        node_ops.add_node(c, root=root)
+    am.set_element("Do it", "conclusion", root=root)
+    for claim in names[1:]:
+        am.set_element(claim, "claim", root=root)
+    links = [("It pays", "Do it", "supports"), ("It is risky", "Do it", "attacks")]
+    if answer:
+        links.append(("The risk is insured", "It is risky", "attacks"))
+    for a, b, rel in links:
+        edge_ops.add_edge(a, b, root=root)
+        am.set_link(f"{a} -> {b}", relation=rel, root=root)
+    am.set_claim("It pays", assessment="accepted", rationale="The business case", root=root)
+    return root
+
+
+def test_an_objection_a_person_rejected_is_dismissed_not_answered(tmp_path, git_identity):
+    """latris#196: the one thing keeping the conclusion standing is an unargued rejection, and it shows."""
+    root = _case(tmp_path / "asserted")
+    before = am.analyse(root=root)
+    assert before["status"] == "out" and [o["objection"] for o in before["unanswered"]] == ["It is risky"]
+
+    am.set_claim("It is risky", assessment="rejected", rationale="I say so", root=root)
+    p = am.analyse(root=root)
+    assert p["status"] == "in" and p["unanswered"] == []
+    (o,) = p["objections"]
+    assert (o["status"], o["answered"], o["dismissed"], o["rationale"]) == ("out", False, True, "I say so")
+    assert o["origin"] == "human-direct"
+    # the rejection is among what the conclusion rests on, and withdrawing it would stop it standing
+    assert p["rests_on"]["rejected"] == ["It is risky"] and p["rests_on"]["accepted"] == ["It pays"]
+    assert {"claim": "It is risky", "basis": "rejected"} in p["linchpins"]
+    said = am.describe(p)
+    assert "1 objection(s) is out only because a person rejected it: It is risky" in said
+
+
+def test_an_objection_answered_by_a_claim_is_not_dismissed(tmp_path, git_identity):
+    root = _case(tmp_path / "answered", answer=True)
+    p = am.analyse(root=root)
+    (o,) = p["objections"]
+    assert (o["answered"], o["dismissed"], o["rationale"]) == (True, False, None)
+    assert p["rests_on"]["rejected"] == []
+    # rejected as well as answered: the claim defeats it without the rejection, so it is still answered
+    am.set_claim("It is risky", assessment="rejected", rationale="And I don't believe it", root=root)
+    p = am.analyse(root=root)
+    (o,) = p["objections"]
+    assert (o["answered"], o["dismissed"]) == (True, False)
+    assert p["rests_on"]["rejected"] == []
+    assert "The risk is insured" in p["rests_on"]["none"]  # the answer is still what it rests on
+    # with two defences against the objection, neither alone is what the conclusion turns on
+    assert [x["claim"] for x in p["linchpins"]] == ["It pays"]
+
+
+def test_a_dismissed_objection_reads_apart_in_the_report_and_the_claims(tmp_path, git_identity, monkeypatch):
+    from latris.operations.formalisms.argument_map import _claims, _render
+    from latris.repo.layout import ProjectPaths
+
+    root = _case(tmp_path / "report")
+    am.set_claim("It is risky", assessment="rejected", root=root)  # no rationale given
+    p = am.analyse(root=root)
+    text = "\n".join(_render(p))
+    assert "**dismissed** by a person's rejection, not answered by a claim, with no reason given" in text
+    assert "It also rests on a person's rejection of an objection that nothing in the map answers: It is risky." in text
+    assert "| answered |" not in text
+    paths = ProjectPaths(root)
+    assert any("Objections dismissed by a person's rejection" in c for c in _claims(paths, "gaps"))
+    assert any("turns on a person's rejection of the objection 'It is risky'" in c
+               for c in _claims(paths, "sensitivity"))
+    assert any("Answer these objections with a claim" in c for c in _claims(paths, "implications"))
+
+
 def test_problem_payload_and_more_structure_problems(project):
     """A map with problems reports only them; the conclusion offered for a claim, and two questions."""
     _build(project)
