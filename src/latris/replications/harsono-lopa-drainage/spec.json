@@ -230,6 +230,14 @@
     "frequency": 0.2,
     "source": "harsono2025"
    }
+  ],
+  "targets": [
+   {
+    "node": "Infection of susceptible animals",
+    "frequency": 1e-06,
+    "source": "harsono2025",
+    "notes": "The paper's target mitigated event frequency for the scenario."
+   }
   ]
  },
  "analyses": [

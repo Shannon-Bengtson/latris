@@ -517,12 +517,24 @@ class SpecBTFrequency(_Spec):
     notes: str | None = None
 
 
+class SpecBTTarget(_Spec):
+    node: str  # a consequence
+    frequency: float = Field(gt=0.0)  # per year: the frequency it must stay below
+    source: str | None = None
+    origin: ProvenanceOrigin | None = None
+    verified: bool = False
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
+    notes: str | None = None
+
+
 class SpecBowTie(_Spec):
-    """Bow-tie elements, barriers and threat frequencies. The spec's ``outcome`` becomes the top event."""
+    """Bow-tie elements, barriers, threat frequencies and consequence targets. The spec's ``outcome`` becomes
+    the top event."""
 
     elements: list[SpecBTElement] = Field(default_factory=list)
     barriers: list[SpecBTBarrier] = Field(default_factory=list)
     frequencies: list[SpecBTFrequency] = Field(default_factory=list)
+    targets: list[SpecBTTarget] = Field(default_factory=list)
     uncertainty: list[SpecRiskUncertainty] = Field(default_factory=list)
 
 

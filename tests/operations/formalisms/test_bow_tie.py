@@ -134,7 +134,11 @@ def test_quantified_report_and_claims(project):
     ranked = [b for b in p["barriers"] if b["raw"] is not None][:5]
     assert sens[1:1 + len(ranked)] == [f"  - {b['barrier']} ({b['side']}): {b['raw']:.3g} (value not verified)"
                                        for b in ranked]
-    assert sens[-1].startswith("The barriers that matter most whose failure probability nobody has verified: ")
+    assert any(c.startswith("The barriers that matter most whose failure probability nobody has verified: ")
+               for c in sens)
+    assert sens[-1].startswith("The threat that contributes most to Loss of containment: ")
+    assert any(c.startswith("With no credit for the prevention barriers Loss of containment would happen ")
+               for c in sens)
     assert "Barriers degraded or not in place: Corrosion inhibitor." in _claims(project, "implications")
     gaps = _claims(project, "gaps")
     assert not any(c.startswith("Not quantified") for c in gaps)
@@ -191,11 +195,11 @@ def test_spec_check():
     block = SimpleNamespace(elements=[SimpleNamespace(node="Leak", type="threat"), SimpleNamespace(node="Ghost",
                                                                                                     type="barrier")],
                             barriers=[SimpleNamespace(node="Phantom")], frequencies=[SimpleNamespace(node="Nowhere")],
-                            uncertainty=[])
+                            targets=[SimpleNamespace(node="Nobody")], uncertainty=[])
     known = {"Leak"}.__contains__
     assert F.spec_check(block, known, "leak") == [
         "bowtie element: no factor named 'Ghost'", "bowtie barrier: no factor named 'Phantom'",
-        "bowtie frequency: no factor named 'Nowhere'",
+        "bowtie frequency: no factor named 'Nowhere'", "bowtie target: no factor named 'Nobody'",
         "bowtie element: 'Leak' is the outcome, so it is the top event, not threat"]
 
 

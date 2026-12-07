@@ -95,10 +95,10 @@ the original itself hasn't been read.
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
 | `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial), fetched from flexsurv's repository, not shipped: flexsurv is GPL |
 | `fme-bacterial-growth` | System dynamics, uncertainty | Soetaert & Petzoldt (2010), the FME package's vignette 'FMEdyna': copy read (open access); the first five printed rows of its sensitivity-range table (mean, range, quartiles). The model is Soetaert & Herman's (2009), which wasn't read |
-| `harsono-lopa-drainage` | Bow-tie | Harsono et al. (2025), *Scientific Reports* 15:4428: the full text PubMed Central serves read; Table 4, its worked LOPA |
+| `harsono-lopa-drainage` | Bow-tie | Harsono et al. (2025), *Scientific Reports* 15:4428: the full text PubMed Central serves read; Table 4, its worked LOPA, each cause's mitigated frequency and the failure probability needed for its target |
 | `hernan-nhefs` | DAG, effect estimation | Hernán & Robins (2025), *What If*: copy read; sections 12.1 and 15.1. NHEFS data as distributed with the book |
 | `heuer-ach` | ACH | Heuer (1999), Figure 15: copy read (open access) |
-| `hse-tank-overfill-lopa` | Bow-tie (LOPA) | Chambers, Wilday & Turner (2009), HSE Research Report RR716: copy read (a PDF a person supplied from the National Archives' copy of HSE's site), chapter 8 and Appendix A, Tables 24 to 27; the mitigated frequency of its row 8 |
+| `hse-tank-overfill-lopa` | Bow-tie (LOPA) | Chambers, Wilday & Turner (2009), HSE Research Report RR716: copy read (a PDF a person supplied from the National Archives' copy of HSE's site), chapter 8 and Appendix A, Tables 24 to 27; the mitigated and unmitigated frequencies of its row 8 |
 | `ishigami` | SD, global sensitivity | Not yet read: Ishigami & Homma (1990) as commonly cited; values closed-form |
 | `kn-cancer`, `kn-earthquake` | Bayesian network | Korb & Nicholson (2011): copy read; every belief in Table 2.2 |
 | `kosko-kissinger` | FCM | Kosko (1986): copy read |
@@ -252,8 +252,8 @@ notes and `where`, and the check uses the value the source's own inputs give.
     so the replication enters its printed value scores, not its raw measures.
   - MCDA reports, for each weight, only the nearest change of the top option. The paper's other
     switching weights (between the second and third options) are recomputed in the test suite.
-  - A bow-tie reports the frequency of the top event and of each consequence, not each threat's own
-    contribution, and has no target frequency to compare with (the LOPA's last step).
+  - A bow-tie reported the frequency of the top event and of each consequence, not each threat's own
+    contribution, and had no target frequency to compare with (the LOPA's last step).
   - An event tree's branches are complements, so it can't reproduce a figure that multiplies by "~1".
     That is the source's inconsistency, not a gap; `ngnp-hx-leak` records it.
   - Two classic sources followed: `dclg-toaster-mcda` (the UK government's manual, with scores scaled
@@ -263,11 +263,16 @@ notes and `where`, and the check uses the value the source's own inputs give.
     number: it doesn't link a heading to a fault tree, as the guide's SAPHIRE model does, so the
     replication enters the sum of each heading's cut sets.
   - `hse-tank-overfill-lopa` followed, from one of the tank overfill LOPAs HSE's laboratory reviewed
-    after Buncefield (RR716). It needed nothing new, and shows the same two limits as the first
+    after Buncefield (RR716). It needed nothing new, and showed the same two limits as the first
     bow-tie: no frequency without the protection layers (the review's "unmitigated" figure) and no
     target to compare with.
-  - The limits are now issues: a bow-tie's target ([#138](https://github.com/Shannon-Bengtson/latris/issues/138)), its threats' contributions and the
-    frequency without barriers ([#139](https://github.com/Shannon-Bengtson/latris/issues/139)), MCDA value functions that aren't straight
+  - The bow-tie limits are fixed ([#138](https://github.com/Shannon-Bengtson/latris/issues/138),
+    [#139](https://github.com/Shannon-Bengtson/latris/issues/139)): the analysis gives each threat's
+    contribution and the frequencies with no credit for the prevention barriers, and a consequence can
+    carry a target (`latris bowtie target`). `harsono-lopa-drainage` now checks the paper's four
+    mitigated frequencies and the failure probability its new safety function needs, and
+    `hse-tank-overfill-lopa` the review's unmitigated frequency.
+  - The other limits are issues: MCDA value functions that aren't straight
     ([#140](https://github.com/Shannon-Bengtson/latris/issues/140)), its other switching weights and dominators ([#141](https://github.com/Shannon-Bengtson/latris/issues/141)), and an event tree
     heading taken from a fault tree ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)).
 
