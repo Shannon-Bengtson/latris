@@ -125,7 +125,9 @@ class AchRank(BaseModel):
 
 class AchRow(BaseModel):
     """An evidence item's row: its weight (credibility × relevance), its own sources' status, how well it
-    tells the hypotheses apart, and its rating against each hypothesis."""
+    tells the hypotheses apart (``diagnosticity``: the most it counts against a hypothesis less the least, an
+    inconsistency counting 1 and a strong one 2; 0 is an item listed in ``non_diagnostic``), and its rating
+    against each hypothesis."""
 
     item: str
     weight: float

@@ -40,7 +40,7 @@ def _render(p: dict[str, Any]) -> list[str]:
         out += ["Linchpins — without any one of these the lead would change or be tied: "
                 + "; ".join(f"{x['item']} ({SOURCE_WORDS[x['sources']]})" for x in p["linchpins"]) + ".", ""]
     if p["non_diagnostic"]:
-        out += ["Rated the same against every hypothesis, so they don't help choose: "
+        out += ["Counting equally against every hypothesis, or against none, so they don't help choose: "
                 + ", ".join(p["non_diagnostic"]) + ".", ""]
     return out
 

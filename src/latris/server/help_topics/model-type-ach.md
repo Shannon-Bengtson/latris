@@ -15,7 +15,7 @@ An evidence item can carry its own sources like any factor (`latris evidence add
 `latris ach analyse` (Heuer's method):
 
 - ranks the hypotheses by the **evidence against them**, weighted by credibility and relevance — the strongest hypothesis is the one the evidence fails to rule out, not the one with most in its favour;
-- flags evidence rated the same against every hypothesis — it can't help you choose;
+- flags evidence that isn't **diagnostic**. An item is diagnostic when it counts against some hypotheses more than others. One that counts equally against all of them, or against none (consistent with one and neutral to the rest is still against none), can't change the ranking, so it can't help you choose;
 - finds the **linchpins**: items without which the lead would change or be tied, with whether their sources were checked. Those are what to verify first.
 
 The result is recorded for the report and goes out of date when a rating, weight or source changes.
