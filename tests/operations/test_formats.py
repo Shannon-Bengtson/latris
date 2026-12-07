@@ -25,10 +25,10 @@ from latris.schema.build_spec import BuildSpec, SpecFactor, SpecLink
 from latris.server.app import create_app
 
 FILE = (
-    "from,to,polarity,kind,confidence,rationale,description\n"
-    'Training,Retention,+,causal,high,"People who are trained, stay longer.",\n'
-    "Workload,Retention,-,causal,,,Hours asked of a volunteer\n"
-    "Weather,,,,,,\n"
+    "from,to,polarity,weight,kind,confidence,rationale,description\n"
+    'Training,Retention,+,0.6,causal,high,"People who are trained, stay longer.",\n'
+    "Workload,Retention,-,,causal,,,Hours asked of a volunteer\n"
+    "Weather,,,,,,,\n"
 )
 
 
@@ -42,7 +42,7 @@ def project(tmp_path: Path, git_identity: tuple[str, str]) -> Path:
 def _map(root: Path) -> tuple[list[str], list[tuple]]:
     _, spec = export_spec(root=root)
     return ([f.label for f in spec.factors],
-            [(ln.from_, ln.to, ln.polarity, ln.kind, ln.confidence, ln.rationale, ln.description)
+            [(ln.from_, ln.to, ln.polarity, ln.weight, ln.kind, ln.confidence, ln.rationale, ln.description)
              for ln in spec.links])
 
 
@@ -69,9 +69,9 @@ def test_what_it_writes_it_reads_back_the_same() -> None:
 
 
 def test_other_tools_column_names_and_columns_it_doesnt_read() -> None:
-    read = LINK_LIST.read("﻿Source, Target ,Weight\nA,B,0.4\n\n", "edges.csv")
-    assert [(ln.from_, ln.to) for ln in read.spec.links] == [("A", "B")]
-    assert read.left_out == ["column 'weight' (1 row(s)): not a link list column"]
+    read = LINK_LIST.read("\ufeffSource, Target ,Weight,Colour\nA,B,0.4,red\n\n", "edges.csv")
+    assert [(ln.from_, ln.to, ln.weight) for ln in read.spec.links] == [("A", "B", 0.4)]
+    assert read.left_out == ["column 'colour' (1 row(s)): not a link list column"]
 
 
 @pytest.mark.parametrize(("text", "says"), [
@@ -96,7 +96,7 @@ def test_writing_says_what_the_file_doesnt_carry() -> None:
         assumptions=["A comes before B"], sources=[{"key": "smith2020", "title": "A study"}],
     )
     left = LINK_LIST.write(spec).left_out
-    assert left[:4] == ["1 factor's description", "1 factor's kind", "1 link's weight", "1 citation"]
+    assert left[:3] == ["1 factor's description", "1 factor's kind", "1 citation"]
     assert "sources (1)" in left and "assumptions (1)" in left
     assert left[-1].startswith("each thing's origin")
 
@@ -145,7 +145,7 @@ def test_a_dry_run_changes_nothing_and_a_second_import_is_refused_or_reuses(proj
     formats.import_model(FILE, format="links-csv", root=project)
     with pytest.raises(ValueError, match="already in the project"):
         formats.import_model(FILE, format="links-csv", root=project)
-    more = formats.import_model(FILE + "Weather,Workload,,,,,\n", format="links-csv", existing="reuse", root=project)
+    more = formats.import_model(FILE + "Weather,Workload,,,,,,\n", format="links-csv", existing="reuse", root=project)
     assert more.built is not None and (more.built.reused_factors, len(more.built.links)) == (4, 1)
 
 
@@ -153,7 +153,7 @@ def test_a_dry_run_changes_nothing_and_a_second_import_is_refused_or_reuses(proj
 
 
 def test_an_unknown_format_names_the_ones_there_are() -> None:
-    with pytest.raises(NotFoundError, match="Formats: links-csv"):
+    with pytest.raises(NotFoundError, match="Formats: links-csv, matrix-csv, graphml"):
         formats.get_format("xmile")
 
 
@@ -197,7 +197,7 @@ def test_the_surface_manifest_lists_the_formats() -> None:
 def test_the_commands(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(project)
     file = tmp_path / "links.csv"
-    file.write_text(FILE.replace("description", "notes"), encoding="utf-8")
+    file.write_text(FILE.replace("description", "notes"), encoding="utf-8")  # a column it doesn't read
     runner = CliRunner()
     done = runner.invoke(app, ["import", str(file), "--format", "links-csv"])
     assert done.exit_code == 0, done.output
@@ -217,6 +217,7 @@ def test_the_routes(project: Path) -> None:
     client = TestClient(create_app(project_root=project))
     listed = client.get("/api/export/formats").json()
     assert listed[0]["id"] == "links-csv" and listed[0]["model_type"] is None
+    assert {"matrix-csv", "graphml"} <= {f["id"] for f in listed}
     done = client.post("/api/import", json={"format": "links-csv", "text": FILE, "name": "links.csv"})
     assert done.status_code == 200, done.text
     body = done.json()
@@ -225,3 +226,125 @@ def test_the_routes(project: Path) -> None:
     assert out["text"] == FILE and out["filename"] == "p.csv" and out["left_out"] == []
     assert client.get("/api/export/model", params={"format": "nope"}).status_code == 404
     assert client.post("/api/import", json={"format": "links-csv", "text": "a,b\n"}).status_code == 422
+
+
+# ── the adjacency matrix and GraphML ──────────────────────────────────────────────────────────────────
+
+MATRIX = (
+    ",Training,Retention,Workload,Weather\n"
+    "Training,,0.6,,\n"
+    "Retention,,,,\n"
+    "Workload,x,-,,\n"
+    "Weather,,,,\n"
+)
+
+
+def _links(spec: BuildSpec) -> list[tuple]:
+    return [(ln.from_, ln.to, ln.polarity, ln.weight) for ln in spec.links]
+
+
+def test_a_matrix_reads_signs_weights_and_bare_links() -> None:
+    from latris.operations.adjacency_matrix import ADJACENCY_MATRIX
+
+    read = ADJACENCY_MATRIX.read(MATRIX, "m.csv")
+    assert [f.label for f in read.spec.factors] == ["Training", "Retention", "Workload", "Weather"]
+    assert _links(read.spec) == [("Training", "Retention", "+", 0.6), ("Workload", "Training", None, None),
+                                 ("Workload", "Retention", "-", None)]
+    assert read.spec.origin == "imported" and read.left_out == []
+    written = ADJACENCY_MATRIX.write(read.spec)
+    assert written.text == MATRIX and written.left_out == []
+    negative = ADJACENCY_MATRIX.read(",A,B,\nA,0,-0.25,\nB,0.0,,\n", "m.csv")  # a spreadsheet's trailing commas
+    assert _links(negative.spec) == [("A", "B", "-", -0.25)]
+
+
+@pytest.mark.parametrize(("text", "says"), [
+    ("", "empty"),
+    (",A,A\nA,,\nA,,\n", "named twice"),
+    (",A,B\nA,,\n", "no row for B"),
+    (",A,B\nB,,\nA,,\n", "different order"),
+    (",A,B\nA,,\nC,,\n", "no row for B; no column for C"),
+    (",A,B\nA,,2\nB,,\n", "A → B: 2 isn't from -1 to 1"),
+    (",A,B\nA,,up\nB,,\n", "A → B: 'up' isn't"),
+    (",A,B\nA,,,+\nB,,\n", "row A: more cells"),
+])
+def test_a_matrix_it_cant_read_says_where(text: str, says: str) -> None:
+    from latris.operations.adjacency_matrix import ADJACENCY_MATRIX
+
+    with pytest.raises(ValueError, match=says):
+        ADJACENCY_MATRIX.read(text, "m.csv")
+
+
+def test_a_matrix_says_what_a_cell_cant_hold() -> None:
+    from latris.operations.adjacency_matrix import ADJACENCY_MATRIX
+
+    spec = LINK_LIST.read(FILE + "Training,Retention,-,,temporal,,,\n", "links.csv").spec
+    left = ADJACENCY_MATRIX.write(spec).left_out
+    assert left[0] == "a second link Training -> Retention (a cell holds one link)"
+    assert {"3 links' kind", "1 link's confidence", "1 link's rationale", "1 link's description"} <= set(left)
+
+
+def test_graphml_round_trips_everything_the_link_list_does() -> None:
+    from latris.operations.graphml import GRAPHML
+
+    spec = LINK_LIST.read(FILE, "links.csv").spec
+    spec.factors[0].description = "Hours of <induction> & mentoring"
+    spec.factors[1].kind = "event"
+    written = GRAPHML.write(spec)
+    assert written.left_out == []
+    assert GRAPHML.read(written.text, "links.csv").spec == spec
+
+
+def test_graphml_from_another_tool() -> None:
+    from latris.operations.graphml import GRAPHML
+
+    text = """<?xml version="1.0"?>
+    <graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+      <key id="d0" for="node" attr.name="Label" attr.type="string"/>
+      <key id="d1" for="edge" attr.name="weight" attr.type="double"/>
+      <key id="d2" for="node" attr.name="colour" attr.type="string"/>
+      <graph edgedefault="undirected">
+        <node id="a"><data key="d0">Training</data><data key="d2">red</data></node>
+        <node id="b"/>
+        <edge source="a" target="b"><data key="d1">0.5</data></edge>
+        <edge source="b" target="a" directed="true"/>
+      </graph>
+      <graph/>
+    </graphml>"""
+    read = GRAPHML.read(text, "g.graphml")
+    assert [f.label for f in read.spec.factors] == ["Training", "b"]
+    assert _links(read.spec) == [("Training", "b", None, 0.5), ("b", "Training", None, None)]
+    assert read.left_out == [
+        "1 further graph(s): only the first is read", "node data 'colour' (1 node(s)): not read",
+        "1 edge(s) have no direction: each is read as a link from its source to its target"]
+
+
+@pytest.mark.parametrize(("text", "says"), [
+    ("nonsense", "not XML"),
+    ("<svg/>", "not GraphML"),
+    ("<graphml/>", "no <graph>"),
+    ('<!DOCTYPE g [<!ENTITY a "b">]><graphml/>', "document type declaration"),
+    ("<graphml><graph><node/></graph></graphml>", "has no id"),
+    ('<graphml><graph><node id="a"/><node id="a"/></graph></graphml>', "two nodes have the id 'a'"),
+    ('<graphml><graph><node id="a"/><edge source="a" target="z"/></graph></graphml>', "edge 1: no node 'z'"),
+    ('<graphml><key id="w" attr.name="weight"/><graph><node id="a"/><node id="b"/>'
+     '<edge source="a" target="b"><data key="w">7</data></edge></graph></graphml>', r"edge 1 \(a -> b\): weight"),
+])
+def test_graphml_it_cant_read_says_why(text: str, says: str) -> None:
+    from latris.operations.graphml import GRAPHML
+
+    with pytest.raises(ValueError, match=says):
+        GRAPHML.read(text, "g.graphml")
+
+
+@pytest.mark.parametrize("format_id", ["matrix-csv", "graphml"])
+def test_each_map_format_goes_out_of_one_project_and_into_another(format_id: str, project: Path, tmp_path: Path) -> None:
+    formats.import_model(FILE, format="links-csv", root=project)
+    out = formats.export_model(format=format_id, root=project)
+    other = tmp_path / "q"
+    init_project(other, statement="The same?")
+    formats.import_model(out.text, format=format_id, name=out.filename, root=other)
+    mine, theirs = _map(project), _map(other)
+    assert theirs[0] == mine[0]
+    carried = slice(0, 4) if format_id == "matrix-csv" else slice(0, 8)  # a cell holds a sign and a weight
+    assert sorted(ln[carried] for ln in theirs[1]) == sorted(ln[carried] for ln in mine[1])
+    assert imports.load_imports(ProjectPaths(other))[0].format == format_id

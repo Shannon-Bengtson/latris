@@ -1,6 +1,7 @@
 """The link list: a model map as a CSV of its links, one row each (``operations/formats.py``).
 
-Columns: ``from``, ``to``, ``polarity`` (+ or -), ``kind``, ``confidence``, ``rationale``, ``description``.
+Columns: ``from``, ``to``, ``polarity`` (+ or -), ``weight`` (-1 to 1), ``kind``, ``confidence``,
+``rationale``, ``description``.
 Only ``from`` is required. A row with no ``to`` is a factor with no links. ``source`` and ``target`` are
 read as ``from`` and ``to`` (what other graph tools name them). The format carries no model type: a file
 is read into the project as it is, and its links take the project's type's meaning.
@@ -17,7 +18,7 @@ from pydantic import ValidationError
 from latris.operations.formats import ModelFormat, Read, Written
 from latris.schema.build_spec import BuildSpec, SpecFactor, SpecLink
 
-COLUMNS = ("from", "to", "polarity", "kind", "confidence", "rationale", "description")
+COLUMNS = ("from", "to", "polarity", "weight", "kind", "confidence", "rationale", "description")
 _ALSO_NAMED = {"source": "from", "target": "to"}
 # What a spec says about itself, not about the model: not something a file fails to carry.
 _ABOUT_THE_SPEC = {"model_type", "made_in", "origin", "by", "factors", "links", "origins"}
@@ -60,6 +61,12 @@ def _read(text: str, name: str) -> Read:
     return Read(spec, [f"column '{h}' ({len(rows) - 1} row(s)): not a link list column" for h in unread])
 
 
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    return format(value, "g") if isinstance(value, float) else str(value)
+
+
 def _write(spec: BuildSpec) -> Written:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -68,20 +75,28 @@ def _write(spec: BuildSpec) -> Written:
     for link in spec.links:
         linked |= {link.from_, link.to}
         row: dict[str, Any] = link.model_dump(by_alias=True)
-        writer.writerow([row.get(c) or "" for c in COLUMNS])
+        writer.writerow([_text(row.get(c)) for c in COLUMNS])
     for factor in spec.factors:
         if factor.label not in linked:
             writer.writerow([factor.label] + [""] * (len(COLUMNS) - 1))
-    return Written(out.getvalue(), _left_out(spec))
+    return Written(out.getvalue(), left_out(spec, carried=COLUMNS))
 
 
-def _left_out(spec: BuildSpec) -> list[str]:
+def left_out(spec: BuildSpec, *, carried: tuple[str, ...], factor_values: bool = False) -> list[str]:
+    """What ``spec`` holds that a file of the model map's links doesn't, for a format whose links carry the
+    values named in ``carried`` (of a link's polarity, weight, kind, confidence, rationale, description);
+    ``factor_values``: it carries a factor's kind and description too. Shared by the model map's formats."""
     def count(n: int, one: str, many: str) -> list[str]:
         return [f"{n} {one if n == 1 else many}"] if n else []
 
-    out = count(sum(1 for f in spec.factors if f.description), "factor's description", "factors' descriptions")
-    out += count(sum(1 for f in spec.factors if f.kind != "variable"), "factor's kind", "factors' kinds")
-    out += count(sum(1 for ln in spec.links if ln.weight is not None), "link's weight", "links' weights")
+    out: list[str] = []
+    if not factor_values:
+        out += count(sum(1 for f in spec.factors if f.description), "factor's description", "factors' descriptions")
+        out += count(sum(1 for f in spec.factors if f.kind != "variable"), "factor's kind", "factors' kinds")
+    for value in ("polarity", "weight", "kind", "confidence", "rationale", "description"):
+        if value not in carried:
+            n = sum(1 for ln in spec.links if getattr(ln, value) not in (None, ""))
+            out += count(n, f"link's {value}", f"links' {value}")
     things: list[SpecFactor | SpecLink] = [*spec.factors, *spec.links]
     out += count(sum(len(x.sources) + len(x.contradicts) for x in things), "citation", "citations")
     out += count(len([x for x in things if x.checked is not None]),
@@ -99,7 +114,7 @@ def _left_out(spec: BuildSpec) -> list[str]:
 
 LINK_LIST = ModelFormat(
     id="links-csv", title="Link list (CSV)", extension="csv",
-    carries="The model map's links, one row each (from, to, polarity, kind, confidence, rationale, "
+    carries="The model map's links, one row each (from, to, polarity, weight, kind, confidence, rationale, "
             "description), and a row with no 'to' for a factor with no links.",
     read=_read, write=_write,
 )

@@ -23,6 +23,7 @@ FCM analysis depends on edge weights and, for simulation, node activation settin
 
 - **`latris fcm set-weight <edge> <weight>`** — a link's influence, from -1 (strongly opposes) to +1 (strongly drives).
 - **`latris fcm weights`** — every weight.
+- **`latris import <file> --format matrix-csv`** — a map kept as an adjacency matrix in a spreadsheet or another FCM tool: factors down the side and along the top, each cell the weight from the row's factor to the column's. `latris export model --format matrix-csv` writes one.
 - **`latris fcm set-settings`** — the inference settings the map runs with, stored with the model: the transfer function (`--transfer sigmoid | tanh | step`) and its steepness (`--steepness`), the update rule (`--memory` for Stylios & Groumpos's, where each factor keeps its own previous level; `--no-memory` for Kosko's), and when a run stops (`--threshold`, `--max-iterations`). `latris fcm settings` shows them. Inference, `latris predict` and the tests of the model all run with these, so they give the same answer. The two rules settle at different levels, so a map's results are only comparable under one rule: store the one the map is meant to run with.
 
 ## Base-case analysis

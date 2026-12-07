@@ -484,9 +484,16 @@ latris link [--model-type cld] [--app-url URL]   # a link that opens the model i
 
 `latris export model` writes the file to stdout and, on stderr, each thing the model holds that the format
 can't carry (`left_out` in the JSON); `latris export spec` carries everything. The formats come from one
-registry (`operations/formats.py`): the model map's own (`links-csv`, a link list: `from`, `to`, `polarity`,
-`kind`, `confidence`, `rationale`, `description`, and a row with no `to` for a factor with no links), and
-those a model type declares. `GET /api/export/model` and `GET /api/export/formats` are the same operations.
+registry (`operations/formats.py`): the model map's own, and those a model type declares. The model map's:
+
+- `links-csv`, a link list: `from`, `to`, `polarity`, `weight`, `kind`, `confidence`, `rationale`,
+  `description`, and a row with no `to` for a factor with no links.
+- `matrix-csv`, an adjacency matrix: factors down the side and along the top, and in the cell of row A,
+  column B the link from A to B: `+` or `-` (a causal map's sign), a number from -1 to 1 (a fuzzy
+  cognitive map's weight), `x` for a link with neither, nothing or `0` for no link.
+- `graphml`: each factor a node (`label`, `kind`, `description`), each link a directed edge with the link
+  list's values. A file with a document type declaration is refused.
+ `GET /api/export/model` and `GET /api/export/formats` are the same operations.
 
 `latris link` (and `GET /api/link`, built from the same operation, `operations/specs/link.py`) needs no
 network: it packs the project (as a `build` spec:
