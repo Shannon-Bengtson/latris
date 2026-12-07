@@ -161,13 +161,37 @@ and order, linking to issues; they don't keep their own to-do lists or
 status. When you find a new task, open an issue; when you finish one, close
 it. Scoping a piece of work in a temporary Markdown plan is fine.
 
-The label `agent-ready` marks an issue an agent can take without asking:
-clear done-criteria, no open design decision. The founder applies it; an
-agent proposes it in a comment. A scheduled agent takes one a week to a
-draft pull request on branch `agent/issue-<n>` (the `take-agent-ready-issue`
-skill); it never merges. The weekly health report is also written to the
-open issue labelled `health-report`, where a scheduled triage agent reads it
-and opens issues for what needs doing.
+### Labels
+
+One scheme across the four repos. Label every issue you open, and fix the
+labels of one you work on when they're wrong or missing:
+
+- **Kind**, one of: `bug`, `enhancement`, `documentation`.
+- **Priority**, at most one: `priority` or `low priority`; none means normal.
+- **Who takes it**, at most one: `agent-ready` (below), or `parked`
+  (deliberately deferred; agents leave it alone). The private app repo adds
+  `founder` (needs the founder: a decision, an account, a conversation) and
+  its own area and kind labels.
+- **`cross-repo`**: the work needs changes in more than one of the four
+  repos ("The four repos and a release"); the issue says which, in order.
+- `health-report` marks the one issue the weekly health check rewrites.
+
+**`agent-ready`** means an agent can carry the issue to a draft pull request
+without asking. Any agent (Claude, Kimi, a scheduled one) applies it, and so
+does the founder, when all of these hold: the issue says what done looks
+like (a test, a figure, a behaviour); no design or product decision is
+open; it fits one draft pull request per repo it touches; finishing it needs
+no account, secret, release, deploy or conversation with a person (merging
+aside); and it isn't `parked`. An agent that applies it says why in one line
+on the issue. If a question turns up later, remove the label and ask the
+question on the issue.
+
+A scheduled agent takes `agent-ready` issues each evening, up to three small
+related ones at a time, to a draft pull request on branch `agent/issue-<n>`,
+checked against the sibling repos (the `take-agent-ready-issue` skill); it
+never merges. The weekly health report is also written to the open issue
+labelled `health-report`, where a scheduled triage agent reads it and opens
+issues for what needs doing.
 
 ## Keep the notes current
 
