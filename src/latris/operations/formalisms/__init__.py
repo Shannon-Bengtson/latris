@@ -199,6 +199,9 @@ class Formalism:
     spec_check: Callable[[Any, Callable[[str], bool], str | None], list[str]] | None = None  # (block, known, outcome)
     spec_apply: Callable[[Any, str, Path], int] | None = None  # (block, verified_by, root) → values set
     spec_export: Callable[[Any, dict[str, str]], Any] | None = None  # (paths, labels) → block or None
+    # Formats another tool reads or writes that carry this type's model (``operations/formats.ModelFormat``):
+    # each translates to and from the build spec. The model map's own are declared in ``operations/formats``.
+    formats: tuple[Any, ...] = ()
     # (block, root) → what applying it tells the author, e.g. which factors each SD equation reads; returned
     # by ``build`` as ``info`` (not ``notes``, which say what failed).
     spec_info: Callable[[Any, Path], list[str]] | None = None

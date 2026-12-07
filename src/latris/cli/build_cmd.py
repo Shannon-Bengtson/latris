@@ -7,9 +7,6 @@ and how a person reads the result.
 
 from __future__ import annotations
 
-import inspect
-import sys
-from pathlib import Path
 from typing import Any
 
 import typer
@@ -17,8 +14,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from latris.cli._errors import handle_cli_errors
-from latris.cli._spec import _plain, invoke
-from latris.cli._spec import build as build_command
+from latris.cli._spec import build_with_file
 from latris.operations.build import BuildPreview
 from latris.operations.spec import OPERATIONS, load_group
 
@@ -71,24 +67,9 @@ def _build_command() -> Any:
     """``latris build``: the operation's command, plus ``--spec`` (a YAML or JSON file, or - for stdin)."""
     load_group("build")
     op = OPERATIONS["build"]
-    base = build_command(op, human=_built, module=__name__)
-    from_file = inspect.Parameter(
-        "spec_file", inspect.Parameter.KEYWORD_ONLY, annotation=str,
-        default=typer.Option(None, "--spec", help="YAML or JSON file describing the model; '-' reads stdin."))
-
-    def callback(**kwargs: Any) -> None:
-        confirmed = bool(kwargs.pop("confirmed_by_person", False))
-        path = kwargs.pop("spec_file", None)
-        given = {k: _plain(v) for k, v in kwargs.items() if v is not None}
-        if path:
-            given["text"] = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
-        invoke(op, given, human=_built, confirmed_by_person=confirmed)
-
-    params = list(base.__signature__.parameters.values())  # type: ignore[attr-defined]
-    callback.__signature__ = inspect.Signature([from_file, *params])  # type: ignore[attr-defined]
-    for attr in ("__name__", "__qualname__", "__module__", "__doc__", "__latris_place__", "__latris_operation__"):
-        setattr(callback, attr, getattr(base, attr))
-    return handle_cli_errors(callback)
+    return handle_cli_errors(build_with_file(
+        op, human=_built, module=__name__, field="text",
+        file=typer.Option(None, "--spec", help="YAML or JSON file describing the model; '-' reads stdin.")))
 
 
 build = _build_command()

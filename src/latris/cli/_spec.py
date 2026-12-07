@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import sys
 import types
 import typing
 from collections.abc import Callable
@@ -153,6 +154,31 @@ def build(op: Operation, *, human: Callable[..., None] | None, module: str) -> C
     callback.__doc__ = op.help
     callback.__latris_place__ = op.step  # type: ignore[attr-defined]
     callback.__latris_operation__ = op.name  # type: ignore[attr-defined]
+    return callback
+
+
+def build_with_file(op: Operation, *, human: Callable[..., None] | None, module: str, field: str,
+                    file: Any, name_field: str | None = None) -> Callable[..., None]:
+    """``build``, plus a file the command reads into the operation's ``field`` ('-' reads stdin): a route
+    has no file to read, so the operation takes the text. ``file`` is the ``typer.Option`` or
+    ``typer.Argument`` that names it; ``name_field`` is the input that takes the file's name when not given."""
+    base = build(op, human=human, module=module)
+    from_file = inspect.Parameter("from_file", inspect.Parameter.KEYWORD_ONLY, annotation=str, default=file)
+
+    def callback(**kwargs: Any) -> None:
+        confirmed = bool(kwargs.pop("confirmed_by_person", False))
+        path = kwargs.pop("from_file", None)
+        given = {k: _plain(v) for k, v in kwargs.items() if v is not None}
+        if path:
+            given[field] = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+            if name_field and path != "-":
+                given.setdefault(name_field, Path(path).name)
+        invoke(op, given, human=human, confirmed_by_person=confirmed)
+
+    params = list(base.__signature__.parameters.values())  # type: ignore[attr-defined]
+    callback.__signature__ = inspect.Signature([from_file, *params])  # type: ignore[attr-defined]
+    for attr in ("__name__", "__qualname__", "__module__", "__doc__", "__latris_place__", "__latris_operation__"):
+        setattr(callback, attr, getattr(base, attr))
     return callback
 
 

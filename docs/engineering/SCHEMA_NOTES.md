@@ -271,7 +271,7 @@ or leaves out one it can.
 | Design term | Pydantic model | On-disk file |
 |---|---|---|
 | Project foundation | `ProjectFoundation` | `project.yaml` |
-| Imports | `ImportLog` | `provenance/imports.yaml` (only in a project a model was brought into: a library model, a share link, a spec from another project; see "The record of an import"). It is the only record of which library model a project began from |
+| Imports | `ImportLog` | `provenance/imports.yaml` (only in a project a model was brought into: a library model, a share link, a spec from another project, another tool's file; see "The record of an import"). It is the only record of which library model a project began from |
 | Research base refs | `ReferenceLibrary` | `research-base/references.yaml` (structured store; `research-base/references.bib` is created empty and reserved for BibTeX import/export) |
 | Research notes | *(Markdown, free-form)* | `research-base/notes.md` |
 | Substrate (L2) | `Substrate` | `substrate/conceptual.yaml` |
@@ -633,7 +633,8 @@ else"; `tests/operations/test_import_changes_nothing.py`).
 
 `provenance/imports.yaml` (`ImportLog` of `ImportRecord`, IDs `import_…`)
 holds one record per model brought in: `kind` (`library`, `share-link`,
-`spec`), `name`, `library_id`, `latris_version`, `author`, `at`, `things`
+`spec`, or `file` for another tool's format, named in `format`), `name`,
+`library_id`, `latris_version`, `author`, `at`, `things`
 (the IDs that came with it) and `items` (a fingerprint of each thing as
 the source stated it, by a readable name: `factor: Smoking`,
 `sd.constants: Contact rate`).

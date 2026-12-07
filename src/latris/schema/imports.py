@@ -20,7 +20,8 @@ from pydantic import Field
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, now_utc
 
-ImportKind = Literal["library", "share-link", "spec"]
+# "file": a file in another tool's format (``operations/formats``); ``format`` names which.
+ImportKind = Literal["library", "share-link", "spec", "file"]
 
 
 class ImportRecord(SchemaModel):
@@ -28,6 +29,7 @@ class ImportRecord(SchemaModel):
     kind: ImportKind
     name: str  # the model it was taken from, as a reader names it: "Asia (library)"
     library_id: str | None = None  # the library model, when it is one
+    format: str | None = None  # the format it was read from, when it is a file ("links-csv")
     latris_version: str  # the Latris that built it here
     author: HumanActor  # who brought it in
     at: datetime = Field(default_factory=now_utc)

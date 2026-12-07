@@ -135,7 +135,10 @@ them: a check that came with a spec is stored as made by that person, on that da
 way a model type's spec code says whether an item is checked; pass it as the `checked=` argument
 every time, and `formalisms.keep_check` for what stands on the ladder
 (`tests/operations/test_import_changes_nothing.py`). An import (`build_from_spec(checks_from=…)`) is
-recorded once in `provenance/imports.yaml` (`operations/imports.py`). A new spec item that can be
+recorded once in `provenance/imports.yaml` (`operations/imports.py`). A file in another tool's format comes
+in through `operations/formats.py` (`latris import`): a format's `read` gives a build spec, never project
+files, and `build_from_spec(imported_from=…)` builds it as `imported` and records it. A model type's formats
+are declared on its `Formalism.formats`; the model map's own in `operations/formats.py`. A new spec item that can be
 checked gets `origin` and `checked` fields and its export passes `**spec_checks(thing)`.
 
 ## Showing and changing entries

@@ -55,6 +55,7 @@ from latris.server.routes import (
     findings,
     gates,
     history,
+    import_,
     interpret,
     layout,
     library,
@@ -340,6 +341,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(model_types.router)
     app.include_router(project.router)
     app.include_router(export.router)
+    app.include_router(import_.router)
     app.include_router(report_config.router)
     app.include_router(sync.router)
     app.include_router(telemetry.router)
