@@ -4,25 +4,38 @@ name: Rehearsal
 # can each be green and still clash once they are all merged. Every night
 # this merges every open pull request from this repository's own branches,
 # oldest first, into one throwaway commit (scripts/rehearsal.py), runs the
-# test suite on it, tries the app and the examples against it (the sibling
-# check, on the throwaway branch rehearsal/nightly), and rewrites the one
-# issue labelled `rehearsal` with what combined, what conflicted and how the
-# tests went.
+# test suite on it, runs it again on every machine a release tests on (CI's
+# full matrix) and tries the app and the examples against it (the sibling
+# check), both on the throwaway branch rehearsal/nightly, and rewrites the
+# one issue labelled `rehearsal` with what combined, what conflicted and how
+# the tests went.
+#
+# A pull request's own check runs one machine and a release runs nine, so a
+# test that fails only on Windows, macOS or an older Python used to be found
+# by the release, which then lost the night. Here it is found the night
+# before the merge, and the issue names the machines.
 #
 # Nothing is merged anywhere a person works. A pull request that conflicts is
 # left out and named. A pull request from a fork is never taken (its code
 # would run here), nor one labelled `hold`. The night is skipped when the set
 # of pull requests is the one already rehearsed.
 #
-# Four jobs, so the pull requests' code never shares a machine with a token
+# Five jobs, so the pull requests' code never shares a machine with a token
 # that can write:
 #   combine   merges, and pushes the throwaway branch; runs none of the code
 #   tests     repeats the merges on a fresh machine and runs the suite, with
 #             a read-only token and nothing passed on but pass or fail
+#   machines  starts CI on the throwaway branch (started by hand it runs
+#             every machine) and waits; passes on only the failed jobs' names
 #   siblings  starts the sibling check on the throwaway branch and waits
 #   report    rewrites the issue, from main's copy of the script
 # The job's token may not push a change to a workflow file: when the
-# combination changes one, the sibling check is not run and the issue says so.
+# combination changes one, neither run on the branch happens and the issue
+# says so.
+#
+# Two starts of this workflow never overlap: the second waits, then finds the
+# set already rehearsed and stops. (A Claude scheduled task and the schedule
+# below both start it; see CLAUDE.md, "The nightly rehearsal".)
 #
 #   gh workflow run rehearsal.yml          # now, by hand
 
@@ -35,7 +48,7 @@ permissions: {}
 
 concurrency:
   group: rehearsal
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   combine:
@@ -129,6 +142,57 @@ jobs:
           python -m ruff check src tests
           python -m pytest -n auto --reruns 2 --reruns-delay 1 --only-rerun GitError -q
 
+  # Every machine a release tests on. CI started by hand runs its full matrix
+  # (ci.yml, "choose matrix"), and a push made with a workflow's token starts
+  # no workflow, so it is started here on the throwaway branch and waited
+  # for. Windows takes about an hour.
+  machines:
+    name: the suite on every machine a release tests on
+    needs: combine
+    if: needs.combine.outputs.pushed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    permissions:
+      actions: write        # start CI
+    outputs:
+      result: ${{ steps.watch.outputs.result }}
+      failed: ${{ steps.watch.outputs.failed }}
+    steps:
+      - name: Start CI on every machine and wait for it
+        id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.combine.outputs.sha }}
+        run: |
+          gh workflow run ci.yml --ref rehearsal/nightly
+          run=""
+          for _ in $(seq 1 20); do
+            run="$(gh run list --workflow ci.yml --branch rehearsal/nightly --event workflow_dispatch --limit 5 \
+              --json databaseId,headSha --jq "[.[] | select(.headSha == \"$SHA\")][0].databaseId // empty")"
+            [ -n "$run" ] && break
+            sleep 15
+          done
+          if [ -z "$run" ]; then
+            echo "CI didn't start on the throwaway branch." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "result=unavailable" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Every machine: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run}" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run" --interval 120 > /dev/null || true
+          case "$(gh run view "$run" --json conclusion --jq .conclusion)" in
+            success) echo "result=passed" >> "$GITHUB_OUTPUT" ;;
+            failure)
+              echo "result=failed" >> "$GITHUB_OUTPUT"
+              # The names only, on one line. They are text from the pull requests' own workflow file:
+              # the report quotes a name only when it is one of ci.yml's (scripts/rehearsal.py).
+              failed="$(gh api --paginate "repos/${GH_REPO}/actions/runs/${run}/jobs?per_page=100" \
+                --jq '.jobs[] | select(.conclusion == "failure") | .name' | tr '\n' ';' | tr -d '\r' | cut -c1-600)"
+              echo "failed=${failed}" >> "$GITHUB_OUTPUT"
+              ;;
+            *) echo "result=unavailable" >> "$GITHUB_OUTPUT" ;;
+          esac
+
   # A push made with a workflow's token starts no other workflow, so the
   # sibling check is started by hand on the throwaway branch, and waited for.
   siblings:
@@ -172,7 +236,7 @@ jobs:
 
   report:
     name: rewrite the rehearsal issue
-    needs: [combine, tests, siblings]
+    needs: [combine, tests, machines, siblings]
     if: always() && needs.combine.result == 'success' && needs.combine.outputs.unchanged != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -193,16 +257,19 @@ jobs:
           PUSHED: ${{ needs.combine.outputs.pushed }}
           TESTS: ${{ needs.tests.outputs.outcome }}
           SIBLINGS: ${{ needs.siblings.outputs.result }}
+          MACHINES: ${{ needs.machines.outputs.result }}
+          FAILED_ON: ${{ needs.machines.outputs.failed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           printf '%s' "$RESULT" > "$RUNNER_TEMP/result.json"
           case "$TESTS" in success) tests=passed ;; failure) tests=failed ;; *) tests=skipped ;; esac
           if [ "$MERGED" != "0" ] && [ "$PUSHED" = "false" ]; then
-            siblings=unpushable
+            siblings=unpushable machines=unpushable
           elif [ "$MERGED" != "0" ]; then
-            siblings="${SIBLINGS:-unavailable}"
+            siblings="${SIBLINGS:-unavailable}" machines="${MACHINES:-unavailable}"
           else
-            siblings=skipped
+            siblings=skipped machines=skipped
           fi
           python3 scripts/rehearsal.py report --result "$RUNNER_TEMP/result.json" \
-            --tests "$tests" --siblings "$siblings" --run-url "$RUN_URL"
+            --tests "$tests" --siblings "$siblings" --machines "$machines" --failed-on "$FAILED_ON" \
+            --run-url "$RUN_URL"
