@@ -259,6 +259,13 @@ disputed after them is the founder's to decide, and the morning digest
 shows the label. Never edit a review label by hand, and never weaken a test
 to settle a finding.
 
+**A scheduled agent** asks for the review when it opens a draft (a comment
+starting `/review`) and doesn't wait for it. On its next run, before any new
+issue, an open draft of its own whose latest "Second review" comment it
+hasn't replied to is one that needs it, like an unanswered comment from the
+founder: it answers the findings as above. A comment saying the review
+didn't run needs no reply.
+
 The same workflow serves the other three repos (each has its own
 `review.yml` calling this one), and each needs the `MOONSHOT_API_KEY`
 secret. The model is the repository variable `KIMI_MODEL` when it is set.
