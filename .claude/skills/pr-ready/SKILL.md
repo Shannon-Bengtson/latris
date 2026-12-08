@@ -46,3 +46,6 @@ as a pass.
     for anything you found and left.
 11. **Commit** everything; never to `main`. Don't bump the version, tag or release: that is the
     founder's call.
+12. **Second review**: once the pull request is open, comment `/review` on it and answer what comes
+    back (CLAUDE.md → "A second review of every pull request"): fix or rebut each finding, reply
+    point by point, `/review` once more.
