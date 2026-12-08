@@ -23,7 +23,7 @@ Each analysis below is recorded for the report with a chart, and goes out of dat
 
 ## Base-case analysis
 
-`latris eq evaluate` works the model out: every quantity at the reference values, and under each **scenario** you have saved (`latris eq scenario "Design flood" --set "Depth=2.5 m"`).
+`latris eq evaluate` works the model out: every quantity at the reference values, and under each **scenario** you have saved (`latris eq scenario "Design flood" --set "Depth=2.5 m"`). `latris eq show` and `latris eq scenarios` list them; with `--json`, the reason you gave for a range or a scenario is its `rationale`, the same word `--rationale` sets.
 
 ## Uncertainty analysis (Monte Carlo)
 
