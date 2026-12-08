@@ -417,6 +417,10 @@ def test_routes(built):
     by = {q["quantity"]: q for q in model["quantities"]}
     assert by["Discharge"]["value"] == pytest.approx(8.64) and by["Discharge"]["reads"] == ["Flow area", "Velocity"]
     assert by["Velocity"]["uncertainty"]["distribution"] == "normal" and model["scenarios"][0]["name"] == "Flood"
+    # a range's and a scenario's why are sent as `rationale`, the shared word (#189)
+    assert "rationale" in by["Velocity"]["uncertainty"] and "reason" not in by["Velocity"]["uncertainty"]
+    assert "rationale" in model["scenarios"][0] and "reason" not in model["scenarios"][0]
+    assert c.get("/api/eq/scenarios").json()[0].keys() == model["scenarios"][0].keys()
     assert by["Discharge"]["units"] == "m**3/s" and by["Discharge"]["units_display"] == "m³/s"
     assert not model["problems"]
 

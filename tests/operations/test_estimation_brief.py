@@ -62,6 +62,7 @@ def test_brief_says_what_to_adjust_for_and_what_not(project):
         "the collider Gym membership, left unadjusted"
     leave = {f["factor"]: f["kind"] for f in b["leave_out"]}
     assert leave == {"Fitness": "mediator", "Sleep": "descendant", "Gym membership": "collider"}
+    assert all(f["rationale"] and "reason" not in f for f in b["leave_out"])  # the shared word (#189)
     assert {a["set"][0] for a in b["adjustment"]["alternatives"]} == set()  # {Age} is the only minimal set
     assert b["model"]["fingerprint"] == eb.brief_fingerprint(project) and len(b["model"]["commit"]) == 40
     assert b["question"].startswith("How much does exercise")
