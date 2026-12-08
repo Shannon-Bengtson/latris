@@ -197,3 +197,27 @@ def test_clear_uncertainty(client, sd_bathtub_root):
     again = client.post("/api/ranges/clear", json={"model_type": "sd", "target": drain})
     assert again.status_code == 422 and "no uncertainty range to clear" in again.json()["detail"]
     assert client.post("/api/ranges/clear", json={"model_type": "sd", "target": "Nope"}).status_code == 404
+
+
+def test_compare_answers_a_threshold_and_records_it(client, sd_bathtub_root):
+    pytest.importorskip("scipy")
+    from latris.operations import ranges
+
+    ranges.set_range("sd", "Drain Rate", "uniform", {"min": 0.05, "max": 0.2}, root=sd_bathtub_root)
+    client.post("/api/sd/scenario", json={"name": "Faster drain", "assignments": ["Drain Rate=0.3"]})
+    r = client.post("/api/sd/compare", json={"variable": "Water", "scenarios": ["Faster drain"], "runs": 20,
+                                             "final_time": 10, "thresholds": ["Water < 25 at 10"]})
+    assert r.status_code == 200, r.text
+    body = r.json()["result"]
+    by = {row["name"]: row for row in body["result"]["options"]}
+    [fast] = by["Faster drain"]["thresholds"]
+    # W(10) = I/k + (100 − I/k)·e^(−10k): at k = 0.3 it is 20.8 liter, under the line; at k ≤ 0.2 it is at least
+    # 25 + 75·e^−2 ≈ 35, over it. So Faster drain meets it in every draw and the baseline in none.
+    assert (fast["met"], fast["runs"], fast["difference"]) == (20, 20, 1.0)
+    assert by["baseline"]["thresholds"][0]["met"] == 0
+    assert "Water < 25 liter at 10 years: 100% of draws" in body["summary"][1]
+    recorded = client.get(f"/api/results/{body['run_id']}").json()
+    assert recorded["run"]["hyperparameters"]["thresholds"] == ["Water < 25 at 10"]
+    bad = client.post("/api/sd/compare", json={"variable": "Water", "scenarios": ["Faster drain"], "runs": 20,
+                                               "final_time": 10, "thresholds": ["Water < 60 at 25"]})
+    assert bad.status_code == 422 and "the run covers 0 to 10" in bad.json()["detail"]

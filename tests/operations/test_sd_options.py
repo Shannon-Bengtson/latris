@@ -289,3 +289,21 @@ def test_a_comparisons_thresholds_are_recorded_reported_and_run_again(options_ro
                 and d.thresholds == ["Water < 60 at 10"])
     _, again = compute(spec, root=options_root)
     assert [r["thresholds"] for r in again["options"]] == [r["thresholds"] for r in p["options"]]
+
+    # A shared build spec carries the threshold to another project, which asks the same question.
+    from latris.operations.build import build_from_spec
+    from latris.operations.init import init_project
+    from latris.operations.share_link import export_spec
+
+    _, shared = export_spec(model_type="sd", root=options_root)
+    assert sorted(a.thresholds for a in shared.analyses if a.kind == "compare") == [["Water < 60 at 10"],
+                                                                                   ["Water < 70 at 10"]]
+    other = options_root.parent / "rebuilt"
+    init_project(other, statement="Q?")
+    build_from_spec(shared, root=other)
+    rebuilt = next(d for d in definitions(root=other) if d.kind == "compare" and d.thresholds == ["Water < 60 at 10"])
+    _, there = compute(rebuilt, root=other)
+    def asked(payload):  # the answers, without the node IDs, which differ between projects
+        return [[{k: v for k, v in t.items() if k != "variable"} for t in r["thresholds"]] for r in payload["options"]]
+
+    assert asked(there) == asked(p)
