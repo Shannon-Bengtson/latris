@@ -271,7 +271,7 @@ def ask_reviewer(messages: list[dict], *, key: str, model: str, base_url: str) -
         base_url.rstrip("/") + "/chat/completions", method="POST", data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=900) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=1500) as response:  # noqa: S310
             data = json.loads(response.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as err:
         reasons = {401: "the API key was refused", 402: "the account has no credit left",

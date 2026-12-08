@@ -38,7 +38,7 @@ jobs:
   review:
     name: second review
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35   # a review of a large diff has taken ten minutes
     permissions:
       contents: read         # the calling repository's notes
       issues: write          # the comment and the label

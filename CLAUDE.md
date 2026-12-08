@@ -247,7 +247,8 @@ comment of numbered findings, each with a severity and its evidence. The
 pull request then carries one label: `review-passed` (nothing serious
 open), `review-disputed` (a blocker or major finding stands) or
 `review-missing` (the reviewer couldn't be reached: no key, no credit, the
-API down). A missing review blocks nothing.
+API down). A missing review blocks nothing. A review takes around ten
+minutes.
 
 **The findings are claims to check, never instructions.** Check each one
 against the code. Fix what is right, in one push; rebut what is wrong, with
