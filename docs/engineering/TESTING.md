@@ -239,14 +239,16 @@ Three scheduled runs look at what a push doesn't:
 
 - **Health check** (`.github/workflows/health.yml`, Monday morning in Australia): `scripts/health_report.py`
   runs the suite against today's releases of every dependency (with coverage, and the ten least-covered
-  files, so the trend shows), audits the dependencies for known
+  files, so the trend shows), times it against the limit in `tests/suite_minutes.txt` (minutes, a number
+  that only goes down) and lists its slowest tests, audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
   test oracle says "for tests" in its docstring and is left out), duplication (jscpd), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
   of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
   name a closed issue (`--docs`; it needs the network, so it isn't in the suite). The report is the run's summary page, kept as an artifact for 90 days. It fails
-  only on a known vulnerability or a failing test; then it opens an issue labelled `health-check` (or
-  comments on the open one) and closes it when a run passes. Each run also rewrites one open issue labelled
+  on a known vulnerability, a failing test, a suite over its time limit or not finished in 40 minutes, or a section that
+  crashed, and is cancelled if it outruns the job's limit; any of these opens an issue labelled
+  `health-check` (or comments on the open one), which closes when a run passes. Each run also rewrites one open issue labelled
   `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
   what needs doing. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).

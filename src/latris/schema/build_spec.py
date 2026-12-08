@@ -1424,6 +1424,13 @@ class DagExternalEstimateAnalysis(_Analysis):
     notes: str | None = None
 
 
+class FcmIndicesAnalysis(_Analysis):
+    """Fuzzy cognitive map: the map's structural indices (density, hierarchy, complexity) and each factor's
+    outdegree, indegree, centrality and role."""
+
+    kind: Literal["fcm_indices"]
+
+
 class FcmInferAnalysis(_Analysis):
     """Fuzzy cognitive map: each factor's activation at steady state, with ``clamp`` held (a scenario)."""
 
@@ -1533,7 +1540,7 @@ SpecAnalysis = Annotated[
     | BnQueryAnalysis | BnExplainAnalysis | BnMonteCarloAnalysis | BnCompareAnalysis | BnSensitivityAnalysis
     | TocCheckAnalysis | TocTraceAnalysis | TocImpactAnalysis | FtAnalyseAnalysis | BowtieAnalyseAnalysis
     | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | DagExternalEstimateAnalysis
-    | FcmInferAnalysis | McdaAnalyseAnalysis
+    | FcmInferAnalysis | FcmIndicesAnalysis | McdaAnalyseAnalysis
     | SdCalibrateAnalysis | MarkovFitSurvivalAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis
     | PsaAnalysis | GsaAnalysis | TornadoAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis
     | EqMonteCarloAnalysis,

@@ -34,7 +34,7 @@ def test_analysis_classification() -> None:
     by_step = Counter(k.step for k in formalisms.result_kinds())
     assert by_step == {
         "analyse.structural": 1,
-        "analyse.base_case": 12,
+        "analyse.base_case": 13,
         "analyse.options": 5,
         "analyse.uncertainty": 8,
         "analyse.sensitivity": 15,
@@ -47,6 +47,7 @@ def test_analysis_classification() -> None:
     [
         ("toc-pathways", "analyse.structural"),  # reads no values
         ("sd-loops", "analyse.base_case"),  # computes from equations: not structural
+        ("fcm-indices", "analyse.base_case"),  # degrees are sums of the weights: it reads values
         ("toc-process-trace", "analyse.base_case"),  # computes from priors and tests
         ("ach-analysis", "analyse.base_case"),  # hypotheses aren't options a person chooses
         ("mcda-analysis", "analyse.options"),

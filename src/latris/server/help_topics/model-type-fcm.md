@@ -28,6 +28,7 @@ FCM analysis depends on edge weights and, for simulation, node activation settin
 
 ## Base-case analysis
 
+- **`latris fcm indices`** — the map's structural indices, as FCM studies report them (Özesmi & Özesmi 2004): density (links out of those possible), the hierarchy index (0 when every factor sends as much as every other, 1 for a strict hierarchy), complexity (receivers per transmitter), and for each factor its outdegree and indegree (the summed sizes of the weights it sends and receives), its centrality (their sum) and whether it is a transmitter (only sends), a receiver (only receives) or ordinary. A link with no weight is counted as a link and adds nothing to a degree. Recorded for the report.
 - **`latris fcm infer`** — run the map to its steady state (which factors end up high or low); `--clamp 'Factor=1.0'` holds a factor at a value as a scenario, and `--initial 'Factor=0.8'` starts one there and lets it move. It runs with the map's stored settings. `--memory` (or `--no-memory`) and `--threshold` change the rule or how still the map must be to count as settled for that run only; the result records what it ran with. Each run is recorded (one result per scenario) and shows in the report and under **Recorded results**; `--no-record` only shows it. In the editor, Analyse → **Steady state** runs it, with the factors to hold picked from the map.
 
 ## Calling it from a script (contract and predict)
