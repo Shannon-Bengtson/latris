@@ -181,8 +181,8 @@ def test_the_predictor_offers_and_replaces_timed_values(mk_project):
 
 def test_build_spec_round_trip(mk_project, tmp_path, git_identity):
     from latris.operations.build import build_from_spec
-    from latris.operations.share_link import export_spec
     from latris.operations.init import init_project
+    from latris.operations.share_link import export_spec
 
     _timed(mk_project)
     ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.4, "max": 0.6}, to_cycle=1,

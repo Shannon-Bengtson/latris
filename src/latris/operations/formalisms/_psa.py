@@ -174,7 +174,8 @@ def spec_apply_correlations(model_type: str, entries, verified_by: str, root: Pa
     for c in entries:
         ranges.set_correlation(model_type, c.target, c.other, c.rho, quantity=c.quantity,
                             other_quantity=c.other_quantity, strategy=c.strategy, other_strategy=c.other_strategy,
-                            **_cycles(c), **_cycles(c, "other_"), rationale=c.rationale, source_id=c.source, origin=c.origin or default_origin(verified_by),
+                            **_cycles(c), **_cycles(c, "other_"), rationale=c.rationale, source_id=c.source,
+                            origin=c.origin or default_origin(verified_by),
                             checked=spec_checked(c, verified_by), root=root)
     return len(entries)
 

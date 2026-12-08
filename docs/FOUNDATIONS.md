@@ -426,11 +426,12 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   count at the end); expected time in each state.
   Incremental analysis: dominated and extendedly dominated strategies,
   ICERs along the frontier, and net monetary benefit at a willingness to
-  pay. Every value keeps its provenance.
-- **Limits.** Values that change by cycle stay fixed in the probabilistic
-  and global sensitivity analyses
-  ([#118](https://github.com/Shannon-Bengtson/latris/issues/118)); a hazard's
-  rate, shape and hazard ratio can take ranges, and a sampled value the hazard
+  pay. Every value keeps its provenance. Any of the values can take a range
+  for the probabilistic and global sensitivity analyses: a transition, a
+  cost or a utility, for every cycle or for the cycles it holds for; a
+  state's ways out together as a Dirichlet (for every cycle, or for those
+  cycles); a hazard's rate, shape and hazard ratio.
+- **Limits.** A sampled value a hazard
   can't take (a rate or Weibull shape of 0 or less) stops the run with a
   message rather than being clipped. Survival fitting has three proportional-hazards
   distributions only (no log-logistic, log-normal, generalised gamma, splines

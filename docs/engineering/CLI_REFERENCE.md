@@ -542,27 +542,32 @@ uncertainty` and `analyse sensitivity` (Graph Analysis, below).
 
 ```bash
 latris range set <target> [<distribution>] [--type T] [--quantity Q] [--given "Heading=yes|no" ...] [--strategy S] [--row "Parent=state,..."]
+                 [--from-cycle N] [--to-cycle N] [--clock model|state]
                  [--median M --error-factor EF] [--mean M --sd S] [--min] [--mode] [--max] [--alpha] [--beta]
                  [--shape] [--scale] [--n N] [--rationale] [--source] [--origin] [--checked]
     # lognormal by median and error factor; beta and gamma by mean and sd (method of moments); a set of
     # probabilities (a chance node's branches, a state's transitions out, a BN table) a Dirichlet worth n
     # observations. The distribution may be left out with --n alone or --median/--error-factor. The range
     # must include the current value; probabilities are kept within [0, 1]. Replaces an earlier range.
-latris range clear <target> [--type T] [--quantity Q] [--given ...] [--strategy S] [--row ...]
+    # --from-cycle/--to-cycle/--clock: a Markov value that holds for those cycles only, named as it was set.
+latris range clear <target> [--type T] [--quantity Q] [--given ...] [--strategy S] [--row ...] [--from-cycle N] [--to-cycle N] [--clock C]
     # the value is held fixed again; its correlations go too (a BN table's rows' ranges too)
 latris range list [--type T]                   # the type's ranges and correlations
 latris range correlate <target> <other> <rho> [--type T] [--quantity Q] [--other-quantity Q] [--strategy S]
-                       [--other-strategy S] [--rationale] [--source] [--origin] [--checked]
+                       [--other-strategy S] [--from-cycle N] [--to-cycle N] [--clock C] [--other-from-cycle N]
+                       [--other-to-cycle N] [--other-clock C] [--rationale] [--source] [--origin] [--checked]
     # two ranged values sampled together (rank correlation); decision trees and Markov models
 latris range uncorrelate <target> <other> [--type T] [--quantity Q] [--other-quantity Q] [--strategy S]
-                         [--other-strategy S]
+                         [--other-strategy S] [--from-cycle N] [--to-cycle N] [--clock C] [--other-from-cycle N]
+                         [--other-to-cycle N] [--other-clock C]
     # sampled independently again; both keep their ranges
 ```
 
 The routes take the same fields, flat: `POST /api/ranges` (`target`, `distribution`, `median`, `mean`,
 `sd`, … each a field of its own; `given` as `[{"heading", "answer"}]`), `GET /api/ranges?model_type=`,
 `POST /api/ranges/clear`, `POST /api/ranges/correlation` and `POST /api/ranges/correlation/remove`
-(`target`, `other`, `quantity`, `other_quantity`, `strategy`, `other_strategy`).
+(`target`, `other`, `quantity`, `other_quantity`, `strategy`, `other_strategy`, and the cycles,
+`from_cycle`, `to_cycle`, `clock`, with their `other_` forms).
 
 ## Graph Analysis
 
@@ -924,7 +929,8 @@ latris markov set-settings [--cycles N] [--cycle-length L] [--time-units years] 
 latris markov show
 latris markov analyse [--no-record]            # costs, outcomes, ICERs, dominance, the choice at the WTP
 # ranges and the PSA: `latris range set <target> <distribution> [--quantity transition|cost|utility|leaving|rate|shape|hazard_ratio]
-# [--strategy S]` (a transition "From -> To", or a state), `latris range correlate A B rho [--other-strategy S]`,
+# [--strategy S] [--from-cycle N --to-cycle N --clock model|state]` (a transition "From -> To", or a state; the
+# cycles name a value that holds for those cycles only), `latris range correlate A B rho [--other-strategy S]`,
 # then `latris analyse uncertainty` (CEAC, EVPI, partial EVPI, drivers). See Ranges.
 ```
 

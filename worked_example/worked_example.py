@@ -2843,6 +2843,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["range", "set", "--type", "markov", "Sick", "gamma", "--quantity", "cost", "--mean", "3000", "--sd", "600"])
     ex.run(["range", "set", "--type", "markov",
             "Sick", "beta", "--quantity", "utility", "--mean", "0.6", "--sd", "0.05"])
+    ex.note("A value that holds for some cycles only takes a range too, named by the cycles it was set with: "
+            "the risk of dying in a person's first cycle in Sick.")
+    ex.run(["range", "set", "--type", "markov", "Sick -> Dead", "beta", "--mean", "0.35", "--sd", "0.05",
+            "--to-cycle", "1", "--clock", "state", "--source", "disease-registry"])
     ex.note("The two progression rates come from the same registry cohort, so they are sampled together. Then "
             "their errors largely cancel in the comparison: the drug comes out cost-effective in almost every run, "
             "and so little value is left (an EVPI of a few pounds) that no input's partial EVPI can be told from "
