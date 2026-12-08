@@ -772,9 +772,9 @@ class Influence(BaseModel):
 
 
 def _influence_examples() -> list[dict[str, Any]]:
-    from latris.operations import influence as inf
+    from latris.operations.formalisms.influence import model_types
 
-    return [{"model_type": inf.model_types()[0], "record": False}, {"model_type": inf.model_types()[0], "power": 2}]
+    return [{"model_type": model_types()[0], "record": False}, {"model_type": model_types()[0], "power": 2}]
 
 
 @operation("analyse.influence", cli="analyse influence", route=("POST", "/api/analysis/influence"),
@@ -792,9 +792,10 @@ def influence(inp: InfluenceInput, ctx: OpContext) -> Done[Influence]:
     map; every link counts the same.
     """
     from latris.operations import influence as inf
+    from latris.operations.formalisms.influence import analyse
     from latris.operations.project import active_model_type
 
-    payload = inf.analyse(active_model_type(inp.model_type, root=ctx.root), power=inp.power, root=ctx.root)
+    payload = analyse(active_model_type(inp.model_type, root=ctx.root), power=inp.power, root=ctx.root)
     sha = run_id = None
     if inp.record:
         sha, run_id = inf.record(payload, root=ctx.root)

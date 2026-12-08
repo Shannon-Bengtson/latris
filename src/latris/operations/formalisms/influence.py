@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from latris.operations.formalisms import Analysis, ChatTool, ResultKind, register_analysis
+from latris.operations.formalisms import Analysis, ChatTool, ResultKind, register_analysis, whole_map_types
 
 _TOOL = ("Which factors of the {what} drive it and which follow: each factor's influence (what it acts on) "
          "and dependence (what acts on it), directly and through chains of links, and its class: "
@@ -22,6 +22,20 @@ _MEANING = {
     "dependent": "acted on by much, acts on little: where the map's effects arrive",
     "autonomous": "little of either: weakly tied to the rest of the map",
 }
+
+
+def model_types() -> list[str]:
+    """The types this is for: those whose model is the project's whole map."""
+    return list(whole_map_types())
+
+
+def analyse(model_type: str, *, power: int | None = None, root: Any = None) -> dict[str, Any]:
+    """``operations.influence.analyse`` for a type whose model is the whole map; any other is refused."""
+    from latris.operations import influence
+
+    if model_type not in model_types():
+        raise ValueError(f"influence and dependence are read from a whole map: {', '.join(model_types())}")
+    return influence.analyse(model_type, power=power, root=root)
 
 
 def _render(p: dict[str, Any]) -> list[str]:
@@ -62,7 +76,7 @@ def _kind(model_type: str) -> ResultKind:
     what = get_model_type(model_type).display_name
 
     def run(a: Any, root: Path) -> str:
-        return influence.record(influence.analyse(model_type, power=a.power, root=root), root=root)[1]
+        return influence.record(analyse(model_type, power=a.power, root=root), root=root)[1]
 
     def definition(p: dict[str, Any]) -> Any:
         from latris.schema.build_spec import make_analysis
@@ -79,7 +93,8 @@ def _kind(model_type: str) -> ResultKind:
 def _register() -> None:
     from latris.operations import influence
 
-    for mt in influence.model_types():
+    for mt in model_types():
+        influence.declare(mt)
         register_analysis(Analysis(model_type=mt, result=_kind(mt)))
 
 

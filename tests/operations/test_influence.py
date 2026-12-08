@@ -18,6 +18,7 @@ from latris.operations import formalisms
 from latris.operations import influence as inf
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import get_result
+from latris.operations.formalisms import influence as for_types
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.server.app import create_app
@@ -168,12 +169,12 @@ def clinic(tmp_path: Path, git_identity, monkeypatch) -> Path:
 
 
 def test_every_whole_map_type_has_the_result_and_no_other() -> None:
-    assert inf.model_types() == list(formalisms.whole_map_types()) and inf.model_types()
-    for mt in inf.model_types():
+    assert for_types.model_types() == list(formalisms.whole_map_types()) and for_types.model_types()
+    for mt in for_types.model_types():
         owner, kind = formalisms.result_kind(inf.kind(mt))
         assert (owner, kind.step, kind.tool.name, kind.chart_kinds) == (
             mt, "analyse.structural", f"influence_{mt}", ("influence-plane",))
-    assert not [k for mt, k in formalisms._owned() if k.kind.endswith("-influence") and mt not in inf.model_types()]
+    assert not [k for mt, k in formalisms._owned() if k.kind.endswith("-influence") and mt not in for_types.model_types()]
 
 
 def test_the_result_names_factors_most_influential_first(clinic: Path) -> None:
@@ -181,7 +182,7 @@ def test_the_result_names_factors_most_influential_first(clinic: Path) -> None:
     assert [r["label"] for r in p["by_factor"]] == ["Demand", "Service", "Staff", "Weather", "Complaints"]
     assert p["model_type"] == "cld"
     with pytest.raises(ValueError, match="read from a whole map"):
-        inf.analyse("mcda", root=clinic)
+        for_types.analyse("mcda", root=clinic)
 
 
 def test_it_is_recorded_rendered_and_rerun_from_a_spec(clinic: Path) -> None:
@@ -237,3 +238,15 @@ def test_a_project_with_no_type_is_refused_not_read_as_one(tmp_path: Path, git_i
     monkeypatch.chdir(root)
     result = CliRunner().invoke(app, ["analyse", "influence"])
     assert result.exit_code != 0 and "no model type yet" in result.output
+
+
+def test_the_foundations_entry_names_its_types_in_a_process_that_loaded_nothing_else() -> None:
+    """``operations/influence.py`` is told its types by the model types as they load. An entry that asks
+    before anything loaded them would say it applies to nothing."""
+    import subprocess
+    import sys
+
+    code = ("from latris.operations import foundations; "
+            "print(next(f.applies_to for f in foundations.FOUNDATIONS if f.id == 'influence-dependence'))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    assert all(mt in out for mt in for_types.model_types()) and for_types.model_types()

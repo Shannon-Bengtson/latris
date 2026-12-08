@@ -171,11 +171,21 @@ def influence_dependence(ids: list[str], links: Iterable[tuple[str, str]], *, po
 # ── on a project ──────────────────────────────────────────────────────────────────────────────────────
 
 
-def model_types() -> list[str]:
-    """The types this is for: those whose model is the project's whole map."""
-    from latris.operations import formalisms
+# The types this is for: each whose model is the project's whole map. The model types say which, as they
+# load (``operations/formalisms/influence.py`` declares each one); this module imports nothing of them,
+# so the two don't import each other.
+_TYPES: list[str] = []
 
-    return list(formalisms.whole_map_types())
+
+def declare(model_type: str) -> None:
+    if model_type not in _TYPES:
+        _TYPES.append(model_type)
+
+
+def model_types() -> list[str]:
+    """The types this is for, as far as the model types that have loaded have declared them. For the
+    answer whatever has loaded, ask ``operations.formalisms.influence.model_types``."""
+    return list(_TYPES)
 
 
 def kind(model_type: str) -> str:
@@ -183,13 +193,15 @@ def kind(model_type: str) -> str:
 
 
 def analyse(model_type: str, *, power: int | None = None, root: Any = None) -> dict[str, Any]:
-    """The project's map as a result: factors named by label, the most influential first."""
+    """The project's map as a result: factors named by label, the most influential first.
+
+    Which types it is for is the model types' to say (``operations/formalisms/influence.py`` has
+    ``model_types`` and an ``analyse`` that refuses any other): this module imports nothing of them.
+    """
     from latris.repo.project import require_project
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
 
-    if model_type not in model_types():
-        raise ValueError(f"influence and dependence are read from a whole map: {', '.join(model_types())}")
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     label = {e.id: e.label for e in substrate.entities}
