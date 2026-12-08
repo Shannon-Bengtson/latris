@@ -749,12 +749,17 @@ class SpecPsaRange(_SpecParam):
     ``target`` names a factor or a link ('A -> B'); ``quantity`` says which of its numbers (decision tree:
     payoff, value, probability, probabilities; Markov: transition, cost, utility, leaving) where the target
     alone doesn't. ``params`` as for the distribution, ``{mean, sd}`` for a beta or gamma (method of
-    moments), or ``{n}`` for a Dirichlet over a chance node's branches or a state's transitions out.
+    moments), or ``{n}`` for a Dirichlet over a chance node's branches or a state's transitions out. A Markov
+    value that holds for some cycles only is named by its cycles (``from_cycle``, ``to_cycle``, ``clock``, as on
+    the transition or reward).
     """
 
     target: str
     quantity: str | None = None
     strategy: str | None = None  # Markov: the range is on this strategy's own value
+    from_cycle: int | None = Field(default=None, ge=1)  # Markov: the value for cycles from_cycle–to_cycle only
+    to_cycle: int | None = Field(default=None, ge=1)
+    clock: Literal["model", "state"] = "model"  # the cycles count time since the start, or time in the state
     distribution: Literal["uniform", "triangular", "normal", "lognormal", "beta", "gamma", "dirichlet"]
     params: dict[str, float] = Field(description=PARAMS_HELP)
     rationale: str = ""
@@ -764,7 +769,7 @@ class SpecPsaRange(_SpecParam):
 
 class SpecPsaCorrelation(_SpecParam):
     """Two ranged values that move together (``rho``, a rank correlation): each end named as in
-    :class:`SpecPsaRange`, with its quantity and (Markov) strategy where needed."""
+    :class:`SpecPsaRange`, with its quantity and (Markov) strategy and cycles where needed."""
 
     target: str
     other: str
@@ -773,6 +778,12 @@ class SpecPsaCorrelation(_SpecParam):
     other_quantity: str | None = None
     strategy: str | None = None
     other_strategy: str | None = None
+    from_cycle: int | None = Field(default=None, ge=1)
+    to_cycle: int | None = Field(default=None, ge=1)
+    clock: Literal["model", "state"] = "model"
+    other_from_cycle: int | None = Field(default=None, ge=1)
+    other_to_cycle: int | None = Field(default=None, ge=1)
+    other_clock: Literal["model", "state"] = "model"
     rationale: str = ""
     verified: bool = False
     checked: SpecChecked | None = None  # carried from the model the spec was written from

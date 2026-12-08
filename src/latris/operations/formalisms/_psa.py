@@ -174,9 +174,24 @@ def spec_apply_correlations(model_type: str, entries, verified_by: str, root: Pa
     for c in entries:
         ranges.set_correlation(model_type, c.target, c.other, c.rho, quantity=c.quantity,
                             other_quantity=c.other_quantity, strategy=c.strategy, other_strategy=c.other_strategy,
-                            rationale=c.rationale, source_id=c.source, origin=c.origin or default_origin(verified_by),
+                            **_cycles(c), **_cycles(c, "other_"), rationale=c.rationale, source_id=c.source, origin=c.origin or default_origin(verified_by),
                             checked=spec_checked(c, verified_by), root=root)
     return len(entries)
+
+
+def _cycles(item, prefix: str = "") -> dict[str, Any]:
+    """The cycles a spec item's value holds for, as the range options name them (nothing for every cycle)."""
+    a, b = getattr(item, f"{prefix}from_cycle"), getattr(item, f"{prefix}to_cycle")
+    if a is None and b is None:
+        return {}
+    return {f"{prefix}from_cycle": a, f"{prefix}to_cycle": b, f"{prefix}clock": getattr(item, f"{prefix}clock")}
+
+
+def _spec_cycles(span, prefix: str = "") -> dict[str, Any]:
+    """A stored span (``psa.cycles_of``) as a spec item's fields."""
+    if span is None:
+        return {}
+    return {f"{prefix}from_cycle": span[0], f"{prefix}to_cycle": span[1], f"{prefix}clock": span[2]}
 
 
 def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> list:
@@ -188,9 +203,10 @@ def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> 
 
     ends = {e.id: (e.from_id, e.to_id) for e in load_model(Substrate, paths.conceptual_yaml).edges}
 
-    def name(key: str) -> tuple[str, str, str | None] | None:
+    def name(key: str) -> tuple[str, str, str | None, Any] | None:
         target, cell = key.split("|", 1)
         quantity, sid = psa.describe_cell(cell)
+        quantity, span = psa.cycles_of(quantity)
         if target in ends:
             a, b = ends[target]
             if a not in labels or b not in labels:
@@ -202,7 +218,7 @@ def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> 
             return None
         if sid and sid not in labels:
             return None
-        return label, quantity, labels[sid] if sid else None
+        return label, quantity, labels[sid] if sid else None, span
 
     out = []
     for c in unc.load(paths).correlations:
@@ -211,7 +227,8 @@ def spec_export_correlations(model_type: str, paths, labels: dict[str, str]) -> 
         a, b = name(c.a), name(c.b)
         if a and b:
             out.append(SpecPsaCorrelation(target=a[0], quantity=a[1], strategy=a[2], other=b[0],
-                                          other_quantity=b[1], other_strategy=b[2], rho=c.rho, rationale=c.rationale,
+                                          other_quantity=b[1], other_strategy=b[2], **_spec_cycles(a[3]),
+                                          **_spec_cycles(b[3], "other_"), rho=c.rho, rationale=c.rationale,
                                           source=c.source_id, origin=c.origin,
                                           **spec_checks(c)))
     return sorted(out, key=lambda c: (c.target, c.other))
@@ -221,7 +238,7 @@ def spec_apply(model_type: str, entries, verified_by: str, root: Path) -> int:
 
     for r in entries:
         ranges.set_range(model_type, r.target, r.distribution, dict(r.params), quantity=r.quantity,
-                      strategy=r.strategy, rationale=r.rationale, source_id=r.source,
+                      strategy=r.strategy, **_cycles(r), rationale=r.rationale, source_id=r.source,
                       origin=r.origin or default_origin(verified_by),
                       checked=spec_checked(r, verified_by), root=root)
     return len(entries)
@@ -237,6 +254,7 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
     out = []
     for e in ranges.entries(model_type, paths):
         quantity, sid = psa.describe_cell(e.parameter_cell_id or "")
+        quantity, span = psa.cycles_of(quantity)
         if e.target_id in ends:
             a, b = ends[e.target_id]
             if a not in labels or b not in labels:
@@ -249,21 +267,25 @@ def spec_export(model_type: str, paths, labels: dict[str, str]) -> list:
         if sid and sid not in labels:
             continue
         out.append(SpecPsaRange(target=target, quantity=quantity, strategy=labels[sid] if sid else None,
-                                distribution=e.distribution, params=dict(e.params),  # type: ignore[arg-type]
+                                **_spec_cycles(span), distribution=e.distribution, params=dict(e.params),  # type: ignore[arg-type]
                                 rationale=e.rationale, source=e.source_id, origin=e.origin,
                                 **spec_checks(e)))
-    return sorted(out, key=lambda r: (r.target, r.quantity or "", r.strategy or ""))
+    return sorted(out, key=lambda r: (r.target, r.quantity or "", r.strategy or "", r.from_cycle or 0,
+                                      r.clock))
 
 
 def range_slot(model_type: str):  # noqa: ANN201
     """A decision tree's or Markov model's ranged values (``operations/ranges.py``): a payoff, a branch's value
-    or probability, a chance node's or a state's set of probabilities, a cost, a utility, a hazard's rate."""
+    or probability, a chance node's or a state's set of probabilities, a cost, a utility, a hazard's rate; a
+    Markov value for some cycles only, by its cycles."""
     from latris.operations.ranges import InputSlot
 
     def resolve(paths, target: str, o) -> InputSlot:  # noqa: ANN001
         from latris.operations import psa
 
-        t = psa.psa_source(model_type).target(target, o.quantity, o.strategy, paths)
+        # The cycles a value holds for, where the type reads them (only a Markov model's values have cycles).
+        span = {k: v for k in ("from_cycle", "to_cycle", "clock") if (v := getattr(o, k)) is not None}
+        t = psa.psa_source(model_type).target(target, o.quantity, o.strategy, paths, **span)
         bounded = t["bounded"]
         return InputSlot(t["id"], t["label"], t["cell"], t["value"],
                          probability_set=t["quantity"] in ("probabilities", "leaving"),

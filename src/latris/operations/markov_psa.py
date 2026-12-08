@@ -17,7 +17,18 @@ from typing import Any
 from latris.operations import monte_carlo as mc
 from latris.operations import ranges as rg
 from latris.operations._resolve import resolve_target
-from latris.operations.psa import cell, check_runs, correlation_rows, describe_cell, evppi_rows, summary_of
+from latris.operations.psa import (
+    Span,
+    cell,
+    check_runs,
+    correlation_rows,
+    cycles_of,
+    describe_cell,
+    evppi_rows,
+    span_of,
+    summary_of,
+    with_cycles,
+)
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -29,31 +40,53 @@ CEAC_POINTS = 41
 QUANTITIES = ("transition", "cost", "utility", "leaving", "rate", "shape", "hazard_ratio")
 
 
-def target(target: str, quantity: str | None, strategy: str | None, paths) -> dict[str, Any]:
+def when(span: Span | None) -> str:
+    """How a label names the cycles a value holds for (", cycles 3–5"); "" for every cycle."""
+    if span is None:
+        return ""
+    a, b, clock = span
+    text = f"from cycle {a}" if b is None else (f"cycle {b}" if a == b else f"cycles {a}–{b}")
+    return f", {text}" + (" in the state" if clock == "state" else "")
+
+
+def ways_out(m, state: str, sid: str | None, span: Span | None) -> list[tuple[str, Any]]:  # noqa: ANN001
+    """The transitions out of ``state`` a Dirichlet on its leaving covers, as (edge, entry), in the Dirichlet's
+    order (by the state each goes to): for every cycle, the values for every cycle; for a span of cycles, the
+    values for exactly those cycles. Each is ``sid``'s own, or else every strategy's."""
+    out = []
+    for x, (a, _) in m.edges.items():
+        if a != state:
+            continue
+        if span is None:
+            e = m.prob(x, sid)
+        else:
+            e = m.timed("transition", x, sid, span) or (m.timed("transition", x, None, span) if sid else None)
+        if e is not None:
+            out.append((x, e))
+    return sorted(out, key=lambda xe: m.labels[m.edges[xe[0]][1]])
+
+
+def target(target: str, quantity: str | None, strategy: str | None, paths, from_cycle: int | None = None,
+           to_cycle: int | None = None, clock: str | None = None) -> dict[str, Any]:
     from latris.operations import markov
 
     m = markov.load(root=paths.root)
     sub = load_model(Substrate, paths.conceptual_yaml)
     tid = resolve_target(target, sub)
     sid = markov._strategy(paths, strategy)
+    span = span_of(from_cycle, to_cycle, clock)
     who = f" under {m.labels[sid]}" if sid else ""
     if quantity is not None and quantity not in QUANTITIES:
         raise ValueError(f"a Markov range is on a {', '.join(QUANTITIES)}")
     edge = next((e for e in sub.edges if e.id == tid), None)
     if edge is not None and quantity in ("rate", "shape", "hazard_ratio"):
+        if span is not None:
+            raise ValueError("a hazard holds for every cycle; its range takes no --from-cycle or --to-cycle")
         return _mk_hazard_target(m, tid, quantity, sid, edge, who)
     if edge is not None:
         if quantity not in (None, "transition"):
             raise ValueError("a link's range is on its transition probability, or its hazard's rate or shape")
-        cur = m.transitions.get((tid, sid))
-        name = f"{m.labels.get(edge.from_id, '?')} → {m.labels.get(edge.to_id, '?')}"
-        if cur is None:
-            where = f" for {m.labels[sid]}" if sid else ""
-            raise ValueError(f"{name} has no transition probability{where} yet; set it (`latris markov "
-                             "transition`) first" + (" — a range for one strategy needs that strategy's own value"
-                                                     if sid else ""))
-        return {"id": tid, "label": f"P({name}){who}", "cell": cell("markov", "transition", sid),
-                "quantity": "transition", "value": cur.probability, "bounded": True}
+        return _mk_transition_target(m, tid, sid, edge, span, who)
     if m.labels.get(tid) is None or tid not in m.states:
         raise ValueError(f"{target!r} is neither a state nor a transition between states")
     label = m.labels[tid]
@@ -61,20 +94,38 @@ def target(target: str, quantity: str | None, strategy: str | None, paths) -> di
         raise ValueError(f"say what about {label} is uncertain: --quantity cost, utility, or leaving (a Dirichlet "
                          "over its transitions out)")
     if quantity == "leaving":
-        out = [e for e, (a, _) in m.edges.items() if a == tid and m.prob(e, sid)]
-        if not out:
-            raise ValueError(f"no transition leaves {label}{who}")
-        return {"id": tid, "label": f"Leaving {label}{who}", "cell": cell("markov", "leaving", sid),
-                "quantity": "leaving", "value": None, "bounded": True}
+        if not ways_out(m, tid, sid, span):
+            raise ValueError(f"no transition leaves {label}{who}" + (
+                f" with a value for exactly{when(span)[1:]} (`latris markov transition … --from-cycle`)"
+                if span else ""))
+        return {"id": tid, "label": f"Leaving {label}{when(span)}{who}",
+                "cell": cell("markov", with_cycles("leaving", span), sid), "quantity": "leaving", "value": None,
+                "bounded": True}
     if quantity == "transition":
         raise ValueError("a transition's range goes on the link, 'From state -> To state'")
-    r = m.rewards.get((tid, sid))
+    r = m.rewards.get((tid, sid)) if span is None else m.timed("reward", tid, sid, span)
     v = getattr(r, quantity) if r is not None else None
     if v is None:
-        where = f" for {m.labels[sid]}" if sid else ""
-        raise ValueError(f"{label} has no {quantity}{where} yet; set it (`latris markov reward --{quantity}`) first")
-    return {"id": tid, "label": f"{label} {quantity}{who}", "cell": cell("markov", quantity, sid),
-            "quantity": quantity, "value": v, "bounded": quantity == "utility" and 0 <= v <= 1}
+        where = (f" for {m.labels[sid]}" if sid else "") + (f" for exactly{when(span)[1:]}" if span else "")
+        raise ValueError(f"{label} has no {quantity}{where} yet; set it (`latris markov reward --{quantity}"
+                         + (" --from-cycle …" if span else "") + "`) first")
+    return {"id": tid, "label": f"{label} {quantity}{when(span)}{who}",
+            "cell": cell("markov", with_cycles(quantity, span), sid), "quantity": quantity, "value": v,
+            "bounded": quantity == "utility" and 0 <= v <= 1}
+
+
+def _mk_transition_target(m, tid: str, sid: str | None, edge, span: Span | None, who: str) -> dict[str, Any]:  # noqa: ANN001
+    """A transition probability, for every cycle or for a span of cycles, as a PSA input."""
+    name = f"{m.labels.get(edge.from_id, '?')} → {m.labels.get(edge.to_id, '?')}"
+    cur = m.transitions.get((tid, sid)) if span is None else m.timed("transition", tid, sid, span)
+    if cur is None:
+        where = (f" for {m.labels[sid]}" if sid else "") + (f" for exactly{when(span)[1:]}" if span else "")
+        raise ValueError(f"{name} has no transition probability{where} yet; set it (`latris markov "
+                         "transition" + (" … --from-cycle" if span else "") + "`) first"
+                         + (" — a range for one strategy needs that strategy's own value" if sid else ""))
+    return {"id": tid, "label": f"P({name}){when(span)}{who}",
+            "cell": cell("markov", with_cycles("transition", span), sid), "quantity": "transition",
+            "value": cur.probability, "bounded": True}
 
 
 def _mk_hazard_target(m, tid: str, quantity: str, sid: str | None, edge, who: str) -> dict[str, Any]:  # noqa: ANN001
@@ -93,6 +144,28 @@ def _mk_hazard_target(m, tid: str, quantity: str, sid: str | None, edge, who: st
             "quantity": quantity, "value": value, "bounded": False}
 
 
+def _scalar(m, e: ParameterUncertainty, q: str, span: Span | None, sid: str | None) -> tuple[str, float] | None:  # noqa: ANN001
+    """A single sampled value's (label, point value) in this model; None where the value is no longer there."""
+    who = f" under {m.labels[sid]}" if sid else ""
+    if q == "transition":
+        t = m.transitions.get((e.target_id, sid)) if span is None else m.timed("transition", e.target_id, sid, span)
+        if t is None:
+            return None
+        a, b = m.edges[e.target_id]
+        return f"P({m.labels[a]} → {m.labels[b]}){when(span)}{who}", t.probability
+    if q in ("rate", "shape", "hazard_ratio"):
+        if span is not None or (e.target_id, sid) not in m.hazards:
+            return None
+        a, b = m.edges[e.target_id]
+        return f"{m.labels[a]} → {m.labels[b]} {HAZARD_WORDS[q]}{who}", getattr(m.hazards[(e.target_id, sid)], q)
+    if q in ("cost", "utility"):
+        r = m.rewards.get((e.target_id, sid)) if span is None else m.timed("reward", e.target_id, sid, span)
+        if r is None or getattr(r, q) is None:
+            return None
+        return f"{m.labels[e.target_id]} {q}{when(span)}{who}", getattr(r, q)
+    return None
+
+
 def inputs(m, rs: list[ParameterUncertainty]):
     scalar: dict[str, ParameterUncertainty] = {}
     sets: dict[str, tuple[ParameterUncertainty, list[float]]] = {}
@@ -100,40 +173,28 @@ def inputs(m, rs: list[ParameterUncertainty]):
     points: dict[str, float | None] = {}
     leaving: dict[str, list[str]] = {}  # key → the edges out, in the Dirichlet's order (stay last)
     for e in sorted(rs, key=lambda x: (x.parameter_cell_id or "", x.target_id)):
-        q, sid = describe_cell(e.parameter_cell_id or "")
+        qs, sid = describe_cell(e.parameter_cell_id or "")
+        q, span = cycles_of(qs)
         if sid is not None and sid not in m.strategies:
             continue
-        who = f" under {m.labels[sid]}" if sid else ""
         key = f"{e.target_id}|{e.parameter_cell_id}"
-        if q == "transition" and (e.target_id, sid) in m.transitions:
-            a, b = m.edges[e.target_id]
-            scalar[key] = e
-            labels[key] = f"P({m.labels[a]} → {m.labels[b]}){who}"
-            points[key] = m.transitions[(e.target_id, sid)].probability
-        elif q in ("rate", "shape", "hazard_ratio") and (e.target_id, sid) in m.hazards:
-            a, b = m.edges[e.target_id]
-            scalar[key] = e
-            labels[key] = f"{m.labels[a]} → {m.labels[b]} {HAZARD_WORDS[q]}{who}"
-            points[key] = getattr(m.hazards[(e.target_id, sid)], q)
-        elif q in ("cost", "utility") and (e.target_id, sid) in m.rewards \
-                and getattr(m.rewards[(e.target_id, sid)], q) is not None:
-            scalar[key] = e
-            labels[key] = f"{m.labels[e.target_id]} {q}{who}"
-            points[key] = getattr(m.rewards[(e.target_id, sid)], q)
-        elif q == "leaving" and e.target_id in m.states:
-            out = sorted((x for x, (a, _) in m.edges.items() if a == e.target_id and m.prob(x, sid)),
-                         key=lambda x: m.labels[m.edges[x][1]])
+        if q == "leaving" and e.target_id in m.states:
+            out = ways_out(m, e.target_id, sid, span)
             if not out:
                 continue
-            ps = [m.prob(x, sid).probability for x in out]  # type: ignore[union-attr]
+            ps = [x.probability for _, x in out]
             sets[key] = (e, [*ps, max(0.0, 1.0 - sum(ps))])
-            leaving[key] = out
-            labels[key] = f"Leaving {m.labels[e.target_id]}{who}"
+            leaving[key] = [x for x, _ in out]
+            labels[key] = f"Leaving {m.labels[e.target_id]}{when(span)}" + (f" under {m.labels[sid]}" if sid else "")
             points[key] = None
+        elif (got := _scalar(m, e, q, span, sid)) is not None:
+            scalar[key] = e
+            labels[key], points[key] = got
     for key in sets:
-        sid = describe_cell(key.split("|", 1)[1])[1]
+        qs, sid = describe_cell(key.split("|", 1)[1])
+        span = cycles_of(qs)[1]
         for x in leaving[key]:
-            clash = f"{x}|markov:transition" + (f":{sid}" if sid else "")
+            clash = f"{x}|{cell('markov', with_cycles('transition', span), sid)}"
             if clash in scalar:
                 raise ValueError(f"{labels[clash]} has a range of its own and is also in {labels[key]}'s Dirichlet; "
                                  "keep one")
@@ -226,13 +287,13 @@ def _mk_drivers(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str,
                for k in sorted(scalar, key=lambda k: labels[k])]
     for k in sorted(sets, key=lambda k: labels[k]):
         e, _ = sets[k]
-        sid = describe_cell(k.split("|", 1)[1])[1]
+        qs, sid = describe_cell(k.split("|", 1)[1])
+        span = cycles_of(qs)[1]
         who = f" under {m.labels[sid]}" if sid else ""
+        point = {x: t.probability for x, t in ways_out(m, e.target_id, sid, span)}
         for i, x in enumerate(leaving[k]):
             a_, b_ = m.edges[x]
-            prob = m.prob(x, sid)
-            drivers.append(mc.driver_row(f"P({m.labels[a_]} → {m.labels[b_]}){who}", e,
-                                         prob.probability if prob is not None else None,
+            drivers.append(mc.driver_row(f"P({m.labels[a_]} → {m.labels[b_]}){when(span)}{who}", e, point.get(x),
                                          [d[k][i] for d in draws], target))
     drivers.sort(key=lambda r: -abs(r["spearman"] or 0))
     return drivers
@@ -241,24 +302,31 @@ def _mk_drivers(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str,
 def fixed(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str, Any],
               leaving: dict[str, list[str]]) -> list[str]:
     """The transitions and rewards no range moves."""
-    used = {(k.split("|", 1)[0], describe_cell(k.split("|", 1)[1])[1]) for k in scalar
-            if describe_cell(k.split("|", 1)[1])[0] == "transition"}
-    used |= {(x, describe_cell(k.split("|", 1)[1])[1]) for k in sets for x in leaving[k]}
-    fixed = sorted(f"P({m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]})"
-                   + (f" under {m.labels[sid]}" if sid else "")
-                   for (e, sid) in m.transitions if (e, sid) not in used)
-    fixed += sorted(f"{m.labels[st]} {q}" + (f" under {m.labels[sid]}" if sid else "")
-                    for (st, sid), r in m.rewards.items() for q in ("cost", "utility")
-                    if getattr(r, q) is not None and f"{st}|{cell('markov', q, sid)}" not in scalar)
+    def span_key(k: str) -> tuple[str, Span | None, str | None]:
+        qs, sid = describe_cell(k.split("|", 1)[1])
+        q, span = cycles_of(qs)
+        return q, span, sid
+
+    used = {(k.split("|", 1)[0], span_key(k)[2], span_key(k)[1]) for k in scalar if span_key(k)[0] == "transition"}
+    used |= {(x, span_key(k)[2], span_key(k)[1]) for k in sets for x in leaving[k]}
     who = lambda sid: f" under {m.labels[sid]}" if sid else ""  # noqa: E731
-    fixed += sorted(f"{m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]} {HAZARD_WORDS[q]}{who(sid)}"
+    link = lambda e: f"{m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]}"  # noqa: E731
+    fixed = sorted(f"P({link(e)}){who(sid)}" for (e, sid) in m.transitions if (e, sid, None) not in used)
+    fixed += sorted(f"{m.labels[st]} {q}{who(sid)}" for (st, sid), r in m.rewards.items() for q in ("cost", "utility")
+                    if getattr(r, q) is not None and f"{st}|{cell('markov', q, sid)}" not in scalar)
+    fixed += sorted(f"{link(e)} {HAZARD_WORDS[q]}{who(sid)}"
                     for (e, sid), h in m.hazards.items() for q in ("rate", "shape", "hazard_ratio")
                     if getattr(h, q) is not None and f"{e}|{cell('markov', q, sid)}" not in scalar)
-    fixed += sorted(f"P({m.labels[m.edges[e][0]]} → {m.labels[m.edges[e][1]]}), {t.cycles_text()}{who(sid)}"
-                    for (e, sid), ts in m.timed_transitions.items() for t in ts)
+
+    def span(t: Any) -> Span:
+        return (t.from_cycle or 1, t.to_cycle, t.clock)
+
+    fixed += sorted(f"P({link(e)}), {t.cycles_text()}{who(sid)}" for (e, sid), ts in m.timed_transitions.items()
+                    for t in ts if (e, sid, span(t)) not in used)
     fixed += sorted(f"{m.labels[st]} {q}, {r.cycles_text()}{who(sid)}"
                     for (st, sid), rs in m.timed_rewards.items() for r in rs for q in ("cost", "utility")
-                    if getattr(r, q) is not None)
+                    if getattr(r, q) is not None
+                    and f"{st}|{cell('markov', with_cycles(q, span(r)), sid)}" not in scalar)
     return fixed
 
 
