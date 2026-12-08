@@ -11,13 +11,15 @@ A model that is both a loop map and a simulation says two things about a link: i
   lowers it. A '+' link from a draining flow, or a '−' one from a filling flow, disagrees.
 
 The sign is local: an equation whose slope changes sign (a hump, a threshold) is read where the run
-starts. A link whose sign can't be told there (no slope, an equation that fails nearby, a source the
-equation reads only through a SMOOTH or DELAY) is left alone: this reports disagreements, never
-guesses. Pure apart from evaluating the model; ``operations/sd.py`` loads the project.
+starts. A link whose sign can't be told there (no slope, an equation that fails or gives a
+non-finite value nearby, a source the equation reads only through a SMOOTH or DELAY) is left alone:
+this reports disagreements, never guesses. A model that can't be evaluated at its start still has its
+flow links read. Pure apart from evaluating the model; ``operations/sd.py`` loads the project.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from typing import Any
 
@@ -58,8 +60,10 @@ def equation_sign(model: SDModel, source: str, target: str, names: dict[str, Any
             return None
 
     centre, up, down = at(here), at(_shifted(here, +1)), at(_shifted(here, -1))
-    if centre is None:
+    if centre is None or not math.isfinite(centre):
         return None
+    up = up if up is not None and math.isfinite(up) else None
+    down = down if down is not None and math.isfinite(down) else None
     if up is not None and down is not None:
         change = up - down
     elif up is not None:
@@ -67,6 +71,8 @@ def equation_sign(model: SDModel, source: str, target: str, names: dict[str, Any
     elif down is not None:
         change = centre - down
     else:
+        return None
+    if not math.isfinite(change):
         return None
     if abs(change) <= _FLAT * max(abs(centre), abs(up or 0.0), abs(down or 0.0), 1e-300):
         return 0
@@ -82,6 +88,7 @@ def conflicts(
 ) -> list[SignConflict]:
     """The links among ``edges`` whose polarity (``polarity``: link id → '+' / '-') the model contradicts."""
     names: dict[str, Any] | None = None
+    unreadable = False  # the model can't be evaluated at its start: equation signs can't be read, flows still can
     stocks = set(model.stocks)
     out: list[SignConflict] = []
     for e in edges:
@@ -101,11 +108,14 @@ def conflicts(
                     f"{'raises' if fills else 'lowers'} it: the loop map and the stock-and-flow structure "
                     "say opposite things.")))
             continue
+        if unreadable:
+            continue
         if names is None:
             try:
                 names = baseline_names(model)
             except Exception:  # noqa: BLE001 — the model can't be evaluated at its start; nothing to compare
-                return out
+                unreadable = True
+                continue
         sign = equation_sign(model, e.from_id, e.to_id, names)
         if sign in (None, 0) or sign == expected:
             continue

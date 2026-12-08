@@ -117,3 +117,43 @@ def test_a_model_that_does_not_compile_reports_nothing(sd_diagram_root):
     edge = _edge(sd_diagram_root, "Drain Rate", "Outflow")
     set_view_attribute(edge, "cld", "polarity", "-", rationale="test", root=sd_diagram_root)
     assert sd_ops.sign_conflicts(root=sd_diagram_root) == []
+
+
+def test_a_non_finite_reading_gives_no_sign(sd_bathtub_root):
+    """An equation that gives NaN beside the baseline can't say which way it moves (second review, #305)."""
+    import math
+
+    model = sd_ops.compile_project(root=sd_bathtub_root)
+    names = baseline_names(model)
+    ids = {label: i for i, label in model.labels.items()}
+    from latris.operations import sd_polarity
+
+    real = sd_polarity.evaluate_variable
+    try:
+        sd_polarity.evaluate_variable = lambda m, v, n: real(m, v, n) * math.nan
+        assert equation_sign(model, ids["Drain Rate"], ids["Outflow"], names) is None
+        sd_polarity.evaluate_variable = lambda m, v, n: real(m, v, n) * math.inf
+        assert equation_sign(model, ids["Drain Rate"], ids["Outflow"], names) is None
+    finally:
+        sd_polarity.evaluate_variable = real
+
+
+def test_flow_links_are_read_when_the_baseline_cannot_be(sd_bathtub_root, monkeypatch):
+    """A baseline that fails to evaluate skips the equation readings, not the flow links after them."""
+    from types import SimpleNamespace
+
+    from latris.operations import sd_polarity
+
+    model = sd_ops.compile_project(root=sd_bathtub_root)
+    ids = {label: i for i, label in model.labels.items()}
+
+    def broken(_model):
+        raise ValueError("can't evaluate at the start")
+
+    monkeypatch.setattr(sd_polarity, "baseline_names", broken)
+    edges = [  # the information link first, so the baseline is tried before the flow link is reached
+        SimpleNamespace(id="info", from_id=ids["Drain Rate"], to_id=ids["Outflow"], kind="causal"),
+        SimpleNamespace(id="drain", from_id=ids["Outflow"], to_id=ids["Water"], kind="causal"),
+    ]
+    found = sd_polarity.conflicts(model, edges, {"info": "-", "drain": "+"}, model.labels)
+    assert [c.target_id for c in found] == ["drain"]

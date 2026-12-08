@@ -290,7 +290,7 @@ def _contradictions(project: _Project) -> list[GateItem]:
         "contradictions", len(likely),
         f"{len(likely)} link{'s' if len(likely) != 1 else ''} whose polarity contradicts its description "
         "or an equation",
-        fix="fix the description or the polarity of each",
+        fix="fix the polarity of each, or the description or equation it contradicts",
         command="`latris check coherence` lists them",
         area="links",
         examples=element_names(project.substrate, [c.target_id for c in likely])[:5],
