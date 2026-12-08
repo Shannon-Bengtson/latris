@@ -11,12 +11,15 @@ things keep them:
 - git commands are written in ``repo/`` only: nothing outside it calls ``run_git``.
 
 The last two have exceptions, counted per file in ``layering_exceptions.txt``. The counts only go down:
-a file may not gain one, and when one goes the list is lowered in the same change.
+a file may not gain one, and when one goes the list is lowered in the same change. The same file holds
+how many imports the contract against cycles in ``operations`` ignores (``acyclic``), which only goes
+down too.
 """
 
 from __future__ import annotations
 
 import ast
+import tomllib
 from collections import Counter
 from pathlib import Path
 
@@ -32,6 +35,14 @@ def test_the_import_contracts_hold(capsys: pytest.CaptureFixture[str]):
 
     code = cli.lint_imports(config_filename=str(REPO / "pyproject.toml"), no_cache=True, no_logo=True)
     assert code == 0, capsys.readouterr().out[-4000:]
+
+
+def test_a_stale_exception_fails_its_contract():
+    """An ignored import that no longer exists is an error, so its entry goes with it (never hides a cycle)."""
+    config = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    loose = [c["name"] for c in config["tool"]["importlinter"]["contracts"]
+             if c.get("ignore_imports") and c.get("unmatched_ignore_imports_alerting") != "error"]
+    assert loose == [], "set unmatched_ignore_imports_alerting = \"error\" on: " + ", ".join(loose)
 
 
 def _package(path: Path) -> str:
@@ -54,11 +65,22 @@ def _counts() -> dict[str, Counter[str]]:
             elif (isinstance(node, ast.Attribute) and node.attr == "run_git" or
                   isinstance(node, ast.Name) and node.id == "run_git") and not rel.startswith("repo/"):
                 raw_git[rel] += 1
-    return {"private": +private, "run_git": +raw_git}
+    return {"private": +private, "run_git": +raw_git, "acyclic": _acyclic_ignores()}
+
+
+def _acyclic_ignores() -> Counter[str]:
+    """Per package an acyclic contract covers, how many imports it ignores (pyproject.toml)."""
+    config = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    out: Counter[str] = Counter()
+    for contract in config["tool"]["importlinter"]["contracts"]:
+        if contract["type"] == "acyclic_siblings":
+            for ancestor in contract["ancestors"]:
+                out[ancestor.removeprefix("latris.").replace(".", "/")] += len(contract.get("ignore_imports", []))
+    return +out
 
 
 def _listed() -> dict[str, dict[str, int]]:
-    out: dict[str, dict[str, int]] = {"private": {}, "run_git": {}}
+    out: dict[str, dict[str, int]] = {"private": {}, "run_git": {}, "acyclic": {}}
     for line in LIST.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             rule, rel, n = line.split()
@@ -69,6 +91,7 @@ def _listed() -> dict[str, dict[str, int]]:
 @pytest.mark.parametrize("rule, fix", [
     ("private", "make the name public where it lives, or move the code to it"),
     ("run_git", "add a function to repo/git.py that says what is wanted, and call that"),
+    ("acyclic", "don't ignore a new cycle in pyproject.toml: import the shared code from a module both can use"),
 ])
 def test_the_exceptions_only_go_down(rule: str, fix: str):
     counts, listed = _counts()[rule], _listed()[rule]

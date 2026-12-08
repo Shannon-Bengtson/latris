@@ -683,7 +683,7 @@ def _private_imports() -> set[tuple[str, str, str]]:
     found = set()
     for surface in ("cli", "server"):
         for path in (src / surface).rglob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text())):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if not (isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("latris.operations")):
                     continue
                 private_module = any(p.startswith("_") and p != "__init__" for p in node.module.split("."))
