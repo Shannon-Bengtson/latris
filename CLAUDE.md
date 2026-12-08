@@ -220,7 +220,10 @@ how the tests went. Nothing is merged anywhere a person works. A pull request
 from a fork or labelled `hold` isn't taken, a night with the same pull
 requests at the same commits is skipped, and when the combination changes a
 workflow file the sibling check isn't run (the job's token may not push
-one). Never work on `rehearsal/nightly`: it is overwritten. Run it now with
+one). The suite runs the pull requests' code, so it has a job of its own
+with a read-only token; the jobs that push and write the issue run none of
+that code. Keep it that way when you change the workflow. Never work on
+`rehearsal/nightly`: it is overwritten. Run it now with
 `gh workflow run rehearsal.yml`.
 
 ## Keep the notes current

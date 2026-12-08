@@ -2,17 +2,19 @@
 """The nightly rehearsal: do the open pull requests work together?
 
 Each pull request is tested alone, so several can each be green and still clash once they are all
-merged. ``.github/workflows/rehearsal.yml`` runs this each night:
+merged. ``.github/workflows/rehearsal.yml`` runs this each night, in separate jobs:
 
-    python scripts/rehearsal.py combine --out result.json   # merge them into one throwaway commit
+    python scripts/rehearsal.py combine --out result.json      # merge them into one throwaway commit
+    python scripts/rehearsal.py rebuild --result result.json   # the same merges again, on a fresh checkout
     python scripts/rehearsal.py report --result result.json --tests passed --run-url URL
 
 ``combine`` starts from the default branch and merges every open pull request from this repository's
 own branches, oldest first. One that conflicts is left out and named, with the files it conflicts in.
 A pull request from a fork, one labelled ``hold``, and a release's own branches are not taken. It
-leaves the combination checked out; the workflow runs the tests on it and pushes it to the throwaway
-branch ``rehearsal/nightly`` (for the sibling check). ``report`` rewrites the one issue labelled
-``rehearsal`` with what was combined, what conflicted and how the tests went.
+leaves the combination checked out and records each merged pull request's head commit. ``rebuild``
+repeats exactly those merges from the record, so the job that runs the pull requests' code can be a
+different one, with no write access, from the jobs that push and write the issue. ``report`` rewrites
+the one issue labelled ``rehearsal`` with what was combined, what conflicted and how the tests went.
 
 Nothing is merged anywhere a person works: it is a rehearsal, and the order to merge in is still the
 founder's. Standard library, ``git`` and ``gh`` (``GH_TOKEN``).
@@ -31,6 +33,21 @@ LABEL = "rehearsal"
 BRANCH = "rehearsal/nightly"
 SET_MARK = "<!-- rehearsal set {digest} -->"
 NOT_TAKEN_PREFIXES = ("rehearsal/", "latris-", "release/")
+MOST_PULLS = 1000  # more open pull requests than this and the rehearsal stops rather than rehearse a part
+
+TESTS_SAY = {
+    "passed": "**The tests pass on the combination.**",
+    "failed": "**The tests fail on the combination.** Each may pass alone; see the run for which tests.",
+    "skipped": "The tests were not run.",
+}
+SIBLINGS_SAY = {
+    "passed": "The app and the examples work against the combination.",
+    "failed": "**The app or the examples fail against the combination** (the sibling check).",
+    "unpushable": "The app and the examples were not tried against it: a pull request in the set changes a "
+                  "workflow file, which this job may not push to its branch.",
+    "unavailable": "The app and the examples were not tried against it: the sibling check didn't start or "
+                   "didn't finish. That says nothing about the pull requests.",
+}
 
 
 def taken(pulls: list[dict]) -> list[dict]:
@@ -58,16 +75,9 @@ def render(result: dict, *, tests: str, siblings: str, run_url: str) -> str:
     if not merged and not conflicted:
         lines += ["No pull request was open to rehearse.", ""]
     if merged:
-        verdict = {"passed": "**The tests pass on the combination.**",
-                   "failed": "**The tests fail on the combination.** Each may pass alone; see the run for which tests.",
-                   "skipped": "The tests were not run."}.get(tests, f"The tests ended as `{tests}`.")
-        lines += [verdict, ""]
+        lines += [TESTS_SAY.get(tests, f"The tests ended as `{tests}`."), ""]
         if siblings not in ("", "skipped"):
-            lines += [{"passed": "The app and the examples work against the combination.",
-                       "failed": "**The app or the examples fail against the combination** (the sibling check).",
-                       "unpushable": "The app and the examples were not tried against it: a pull request in the "
-                                     "set changes a workflow file, which this job may not push to its branch."}
-                      .get(siblings, f"The sibling check ended as `{siblings}`."), ""]
+            lines += [SIBLINGS_SAY.get(siblings, f"The sibling check ended as `{siblings}`."), ""]
         lines += ["Combined, in this order:", ""]
         lines += [f"- #{pull['number']} {pull['title']}" for pull in merged]
         lines.append("")
@@ -106,15 +116,22 @@ def merge_all(pulls: list[dict], cwd: str | None = None) -> tuple[list[dict], li
         if done.returncode == 0:
             merged.append(pull)
             continue
-        files = _run("git", "diff", "--name-only", "--diff-filter=U", check=False, cwd=cwd).stdout.split()
+        names = _run("git", "diff", "--name-only", "-z", "--diff-filter=U", check=False, cwd=cwd).stdout
         _run("git", "merge", "--abort", check=False, cwd=cwd)
-        conflicted.append({**pull, "files": files})
+        conflicted.append({**pull, "files": [name for name in names.split("\0") if name]})
     return merged, conflicted
 
 
+def _identity() -> None:
+    _run("git", "config", "user.name", "github-actions[bot]")
+    _run("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+
+
 def combine(out: Path) -> int:
-    pulls = json.loads(_run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
+    pulls = json.loads(_run("gh", "pr", "list", "--state", "open", "--limit", str(MOST_PULLS + 1), "--json",
                             "number,title,headRefName,headRefOid,isCrossRepository,labels").stdout)
+    if len(pulls) > MOST_PULLS:
+        raise SystemExit(f"error: more than {MOST_PULLS} open pull requests; not rehearsing a part of them")
     chosen = taken(pulls)
     base = _run("git", "rev-parse", "HEAD").stdout.strip()
     digest = set_digest(base, chosen)
@@ -124,22 +141,39 @@ def combine(out: Path) -> int:
     merged: list[dict] = []
     conflicted: list[dict] = []
     if not unchanged:
-        _run("git", "config", "user.name", "github-actions[bot]")
-        _run("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+        _identity()
         for pull in chosen:
             _run("git", "fetch", "-q", "origin", f"+refs/pull/{pull['number']}/head:refs/rehearsal/{pull['number']}")
         merged, conflicted = merge_all(chosen)
-    keep = ("number", "title", "files")
     result = {
         "base": base, "digest": digest, "unchanged": unchanged,
-        "merged": [{k: v for k, v in pull.items() if k in keep} for pull in merged],
-        "conflicted": [{k: v for k, v in pull.items() if k in keep} for pull in conflicted],
+        "merged": [{"number": p["number"], "title": p["title"], "head": p["headRefOid"]} for p in merged],
+        "conflicted": [{"number": p["number"], "title": p["title"], "files": p["files"]} for p in conflicted],
         "not_taken": sorted(pull["number"] for pull in pulls if pull not in chosen),
     }
     out.write_text(json.dumps(result), encoding="utf-8")
     print(f"unchanged={str(unchanged).lower()}")
     print(f"merged={len(merged)}")
     print(f"conflicted={len(conflicted)}")
+    print(f"result={json.dumps(result)}")  # one line: the record the other jobs work from
+    return 0
+
+
+def rebuild(result_file: Path) -> int:
+    """The recorded merges again, on a fresh checkout of the same base."""
+    result = json.loads(result_file.read_text(encoding="utf-8"))
+    here = _run("git", "rev-parse", "HEAD").stdout.strip()
+    if here != result["base"]:
+        raise SystemExit(f"error: this checkout is at {here[:7]}, and the rehearsal started from {result['base'][:7]}")
+    _identity()
+    for pull in result["merged"]:
+        _run("git", "fetch", "-q", "origin", pull["head"])
+        _run("git", "update-ref", f"refs/rehearsal/{pull['number']}", pull["head"])
+    merged, conflicted = merge_all(result["merged"])
+    if conflicted:
+        numbers = ", ".join(f"#{pull['number']}" for pull in conflicted)
+        raise SystemExit(f"error: the recorded merges no longer apply: {numbers}")
+    print(f"rebuilt {len(merged)} merges")
     return 0
 
 
@@ -161,14 +195,18 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     one = commands.add_parser("combine")
     one.add_argument("--out", type=Path, required=True)
-    two = commands.add_parser("report")
+    two = commands.add_parser("rebuild")
     two.add_argument("--result", type=Path, required=True)
-    two.add_argument("--tests", default="skipped")
-    two.add_argument("--siblings", default="")
-    two.add_argument("--run-url", default="")
+    three = commands.add_parser("report")
+    three.add_argument("--result", type=Path, required=True)
+    three.add_argument("--tests", default="skipped")
+    three.add_argument("--siblings", default="")
+    three.add_argument("--run-url", default="")
     args = parser.parse_args()
     if args.command == "combine":
         return combine(args.out)
+    if args.command == "rebuild":
+        return rebuild(args.result)
     return report(args.result, args.tests, args.siblings, args.run_url)
 
 
