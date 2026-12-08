@@ -265,6 +265,8 @@ Three scheduled runs look at what a push doesn't:
   a type error for more than a week. The same nine machines run each night on the open pull requests
   merged together (the rehearsal, `rehearsal.yml`) and before every release (`publish.yml`), so a test
   that fails on only one of them is named in the `rehearsal` issue before its pull request is merged.
+  A full-matrix run takes over an hour and isn't cancelled by a merge to `main` while it runs (a push
+  only replaces the run of an older push to the same branch or pull request).
 
 - **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
   run, not that anything checked what it computed. `scripts/mutation_report.py` runs
