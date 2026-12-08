@@ -32,4 +32,4 @@ changes behaviour without its docs isn't ready.
 - Open work (to-dos, bugs, backlog) is GitHub issues, not lists in Markdown; docs link to issues. Label them by the scheme in CLAUDE.md → "Labels", and apply `agent-ready` yourself when an issue meets its conditions.
 - No secrets on disk. Never rename the frozen constants (`.graph-tooling`, `latris-sync`).
 - No CI for doc fixes: `[skip ci]` in every commit and the merge title of a docs-only change (CLAUDE.md → "Running tests"); run the tests that read the docs locally.
-- Version bumps go through `scripts/bump-version.sh` — normally via the Publish workflow (`gh workflow run publish.yml -f version=X.Y.Z`), which also tags and publishes. Releasing is the founder's call: never start one without their go-ahead, and confirm the number.
+- Version bumps go through `scripts/bump-version.sh`, run by the Publish workflow, which also tags and publishes. With the `AUTO_RELEASE` variable on it releases main every night by itself, so a merge to `main` is the founder's go-ahead to release and is theirs alone: never merge a pull request, never start a release, never change that variable (CLAUDE.md → "Versioning").

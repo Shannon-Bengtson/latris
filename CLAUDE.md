@@ -251,19 +251,35 @@ bash scripts/bump-version.sh 0.3.1        # bump + commit + tag
 bash scripts/bump-version.sh 0.3.1 --no-tag  # bump + commit only
 ```
 
-**Releasing (the normal way, from anywhere):** run the Publish workflow on
-main with the new version — `gh workflow run publish.yml -f version=X.Y.Z`
-(or Actions → Publish → Run workflow). It runs the bump script, pushes the
-bump commit and the `v*` tag to main, and publishes to PyPI. Watch it with
-`gh run watch`. Before it bumps or publishes anything, its `siblings` job tries
-the commit against the app and the examples ("The four repos and a release");
-a failure there stops the release. Pushing a `v*` tag cut locally still
-publishes too. Either
-way, confirm version numbers with the user rather than choosing
-unilaterally. **Releasing is the founder's call:** a release publishes to
-PyPI and can't be taken back, so never start one (workflow run or tag push)
-without their go-ahead. Pushing or merging to `main` is theirs to approve
-too; work on a branch and open a pull request.
+**Releasing** is the Publish workflow, from main (its header has the detail).
+It runs the bump script, pushes the bump commit and the `v*` tag to main, and
+publishes to PyPI. It starts three ways:
+
+- **Every night (14:07 UTC), by itself,** when the repository variable
+  `AUTO_RELEASE` is `on` and something under `src/` or `pyproject.toml`
+  changed since the last `v*` tag. It chooses the version with
+  `scripts/next_version.py`: a patch, or a minor when a pull request merged
+  since the last release is labelled `enhancement` or closes an issue that
+  is. Never a major.
+- **By hand with no version** (`gh workflow run publish.yml`): the same, now,
+  whatever `AUTO_RELEASE` says.
+- **By hand with a version** (`gh workflow run publish.yml -f
+  version=X.Y.Z`), for a major or to choose the number. Pushing a `v*` tag
+  cut locally still publishes too.
+
+Before it bumps or publishes anything, its `siblings` job tries the commit
+against the app and the examples ("The four repos and a release"), and a
+release whose version it chose also runs the whole test workflow on that
+commit first (a `[skip ci]` merge leaves main untested). A failure in either
+stops the release, and so does main moving after the run began.
+
+**Releasing is the founder's call, and merging is how they make it.** With
+`AUTO_RELEASE` on, what is merged to `main` is on PyPI that night and can't
+be taken back. So a merge to `main` is the founder's alone: work on a branch,
+open a pull request, and never merge it yourself. An agent never starts a
+release (a workflow run or a tag push) and never changes `AUTO_RELEASE`.
+Label a pull request that adds a capability `enhancement`, or link the issue
+that is: that label is what makes the release a minor.
 
 ## The four repos and a release
 
@@ -294,10 +310,13 @@ merges: `gh workflow run siblings.yml --ref <branch>`. It reads the app with
 `SIBLING_DISPATCH_TOKEN` and changes nothing in any repo.
 
 **After a release, the siblings follow**, each as a pull request on branch
-`latris-<version>` that nothing merges by itself: the app re-pins it;
-latris-examples bumps
+`latris-<version>`: the app re-pins it; latris-examples bumps
 `requirements.txt`; latris-site reruns its `tools/build.py` commands and lists
 in the pull request what `--facts` found wrong in its hand-written pages.
+A follow-up that is only what its workflow made merges itself once its own
+checks pass (each sibling's `CLAUDE.md` says which checks); one that needs a
+person waits for them, and so does any labelled `hold`: a failed check, a
+`--facts` finding, a commit someone added to the branch.
 Publish's last job, `follow-ups`, waits until PyPI serves the version, then
 sends each sibling a `latris-released` `repository_dispatch` with the version
 and the release notes; each sibling's `latris-release.yml` opens its pull

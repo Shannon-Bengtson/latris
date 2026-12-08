@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Publish calls this before a release it chose itself (publish.yml, the `ci` job). The event is then
+  # the caller's (schedule or workflow_dispatch), so the full matrix runs on the commit being released.
+  workflow_call:
   schedule:
     - cron: "47 19 * * 0"  # weekly, beside the health check: the full matrix, which pushes don't run
 
