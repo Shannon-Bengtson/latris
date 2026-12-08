@@ -1,0 +1,96 @@
+"""The nightly rehearsal (``scripts/rehearsal.py``): which pull requests it combines, what it does with
+one that conflicts, and what it writes."""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "rehearsal", Path(__file__).resolve().parents[1] / "scripts" / "rehearsal.py")
+assert _spec and _spec.loader
+rehearsal = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rehearsal)
+
+
+def pull(number: int, branch: str, *, fork: bool = False, labels: tuple[str, ...] = (), head: str = "h") -> dict:
+    return {"number": number, "title": f"Change {number}", "headRefName": branch, "headRefOid": head + str(number),
+            "isCrossRepository": fork, "labels": [{"name": name} for name in labels]}
+
+
+def test_it_takes_this_repositorys_open_branches_oldest_first():
+    pulls = [pull(9, "agent/issue-3"), pull(4, "fix-a"), pull(7, "someone/patch", fork=True),
+             pull(5, "agent/issue-1", labels=("hold", "bug")), pull(6, "rehearsal/nightly"),
+             pull(8, "release/v1.2.3"), pull(3, "feature", labels=("enhancement",))]
+    assert [p["number"] for p in rehearsal.taken(pulls)] == [3, 4, 9]
+
+
+def test_the_set_is_named_by_the_base_and_every_head():
+    pulls = [pull(3, "a"), pull(4, "b")]
+    same = rehearsal.set_digest("base", pulls)
+    assert same == rehearsal.set_digest("base", [pull(3, "a"), pull(4, "b")])
+    assert same != rehearsal.set_digest("base2", pulls)
+    assert same != rehearsal.set_digest("base", [pull(3, "a"), pull(4, "b", head="moved")])
+    assert same != rehearsal.set_digest("base", pulls[:1])
+
+
+def git(repo: Path, *args: str) -> str:
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": str(repo / "none"),
+           "GIT_CONFIG_SYSTEM": str(repo / "none"), "PATH": __import__("os").environ["PATH"]}
+    return subprocess.run(["git", *args], cwd=repo, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603, S607
+
+
+def test_a_conflicting_pull_request_is_left_out_and_the_rest_combined(tmp_path: Path, monkeypatch):
+    for name in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
+        monkeypatch.setenv(name, "t")
+    for name in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.setenv(name, "t@example.invalid")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "commit.gpgsign", "false")
+    (repo / "a.txt").write_text("one\n", encoding="utf-8")
+    (repo / "b.txt").write_text("one\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    for number, name, text in ((1, "a.txt", "from 1\n"), (2, "a.txt", "from 2\n"), (3, "b.txt", "from 3\n")):
+        git(repo, "checkout", "-q", "-b", f"pr{number}", "main")
+        (repo / name).write_text(text, encoding="utf-8")
+        git(repo, "commit", "-q", "-am", f"change {number}")
+        git(repo, "update-ref", f"refs/rehearsal/{number}", "HEAD")
+    git(repo, "checkout", "-q", "main")
+
+    merged, conflicted = rehearsal.merge_all([pull(1, "pr1"), pull(2, "pr2"), pull(3, "pr3")], cwd=str(repo))
+
+    assert [p["number"] for p in merged] == [1, 3]
+    assert [(p["number"], p["files"]) for p in conflicted] == [(2, ["a.txt"])]
+    assert (repo / "a.txt").read_text(encoding="utf-8") == "from 1\n"  # the conflict was backed out whole
+    assert (repo / "b.txt").read_text(encoding="utf-8") == "from 3\n"
+    assert git(repo, "status", "--porcelain") == ""
+
+
+RESULT = {"base": "0123456789abcdef", "digest": "feedfacefeedface", "not_taken": [7],
+          "merged": [{"number": 3, "title": "Change 3"}, {"number": 4, "title": "Change 4"}],
+          "conflicted": [{"number": 9, "title": "Change 9", "files": ["src/a.py", "docs/b.md"]}]}
+
+
+def test_the_issue_says_what_combined_what_conflicted_and_how_the_tests_went():
+    text = rehearsal.render(RESULT, tests="failed", siblings="passed", run_url="https://example.invalid/run/1")
+    assert "on top of `0123456`" in text
+    assert "**The tests fail on the combination.**" in text
+    assert "The app and the examples work against the combination." in text
+    assert text.index("- #3 Change 3") < text.index("- #4 Change 4") < text.index("- #9 Change 9")
+    assert "conflicts in `src/a.py`, `docs/b.md`" in text
+    assert "Not rehearsed: #7" in text and "Nothing was merged." in text
+    assert rehearsal.SET_MARK.format(digest="feedfacefeedface") in text
+
+
+def test_a_passing_night_and_an_empty_one():
+    clean = {**RESULT, "conflicted": [], "not_taken": []}
+    text = rehearsal.render(clean, tests="passed", siblings="", run_url="u")
+    assert "**The tests pass on the combination.**" in text and "Left out" not in text and "sibling" not in text
+    assert "were not tried against it" in rehearsal.render(clean, tests="passed", siblings="unpushable", run_url="u")
+    empty = {**clean, "merged": []}
+    assert "No pull request was open to rehearse." in rehearsal.render(empty, tests="skipped", siblings="", run_url="u")

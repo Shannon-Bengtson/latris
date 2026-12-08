@@ -1,0 +1,125 @@
+name: Rehearsal
+
+# Do the open pull requests work together? Each is tested alone, so several
+# can each be green and still clash once they are all merged. Every night
+# this merges every open pull request from this repository's own branches,
+# oldest first, into one throwaway commit (scripts/rehearsal.py), runs the
+# test suite on it, tries the app and the examples against it (the sibling
+# check, on the throwaway branch rehearsal/nightly), and rewrites the one
+# issue labelled `rehearsal` with what combined, what conflicted and how the
+# tests went.
+#
+# Nothing is merged anywhere a person works. A pull request that conflicts is
+# left out and named. A pull request from a fork is never taken (its code
+# would run here), nor one labelled `hold`. The night is skipped when the set
+# of pull requests is the one already rehearsed.
+#
+# The tests run the pull requests' code, so the job's token is given only to
+# the steps that need it and is not left in the checkout. That token may not
+# push a change to a workflow file: when the combination changes one, the
+# sibling check is not run and the issue says so.
+#
+#   gh workflow run rehearsal.yml          # now, by hand
+
+on:
+  schedule:
+    - cron: "7 13 * * *"  # about midnight in Sydney during daylight saving, after the evening's agents
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rehearsal
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: merge them together and test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      actions: write        # start the sibling check on the throwaway branch
+      contents: write       # push rehearsal/nightly
+      issues: write         # rewrite the rehearsal issue
+      pull-requests: read
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Checkout main (with history)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge the open pull requests together
+        id: combine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp scripts/rehearsal.py "$RUNNER_TEMP/rehearsal.py"   # main's copy, whatever the merges change
+          python3 "$RUNNER_TEMP/rehearsal.py" combine --out "$RUNNER_TEMP/result.json" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        if: steps.combine.outputs.unchanged != 'true' && steps.combine.outputs.merged != '0'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: The test suite on the combination
+        id: tests
+        if: steps.combine.outputs.unchanged != 'true' && steps.combine.outputs.merged != '0'
+        continue-on-error: true
+        env:
+          LATRIS_AI_MOCK: "1"
+        run: |
+          python -m pip install -e ".[server,data,dev]"
+          python -m ruff check src tests
+          python -m pytest -n auto --reruns 2 --reruns-delay 1 --only-rerun GitError -q
+
+      # A push made with this token starts no other workflow, so the sibling
+      # check is started by hand on the throwaway branch, and waited for.
+      - name: The app and the examples against the combination
+        id: siblings
+        if: steps.combine.outputs.unchanged != 'true' && steps.combine.outputs.merged != '0'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git diff --quiet "$GITHUB_SHA" HEAD -- .github/workflows; then
+            echo "result=unpushable" >> "$GITHUB_OUTPUT"
+            echo "Sibling check not run: the combination changes a workflow file." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/rehearsal/nightly"
+          sha="$(git rev-parse HEAD)"
+          gh workflow run siblings.yml --ref rehearsal/nightly
+          run=""
+          for _ in $(seq 1 20); do
+            run="$(gh run list --workflow siblings.yml --branch rehearsal/nightly --event workflow_dispatch --limit 5 \
+              --json databaseId,headSha --jq "[.[] | select(.headSha == \"$sha\")][0].databaseId // empty")"
+            [ -n "$run" ] && break
+            sleep 15
+          done
+          [ -n "$run" ] || { echo "The sibling check didn't start." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          echo "Sibling check: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run}" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run" --exit-status --interval 60 > /dev/null
+
+      - name: Rewrite the rehearsal issue
+        if: steps.combine.outputs.unchanged != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTS: ${{ steps.tests.outcome }}
+          SIBLINGS: ${{ steps.siblings.outcome }}
+          SIBLINGS_RESULT: ${{ steps.siblings.outputs.result }}
+        run: |
+          word() { case "$1" in success) echo passed;; failure) echo failed;; *) echo skipped;; esac; }
+          python3 "$RUNNER_TEMP/rehearsal.py" report --result "$RUNNER_TEMP/result.json" \
+            --tests "$(word "$TESTS")" --siblings "${SIBLINGS_RESULT:-$(word "$SIBLINGS")}" --run-url "$RUN_URL"
+
+      - name: Nothing new to rehearse
+        if: steps.combine.outputs.unchanged == 'true'
+        run: echo "The same pull requests at the same commits were rehearsed already; nothing was run." | tee -a "$GITHUB_STEP_SUMMARY"
