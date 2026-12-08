@@ -1,5 +1,7 @@
 # Exceptions to tests/test_layering.py, per file: `<rule> <file> <count>`. The counts only go down.
 # private: imports of another package's private name. run_git: git commands written outside repo/ (none now).
+# acyclic: imports the contract against cycles in that package ignores (pyproject.toml, [tool.importlinter]).
+acyclic operations 91
 private exporters/report/context.py 1
 private operations/ai_calls.py 1
 private operations/formalisms/bn.py 1

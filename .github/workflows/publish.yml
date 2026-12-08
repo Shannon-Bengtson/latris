@@ -1,15 +1,38 @@
 name: Publish
 
-# Build a release and publish it to PyPI. Two ways in:
+# Build a release and publish it to PyPI. Three ways in:
 #
-# 1. From Actions (the normal way): Actions → Publish → Run workflow on main,
-#    with the new version. The run bumps src/latris/__init__.py with
-#    scripts/bump-version.sh, pushes the bump commit and the v<version> tag to
-#    main, then builds and publishes. Or from a terminal:
+# 1. Every night, when the repository variable AUTO_RELEASE is `on` and
+#    something under src/ or pyproject.toml changed since the last v* tag.
+#    Merging to main is the founder's go-ahead for that night's release. The
+#    `plan` job chooses the version (scripts/next_version.py: a patch, or a
+#    minor when a pull request merged since the last release is an
+#    `enhancement` or closes one; never a major). Set AUTO_RELEASE to anything
+#    else, or delete it, and no night releases.
+#
+#    The night's run is started by a Claude scheduled task ("Latris clock:
+#    release", 14:05 UTC) with a plain `gh workflow run publish.yml`, because
+#    GitHub's own scheduler starts this account's jobs hours late or not at
+#    all. The schedule below stays as a second start: a run that finds nothing
+#    new since the last release stops at once.
+#
+# 2. From Actions: Actions → Publish → Run workflow on main. With a version it
+#    releases that version. With none it does what the night's run would, and
+#    like the night's run it releases only when AUTO_RELEASE is `on`; tick
+#    "anyway" to release whatever AUTO_RELEASE says. Or from a terminal:
 #
 #      gh workflow run publish.yml -f version=0.19.0
+#      gh workflow run publish.yml                     # the night's run, now
+#      gh workflow run publish.yml -f anyway=true      # version chosen, AUTO_RELEASE or not
 #
-# 2. From a tag pushed by hand (cut with scripts/bump-version.sh):
+#    A plain run can't release with AUTO_RELEASE off, so the scheduled task
+#    that starts it can't either: releasing regardless takes a typed version
+#    or `anyway`, which that task never passes.
+#
+#    The run bumps src/latris/__init__.py with scripts/bump-version.sh, pushes
+#    the bump commit and the v<version> tag to main, then builds and publishes.
+#
+# 3. From a tag pushed by hand (cut with scripts/bump-version.sh):
 #
 #      git push origin main v0.3.1
 #
@@ -22,6 +45,12 @@ name: Publish
 #   https://pypi.org/manage/project/latris/settings/publishing/
 #   GitHub publisher: owner Shannon-Bengtson, repo latris,
 #   workflow publish.yml, no environment.
+#
+# A release whose version was chosen for it is one nobody looked at first, so
+# the `ci` job runs the whole test workflow (ci.yml, the full matrix) on the
+# exact commit before anything else: a `[skip ci]` merge leaves main untested.
+# A release with a typed version skips it, as before. And nothing is bumped if
+# main moved after the run began: what was tested is what is released.
 #
 # Before anything is bumped or published, the `siblings` job (siblings.yml)
 # builds this commit's wheel and runs the app's tests and the examples'
@@ -40,17 +69,29 @@ name: Publish
 # read/write on the three sibling repos. A dispatch that fails turns this job
 # red and is listed in the run summary. PyPI publishing has finished by then,
 # so rerun only this job, or run the sibling's workflow by hand.
+#
+# When a check, the upload or a follow-up request fails, the `report` job
+# opens the issue that gets it fixed (scripts/release_report.py): here, with
+# `priority` and `agent-ready`, for the library's own tests; in the app's
+# repository (a `latris-release-failed` event, sent with the same token) for
+# the app and the examples.
 
 on:
   push:
     tags:
       - "v*"
+  schedule:
+    - cron: "7 14 * * *"  # 1:07am in Sydney during daylight saving; releases only when AUTO_RELEASE is `on`
   workflow_dispatch:
     inputs:
       version:
-        description: "New version, e.g. 0.19.0 (no leading v)"
-        required: true
+        description: "New version, e.g. 0.19.0 (no leading v). Empty: chosen from what merged since the last release"
+        required: false
         type: string
+      anyway:
+        description: "With no version: release even when AUTO_RELEASE is not on"
+        type: boolean
+        default: false
       skip_siblings:
         description: "Publish without trying the app and the examples against it first"
         type: boolean
@@ -61,17 +102,91 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: whether to release, and which version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read          # the labels of the issues a pull request closes
+      pull-requests: read   # the labels of what merged since the last release
+    outputs:
+      go: ${{ steps.plan.outputs.go }}
+      version: ${{ steps.plan.outputs.version }}
+      chosen: ${{ steps.plan.outputs.chosen }}
+    steps:
+      - name: Only from main
+        if: github.event_name != 'push' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Publish from main (this run is on ${GITHUB_REF})."
+          exit 1
+
+      - name: Checkout (with tags)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Decide
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_ANYWAY: ${{ inputs.anyway }}
+          AUTO_RELEASE: ${{ vars.AUTO_RELEASE }}
+        run: |
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          out() { echo "$1" >> "$GITHUB_OUTPUT"; }
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            out "go=true"; out "version=${GITHUB_REF_NAME#v}"; out "chosen=false"
+            say "Releasing ${GITHUB_REF_NAME#v}, from the tag pushed by hand."
+            exit 0
+          fi
+          if [ -n "$INPUT_VERSION" ]; then
+            out "go=true"; out "version=${INPUT_VERSION}"; out "chosen=false"
+            say "Releasing ${INPUT_VERSION}, as asked."
+            exit 0
+          fi
+          out "chosen=true"
+          # A run with no version is the night's run, whoever started it (the schedule, the scheduled
+          # task's `gh workflow run`, a person): AUTO_RELEASE decides, unless `anyway` was asked for.
+          if [ "$AUTO_RELEASE" != on ] && [ "$INPUT_ANYWAY" != true ]; then
+            out "go=false"
+            say "No release: the repository variable AUTO_RELEASE is not \`on\`. To release regardless, run with \`-f anyway=true\` or a version."
+            exit 0
+          fi
+          last="$(git describe --tags --abbrev=0 --match 'v[0-9]*')"
+          if git diff --quiet "$last" HEAD -- src pyproject.toml; then
+            out "go=false"
+            say "No release: nothing under src/ or in pyproject.toml changed since ${last}."
+            exit 0
+          fi
+          python3 scripts/next_version.py > "$RUNNER_TEMP/next.txt"
+          version="$(sed -n 's/^version=//p' "$RUNNER_TEMP/next.txt")"
+          out "go=true"; out "version=${version}"
+          say "Releasing ${version} (a $(sed -n 's/^bump=//p' "$RUNNER_TEMP/next.txt") after ${last#v}): $(sed -n 's/^because=//p' "$RUNNER_TEMP/next.txt")."
+
+  ci:
+    name: the tests on this commit
+    needs: plan
+    # Only for a version this run chose: nobody looked at that release first.
+    if: ${{ needs.plan.outputs.go == 'true' && needs.plan.outputs.chosen == 'true' }}
+    uses: ./.github/workflows/ci.yml
+
   siblings:
     name: the app and the examples against this latris
-    if: ${{ !inputs.skip_siblings }}
+    needs: plan
+    if: ${{ needs.plan.outputs.go == 'true' && !inputs.skip_siblings }}
     uses: ./.github/workflows/siblings.yml
     secrets: inherit
 
   publish:
     name: build + publish to PyPI
-    needs: siblings
-    # Runs when siblings passed, or was skipped on purpose; never when it failed.
-    if: ${{ !cancelled() && (needs.siblings.result == 'success' || needs.siblings.result == 'skipped') }}
+    needs: [plan, ci, siblings]
+    # Runs when there is something to release and each check passed, or was skipped on purpose;
+    # never when one failed.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.go == 'true'
+          && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+          && (needs.siblings.result == 'success' || needs.siblings.result == 'skipped') }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -81,16 +196,21 @@ jobs:
       # Allow the pypa publish action to verify the package provenance.
       id-token: write
     steps:
-      - name: Only from main
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Run Publish from main (this run is on ${GITHUB_REF})."
-          exit 1
-
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      # The tests and the sibling check ran on the commit this run began with.
+      - name: main has not moved since the checks
+        if: github.event_name != 'push'
+        run: |
+          git fetch -q origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "::error::main moved after this run began (it checked ${GITHUB_SHA}). Nothing was bumped or published; run Publish again."
+            echo "Not released: main moved after this run began, so what was checked is no longer main. The next run takes it." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -98,9 +218,9 @@ jobs:
           python-version: "3.12"
 
       - name: Bump, commit and tag
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'push'
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -110,13 +230,8 @@ jobs:
       - name: Version
         id: version
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            echo "version=${INPUT_VERSION}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          fi
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Install build
         run: python -m pip install build
@@ -202,3 +317,33 @@ jobs:
             fi
           done
           exit "$failed"
+
+  report:
+    # A release that fails publishes nothing, and nothing else asks anyone to fix it. This opens the
+    # issue (scripts/release_report.py): here for the library's own tests, labelled `priority` and
+    # `agent-ready` so that night's backlog agents take it first; in the app's repository for the app
+    # and the examples. A failed `plan` is a run started wrongly, not a release that failed.
+    name: open an issue when the release fails
+    needs: [plan, ci, siblings, publish, follow-ups]
+    if: >-
+      ${{ always() && !cancelled()
+          && (needs.ci.result == 'failure' || needs.siblings.result == 'failure'
+              || needs.publish.result == 'failure' || needs.follow-ups.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # the failed jobs and their logs
+      issues: write   # the issue
+    steps:
+      - name: Checkout (the script only)
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/release_report.py
+          sparse-checkout-cone-mode: false
+
+      - name: Open or rewrite the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TOKEN: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python3 scripts/release_report.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --version "$VERSION"

@@ -102,7 +102,7 @@ what to do.
 | `tests/server/test_responses_are_typed.py` | Every route says what its JSON response is (#187): no 2xx JSON response in the OpenAPI document is free-form (a `dict[str, Any]`, or a list of them), since the app's API types are generated from it. A route built from an operation declares its `output`; a hand-written route's model subclasses `routes/_envelope.py::Response`, which forbids extra fields, so a model that misses one fails the route's tests rather than FastAPI dropping the field; a file or text download declares its `response_class`. The `Result` envelope's `commit_sha` is required in every response schema. |
 | `tests/exporters/test_pack_coverage.py` | Every report pack shows the sections it declares and no others: the exporter's sections (`exporters/report/assemble.py::SECTIONS`) are exactly the ones a pack can name (`exporters/packs.py::ALL_SECTIONS`), a pack names only those and places each in a part, and on a project with something in every section (`latris.testing.build_full_report`) each pack's report has each of its sections and none of the rest. What a section shows is written in the test, not read back from the exporter. A pack that names a section nobody writes, or a new section no pack list names, would otherwise render without an error and without the section. |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
-| `tests/test_layering.py` | The layers hold: the import contracts in `pyproject.toml` (`[tool.importlinter]`, run with import-linter from the `dev` extra) pass; no module imports another package's private name, beyond the per-file counts in `tests/layering_exceptions.txt`, which only go down; nothing outside `repo/` calls `run_git`; and `.graph-tooling` is spelled as a path in `repo/layout.py` only. |
+| `tests/test_layering.py` | The layers hold: the import contracts in `pyproject.toml` (`[tool.importlinter]`, run with import-linter from the `dev` extra) pass; no module imports another package's private name, beyond the per-file counts in `tests/layering_exceptions.txt`, which only go down; the contract against cycles inside `operations/` ignores no more imports than that file's `acyclic` line, which only goes down too; nothing outside `repo/` calls `run_git`; and `.graph-tooling` is spelled as a path in `repo/layout.py` only. |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
 
 ### Ratchets
@@ -233,26 +233,40 @@ gallery and library build. Publish runs it first and stops if it fails (CLAUDE.m
 a release"). To try a change against the siblings before it merges, run it on the branch:
 `gh workflow run siblings.yml --ref <branch>`. It changes nothing in any repo.
 
+## When `main` is red
+
+CI failing on `main` is run once more by itself (`ci-alarm.yml`, `scripts/ci_alarm.py`). A second failure
+opens the `ci-red` issue, which names the tests and machines and is the first thing to fix; a pass on the
+second attempt files each test that failed the first time as `flaky`. A test in a `flaky` issue is fixed
+at its cause (what it waits for, what it shares), never with a retry or a longer timeout. CLAUDE.md →
+"When `main` is red".
+
 ## Weekly
 
 Three scheduled runs look at what a push doesn't:
 
 - **Health check** (`.github/workflows/health.yml`, Monday morning in Australia): `scripts/health_report.py`
   runs the suite against today's releases of every dependency (with coverage, and the ten least-covered
-  files, so the trend shows), audits the dependencies for known
+  files, so the trend shows), times it against the limit in `tests/suite_minutes.txt` (minutes, a number
+  that only goes down) and lists its slowest tests, audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
   test oracle says "for tests" in its docstring and is left out), duplication (jscpd), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
   of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
   name a closed issue (`--docs`; it needs the network, so it isn't in the suite). The report is the run's summary page, kept as an artifact for 90 days. It fails
-  only on a known vulnerability or a failing test; then it opens an issue labelled `health-check` (or
-  comments on the open one) and closes it when a run passes. Each run also rewrites one open issue labelled
+  on a known vulnerability, a failing test, a suite over its time limit or not finished in 40 minutes, or a section that
+  crashed, and is cancelled if it outruns the job's limit; any of these opens an issue labelled
+  `health-check` (or comments on the open one), which closes when a run passes. Each run also rewrites one open issue labelled
   `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
   what needs doing. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
 - **The full matrix**: CI (`ci.yml`) runs on all three operating systems and three Python versions (3.11,
   3.12, 3.14) on the same morning, which pushes don't. It starts mypy from cold, so its cache can't hide
-  a type error for more than a week.
+  a type error for more than a week. The same nine machines run each night on the open pull requests
+  merged together (the rehearsal, `rehearsal.yml`) and before every release (`publish.yml`), so a test
+  that fails on only one of them is named in the `rehearsal` issue before its pull request is merged.
+  A full-matrix run takes over an hour and isn't cancelled by a merge to `main` while it runs (a push
+  only replaces the run of an older push to the same branch or pull request).
 
 - **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
   run, not that anything checked what it computed. `scripts/mutation_report.py` runs

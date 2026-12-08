@@ -22,20 +22,42 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
+import tomllib
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path.cwd()
 
 
-def run(cmd: list[str], *, cwd: Path | None = None, timeout: int = 1800) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True, timeout=timeout)
+def run(cmd: list[str], *, cwd: Path | None = None, timeout: int = 1800,
+        group: bool = False) -> subprocess.CompletedProcess:
+    if not group or os.name != "posix":
+        return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True, timeout=timeout)
+    # In a process group of its own, so that a timeout stops its children too: pytest's xdist workers keep
+    # the output pipes open, and subprocess.run, having killed only pytest, would wait on them for ever.
+    with subprocess.Popen(cmd, cwd=cwd or ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          start_new_session=True) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
+# The suite's limit, inside the workflow's timeout-minutes so that a slow suite still leaves time
+# for the other sections and the report is published: a run the job limit cancels reports nothing.
+TEST_TIMEOUT = 40 * 60
 
 
 def have(tool: str) -> bool:
@@ -45,7 +67,7 @@ def have(tool: str) -> bool:
 class Report:
     def __init__(self) -> None:
         self.lines: list[str] = []
-        self.failed = False  # a known vulnerability: the run goes red
+        self.failed = False  # a known vulnerability, a failing or unfinished suite: the run goes red
         self.headline: list[str] = []  # one line per section, at the top
 
     def section(self, title: str) -> None:
@@ -283,8 +305,10 @@ def layering(rep: Report) -> None:
     if result is None:
         rep.add("_No contracts are set._")
         return
-    ignored = len(re.findall(r"^\s*\"[\w.]+ -> [\w.]+\",?", Path("pyproject.toml").read_text(encoding="utf-8"), re.M))
-    rep.add(f"{result.group(1).rstrip('.')}; {ignored} listed exception(s).",
+    contracts = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["tool"]["importlinter"]["contracts"]
+    ignored = sum(len(c.get("ignore_imports", [])) for c in contracts)
+    rep.add(f"{result.group(1).rstrip('.')}; {ignored} listed exception(s):", "",
+            *(f"- {c['name']}: {len(c.get('ignore_imports', []))}" for c in contracts),
             *(f"- `{ln.strip()}`" for ln in out.stdout.splitlines() if " -> " in ln))
     rep.note("Layering contracts", f"{result.group(1).rstrip('.')}; {ignored} exception(s)")
 
@@ -310,11 +334,24 @@ def duplication(rep: Report, label: str, src: str, ignore: str = "") -> None:
 # ── Tests and the ratchets ───────────────────────────────────────────────────
 
 
-def tests_and_coverage(rep: Report, pytest_args: list[str]) -> None:
+def tests_and_coverage(rep: Report, pytest_args: list[str], limit_file: str = "") -> None:
     rep.section("Tests and coverage (with today's dependency versions)")
     cov_json = ROOT / ".health-coverage.json"
-    out = run([sys.executable, "-m", "pytest", *pytest_args, "-q", "-p", "no:cacheprovider", "--cov",
-               "--cov-report=term", f"--cov-report=json:{cov_json}", "--cov-fail-under=0"], timeout=3600)
+    started = time.monotonic()
+    try:
+        out = run([sys.executable, "-m", "pytest", *pytest_args, "-q", "-p", "no:cacheprovider", "--cov",
+                   "--cov-report=term", f"--cov-report=json:{cov_json}", "--cov-fail-under=0",
+                   "--durations=15", "--durations-min=1"],
+                  timeout=TEST_TIMEOUT, group=True)
+        seconds = time.monotonic() - started
+    except subprocess.TimeoutExpired:
+        minutes = TEST_TIMEOUT // 60
+        rep.add(f"**The suite didn't finish within {minutes} minutes**, so it was stopped and has no "
+                "result or coverage this week. Find the slow tests (`pytest --durations=30`) and speed "
+                "them up: a suite this slow also costs every pull request that runs it.")
+        rep.failed = True
+        rep.note("Tests", f"❌ didn't finish within {minutes} minutes")
+        return
     summary = next((ln for ln in reversed(out.stdout.splitlines()) if re.search(r"\d+ (passed|failed)", ln)), "")
     total = next((ln.split()[-1] for ln in out.stdout.splitlines() if ln.startswith("TOTAL")), "?")
     failures = [ln for ln in out.stdout.splitlines() if ln.startswith(("FAILED", "ERROR"))]
@@ -326,6 +363,7 @@ def tests_and_coverage(rep: Report, pytest_args: list[str]) -> None:
     if failures or out.returncode:
         rep.failed = True
     rep.note("Tests", ("❌ " if failures or out.returncode else "✅ ") + f"{summary.strip('= ')}; coverage {total}")
+    suite_time(rep, seconds, out.stdout, limit_file)
 
 
 def least_covered(rep: Report, cov_json: Path, *, count: int = 10, min_statements: int = 40) -> None:
@@ -345,6 +383,46 @@ def least_covered(rep: Report, cov_json: Path, *, count: int = 10, min_statement
         rep.add("", f"The {len(rows)} least-covered files ({min_statements} statements and over):", "")
         rep.table(["Coverage", "Statements", "Missing", "File"],
                   [[f"{pct:.0f}%", n, miss, f"`{name}`"] for pct, n, miss, name in rows])
+
+
+SLOWEST = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s+(call|setup|teardown)\s+(\S+)")
+
+
+def read_minutes_limit(name: str) -> float | None:
+    """The number in a limit file (its first line that isn't blank or a comment), or None without a file."""
+    path = Path(name) if name else None
+    if path is None or not path.exists():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            return float(line.split()[0])
+    return None
+
+
+def suite_time(rep: Report, seconds: float, output: str, limit_file: str = "") -> None:
+    """How long the suite took, against a limit that only goes down, and its slowest tests. A suite gets
+    slow one test at a time, and without this nothing says so until a run times out."""
+    rep.section("Test time")
+    minutes = seconds / 60
+    limit = read_minutes_limit(limit_file)
+    over = limit is not None and minutes > limit
+    took = f"The suite took **{minutes:.1f} minutes** here, with coverage"
+    if limit is None:
+        rep.add(took + ".")
+    else:
+        rep.add(took + f"; the limit is {limit:g} (`{limit_file}`, a number that only goes down).")
+        if over:
+            rep.add("", "**Over the limit.** Speed up the slowest tests below; don't raise the limit.")
+            rep.failed = True
+        elif minutes * 1.5 < limit:
+            rep.add("", f"There is room to lower the limit to {math.ceil(minutes * 1.25)}.")
+    slowest = [found.groups() for found in map(SLOWEST.match, output.splitlines()) if found]
+    if slowest:
+        rep.add("", "The slowest tests (a second and over):", "")
+        rows = [[secs, part, f"`{test[:140]}`"] for secs, part, test in slowest[:15]]
+        rep.table(["Seconds", "Part", "Test"], rows)
+    within = f" (limit {limit:g})" if limit is not None else ""
+    rep.note("Test time", ("❌ " if over else "✅ ") + f"{minutes:.1f} min{within}")
 
 
 def ratchets(rep: Report, files: list[str]) -> None:
@@ -428,6 +506,8 @@ def main() -> int:
     ap.add_argument("--npm", help="a folder with package.json to audit")
     ap.add_argument("--js-src", help="a JS/TS source folder to measure duplication in")
     ap.add_argument("--pytest-args", default="", help="arguments for the test run, e.g. 'tests -n auto'")
+    ap.add_argument("--suite-minutes", default="",
+                    help="a file holding the most minutes the suite may take; the number only goes down")
     ap.add_argument("--skip-tests", action="store_true", help="leave out the test run (quicker, for trying it)")
     ap.add_argument("--tests", default="tests", help="the tests folder, for the code only the tests call")
     ap.add_argument("--docs", action="append", default=[], help="docs to check status lines in (repeat)")
@@ -448,7 +528,7 @@ def main() -> int:
     if args.npm:
         steps.append(lambda: npm_dependencies(rep, Path(args.npm)))
     if not args.skip_tests:
-        steps.append(lambda: tests_and_coverage(rep, args.pytest_args.split()))
+        steps.append(lambda: tests_and_coverage(rep, args.pytest_args.split(), args.suite_minutes))
     steps += [lambda: security_patterns(rep, args.src), lambda: complexity(rep, args.src),
               lambda: sizes(rep, args.src), lambda: dead_code(rep, args.src),
               lambda: test_only_code(rep, args.src, args.tests), dup,
@@ -460,6 +540,7 @@ def main() -> int:
             step()
         except Exception as exc:  # noqa: BLE001 — one tool's failure is reported, and the rest still run
             rep.add("", f"_This section failed: {type(exc).__name__}: {exc}_")
+            rep.failed = True
 
     text = rep.markdown(args.title)
     print(text)

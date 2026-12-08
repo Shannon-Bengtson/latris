@@ -253,9 +253,9 @@ def test_cli_brief_record_review(project, tmp_path):
     out = runner.invoke(app, ["--json", "analyse", "brief", "Exercise", "Heart health", "-d", "survey", "--column",
                               "Exercise=exercise_hours"])
     assert out.exit_code == 0, out.output
-    path.write_text(out.output)
+    path.write_text(out.output, encoding="utf-8")  # the brief names a backdoor path with an arrow
     assert json.loads(out.output)["result"]["adjustment"]["recommended"]["set"] == ["Age"]
-    assert json.loads(path.read_text())["result"]["data"]["columns"]["Exercise"] == "exercise_hours"
+    assert json.loads(path.read_text(encoding="utf-8"))["result"]["data"]["columns"]["Exercise"] == "exercise_hours"
     assert runner.invoke(app, ["analyse", "brief", "Exercise", "Heart health", "--column", "oops"]).exit_code != 0
     runner.invoke(app, ["analyse", "estimate", "Exercise", "Heart health", "-d", "survey", "--column",
                         "Exercise=exercise_hours"])

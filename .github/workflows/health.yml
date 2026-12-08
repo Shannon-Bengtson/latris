@@ -3,9 +3,10 @@ name: Weekly health check
 # The code-quality review that isn't run on every push (scripts/health_report.py): known vulnerabilities
 # in the dependencies, risky patterns, complexity, size, duplication, dead code, type errors and the
 # ratchet lists, and the whole suite against today's releases of every dependency. The report is the
-# run's summary page. A run fails only on a known vulnerability, or a test that fails with today's
-# dependencies; then it opens an issue labelled `health-check` (or comments on the open one), and
-# closes it once a run passes. Scheduled runs start from the default branch only.
+# run's summary page. A run fails on a known vulnerability, a test that fails with today's
+# dependencies, a suite that didn't finish in its time limit or a section that crashed, and is cancelled
+# if it outruns the job's; then it opens an issue labelled `health-check` (or comments on the open one),
+# and closes it once a run passes. Scheduled runs start from the default branch only.
 on:
   schedule:
     - cron: "23 19 * * 0"  # Sunday 19:23 UTC: Monday morning in Australia, ready for the week
@@ -23,7 +24,7 @@ jobs:
   report:
     name: health report
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75  # the suite stops at 40 (scripts/health_report.py), leaving time to publish
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -65,6 +66,7 @@ jobs:
             --ratchet tests/complexity_exceptions.txt --ratchet tests/type_errors.txt \
             --ratchet tests/server/untested_routes.txt --ratchet worked_example/not_in_worked_example.txt \
             --ratchet tests/wording_exceptions.txt \
+            --suite-minutes tests/suite_minutes.txt \
             --out health-report.md
 
       - name: Keep the report
@@ -98,13 +100,18 @@ jobs:
           fi
 
       - name: Open or update the health-check issue
-        if: failure() && github.event_name == 'schedule'
+        # cancelled() too: a run stopped by the job's time limit publishes no report, so it must not pass silently
+        if: (failure() || cancelled()) && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh label create health-check --color D93F0B --description "Weekly health check" 2>/dev/null || true
-          body="The weekly health check failed: a known vulnerability in a dependency, or a test that fails with today's releases. Report: $RUN_URL"
+          if [ "${{ job.status }}" = "cancelled" ]; then
+            body="The weekly health check was cancelled before it finished (most likely the job's time limit), so no report was published this week. Run: $RUN_URL"
+          else
+            body="The weekly health check failed: a known vulnerability in a dependency, a test that fails with today's releases, a suite that didn't finish in time, or a section that crashed. Report: $RUN_URL"
+          fi
           number=$(gh issue list --label health-check --state open --json number --jq '.[0].number')
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"

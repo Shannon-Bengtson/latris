@@ -416,6 +416,18 @@ rules, no module imports another package's private name (with a per-file list of
 shrinks, `tests/layering_exceptions.txt`), and nothing outside `repo/` calls `run_git`. It also
 keeps the `.graph-tooling` path in `repo/layout.py` alone.
 
+Inside `operations/`, the modules and subpackages import each other without cycles: a third contract
+(`acyclic_siblings`) holds it, with the imports that cut today's cycles as its exceptions. That list only
+shrinks (its length is in `tests/layering_exceptions.txt`); an entry that no longer matches an import
+fails the contract, so the change that removes a cycle removes its entry. When two modules need each
+other, move what they share into a module both can import, rather than adding an exception.
+
+**Imports inside a function.** One is for an optional or heavy third-party dependency (`scipy`,
+`pgmpy`, `pandas`) or for the CLI's start-up time, with a comment saying which. It doesn't break a
+cycle between latris modules: import-linter sees it, so a cycle inside `operations/` hidden that way is
+still one of the contract's exceptions. The weekly health report counts them (`PLC0415`) and lists each contract's
+exceptions, so the trend shows.
+
 ## Operations, described once
 
 Each user-facing operation is declared once, in `operations/specs/<group>.py`, with

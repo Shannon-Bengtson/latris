@@ -1,0 +1,39 @@
+name: Review
+
+# `/review` on a pull request, from the repository owner, asks for a second,
+# adversarial review by a different model (Kimi): pr-review.yml in the latris
+# repository does it. `/review again` asks for a round after the two.
+#
+# This starts on every comment and skips its job, at no cost, unless the
+# comment is that command on an open pull request. Anyone can comment on a
+# public repository, so the command counts only from the owner's account
+# (the scheduled agents post from that account too, and ask for a review of
+# their own drafts this way). The job never runs the pull request's code.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  second-review:
+    if: >-
+      github.event.issue.pull_request
+      && github.event.issue.state == 'open'
+      && github.event.comment.user.login == github.repository_owner
+      && github.event.comment.author_association == 'OWNER'
+      && startsWith(github.event.comment.body, '/review')
+    concurrency:
+      group: second-review-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: Shannon-Bengtson/latris/.github/workflows/pr-review.yml@main
+    with:
+      pr: ${{ github.event.issue.number }}
+      again: ${{ startsWith(github.event.comment.body, '/review again') }}
+    secrets:
+      MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
