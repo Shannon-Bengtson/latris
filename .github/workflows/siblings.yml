@@ -120,7 +120,7 @@ jobs:
           if grep -q '^FAILED ' "$RUNNER_TEMP/follows.txt"; then
             {
               echo "The app has to catch up with this latris on its pin pull request (these don't stop a release):"
-              grep '^FAILED ' "$RUNNER_TEMP/follows.txt" | sed -E 's/^FAILED ([^ ]+).*/- ``/'
+              grep '^FAILED ' "$RUNNER_TEMP/follows.txt" | sed -E 's/^FAILED ([^ ]+).*/- `\1`/'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
