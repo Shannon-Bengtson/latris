@@ -131,6 +131,9 @@ def failed_jobs(repo: str, run: str, attempt: int) -> list[dict]:
             print(f"couldn't read the log of job {job['name']!r}: {(err.stderr or '').strip()[:300]}",
                   file=sys.stderr)
             log = ""
+        print(f"DEBUG {job['name']!r}: {len(log)} chars, {log.count(chr(10))} lines, starts {log[:160]!r}", file=sys.stderr)
+        mid = [l for l in log.splitlines() if "FAILED" in l or "##[error]" in l][:3]
+        print(f"DEBUG matching-ish lines: {mid!r}", file=sys.stderr)
         out.append({"name": job["name"], "failures": release_report.failures(log)})
     return out
 
