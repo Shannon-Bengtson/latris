@@ -215,3 +215,77 @@ def test_extends_and_reference_survive_a_spec_round_trip(options_root):
 
     rebuilt = {s.name: s for s in sd_scenarios.list_scenarios(root=other)}
     assert rebuilt["More inflow later"].extends == "More inflow"
+
+
+# ── thresholds: each option's chance of meeting one ─────────────────
+
+
+def test_each_option_meets_a_threshold_in_its_share_of_the_draws(options_root):
+    import math
+
+    # Faster drain fixes the drain rate (k = 0.3), so only the starting water W0 ~ U(50, 150) varies, and
+    # W(10) = I/k + (W0 − I/k)·e^(−10k) rises with W0: W(10) < W(10; W0 = 75) in a quarter of the draws, exactly
+    # one per stratum under Latin hypercube. The baseline (k ≤ 0.2) never drains below 25 + 25·e^(−2) ≈ 28, so
+    # it meets it in none; paired, Faster drain meets it in a quarter more of the draws.
+    inflow, k = 5.0, 0.3
+    line = inflow / k + (75 - inflow / k) * math.exp(-10 * k)
+    p = _run(options_root, thresholds=[f"Water < {line!r} at 10", "Water > 60"])
+    by = {r["name"]: r for r in p["options"]}
+    fast, end = by["Faster drain"]["thresholds"]
+    assert (fast["at"], fast["runs"], fast["op"]) == (10, 60, "<")
+    assert fast["met"] == 15 and fast["share"] == 0.25
+    assert fast["se"] == pytest.approx(math.sqrt(0.25 * 0.75 / 60), rel=1e-4)
+    assert by["baseline"]["thresholds"][0]["met"] == 0
+    assert "difference" not in by["baseline"]["thresholds"][0]  # the baseline is measured against nothing
+    assert fast["difference"] == 0.25
+    assert fast["difference_se"] == pytest.approx(math.sqrt(0.25 * 0.75 / 60), rel=1e-4)
+    # The end of the run when no time is given; paired differences add up draw by draw.
+    assert end["at"] == 20
+    for name in ("More inflow", "Faster drain"):
+        mine, base = by[name]["thresholds"][1], by["baseline"]["thresholds"][1]
+        assert mine["difference"] == pytest.approx(mine["share"] - base["share"], abs=1e-6)
+    assert by["More inflow"]["thresholds"][1]["difference"] >= 0  # more inflow never leaves less water
+    assert p["thresholds"] == [f"Water < {line!r} at 10", "Water > 60"]
+
+    from latris.operations.sd_montecarlo import describe_option
+
+    text = describe_option(p, by["Faster drain"])
+    assert f"Water < {line:g} liter at 10 years: 25% of draws (15 of 60; ±5.6 points); 25 points higher than " \
+           "the baseline (no scenario changes) (±5.6)" in text
+    # No threshold, no key: a comparison recorded before thresholds existed reads the same.
+    assert "thresholds" not in _run(options_root)["options"][0]
+
+
+def test_a_threshold_on_a_comparison_that_cannot_be_read_is_refused(options_root):
+    with pytest.raises(ValueError, match="the run covers 0 to 20"):
+        _run(options_root, thresholds=["Water < 30 at 25"])
+    with pytest.raises(ValueError, match="'Level' is not a stock, flow or auxiliary"):
+        _run(options_root, thresholds=["Level < 30"])
+
+
+def test_a_comparisons_thresholds_are_recorded_reported_and_run_again(options_root):
+    from latris.exporters.results import render_results
+    from latris.operations import analysis_results as ar
+    from latris.operations.analysis_replay import compute, definitions
+    from latris.operations.interpret import extract_claims
+
+    p = _run(options_root, thresholds=["Water < 60 at 10"])
+    _, run_id = sd_ops.record_compare(p, root=options_root)
+    run, _ = ar.get_result(run_id, root=options_root)
+    assert run.hyperparameters["thresholds"] == ["Water < 60 at 10"] and "Water < 60 liter at 10" in run.output_summary
+    # Another threshold is another result, not a newer run of this one.
+    _, other = sd_ops.record_compare(_run(options_root, thresholds=["Water < 70 at 10"]), root=options_root)
+    assert other != run_id and len(ar.report_results(root=options_root)) == 2
+
+    lines = render_results(ProjectPaths(options_root))
+    fast = next(r for r in p["options"] if r["name"] == "Faster drain")["thresholds"][0]
+    assert any(line.startswith("| Faster drain | Water < 60 liter | 10 years | "
+                               f"{fast['met']} of 60 | **{fast['share']:.0%}** ± ") for line in lines)
+    claims = extract_claims("confidence_assessment", "sd", root=options_root)
+    assert any(c.startswith("Across the sampled draws under Faster drain, Water < 60 liter at 10 years: ")
+               for c in claims)
+
+    spec = next(d for d in definitions(root=options_root) if d.kind == "compare"
+                and d.thresholds == ["Water < 60 at 10"])
+    _, again = compute(spec, root=options_root)
+    assert [r["thresholds"] for r in again["options"]] == [r["thresholds"] for r in p["options"]]

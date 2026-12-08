@@ -1047,7 +1047,8 @@ ANALYSIS_OPTIONS: dict[str, AnalysisOption] = {
     "sampling": _o("Sampling", "lhs (Latin hypercube, default) or random."),
     "variables": _o("Report these factors", "Factors to report (default: the stocks).", input="factors"),
     "thresholds": _o("Chance of meeting a threshold", "Each 'Factor < value [units] [at T]' (or >, <=, >=): the "
-                     "share of the runs that meet it (system dynamics: at time T, or at the end of the run)."),
+                     "share of the runs that meet it (system dynamics: at time T, or at the end of the run; comparing "
+                     "options, each option's share and its difference from its reference's)."),
     "variable": _o("Factor measured", "The factor whose result is measured.", input="factor"),
     "metric": _o("Measure",
         "final | peak | peak-time | min | mean | total | at:T (the value at time T).", input="metric"),
@@ -1230,6 +1231,8 @@ class CompareAnalysis(_World, _Draws):
     variable: str | None = None
     metric: str | None = None
     reference: str | None = None  # the arm every option is measured against: 'baseline' or a compared scenario
+    # Each 'Variable < value [units] [at T]': each option's share of the draws that meet it.
+    thresholds: list[str] = Field(default_factory=list)
 
 
 class SensitivityAnalysis(_World):

@@ -133,6 +133,13 @@ def _options(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             )
         else:
             out["implications"].append(describe_option(p, r) + ".")
+    for r in p["options"]:
+        for t in r.get("thresholds") or []:
+            from latris.operations.sd_montecarlo import describe_option_threshold
+
+            name = "the baseline (no scenario changes)" if r["name"] == "baseline" else r["name"]
+            out["confidence_assessment"].append(
+                f"Across the sampled draws under {name}, {describe_option_threshold(p, r, t)}{world}.")
     for w in p.get("warnings", []):
         out["open_questions"].append(w)
 

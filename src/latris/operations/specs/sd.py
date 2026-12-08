@@ -465,6 +465,9 @@ class SdCompareInput(RunClock):
     apply_to_all: list[str] = Opt(
         [], "--apply-to-all", help="'Variable=value [units]' that holds in every run, the baseline included "
         "(repeatable), e.g. a high-load world.")
+    thresholds: list[str] = Opt(
+        [], "--threshold", help="'Variable < value [units] [at T]' (or >, <=, >=): each option's share of the "
+        "draws that meet it, and the paired difference from its reference's (repeatable).")
 
 
 class Comparison(BaseModel):
@@ -480,7 +483,8 @@ def compare(inp: SdCompareInput, ctx: OpContext) -> Done[Comparison]:
 
     Each option's result (median, 95% of draws, the central-value run) and its difference from its reference,
     measured draw by draw, with the share of draws where it is lower or higher. The baseline is the model with
-    no scenario changes.
+    no scenario changes. With --threshold, also each option's chance of meeting it (the share of the draws,
+    with its Monte Carlo error) and how much that chance differs from its reference's, draw by draw.
     """
     from latris.operations import sd
     from latris.operations.sd_montecarlo import describe_option
@@ -488,7 +492,7 @@ def compare(inp: SdCompareInput, ctx: OpContext) -> Done[Comparison]:
     payload = sd.run_compare(
         inp.scenarios, inp.variable, metric=inp.metric, runs=inp.runs, seed=inp.seed, sampling=inp.sampling,
         max_seconds=inp.max_seconds, settings=inp.clock(), apply_to_all=inp.apply_to_all or None,
-        reference=inp.reference, root=ctx.root,
+        reference=inp.reference, thresholds=inp.thresholds or None, root=ctx.root,
     )
     sha = run_id = None
     if inp.record:
