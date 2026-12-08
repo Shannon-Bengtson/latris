@@ -2,20 +2,32 @@ name: Publish
 
 # Build a release and publish it to PyPI. Three ways in:
 #
-# 1. Every night (14:07 UTC), by itself, when the repository variable
-#    AUTO_RELEASE is `on` and something under src/ or pyproject.toml changed
-#    since the last v* tag. Merging to main is the founder's go-ahead for that
-#    night's release. The `plan` job chooses the version
-#    (scripts/next_version.py: a patch, or a minor when a pull request merged
-#    since the last release is an `enhancement` or closes one; never a major).
-#    Set AUTO_RELEASE to anything else, or delete it, and no night releases.
+# 1. Every night, when the repository variable AUTO_RELEASE is `on` and
+#    something under src/ or pyproject.toml changed since the last v* tag.
+#    Merging to main is the founder's go-ahead for that night's release. The
+#    `plan` job chooses the version (scripts/next_version.py: a patch, or a
+#    minor when a pull request merged since the last release is an
+#    `enhancement` or closes one; never a major). Set AUTO_RELEASE to anything
+#    else, or delete it, and no night releases.
+#
+#    The night's run is started by a Claude scheduled task ("Latris clock:
+#    release", 14:05 UTC) with a plain `gh workflow run publish.yml`, because
+#    GitHub's own scheduler starts this account's jobs hours late or not at
+#    all. The schedule below stays as a second start: a run that finds nothing
+#    new since the last release stops at once.
 #
 # 2. From Actions: Actions → Publish → Run workflow on main. With a version it
-#    releases that version; with none it does what the night's run would, now,
-#    whatever AUTO_RELEASE says. Or from a terminal:
+#    releases that version. With none it does what the night's run would, and
+#    like the night's run it releases only when AUTO_RELEASE is `on`; tick
+#    "anyway" to release whatever AUTO_RELEASE says. Or from a terminal:
 #
 #      gh workflow run publish.yml -f version=0.19.0
-#      gh workflow run publish.yml                     # version chosen for you
+#      gh workflow run publish.yml                     # the night's run, now
+#      gh workflow run publish.yml -f anyway=true      # version chosen, AUTO_RELEASE or not
+#
+#    A plain run can't release with AUTO_RELEASE off, so the scheduled task
+#    that starts it can't either: releasing regardless takes a typed version
+#    or `anyway`, which that task never passes.
 #
 #    The run bumps src/latris/__init__.py with scripts/bump-version.sh, pushes
 #    the bump commit and the v<version> tag to main, then builds and publishes.
@@ -70,6 +82,10 @@ on:
         description: "New version, e.g. 0.19.0 (no leading v). Empty: chosen from what merged since the last release"
         required: false
         type: string
+      anyway:
+        description: "With no version: release even when AUTO_RELEASE is not on"
+        type: boolean
+        default: false
       skip_siblings:
         description: "Publish without trying the app and the examples against it first"
         type: boolean
@@ -108,6 +124,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_ANYWAY: ${{ inputs.anyway }}
           AUTO_RELEASE: ${{ vars.AUTO_RELEASE }}
         run: |
           say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
@@ -123,9 +140,11 @@ jobs:
             exit 0
           fi
           out "chosen=true"
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$AUTO_RELEASE" != on ]; then
+          # A run with no version is the night's run, whoever started it (the schedule, the scheduled
+          # task's `gh workflow run`, a person): AUTO_RELEASE decides, unless `anyway` was asked for.
+          if [ "$AUTO_RELEASE" != on ] && [ "$INPUT_ANYWAY" != true ]; then
             out "go=false"
-            say "No release tonight: the repository variable AUTO_RELEASE is not \`on\`."
+            say "No release: the repository variable AUTO_RELEASE is not \`on\`. To release regardless, run with \`-f anyway=true\` or a version."
             exit 0
           fi
           last="$(git describe --tags --abbrev=0 --match 'v[0-9]*')"

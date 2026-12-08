@@ -226,7 +226,10 @@ one). The suite runs the pull requests' code, so it has a job of its own
 with a read-only token; the jobs that push and write the issue run none of
 that code. Keep it that way when you change the workflow. Never work on
 `rehearsal/nightly`: it is overwritten. Run it now with
-`gh workflow run rehearsal.yml`.
+`gh workflow run rehearsal.yml`. Each night a Claude scheduled task, "Latris
+clock: rehearsals" (13:05 UTC), starts it that way, since GitHub's scheduler
+can't be counted on for the time; the workflow's own schedule stays as a
+second start, and a second run on the same set of pull requests stops early.
 
 ## Keep the notes current
 
@@ -316,14 +319,19 @@ bash scripts/bump-version.sh 0.3.1 --no-tag  # bump + commit only
 It runs the bump script, pushes the bump commit and the `v*` tag to main, and
 publishes to PyPI. It starts three ways:
 
-- **Every night (14:07 UTC), by itself,** when the repository variable
+- **Every night, by itself,** when the repository variable
   `AUTO_RELEASE` is `on` and something under `src/` or `pyproject.toml`
   changed since the last `v*` tag. It chooses the version with
   `scripts/next_version.py`: a patch, or a minor when a pull request merged
   since the last release is labelled `enhancement` or closes an issue that
-  is. Never a major.
-- **By hand with no version** (`gh workflow run publish.yml`): the same, now,
-  whatever `AUTO_RELEASE` says.
+  is. Never a major. A Claude scheduled task, "Latris clock: release"
+  (14:05 UTC), starts it with a plain `gh workflow run publish.yml`: GitHub's
+  own scheduler starts this account's jobs hours late or not at all. The
+  workflow's schedule (14:07 UTC) stays as a second start, and a run that
+  finds nothing new stops at once.
+- **By hand with no version** (`gh workflow run publish.yml`): the night's
+  run, now. Like the night's run it releases only when `AUTO_RELEASE` is
+  `on`; `-f anyway=true` releases whatever `AUTO_RELEASE` says.
 - **By hand with a version** (`gh workflow run publish.yml -f
   version=X.Y.Z`), for a major or to choose the number. Pushing a `v*` tag
   cut locally still publishes too.
@@ -338,7 +346,12 @@ stops the release, and so does main moving after the run began.
 `AUTO_RELEASE` on, what is merged to `main` is on PyPI that night and can't
 be taken back. So a merge to `main` is the founder's alone: work on a branch,
 open a pull request, and never merge it yourself. An agent never starts a
-release (a workflow run or a tag push) and never changes `AUTO_RELEASE`.
+release (a workflow run or a tag push) and never changes `AUTO_RELEASE`. The
+one exception is the scheduled task "Latris clock: release", which the
+founder set up on 2026-12-09 to start the night's run: it runs
+`gh workflow run publish.yml` with no version and no `anyway`, so the
+workflow and `AUTO_RELEASE` decide whether anything is released, never the
+task.
 Label a pull request that adds a capability `enhancement`, or link the issue
 that is: that label is what makes the release a minor.
 
