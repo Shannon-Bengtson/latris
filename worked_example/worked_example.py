@@ -1446,6 +1446,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["check", "structure", "--type", "sd"], expect_fail=True)
     ex.run(["sd", "set-equation", "Dispersal", "pm2_5_load * dispersal_rate", "--units", "tonne/year"])
     ex.run(["check", "structure", "--type", "sd"])
+    ex.note(
+        "The links carry a loop map's polarity too, and the simulation can contradict it. "
+        "Marked '−', Dispersal Rate → Dispersal disagrees with the equation, which rises with the rate: "
+        "the structure check lists it as an advisory and `check coherence` as a likely contradiction."
+    )
+    ex.run(["view", "set", "cld", "Dispersal Rate -> Dispersal", "polarity", "-",
+            "--rationale", "A slip: a faster dispersal rate was read as less dispersal"])
+    ex.run(["check", "structure", "--type", "sd"])
+    ex.run(["check", "coherence"], expect_fail=True)
+    ex.run(["view", "set", "cld", "Dispersal Rate -> Dispersal", "polarity", "+",
+            "--rationale", "A faster dispersal rate moves more of the load out each year"])
+    ex.run(["check", "coherence"])
     ex.run(["sd", "roles"])
     ex.run(["sd", "equations"])
     ex.run(["sd", "stocks"])
