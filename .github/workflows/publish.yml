@@ -57,6 +57,12 @@ name: Publish
 # read/write on the three sibling repos. A dispatch that fails turns this job
 # red and is listed in the run summary. PyPI publishing has finished by then,
 # so rerun only this job, or run the sibling's workflow by hand.
+#
+# When a check, the upload or a follow-up request fails, the `report` job
+# opens the issue that gets it fixed (scripts/release_report.py): here, with
+# `priority` and `agent-ready`, for the library's own tests; in the app's
+# repository (a `latris-release-failed` event, sent with the same token) for
+# the app and the examples.
 
 on:
   push:
@@ -292,3 +298,33 @@ jobs:
             fi
           done
           exit "$failed"
+
+  report:
+    # A release that fails publishes nothing, and nothing else asks anyone to fix it. This opens the
+    # issue (scripts/release_report.py): here for the library's own tests, labelled `priority` and
+    # `agent-ready` so that night's backlog agents take it first; in the app's repository for the app
+    # and the examples. A failed `plan` is a run started wrongly, not a release that failed.
+    name: open an issue when the release fails
+    needs: [plan, ci, siblings, publish, follow-ups]
+    if: >-
+      ${{ always() && !cancelled()
+          && (needs.ci.result == 'failure' || needs.siblings.result == 'failure'
+              || needs.publish.result == 'failure' || needs.follow-ups.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # the failed jobs and their logs
+      issues: write   # the issue
+    steps:
+      - name: Checkout (the script only)
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/release_report.py
+          sparse-checkout-cone-mode: false
+
+      - name: Open or rewrite the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TOKEN: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python3 scripts/release_report.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --version "$VERSION"
