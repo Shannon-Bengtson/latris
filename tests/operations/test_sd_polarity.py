@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from latris.operations import formalisms
 from latris.operations import sd as sd_ops
 from latris.operations._resolve import resolve_edge_by_name
 from latris.operations.analysis import run_coherence_check
@@ -39,7 +40,8 @@ def _with_a_year(root: Path) -> None:
 
 
 def _advised(root: Path) -> list[str]:
-    return [p.target_id for p in sd_ops.advisories(root) if p.kind == "polarity_equation_conflict"]
+    sd = formalisms.get("sd")
+    return [p.target_id for p in sd.advisories(root) if p.kind == "polarity_equation_conflict"]
 
 
 def test_equation_sign_is_the_derivative_sign_at_the_baseline(sd_bathtub_root):
@@ -110,13 +112,13 @@ def test_a_plus_link_from_a_draining_flow_disagrees(sd_bathtub_root):
 
 
 def test_no_polarities_reports_nothing(sd_bathtub_root):
-    assert sd_ops.sign_conflicts(root=sd_bathtub_root) == []
+    assert formalisms.get("sd").sign_conflicts(sd_bathtub_root) == []
 
 
 def test_a_model_that_does_not_compile_reports_nothing(sd_diagram_root):
     edge = _edge(sd_diagram_root, "Drain Rate", "Outflow")
     set_view_attribute(edge, "cld", "polarity", "-", rationale="test", root=sd_diagram_root)
-    assert sd_ops.sign_conflicts(root=sd_diagram_root) == []
+    assert formalisms.get("sd").sign_conflicts(sd_diagram_root) == []
 
 
 def test_a_non_finite_reading_gives_no_sign(sd_bathtub_root):

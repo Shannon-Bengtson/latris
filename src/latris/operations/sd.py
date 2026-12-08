@@ -389,11 +389,11 @@ def _shares_map(ctx: ValidationContext) -> bool:
     return shares_map(ctx.paths, ctx.spec.id)  # type: ignore[arg-type]
 
 
-def advisories(root: Path) -> list[Problem]:
+def advisories(root: Path, polarity: dict[str, str] | None = None) -> list[Problem]:
     """What a run ignores but a reader should know: loop-map links into the simulation, (in a model
     sharing its map with a loop map) links into stocks or that no equation uses, what compiling the
     model notes (the clock disagreeing with the flows), and links whose polarity the equations
-    contradict (:func:`sign_conflicts`). Never blocks a run."""
+    contradict (:func:`sign_conflicts`, given the links' ``polarity``). Never blocks a run."""
     from latris.operations.membership import outside_links
 
     paths = require_project(root)
@@ -418,19 +418,18 @@ def advisories(root: Path) -> list[Problem]:
         out += [Problem(None, "note", n, "advisory", label="(model)") for n in notes(root=paths.root)]
         out += [Problem(c.target_id, "polarity_equation_conflict", c.reason, "advisory",
                         label=labels.get(c.target_id, c.target_id))
-                for c in sign_conflicts(root=paths.root)]
+                for c in sign_conflicts(polarity or {}, root=paths.root)]
     return out
 
 
-def sign_conflicts(*, root: Path | None = None) -> list:
+def sign_conflicts(polarity: dict[str, str], *, root: Path | None = None) -> list:
     """The links whose polarity the simulation contradicts (``operations/sd_polarity.py``): a '+' link whose
-    target's equation falls as its source rises, a '+' link from a flow that drains its stock. [] when the
-    model doesn't compile or no link carries a polarity."""
-    from latris.operations import formalisms, sd_polarity
+    target's equation falls as its source rises, a '+' link from a flow that drains its stock. ``polarity``
+    is link id → '+' / '-' (the formalism module reads it, so this module needn't import the registry).
+    [] when the model doesn't compile or no link carries a polarity."""
+    from latris.operations import sd_polarity
 
     paths = require_project(root)
-    polarity = {e.target_id: e.value for e in formalisms.link_values(paths, "polarity").entries
-                if e.attribute == "polarity"}
     if not polarity:
         return []
     try:
