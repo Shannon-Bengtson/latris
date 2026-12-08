@@ -181,7 +181,9 @@ labels of one you work on when they're wrong or missing:
   cause) and its own area and kind labels.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
-- `health-report` marks the one issue the weekly health check rewrites.
+- `health-report` marks the one issue the weekly health check rewrites, and
+  `rehearsal` the one the nightly rehearsal rewrites.
+- `hold` on a pull request keeps it out of the nightly rehearsal.
 
 **`agent-ready`** means an agent can carry the issue to a draft pull request
 without asking. Any agent (Claude, Kimi, a scheduled one) applies it, and so
@@ -206,6 +208,25 @@ three small related ones at a time, to a draft pull request checked against
 the sibling repos (the `take-agent-ready-issue` skill); they never merge. The weekly health report is also written to the open issue
 labelled `health-report`, where a scheduled triage agent reads it and opens
 issues for what needs doing.
+
+## The nightly rehearsal
+
+Each pull request is tested alone, so several can each be green and still
+clash once they are all merged. Each night `.github/workflows/rehearsal.yml`
+merges every open pull request from this repository's own branches, oldest
+first, into one throwaway commit (`scripts/rehearsal.py`), runs lint and the
+test suite on it, tries the app and the examples against it (the sibling
+check, on the throwaway branch `rehearsal/nightly`), and rewrites the issue
+labelled `rehearsal`: what combined, what conflicted and in which files, and
+how the tests went. Nothing is merged anywhere a person works. A pull request
+from a fork or labelled `hold` isn't taken, a night with the same pull
+requests at the same commits is skipped, and when the combination changes a
+workflow file the sibling check isn't run (the job's token may not push
+one). The suite runs the pull requests' code, so it has a job of its own
+with a read-only token; the jobs that push and write the issue run none of
+that code. Keep it that way when you change the workflow. Never work on
+`rehearsal/nightly`: it is overwritten. Run it now with
+`gh workflow run rehearsal.yml`.
 
 ## Keep the notes current
 
