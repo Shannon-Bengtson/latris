@@ -1,0 +1,5 @@
+# The most minutes the test suite may take in the weekly health check (with coverage, on GitHub's
+# machine): scripts/health_report.py fails the check when a run takes longer. The number only goes
+# down. When the suite gets faster, lower it; when the check says the suite is over, speed the
+# tests up.
+20

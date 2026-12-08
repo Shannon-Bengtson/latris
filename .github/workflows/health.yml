@@ -66,6 +66,7 @@ jobs:
             --ratchet tests/complexity_exceptions.txt --ratchet tests/type_errors.txt \
             --ratchet tests/server/untested_routes.txt --ratchet worked_example/not_in_worked_example.txt \
             --ratchet tests/wording_exceptions.txt \
+            --suite-minutes tests/suite_minutes.txt \
             --out health-report.md
 
       - name: Keep the report
