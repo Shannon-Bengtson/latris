@@ -233,6 +233,14 @@ gallery and library build. Publish runs it first and stops if it fails (CLAUDE.m
 a release"). To try a change against the siblings before it merges, run it on the branch:
 `gh workflow run siblings.yml --ref <branch>`. It changes nothing in any repo.
 
+## When `main` is red
+
+CI failing on `main` is run once more by itself (`ci-alarm.yml`, `scripts/ci_alarm.py`). A second failure
+opens the `ci-red` issue, which names the tests and machines and is the first thing to fix; a pass on the
+second attempt files each test that failed the first time as `flaky`. A test in a `flaky` issue is fixed
+at its cause (what it waits for, what it shares), never with a retry or a longer timeout. CLAUDE.md →
+"When `main` is red".
+
 ## Weekly
 
 Three scheduled runs look at what a push doesn't:
