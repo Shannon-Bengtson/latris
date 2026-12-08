@@ -207,10 +207,8 @@ the source; each batch's issue says what done looks like.
 4. [#284](https://github.com/Shannon-Bengtson/latris/issues/284): the system dynamics models and
    FCMs, the only ones with links citing no source.
 
-Not proposed yet: models whose source hasn't been read (`dung-grounded`, `dung-nixon-diamond`,
-`ishigami`, `manning-channel`, `texaco-pennzoil`, `van-evera-tests`) need it read first;
-`dagitty-examples` and `system-archetypes` draw their links from diagrams, not sentences, and are the
-largest; `alarm-learning`'s network comes from a repository's file, which has no passage to quote. A
+The rest come later, in [#296](https://github.com/Shannon-Bengtson/latris/issues/296). Their sources
+haven't been read, or their links are drawn from a diagram or a data file, with no passage to quote. A
 project started from the library keeps none of these checks until
 [#114](https://github.com/Shannon-Bengtson/latris/issues/114) carries what was checked upstream.
 
