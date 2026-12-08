@@ -221,7 +221,9 @@ def test_poisson_recovers_rate_ratio_with_offset(counts):
     p = _its(counts, "counts", family="poisson", offset="population", impact_model="level")
     assert p["scale"] == "ratio" and p["family"] == "poisson" and p["offset"] == "population"
     assert p["effect"]["ci_low"] < RATE_RATIO < p["effect"]["ci_high"]
-    assert p["effect"] == p["level_change"]  # with a step only, the effect is the step
+    # With a step only, the effect is the step. The two are worked out separately, and on macOS the
+    # p-values part in the fifteenth figure.
+    assert p["effect"] == pytest.approx(p["level_change"])
     assert p["slope_change"] is None and p["pre_trend"]["ci_low"] < math.exp(0.002) < p["pre_trend"]["ci_high"]
     assert not any("vary more" in w for w in p["warnings"])
     assert p["se_type"] == "Poisson maximum likelihood"

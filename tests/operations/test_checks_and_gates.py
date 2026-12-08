@@ -35,7 +35,7 @@ def test_each_module_imports_alone(module: str) -> None:
 def _imports(path: Path) -> list[tuple[str, str]]:
     """(module, name) for every ``from latris... import name`` in a file, at any depth."""
     found = []
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("latris"):
             found += [(node.module, a.name) for a in node.names]
     return found
