@@ -80,7 +80,7 @@ def _fixed(r: Any, sha: str | None) -> None:
 
 def _coherence(found: list[Any]) -> None:
     if not found:
-        console.print("[green]No polarity ↔ description contradictions found.[/green]")
+        console.print("[green]No link's polarity contradicts its description or an equation.[/green]")
         return
     table = Table(show_header=True, header_style="bold", title="Coherence findings")
     for c in ("#", "Severity", "Edge ID", "Polarity", "Reason"):

@@ -8,6 +8,11 @@ stores are populated by different prompts at different times, so the
 contradictions surfaced by this check are real defects, not just style
 mismatches.
 
+The second contradiction is between a link's polarity and what a model type computes from it (a
+simulation's equation): each type that can tell declares ``Formalism.sign_conflicts``, which gives
+:class:`SignConflict`s, and ``operations/analysis.run_coherence_check`` reports them beside the
+description ones.
+
 Pure-function style matches `operations/_graph_checks.py`. Callers load
 the substrate + attribute stores and pass them in; this module never
 reads YAML directly.
@@ -110,12 +115,21 @@ class CoherenceFinding:
     """A detected contradiction between two attribute stores."""
 
     target_id: str
-    kind: Literal["polarity_description_conflict"]
+    kind: Literal["polarity_description_conflict", "polarity_equation_conflict"]
     description: str
     polarity: str
     polarity_rationale: str
     severity: Literal["likely", "possible"]
     reason: str
+
+
+@dataclass(frozen=True)
+class SignConflict:
+    """A link whose polarity a model type's own computation contradicts (``Formalism.sign_conflicts``)."""
+
+    target_id: str  # the link
+    polarity: str  # '+' or '-', as the link carries it
+    reason: str  # what the model computes instead, in words
 
 
 def _classify_verbs(text: str) -> tuple[bool, bool]:

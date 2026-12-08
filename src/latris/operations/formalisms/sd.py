@@ -542,6 +542,12 @@ def _advisories(root: Path) -> list[CheckProblem]:
     return sd_ops.advisories(root)
 
 
+def _sign_conflicts(root: Path) -> list[Any]:
+    from latris.operations import sd as sd_ops
+
+    return sd_ops.sign_conflicts(root=root)
+
+
 # Validator name → the problem kinds it reports. The sets are sd_inference's
 # CLASSIFICATION_GAPS, FLOW_GAPS, … written out so importing this plugin stays cheap
 # (sd_inference pulls in the unit machinery); the drift guard in
@@ -799,6 +805,7 @@ register(Formalism(
     structure_problems=_problems,
     validators=_VALIDATORS,
     advisories=_advisories,
+    sign_conflicts=_sign_conflicts,
     verification={
         "units": Verification(kinds=("units_invalid", "flow_units_incompatible", "units_mismatch"),
                               passed="Every equation and every flow into a stock is dimensionally consistent."),
