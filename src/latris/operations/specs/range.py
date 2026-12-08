@@ -28,6 +28,10 @@ QUANTITY_HELP = ("Which of its values, where the target leaves it open. Decision
 GIVEN_HELP = "Event tree: the condition of a heading's probability, 'Heading=yes|no' (repeatable)."
 STRATEGY_HELP = "Markov: this strategy's own value only."
 ROW_HELP = "Bayesian network: one row of the table, 'Parent=state,Other=state'."
+FROM_CYCLE_HELP = "Markov: the value that holds from this cycle (with --to-cycle; as `markov transition` set it)."
+TO_CYCLE_HELP = "Markov: the value that holds up to this cycle (with --from-cycle)."
+CLOCK_HELP = "Markov: the cycles count time since the start (model, the default) or time in the state (state)."
+Clock = Literal["model", "state"]
 ORIGIN_HELP = "Where the range comes from (human-direct, human-elicited, literature, data-derived, ai-proposed, …)."
 
 
@@ -75,12 +79,16 @@ class RangeNames(BaseModel):
     given: list[Answer] = Opt([], "--given", help=GIVEN_HELP)
     strategy: str | None = Opt(None, "--strategy", help=STRATEGY_HELP)
     row: str | None = Opt(None, "--row", help=ROW_HELP)
+    from_cycle: int | None = Opt(None, "--from-cycle", help=FROM_CYCLE_HELP, ge=1)
+    to_cycle: int | None = Opt(None, "--to-cycle", help=TO_CYCLE_HELP, ge=1)
+    clock: Clock | None = Opt(None, "--clock", help=CLOCK_HELP)
 
     _text = field_validator("given", mode="before")(classmethod(lambda cls, v: _answers(v)))
 
     def names(self) -> dict[str, Any]:
         return {"quantity": self.quantity, "given": [(a.heading, a.answer) for a in self.given] or None,
-                "strategy": self.strategy, "row": self.row}
+                "strategy": self.strategy, "row": self.row, "from_cycle": self.from_cycle,
+                "to_cycle": self.to_cycle, "clock": self.clock}
 
 
 class RangeSetInput(RangeNames):
@@ -202,10 +210,18 @@ class RangePairInput(BaseModel):
     other_quantity: str | None = Opt(None, "--other-quantity", help="The second value's quantity.")
     strategy: str | None = Opt(None, "--strategy", help="Markov: the first value's strategy.")
     other_strategy: str | None = Opt(None, "--other-strategy", help="Markov: the second's strategy.")
+    from_cycle: int | None = Opt(None, "--from-cycle", help="Markov: the first value's cycles, from …", ge=1)
+    to_cycle: int | None = Opt(None, "--to-cycle", help="… to (the value that holds for those cycles only).", ge=1)
+    clock: Clock | None = Opt(None, "--clock", help="Markov: how the first value's cycles count (model | state).")
+    other_from_cycle: int | None = Opt(None, "--other-from-cycle", help="Markov: the second's cycles, from …", ge=1)
+    other_to_cycle: int | None = Opt(None, "--other-to-cycle", help="… to.", ge=1)
+    other_clock: Clock | None = Opt(None, "--other-clock", help="Markov: how the second's cycles count.")
 
     def names(self) -> dict[str, Any]:
+        cycles = ("from_cycle", "to_cycle", "clock")
         return {"quantity": self.quantity, "other_quantity": self.other_quantity, "strategy": self.strategy,
-                "other_strategy": self.other_strategy}
+                "other_strategy": self.other_strategy,
+                **{n: v for n in (*cycles, *(f"other_{c}" for c in cycles)) if (v := getattr(self, n)) is not None}}
 
 
 class RangeCorrelateInput(RangePairInput):

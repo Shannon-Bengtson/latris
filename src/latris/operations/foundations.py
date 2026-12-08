@@ -361,11 +361,10 @@ _WRITTEN: tuple[Foundation, ...] = (
             "willingness to pay"
         ),
         limits=(
-            "Survival distributions are stated, or fitted to data by the survival extrapolation analysis; values "
-            "that change by cycle stay fixed in the probabilistic and global sensitivity analyses, while a "
-            "hazard's rate, shape and hazard ratio can take ranges; point estimates otherwise (ranges on them go "
-            "through the probabilistic sensitivity analysis); a cohort expectation, not individual-level "
-            "simulation."
+            "Survival distributions are stated, or fitted to data by the survival extrapolation analysis; "
+            "point estimates otherwise (ranges on them, including values that hold for some cycles only and a "
+            "hazard's rate, shape and hazard ratio, go through the probabilistic and global sensitivity "
+            "analyses); a cohort expectation, not individual-level simulation."
         ),
     ),
     Foundation(
