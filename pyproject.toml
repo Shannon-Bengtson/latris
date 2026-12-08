@@ -162,6 +162,7 @@ layers = [
     "latris.repo",
     "latris.schema",
 ]
+unmatched_ignore_imports_alerting = "error"
 # Exceptions. This list only shrinks.
 ignore_imports = [
     # `latris capabilities` lists every command with its workflow place, read from the command tree.
@@ -179,6 +180,7 @@ name = "no import cycles between the modules and packages of operations"
 type = "acyclic_siblings"
 ancestors = ["latris.operations"]
 depth = 1
+unmatched_ignore_imports_alerting = "error"  # import-linter's default; said here so it can't drift
 # Where the cycles that exist today are cut: each entry is one import that, with the others, would have to
 # go for operations to have no cycles (import-linter chose them). Most are hidden in a function. This list
 # only shrinks (tests/layering_exceptions.txt holds its length); an entry that no longer matches an import

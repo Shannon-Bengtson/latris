@@ -37,6 +37,14 @@ def test_the_import_contracts_hold(capsys: pytest.CaptureFixture[str]):
     assert code == 0, capsys.readouterr().out[-4000:]
 
 
+def test_a_stale_exception_fails_its_contract():
+    """An ignored import that no longer exists is an error, so its entry goes with it (never hides a cycle)."""
+    config = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    loose = [c["name"] for c in config["tool"]["importlinter"]["contracts"]
+             if c.get("ignore_imports") and c.get("unmatched_ignore_imports_alerting") != "error"]
+    assert loose == [], "set unmatched_ignore_imports_alerting = \"error\" on: " + ", ".join(loose)
+
+
 def _package(path: Path) -> str:
     parts = path.relative_to(SRC.parent).with_suffix("").parts
     return ".".join(parts[:-1])
