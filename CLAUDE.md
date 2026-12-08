@@ -52,7 +52,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   against the installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
   request"), `release_report.py` (the issue a failed release opens; see
-  "Versioning").
+  "Versioning"), `ci_alarm.py` (a red `main` is run once more, then opens an
+  issue; see "When `main` is red").
 - [`.claude/skills/`](./.claude/skills/) — the repeated recipes as skills an
   agent runs: `add-formalism`, `add-replication`, `add-cli-command`,
   `pr-ready` (the "Done means" check before a commit or pull request) and
@@ -184,7 +185,9 @@ labels of one you work on when they're wrong or missing:
   repos ("The four repos and a release"); the issue says which, in order.
 - `health-report` marks the one issue the weekly health check rewrites,
   `rehearsal` the one the nightly rehearsal rewrites, and `release-failed`
-  the one a failed release opens ("Versioning").
+  the one a failed release opens ("Versioning"). `ci-red` marks the one
+  issue open while CI fails on `main`, and `flaky` a test that failed there
+  and passed when run again ("When `main` is red").
 - `hold` on a pull request keeps it out of the nightly rehearsal.
 
 **`agent-ready`** means an agent can carry the issue to a draft pull request
@@ -210,6 +213,32 @@ three small related ones at a time, to a draft pull request checked against
 the sibling repos (the `take-agent-ready-issue` skill); they never merge. The weekly health report is also written to the open issue
 labelled `health-report`, where a scheduled triage agent reads it and opens
 issues for what needs doing.
+
+## When `main` is red
+
+A red `main` stops everything built on it: every pull request fails the same
+way, a release stops at its checks, and the app can't be deployed. A test
+that fails now and then does the same for a night. So each time CI ends on
+`main` (a push, the weekly full matrix, or started by hand there),
+`.github/workflows/ci-alarm.yml` runs `scripts/ci_alarm.py`:
+
+- **Failed, first attempt:** the failed jobs are run again, once.
+- **Failed again:** the one issue labelled `ci-red` is opened or rewritten,
+  with `bug`, `priority` and `agent-ready`, naming each failing test and its
+  machines. The scheduled agents take `priority` first. It closes by itself
+  at the next green run.
+- **Passed the second time:** each test that failed the first time gets an
+  issue labelled `flaky` (`bug`, `agent-ready`), or a comment on its open
+  one. More than five at once is the machine: one issue, for a person.
+
+Only runs on `main` count, never a pull request's, so nothing a pull
+request's logs say reaches an issue. The app's repository calls the same
+workflow for its own CI. To see what it would do about any past run,
+changing nothing: `gh workflow run ci-alarm.yml -f run=<a CI run's id>`.
+
+If your own pull request's check fails on a test your change doesn't touch,
+look for an open `ci-red` or `flaky` issue before you "fix" it: say so on
+the pull request and leave the test alone.
 
 ## The nightly rehearsal
 
