@@ -2077,6 +2077,15 @@ def build_example(ex: WorkedExample) -> None:
             "hierarchy index, complexity (receivers per transmitter), and each factor's outdegree, indegree, "
             "centrality and role, read from the weights.")
     ex.run(["fcm", "indices"])
+    ex.note("Which factors drive the map and which follow (structural analysis by a cross-impact matrix, "
+            "Godet's MICMAC). A factor's influence is what it acts on and its dependence what acts on it: "
+            "directly, from its own links, and indirectly, from chains of links (the map's matrix raised to a "
+            "power). Against the mean of the factors, each is influential, a relay (high on both), dependent or "
+            "autonomous. With no `--power` the matrix is raised until the ranking is stable, and the result "
+            "says so when it never settles; a map without feedback counts every chain, of any length. Every "
+            "link counts the same.")
+    ex.run(["analyse", "influence", "--type", "fcm"])
+    ex.run(["analyse", "influence", "--type", "fcm", "--power", "2", "--no-record"])
     ex.run(["fcm", "infer"])
     ex.run(["fcm", "infer", "--clamp", "Transport Policy=1.0"])
     ex.note("A run can take a setting of its own. `--memory` adds each factor's own previous level to what its "

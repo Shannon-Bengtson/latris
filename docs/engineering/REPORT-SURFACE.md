@@ -62,6 +62,7 @@ Markers per result kind:
 | `ft-analysis` | `ft-importance` |
 | `et-analysis` | `et-endstates` |
 | `ft/bt/et-monte-carlo` | `mc-strip` (percentile strips) |
+| `<type>-influence` | `influence-plane` (each factor at its dependence and influence, the mean lines splitting the four classes) |
 
 Markov and ITS payloads already record the series these charts need; no
 payload changes for them.

@@ -184,5 +184,32 @@ command(app, "analyse.adjustment-sets", human=_adjustment_sets)
 command(app, "analyse.estimate", human=_estimate)
 command(app, "analyse.uncertainty", human=_step)
 command(app, "analyse.sensitivity", human=_step)
+
+
+def _influence(r: Any, sha: str | None) -> None:
+    table = Table(show_header=True, header_style="bold")
+    for col in ("Factor", "Out", "In", "Influence", "Dependence", "Class"):
+        table.add_column(col, justify="right" if col in ("Out", "In", "Influence", "Dependence") else "left")
+    for f in r.by_factor:
+        was = f" [yellow](direct: {f.direct_class})[/yellow]" if f.moved else ""
+        table.add_row(escape(f.variable), str(f.direct_influence), str(f.direct_dependence),
+                      f"{f.influence:.1%}", f"{f.dependence:.1%}", f.factor_class + was)
+    console.print(table)
+    counts = ", ".join(f"{n} {c}" for c, n in r.classes.items())
+    if r.longest_chain is not None:
+        how = f"every chain of links, of any length: the map has no feedback (its longest chain has {r.longest_chain})"
+    elif r.settled:
+        how = f"chains of {r.power} links, where the ranking was stable"
+    elif r.settled is False:
+        how = (f"chains of {r.power} links; the ranking had not settled by power {r.cap} (a map with feedback "
+               "may never), so the classes can differ at another power")
+    else:
+        how = f"chains of {r.power} link(s): power {r.power}, as asked"
+    console.print(f"\n{counts}.\nOut and In: the factors it acts on and is acted on by. Influence and Dependence: "
+                  f"its share of {how}.", soft_wrap=True)
+    _recorded(sha, r.run_id)
+
+
+command(app, "analyse.influence", human=_influence)
 command(app, "analyse.brief", human=_brief)
 command(app, "analyse.record-estimate", human=_record_estimate)

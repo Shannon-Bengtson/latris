@@ -31,7 +31,7 @@ one are by command group.
 | Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set`, `range uncorrelate` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq remove-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
-| Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc analyse` |
+| Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse influence`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc analyse` |
 | Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm indices`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `analyse uncertainty` |
@@ -573,6 +573,13 @@ latris analyse d-sep <x> <y> [--given <z> ...]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
+latris analyse influence [--type T] [--power K] [--no-record]
+    # which factors drive the map and which follow (structural analysis by a cross-impact matrix, MICMAC):
+    # each factor's influence (what it acts on) and dependence (what acts on it), from its own links and from
+    # chains of K links (the map's 0/1 matrix at power K), and its class from the two against the mean:
+    # influential, relay, dependent, autonomous. No --power: the power is raised until the ranking is stable
+    # (cap 20) and the result says when it never settled; a map without feedback counts every chain, of any
+    # length. For a type that is the whole map (cld, dag, fcm); recorded as <type>-influence
 latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|random] [--target R]
     [--state S -e "Factor=state" ... (BN)] [--variable V ... (SD)] [--scenario NAME] [--set "name=value" (SD settings)]
     [--threshold "Output < value [units] [at T (SD)]" ...] [--option "name=value" ...] [--no-record]
@@ -660,11 +667,11 @@ latris fcm set-settings [--transfer sigmoid|tanh|step] [--steepness L] [--memory
     [--threshold T] [--max-iterations N]
     # stored with the model: `fcm infer`, `predict` and the tests of the model all read them
 latris fcm infer [--clamp entity=value] [--initial entity=value] [--memory/--no-memory] [--threshold T]
-latris fcm indices [--no-record]                 # density, hierarchy index, complexity; each factor's degrees and role
     # run inference to steady state with the model's settings; --memory and --threshold are for this run only
                  [--initial entity=value] # start a factor at a value (the rest start at 0.5)
                  [--memory]               # A ← f(A + A·W): each factor keeps its own level (Stylios & Groumpos)
                  [--threshold 1e-5]       # settled when no activation moves by more than this
+latris fcm indices [--no-record]                 # density, hierarchy index, complexity; each factor's degrees and role
 ```
 
 ## BN (Bayesian Networks)
