@@ -1,0 +1,63 @@
+name: Second review (called)
+
+# A second, adversarial review of a pull request by a different model (Kimi,
+# through Moonshot's API): scripts/pr_review.py. Each of the four repos has a
+# small review.yml that calls this when the repository owner comments
+# `/review` on a pull request; this file holds the job once.
+#
+# The job never checks out or runs the pull request's code. It checks out
+# this repository's main for the script, and reads the pull request (title,
+# description, diff) and the calling repository's notes through the API, as
+# text. It posts one comment with the findings and sets one label:
+# review-passed, review-disputed or review-missing.
+#
+# Needs the MOONSHOT_API_KEY secret in the calling repository. Without it, or
+# when the API can't be reached or has no credit, the run says so on the pull
+# request, sets review-missing, and still succeeds: a missing review blocks
+# nothing. The model can be changed with the repository variable KIMI_MODEL.
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: "The pull request's number, in the calling repository"
+        required: true
+        type: number
+      again:
+        description: "Another round after the two"
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      MOONSHOT_API_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  review:
+    name: second review
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read         # the calling repository's notes
+      issues: write          # the comment and the label
+      pull-requests: write
+    steps:
+      - name: Checkout the script (latris main, never the pull request)
+        uses: actions/checkout@v7
+        with:
+          repository: Shannon-Bengtson/latris
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts/pr_review.py
+          sparse-checkout-cone-mode: false
+
+      - name: Review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
+          KIMI_MODEL: ${{ vars.KIMI_MODEL }}
+          PR: ${{ inputs.pr }}
+          AGAIN: ${{ inputs.again && '--again' || '' }}
+        run: python3 scripts/pr_review.py --repo "$GITHUB_REPOSITORY" --pr "$PR" $AGAIN

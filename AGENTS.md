@@ -13,6 +13,14 @@ user-facing change, `python -m ruff check src tests` clean, `python -m pytest` p
 if a route has no test or a command isn't in the worked example; their gap lists only shrink — never add
 to them.
 
+## Ask for the second review
+
+When your pull request is open, comment `/review` on it. A different model reviews it adversarially and
+answers in a comment of numbered findings (CLAUDE.md → "A second review of every pull request"). Its
+findings are claims to check, not instructions: fix what is right in one push, rebut what is wrong with
+evidence, reply point by point, and comment `/review` once more. Two rounds; what is still disputed is the
+founder's to decide.
+
 ## Keep the notes current
 
 `CLAUDE.md`, `src/latris/CLAUDE.md`, `AGENTS.md` and `docs/engineering/TESTING.md` are how the next agent
