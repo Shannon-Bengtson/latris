@@ -132,7 +132,7 @@ Span = tuple[int, int | None, str]  # cycles first–last (last None: to the end
 def span_of(from_cycle: int | None, to_cycle: int | None, clock: str | None) -> Span | None:
     """The cycles a value holds for, as one key (``from_cycle`` 1 when left open); None for every cycle."""
     if from_cycle is None and to_cycle is None:
-        if clock not in (None, "model"):
+        if clock is not None:
             raise ValueError("--clock says how --from-cycle and --to-cycle count; give one of them too")
         return None
     return (from_cycle or 1, to_cycle, clock or "model")

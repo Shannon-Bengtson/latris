@@ -43,6 +43,8 @@ def test_cells_name_the_cycles():
     assert psa.span_of(None, None, None) is None
     with pytest.raises(ValueError, match="--clock says how"):
         psa.span_of(None, None, "state")
+    with pytest.raises(ValueError, match="--clock says how"):  # either clock: it only says how the cycles count
+        psa.span_of(None, None, "model")
 
 
 def test_a_timed_transition_is_sampled(mk_project):
@@ -124,6 +126,9 @@ def test_refusals(mk_project):
     with pytest.raises(ValueError, match="--clock says how"):
         ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.1, "max": 0.3}, clock="state",
                          root=mk_project)
+    with pytest.raises(ValueError, match="--clock says how"):
+        ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.1, "max": 0.3}, clock="model",
+                         root=mk_project)
     markov.set_hazard("Healthy -> Dead", "exponential", 0.1, root=mk_project)
     with pytest.raises(ValueError, match="a hazard holds for every cycle"):
         ranges.set_range("markov", "Healthy -> Dead", "lognormal", {"mean": 0.1, "sd": 0.01}, quantity="rate",
@@ -161,6 +166,46 @@ def test_one_strategys_own_timed_value(mk_project):
     assert spread["Standard care"] == pytest.approx(0) and spread["New drug"] > 100
     assert {d["input"] for d in p["drivers"]} == {"P(Healthy → Sick), cycles 1–2 under New drug",
                                                   "Healthy cost, cycles 1–2 under New drug"}
+
+
+def test_one_strategys_dirichlet_over_its_own_and_shared_timed_ways_out(mk_project):
+    """Under New drug, Healthy's ways out for cycles 1–2 are its own Healthy → Sick and the shared Healthy → Dead:
+    a draw replaces its own, makes the shared one its own for those cycles, and leaves every other value alone."""
+    from latris.operations import markov_psa
+
+    MK._full(mk_project)
+    markov.set_transition("Healthy -> Sick", 0.08, to_cycle=2, root=mk_project)
+    markov.set_transition("Healthy -> Dead", 0.02, to_cycle=2, root=mk_project)
+    markov.set_transition("Healthy -> Sick", 0.03, strategy="New drug", to_cycle=2, root=mk_project)
+    ranges.set_range("markov", "Healthy", "dirichlet", {"n": 200}, quantity="leaving", strategy="New drug",
+                     to_cycle=2, root=mk_project)
+    m = markov.load(root=mk_project)
+    drug, usual = (next(s for s in m.strategies if m.labels[s] == n) for n in ("New drug", "Standard care"))
+    edge = {f"{m.labels[a]} -> {m.labels[b]}": e for e, (a, b) in m.edges.items()}
+    scalar, sets, _, _, leaving, apply = markov_psa.inputs(m, ranges.entries("markov", require_project(mk_project)))
+    (key,) = sets
+    assert not scalar and leaving[key] == [edge["Healthy -> Dead"], edge["Healthy -> Sick"]]  # by where they go
+    assert sets[key][1] == pytest.approx([0.02, 0.03, 0.95])  # the points: shared Dead, its own Sick, staying
+    mm = apply({key: [0.04, 0.05, 0.91]})
+    for cycle in (1, 2):
+        assert mm.prob(edge["Healthy -> Dead"], drug, cycle).probability == pytest.approx(0.04)
+        assert mm.prob(edge["Healthy -> Sick"], drug, cycle).probability == pytest.approx(0.05)
+        # Standard care keeps the shared values for those cycles
+        assert mm.prob(edge["Healthy -> Dead"], usual, cycle).probability == pytest.approx(0.02)
+        assert mm.prob(edge["Healthy -> Sick"], usual, cycle).probability == pytest.approx(0.08)
+    # after cycle 2 New drug's values for every cycle hold again: its own Sick, the shared Dead
+    assert mm.prob(edge["Healthy -> Sick"], drug, 3).probability == pytest.approx(0.06)
+    assert mm.prob(edge["Healthy -> Dead"], drug, 3).probability == pytest.approx(0.01)
+    assert len(mm.timed_transitions[(edge["Healthy -> Sick"], drug)]) == 1  # its own replaced, not added to
+    # the model itself is unchanged
+    assert m.prob(edge["Healthy -> Dead"], drug, 1).probability == pytest.approx(0.02)
+    assert m.prob(edge["Healthy -> Sick"], drug, 1).probability == pytest.approx(0.03)
+    assert (edge["Healthy -> Dead"], drug) not in m.timed_transitions
+    p = psa.run("markov", runs=300, root=mk_project)
+    spread = {s["strategy"]: s["cost"]["p95"] - s["cost"]["p5"] for s in p["strategies"]}
+    assert spread["Standard care"] == pytest.approx(0) and spread["New drug"] > 0
+    assert {d["input"] for d in p["drivers"]} == {"P(Healthy → Dead), cycles 1–2 under New drug",
+                                                  "P(Healthy → Sick), cycles 1–2 under New drug"}
 
 
 def test_the_predictor_offers_and_replaces_timed_values(mk_project):
