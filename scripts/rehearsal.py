@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +49,25 @@ SIBLINGS_SAY = {
     "unavailable": "The app and the examples were not tried against it: the sibling check didn't start or "
                    "didn't finish. That says nothing about the pull requests.",
 }
+# A pull request's own check runs one machine; a release runs them all (ci.yml). The rehearsal runs them
+# all too, so a test that fails only on Windows, macOS or an older Python is found before the merge.
+MACHINES_SAY = {
+    "passed": "They pass on every machine a release tests on (three operating systems, three Pythons).",
+    "unpushable": "",  # the sibling line already says why nothing ran on the throwaway branch
+    "unavailable": "The other machines a release tests on were not tried: that run didn't start or didn't "
+                   "finish. That says nothing about the pull requests.",
+}
+MACHINE = re.compile(r"tests \(([a-z0-9.-]+), py([0-9.]+)\)")  # ci.yml's job names; anything else isn't quoted
+
+
+def machines_line(machines: str, failed_on: str) -> str:
+    """What the run on every machine found. ``failed_on`` is the failed jobs' names, as ci.yml names them."""
+    if machines != "failed":
+        return MACHINES_SAY.get(machines, f"The run on every machine ended as `{machines}`.")
+    named = [f"{system.removesuffix('-latest')} with Python {python}" for system, python in MACHINE.findall(failed_on)]
+    where = ", ".join(named) if named else "see the run for which"
+    return ("**The tests fail on some of the machines a release tests on:** " + where + ". A pull request's own "
+            "check runs one machine, so each can be green alone; a release would stop here.")
 
 
 def taken(pulls: list[dict]) -> list[dict]:
@@ -68,7 +88,7 @@ def set_digest(base: str, pulls: list[dict]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def render(result: dict, *, tests: str, siblings: str, run_url: str) -> str:
+def render(result: dict, *, tests: str, siblings: str, run_url: str, machines: str = "", failed_on: str = "") -> str:
     """The rehearsal issue's body."""
     merged, conflicted = result["merged"], result["conflicted"]
     lines = [f"The open pull requests, merged together on top of `{result['base'][:7]}` and tested as one.", ""]
@@ -76,6 +96,8 @@ def render(result: dict, *, tests: str, siblings: str, run_url: str) -> str:
         lines += ["No pull request was open to rehearse.", ""]
     if merged:
         lines += [TESTS_SAY.get(tests, f"The tests ended as `{tests}`."), ""]
+        if machines not in ("", "skipped") and machines_line(machines, failed_on):
+            lines += [machines_line(machines, failed_on), ""]
         if siblings not in ("", "skipped"):
             lines += [SIBLINGS_SAY.get(siblings, f"The sibling check ended as `{siblings}`."), ""]
         lines += ["Combined, in this order:", ""]
@@ -177,9 +199,9 @@ def rebuild(result_file: Path) -> int:
     return 0
 
 
-def report(result_file: Path, tests: str, siblings: str, run_url: str) -> int:
+def report(result_file: Path, tests: str, siblings: str, run_url: str, machines: str = "", failed_on: str = "") -> int:
     result = json.loads(result_file.read_text(encoding="utf-8"))
-    body = render(result, tests=tests, siblings=siblings, run_url=run_url)
+    body = render(result, tests=tests, siblings=siblings, run_url=run_url, machines=machines, failed_on=failed_on)
     issue = json.loads(_run("gh", "issue", "list", "--label", LABEL, "--state", "open", "--limit", "1",
                             "--json", "number").stdout)
     if issue:
@@ -201,13 +223,15 @@ def main() -> int:
     three.add_argument("--result", type=Path, required=True)
     three.add_argument("--tests", default="skipped")
     three.add_argument("--siblings", default="")
+    three.add_argument("--machines", default="", help="how the run on every machine ended")
+    three.add_argument("--failed-on", default="", help="the names of its jobs that failed")
     three.add_argument("--run-url", default="")
     args = parser.parse_args()
     if args.command == "combine":
         return combine(args.out)
     if args.command == "rebuild":
         return rebuild(args.result)
-    return report(args.result, args.tests, args.siblings, args.run_url)
+    return report(args.result, args.tests, args.siblings, args.run_url, args.machines, args.failed_on)
 
 
 if __name__ == "__main__":

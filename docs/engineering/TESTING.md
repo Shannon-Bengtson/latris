@@ -254,7 +254,9 @@ Three scheduled runs look at what a push doesn't:
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
 - **The full matrix**: CI (`ci.yml`) runs on all three operating systems and three Python versions (3.11,
   3.12, 3.14) on the same morning, which pushes don't. It starts mypy from cold, so its cache can't hide
-  a type error for more than a week.
+  a type error for more than a week. The same nine machines run each night on the open pull requests
+  merged together (the rehearsal, `rehearsal.yml`) and before every release (`publish.yml`), so a test
+  that fails on only one of them is named in the `rehearsal` issue before its pull request is merged.
 
 - **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
   run, not that anything checked what it computed. `scripts/mutation_report.py` runs
