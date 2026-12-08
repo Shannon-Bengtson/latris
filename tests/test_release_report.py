@@ -109,13 +109,18 @@ class Calls:
         return "https://example.invalid/issue/1"
 
 
+def _stand_in(monkeypatch, gh: Calls) -> None:
+    monkeypatch.setattr(release_report, "_gh", gh)
+    monkeypatch.setattr(release_report, "job_log", lambda repo, job: gh("api", f"repos/{repo}/actions/jobs/{job}/logs"))
+
+
 LIBRARY_JOB = "the tests on this commit / tests (ubuntu-latest, py3.11)"
 APP_JOB = "the app and the examples against this latris / latris-app against this latris"
 
 
 def test_a_library_failure_opens_a_priority_agent_ready_issue(monkeypatch):
     gh = Calls({LIBRARY_JOB: LOG, "the tests on this commit / tests (ubuntu-latest, py3.12)": ""})
-    monkeypatch.setattr(release_report, "_gh", gh)
+    _stand_in(monkeypatch, gh)
     assert release_report.report("o/latris", "7", "0.26.0", "abc1234") == 0
     (argv, _, _), = gh.made
     assert argv[:2] == ("issue", "create")
@@ -125,7 +130,7 @@ def test_a_library_failure_opens_a_priority_agent_ready_issue(monkeypatch):
 
 def test_a_second_failure_rewrites_the_open_issue(monkeypatch):
     gh = Calls({LIBRARY_JOB: LOG}, open_issue=301)
-    monkeypatch.setattr(release_report, "_gh", gh)
+    _stand_in(monkeypatch, gh)
     assert release_report.report("o/latris", "7", "0.26.0", "abc1234") == 0
     (argv, _, _), = gh.made
     assert argv[:3] == ("issue", "edit", "301")
@@ -133,7 +138,7 @@ def test_a_second_failure_rewrites_the_open_issue(monkeypatch):
 
 def test_an_app_failure_is_sent_to_the_app_and_opens_nothing_here(monkeypatch):
     gh = Calls({APP_JOB: TYPES})
-    monkeypatch.setattr(release_report, "_gh", gh)
+    _stand_in(monkeypatch, gh)
     monkeypatch.setenv("DISPATCH_TOKEN", "t")
     assert release_report.report("o/latris", "7", "0.26.0", "abc1234") == 0
     (argv, token, stdin), = gh.made
@@ -143,14 +148,68 @@ def test_an_app_failure_is_sent_to_the_app_and_opens_nothing_here(monkeypatch):
 
 def test_without_the_token_an_app_failure_fails_the_job(monkeypatch):
     gh = Calls({APP_JOB: TYPES})
-    monkeypatch.setattr(release_report, "_gh", gh)
+    _stand_in(monkeypatch, gh)
     monkeypatch.delenv("DISPATCH_TOKEN", raising=False)
     assert release_report.report("o/latris", "7", "0.26.0", "abc1234") == 1 and gh.made == []
 
 
 def test_a_failure_after_the_checks_opens_an_issue_without_agent_ready(monkeypatch):
     gh = Calls({"build + publish to PyPI": "2026-12-08T10:09:00.0Z ##[error]upload refused\n"})
-    monkeypatch.setattr(release_report, "_gh", gh)
+    _stand_in(monkeypatch, gh)
     assert release_report.report("o/latris", "7", "0.26.0", "abc1234") == 0
     (argv, _, _), = gh.made
     assert argv[argv.index("--label") + 1] == "release-failed,bug,priority"
+
+
+class _Reply:
+    def __init__(self, body: bytes):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self) -> bytes:
+        return self.body
+
+
+def test_a_log_is_fetched_from_the_signed_address_without_the_token(monkeypatch):
+    """The API answers a log request with an address on another host. The token goes to the API only."""
+    import email.message
+    import urllib.error
+    import urllib.request
+
+    asked = []
+
+    class Opener:
+        def open(self, request, timeout=None):
+            asked.append(("api", request.full_url, request.get_header("Authorization")))
+            headers = email.message.Message()
+            headers["Location"] = "https://logs.example.invalid/job-9?sig=abc"
+            raise urllib.error.HTTPError(request.full_url, 302, "Found", headers, None)
+
+    def urlopen(where, timeout=None):
+        asked.append(("signed", where, None))
+        return _Reply(b"FAILED tests/test_x.py::test_y - boom")
+
+    monkeypatch.setenv("GH_TOKEN", "t0ken")
+    monkeypatch.delenv("GITHUB_API_URL", raising=False)
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: Opener())
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert release_report.job_log("o/r", 9) == "FAILED tests/test_x.py::test_y - boom"
+    assert asked == [("api", "https://api.github.com/repos/o/r/actions/jobs/9/logs", "Bearer t0ken"),
+                     ("signed", "https://logs.example.invalid/job-9?sig=abc", None)]
+
+
+def test_a_log_that_cannot_be_read_says_why_and_the_report_goes_on(monkeypatch, capsys):
+    def refuse(repo, job):
+        raise OSError("HTTP Error 403: Forbidden")
+
+    monkeypatch.setattr(release_report, "job_log", refuse)
+    assert release_report.log_or_nothing("o/r", {"id": 9, "name": "tests (ubuntu-latest, py3.14)"}) == ""
+    assert "couldn't read the log" in capsys.readouterr().err and "403" not in capsys.readouterr().out
+    monkeypatch.setattr(release_report, "job_log", lambda repo, job: "")
+    assert release_report.log_or_nothing("o/r", {"id": 9, "name": "gui tests"}) == ""
+    assert "came back empty" in capsys.readouterr().err
