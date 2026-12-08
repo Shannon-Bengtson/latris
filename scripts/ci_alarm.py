@@ -132,6 +132,29 @@ def failed_jobs(repo: str, run: str, attempt: int) -> list[dict]:
                   file=sys.stderr)
             log = ""
         print(f"DEBUG {job['name']!r}: {len(log)} chars, {log.count(chr(10))} lines, starts {log[:160]!r}", file=sys.stderr)
+        import os, urllib.request, urllib.error
+        print("DEBUG gh:", subprocess.run(["gh", "--version"], capture_output=True, text=True).stdout.splitlines()[0], file=sys.stderr)
+        r = subprocess.run(["gh", "api", "-i", f"repos/{repo}/actions/jobs/{job['id']}/logs"], capture_output=True, text=True, encoding="utf-8")
+        head = r.stdout[:3000]
+        print("DEBUG gh -i rc", r.returncode, "stderr", r.stderr[:200].strip(), file=sys.stderr)
+        for h in head.splitlines()[:25]:
+            print("DEBUG hdr:", h.split("?")[0][:110], file=sys.stderr)
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k): return None
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/jobs/{job['id']}/logs",
+                                     headers={"Authorization": "Bearer " + os.environ.get("GH_TOKEN", ""), "Accept": "application/vnd.github+json"})
+        try:
+            urllib.request.build_opener(NoRedirect).open(req, timeout=30)
+            print("DEBUG urllib: no redirect?", file=sys.stderr)
+        except urllib.error.HTTPError as e:
+            loc = e.headers.get("Location", "")
+            print("DEBUG urllib status", e.code, "location host", loc.split("/")[2] if loc else None, file=sys.stderr)
+            if loc:
+                try:
+                    body = urllib.request.urlopen(loc, timeout=60).read()
+                    print("DEBUG fetched without auth:", len(body), "bytes", file=sys.stderr)
+                except urllib.error.HTTPError as e2:
+                    print("DEBUG fetch failed", e2.code, e2.read()[:200], file=sys.stderr)
         mid = [l for l in log.splitlines() if "FAILED" in l or "##[error]" in l][:3]
         print(f"DEBUG matching-ish lines: {mid!r}", file=sys.stderr)
         out.append({"name": job["name"], "failures": release_report.failures(log)})
