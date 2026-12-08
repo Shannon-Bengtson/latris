@@ -164,9 +164,29 @@ def _options(p: dict[str, Any]) -> list[str]:
         ])
     out += _table(["Option", "Median", "95% of draws", "Central values", "Compared with",
                    "Difference (median, 95%)", "Draws lower / higher"], rows)
+    out += _option_thresholds(p)
     for w in p.get("warnings", []):
         out += ["", f"> ⚠ {w}"]
     return out
+
+def _option_thresholds(p: dict[str, Any]) -> list[str]:
+    """Each option's share of the draws that meet each threshold, and how far it is from its reference's."""
+    if not p.get("thresholds"):
+        return []
+    rows = []
+    for r in p["options"]:
+        for t in r.get("thresholds") or []:
+            units = p.get("threshold_units", {}).get(t["variable"], "")
+            diff = (f"{t['difference'] * 100:+.0f} points (± {t['difference_se'] * 100:.1f}) vs "
+                    f"{r.get('reference', 'baseline')}" if "difference" in t else "—")
+            rows.append(["Baseline (no scenario changes)" if r["name"] == "baseline" else r["name"],
+                         f"{p['labels'][t['variable']]} {t['op']} {t['value']:g}{' ' + units if units else ''}",
+                         f"{t['at']:g} {p['time_units']}", f"{t['met']} of {t['runs']}",
+                         f"**{t['share']:.0%}** ± {t['se'] * 100:.1f} points", diff])
+    return ["", "The share of the draws in which each option meets each threshold (± its Monte Carlo standard "
+            "error), and the difference from its reference's share, measured on the same draws:", "",
+            *_table(["Option", "Threshold", "At", "Draws that meet it", "Share", "Difference"], rows)]
+
 
 def _sensitivity(p: dict[str, Any]) -> list[str]:
     on = f" on scenario **{p['scenario']}**" if p.get("scenario") else ""
@@ -271,7 +291,7 @@ def _run_compare(a: Any, root: Path) -> str:
     payload = sd_ops.run_compare(
         a.scenarios, a.variable, metric=a.metric or "final", runs=a.runs or 200,
         seed=a.seed if a.seed is not None else 1234, sampling=a.sampling or "lhs", settings=_settings(a),
-        apply_to_all=a.apply_to_all or None, reference=a.reference, root=root,
+        apply_to_all=a.apply_to_all or None, reference=a.reference, thresholds=a.thresholds or None, root=root,
     )
     return sd_ops.record_compare(payload, root=root)[1]
 
@@ -328,7 +348,7 @@ def _def_compare(p: dict[str, Any], h: dict[str, Any]) -> Any:
     return make_analysis(
         kind="compare", **_definition_args(h), scenarios=p["scenarios"], variable=p["label"], metric=metric,
         runs=p["runs"], seed=p["seed"], sampling=p["sampling"], apply_to_all=p.get("world") or [],
-        reference=p.get("reference"),
+        reference=p.get("reference"), thresholds=p.get("thresholds") or [],
     )
 
 
@@ -586,8 +606,9 @@ _TOOLS = {
         '(set_uncertainty), so each difference from its reference is paired: median, the range 95% of '
         'draws fall in, the central-value run, and the share of draws lower or higher. An option saved '
         'with extends=<another> is measured against it when both are compared; reference sets one arm for '
-        "all. metric: final | peak | peak-time | min | mean | total | at:T. Read 'warnings' before "
-        'writing a finding. Recorded with a chart.'),
+        "all. metric: final | peak | peak-time | min | mean | total | at:T. thresholds ('Water < 60 "
+        "at 10') add each option's share of draws that meet each and its paired difference from its "
+        "reference's. Read 'warnings' before writing a finding. Recorded with a chart."),
     'sd-sensitivity': ('sd_sensitivity',
         'Which values move a result? Swings every constant and initial value low and high (its '
         "uncertainty range's 5th-95th percentile, else ±pct%) and ranks them by how far variable's metric "

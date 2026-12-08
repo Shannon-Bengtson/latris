@@ -845,12 +845,15 @@ def run_compare(
     settings: dict | None = None,
     apply_to_all: list[str] | None = None,
     reference: str | None = None,
+    thresholds: list[str] | None = None,
     root: Path | None = None,
 ) -> dict:
     """The baseline and each saved scenario on the same sampled draws, compared on one result metric.
     ``apply_to_all`` values hold in every option, the baseline included. ``reference`` ('baseline' or a
     compared scenario) is what every option is measured against; left out, an option that extends a
-    compared scenario is measured against it and the rest against the baseline."""
+    compared scenario is measured against it and the rest against the baseline. ``thresholds``
+    ('Variable < value [units] [at T]') add each option's share of draws that meet each, and its paired
+    difference from its reference's."""
     from latris.operations import sd_montecarlo
 
     paths = require_project(root)
@@ -860,7 +863,7 @@ def run_compare(
     payload = sd_montecarlo.compare_options(
         model, {k: v for k, v in ranges.by_target("sd", paths).items() if k not in fixed}, options,
         variable=variable, metric=metric, runs=runs, seed=seed, sampling=sampling, max_seconds=max_seconds,
-        reference=reference,
+        reference=reference, thresholds=thresholds,
     )
     if world:
         payload["world"] = world
@@ -879,7 +882,8 @@ def record_compare(payload: dict, *, root: Path | None = None) -> tuple[str, str
     sha, run = record_result(
         kind="sd-options",
         key=f"sd-options|{payload['variable']}:{metric}|" + json.dumps(sorted(payload["scenarios"]))
-        + (f"|ref:{payload['reference']}" if payload.get("reference") else "") + _world_key(payload),
+        + (f"|ref:{payload['reference']}" if payload.get("reference") else "")
+        + ("|" + ";".join(payload["thresholds"]) if payload.get("thresholds") else "") + _world_key(payload),
         payload=payload,
         purpose="sensitivity-analysis",
         algorithm=f"paired monte-carlo[{payload['sampling']}]; {payload['algorithm']}",
@@ -888,7 +892,8 @@ def record_compare(payload: dict, *, root: Path | None = None) -> tuple[str, str
         model_type=_MODEL_TYPE,
         hyperparameters={**payload["settings"], "variable": payload["variable"], "metric": metric,
                          "runs": payload["runs"], "sampling": payload["sampling"], "scenarios": payload["scenarios"],
-                         **({"reference": payload["reference"]} if payload.get("reference") else {})},
+                         **({"reference": payload["reference"]} if payload.get("reference") else {}),
+                         **({"thresholds": payload["thresholds"]} if payload.get("thresholds") else {})},
         scenarios=payload["scenarios"],
         uncertainty=True,
         seed=payload["seed"],

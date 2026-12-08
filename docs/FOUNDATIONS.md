@@ -177,7 +177,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   percentile bands and Spearman rank correlations, and for a stated
   threshold the share of the runs that meet it with its binomial standard
   error √(p(1−p)/n) (an upper bound under Latin-hypercube sampling, which
-  only lowers it); one-at-a-time sensitivity;
+  only lowers it), and, when options are compared on the same draws, each
+  option's share and its paired difference from its reference's, whose
+  standard error is that of the mean of the per-draw differences
+  (each −1, 0 or 1); one-at-a-time sensitivity;
   per-step loop dominance scores with dominant loops flagged
   (`latris sd loops`). Calibration to data (`latris sd calibrate`): least
   squares (trust-region reflective; Branch, Coleman & Li 1999) on the linear

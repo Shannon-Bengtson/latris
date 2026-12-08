@@ -1673,7 +1673,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "set-scenario", "Street trees", "--set", "Dispersal Rate=2.4",
             "--rationale", "Canopy target raises dispersal by a fifth"])
     ex.run(["sd", "compare", "PM2.5 Load", "-s", "Clean transport", "-s", "Street trees",
-            "--metric", "total", "--runs", "60", *_sd_run])
+            "--metric", "total", "--runs", "60", "--threshold", "PM2.5 Load < 150 tonne", *_sd_run])
+    ex.note(
+        "`--threshold` asks each option's chance of meeting a line: the share of the draws in which it "
+        "does, and how many points that is above or below its reference's, measured on the same draws."
+    )
     ex.note(
         "Every difference names what it is measured against. A scenario can build on another with "
         "`--extends`: its parent's values apply first. Compared together, it is measured against its "

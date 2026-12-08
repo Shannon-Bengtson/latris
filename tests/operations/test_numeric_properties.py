@@ -685,3 +685,34 @@ def test_moments_and_error_factor_at_their_edges() -> None:
     with pytest.raises(ValueError, match=r"^the error factor \(95th percentile over the median\) must be greater "
                                          "than 1$"):
         _sampling.error_factor_lognormal(1.0, 1.0)
+
+
+# ── a threshold on options compared on the same draws ────────────────
+
+
+@PROPERTY
+@given(st.lists(st.tuples(amounts, amounts), min_size=1, max_size=60), st.sampled_from(["<", "<=", ">", ">="]),
+       amounts)
+def test_option_threshold_shares_and_paired_differences(pairs, op, line) -> None:
+    """Each option's share agrees with a count by hand, its error is the binomial one, and the paired
+    difference is the difference of the two shares with an error no larger than 1/√n; an option measured
+    against itself differs by nothing."""
+    from latris.operations.sd_montecarlo import _option_thresholds
+
+    meets = {"<": float.__lt__, "<=": float.__le__, ">": float.__gt__, ">=": float.__ge__}[op]
+    asked = [{"asked": "x", "variable": "x", "op": op, "value": line, "index": 0}]
+    mine = [{"thresholds": [a]} for a, _ in pairs]
+    ref = [{"thresholds": [b]} for _, b in pairs]
+    n = len(pairs)
+    [row] = _option_thresholds(asked, mine, ref, [0.0])
+    met = sum(meets(float(a), line) for a, _ in pairs)
+    share = met / n
+    assert (row["met"], row["runs"]) == (met, n)
+    assert 0.0 <= row["share"] <= 1.0 and row["share"] == pytest.approx(share, rel=1e-3)
+    assert row["se"] == pytest.approx(math.sqrt(share * (1 - share) / n), rel=1e-3, abs=1e-12)
+    ref_share = sum(meets(float(b), line) for _, b in pairs) / n
+    assert row["difference"] == pytest.approx(share - ref_share, rel=1e-3, abs=1e-12)
+    assert 0.0 <= row["difference_se"] <= 1 / math.sqrt(n) * (1 + 1e-3)
+    [alone] = _option_thresholds(asked, mine, mine, [0.0])
+    assert alone["difference"] == 0 and alone["difference_se"] == 0
+    assert "difference" not in _option_thresholds(asked, mine, None, [0.0])[0]

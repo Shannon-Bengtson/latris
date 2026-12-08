@@ -749,8 +749,11 @@ latris scenario rename NAME NEW_NAME      # entries about it and the results tha
 latris range set <constant|stock> <uniform|triangular|normal|lognormal|beta|gamma> [...]   # see Ranges; then
                                                # `analyse uncertainty` (bands) and `analyse sensitivity -m tornado --variable V`
 latris sd compare <variable> -s NAME [-s NAME ...] [--reference baseline|NAME] [--metric final|peak|peak-time|min|mean|total|at:T]
-                            [--apply-to-all "Var=value [units]" ...] [--runs 200] [--seed 1234] [--sampling lhs|random] [--max-seconds 60]
-                                               # the baseline and each scenario on the same sampled draws
+                            [--apply-to-all "Var=value [units]" ...] [--threshold "Var < value [units] [at T]" ...]
+                            [--runs 200] [--seed 1234] [--sampling lhs|random] [--max-seconds 60]
+                                               # the baseline and each scenario on the same sampled draws;
+                                               # --threshold: each option's share of the draws that meet it,
+                                               # and the paired difference from its reference's share
 latris sd loops [--scenario NAME] [--from T] [--to T]          # loop dominance (Loops That Matter)
 ```
 
