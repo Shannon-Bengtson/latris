@@ -28,6 +28,8 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 
 LABEL = "release-failed"
 APP = "Shannon-Bengtson/latris-app"
@@ -153,6 +155,43 @@ def _gh(*argv: str, token: str | None = None, stdin: str | None = None) -> str:
                           env=env, input=stdin).stdout
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # noqa: ANN002, ANN003, ANN201
+        return None
+
+
+def job_log(repo: str, job: int | str) -> str:
+    """A job's log, asked of the API directly and not through ``gh``: a log has colour codes in it, and
+    ``gh api`` from 2.106 on prints nothing for a response that contains them. The API answers with
+    a signed address on another host; the token is sent to the API only, never on to that address."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or _gh("auth", "token").strip()
+    api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+    ask = urllib.request.Request(f"{api}/repos/{repo}/actions/jobs/{job}/logs",
+                                 headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(ask, timeout=60) as reply:
+            return reply.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as err:
+        where = err.headers.get("Location") if err.code in (301, 302, 303, 307, 308) else None
+        if not where:
+            raise
+    with urllib.request.urlopen(where, timeout=120) as reply:  # noqa: S310  (the address GitHub gave)
+        return reply.read().decode("utf-8", "replace")
+
+
+def log_or_nothing(repo: str, job: dict) -> str:
+    """The job's log, or nothing when it can't be read. Says why on stderr: an issue that names no
+    test is worth far less, and nothing else would show the reason."""
+    try:
+        log = job_log(repo, job["id"])
+    except (OSError, subprocess.CalledProcessError) as err:
+        print(f"couldn't read the log of job {job['name']!r}: {str(err)[:300]}", file=sys.stderr)
+        return ""
+    if not log.strip():
+        print(f"the log of job {job['name']!r} came back empty", file=sys.stderr)
+    return log
+
+
 def failed_jobs(repo: str, run: str) -> list[dict]:
     """The run's failed jobs, each with what its log names as failing."""
     listed = json.loads(_gh("api", "--paginate", "--slurp", f"repos/{repo}/actions/runs/{run}/jobs?per_page=100"))
@@ -160,10 +199,7 @@ def failed_jobs(repo: str, run: str) -> list[dict]:
     for job in (job for page in listed for job in page["jobs"]):
         if job.get("conclusion") != "failure":
             continue
-        try:
-            log = _gh("api", f"repos/{repo}/actions/jobs/{job['id']}/logs")
-        except subprocess.CalledProcessError:
-            log = ""
+        log = log_or_nothing(repo, job)
         out.append({"name": job["name"], "side": side(job["name"]), "failures": failures(log)})
     return out
 

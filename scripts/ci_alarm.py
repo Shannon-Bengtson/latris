@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -124,10 +123,7 @@ def failed_jobs(repo: str, run: str, attempt: int) -> list[dict]:
     for job in (job for page in listed for job in page["jobs"]):
         if job.get("conclusion") not in RED:
             continue
-        try:
-            log = release_report._gh("api", f"repos/{repo}/actions/jobs/{job['id']}/logs")
-        except subprocess.CalledProcessError:
-            log = ""
+        log = release_report.log_or_nothing(repo, job)
         out.append({"name": job["name"], "failures": release_report.failures(log)})
     return out
 

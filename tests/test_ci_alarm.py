@@ -65,6 +65,8 @@ class Calls:
 
 def _alarm(monkeypatch, gh: Calls, dry_run: bool = False) -> list[tuple]:
     monkeypatch.setattr(ci_alarm.release_report, "_gh", gh)
+    monkeypatch.setattr(ci_alarm.release_report, "job_log",
+                        lambda repo, job: gh("api", f"repos/{repo}/actions/jobs/{job}/logs"))
     assert ci_alarm.alarm("o/r", "7", dry_run) == 0
     return gh.made
 
