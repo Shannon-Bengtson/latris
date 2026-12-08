@@ -37,6 +37,11 @@ on:
         description: "A CI run's id: print what the alarm would do about it (nothing is changed)"
         required: true
         type: string
+      scripts:
+        description: "Branch of latris to take the two scripts from (to try a change before it is merged)"
+        required: false
+        type: string
+        default: main
   workflow_call:
     inputs:
       run:
@@ -48,6 +53,11 @@ on:
         required: false
         type: boolean
         default: false
+      scripts:
+        description: "Branch of latris to take the two scripts from (main, unless trying a change)"
+        required: false
+        type: string
+        default: main
 
 permissions: {}
 
@@ -75,7 +85,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Shannon-Bengtson/latris
-          ref: main
+          ref: ${{ inputs.scripts || 'main' }}
           persist-credentials: false
           sparse-checkout: |
             scripts/ci_alarm.py
@@ -88,7 +98,9 @@ jobs:
           RUN: ${{ github.event.workflow_run.id || inputs.run }}
           # By hand it only ever prints; a caller says which.
           DRY: ${{ github.event_name == 'workflow_dispatch' || inputs.dry_run == true }}
+          PYTHONUTF8: "1"
         run: |
+          set -o pipefail  # the dry run is piped: a script that fails must still fail the step
           case "$RUN" in ''|*[!0-9]*) echo "::error::not a run id: $RUN"; exit 1 ;; esac
           if [ "$DRY" = "true" ]; then
             python3 scripts/ci_alarm.py --repo "$GITHUB_REPOSITORY" --run "$RUN" --dry-run | tee -a "$GITHUB_STEP_SUMMARY"

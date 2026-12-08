@@ -126,7 +126,10 @@ def failed_jobs(repo: str, run: str, attempt: int) -> list[dict]:
             continue
         try:
             log = release_report._gh("api", f"repos/{repo}/actions/jobs/{job['id']}/logs")
-        except subprocess.CalledProcessError:
+        except subprocess.CalledProcessError as err:
+            # Say why: an issue that names no test is worth far less, and nothing else would show it.
+            print(f"couldn't read the log of job {job['name']!r}: {(err.stderr or '').strip()[:300]}",
+                  file=sys.stderr)
             log = ""
         out.append({"name": job["name"], "failures": release_report.failures(log)})
     return out
