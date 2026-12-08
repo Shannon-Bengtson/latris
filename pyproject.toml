@@ -162,6 +162,7 @@ layers = [
     "latris.repo",
     "latris.schema",
 ]
+unmatched_ignore_imports_alerting = "error"
 # Exceptions. This list only shrinks.
 ignore_imports = [
     # `latris capabilities` lists every command with its workflow place, read from the command tree.
@@ -173,6 +174,110 @@ name = "schema and repo import nothing else of latris"
 type = "forbidden"
 source_modules = ["latris.schema", "latris.repo"]
 forbidden_modules = ["latris.sync", "latris.telemetry", "latris.testing", "latris.api"]
+
+[[tool.importlinter.contracts]]
+name = "no import cycles between the modules and packages of operations"
+type = "acyclic_siblings"
+ancestors = ["latris.operations"]
+depth = 1
+unmatched_ignore_imports_alerting = "error"  # import-linter's default; said here so it can't drift
+# Where the cycles that exist today are cut: each entry is one import that, with the others, would have to
+# go for operations to have no cycles (import-linter chose them). Most are hidden in a function. This list
+# only shrinks (tests/layering_exceptions.txt holds its length); an entry that no longer matches an import
+# fails the contract, so remove it in the change that removes the import.
+ignore_imports = [
+    "latris.operations._cascade -> latris.operations.challenges",
+    "latris.operations._cascade -> latris.operations.findings",
+    "latris.operations.analyse_step -> latris.operations.formalisms",
+    "latris.operations.analysis -> latris.operations.formalisms",
+    "latris.operations.analysis_replay -> latris.operations.formalisms",
+    "latris.operations.analysis_results -> latris.operations.formalisms",
+    "latris.operations.bn_compare -> latris.operations.bn",
+    "latris.operations.bn_explain -> latris.operations.bn",
+    "latris.operations.bn_learn -> latris.operations.bn",
+    "latris.operations.bn_scenarios -> latris.operations.bn",
+    "latris.operations.bn_sensitivity -> latris.operations.bn",
+    "latris.operations.build -> latris.operations.formalisms",
+    "latris.operations.capabilities -> latris.operations.formalisms",
+    "latris.operations.checkpoints -> latris.operations.formalisms",
+    "latris.operations.checkpoints -> latris.operations.gates",
+    "latris.operations.checkpoints -> latris.operations.model_tests",
+    "latris.operations.checks.structure -> latris.operations.formalisms",
+    "latris.operations.commit -> latris.operations.batch",
+    "latris.operations.completeness -> latris.operations.gates",
+    "latris.operations.completeness -> latris.operations.interpret",
+    "latris.operations.contract -> latris.operations.formalisms",
+    "latris.operations.contract -> latris.operations.predict",
+    "latris.operations.contract -> latris.operations.predictors",
+    "latris.operations.decision_tree_psa -> latris.operations.formalisms",
+    "latris.operations.elicitation -> latris.operations.formalisms",
+    "latris.operations.fcm_indices -> latris.operations.analysis_results",
+    "latris.operations.fcm_indices -> latris.operations.formalisms",
+    "latris.operations.feedback -> latris.operations.sd",
+    "latris.operations.formats -> latris.operations.adjacency_matrix",
+    "latris.operations.formats -> latris.operations.build",
+    "latris.operations.formats -> latris.operations.formalisms",
+    "latris.operations.formats -> latris.operations.graphml",
+    "latris.operations.formats -> latris.operations.share_link",
+    "latris.operations.gates.communicate -> latris.operations.formalisms",
+    "latris.operations.gates.stages -> latris.operations.formalisms",
+    "latris.operations.gates.stages -> latris.operations.model_tests",
+    "latris.operations.global_sensitivity -> latris.operations.formalisms",
+    "latris.operations.imports -> latris.operations.build",
+    "latris.operations.interpret -> latris.operations.formalisms",
+    "latris.operations.interpret -> latris.operations.gates",
+    "latris.operations.link_list -> latris.operations.formats",
+    "latris.operations.markov_psa -> latris.operations.formalisms",
+    "latris.operations.membership -> latris.operations.formalisms",
+    "latris.operations.outcomes -> latris.operations.model_tests",
+    "latris.operations.outcomes -> latris.operations.test_kinds.behaviour",
+    "latris.operations.predict -> latris.operations.predictors",
+    "latris.operations.predictors.bn -> latris.operations.formalisms",
+    "latris.operations.predictors.equation_model -> latris.operations.equation_model",
+    "latris.operations.predictors.fcm -> latris.operations.formalisms",
+    "latris.operations.predictors.sd -> latris.operations.sd",
+    "latris.operations.provenance -> latris.operations.maturity",
+    "latris.operations.provenance -> latris.operations.test_state",
+    "latris.operations.psa -> latris.operations.analysis_results",
+    "latris.operations.psa -> latris.operations.formalisms",
+    "latris.operations.ranges -> latris.operations.formalisms",
+    "latris.operations.replications -> latris.operations.build",
+    "latris.operations.result_claims -> latris.operations.formalisms",
+    "latris.operations.risk_uncertainty -> latris.operations.formalisms",
+    "latris.operations.scenarios -> latris.operations.formalisms",
+    "latris.operations.scenarios -> latris.operations.maturity",
+    "latris.operations.scenarios -> latris.operations.provenance",
+    "latris.operations.sd_calibration -> latris.operations.sd",
+    "latris.operations.sd_inference -> latris.operations._sd_fast",
+    "latris.operations.sd_inference -> latris.operations.checks.problem",
+    "latris.operations.sd_scenarios -> latris.operations.sd",
+    "latris.operations.sd_sensitivity -> latris.operations.sd_montecarlo",
+    "latris.operations.sd_sensitivity -> latris.operations.sd_scenarios",
+    "latris.operations.share_link -> latris.operations.formalisms",
+    "latris.operations.share_link -> latris.operations.model_tests",
+    "latris.operations.spec -> latris.operations.specs",
+    "latris.operations.sync -> latris.operations.lineage",
+    "latris.operations.sync -> latris.operations.maturity",
+    "latris.operations.targets -> latris.operations.analysis_results",
+    "latris.operations.targets -> latris.operations.scenarios",
+    "latris.operations.test_kinds.behaviour -> latris.operations.formalisms",
+    "latris.operations.test_kinds.data -> latris.operations.formalisms",
+    "latris.operations.test_kinds.data -> latris.operations.model_tests",
+    "latris.operations.test_kinds.independence -> latris.operations.formalisms",
+    "latris.operations.test_kinds.refutation -> latris.operations.formalisms",
+    "latris.operations.test_kinds.verification -> latris.operations.formalisms",
+    "latris.operations.test_state -> latris.operations.formalisms",
+    "latris.operations.test_state -> latris.operations.model_tests",
+    "latris.operations.test_state -> latris.operations.predictors",
+    "latris.operations.test_state -> latris.operations.test_kinds.behaviour",
+    "latris.operations.toc -> latris.operations.checks.problem",
+    "latris.operations.tornado -> latris.operations.formalisms",
+    "latris.operations.uncertainty_problem -> latris.operations.formalisms",
+    "latris.operations.uncertainty_problem -> latris.operations.psa",
+    "latris.operations.view_attributes -> latris.operations.formalisms",
+    "latris.operations.view_roles -> latris.operations.formalisms",
+    "latris.operations.views -> latris.operations.formalisms",
+]
 
 [tool.mypy]
 # Checked by tests/test_type_check_guard.py, which holds each file to the errors it had (type_errors.txt).

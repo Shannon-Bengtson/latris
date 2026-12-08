@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from collections import Counter
 from pathlib import Path
 
@@ -304,8 +305,10 @@ def layering(rep: Report) -> None:
     if result is None:
         rep.add("_No contracts are set._")
         return
-    ignored = len(re.findall(r"^\s*\"[\w.]+ -> [\w.]+\",?", Path("pyproject.toml").read_text(encoding="utf-8"), re.M))
-    rep.add(f"{result.group(1).rstrip('.')}; {ignored} listed exception(s).",
+    contracts = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["tool"]["importlinter"]["contracts"]
+    ignored = sum(len(c.get("ignore_imports", [])) for c in contracts)
+    rep.add(f"{result.group(1).rstrip('.')}; {ignored} listed exception(s):", "",
+            *(f"- {c['name']}: {len(c.get('ignore_imports', []))}" for c in contracts),
             *(f"- `{ln.strip()}`" for ln in out.stdout.splitlines() if " -> " in ln))
     rep.note("Layering contracts", f"{result.group(1).rstrip('.')}; {ignored} exception(s)")
 

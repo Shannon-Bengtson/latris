@@ -18,7 +18,6 @@ unchecked (the checks of expected values say who compared each with the original
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -238,11 +237,11 @@ def _undo_on_failure(work: Callable[[], T], undo: Callable[[], None]) -> T:
 def _remove(root: Path, made: bool) -> None:
     """Take back a new project at ``root``: the folder if this load made it, else what's in it."""
     if made:
-        shutil.rmtree(root, ignore_errors=True)
+        git.remove_tree(root)  # not shutil.rmtree: on Windows it leaves git's read-only object files
         return
     for child in root.iterdir():
         if child.is_dir() and not child.is_symlink():
-            shutil.rmtree(child, ignore_errors=True)
+            git.remove_tree(child)
         else:
             child.unlink(missing_ok=True)
 
