@@ -158,7 +158,7 @@ class EqUncertainty(BaseModel):
 
     distribution: Distribution
     params: dict[str, float]
-    reason: str
+    rationale: str
 
 
 class EqQuantityRow(BaseModel):
@@ -197,7 +197,7 @@ class EqScenarioRow(BaseModel):
 
     name: str
     description: str
-    reason: str
+    rationale: str
     source: str | None
     changes: list[EqChange]
 

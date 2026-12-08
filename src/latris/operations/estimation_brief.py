@@ -134,7 +134,7 @@ def _ancestors(node: str, edges: list[Any]) -> set[str]:
 
 
 def _leave_out(x: str, y: str, z: set[str], edges: list[Any], labels: dict[str, str]) -> list[dict[str, str]]:
-    """Factors not to adjust for, each with the reason: mediators, other descendants of the treatment, and
+    """Factors not to adjust for, each with the rationale: mediators, other descendants of the treatment, and
     factors that would open a path (colliders, or a collider's descendant) if added to the set."""
     desc = _descendants(x, edges) - {y}
     to_outcome = _ancestors(y, edges)
@@ -142,18 +142,18 @@ def _leave_out(x: str, y: str, z: set[str], edges: list[Any], labels: dict[str, 
     for n in sorted(desc, key=lambda n: labels[n]):
         if n in to_outcome:
             out.append({"factor": labels[n], "kind": "mediator",
-                        "reason": f"it lies on a path from {labels[x]} to {labels[y]}: adjusting for it removes part "
-                                  "of the effect being estimated"})
+                        "rationale": f"it lies on a path from {labels[x]} to {labels[y]}: adjusting for it removes "
+                                     "part of the effect being estimated"})
         else:
             out.append({"factor": labels[n], "kind": "descendant",
-                        "reason": f"{labels[x]} affects it: adjusting for it can bias the estimate (it may share "
-                                  f"causes with {labels[y]})"})
+                        "rationale": f"{labels[x]} affects it: adjusting for it can bias the estimate (it may share "
+                                     f"causes with {labels[y]})"})
     nodes = {e.from_id for e in edges} | {e.to_id for e in edges}
     for n in sorted(nodes - desc - z - {x, y}, key=lambda n: labels[n]):
         if is_valid_adjustment(x, y, edges, z | {n}) == "open_backdoor":
             out.append({"factor": labels[n], "kind": "collider",
-                        "reason": "adjusting for it (with the recommended set) opens a non-causal path between "
-                                  f"{labels[x]} and {labels[y]}: it is a collider, or a collider's descendant"})
+                        "rationale": "adjusting for it (with the recommended set) opens a non-causal path between "
+                                     f"{labels[x]} and {labels[y]}: it is a collider, or a collider's descendant"})
     return out
 
 
@@ -182,7 +182,7 @@ def _rationales(paths, edges: list[Any]) -> dict[str, str]:
 
 def _links(paths, x: str, y: str, z: set[str], edges: list[Any], labels: dict[str, str]) -> list[dict[str, Any]]:
     """The links the answer rests on: every link among the treatment, the outcome, the recommended set and
-    the factors on a path between them; each with its sources and reason, and whether a person has checked it."""
+    the factors on a path between them; each with its sources and rationale, and whether a person has checked it."""
     relevant = ({x, y} | z | _ancestors(x, edges) | _ancestors(y, edges)) - (_descendants(y, edges) - {y})
     sources = _sources_by_link(paths, edges)
     why = _rationales(paths, edges)
@@ -191,7 +191,7 @@ def _links(paths, x: str, y: str, z: set[str], edges: list[Any], labels: dict[st
         if e.from_id in relevant and e.to_id in relevant:
             out.append({"from": labels[e.from_id], "to": labels[e.to_id], "id": e.id,
                         "checked": e.checked is not None, "origin": e.origin,
-                        **({"reason": why[e.id]} if e.id in why else {}),
+                        **({"rationale": why[e.id]} if e.id in why else {}),
                         "sources": sources.get(e.id, [])})
     return out
 
@@ -365,7 +365,7 @@ def render_markdown(b: dict[str, Any]) -> str:
         lines += ["The search for valid sets stopped at its limit; a larger one may also exist.", ""]
     if b["leave_out"]:
         lines += ["## Don't adjust for", ""]
-        lines += [f"- **{f['factor']}** ({f['kind']}): {f['reason']}." for f in b["leave_out"]]
+        lines += [f"- **{f['factor']}** ({f['kind']}): {f['rationale']}." for f in b["leave_out"]]
         lines.append("")
     if b.get("data"):
         d = b["data"]
@@ -378,7 +378,7 @@ def render_markdown(b: dict[str, Any]) -> str:
         lines += ["## The links this rests on", ""]
         for ln in b["links"]:
             src = "; ".join(s["source"] + ("" if s["stance"] == "for" else " (against)") for s in ln["sources"])
-            lines.append(f"- {ln['from']} → {ln['to']}" + (f": {ln['reason']}" if ln.get("reason") else "")
+            lines.append(f"- {ln['from']} → {ln['to']}" + (f": {ln['rationale']}" if ln.get("rationale") else "")
                          + (f" [{src}]" if src else " [no source]")
                          + ("" if ln["checked"] else " (not yet checked by a person)"))
         lines.append("")

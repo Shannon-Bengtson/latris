@@ -634,12 +634,12 @@ def snapshot(*, root: Path | None = None) -> dict[str, Any]:
                 "valid_min": getattr(e, "valid_min", None), "valid_max": getattr(e, "valid_max", None),
                 "notes": e.notes if e else None, "source": e.source_id if e else None,
                 "origin": e.origin if e else None, "checked": e.checked is not None if e else None,
-                "uncertainty": ({"distribution": r.distribution, "params": r.params, "reason": r.rationale}
+                "uncertainty": ({"distribution": r.distribution, "params": r.params, "rationale": r.rationale}
                                 if r else None),
             })
     return {
         "quantities": rows,
-        "scenarios": [{"name": s.name, "description": s.description, "reason": s.rationale, "source": s.source_id,
+        "scenarios": [{"name": s.name, "description": s.description, "rationale": s.rationale, "source": s.source_id,
                        "changes": [{"quantity": m.labels.get(o.target_id, o.target_id), "value": o.value,
                                     "units": o.units, "units_display": display_units(o.units)}
                                    for o in s.overrides]}

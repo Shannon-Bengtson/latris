@@ -62,6 +62,7 @@ def test_brief_says_what_to_adjust_for_and_what_not(project):
         "the collider Gym membership, left unadjusted"
     leave = {f["factor"]: f["kind"] for f in b["leave_out"]}
     assert leave == {"Fitness": "mediator", "Sleep": "descendant", "Gym membership": "collider"}
+    assert all(f["rationale"] and "reason" not in f for f in b["leave_out"])  # the shared word (#189)
     assert {a["set"][0] for a in b["adjustment"]["alternatives"]} == set()  # {Age} is the only minimal set
     assert b["model"]["fingerprint"] == eb.brief_fingerprint(project) and len(b["model"]["commit"]) == 40
     assert b["question"].startswith("How much does exercise")
@@ -71,6 +72,27 @@ def test_brief_says_what_to_adjust_for_and_what_not(project):
     assert "## Don't adjust for" in md and "**Fitness** (mediator)" in md and "## Bringing the estimate back" in md
     assert json.loads(json.dumps(b)) == b  # the agent's format
 
+
+
+def test_a_links_rationale_is_carried_as_rationale(project):
+    """A link's written rationale reaches the brief under ``rationale`` (#189), and its Markdown says it. The
+    brief reads it from the model map's polarity file (``attributes/polarity.yaml``), written here directly."""
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import dump_model, load_model
+    from latris.schema import PolaritySet, Substrate
+    from latris.schema.attributes import PolarityEntry
+
+    paths = ProjectPaths(Path(project))
+    labels = {n.label: n.id for n in load_model(Substrate, paths.conceptual_yaml).entities}
+    edge = next(e for e in load_model(Substrate, paths.conceptual_yaml).edges
+                if (e.from_id, e.to_id) == (labels["Age"], labels["Exercise"]))
+    why = "older people exercise less"
+    dump_model(PolaritySet(entries=[PolarityEntry(target_id=edge.id, value="-", rationale=why)]), paths.polarity_yaml)
+    b = eb.brief("Exercise", "Heart health", root=project)
+    link = next(ln for ln in b["links"] if (ln["from"], ln["to"]) == ("Age", "Exercise"))
+    assert link["rationale"] == why and "reason" not in link
+    assert all("rationale" not in ln for ln in b["links"] if ln is not link)  # only a written one is carried
+    assert f"- Age → Exercise: {why} [no source]" in eb.render_markdown(b)
 
 def test_brief_with_a_dataset_maps_columns_and_given_sets_are_checked(project):
     b = eb.brief("Exercise", "Heart health", dataset="survey", columns={"Exercise": "exercise_hours"}, root=project)
