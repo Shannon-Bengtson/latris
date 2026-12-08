@@ -51,7 +51,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   (the weekly mutation report; TESTING.md → "Weekly"), `smoke_wheel.py` (run by CI
   against the installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
-  request").
+  request"), `release_report.py` (the issue a failed release opens; see
+  "Versioning").
 - [`.claude/skills/`](./.claude/skills/) — the repeated recipes as skills an
   agent runs: `add-formalism`, `add-replication`, `add-cli-command`,
   `pr-ready` (the "Done means" check before a commit or pull request) and
@@ -181,8 +182,9 @@ labels of one you work on when they're wrong or missing:
   cause) and its own area and kind labels.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
-- `health-report` marks the one issue the weekly health check rewrites, and
-  `rehearsal` the one the nightly rehearsal rewrites.
+- `health-report` marks the one issue the weekly health check rewrites,
+  `rehearsal` the one the nightly rehearsal rewrites, and `release-failed`
+  the one a failed release opens ("Versioning").
 - `hold` on a pull request keeps it out of the nightly rehearsal.
 
 **`agent-ready`** means an agent can carry the issue to a draft pull request
@@ -333,6 +335,19 @@ against the app and the examples ("The four repos and a release"), and a
 release whose version it chose also runs the whole test workflow on that
 commit first (a `[skip ci]` merge leaves main untested). A failure in either
 stops the release, and so does main moving after the run began.
+
+**A release that fails opens the issue that gets it fixed**
+(`scripts/release_report.py`, Publish's last job). When the library's own
+tests fail, it opens (or rewrites) the one open issue here labelled
+`release-failed`, with `bug`, `priority` and `agent-ready`, naming each
+failing test and the machines it failed on; the scheduled backlog agents take
+`priority` issues first. When the app or the examples fail against the
+commit, it tells the app's repository, which opens its own issue: what failed
+there is not written in this public one. A failure after the checks (the
+upload, the follow-up requests) opens the issue with `priority` and without
+`agent-ready`, since finishing it takes an account. The full test matrix runs
+only in a release, each week, and when CI is started by hand on a branch; a
+pull request runs one machine.
 
 **Releasing is the founder's call, and merging is how they make it.** With
 `AUTO_RELEASE` on, what is merged to `main` is on PyPI that night and can't
