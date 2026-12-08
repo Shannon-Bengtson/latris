@@ -25,6 +25,11 @@ name: CI alarm
 # To see what it would say about any past run, changing nothing:
 #
 #   gh workflow run ci-alarm.yml -f run=<a CI run's id>
+#
+# To try a change to the two scripts before it is merged, run this file and
+# the scripts from the branch (still changing nothing):
+#
+#   gh workflow run ci-alarm.yml --ref <branch> -f run=<id> -f scripts=<branch>
 
 on:
   workflow_run:
