@@ -230,10 +230,12 @@ SD_CASES = {
 def test_system_dynamics_gives_what_it_gave(system, case):
     got = SD_CASES[case](system)
     got.pop("seconds", None)
+    # The record names the scipy that ran it, and which scipy is installed goes with the Python version.
+    assert got.pop("library_version").startswith("scipy ")
     s = json.dumps(got, sort_keys=True)
     for e in load_model(Substrate, ProjectPaths(system).conceptual_yaml).entities:
         s = s.replace(e.id, f"<{e.label}>")
-    _same(json.loads(s), SD[case])
+    _same(json.loads(s), {k: v for k, v in SD[case].items() if k != "library_version"})
 
 
 def test_runs_outside_the_limits_are_refused():

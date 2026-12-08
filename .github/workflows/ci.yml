@@ -12,8 +12,11 @@ on:
   schedule:
     - cron: "47 19 * * 0"  # weekly, beside the health check: the full matrix, which pushes don't run
 
+# A newer push replaces the run of an older one on the same branch or pull request. A full-matrix run
+# (weekly, started by hand, or called by Publish or the rehearsal) takes over an hour and gets a group
+# of its own, so a merge to main while it runs doesn't cancel it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'push' || github.run_id }}
   cancel-in-progress: true
 
 jobs:

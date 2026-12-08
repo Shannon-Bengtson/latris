@@ -121,6 +121,21 @@ def test_the_issue_says_what_combined_what_conflicted_and_how_the_tests_went():
     assert rehearsal.SET_MARK.format(digest="feedfacefeedface") in text
 
 
+def test_the_issue_names_the_machines_the_combination_fails_on():
+    clean = {**RESULT, "conflicted": [], "not_taken": []}
+    say = lambda **how: rehearsal.render(clean, tests="passed", siblings="passed", run_url="u", **how)  # noqa: E731
+    failed = say(machines="failed", failed_on="tests (windows-latest, py3.11); tests (macos-latest, py3.14)")
+    assert "**The tests fail on some of the machines a release tests on:** windows with Python 3.11, macos with Python 3.14." in failed
+    assert failed.index("The tests pass on the combination") < failed.index("fail on some of the machines")
+    # A job name is text from the pull requests' own workflow file: only ci.yml's pattern is quoted.
+    odd = say(machines="failed", failed_on="[click](https://example.invalid) @someone")
+    assert "see the run for which" in odd and "example.invalid" not in odd and "@someone" not in odd
+    assert "They pass on every machine a release tests on" in say(machines="passed")
+    assert "didn't start" in say(machines="unavailable") and "fail on some" not in say(machines="unavailable")
+    for quiet in ("", "skipped", "unpushable"):
+        assert "machine" not in say(machines=quiet)
+
+
 def test_a_passing_night_and_an_empty_one():
     clean = {**RESULT, "conflicted": [], "not_taken": []}
     text = rehearsal.render(clean, tests="passed", siblings="", run_url="u")

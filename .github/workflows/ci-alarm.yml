@@ -1,0 +1,114 @@
+name: CI alarm
+
+# A red default branch stops everything built on it: every pull request
+# fails the same way, a release stops at its checks, the app can't be
+# deployed. And a test that fails now and then does the same for a night.
+# So each time CI ends on the default branch (scripts/ci_alarm.py):
+#
+#   failed, first attempt     the failed jobs are run again, once
+#   failed again              the `ci-red` issue is opened or rewritten, with
+#                             `priority` and `agent-ready`: what failed, where
+#   passed the second time    each test that failed the first time gets a
+#                             `flaky` issue, or a comment on its open one
+#   passed                    an open `ci-red` issue is closed
+#
+# Only runs on the default branch count: started by a push, the weekly
+# schedule (the full matrix) or by hand there. A pull request's run never
+# does, whatever its branch is called, so nothing a pull request's logs say
+# reaches an issue. A release's own tests are reported by publish.yml.
+#
+# The app's repository calls this file for its own CI (workflow_call): one
+# copy of the job. It runs none of the calling repository's code; it reads
+# the run and its logs through the API, and checks out this repository's
+# main for the two scripts.
+#
+# To see what it would say about any past run, changing nothing:
+#
+#   gh workflow run ci-alarm.yml -f run=<a CI run's id>
+#
+# To try a change to the two scripts before it is merged, run this file and
+# the scripts from the branch (still changing nothing):
+#
+#   gh workflow run ci-alarm.yml --ref <branch> -f run=<id> -f scripts=<branch>
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "A CI run's id: print what the alarm would do about it (nothing is changed)"
+        required: true
+        type: string
+      scripts:
+        description: "Branch of latris to take the two scripts from (to try a change before it is merged)"
+        required: false
+        type: string
+        default: main
+  workflow_call:
+    inputs:
+      run:
+        description: "The CI run's id, in the calling repository"
+        required: true
+        type: string
+      dry_run:
+        description: "Print what would be done and change nothing"
+        required: false
+        type: boolean
+        default: false
+      scripts:
+        description: "Branch of latris to take the two scripts from (main, unless trying a change)"
+        required: false
+        type: string
+        default: main
+
+permissions: {}
+
+jobs:
+  alarm:
+    name: rerun once, then open the issue
+    # One at a time for a repository: two runs ending together would both open the issue.
+    concurrency:
+      group: ci-alarm-${{ github.repository }}
+      cancel-in-progress: false
+    # From CI itself: only a run on this repository's default branch that a pull request didn't start.
+    # (A fork's branch can be called `main` too, and `branches:` above would let its run through.)
+    if: >-
+      ${{ github.event_name != 'workflow_run'
+          || (github.event.workflow_run.event != 'pull_request'
+              && github.event.workflow_run.head_repository.full_name == github.repository
+              && github.event.workflow_run.head_branch == github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write   # read the run's logs; start its failed jobs again
+      issues: write    # the issue
+    steps:
+      - name: Checkout the scripts (latris main, never the code that was tested)
+        uses: actions/checkout@v7
+        with:
+          repository: Shannon-Bengtson/latris
+          ref: ${{ inputs.scripts || 'main' }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci_alarm.py
+            scripts/release_report.py
+          sparse-checkout-cone-mode: false
+
+      - name: Decide, and do it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id || inputs.run }}
+          # By hand it only ever prints; a caller says which.
+          DRY: ${{ github.event_name == 'workflow_dispatch' || inputs.dry_run == true }}
+          PYTHONUTF8: "1"
+        run: |
+          set -o pipefail  # the dry run is piped: a script that fails must still fail the step
+          case "$RUN" in ''|*[!0-9]*) echo "::error::not a run id: $RUN"; exit 1 ;; esac
+          if [ "$DRY" = "true" ]; then
+            python3 scripts/ci_alarm.py --repo "$GITHUB_REPOSITORY" --run "$RUN" --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/ci_alarm.py --repo "$GITHUB_REPOSITORY" --run "$RUN"
+          fi

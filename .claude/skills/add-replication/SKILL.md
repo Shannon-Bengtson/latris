@@ -41,8 +41,10 @@ the manifest's own numbers.
    so it cannot copy the answer.
 6. If it runs a kind of analysis no library model ran before, add its extras to `ANALYSIS_EXTRAS`
    in `operations/library.py`.
-7. Docs: a row in REPLICATIONS.md's table (source, what was read, what was checked); the lists in
-   `CLAUDE.md`, `docs/FOUNDATIONS.md` and the `replications` help topic.
+7. Docs: a row in REPLICATIONS.md's table (source, what was read, what was checked); its row in the
+   link-sourcing table (`python scripts/gen_link_sourcing.py`; quote each link's source where you
+   can, REPLICATIONS.md → "How well the links are sourced"); the lists in `CLAUDE.md`,
+   `docs/FOUNDATIONS.md` and the `replications` help topic.
 
 ## Checks
 

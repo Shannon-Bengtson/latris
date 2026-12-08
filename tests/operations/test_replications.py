@@ -1406,3 +1406,59 @@ def test_replications_doc_lists_every_replication() -> None:
 
 def test_listing_is_schema_models() -> None:
     assert all(isinstance(r, Replication) for r in REPS.values())
+
+
+@pytest.mark.parametrize("rep_id", sorted(REPS))
+def test_link_sourcing_counts_the_spec(rep_id: str) -> None:
+    """The counts agree with the spec's JSON read directly, without the build spec's schema."""
+    links = _spec(rep_id).get("links", [])
+
+    def quoted(c: Any) -> bool:
+        check = c.get("check") if isinstance(c, dict) else None
+        return bool(check) and check.get("verdict") == "supports" and bool((check.get("quote") or "").strip())
+
+    got = ops.link_sourcing(rep_id)
+    assert (got.links, got.cited, got.quote_checked, got.person_checked) == (
+        len(links),
+        sum(1 for link in links if link.get("sources")),
+        sum(1 for link in links if any(quoted(c) for c in link.get("sources", []))),
+        sum(1 for link in links if link.get("checked")),
+    )
+
+
+def test_link_sourcing_counts_quotes_and_a_persons_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A quote counts only when its check says the source supports the link; a person's check is ``checked``."""
+    spec = {
+        "model_type": "cld",
+        "factors": [{"label": x} for x in "ABCDE"],
+        "sources": [{"key": "s", "title": "S", "extract": "A raises B. C lowers D."}],
+        "links": [
+            {"from": "A", "to": "B", "polarity": "+",
+             "sources": [{"key": "s", "check": {"verdict": "supports", "quote": "A raises B."}}],
+             "checked": {"by": "R. Haddad", "at": "2026-11-02T00:00:00Z"}},
+            {"from": "C", "to": "D", "polarity": "-",
+             "sources": [{"key": "s", "check": {"verdict": "supports", "quote": "C lowers D."}}]},
+            {"from": "D", "to": "E", "polarity": "+",
+             "sources": [{"key": "s", "check": {"verdict": "contradicts", "quote": "C lowers D."}}]},
+            {"from": "B", "to": "E", "polarity": "+", "sources": [{"key": "s", "check": {"verdict": "supports"}}]},
+            {"from": "A", "to": "E", "polarity": "+"},
+        ],
+    }
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    monkeypatch.setattr(ops, "spec_path", lambda rep_id: path)
+    got = ops.link_sourcing("made-up")
+    assert (got.links, got.cited, got.quote_checked, got.person_checked) == (5, 4, 2, 1)
+
+
+def test_link_sourcing_table_is_current() -> None:
+    """REPLICATIONS.md's link-sourcing table is generated; regenerate it when a spec's links change."""
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("gen_link_sourcing", root / "scripts" / "gen_link_sourcing.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    text = gen.DOC.read_text(encoding="utf-8")
+    assert ops.SOURCING_START in text and ops.SOURCING_END in text
+    assert gen.render(text) == text, "REPLICATIONS.md's link-sourcing table is stale: run python scripts/gen_link_sourcing.py"

@@ -69,6 +69,58 @@ class ReplicationReport:
     unavailable: str | None = None  # why it couldn't be checked: data it fetches couldn't be fetched
 
 
+@dataclass(frozen=True)
+class LinkSourcing:
+    """How well one library model's links are sourced, counted from its spec (no build)."""
+
+    id: str
+    links: int
+    cited: int  # links citing at least one source
+    quote_checked: int  # links with a citation whose check quotes the source as supporting it
+    person_checked: int  # links a person has checked (the link's ``checked``)
+
+
+def link_sourcing(rep_id: str) -> LinkSourcing:
+    """Count ``rep_id``'s links, how many cite a source, how many of those have a quoted check, and how many
+    a person has checked.
+
+    A citation's check in a spec (``SpecCheck``) says what the quote shows, not who made it; a person's check
+    of a link is its ``checked``. So a quote check counts as a person's only on a link a person checked.
+    The counts are of the spec as shipped: a build re-checks each quote against the source's text and keeps
+    a check only when a person builds it (``operations/build.py``).
+    """
+    from latris.operations.build import load_spec
+    from latris.schema.build_spec import SpecCitation
+
+    spec = load_spec(spec_path(rep_id).read_text(encoding="utf-8"))
+
+    def quoted(item: str | SpecCitation) -> bool:
+        return (isinstance(item, SpecCitation) and item.check is not None and item.check.verdict == "supports"
+                and bool((item.check.quote or "").strip()))
+
+    return LinkSourcing(
+        id=rep_id,
+        links=len(spec.links),
+        cited=sum(1 for link in spec.links if link.sources),
+        quote_checked=sum(1 for link in spec.links if any(quoted(c) for c in link.sources)),
+        person_checked=sum(1 for link in spec.links if link.checked is not None),
+    )
+
+
+SOURCING_START = "<!-- link-sourcing:start (generated: python scripts/gen_link_sourcing.py) -->"
+SOURCING_END = "<!-- link-sourcing:end -->"
+
+
+def link_sourcing_markdown() -> str:
+    """The library models' link counts as a Markdown table, for REPLICATIONS.md (``scripts/gen_link_sourcing.py``)."""
+    rows = [link_sourcing(r.id) for r in list_replications()]
+    lines = ["| Replication | Links | Cite a source | Quote checked | Checked by a person |", "|---|---|---|---|---|"]
+    lines += [f"| `{c.id}` | {c.links} | {c.cited} | {c.quote_checked} | {c.person_checked} |" for c in rows]
+    total = [sum(getattr(c, f) for c in rows) for f in ("links", "cited", "quote_checked", "person_checked")]
+    lines.append("| **All** | " + " | ".join(str(t) for t in total) + " |")
+    return "\n".join(lines) + "\n"
+
+
 class ExternalDataError(ValueError):
     """A dataset a replication fetches couldn't be fetched or doesn't match its checksum."""
 

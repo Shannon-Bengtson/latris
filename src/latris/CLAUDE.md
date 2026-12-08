@@ -4,7 +4,8 @@
 
 `schema/` → `repo/` → `operations/` → `cli/` (strict dependency
 direction — never import upward; `tests/test_layering.py` holds it, and
-fails on a new import of another package's private name). `ai/` and `diff/` sit beside
+fails on a new import of another package's private name or a new import
+cycle inside `operations/`; ARCHITECTURE.md → "The layers, as enforced"). `ai/` and `diff/` sit beside
 operations. `exporters/` reads schema, repo and operations (read-only,
 imported lazily inside functions; an exporter never mutates).
 `exporters/md.py` is a leaf of pure Markdown helpers: the formalism
