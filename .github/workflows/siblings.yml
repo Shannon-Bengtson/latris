@@ -8,7 +8,12 @@ name: Siblings
 #
 # - latris-app: its Python tests (after rewriting chat's tool list snapshots,
 #   which a release is expected to change), then the GUI's typecheck against
-#   API types regenerated from this latris;
+#   API types regenerated from this latris. The app marks `follows_latris`
+#   the tests that fail only because latris has something new the app hasn't
+#   added yet (a model type without a figure, a command without a chat tool,
+#   a fixture of what latris computes). Those don't stop a release: they are
+#   run afterwards and listed in the summary, and the app catches up on the
+#   pull request that pins the release;
 # - latris-examples: the gallery and library build (no stories, nothing
 #   published), rendered by the app commit it pins.
 #
@@ -103,7 +108,21 @@ jobs:
         working-directory: app
         env:
           LATRIS_AI_MOCK: "1"
-        run: python -m pytest tests -q -n auto
+        run: python -m pytest tests -q -n auto -m "not follows_latris"
+
+      - name: What the app has to add for this latris (doesn't stop a release)
+        working-directory: app
+        env:
+          LATRIS_AI_MOCK: "1"
+        run: |
+          python -m pytest tests -q -n auto -m follows_latris -p no:cacheprovider > "$RUNNER_TEMP/follows.txt" 2>&1 || true
+          tail -n 3 "$RUNNER_TEMP/follows.txt"
+          if grep -q '^FAILED ' "$RUNNER_TEMP/follows.txt"; then
+            {
+              echo "The app has to catch up with this latris on its pin pull request (these don't stop a release):"
+              grep '^FAILED ' "$RUNNER_TEMP/follows.txt" | sed -E 's/^FAILED ([^ ]+).*/- ``/'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: The GUI typechecks against this latris's API
         working-directory: app

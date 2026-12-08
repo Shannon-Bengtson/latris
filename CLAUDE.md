@@ -302,7 +302,12 @@ builds the wheel from the commit being released and runs against it the app's
 Python tests and GUI typecheck (API types regenerated from that latris) and the
 examples' gallery and library build, rendered by the app commit the examples
 pin. Nothing is published unless it passes (and from Actions, nothing is
-bumped or tagged). When the failure
+bumped or tagged). The app marks `follows_latris` the tests that fail only
+because latris has something new the app hasn't added yet (a model type
+without a figure, a command without a chat tool, a fixture of what latris
+computes); those are left out of the check and listed in the run's summary,
+and the app catches up on its pin pull request, which doesn't merge until
+they pass. When the failure
 is the sibling's own (its `main` is broken for another reason), or the break is
 meant and the sibling's side lands with its pin, release with
 `-f skip_siblings=true`. Run it by hand on any branch to try a change before it
