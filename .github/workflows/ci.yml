@@ -55,6 +55,9 @@ jobs:
     name: tests (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: setup
     runs-on: ${{ matrix.os }}
+    # A run that hangs stops here, not at GitHub's six hours. The slowest machine, Windows, takes
+    # about an hour when its Dev Drive can't be made (below).
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
@@ -79,6 +82,28 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: pyproject.toml
+
+      - name: A Dev Drive for the tests' files (Windows)
+        # The suite writes thousands of small projects under the temporary folder, and on a Windows
+        # runner that folder is the slow part: the job took 53 to 57 minutes with it on C:, and 30 to
+        # 46 with it on a Dev Drive (a virtual disk Windows scans after a write, not during it).
+        # Turning the virus scan off on C: made no difference. If the drive can't be made, the tests'
+        # files stay where they were and the run is only slower.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          try {
+            $volume = New-VHD -Path C:/latris_dev_drive.vhdx -SizeBytes 12GB |
+              Mount-VHD -Passthru |
+              Initialize-Disk -Passthru |
+              New-Partition -AssignDriveLetter -UseMaximumSize |
+              Format-Volume -DevDrive -Confirm:$false -Force
+            $tmp = "$($volume.DriveLetter):/tmp"
+            New-Item $tmp -ItemType Directory | Out-Null
+            "TMP=$tmp" >> $env:GITHUB_ENV
+            "TEMP=$tmp" >> $env:GITHUB_ENV
+            "the tests' files go to a Dev Drive at $tmp"
+          } catch { "no Dev Drive ($_): the tests' files stay where they were" }
 
       - name: Install package with dev + data + server extras
         run: python -m pip install -e ".[server,data,dev]"
