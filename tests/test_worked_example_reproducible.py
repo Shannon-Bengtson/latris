@@ -163,32 +163,48 @@ def test_the_example_never_deletes_a_folder_it_did_not_make(tmp_path: Path):
 
     theirs = tmp_path / "theirs"
     theirs.mkdir()
-    (theirs / "keep.txt").write_text("someone's work")
+    (theirs / "keep.txt").write_text("someone's work", encoding="utf-8")
     with pytest.raises(RuntimeError, match="isn't the worked example's"):
         claim_demo_dir(theirs)
-    release_demo_dir(theirs)
     assert (theirs / "keep.txt").exists()
 
     ours = tmp_path / "ours"
-    claim_demo_dir(ours)
+    lock = claim_demo_dir(ours)
     (ours / "project").mkdir()
-    claim_demo_dir(ours)  # a leftover of this example is cleared
-    assert not (ours / "project").exists()
-    release_demo_dir(ours)
+    lock.unlock()  # as if the run died without clearing its folder
+    lock = claim_demo_dir(ours)  # the leftover is cleared
+    assert ours.exists() and not (ours / "project").exists()
+    release_demo_dir(ours, lock)
     assert not ours.exists()
 
 
-@pytest.mark.skipif(os.name == "nt", reason="liveness isn't checked on Windows; any mark is taken as running")
-def test_the_example_leaves_a_folder_another_run_is_using(tmp_path: Path):
-    from worked_example.worked_example import _MARK, claim_demo_dir
+_HOLD = """
+import sys, time
+from pathlib import Path
+from worked_example.worked_example import claim_demo_dir
+lock = claim_demo_dir(Path(sys.argv[1]))  # kept: dropping it would let the lock go
+(Path(sys.argv[1]) / "project").mkdir()
+print("held", flush=True)
+time.sleep(60)
+"""
+
+
+def test_two_runs_cannot_hold_the_folder_at_once(tmp_path: Path):
+    """Another run, alive in another process, holds the lock: this one is refused and deletes nothing."""
+    from worked_example.worked_example import claim_demo_dir, release_demo_dir
 
     busy = tmp_path / "busy"
-    busy.mkdir()
-    with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]) as other:
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (str(REPO), os.environ.get("PYTHONPATH", "")) if p)}
+    with subprocess.Popen([sys.executable, "-c", _HOLD, str(busy)], cwd=REPO, env=env, stdout=subprocess.PIPE,
+                          text=True, encoding="utf-8") as other:
         try:
-            (busy / _MARK).write_text(str(other.pid))
-            with pytest.raises(RuntimeError, match="may be running"):
+            assert other.stdout is not None and other.stdout.readline().strip() == "held"
+            with pytest.raises(RuntimeError, match="another worked example is running"):
                 claim_demo_dir(busy)
-            assert busy.exists()
+            assert (busy / "project").exists()
         finally:
             other.kill()
+            other.wait()
+    lock = claim_demo_dir(busy)  # the OS let go of the lock when that run ended
+    assert not (busy / "project").exists()
+    release_demo_dir(busy, lock)

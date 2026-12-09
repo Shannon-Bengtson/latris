@@ -111,53 +111,72 @@ _SECTION_SPAN = timedelta(minutes=10)
 DEMO_DIR_NAME = "latris-demo"
 
 
-_MARK = ".latris-worked-example"  # in a folder this example made, holding the pid of the run that has it
+_MARK = ".latris-worked-example"  # in a folder this example made
 
 
-def claim_demo_dir(demo_dir: Path) -> None:
-    """Make the example's folder, refusing one this example didn't make or another run is using.
+class DemoLock:
+    """An OS lock on ``<folder>.lock``, held for the whole run.
 
-    The folder's name is fixed, so it is never deleted unless it carries the example's mark: a
-    folder of someone else's is left alone, and so is one a run still alive is working in. A mark
-    left by a run that died is cleared with its folder.
+    The OS gives it to one process at a time and drops it when that process ends, however it
+    ends, so two runs can't both hold it and a run that died leaves nothing stale behind.
     """
-    mark = demo_dir / _MARK
-    if demo_dir.exists():
-        if not mark.is_file():
-            raise RuntimeError(f"{demo_dir} exists and isn't the worked example's; move it, or pass another demo_dir")
+
+    def __init__(self, path: Path) -> None:
+        self._file = open(path, "a+b")  # noqa: SIM115 — held until unlock()
         try:
-            pid = int(mark.read_text(encoding="utf-8").strip() or 0)
-        except ValueError:
-            pid = 0
-        if pid and pid != os.getpid() and _alive(pid):
-            raise RuntimeError(f"another worked example (pid {pid}) may be running in {demo_dir}; "
-                               "if none is, delete the folder")
-        shutil.rmtree(demo_dir)
-    demo_dir.mkdir(parents=True)
-    mark.write_text(str(os.getpid()), encoding="utf-8")
+            if os.name == "nt":
+                import msvcrt
+
+                self._file.seek(0)
+                msvcrt.locking(self._file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self._file.close()
+            raise RuntimeError(f"another worked example is running ({path} is locked)") from None
+
+    def unlock(self) -> None:
+        if self._file.closed:
+            return
+        if os.name == "nt":
+            import msvcrt
+
+            self._file.seek(0)
+            msvcrt.locking(self._file.fileno(), msvcrt.LK_UNLCK, 1)
+        self._file.close()  # closing releases flock
 
 
-def release_demo_dir(demo_dir: Path) -> None:
-    """Remove the folder, only while it still carries this run's mark."""
-    mark = demo_dir / _MARK
+def claim_demo_dir(demo_dir: Path) -> DemoLock:
+    """Lock the example's folder and make it afresh; refuse one this example didn't make.
+
+    The folder's name is fixed, so it is deleted only while this run holds the lock (no other
+    run can be using it) and only when it carries the example's mark: a folder of someone
+    else's is left alone. The lock file beside it is never deleted, so the lock stays one file.
+    """
+    demo_dir.parent.mkdir(parents=True, exist_ok=True)
+    lock = DemoLock(demo_dir.with_name(demo_dir.name + ".lock"))
     try:
-        mine = mark.read_text(encoding="utf-8").strip() == str(os.getpid())
-    except OSError:
-        return
-    if mine:
-        shutil.rmtree(demo_dir, ignore_errors=True)
+        if demo_dir.exists():
+            if not (demo_dir / _MARK).is_file():
+                raise RuntimeError(f"{demo_dir} exists and isn't the worked example's; move it, or pass another demo_dir")
+            shutil.rmtree(demo_dir)  # a leftover of a run that ended without clearing it
+        demo_dir.mkdir()
+        (demo_dir / _MARK).write_text("made by worked_example.py\n", encoding="utf-8")
+    except BaseException:
+        lock.unlock()
+        raise
+    return lock
 
 
-def _alive(pid: int) -> bool:
-    if os.name == "nt":  # signal 0 is CTRL_C_EVENT there, not a check: assume it may be running
-        return True
+def release_demo_dir(demo_dir: Path, lock: DemoLock) -> None:
+    """Remove the folder this run made, then let the next run have it."""
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:  # it exists but isn't ours to signal, or the platform can't say: assume it is running
-        return True
-    return True
+        if (demo_dir / _MARK).is_file():
+            shutil.rmtree(demo_dir, ignore_errors=True)
+    finally:
+        lock.unlock()
 
 
 @dataclass
@@ -3832,7 +3851,7 @@ def run_worked_example(
 
     # A fixed folder, not a random one: its path is printed throughout the transcript.
     demo_dir = demo_dir or Path(tempfile.gettempdir()) / DEMO_DIR_NAME
-    claim_demo_dir(demo_dir)
+    lock = claim_demo_dir(demo_dir)
     try:
         root = demo_dir / "air-quality-model"
         ex = WorkedExample(root=root)
@@ -3851,7 +3870,7 @@ def run_worked_example(
         transcript_path = output_dir / "worked_example_output.md"
         ex.write_transcript(transcript_path)
     finally:
-        release_demo_dir(demo_dir)
+        release_demo_dir(demo_dir, lock)
 
     return ex
 
