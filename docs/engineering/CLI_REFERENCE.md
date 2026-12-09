@@ -576,7 +576,7 @@ latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor 
 latris analyse influence [--type T] [--power K] [--no-record]
     # which factors drive the map and which follow (structural analysis by a cross-impact matrix, MICMAC):
     # each factor's influence (what it acts on) and dependence (what acts on it), from its own links and from
-    # chains of K links (the map's 0/1 matrix at power K), and its class from the two against the mean:
+    # chains of K links (the map's 0/1 matrix at power K, 50 at most), and its class from the two against the mean:
     # influential, relay, dependent, autonomous. No --power: the power is raised until the ranking is stable
     # (cap 20) and the result says when it never settled; a map without feedback counts every chain, of any
     # length. For a type that is the whole map (cld, dag, fcm); recorded as <type>-influence

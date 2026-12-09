@@ -611,7 +611,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   matrix has a 1 where a link runs from one factor to another and 0
   elsewhere. Direct influence and dependence are its row and column sums.
   Indirect influence and dependence are the row and column sums of the
-  matrix at a power `k` (`--power`): the number of chains of exactly `k`
+  matrix at a power `k` (`--power`, 50 at most): the number of chains of exactly `k`
   links that leave and reach the factor, shown as shares of all such chains.
   A factor above the mean of the factors on influence alone is influential,
   on both a relay, on dependence alone dependent, on neither autonomous;

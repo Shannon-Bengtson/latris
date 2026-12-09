@@ -1502,7 +1502,7 @@ class InfluenceAnalysis(_Analysis):
     matrix the indirect figures are read from; left out, it is raised until the ranking is stable."""
 
     kind: Literal["cld_influence", "dag_influence", "fcm_influence"]
-    power: int | None = Field(default=None, ge=1)
+    power: int | None = Field(default=None, ge=1, le=50)  # operations/influence.MAX_POWER
 
 
 class ArgumentAnalyseAnalysis(_Analysis):

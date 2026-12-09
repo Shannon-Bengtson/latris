@@ -33,6 +33,10 @@ from typing import Any, Literal
 Class = Literal["influential", "relay", "dependent", "autonomous"]
 CLASSES: tuple[Class, ...] = ("influential", "relay", "dependent", "autonomous")
 CAP = 20
+# The most a power can be asked for. Each power is one more multiplication of the whole matrix, so a power
+# with no limit is a request with no limit; where a ranking settles it does so within a few powers, and
+# this is well past the cap the default stops at.
+MAX_POWER = 50
 
 Matrix = list[list[int]]
 
@@ -136,6 +140,8 @@ def influence_dependence(ids: list[str], links: Iterable[tuple[str, str]], *, po
     """
     if power is not None and power < 1:
         raise ValueError("the power is 1 (direct only) or more")
+    if power is not None and power > MAX_POWER:
+        raise ValueError(f"the power is {MAX_POWER} at most")
     n = len(ids)
     m = direct_matrix(ids, links)
     d_inf, d_dep = sums(m)

@@ -8,8 +8,6 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from hypothesis import given
-from hypothesis import strategies as st
 from typer.testing import CliRunner
 
 from latris.cli.app import app
@@ -22,7 +20,6 @@ from latris.operations.formalisms import influence as for_types
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.server.app import create_app
-from tests.properties import PROPERTY
 
 # A three-factor loop (Demand → Staff → Service → Demand) feeding Complaints, and Weather tied to nothing.
 FACTORS = ["Demand", "Staff", "Service", "Complaints", "Weather"]
@@ -111,6 +108,8 @@ def test_what_is_and_is_not_a_link() -> None:
     for ids, links in ((["A"], []), (["A", "B"], []), ([], [])):
         with pytest.raises(ValueError, match="two factors or more with a link"):
             inf.influence_dependence(ids, links)
+    with pytest.raises(ValueError, match=f"the power is {inf.MAX_POWER} at most"):
+        inf.influence_dependence(["a", "b"], [("a", "b"), ("b", "a")], power=inf.MAX_POWER + 1)
     with pytest.raises(ValueError, match="1 .direct only. or more"):
         inf.influence_dependence(["A", "B"], [("A", "B")], power=0)
 
@@ -119,40 +118,9 @@ def test_big_powers_stay_exact() -> None:
     """Chain counts outgrow a float; the classes are compared as whole numbers."""
     ids = [str(i) for i in range(12)]
     links = [(a, b) for a in ids for b in ids if a != b and (a, b) != ("0", "1")]
-    p = inf.influence_dependence(ids, links, power=60)
+    p = inf.influence_dependence(ids, links, power=inf.MAX_POWER)
     assert sum(r["influence"] for r in p["by_factor"]) == pytest.approx(1.0, abs=1e-4)
     assert _by(p)["0"]["class"] in ("dependent", "autonomous") and _by(p)["1"]["class"] in ("influential", "autonomous")
-
-
-@PROPERTY
-@given(st.integers(2, 7).flatmap(lambda n: st.tuples(st.just(n), st.sets(
-    st.tuples(st.integers(0, n - 1), st.integers(0, n - 1)).filter(lambda e: e[0] != e[1]), min_size=1))),
-    st.sampled_from([None, 1, 2, 3]))
-def test_rules_that_hold_for_every_map(shape, power) -> None:
-    n, edges = shape
-    ids = [str(i) for i in range(n)]
-    links = [(str(a), str(b)) for a, b in edges]
-    try:
-        p = inf.influence_dependence(ids, links, power=power)
-    except ValueError as e:  # a power the map has no chain of
-        assert power and "no chain in the map has" in str(e)
-        return
-    rows = p["by_factor"]
-    assert sum(r["direct_influence"] for r in rows) == sum(r["direct_dependence"] for r in rows) == len(edges)
-    assert sum(r["influence"] for r in rows) == pytest.approx(1.0, abs=1e-5)
-    assert sum(r["dependence"] for r in rows) == pytest.approx(1.0, abs=1e-5)
-    assert sum(p["classes"].values()) == n and all(r["moved"] == (r["class"] != r["direct_class"]) for r in rows)
-    # Nothing that sends nothing is influential, and nothing that receives nothing depends.
-    assert all(r["class"] in ("dependent", "autonomous") for r in rows if not r["direct_influence"])
-    assert all(r["class"] in ("influential", "autonomous") for r in rows if not r["direct_dependence"])
-    if power == 1:
-        assert all(r["class"] == r["direct_class"] for r in rows)
-    if power is None:
-        assert (p["longest_chain"] is None) == inf.has_feedback(inf.direct_matrix(ids, links))
-        assert p["power"] <= max(inf.CAP, n)
-
-
-# ── on a project ──────────────────────────────────────────────────────────────────────────────────────
 
 
 @pytest.fixture
@@ -250,3 +218,18 @@ def test_the_foundations_entry_names_its_types_in_a_process_that_loaded_nothing_
             "print(next(f.applies_to for f in foundations.FOUNDATIONS if f.id == 'influence-dependence'))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
     assert all(mt in out for mt in for_types.model_types()) and for_types.model_types()
+
+
+def test_the_most_a_power_can_be_is_the_same_wherever_it_is_asked() -> None:
+    """The command, a build spec and the kernel each refuse a power past the same limit."""
+    from pydantic import ValidationError
+
+    from latris.operations.specs.analyse import InfluenceInput
+    from latris.schema.build_spec import make_analysis
+
+    assert InfluenceInput(power=inf.MAX_POWER).power == inf.MAX_POWER
+    assert make_analysis(kind="cld_influence", power=inf.MAX_POWER).power == inf.MAX_POWER
+    with pytest.raises(ValidationError):
+        InfluenceInput(power=inf.MAX_POWER + 1)
+    with pytest.raises(ValidationError):
+        make_analysis(kind="cld_influence", power=inf.MAX_POWER + 1)

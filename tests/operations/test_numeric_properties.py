@@ -19,6 +19,7 @@ from hypothesis import strategies as st
 from latris.operations import _ft_engine as ft
 from latris.operations import _sampling, mcda
 from latris.operations import decision_tree as dt
+from latris.operations import influence as inf
 from latris.operations import markov as mk
 from latris.operations.fcm_inference import fcm_infer
 from latris.schema.attributes import ParameterUncertainty
@@ -685,3 +686,37 @@ def test_moments_and_error_factor_at_their_edges() -> None:
     with pytest.raises(ValueError, match=r"^the error factor \(95th percentile over the median\) must be greater "
                                          "than 1$"):
         _sampling.error_factor_lognormal(1.0, 1.0)
+
+
+# ── influence and dependence ─────────────────────────────────────────────────────────────────────────
+
+
+@PROPERTY
+@given(st.integers(2, 7).flatmap(lambda n: st.tuples(st.just(n), st.sets(
+    st.tuples(st.integers(0, n - 1), st.integers(0, n - 1)).filter(lambda e: e[0] != e[1]), min_size=1))),
+    st.sampled_from([None, 1, 2, 3]))
+def test_rules_that_hold_for_every_map(shape, power) -> None:
+    n, edges = shape
+    ids = [str(i) for i in range(n)]
+    links = [(str(a), str(b)) for a, b in edges]
+    try:
+        p = inf.influence_dependence(ids, links, power=power)
+    except ValueError as e:  # a power the map has no chain of
+        assert power and "no chain in the map has" in str(e)
+        return
+    rows = p["by_factor"]
+    assert sum(r["direct_influence"] for r in rows) == sum(r["direct_dependence"] for r in rows) == len(edges)
+    assert sum(r["influence"] for r in rows) == pytest.approx(1.0, abs=1e-5)
+    assert sum(r["dependence"] for r in rows) == pytest.approx(1.0, abs=1e-5)
+    assert sum(p["classes"].values()) == n and all(r["moved"] == (r["class"] != r["direct_class"]) for r in rows)
+    # Nothing that sends nothing is influential, and nothing that receives nothing depends.
+    assert all(r["class"] in ("dependent", "autonomous") for r in rows if not r["direct_influence"])
+    assert all(r["class"] in ("influential", "autonomous") for r in rows if not r["direct_dependence"])
+    if power == 1:
+        assert all(r["class"] == r["direct_class"] for r in rows)
+    if power is None:
+        assert (p["longest_chain"] is None) == inf.has_feedback(inf.direct_matrix(ids, links))
+        assert p["power"] <= max(inf.CAP, n)
+
+
+# ── on a project ──────────────────────────────────────────────────────────────────────────────────────

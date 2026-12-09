@@ -739,10 +739,10 @@ def sensitivity(inp: SensitivityInput, ctx: OpContext) -> Done[StepResult]:
 
 class InfluenceInput(BaseModel):
     model_type: str | None = Opt(None, "--type", "-t", help=TYPE_HELP)
-    power: int | None = Opt(None, "--power", ge=1, help="Read the indirect figures from the map's matrix at "
-                                                        "this power: chains of this many links (1: the links "
-                                                        "themselves). Default: raise it until the ranking "
-                                                        "is stable.")
+    power: int | None = Opt(None, "--power", ge=1, le=50,  # operations/influence.MAX_POWER
+                            help="Read the indirect figures from the map's matrix at this power: chains of "
+                                 "this many links (1: the links themselves; 50 at most). Default: raise it "
+                                 "until the ranking is stable.")
     record: bool = Opt(True, "--record/--no-record", help=RECORD_HELP)
 
 
@@ -762,7 +762,10 @@ class Influence(BaseModel):
     result_kind: str
     factors: int
     links: int
-    power: int  # the indirect figures count chains of this many links
+    # The power the indirect figures are read at. They count chains of exactly this many links, except in
+    # a map without feedback asked for no power (``longest_chain`` set): there they count every chain, of
+    # any length, and this is the longest.
+    power: int
     settled: bool | None  # whether the ranking was stable there; None when the power was asked for or (below)
     longest_chain: int | None  # set for a map without feedback: the figures count every chain, up to this long
     cap: int
