@@ -31,6 +31,10 @@ import pytest
 # the CLI; xdist workers inherit it.
 os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
 
+# Every Python a test starts writes UTF-8, so the test that reads what it printed can name UTF-8. Left
+# alone, a Python on Windows writes to a pipe in the machine's code page (TESTING.md -> "Every machine").
+os.environ["PYTHONIOENCODING"] = "utf-8"
+
 T = TypeVar("T")
 
 

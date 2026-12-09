@@ -60,8 +60,9 @@ not UTF-8. And a line that runs only in a process a test starts (`python -c`, a 
 warns and carries on, because failing there would need other people's libraries excused module by
 module, and a new release of one would turn CI red. The library's own code runs in the test process
 too (the CLI through its runner, the server through its test client), so little is reached that way
-alone. A test that reads what such a process printed names `encoding="utf-8"`: git writes UTF-8, and
-the `latris` command sets its own output to UTF-8 (`cli/app.py`).
+alone. A test that reads what such a process printed names `encoding="utf-8"`: git writes UTF-8, the
+`latris` command sets its own output to UTF-8 (`cli/app.py`), and every other Python a test starts is
+told to (`tests/conftest.py` sets `PYTHONIOENCODING`).
 
 ## Property tests
 
