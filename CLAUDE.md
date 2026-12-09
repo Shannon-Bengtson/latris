@@ -342,6 +342,18 @@ Commit both the script change and the updated transcript. A feature that
 isn't in the worked example isn't done. The transcript is living
 documentation — it always shows the tool's full current capabilities.
 
+The transcript is reproducible: two runs on the same commit write the same
+bytes (`tests/test_worked_example_reproducible.py` holds it). The project
+folder has a fixed name, and while the example runs Latris's clock, its ids,
+git's commit dates and the stopwatches that time a run are on a fixed clock
+(`deterministic` in `worked_example.py`). So a regeneration changes only what
+your change changed, from your command on in its section, plus the commit ids
+after it in that project (each commit's id includes the one before it). If a
+regeneration rewrites lines your change has nothing to do with, something
+reads the clock or the order of a set another way: find it and fix it (sort
+what is written; route the time through `schema.common.now_utc`), don't
+commit the noise.
+
 Regenerate it on Linux. On Windows or a Mac the run writes that machine's
 temporary folder into the transcript, so from there push the script change
 and take the transcript CI wrote: the pull request's `worked example (--slow)`

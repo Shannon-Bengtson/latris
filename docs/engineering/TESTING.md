@@ -34,6 +34,15 @@ still be writing in a repository a test is copying);
 `tmp_path`; the suite runs in parallel (`pytest-xdist`). The worked example writes its transcript outside
 `tmp_path`, so it is `@pytest.mark.slow` and serialised.
 
+The worked example's transcript is reproducible: two runs on one commit write the same bytes, so a
+draft's regenerated transcript shows only what its change changed. While it runs, Latris's clock
+(`schema.common.now_utc`), its ULIDs (`schema.ids.new_id`), git's commit dates and the stopwatches that
+time a run are on a fixed clock (`deterministic` in `worked_example.py`); each section starts its own
+stretch of that clock, and the project folder has a fixed name. `tests/test_worked_example_reproducible.py`
+runs a short stretch twice, under two hash seeds, and compares. A regeneration that rewrites lines a
+change didn't touch means something else reads the wall clock, or writes a set in its own order: fix
+that (sort what is written), and don't commit the noise.
+
 ## Every machine
 
 A pull request runs the suite on Linux alone; Windows and macOS run each week, when CI is started by
