@@ -342,6 +342,12 @@ Commit both the script change and the updated transcript. A feature that
 isn't in the worked example isn't done. The transcript is living
 documentation — it always shows the tool's full current capabilities.
 
+Regenerate it on Linux. On Windows or a Mac the run writes that machine's
+temporary folder into the transcript, so from there push the script change
+and take the transcript CI wrote: the pull request's `worked example (--slow)`
+job keeps it for three days (`gh run download <run id> -n
+worked-example-transcript`). Commit that file.
+
 ## Versioning
 
 `src/latris/__init__.py` (`__version__`) is the single version string,

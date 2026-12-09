@@ -138,6 +138,18 @@ jobs:
       - name: Run worked example
         run: python -m pytest tests/test_worked_example.py --slow -v
 
+      # The transcript this run wrote. Regenerating it on Windows or a Mac writes that machine's temporary
+      # folder into it, so from there take this one: `gh run download <run> -n worked-example-transcript`.
+      # One small text file, kept three days.
+      - name: Keep the regenerated transcript
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: worked-example-transcript
+          path: worked_example/worked_example_output.md
+          retention-days: 3
+          if-no-files-found: ignore
+
   build:
     name: build sdist + wheel
     runs-on: ubuntu-latest
