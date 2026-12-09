@@ -373,6 +373,29 @@ class TestProseManagement:
         assert earlier.version_id in git.run_git(["log", "-1", "--format=%s"], cwd=project_with_findings).stdout.strip()
         assert not restored.is_stale()  # held against the current claims, like any prose written now
 
+    def test_restore_prose_ambiguous_prefix_changes_nothing(self, project_with_findings: Path):
+        """A prefix two versions share is refused, and nothing is written."""
+        from unittest import mock
+
+        from latris.operations import interpret
+        from latris.repo import git
+
+        store, _, _ = initialise_sections(root=project_with_findings)
+        section = store.sections[0]
+        ids = iter(["version_01AAAAAAAAAAAAAAAAAAAAAAA1", "version_01AAAAAAAAAAAAAAAAAAAAAAA2"])
+        with mock.patch.object(interpret, "new_id", lambda _kind: next(ids)):
+            update_prose(section.id, "Version 1.", root=project_with_findings)
+            update_prose(section.id, "Version 2.", root=project_with_findings)
+        head = git.head_sha(project_with_findings)
+
+        with pytest.raises(ValueError, match="matches 2 versions"):
+            restore_prose(section.id, "version_01AAAA", root=project_with_findings)
+        assert git.head_sha(project_with_findings) == head
+        after = next(s for s in load_interpretation(root=project_with_findings).sections if s.id == section.id)
+        assert after.prose == "Version 2."
+        assert [v.version_id for v in after.prose_versions] == [
+            "version_01AAAAAAAAAAAAAAAAAAAAAAA1", "version_01AAAAAAAAAAAAAAAAAAAAAAA2"]
+
     def test_restore_prose_unknown_version(self, project_with_findings: Path):
         store, _, _ = initialise_sections(root=project_with_findings)
         section = store.sections[0]
