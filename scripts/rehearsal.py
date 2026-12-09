@@ -122,7 +122,7 @@ def render(result: dict, *, tests: str, siblings: str, run_url: str, machines: s
 
 
 def _run(*argv: str, check: bool = True, cwd: str | None = None) -> subprocess.CompletedProcess:
-    done = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=cwd)  # noqa: S603 — fixed argv
+    done = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=cwd, encoding="utf-8")  # noqa: S603 — fixed argv
     if check and done.returncode != 0:
         raise SystemExit(f"error: {' '.join(argv[:4])} failed: {done.stderr.strip()[-400:]}")
     return done

@@ -225,8 +225,8 @@ def test_record_report_claims_and_stale_on_data_change(project):
     limits = extract_claims("assumptions_limitations", "dag", root=project)
     assert any("causal only if the DAG leaves out no common cause" in c for c in limits)
     f = ProjectPaths(project).data_files_dir / "survey.csv"
-    f.write_text(f.read_text().replace("\n", "\n", 1) + "")
-    with f.open("a") as h:
+    f.write_text(f.read_text(encoding="utf-8").replace("\n", "\n", 1) + "", encoding="utf-8")
+    with f.open("a", encoding="utf-8") as h:
         h.write("50,5,60,no,smoker\n")
     assert report_results(model_types=["dag"], root=project)[0].stale
 

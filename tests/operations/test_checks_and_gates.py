@@ -28,7 +28,7 @@ MODULES = [
 @pytest.mark.parametrize("module", MODULES)
 def test_each_module_imports_alone(module: str) -> None:
     """No import cycle: each imports in a fresh interpreter, first."""
-    out = subprocess.run([sys.executable, "-c", f"import {module}"], capture_output=True, text=True)
+    out = subprocess.run([sys.executable, "-c", f"import {module}"], capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr
 
 

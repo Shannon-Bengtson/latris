@@ -181,10 +181,10 @@ def test_record_external_refusals(project, monkeypatch, tmp_path):
     with pytest.raises(est.EstimationError, match="the brief is for Exercise → Heart health"):
         eb.record_external("Age", "Heart health", 1, estimator="IPW", brief=b, root=project)
     bad = tmp_path / "bad.json"
-    bad.write_text("{}")
+    bad.write_text("{}", encoding="utf-8")
     with pytest.raises(est.EstimationError, match="isn't an estimation brief"):
         eb.record_external("Exercise", "Heart health", 1, estimator="IPW", brief=bad, root=project)
-    bad.write_text("not json")
+    bad.write_text("not json", encoding="utf-8")
     with pytest.raises(est.EstimationError, match="couldn't read the brief"):
         eb.record_external("Exercise", "Heart health", 1, estimator="IPW", brief=bad, root=project)
     _, _, p = eb.record_external("Exercise", "Heart health", 2, estimator="IPW", adjust=[], root=project)
@@ -237,7 +237,7 @@ def test_hernan_nhefs_round_trip(tmp_path, git_identity):
 
     root = tmp_path / "nhefs"
     reps.build_replication("hernan-nhefs", root)
-    spec = json.loads(reps.spec_path("hernan-nhefs").read_text())["analyses"][0]
+    spec = json.loads(reps.spec_path("hernan-nhefs").read_text(encoding="utf-8"))["analyses"][0]
     b = eb.brief(spec["treatment"], spec["outcome"], dataset="nhefs", columns=spec["columns"], root=root)
     rec = b["adjustment"]["recommended"]
     assert sorted(rec["set"]) == sorted(spec["adjust"]) and "parents" in rec["how"]

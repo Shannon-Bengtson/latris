@@ -292,7 +292,7 @@ def test_task_emit_and_errors(project: Path, tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["prompt_name"] == "ExplainThisElement"
-    assert json.loads(out_file.read_text())["prompt_name"] == "ExplainThisElement"
+    assert json.loads(out_file.read_text(encoding="utf-8"))["prompt_name"] == "ExplainThisElement"
 
     for inputs in ("{bad", "[]"):
         result = runner.invoke(app, ["ai", "task", "emit", "ExplainThisElement", "-i", inputs])
@@ -301,7 +301,7 @@ def test_task_emit_and_errors(project: Path, tmp_path: Path) -> None:
     assert result.exit_code == 2
 
     bad_task = tmp_path / "bad.json"
-    bad_task.write_text('{"inputs": {}}')
+    bad_task.write_text('{"inputs": {}}', encoding="utf-8")
     result = runner.invoke(app, ["ai", "task", "apply", "--task", str(bad_task), "--from", str(bad_task)])
     assert result.exit_code == 2
     assert "task_version" in result.output

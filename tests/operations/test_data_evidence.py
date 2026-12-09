@@ -18,7 +18,7 @@ def project_with_dataset(tmp_path: Path, git_identity):
 
     # Create a minimal CSV for upload
     csv = tmp_path / "sample.csv"
-    csv.write_text("temperature,rainfall\n20,100\n25,80\n")
+    csv.write_text("temperature,rainfall\n20,100\n25,80\n", encoding="utf-8")
     ds, _ = data_ops.upload_dataset(csv, name="weather", root=root)
 
     return root, node, ds

@@ -148,7 +148,7 @@ def _dag(root: Path) -> None:
     heart = 50 + 2.0 * exercise - 0.5 * age + rng.normal(0, 2, 200)
     csv = root.parent / "survey.csv"
     csv.write_text("Age,exercise_hours,Heart health\n"
-                   + "".join(f"{a:.1f},{e:.2f},{h:.1f}\n" for a, e, h in zip(age, exercise, heart, strict=True)))
+                   + "".join(f"{a:.1f},{e:.2f},{h:.1f}\n" for a, e, h in zip(age, exercise, heart, strict=True)), encoding="utf-8")
     upload_dataset(csv, name="survey", root=root)
     with mock.patch("latris.operations.analysis_results.new_id", lambda _kind: EXAMPLE_EXTERNAL):
         estimation_brief.record_external("Exercise", "Heart health", 1.98, estimator="IPW", root=root)
@@ -357,7 +357,7 @@ def _toc(root: Path) -> None:
     pt.set_test("Mentoring -> Attendance", "mentor credited", p_if_true=0.8, p_if_false=0.3, root=root)
     csv = root.parent / "attendance.csv"
     values = [80, 81, 80, 82, 81, 86, 87, 88, 88, 90, 91, 90]
-    csv.write_text("month,Attendance\n" + "".join(f"{i + 1},{v}\n" for i, v in enumerate(values)))
+    csv.write_text("month,Attendance\n" + "".join(f"{i + 1},{v}\n" for i, v in enumerate(values)), encoding="utf-8")
     upload_dataset(csv, name="attendance", root=root)
 
 
@@ -377,7 +377,7 @@ def _markov(root: Path) -> None:
     markov.set_start("Well", 1, root=root)
     csv = root.parent / "followup.csv"
     rows = [(0.5, 1), (1.2, 1), (2.0, 0), (2.5, 1), (3.1, 1), (4.0, 0), (4.4, 1), (5.0, 0), (6.2, 1), (7.0, 0)]
-    csv.write_text("years,ill\n" + "".join(f"{t},{e}\n" for t, e in rows))
+    csv.write_text("years,ill\n" + "".join(f"{t},{e}\n" for t, e in rows), encoding="utf-8")
     upload_dataset(csv, name="followup", root=root)
 
 
@@ -449,7 +449,7 @@ def _bn(root: Path) -> None:
 
     csv = root.parent / "weather.csv"
     rows = [("yes", "yes", "no")] * 6 + [("yes", "no", "yes")] + [("no", "no", "no")] * 10 + [("no", "yes", "no")] * 2
-    csv.write_text("Rain,Wet,Flood\n" + "".join(f"{r},{w},{f}\n" for r, w, f in rows))
+    csv.write_text("Rain,Wet,Flood\n" + "".join(f"{r},{w},{f}\n" for r, w, f in rows), encoding="utf-8")
     upload_dataset(csv, name="weather", root=root)
 
 
@@ -478,7 +478,7 @@ def _sd(root: Path) -> None:
     set_scenario("Slow", ["Drain rate=0.05"], root=root)
     set_range("sd", "Drain rate", "uniform", {"min": 0.05, "max": 0.15}, root=root)
     csv = root.parent / "levels.csv"
-    csv.write_text("year,Water\n" + "".join(f"{t},{100 * 0.88 ** t:.3f}\n" for t in range(0, 10, 2)))
+    csv.write_text("year,Water\n" + "".join(f"{t},{100 * 0.88 ** t:.3f}\n" for t in range(0, 10, 2)), encoding="utf-8")
     upload_dataset(csv, name="levels", root=root)
 
 

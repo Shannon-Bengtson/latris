@@ -12,6 +12,7 @@ docs/engineering/TESTING.md.
 from __future__ import annotations
 
 import re
+import warnings
 from collections import Counter
 from pathlib import Path
 
@@ -26,7 +27,11 @@ def _counts(monkeypatch: pytest.MonkeyPatch) -> tuple[Counter[str], str]:
     api = pytest.importorskip("mypy.api", reason="mypy comes with the dev extra")
     # From the repo root, mypy names files relative to it ("src/latris/…", with "\\" on Windows).
     monkeypatch.chdir(ROOT)
-    out, err, status = api.run(["--config-file", "pyproject.toml", "--no-error-summary", "--show-error-codes"])
+    with warnings.catch_warnings():
+        # mypy reads a file of its own with no encoding named. It is compiled, so the warning is laid at
+        # this call and no filter by module can excuse it.
+        warnings.simplefilter("ignore", EncodingWarning)
+        out, err, status = api.run(["--config-file", "pyproject.toml", "--no-error-summary", "--show-error-codes"])
     if status not in (0, 1):  # 1: type errors found; anything else: mypy itself failed
         pytest.fail(f"mypy didn't run:\n{err or out}")
     out = out.replace("\\", "/")
