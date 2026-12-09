@@ -31,7 +31,7 @@ one are by command group.
 | Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set`, `range uncorrelate` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq remove-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
-| Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse influence`, `analyse loops`, `analyse paths`, `analyse propagate`, `toc analyse` |
+| Analyse: Structural analysis | `analyse adjustment-sets`, `analyse blanket`, `analyse d-sep`, `analyse drivers`, `analyse influence`, `analyse loops`, `analyse network`, `analyse paths`, `analyse propagate`, `analyse shortest-path`, `toc analyse` |
 | Analyse: Base-case analysis | `ach analyse`, `argument analyse`, `bn explain`, `bn marginals`, `bn query`, `bowtie analyse`, `eq evaluate`, `et analyse`, `fcm indices`, `fcm infer`, `ft analyse`, `sd loops`, `sd simulate`, `toc trace` |
 | Analyse: Option comparison | `bn compare`, `dt analyse`, `markov analyse`, `mcda analyse`, `sd compare` |
 | Analyse: Uncertainty analysis | `analyse uncertainty` |
@@ -97,7 +97,7 @@ Errors print `{"error": ..., "type": ...}` with the usual exit codes (1 for
 not-found / git / sync errors, 2 for invalid input). Supported today:
 `node add|list|show|rename|remove`, `edge add|list|remove`, `attr set`,
 `view set|role`, `ref add|list`, `evidence add|check`, `check coherence|integrity|structure`, `gate`, `build`, `init`, `docs`,
-`analyse loops|propagate|paths|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose`,
+`analyse loops|propagate|drivers|paths|shortest-path|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose`,
 `bn` (setters, `state-spaces`, `cpts`, `marginals`, `query`, `sensitivity`), `sd` (every command; it prints
 what its route answers, e.g. `sd simulate`'s `{success, baseline, comparison, run_id}`, thinned with
 `--max-points N`) and `fcm`
@@ -578,6 +578,14 @@ latris analyse d-sep <x> <y> [--given <z> ...]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
+latris analyse network [--type T] [--no-record]
+    # a row per factor: in- and out-degree, weighted degree (where the links carry weights), betweenness,
+    # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and
+    # its community (greedy modularity). The result states each measure as computed: which follow
+    # direction, that a sign is never read, how unconnected parts are treated. For a type that is the
+    # whole map (cld, dag, fcm); recorded as <type>-network
+latris analyse drivers <variable> [--steps N]          # upstream: every factor with a chain of links to it, nearest first, and what each goes through
+latris analyse shortest-path <from-variable> <to-variable>   # the shortest chain of directed links, and how many are that short
 latris analyse influence [--type T] [--power K] [--no-record]
     # which factors drive the map and which follow (structural analysis by a cross-impact matrix, MICMAC):
     # each factor's influence (what it acts on) and dependence (what acts on it), from its own links and from

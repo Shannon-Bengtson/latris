@@ -830,6 +830,9 @@
   },
   {
    "kind": "cld_influence"
+  },
+  {
+   "kind": "cld_network"
   }
  ]
 }

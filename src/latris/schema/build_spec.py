@@ -1519,6 +1519,13 @@ class InfluenceAnalysis(_Analysis):
     power: int | None = Field(default=None, ge=1, le=50)  # operations/influence.MAX_POWER
 
 
+class NetworkAnalysis(_Analysis):
+    """Network measures of a causal loop diagram, causal DAG or fuzzy cognitive map: each factor's degrees,
+    betweenness, closeness, eigenvector centrality, reach and community."""
+
+    kind: Literal["cld_network", "dag_network", "fcm_network"]
+
+
 class ArgumentAnalyseAnalysis(_Analysis):
     """Argument map: whether the conclusion stands, its reasons, objections and linchpins."""
 
@@ -1567,8 +1574,8 @@ SpecAnalysis = Annotated[
     | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | DagExternalEstimateAnalysis
     | FcmInferAnalysis | FcmIndicesAnalysis | McdaAnalyseAnalysis
     | SdCalibrateAnalysis | MarkovFitSurvivalAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis
-    | PsaAnalysis | GsaAnalysis | TornadoAnalysis | InfluenceAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis
-    | EqSweepAnalysis | EqMonteCarloAnalysis,
+    | PsaAnalysis | GsaAnalysis | TornadoAnalysis | InfluenceAnalysis | NetworkAnalysis | ArgumentAnalyseAnalysis
+    | EqEvaluateAnalysis | EqSweepAnalysis | EqMonteCarloAnalysis,
     Field(discriminator="kind"),
 ]
 

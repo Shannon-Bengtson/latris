@@ -10,5 +10,5 @@ MODULES = (
     "sd", "bn",  # first: SD's then BN's results lead the report, as before they registered
     "theory_of_change", "fault_tree", "bow_tie", "event_tree", "dag_estimation", "mcda", "ach", "decision_tree",
     "markov", "argument_map", "equation_model", "toc_impact", "sd_calibration", "survival", "causal",
-    "fcm_steady_state", "fcm_indices", "global_sensitivity", "tornado", "influence",
+    "fcm_steady_state", "fcm_indices", "global_sensitivity", "tornado", "influence", "network_measures",
 )

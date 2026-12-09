@@ -438,6 +438,26 @@ _WRITTEN: tuple[Foundation, ...] = (
         ),
     ),
     Foundation(
+        id="network-measures",
+        applies_to=(),  # derived: every type whose model is the whole map
+        method="Network measures of the map (centrality, reach, communities)",
+        citation='Freeman (1979), "Centrality in social networks: conceptual clarification", *Social Networks* '
+                 '1(3); Brandes (2001), "A faster algorithm for betweenness centrality", *Journal of '
+                 'Mathematical Sociology* 25(2); Wasserman & Faust (1994), *Social Network Analysis*; Bonacich '
+                 '(1972), *Journal of Mathematical Sociology* 2(1); Clauset, Newman & Moore (2004), "Finding '
+                 'community structure in very large networks", *Physical Review E* 70',
+        used_for=(
+            "each factor's in- and out-degree, weighted degree where the links carry weights, betweenness, "
+            "closeness, eigenvector centrality, the factors and outcomes it reaches, and its community"
+        ),
+        limits=(
+            "Measures of the map's shape, not of how strongly anything acts: a link's sign is never read and "
+            "weights enter the weighted degrees alone. Direction is ignored by eigenvector centrality and "
+            "the communities, and eigenvector centrality is scaled inside each connected part, so it isn't "
+            "compared across parts; the result states each definition as computed."
+        ),
+    ),
+    Foundation(
         id="tornado",
         applies_to=(),  # derived: every type with an uncertainty problem and no tornado of its own
         method="One-at-a-time sensitivity on the ranges (a tornado)",
@@ -680,7 +700,8 @@ _ANALYSIS_KIND_TO_ID = {
 _DERIVED_APPLIES_TO = {
     "global-sensitivity": lambda: tuple(_gsa_types()),
     "tornado": lambda: tuple(_tornado_types()),
-    "influence-dependence": lambda: tuple(_influence_types()),
+    "influence-dependence": lambda: tuple(_whole_map_types()),
+    "network-measures": lambda: tuple(_whole_map_types()),
     "risk-monte-carlo": lambda: tuple(_risk_types()),
 }
 
@@ -697,7 +718,7 @@ def _risk_types() -> list[str]:
     return risk_types()
 
 
-def _influence_types() -> list[str]:
+def _whole_map_types() -> list[str]:
     from latris.operations.influence import model_types
 
     return model_types()
@@ -718,14 +739,15 @@ def _resolved() -> tuple[Foundation, ...]:
 @cache
 def _kind_to_id() -> dict[str, str]:
     """Each analysis result kind's entry, with the kinds generated per type (global sensitivity, the risk
-    types' Monte Carlo, the tornado, influence and dependence)."""
-    from latris.operations import global_sensitivity, influence, risk_uncertainty, tornado
+    types' Monte Carlo, the tornado, influence and dependence, network measures)."""
+    from latris.operations import global_sensitivity, influence, network_measures, risk_uncertainty, tornado
 
     return {**_ANALYSIS_KIND_TO_ID,
             **{global_sensitivity.kind(mt): "global-sensitivity" for mt in _gsa_types()},
             **{risk_uncertainty.kind(mt): "risk-monte-carlo" for mt in _risk_types()},
             **{tornado.kind(mt): "tornado" for mt in _tornado_types()},
-            **{influence.kind(mt): "influence-dependence" for mt in _influence_types()}}
+            **{influence.kind(mt): "influence-dependence" for mt in _whole_map_types()},
+            **{network_measures.kind(mt): "network-measures" for mt in _whole_map_types()}}
 
 
 def __getattr__(name: str):  # noqa: ANN202
