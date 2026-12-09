@@ -21,7 +21,7 @@ from latris.operations.maturity import Ladder
 from latris.repo import git
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_model_or_default
-from latris.schema.common import now_utc
+from latris.schema.common import HumanActor, now_utc
 from latris.schema.events import Surface
 from latris.schema.findings import Finding, FindingCategory
 from latris.schema.ids import new_id
@@ -331,7 +331,6 @@ def generate_prose(
     from latris.ai.call import run_call
     from latris.ai.render import render as ai_render
     from latris.operations import gates
-    from latris.schema.common import HumanActor
 
     paths = require_project(root)
     section = _find_section(load_interpretation(root=paths.root), section_id)
@@ -383,33 +382,88 @@ def update_prose(
     """
     paths = require_project(root)
     store = load_interpretation(root=paths.root)
-
     section = _find_section(store, section_id)
-    section.prose = prose
-    section.updated_at = now_utc()
-
-    # Prose is written against the model as it is now: refresh the claims
-    # and keep them, so a later change to the model shows the prose is out
-    # of date (``InterpretSection.is_stale``), whoever wrote it.
-    section.claims = extract_claims(section.section_type, section.model_type, root=paths.root)
-    section.claims_at_generation = list(written_against) if written_against else list(section.claims)
-    section.generation_state = "generated" if source == "ai" else "edited"
-
-    # Append to version history
-    version = InterpretTextVersion(
-        version_id=new_id("version"),
-        text=prose,
-        source=source,  # type: ignore[arg-type]
-        model_commit=git.head_sha(paths.root),
-    )
-    section.prose_versions.append(version)
-
+    _write_prose(section, prose, source=source, written_against=written_against, root=paths.root)
     sha = save_interpretation(
         store,
         subject=f"{_prose_verb(source, written_by_agent)} interpretation: {section.section_type}",
         root=paths.root,
     )
     return section, sha
+
+
+def restore_prose(section_id: str, version: str, *, root: Path | None = None) -> tuple[InterpretSection, str]:
+    """Bring back an earlier version of a section's prose, as a new version (so nothing is lost).
+
+    ``version`` is a version ID, or a prefix of one that only one of the section's versions has. The new
+    version keeps the earlier one's text and source (who wrote the words) and records which version it
+    restores and the person who restored it. Like any prose written now, it is held against the model's
+    current claims.
+    """
+    from latris.operations._actor import author
+
+    paths = require_project(root)
+    store = load_interpretation(root=paths.root)
+    section = _find_section(store, section_id)
+    earlier = _find_version(section, version)
+    _write_prose(section, earlier.text, source=earlier.source, root=paths.root,
+                 restored_from=earlier.version_id, restored_by=author(paths.root))
+    sha = save_interpretation(
+        store,
+        subject=f"Restore interpretation: {section.section_type} (version {earlier.version_id})",
+        root=paths.root,
+    )
+    return section, sha
+
+
+def _find_version(section: InterpretSection, query: str) -> InterpretTextVersion:
+    """A section's prose version by ID, or by a prefix only one of its versions has."""
+    query = query.strip()
+    exact = [v for v in section.prose_versions if v.version_id == query]
+    if exact:
+        return exact[0]
+    matches = [v for v in section.prose_versions if query and v.version_id.startswith(query)]
+    if len(matches) == 1:
+        return matches[0]
+    if not section.prose_versions:
+        raise ValueError(f"{section.section_type} has no earlier versions of its prose to restore")
+    if matches:
+        raise ValueError(f"{query!r} matches {len(matches)} versions of {section.section_type}'s prose; "
+                         "give more of the ID")
+    raise ValueError(f"no version {query!r} of {section.section_type}'s prose "
+                     f"(its versions: {', '.join(v.version_id for v in section.prose_versions)})")
+
+
+def _write_prose(
+    section: InterpretSection,
+    prose: str,
+    *,
+    source: str,
+    root: Path,
+    written_against: list[str] | None = None,
+    restored_from: str | None = None,
+    restored_by: HumanActor | None = None,
+) -> None:
+    """Set a section's prose and append it to the section's versions (not saved: the caller commits)."""
+    section.prose = prose
+    section.updated_at = now_utc()
+
+    # Prose is written against the model as it is now: refresh the claims
+    # and keep them, so a later change to the model shows the prose is out
+    # of date (``InterpretSection.is_stale``), whoever wrote it.
+    section.claims = extract_claims(section.section_type, section.model_type, root=root)
+    section.claims_at_generation = list(written_against) if written_against else list(section.claims)
+    section.generation_state = "generated" if source == "ai" else "edited"
+
+    # Append to version history
+    section.prose_versions.append(InterpretTextVersion(
+        version_id=new_id("version"),
+        text=prose,
+        source=source,  # type: ignore[arg-type]
+        model_commit=git.head_sha(root),
+        restored_from=restored_from,
+        restored_by=restored_by,
+    ))
 
 
 # ── Private claim extractors ────────────────────────────────────────────

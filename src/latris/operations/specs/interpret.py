@@ -13,6 +13,7 @@ STEP = "interpret.interpretation"
 
 SECTION_HELP = "Section ID, or section type (e.g. answer_to_question)."
 MODEL_TYPE_HELP = "Pick between model types' sections."
+EXAMPLE_PROSE_VERSION = "version_" + "0" * 25 + "1"  # the parity fixture's earlier prose of answer_to_question
 
 
 class SectionView(InterpretSection):
@@ -158,6 +159,32 @@ def set_prose(inp: SetProseInput, ctx: OpContext) -> Done[SectionView]:
     target = resolve_section(inp.section, model_type=inp.model_type, root=ctx.root)
     section, sha = update_prose(target.id, inp.prose, source="ai" if by == "ai" else "human-edit",
                                 written_by_agent=by == "ai", root=ctx.root)
+    return Done(views([section], ctx)[0], sha)
+
+
+class RestoreProseInput(BaseModel):
+    section: str = Arg(help=SECTION_HELP)
+    version: str = Arg(help="The version to bring back: its ID (`latris interpret show` lists them), or a prefix.")
+    model_type: str | None = Opt(None, "--model-type", "-m", help=MODEL_TYPE_HELP)
+
+
+@operation("interpret.restore-prose", cli="interpret restore-prose",
+           route=("POST", "/api/interpret/sections/{section}/prose/restore"),
+           step=STEP, mutates=True, person=True, output=SectionView,
+           examples=[{"section": "answer_to_question", "version": EXAMPLE_PROSE_VERSION}])
+def restore_prose(inp: RestoreProseInput, ctx: OpContext) -> Done[SectionView]:
+    """Bring back an earlier version of a section's prose.
+
+    It is saved as a new version, so nothing is lost: the section's versions (`prose_versions`) keep every
+    draft, and the new one says which it restores and who restored it. Choosing the text is a person's
+    call, like `set-prose --by human`. The prose is then held against the current claims.
+    """
+    from latris.operations.interpret import resolve_section
+    from latris.operations.interpret import restore_prose as restore
+
+    ctx.require_person("Restoring prose")
+    target = resolve_section(inp.section, model_type=inp.model_type, root=ctx.root)
+    section, sha = restore(target.id, inp.version, root=ctx.root)
     return Done(views([section], ctx)[0], sha)
 
 

@@ -46,6 +46,23 @@ def _show(s) -> None:
         console.print("  (none — run `latris interpret refresh-claims` after changing the model)")
     console.print("\n[bold]Prose[/bold]")
     console.print(s.prose or "(empty)", markup=False, highlight=False)
+    earlier = s.prose_versions[:-1]
+    if earlier:
+        console.print("\n[bold]Earlier versions[/bold] (bring one back with `latris interpret restore-prose`)")
+        for v in reversed(earlier):
+            console.print(f"  {_version_line(v)}", markup=False, highlight=False)
+
+
+def _version_line(v) -> str:
+    """One earlier version: its ID, when, who wrote the words (and who restored them), and how it begins."""
+    from latris.schema.ids import id_timestamp
+
+    when = id_timestamp(v.version_id).strftime("%Y-%m-%d %H:%M")
+    by = "AI" if v.source == "ai" else "a person"
+    if v.restored_from:
+        by += f", restored by {v.restored_by.name if v.restored_by else 'a person'}"
+    text = " ".join(v.text.split())
+    return f"{v.version_id}  {when}  ({by})  {text[:60] + '…' if len(text) > 60 else text}"
 
 
 def _initialised(result, sha) -> None:
@@ -59,6 +76,12 @@ def _initialised(result, sha) -> None:
 
 def _wrote(s, sha) -> None:
     console.print(f"[green]wrote[/green] {s.section_type} ({s.model_type}) · {_sha(sha)}")
+
+
+def _restored(s, sha) -> None:
+    v = s.prose_versions[-1]
+    console.print(f"[green]restored[/green] {s.section_type} ({s.model_type}) to version {v.restored_from} · "
+                  f"{_sha(sha)}")
 
 
 def _refreshed(result, sha) -> None:
@@ -106,6 +129,7 @@ command(app, "interpret.initialise", human=_initialised)
 command(app, "interpret.list", human=_list)
 command(app, "interpret.show", human=_show)
 command(app, "interpret.set-prose", human=_wrote)
+command(app, "interpret.restore-prose", human=_restored)
 command(app, "interpret.refresh-claims", human=_refreshed)
 command(app, "interpret.generate-prose", human=_generated)
 command(app, "interpret.generate-all", human=_generated_all)

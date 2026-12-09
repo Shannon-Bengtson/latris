@@ -33,6 +33,10 @@ When a model is several types at once (a loop map with a simulation and a networ
 4. Edit prose where needed.
 5. Use the generated sections in Communicate.
 
+## Earlier drafts
+
+Every version of a section's prose is kept, whether the AI or a person wrote it. `latris interpret show <section>` lists the earlier ones; `latris interpret restore-prose <section> <version>` brings one back. A restore is saved as a new version, so nothing is lost: it keeps who wrote the words and records who restored them. Choosing which draft stands is a person's call.
+
 ## How the claims are counted
 
 - **Evidence coverage** counts links (the model's claims) that have at least one source; factors aren't counted.

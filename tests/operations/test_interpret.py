@@ -15,6 +15,7 @@ from latris.operations.interpret import (
     load_interpretation,
     refresh_all_claims,
     refresh_claims,
+    restore_prose,
     update_prose,
 )
 from latris.operations.interpret_registry import (
@@ -347,6 +348,39 @@ class TestProseManagement:
         updated, _ = update_prose(section.id, "Version 2.", root=project_with_findings)
         assert len(updated.prose_versions) == 2
         assert updated.prose == "Version 2."
+
+    def test_restore_prose_adds_a_version(self, project_with_findings: Path):
+        """Restoring an earlier draft brings its text back as a new version; every draft is kept."""
+        from latris.repo import git
+
+        store, _, _ = initialise_sections(root=project_with_findings)
+        section = store.sections[0]
+        first, _ = update_prose(section.id, "Version 1.", source="ai", root=project_with_findings)
+        update_prose(section.id, "Version 2.", root=project_with_findings)
+        earlier = first.prose_versions[0]
+
+        restored, sha = restore_prose(section.id, earlier.version_id[:-4], root=project_with_findings)
+        assert restored.prose == "Version 1."
+        assert [v.text for v in restored.prose_versions] == ["Version 1.", "Version 2.", "Version 1."]
+        new = restored.prose_versions[-1]
+        assert new.version_id != earlier.version_id
+        assert new.source == "ai"  # the words are still the AI's
+        assert restored.generation_state == "generated"
+        assert new.restored_from == earlier.version_id
+        name, email = git.ensure_identity(project_with_findings)
+        assert new.restored_by is not None and (new.restored_by.name, new.restored_by.email) == (name, email)
+        assert sha == git.head_sha(project_with_findings)
+        assert earlier.version_id in git.run_git(["log", "-1", "--format=%s"], cwd=project_with_findings).stdout.strip()
+        assert not restored.is_stale()  # held against the current claims, like any prose written now
+
+    def test_restore_prose_unknown_version(self, project_with_findings: Path):
+        store, _, _ = initialise_sections(root=project_with_findings)
+        section = store.sections[0]
+        with pytest.raises(ValueError, match="no earlier versions"):
+            restore_prose(section.id, "version_x", root=project_with_findings)
+        update_prose(section.id, "Version 1.", root=project_with_findings)
+        with pytest.raises(ValueError, match="no version 'version_nope'"):
+            restore_prose(section.id, "version_nope", root=project_with_findings)
 
 
 class TestPersistence:
