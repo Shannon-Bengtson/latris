@@ -333,7 +333,8 @@ _PSA = _psa.result_kind(
         "How sure is the best choice? Samples every payoff, branch value and probability given a range, rolls "
         "the tree back for each sample, and gives each option's spread of expected value, how often each is "
         "best, the value of removing the parameter uncertainty (EVPI) and which inputs drive the choice (runs, "
-        "seed, sampling). Recorded with a chart."),
+        "seed, sampling; thresholds: each 'Option < value' gives the share of the runs in which its expected "
+        "value meets it). Recorded with a chart."),
     parts=_psa.Parts(_psa_table, _psa_money, _psa_claims),
     charts=lambda p: [("mc-strip", {})] if p.get("outputs") else [], chart_kinds=("mc-strip",))
 

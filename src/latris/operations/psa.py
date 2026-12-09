@@ -68,7 +68,7 @@ class PsaSource(ProblemSource):
     """A decision type's uncertainty problem (``Formalism.problem``), with what the probabilistic sensitivity
     analysis needs from each: its own run, how a person's target names a value, and how its result reads."""
 
-    psa: Callable[..., dict[str, Any]]  # (runs=, seed=, sampling=, root=) → the payload
+    psa: Callable[..., dict[str, Any]]  # (runs=, seed=, sampling=, thresholds=, root=) → the payload
     # (target, quantity, strategy, paths) → {id, label, cell, quantity, value, bounded}
     target: Callable[[str, str | None, str | None, Any], dict[str, Any]]
     summary: Callable[[dict[str, Any]], str]  # payload → what the runs say, in a sentence
@@ -278,12 +278,28 @@ def describe(p: dict[str, Any]) -> str:
     top = p["drivers"][0] if p["drivers"] else None
     if top and top["spearman"] is not None:
         s += f"; the {p['driver_target']} depends most on {top['input']} (rank correlation {top['spearman']:+.2f})"
-    return s
+    from latris.operations.monte_carlo import describe_threshold
+
+    return s + "".join(f"; {describe_threshold(t)}" for t in p.get("thresholds") or [])
+
+
+def threshold_rows(columns: dict[str, list[float]], texts: list[str] | None,
+                   units: dict[str, str]) -> dict[str, Any]:
+    """The payload's ``thresholds`` entry: the share of the runs in which a per-run result (one of the type's
+    uncertainty problem's outputs, named by the start of its name) meets each threshold, with its binomial
+    standard error; nothing when none was asked."""
+    from latris.operations import monte_carlo as mc
+
+    return {"thresholds": mc.threshold_rows(columns, texts, units)} if texts else {}
 
 
 def run(model_type: str, *, runs: int | None = None, seed: int | None = None, sampling: str | None = None,
-        root: Path | None = None) -> dict[str, Any]:
+        thresholds: list[str] | None = None, root: Path | None = None) -> dict[str, Any]:
+    """The type's PSA. ``thresholds`` ("Output < value [units]") adds the share of the runs in which one of the
+    type's per-run results meets each (:func:`threshold_rows`)."""
     kw: dict[str, Any] = {"seed": 1234 if seed is None else seed, "sampling": sampling or "lhs", "root": root}
+    if thresholds:
+        kw["thresholds"] = thresholds
     if runs is not None:
         kw["runs"] = runs
     return psa_source(model_type).psa(**kw)
@@ -303,7 +319,9 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         library_version="latris",
         summary=describe(payload),
         model_type=mt,
-        hyperparameters={"runs": payload["runs"], "sampling": payload["sampling"]},
+        hyperparameters={"runs": payload["runs"], "sampling": payload["sampling"],
+                         **({"thresholds": [t["asked"] for t in payload["thresholds"]]}
+                            if payload.get("thresholds") else {})},
         uncertainty=True,
         seed=payload["seed"],
         metrics=source.metrics(payload),

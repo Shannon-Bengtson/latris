@@ -2891,6 +2891,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The acceptability curve gives, at each willingness to pay, the chance each strategy is the most "
             "cost-effective; the EVPI is the most further research could be worth per person.")
     ex.run(["analyse", "uncertainty", "--type", "markov", "--runs", "1000"])
+    ex.note("Asked as a chance: `--threshold` gives the share of the runs in which a strategy's cost or outcome "
+            "meets a stated value, with its Monte Carlo standard error — here, how likely the drug is to cost "
+            "under £16,000 a person and to give more than 9 QALYs. A decision tree's PSA takes it on an option's "
+            "expected value.")
+    ex.run(["analyse", "uncertainty", "--type", "markov", "--runs", "1000",
+            "--threshold", "New drug cost < 16000 £", "--threshold", "New drug QALY > 9"])
     ex.note("Morris screening ranks the same inputs in far fewer runs: μ* for influence, σ for interaction.")
     ex.run(["analyse", "sensitivity", "--type", "markov", "--method", "morris", "-n", "10"])
     ex.run(["interpret", "initialise"])

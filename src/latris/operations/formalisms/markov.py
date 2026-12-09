@@ -411,7 +411,8 @@ _PSA = _psa.result_kind(
         "How sure is the cost-effectiveness? Samples every transition, cost and utility given a range, reruns the "
         "cohort for each sample, and gives each strategy's spread of cost and outcome, the probabilistic ICERs, "
         "the probability each strategy is cost-effective at each willingness to pay (acceptability curve), the "
-        "EVPI and which inputs drive the decision (runs, seed, sampling). Recorded with a chart."),
+        "EVPI and which inputs drive the decision (runs, seed, sampling; thresholds: each 'Strategy cost < value' "
+        "or 'Strategy QALY > value' gives the share of the runs that meet it). Recorded with a chart."),
     parts=_psa.Parts(_psa_table, _psa_money, _psa_claims, per=" per person"),
     charts=lambda p: [("markov-ceac", {})] if len(p["ceac"]["strategies"]) > 1 else [],
     chart_kinds=("markov-ceac",))
