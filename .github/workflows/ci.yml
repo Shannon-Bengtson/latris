@@ -47,6 +47,9 @@ jobs:
     name: tests (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: setup
     runs-on: ${{ matrix.os }}
+    # A run that hangs stops here, not at GitHub's six hours. The slowest machine, Windows, takes
+    # about an hour when its Dev Drive can't be made (below).
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
@@ -72,18 +75,13 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      # EXPERIMENT (one run): which of the two makes the Windows suite faster. py3.11: no virus scan
-      # alone. py3.12: a Dev Drive alone. py3.14: both.
-      - name: No virus scan of the tests' files (Windows)
-        if: runner.os == 'Windows' && matrix.python-version != '3.12'
-        shell: pwsh
-        run: |
-          try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop; "real-time scanning is off" }
-          catch { "could not turn real-time scanning off: $_" }
-          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled | Format-List
-
       - name: A Dev Drive for the tests' files (Windows)
-        if: runner.os == 'Windows' && matrix.python-version != '3.11'
+        # The suite writes thousands of small projects under the temporary folder, and on a Windows
+        # runner that folder is the slow part: the same suite took 53 to 57 minutes with it on C:, and
+        # 28 to 40 with it on a Dev Drive (a virtual disk Windows scans after a write, not during it).
+        # Turning the virus scan off on C: made no difference. If the drive can't be made, the tests'
+        # files stay where they were and the run is only slower.
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           try {
