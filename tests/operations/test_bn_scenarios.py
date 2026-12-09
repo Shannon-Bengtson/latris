@@ -194,6 +194,33 @@ def test_paired_draws_and_held_overrides(flood):
     assert levee["fixed"] is False and mc["scenario"] == "Stronger levee"
 
 
+def test_a_comparison_counts_its_setup_once_and_never_times_the_draws_by_it(flood, monkeypatch):
+    """Setting the draws up is paid once. It counts against the limit, and it is never multiplied by the
+    number of draws: 5 s of setup before 200 quick draws is a run of 5 s, not of 1000."""
+    from latris.operations import bn_compare
+    from latris.operations import monte_carlo as sampling
+
+    _scenarios(flood)
+    ranges.set_range("bn", "Levee Holds", "dirichlet", {"n": 20}, root=flood)
+    now = [0.0]
+    real = bn_compare.table_problem
+
+    def setup_that_takes(seconds: float):
+        def slow(*args, **kwargs):
+            now[0] += seconds
+            return real(*args, **kwargs)
+        return slow
+
+    monkeypatch.setattr(sampling, "_clock", lambda: now[0])
+    monkeypatch.setattr(bn_compare, "table_problem", setup_that_takes(5.0))
+    assert bn_ops.run_compare("Flood", ["Stronger levee"], state="yes", runs=200, root=flood)["runs"] == 200
+    # Setup alone past the limit, with every draw still to come: refused, with the time spent as the figure.
+    now[0] = 0.0
+    monkeypatch.setattr(bn_compare, "table_problem", setup_that_takes(70.0))
+    with pytest.raises(ValueError, match=r"200 draws × 2 options would take about 70 s \(limit 60 s\)"):
+        bn_ops.run_compare("Flood", ["Stronger levee"], state="yes", runs=200, root=flood)
+
+
 def test_comparison_records_reports_and_replays(flood):
     from latris.exporters import markdown
     from latris.operations.build import build_from_spec
