@@ -48,6 +48,9 @@
    "adjust": [
     "Age"
    ]
+  },
+  {
+   "kind": "dag_influence"
   }
  ]
 }

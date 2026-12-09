@@ -1163,6 +1163,8 @@ ANALYSIS_OPTIONS: dict[str, AnalysisOption] = {
         "Global sensitivity: Sobol base samples, a power of two (runs = n × (inputs + 2)), or Morris trajectories "
         "(runs = n × (inputs + 1))."),
     "output": _o("Headline result", "The result to headline, by name or its start (default: the model's main result)."),
+    "power": _o("Chain length", "Count chains of this many links (1: the links themselves). Left out, the "
+                "length is raised until the ranking is stable; a map without feedback counts every chain."),
     "input": _o("Input to vary", "The input or parameter to vary (default: the first input).", input="factor"),
     "low": _o("From",
         "Where the sweep starts, in the input's units (default: the bottom of its valid range, or half its value)."),
@@ -1508,6 +1510,15 @@ class TornadoAnalysis(_Analysis):
     output: str | None = None
 
 
+class InfluenceAnalysis(_Analysis):
+    """Influence and dependence of each factor of a causal loop diagram, causal DAG or fuzzy cognitive map,
+    and its class (influential, relay, dependent, autonomous). ``power``: the power of the cross-impact
+    matrix the indirect figures are read from; left out, it is raised until the ranking is stable."""
+
+    kind: Literal["cld_influence", "dag_influence", "fcm_influence"]
+    power: int | None = Field(default=None, ge=1, le=50)  # operations/influence.MAX_POWER
+
+
 class ArgumentAnalyseAnalysis(_Analysis):
     """Argument map: whether the conclusion stands, its reasons, objections and linchpins."""
 
@@ -1556,8 +1567,8 @@ SpecAnalysis = Annotated[
     | EtAnalyseAnalysis | RiskMonteCarloAnalysis | DagEstimateAnalysis | DagExternalEstimateAnalysis
     | FcmInferAnalysis | FcmIndicesAnalysis | McdaAnalyseAnalysis
     | SdCalibrateAnalysis | MarkovFitSurvivalAnalysis | AchAnalyseAnalysis | DtAnalyseAnalysis | MarkovAnalyseAnalysis
-    | PsaAnalysis | GsaAnalysis | TornadoAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis | EqSweepAnalysis
-    | EqMonteCarloAnalysis,
+    | PsaAnalysis | GsaAnalysis | TornadoAnalysis | InfluenceAnalysis | ArgumentAnalyseAnalysis | EqEvaluateAnalysis
+    | EqSweepAnalysis | EqMonteCarloAnalysis,
     Field(discriminator="kind"),
 ]
 

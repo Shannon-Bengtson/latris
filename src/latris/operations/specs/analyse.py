@@ -1,6 +1,7 @@
 """The model map's graph analyses (loops, propagation, d-separation, the Markov blanket, paths, adjustment
-sets), effect estimates and their hand-off (a brief out, an external estimate back), and each type's
-uncertainty and sensitivity analysis (``latris analyse …``, ``/api/analysis``)."""
+sets), effect estimates and their hand-off (a brief out, an external estimate back), each type's
+uncertainty and sensitivity analysis, and influence and dependence for the types that are the whole map
+(``latris analyse …``, ``/api/analysis``)."""
 
 from __future__ import annotations
 
@@ -732,3 +733,79 @@ def sensitivity(inp: SensitivityInput, ctx: OpContext) -> Done[StepResult]:
     """
     return _run("sensitivity", inp, inp.method, ctx)
 
+
+# ── Influence and dependence ──────────────────────────────────────────────────────────────────────────
+
+
+class InfluenceInput(BaseModel):
+    model_type: str | None = Opt(None, "--type", "-t", help=TYPE_HELP)
+    power: int | None = Opt(None, "--power", ge=1, le=50,  # operations/influence.MAX_POWER
+                            help="Read the indirect figures from the map's matrix at this power: chains of "
+                                 "this many links (1: the links themselves; 50 at most). Default: raise it "
+                                 "until the ranking is stable.")
+    record: bool = Opt(True, "--record/--no-record", help=RECORD_HELP)
+
+
+class FactorInfluence(BaseModel):
+    variable: str
+    direct_influence: int  # how many factors it acts on
+    direct_dependence: int  # how many act on it
+    direct_class: Literal["influential", "relay", "dependent", "autonomous"]
+    influence: float  # its share of the chains of ``power`` links, leaving it
+    dependence: float  # and reaching it
+    factor_class: Literal["influential", "relay", "dependent", "autonomous"]
+    moved: bool  # its class differs once indirect links count
+
+
+class Influence(BaseModel):
+    model_type: str
+    result_kind: str
+    factors: int
+    links: int
+    # The power the indirect figures are read at. They count chains of exactly this many links, except in
+    # a map without feedback asked for no power (``longest_chain`` set): there they count every chain, of
+    # any length, and this is the longest.
+    power: int
+    settled: bool | None  # whether the ranking was stable there; None when the power was asked for or (below)
+    longest_chain: int | None  # set for a map without feedback: the figures count every chain, up to this long
+    cap: int
+    classes: dict[str, int]
+    by_factor: list[FactorInfluence]
+    run_id: str | None
+
+
+def _influence_examples() -> list[dict[str, Any]]:
+    from latris.operations.formalisms.influence import model_types
+
+    return [{"model_type": model_types()[0], "record": False}, {"model_type": model_types()[0], "power": 2}]
+
+
+@operation("analyse.influence", cli="analyse influence", route=("POST", "/api/analysis/influence"),
+           step=STRUCTURE, mutates=True, output=Influence, examples=_influence_examples)
+def influence(inp: InfluenceInput, ctx: OpContext) -> Done[Influence]:
+    """Which factors drive the map and which follow (structural analysis by a cross-impact matrix, Godet's
+    MICMAC; recorded for reports).
+
+    Each factor's influence is what it acts on and its dependence what acts on
+    it: directly (its own links), and indirectly, through chains of links
+    (the map's matrix raised to a power). From the two, against the mean, a
+    factor is influential, relay (high on both), dependent or autonomous.
+    With no power the matrix is raised until the ranking is stable; a map
+    without feedback counts every chain. For a type whose model is the whole
+    map; every link counts the same.
+    """
+    from latris.operations import influence as inf
+    from latris.operations.formalisms.influence import analyse
+    from latris.operations.project import active_model_type
+
+    payload = analyse(active_model_type(inp.model_type, root=ctx.root), power=inp.power, root=ctx.root)
+    sha = run_id = None
+    if inp.record:
+        sha, run_id = inf.record(payload, root=ctx.root)
+    rows = [FactorInfluence(variable=r["label"], factor_class=r["class"],
+                            **{k: r[k] for k in ("direct_influence", "direct_dependence", "direct_class",
+                                                 "influence", "dependence", "moved")})
+            for r in payload["by_factor"]]
+    return Done(Influence(result_kind=inf.kind(payload["model_type"]), by_factor=rows, run_id=run_id,
+                          **{k: payload[k] for k in ("model_type", "factors", "links", "power", "settled",
+                                                     "longest_chain", "cap", "classes")}), sha)

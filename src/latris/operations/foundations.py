@@ -421,6 +421,23 @@ _WRITTEN: tuple[Foundation, ...] = (
         ),
     ),
     Foundation(
+        id="influence-dependence",
+        applies_to=(),  # derived: every type whose model is the whole map
+        method="Influence and dependence by a cross-impact matrix (structural analysis, MICMAC)",
+        citation="Godet (1994), *From Anticipation to Action: A Handbook of Strategic Prospective* (UNESCO); "
+                 "Godet (2006), *Creating Futures*, 2nd ed.",
+        used_for=(
+            "each factor's direct influence and dependence (how many factors it acts on and is acted on by), "
+            "the indirect ones from the map's 0/1 matrix raised to a power (chains of that many links), and "
+            "its class from the two: influential, relay, dependent or autonomous"
+        ),
+        limits=(
+            "Every link counts the same: its sign, weight and strength aren't read. The dividing line (the "
+            "mean of the factors) and the rule for when the ranking is stable are Latris's; a map with "
+            "feedback may never settle, which the result says, and a map without it counts every chain."
+        ),
+    ),
+    Foundation(
         id="tornado",
         applies_to=(),  # derived: every type with an uncertainty problem and no tornado of its own
         method="One-at-a-time sensitivity on the ranges (a tornado)",
@@ -663,6 +680,7 @@ _ANALYSIS_KIND_TO_ID = {
 _DERIVED_APPLIES_TO = {
     "global-sensitivity": lambda: tuple(_gsa_types()),
     "tornado": lambda: tuple(_tornado_types()),
+    "influence-dependence": lambda: tuple(_influence_types()),
     "risk-monte-carlo": lambda: tuple(_risk_types()),
 }
 
@@ -677,6 +695,12 @@ def _risk_types() -> list[str]:
     from latris.operations.risk_uncertainty import risk_types
 
     return risk_types()
+
+
+def _influence_types() -> list[str]:
+    from latris.operations.influence import model_types
+
+    return model_types()
 
 
 def _tornado_types() -> list[str]:
@@ -694,13 +718,14 @@ def _resolved() -> tuple[Foundation, ...]:
 @cache
 def _kind_to_id() -> dict[str, str]:
     """Each analysis result kind's entry, with the kinds generated per type (global sensitivity, the risk
-    types' Monte Carlo, the tornado)."""
-    from latris.operations import global_sensitivity, risk_uncertainty, tornado
+    types' Monte Carlo, the tornado, influence and dependence)."""
+    from latris.operations import global_sensitivity, influence, risk_uncertainty, tornado
 
     return {**_ANALYSIS_KIND_TO_ID,
             **{global_sensitivity.kind(mt): "global-sensitivity" for mt in _gsa_types()},
             **{risk_uncertainty.kind(mt): "risk-monte-carlo" for mt in _risk_types()},
-            **{tornado.kind(mt): "tornado" for mt in _tornado_types()}}
+            **{tornado.kind(mt): "tornado" for mt in _tornado_types()},
+            **{influence.kind(mt): "influence-dependence" for mt in _influence_types()}}
 
 
 def __getattr__(name: str):  # noqa: ANN202

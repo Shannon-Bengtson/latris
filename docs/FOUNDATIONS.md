@@ -600,6 +600,45 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   measures it. A set of probabilities (a chance node's branches, a state's
   transitions out) moves as a whole and is held at its point.
 
+## Influence and dependence (structural analysis by a cross-impact matrix)
+
+- **Lineage.** Godet's structural analysis and its MICMAC method (*Matrice
+  d'Impacts Croisés, Multiplication Appliquée à un Classement*): the factors
+  of a system are entered in a square matrix of direct influence, each
+  factor's influence is its row and its dependence its column, the matrix is
+  multiplied by itself to bring out the influence that runs through chains of
+  factors, and the factors are placed on an influence–dependence plane whose
+  four corners are the influential, relay, dependent and autonomous
+  (excluded) variables (Godet 1994; Godet 2006).
+- **Implemented.** `latris analyse influence`, for a model that is the whole
+  map (a causal loop diagram, a causal DAG, a fuzzy cognitive map). The
+  matrix has a 1 where a link runs from one factor to another and 0
+  elsewhere. Direct influence and dependence are its row and column sums.
+  Indirect influence and dependence are the row and column sums of the
+  matrix at a power `k` (`--power`, 50 at most): the number of chains of exactly `k`
+  links that leave and reach the factor, shown as shares of all such chains.
+  A factor above the mean of the factors on influence alone is influential,
+  on both a relay, on dependence alone dependent, on neither autonomous;
+  the result gives the class from the direct figures and from the indirect
+  ones, and marks each factor whose class changes.
+- **Latris's reading, not the source's.** Four choices are ours and are
+  stated as such: the matrix is 0/1, read from the links drawn (the method
+  also takes intensities of 0 to 3, which a map doesn't hold); the dividing
+  line is the mean; and with no `--power`, the matrix is multiplied until
+  the order of the factors by influence and by dependence is the same at two
+  powers running, to a cap of 20, and in a map without feedback every
+  chain is counted, of any length (the sum of the powers). We read the definitions of the plane and
+  its classes in studies that apply the method, not in Godet's text, and
+  found neither a dividing line nor a stability rule written out there.
+- **Limits.** Every link counts the same: sign, weight and strength aren't
+  read, so this describes the map's shape, not how strongly anything acts.
+  A map with feedback may never settle (round a single loop the order
+  repeats for ever); the result then says so and gives the figures at the
+  cap, so name a `--power`. A map without feedback has no chain longer than
+  its longest path, so there the default counts every chain and a power it
+  has no chain of is refused. Cross-impact balance analysis is a different method and isn't
+  implemented.
+
 ## Theory of change
 
 - **Lineage.** Weiss (1995), "Nothing as Practical as Good Theory" — a theory
@@ -906,6 +945,10 @@ the code it describes win, and this page is wrong.
 - Fussell, J. B., & Vesely, W. E. (1972). "A New Methodology for Obtaining
   Cut Sets for Fault Trees." *Transactions of the American Nuclear
   Society*, 15, 262–263.
+- Godet, M. (1994). *From Anticipation to Action: A Handbook of Strategic
+  Prospective*. UNESCO Publishing.
+- Godet, M. (2006). *Creating Futures: Scenario Planning as a Strategic
+  Management Tool* (2nd ed.). Economica.
 - Guyatt, G., et al. (2008). "GRADE: an emerging consensus on rating quality
   of evidence and strength of recommendations." *BMJ*, 336, 924–926.
 - Harsono, A., Waters, R., Tearle, J., & Harkess, G. (2025). "Applying the
