@@ -241,3 +241,84 @@ def test_system_dynamics_gives_what_it_gave(system, case):
 def test_runs_outside_the_limits_are_refused():
     with pytest.raises(ValueError, match="runs must be between 10 and 50"):
         mc.check_runs(5, 50)
+
+
+# ── a run refused as too slow ────────────────────────────────────────────────────────────────────────
+
+
+class _Clock:
+    """Stands in for the clock: nothing waits, each draw moves it on by the next of ``seconds``."""
+
+    def __init__(self, seconds: list[float]) -> None:
+        self.now, self._seconds = 0.0, iter(seconds)
+
+    def __call__(self) -> float:
+        return self.now
+
+    def draw(self) -> None:
+        self.now += next(self._seconds)
+
+
+def _judged(total: int, limit: float | None, seconds: list[float]) -> tuple[int, float] | None:
+    """The draw a run of ``total`` is refused after and the estimate given, or None when it runs to the end."""
+    clock = _Clock(seconds)
+    pace = mc.Pace(total, limit, clock=clock)
+    for n in range(1, total + 1):
+        clock.draw()
+        estimate = pace.too_slow()
+        if estimate is not None:
+            return n, estimate
+    return None
+
+
+def test_a_slow_first_draw_does_not_refuse_a_run_whose_other_draws_are_fast():
+    """The first draw pays for what happens once. Multiplied by 200 this one said 82 s against a limit of
+    60, for a run of 2.4 s."""
+    assert _judged(200, 60, [0.41] + [0.01] * 199) is None
+    # Nor does one draw that a busy machine held up: the faster of the two timed is the pace.
+    assert _judged(200, 60, [0.41, 5.0] + [0.01] * 198) is None
+    assert _judged(200, 60, [0.41, 0.01, 5.0] + [0.01] * 197) is None
+
+
+def test_a_run_that_really_is_too_slow_is_refused_early():
+    after, estimate = _judged(200, 60, [1.0] * 200)
+    assert after == 3 and estimate == pytest.approx(200)  # 3 s spent, 197 draws of 1 s to come
+    # Past the limit already, with draws to come: no estimate is waited for. After two draws the second
+    # says what the rest will cost (80 s spent, 198 draws of 40 s to come).
+    assert _judged(200, 60, [40.0] * 200) == (2, pytest.approx(80 + 198 * 40))
+    # After the first alone there is nothing to project from, and the first is never multiplied: the
+    # figure is the time spent, the least the run could take.
+    assert _judged(200, 60, [61.0] + [0.01] * 199) == (1, pytest.approx(61))
+    assert _judged(1000, 1e-6, [0.001] * 1000) == (1, pytest.approx(0.001))
+
+
+def test_a_run_is_refused_early_or_not_at_all():
+    # Judged once, at the third draw: a run that slows down later is left to finish, not thrown away.
+    assert _judged(200, 60, [0.01] * 3 + [10.0] * 197) is None
+    # Nothing is refused with no limit, or when no draw is left to save.
+    assert _judged(200, None, [100.0] * 200) is None
+    assert _judged(3, 60, [10.0, 10.0, 100.0]) is None
+    assert _judged(1, 60, [100.0]) is None
+
+
+class _Costs:
+    """A model whose draws take the time given, on a clock that stands in for the real one."""
+
+    def __init__(self, clock: _Clock) -> None:
+        self._clock = clock
+
+    def evaluate(self, draw: dict) -> dict:
+        self._clock.draw()
+        return {"y": draw["x"]}
+
+
+def test_the_sampling_loop_judges_a_run_this_way(monkeypatch):
+    draws = [{"x": float(n)} for n in range(200)]
+    clock = _Clock([0.41] + [0.01] * 199)
+    monkeypatch.setattr(mc, "_clock", clock)
+    kept, outputs = mc.evaluate(_Costs(clock), draws, max_seconds=60)
+    assert len(kept) == 200 and outputs["y"][-1] == 199.0
+    clock = _Clock([1.0] * 200)
+    monkeypatch.setattr(mc, "_clock", clock)
+    with pytest.raises(ValueError, match=r"200 draws would take about 200 s \(limit 60 s\); use fewer --runs"):
+        mc.evaluate(_Costs(clock), draws, max_seconds=60, too_slow="use fewer --runs")

@@ -69,6 +69,55 @@ def draw(prob: Problem, runs: int, *, seed: int, sampling: str) -> list[dict[str
     return out
 
 
+def _clock() -> float:
+    return time.perf_counter()
+
+
+class Pace:
+    """Whether a run of ``total`` draws is heading past ``max_seconds``, judged as its draws finish.
+
+    The first draw is the slowest by far: it pays for what happens once (imports, a network built for the
+    first time, caches filling), and none of that comes again. So it is never multiplied by the number of
+    draws. The run is judged once, when two draws after the first have been timed: the time so far, plus
+    the faster of those two for each draw still to come (the faster, so one draw that a busy machine held
+    up does not condemn the run). Before that it is refused only when the time already spent is past the
+    limit with draws still to come, which no estimate is needed for. After that it is left to finish: a
+    run is refused early or not at all.
+
+    The clock starts when this is made, so make it before any setup the run pays for.
+    """
+
+    WARM = 2  # draws after the first that are timed before the run is judged
+
+    def __init__(self, total: int, max_seconds: float | None, *, clock: Callable[[], float] | None = None) -> None:
+        self._total, self._limit = total, max_seconds
+        self._clock = clock or _clock
+        self._started = self._last = self._clock()
+        self._done = 0
+        self._warm: list[float] = []
+
+    def too_slow(self) -> float | None:
+        """Call when a draw has finished: the seconds the whole run is heading for when that is past the
+        limit, None when it is not, or when it is too soon or too late to say. Refused after the first
+        draw alone, the figure is the time already spent, the least the run could take: there is no later
+        draw to project from, and the first is not one."""
+        now = self._clock()
+        if self._done:
+            self._warm.append(now - self._last)
+        self._last, self._done = now, self._done + 1
+        left = self._total - self._done
+        if self._limit is None or left <= 0 or len(self._warm) > self.WARM:
+            return None
+        elapsed = now - self._started
+        if len(self._warm) == self.WARM:
+            estimate = elapsed + min(self._warm) * left
+        elif elapsed > self._limit:
+            estimate = elapsed + (min(self._warm) * left if self._warm else 0.0)
+        else:
+            return None
+        return estimate if estimate > self._limit else None
+
+
 def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exception], ...] = (),
              max_seconds: float | None = None, too_slow: str = "use fewer runs", failures: list[str] | None = None
              ) -> tuple[list[dict[str, Any]], dict[str, list[Any]]]:
@@ -76,26 +125,25 @@ def evaluate(prob: Problem, draws: list[dict[str, Any]], *, skip: tuple[type[Exc
     its message added to ``failures``) and each output's values over them (a number, or a series for a
     model that runs over time), in the order of the outputs at the first draw.
 
-    With ``max_seconds``, the first draw's time says how long all would take, and more than that is
-    refused (``too_slow`` says what to do instead)."""
+    With ``max_seconds``, a run heading past it is refused early (:class:`Pace`: judged from the draws
+    after the first, never from the first alone; ``too_slow`` says what to do instead)."""
     outputs: dict[str, list[Any]] = {}
     kept: list[dict[str, Any]] = []
-    started = time.perf_counter()
-    for i, d in enumerate(draws):
-        if i == 1 and max_seconds is not None:
-            estimate = (time.perf_counter() - started) * len(draws)
-            if estimate > max_seconds:
-                raise ValueError(f"{len(draws)} draws would take about {estimate:.0f} s (limit {max_seconds:g} s); "
-                                 + too_slow)
+    pace = Pace(len(draws), max_seconds)
+    for d in draws:
         try:
             values = prob.evaluate(d)
         except skip as exc:
             if failures is not None:
                 failures.append(str(exc))
-            continue
-        kept.append(d)
-        for n, v in values.items():
-            outputs.setdefault(n, []).append(v)
+        else:
+            kept.append(d)
+            for n, v in values.items():
+                outputs.setdefault(n, []).append(v)
+        estimate = pace.too_slow()
+        if estimate is not None:
+            raise ValueError(f"{len(draws)} draws would take about {estimate:.0f} s (limit {max_seconds:g} s); "
+                             + too_slow)
     return kept, outputs
 
 
