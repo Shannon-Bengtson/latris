@@ -195,6 +195,21 @@ def test_degraded_barrier_not_effective(project):
     assert f["not_in_place"] == ["Corrosion inhibitor"]
 
 
+@pytest.mark.parametrize("status", ["degraded", "not_in_place"])
+def test_uncredited_barrier_reads_the_same_in_count_and_frequency(project, status):
+    """A barrier left out of a line's effective barriers fails every time in the frequencies too (latris#192):
+    the analysis with it degraded or missing equals the analysis with its PFD set to 1."""
+    _classify(project)
+    _quantify(project)
+    before = bt.analyse(root=project)["frequency"]
+    bt.set_barrier("Corrosion inhibitor", status=status, root=project)
+    p = bt.analyse(root=project)
+    assert "Corrosion → Loss of containment" in bt.flags(p)["single_barrier"]
+    assert p["frequency"]["top"] > before["top"]
+    bt.set_barrier("Corrosion inhibitor", status="in_place", pfd=1.0, root=project)
+    assert bt.analyse(root=project)["frequency"] == p["frequency"]
+
+
 def test_lopa_frequencies(project):
     _classify(project)
     _quantify(project)
@@ -358,14 +373,15 @@ def test_build_spec(built):
     assert result.analyses and not result.notes
     p = bt.analyse(root=root)
     assert p["frequency"]["top"] == pytest.approx(0.01)
-    assert p["frequency"]["consequences"]["Fire"] == pytest.approx(0.002)
+    # Gas detection is degraded, so it gets no credit (latris#192): Fire = top × 1, not top × its PFD 0.2.
+    assert p["frequency"]["consequences"]["Fire"] == pytest.approx(0.01)
     ins = next(b for b in p["barriers"] if b["barrier"] == "Inspection programme")
     assert (ins["type"], ins["owner"], ins["checked"]) == ("human", "Integrity engineer", True)
     assert bt.flags(p)["unprotected"] == ["Loss of containment → Fire"]  # the only mitigation barrier is degraded
     (target,) = p["frequency"]["targets"]
     assert (target["target"], target["met"], target["checked"], target["source"]) == (
         0.001, False, True, "site-criteria")
-    assert target["required_pfd"] == pytest.approx(0.5)
+    assert target["required_pfd"] == pytest.approx(0.1)  # 0.001 / 0.01
 
 
 def test_share_link_round_trip(built, tmp_path, git_identity):
@@ -398,7 +414,7 @@ def test_report_diagram_claims(built):
     impl = extract_claims("implications", "bow_tie", root=root)
     assert any("degraded or not in place: Gas detection" in c for c in impl)
     assert any("nobody owns: Gas detection" in c for c in impl)
-    assert any("Fire does not meet its target" in c and "0.5 or less" in c for c in answer)
+    assert any("Fire does not meet its target" in c and "0.1 or less" in c for c in answer)
     sens = extract_claims("sensitivity", "bow_tie", root=root)
     assert sens[0].startswith("Barriers by how much they buy")
     assert any("With no credit for the prevention barriers" in c and "10 times as often" in c for c in sens)

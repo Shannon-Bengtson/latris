@@ -104,8 +104,9 @@ def test_uncertainty_errors(client: TestClient, project: Path, body: dict, statu
 
 
 def test_monte_carlo(client: TestClient, project: Path) -> None:
-    client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Gas detection", "distribution": "uniform",
-                                                 "min": 0.1, "max": 0.3})
+    # On a credited barrier: Gas detection is degraded, so it has no PFD to sample (latris#192).
+    client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Inspection programme",
+                                     "distribution": "uniform", "min": 0.05, "max": 0.2})
     r = client.post("/api/analysis/uncertainty", json={"model_type": "bow_tie", "options": {"runs": 200, "seed": 1}})
     assert r.status_code == 200
     body = r.json()
@@ -130,8 +131,9 @@ def test_monte_carlo(client: TestClient, project: Path) -> None:
     ({"runs": 20, "target": "Nope"}, "no single output matches"),
 ])
 def test_monte_carlo_errors(client: TestClient, project: Path, body: dict, detail: str) -> None:
-    client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Gas detection", "distribution": "uniform",
-                                                 "min": 0.1, "max": 0.3})
+    # On a credited barrier: Gas detection is degraded, so it has no PFD to sample (latris#192).
+    client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Inspection programme",
+                                     "distribution": "uniform", "min": 0.05, "max": 0.2})
     head = git.head_sha(project)
     r = client.post("/api/analysis/uncertainty", json={"model_type": "bow_tie", "options": body})
     assert r.status_code == 422 and detail in r.json()["detail"]

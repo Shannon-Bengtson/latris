@@ -2,7 +2,8 @@
 consequence's frequency out (the layer-of-protection estimate, ``bow_tie._frequencies``).
 
 A barrier's status is an input of its own (a state): a caller can ask "what if this barrier is out?"
-without knowing its PFD — ``not_in_place`` fails it every time (PFD 1), as the analysis does. Monte Carlo
+without knowing its PFD — ``degraded`` or ``not_in_place`` fails it every time (PFD 1), as the analysis does
+(``bow_tie.credited``). Monte Carlo
 (``risk_uncertainty``) samples through the same :meth:`BowTiePredictor.evaluate`.
 """
 
@@ -28,7 +29,7 @@ class BowTiePredictor:
         self.threats: list[str] = []
         self.on_lines: list[str] = []
         self.point: dict[str, float] = {}  # numeric input key → the model's own value
-        self.fixed_pfd: dict[str, float] = {}  # barriers not in place: they fail every time
+        self.fixed_pfd: dict[str, float] = {}  # barriers degraded or not in place: they fail every time
         if bt.problems:
             self.problems = ["the bow-tie is incomplete; `latris bowtie analyse` lists what's missing"]
             return
@@ -40,7 +41,7 @@ class BowTiePredictor:
                                key=lambda b: self.labels[b].casefold())
         for b in self.on_lines:
             entry = bt.barriers.get(b)
-            if entry is not None and entry.status == "not_in_place":
+            if entry is not None and not bt_ops.credited(entry.status):
                 self.fixed_pfd[b] = 1.0
             elif entry is not None and entry.pfd is not None:
                 self.point[key(b, PFD)] = entry.pfd
@@ -87,13 +88,13 @@ class BowTiePredictor:
             node, cell = split_key(k)
             (pfd if cell == PFD else freq)[node] = v
         for b, s in (status or {}).items():
-            if s == "not_in_place":
+            if not self._ops.credited(s):
                 pfd[b] = 1.0
             elif b in self.fixed_pfd:  # back in place: it needs a PFD of its own
                 entry = self.bt.barriers.get(b)
                 given = x.get(key(b, PFD), entry.pfd if entry else None)
                 if given is None:
-                    raise ValueError(f"{self.labels[b]} is not in place in the model, so it has no failure "
+                    raise ValueError(f"{self.labels[b]} is not credited in the model, so it has no failure "
                                      "probability: give its PFD too")
                 pfd[b] = given
         f_top, f_cons = self._ops._frequencies(self.bt, pfd, freq)

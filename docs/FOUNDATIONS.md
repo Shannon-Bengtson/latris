@@ -242,7 +242,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   barriers on more than one line, escalation factors with no control and
   barriers with no owner. With every threat's frequency and every barrier's
   PFD: the top-event frequency (Σ over threats of frequency × probability
-  that some route gets through), each consequence's frequency, and risk
+  that some route gets through; a degraded or missing barrier gets no
+  credit here either: it fails every time, PFD 1, whatever PFD it was
+  given, so the line count and the frequency read it the same way), each consequence's frequency, and risk
   achievement worth per barrier. A threat's routes are combined exactly with
   the fault-tree decision diagram, so a barrier on two routes counts once.
   Each threat's own contribution to the top event and to each consequence
@@ -254,7 +256,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
 - **Limits.** Barriers are assumed to fail independently — shared barriers
   are flagged, but common-cause failure isn't modelled; LOPA is an
   order-of-magnitude method; its values are points unless given ranges for
-  Monte Carlo (below). Escalation factors
+  Monte Carlo (below). A degraded barrier is all or nothing: it gets no
+  partial credit (there is no reduced PFD for the degraded state), which
+  overstates the frequency when a degraded barrier still works some of the
+  time. Escalation factors
   are drawn and checked but not quantified, and there is no consequence
   severity or risk matrix. A target is a frequency someone enters with its
   source: Latris doesn't derive one from risk criteria, and doesn't name a

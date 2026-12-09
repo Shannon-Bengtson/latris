@@ -125,6 +125,9 @@ def test_bow_tie_contract_predict_and_barrier_status(gas):
     assert (entry.kind, entry.cell) == ("state", "bow_tie:status")
     out = predict.predict({"relief_valve": "not_in_place"}, root=root)
     assert _value(out, "loss_of_containment") == pytest.approx(point["top"] + 0.5 * 0.99)
+    # Degraded reads as the analysis reads it: no credit, the same as missing (latris#192).
+    assert _value(predict.predict({"relief_valve": "degraded"}, root=root), "loss_of_containment") == \
+        pytest.approx(_value(out, "loss_of_containment"))
     with pytest.raises(ValueError, match="not a barrier status"):
         predict.predict({"relief_valve": "gone"}, root=root)
     assert contract.check(root=root) == []
