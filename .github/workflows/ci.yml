@@ -19,6 +19,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'push' || github.run_id }}
   cancel-in-progress: true
 
+env:
+  # Python warns wherever text is read or written with no encoding named, and pytest turns the warning
+  # into a failure (pyproject.toml, filterwarnings). Such a line works on Linux and a Mac, where the
+  # default is UTF-8, and fails on Windows, where it is the machine's code page. A pull request runs
+  # Linux alone, so this is where the Windows fault is caught. It is set for every job: the tests, the
+  # worked example, and the wheel's smoke test (a script, so it asks for the failure itself, below).
+  PYTHONWARNDEFAULTENCODING: "1"
+
 jobs:
   # Routine push/PR runs a slim matrix (1 job) to save Actions minutes; a
   # manual "Run workflow" (workflow_dispatch) and the weekly scheduled run
@@ -47,12 +55,6 @@ jobs:
     name: tests (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: setup
     runs-on: ${{ matrix.os }}
-    env:
-      # Python warns wherever text is read or written with no encoding named, and the suite turns the
-      # warning into a failure (pyproject.toml, filterwarnings). Such a line works on Linux and a Mac,
-      # where the default is UTF-8, and fails on Windows, where it is the machine's code page. A pull
-      # request runs Linux alone, so this is where the Windows fault is caught.
-      PYTHONWARNDEFAULTENCODING: "1"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
@@ -187,4 +189,4 @@ jobs:
 
       - name: Smoke-test the installed wheel
         working-directory: ${{ runner.temp }}
-        run: '"$RUNNER_TEMP/smoke/bin/python" "$GITHUB_WORKSPACE/scripts/smoke_wheel.py"'
+        run: '"$RUNNER_TEMP/smoke/bin/python" -W error::EncodingWarning "$GITHUB_WORKSPACE/scripts/smoke_wheel.py"'

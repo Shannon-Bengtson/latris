@@ -42,19 +42,26 @@ read or written with no encoding named: `path.read_text()`, `path.write_text(s)`
 `subprocess.run(..., text=True)`. Linux and macOS read and write UTF-8 by default; Windows uses the
 machine's code page, and the first arrow or accent fails.
 
-That fault now fails on every machine. CI sets `PYTHONWARNDEFAULTENCODING=1`, which makes Python warn
-wherever the default encoding is used, and the suite turns the warning into an error (`pyproject.toml`,
-`filterwarnings`). So in a test, in a script and in the library: name the encoding, `encoding="utf-8"`,
-every time. To see it locally before CI does:
+That fault now fails on every machine. CI sets `PYTHONWARNDEFAULTENCODING=1` for every job, which makes
+Python warn wherever the default encoding is used, and pytest turns the warning into an error
+(`pyproject.toml`, `filterwarnings`): in the suite and in the worked example. The wheel's smoke test
+is a script, so CI runs it with `-W error::EncodingWarning`. So in a test, in a script and in the
+library: name the encoding, `encoding="utf-8"`, every time. To see it locally before CI does:
 
 ```bash
 PYTHONWARNDEFAULTENCODING=1 python -m pytest tests/the_file_you_changed.py
 ```
 
 A library of someone else's that trips the warning gets one `ignore` line there, with the library named.
-What this does not catch is a fault only Windows has for another reason (a file still open when it is
-deleted, a path's separators, text printed to a console that is not UTF-8): those are found by the full
-matrix.
+
+Two things this does not catch, both left to the full matrix. A fault only Windows has for another
+reason: a file still open when it is deleted, a path's separators, text printed to a console that is
+not UTF-8. And a line that runs only in a process a test starts (`python -c`, a script): that process
+warns and carries on, because failing there would need other people's libraries excused module by
+module, and a new release of one would turn CI red. The library's own code runs in the test process
+too (the CLI through its runner, the server through its test client), so little is reached that way
+alone. A test that reads what such a process printed names `encoding="utf-8"`: git writes UTF-8, and
+the `latris` command sets its own output to UTF-8 (`cli/app.py`).
 
 ## Property tests
 
