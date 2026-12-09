@@ -296,9 +296,8 @@ addopts = "-ra -n auto --dist loadgroup"
 # machine's code page and not UTF-8. TESTING.md -> "Every machine".
 filterwarnings = [
     "error::EncodingWarning",
-    # Not ours to fix: litellm and mypy each open a file of their own with no encoding named.
+    # Not ours to fix: litellm opens a file of its own with no encoding named as it is imported.
     "ignore::EncodingWarning:litellm.*",
-    "ignore::EncodingWarning:mypy.*",
 ]
 markers = [
     "slow: marks tests as slow (run with --slow to include)",
