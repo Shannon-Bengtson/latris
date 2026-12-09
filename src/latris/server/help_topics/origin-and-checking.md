@@ -54,7 +54,7 @@ In the app, everything that has an origin carries a small square mark, wherever 
 - **The glyph is where it came from:** a person (written or elicited), a star for an AI, bars for data, an equals sign for computed, an arrow for imported. A mark with no glyph stands for several things that came from different places, such as the rows of one table.
 - **The fill is how far it has been accepted:** outlined is Proposed, filled is Checked, filled with a ring is Signed off.
 
-Hover over a mark to read it in words. Select a factor, a link or an observation and the inspector spells it out under **Provenance**, with the one action that moves it up: **Mark as checked** on a Proposed thing, **Sign off…** on a Checked one, which asks for your role. **Back to proposed** undoes either.
+In Formalise's table of links, a value's origin and its rung are also written out, in the Origin and Maturity columns; sort the table by Maturity, or show only the Proposed or only the Checked values. Hover over a mark to read it in words. Select a factor, a link or an observation and the inspector spells it out under **Provenance**, with the one action that moves it up: **Mark as checked** on a Proposed thing, **Sign off…** on a Checked one, which asks for your role. **Back to proposed** undoes either.
 
 ## A model brought in from somewhere else
 
