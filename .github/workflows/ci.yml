@@ -47,6 +47,12 @@ jobs:
     name: tests (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: setup
     runs-on: ${{ matrix.os }}
+    env:
+      # Python warns wherever text is read or written with no encoding named, and the suite turns the
+      # warning into a failure (pyproject.toml, filterwarnings). Such a line works on Linux and a Mac,
+      # where the default is UTF-8, and fails on Windows, where it is the machine's code page. A pull
+      # request runs Linux alone, so this is where the Windows fault is caught.
+      PYTHONWARNDEFAULTENCODING: "1"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}

@@ -291,6 +291,12 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra -n auto --dist loadgroup"
+# Text read or written with no encoding named fails the test that does it, on every machine, when Python
+# is told to warn of it (PYTHONWARNDEFAULTENCODING=1, which CI sets): on Windows the default is the
+# machine's code page and not UTF-8. TESTING.md -> "Every machine".
+filterwarnings = [
+    "error::EncodingWarning",
+]
 markers = [
     "slow: marks tests as slow (run with --slow to include)",
 ]
