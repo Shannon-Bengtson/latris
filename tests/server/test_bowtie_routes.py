@@ -61,10 +61,11 @@ def test_element_errors(client: TestClient, project: Path) -> None:
 
 def test_uncertainty_set_list_clear(client: TestClient, project: Path) -> None:
     assert client.get("/api/ranges", params={"model_type": "bow_tie"}).json()["ranges"] == []
-    r = client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Gas detection", "distribution": "uniform",
-                                                     "min": 0.1, "max": 0.3, "rationale": "vendor data"})
+    # On a credited barrier: Gas detection is degraded, so it takes no range (latris#192).
+    r = client.post("/api/ranges", json={"model_type": "bow_tie", "target": "Inspection programme",
+                                         "distribution": "uniform", "min": 0.05, "max": 0.3, "rationale": "vendor data"})
     assert r.status_code == 200
-    assert r.json()["result"]["params"] == {"min": 0.1, "max": 0.3}
+    assert r.json()["result"]["params"] == {"min": 0.05, "max": 0.3}
     assert r.json()["result"]["parameter_cell_id"] == "bow_tie:pfd"
     assert r.json()["commit_sha"] == git.head_sha(project)
     # A median and error factor become a lognormal's mean and sd.
@@ -74,12 +75,13 @@ def test_uncertainty_set_list_clear(client: TestClient, project: Path) -> None:
 
     listed = client.get("/api/ranges", params={"model_type": "bow_tie"}).json()
     assert len(listed["ranges"]) == 2
-    assert {u["target_id"] for u in listed["ranges"]} == {_id(project, "Gas detection"), _id(project, "Corrosion")}
-    assert _ranges(project)[_id(project, "Gas detection")] == {"min": 0.1, "max": 0.3}
+    assert {u["target_id"] for u in listed["ranges"]} == {_id(project, "Inspection programme"),
+                                                         _id(project, "Corrosion")}
+    assert _ranges(project)[_id(project, "Inspection programme")] == {"min": 0.05, "max": 0.3}
 
     r = client.post("/api/ranges/clear", json={"model_type": "bow_tie", "target": "Corrosion"})
     assert r.status_code == 200 and r.json()["result"] == {"target": "Corrosion"}
-    assert set(_ranges(project)) == {_id(project, "Gas detection")}
+    assert set(_ranges(project)) == {_id(project, "Inspection programme")}
     again = client.post("/api/ranges/clear", json={"model_type": "bow_tie", "target": "Corrosion"})
     assert again.status_code == 422 and "no uncertainty range to clear" in again.json()["detail"]
 
@@ -87,14 +89,16 @@ def test_uncertainty_set_list_clear(client: TestClient, project: Path) -> None:
 @pytest.mark.parametrize(("body", "status", "detail"), [
     ({"target": "Fire", "distribution": "uniform", "min": 0.1, "max": 0.3}, 422, "neither a barrier"),
     ({"target": "Nope", "distribution": "uniform", "min": 0.1, "max": 0.3}, 404, "Nope"),
-    ({"target": "Gas detection", "distribution": "bogus", "min": 0.1, "max": 0.3}, 422, "distribution"),
-    ({"target": "Gas detection", "distribution": "uniform", "min": 0.5, "max": 0.9}, 422, "outside"),
-    ({"target": "Gas detection", "distribution": "uniform", "min": 0.3, "max": 0.1}, 422, "less than"),
-    ({"target": "Gas detection", "distribution": "uniform", "min": 0.5, "max": 1.5}, 422, "lie in"),
+    # A degraded barrier gets no credit, so it always fails: nothing to be uncertain about (latris#192).
+    ({"target": "Gas detection", "distribution": "uniform", "min": 0.1, "max": 0.3}, 422, "is degraded"),
+    ({"target": "Inspection programme", "distribution": "bogus", "min": 0.1, "max": 0.3}, 422, "distribution"),
+    ({"target": "Inspection programme", "distribution": "uniform", "min": 0.5, "max": 0.9}, 422, "outside"),
+    ({"target": "Inspection programme", "distribution": "uniform", "min": 0.3, "max": 0.1}, 422, "less than"),
+    ({"target": "Inspection programme", "distribution": "uniform", "min": 0.5, "max": 1.5}, 422, "lie in"),
     # A range missing a bound is the request's fault (it once surfaced as a KeyError, read as a 404).
-    ({"target": "Gas detection", "distribution": "uniform"}, 422, "min"),
-    ({"target": "Gas detection", "distribution": "triangular", "mode": 0.2, "max": 0.3}, 422, "min"),
-    ({"target": "Gas detection", "distribution": "lognormal", "median": 0.2}, 422, "error factor"),
+    ({"target": "Inspection programme", "distribution": "uniform"}, 422, "min"),
+    ({"target": "Inspection programme", "distribution": "triangular", "mode": 0.2, "max": 0.3}, 422, "min"),
+    ({"target": "Inspection programme", "distribution": "lognormal", "median": 0.2}, 422, "error factor"),
 ])
 def test_uncertainty_errors(client: TestClient, project: Path, body: dict, status: int, detail: str) -> None:
     r = client.post("/api/ranges", json={"model_type": "bow_tie", **body})

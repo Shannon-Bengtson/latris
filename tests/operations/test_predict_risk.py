@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 
 from latris.operations import bow_tie as bt
-from latris.operations import contract, predict
+from latris.operations import contract, predict, ranges
 from latris.operations import edges as edge_ops
 from latris.operations import event_tree as et
 from latris.operations import fault_tree as ft
 from latris.operations import nodes as node_ops
+from latris.operations import risk_uncertainty as ru
 from latris.operations.init import init_project
 from tests.operations import test_bow_tie as BT
 from tests.operations import test_event_tree as ET
@@ -131,6 +132,27 @@ def test_bow_tie_contract_predict_and_barrier_status(gas):
     with pytest.raises(ValueError, match="not a barrier status"):
         predict.predict({"relief_valve": "gone"}, root=root)
     assert contract.check(root=root) == []
+
+
+def test_bow_tie_degraded_in_the_model_fails_every_time(gas):
+    """A barrier stored as degraded is fixed at PFD 1 by the predictor, as the analysis reads it (latris#192):
+    the prediction equals the analysis, equals the barrier in place at PFD 1, and a range kept on it from
+    before is left out of the Monte Carlo."""
+    root = gas
+    ranges.set_range("bow_tie", "Gas detection", "uniform", {"min": 0.05, "max": 0.2}, root=root)
+    ranges.set_range("bow_tie", "Overpressure", "uniform", {"min": 0.2, "max": 0.8}, root=root)
+    bt.set_barrier("Gas detection", status="in_place", pfd=1.0, root=root)
+    as_one = bt.analyse(root=root)["frequency"]
+    bt.set_barrier("Gas detection", status="degraded", pfd=0.1, root=root)
+    point = bt.analyse(root=root)["frequency"]
+    assert point == as_one
+    contract.init("bow_tie", root=root)
+    r = predict.predict(root=root)
+    assert _value(r, "fire") == pytest.approx(point["consequences"]["Fire"])
+    mc = ru.monte_carlo("bow_tie", runs=50, seed=3, root=root)
+    assert [d["input"] for d in mc["drivers"]] == ["Overpressure (frequency)"]
+    fire = next(o for o in mc["outputs"] if o["output"] == "Fire (per year)")
+    assert fire["point"] == pytest.approx(point["consequences"]["Fire"])
 
 
 # ── event tree ──────────────────────────────────────────────────────
