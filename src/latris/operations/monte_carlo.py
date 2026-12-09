@@ -83,6 +83,8 @@ class Pace:
     up does not condemn the run). Before that it is refused only when the time already spent is past the
     limit with draws still to come, which no estimate is needed for. After that it is left to finish: a
     run is refused early or not at all.
+
+    The clock starts when this is made, so make it before any setup the run pays for.
     """
 
     WARM = 2  # draws after the first that are timed before the run is judged
@@ -96,7 +98,9 @@ class Pace:
 
     def too_slow(self) -> float | None:
         """Call when a draw has finished: the seconds the whole run is heading for when that is past the
-        limit, None when it is not, or when it is too soon or too late to say."""
+        limit, None when it is not, or when it is too soon or too late to say. Refused after the first
+        draw alone, the figure is the time already spent, the least the run could take: there is no later
+        draw to project from, and the first is not one."""
         now = self._clock()
         if self._done:
             self._warm.append(now - self._last)
@@ -108,7 +112,7 @@ class Pace:
         if len(self._warm) == self.WARM:
             estimate = elapsed + min(self._warm) * left
         elif elapsed > self._limit:
-            estimate = elapsed + (min(self._warm) if self._warm else elapsed) * left
+            estimate = elapsed + (min(self._warm) * left if self._warm else 0.0)
         else:
             return None
         return estimate if estimate > self._limit else None

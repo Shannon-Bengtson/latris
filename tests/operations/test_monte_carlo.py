@@ -283,10 +283,13 @@ def test_a_slow_first_draw_does_not_refuse_a_run_whose_other_draws_are_fast():
 def test_a_run_that_really_is_too_slow_is_refused_early():
     after, estimate = _judged(200, 60, [1.0] * 200)
     assert after == 3 and estimate == pytest.approx(200)  # 3 s spent, 197 draws of 1 s to come
-    # Past the limit already, with draws to come: no estimate is waited for.
-    assert _judged(200, 60, [40.0] * 200)[0] == 2
-    assert _judged(200, 60, [61.0] + [0.01] * 199)[0] == 1
-    assert _judged(1000, 1e-6, [0.001] * 1000)[0] == 1
+    # Past the limit already, with draws to come: no estimate is waited for. After two draws the second
+    # says what the rest will cost (80 s spent, 198 draws of 40 s to come).
+    assert _judged(200, 60, [40.0] * 200) == (2, pytest.approx(80 + 198 * 40))
+    # After the first alone there is nothing to project from, and the first is never multiplied: the
+    # figure is the time spent, the least the run could take.
+    assert _judged(200, 60, [61.0] + [0.01] * 199) == (1, pytest.approx(61))
+    assert _judged(1000, 1e-6, [0.001] * 1000) == (1, pytest.approx(0.001))
 
 
 def test_a_run_is_refused_early_or_not_at_all():

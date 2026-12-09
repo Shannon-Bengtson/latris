@@ -97,8 +97,8 @@ def compare_options(
     per_arm: dict[str, list[float]] = {n: [] for n in names}
     started = time.perf_counter()
     if uncertain:
+        pace = mc.Pace(runs, max_seconds)  # before the setup: its time counts against the limit too
         tp = table_problem(state_spaces, cpts, noisy, specs, target, labels=labels)
-        pace = mc.Pace(runs, max_seconds)
         for d in mc.draw(tp.problem, runs, seed=seed, sampling="random"):
             drawn = tp.tables(d)
             for n, a in zip(names, arms, strict=True):
