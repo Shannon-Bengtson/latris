@@ -9,7 +9,8 @@ it with its provenance, replacing any earlier range on the same value.
 
 What differs is only how a type finds the value a person names. Each type declares that on its formalism:
 ``Formalism.range_slot(paths, target, options) -> InputSlot``, and ``Formalism.range_options``, the options
-it reads (``quantity``, ``given``, ``strategy``, ``row``). This module names no type.
+it reads (``quantity``, ``given``, ``strategy``, ``row``, and ``from_cycle``, ``to_cycle``, ``clock`` for a value
+that holds for some cycles only). This module names no type.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from latris.repo.yaml_io import dump_model
 from latris.schema.attributes import ParameterCorrelation, ParameterUncertainty
 from latris.schema.common import ProvenanceOrigin
 
-OPTIONS = ("quantity", "given", "strategy", "row")
+OPTIONS = ("quantity", "given", "strategy", "row", "from_cycle", "to_cycle", "clock")
 
 
 def _as_given(_distribution: str, params: dict[str, float]) -> dict[str, float]:
@@ -59,12 +60,16 @@ class InputSlot:
 @dataclass(frozen=True)
 class RangeOptions:
     """What else names the value: which of a thing's quantities, given what earlier answers, under which
-    strategy, or which row of a table."""
+    strategy, which row of a table, or which cycles (a value that holds for some cycles only, by the clock they
+    count on)."""
 
     quantity: str | None = None
     given: list[tuple[str, str]] | None = None
     strategy: str | None = None
     row: str | None = None
+    from_cycle: int | None = None
+    to_cycle: int | None = None
+    clock: str | None = None
 
 
 def slot(model_type: str, target: str, options: RangeOptions | None = None, *, root: Path | None = None
@@ -81,7 +86,8 @@ def slot(model_type: str, target: str, options: RangeOptions | None = None, *, r
     if unread:
         from latris.schema.model_types import get_model_type
 
-        raise ValueError(f"--{unread[0]} doesn't apply to a {get_model_type(model_type).display_name} range")
+        flag = unread[0].replace("_", "-")
+        raise ValueError(f"--{flag} doesn't apply to a {get_model_type(model_type).display_name} range")
     return plugin.range_slot(require_project(root), target, options)
 
 
@@ -121,14 +127,18 @@ def set_range(
     given: list[tuple[str, str]] | None = None,
     strategy: str | None = None,
     row: str | None = None,
+    from_cycle: int | None = None,
+    to_cycle: int | None = None,
+    clock: str | None = None,
     rationale: str = "",
     source_id: str | None = None,
     origin: ProvenanceOrigin = "human-direct",
     checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ParameterUncertainty, str]:
-    """Give a value a distribution, replacing any earlier one on it. ``quantity``, ``given``, ``strategy`` and
-    ``row`` name the value further, where its type reads them (``Formalism.range_options``).
+    """Give a value a distribution, replacing any earlier one on it. ``quantity``, ``given``, ``strategy``,
+    ``row`` and the cycles (``from_cycle``, ``to_cycle``, ``clock``) name the value further, where its type reads
+    them (``Formalism.range_options``).
 
     ``distribution`` may be left out where the parameters say it (``distribution_for``). ``params`` may be
     ``{"median": m, "error_factor": ef}`` for a lognormal, or ``{"mean": m, "sd": s}`` for a
@@ -137,7 +147,8 @@ def set_range(
     """
     distribution = distribution_for(distribution, params)
     paths = require_project(root)
-    names = RangeOptions(quantity=quantity, given=given, strategy=strategy, row=row)
+    names = RangeOptions(quantity=quantity, given=given, strategy=strategy, row=row, from_cycle=from_cycle,
+                         to_cycle=to_cycle, clock=clock)
     s = slot(model_type, target, names, root=paths.root)
     if s.probability_set:
         if distribution != "dirichlet" or set(params) != {"n"}:
@@ -174,10 +185,12 @@ def set_range(
 
 def clear_range(model_type: str, target: str, *, quantity: str | None = None,
                 given: list[tuple[str, str]] | None = None, strategy: str | None = None, row: str | None = None,
+                from_cycle: int | None = None, to_cycle: int | None = None, clock: str | None = None,
                 root: Path | None = None) -> str:
     """Take a value's range away, and any correlation it was in (a correlation needs both ranges)."""
     paths = require_project(root)
-    names = RangeOptions(quantity=quantity, given=given, strategy=strategy, row=row)
+    names = RangeOptions(quantity=quantity, given=given, strategy=strategy, row=row, from_cycle=from_cycle,
+                         to_cycle=to_cycle, clock=clock)
     s = slot(model_type, target, names, root=paths.root)
     store = unc.load(paths)
 

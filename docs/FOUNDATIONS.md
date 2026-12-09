@@ -177,7 +177,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   percentile bands and Spearman rank correlations, and for a stated
   threshold the share of the runs that meet it with its binomial standard
   error √(p(1−p)/n) (an upper bound under Latin-hypercube sampling, which
-  only lowers it); one-at-a-time sensitivity;
+  only lowers it), and, when options are compared on the same draws, each
+  option's share and its paired difference from its reference's, whose
+  standard error is that of the mean of the per-draw differences
+  (each −1, 0 or 1); one-at-a-time sensitivity;
   per-step loop dominance scores with dominant loops flagged
   (`latris sd loops`). Calibration to data (`latris sd calibrate`): least
   squares (trust-region reflective; Branch, Coleman & Li 1999) on the linear
@@ -426,11 +429,12 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   count at the end); expected time in each state.
   Incremental analysis: dominated and extendedly dominated strategies,
   ICERs along the frontier, and net monetary benefit at a willingness to
-  pay. Every value keeps its provenance.
-- **Limits.** Values that change by cycle stay fixed in the probabilistic
-  and global sensitivity analyses
-  ([#118](https://github.com/Shannon-Bengtson/latris/issues/118)); a hazard's
-  rate, shape and hazard ratio can take ranges, and a sampled value the hazard
+  pay. Every value keeps its provenance. Any of the values can take a range
+  for the probabilistic and global sensitivity analyses: a transition, a
+  cost or a utility, for every cycle or for the cycles it holds for; a
+  state's ways out together as a Dirichlet (for every cycle, or for those
+  cycles); a hazard's rate, shape and hazard ratio.
+- **Limits.** A sampled value a hazard
   can't take (a rate or Weibull shape of 0 or less) stops the run with a
   message rather than being clipped. Survival fitting has three proportional-hazards
   distributions only (no log-logistic, log-normal, generalised gamma, splines

@@ -1446,6 +1446,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["check", "structure", "--type", "sd"], expect_fail=True)
     ex.run(["sd", "set-equation", "Dispersal", "pm2_5_load * dispersal_rate", "--units", "tonne/year"])
     ex.run(["check", "structure", "--type", "sd"])
+    ex.note(
+        "The links carry a loop map's polarity too, and the simulation can contradict it. "
+        "Marked '−', Dispersal Rate → Dispersal disagrees with the equation, which rises with the rate: "
+        "the structure check lists it as an advisory and `check coherence` as a likely contradiction."
+    )
+    ex.run(["view", "set", "cld", "Dispersal Rate -> Dispersal", "polarity", "-",
+            "--rationale", "A slip: a faster dispersal rate was read as less dispersal"])
+    ex.run(["check", "structure", "--type", "sd"])
+    ex.run(["check", "coherence"], expect_fail=True)
+    ex.run(["view", "set", "cld", "Dispersal Rate -> Dispersal", "polarity", "+",
+            "--rationale", "A faster dispersal rate moves more of the load out each year"])
+    ex.run(["check", "coherence"])
     ex.run(["sd", "roles"])
     ex.run(["sd", "equations"])
     ex.run(["sd", "stocks"])
@@ -1673,7 +1685,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "set-scenario", "Street trees", "--set", "Dispersal Rate=2.4",
             "--rationale", "Canopy target raises dispersal by a fifth"])
     ex.run(["sd", "compare", "PM2.5 Load", "-s", "Clean transport", "-s", "Street trees",
-            "--metric", "total", "--runs", "60", *_sd_run])
+            "--metric", "total", "--runs", "60", "--threshold", "PM2.5 Load < 150 tonne", *_sd_run])
+    ex.note(
+        "`--threshold` asks each option's chance of meeting a line: the share of the draws in which it "
+        "does, and how many points that is above or below its reference's, measured on the same draws."
+    )
     ex.note(
         "Every difference names what it is measured against. A scenario can build on another with "
         "`--extends`: its parent's values apply first. Compared together, it is measured against its "
@@ -2852,6 +2868,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["range", "set", "--type", "markov", "Sick", "gamma", "--quantity", "cost", "--mean", "3000", "--sd", "600"])
     ex.run(["range", "set", "--type", "markov",
             "Sick", "beta", "--quantity", "utility", "--mean", "0.6", "--sd", "0.05"])
+    ex.note("A value that holds for some cycles only takes a range too, named by the cycles it was set with: "
+            "the risk of dying in a person's first cycle in Sick.")
+    ex.run(["range", "set", "--type", "markov", "Sick -> Dead", "beta", "--mean", "0.35", "--sd", "0.05",
+            "--to-cycle", "1", "--clock", "state", "--source", "disease-registry"])
     ex.note("The two progression rates come from the same registry cohort, so they are sampled together. Then "
             "their errors largely cancel in the comparison: the drug comes out cost-effective in almost every run, "
             "and so little value is left (an EVPI of a few pounds) that no input's partial EVPI can be told from "

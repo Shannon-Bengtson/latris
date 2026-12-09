@@ -50,15 +50,9 @@ DOMAIN_WORDS: dict[str, set[str]] = {
     "Skipped": {"why"},
 }
 
-# Where today's models fall short. Remove a line when the model is renamed; never add one. These four were
-# in the JSON all along and showed here once their responses had models (#187); renaming them changes the
-# API, so it is its own change (#189).
-GAPS: dict[str, set[str]] = {
-    "EqUncertainty": {"reason"},  # a range's rationale, in `eq show`
-    "EqScenarioRow": {"reason"},  # a scenario's rationale, in `eq scenarios`
-    "BriefLink": {"reason"},  # a link's rationale, in `analyse brief`
-    "LeaveOut": {"reason"},  # why a factor isn't adjusted for, in `analyse brief`
-}
+# Where today's models fall short. Remove a line when the model is renamed; never add one. Empty since the
+# last four (`eq show`, `eq scenarios` and `analyse brief` sending a rationale as `reason`) were renamed (#189).
+GAPS: dict[str, set[str]] = {}
 
 
 @pytest.fixture(autouse=True)

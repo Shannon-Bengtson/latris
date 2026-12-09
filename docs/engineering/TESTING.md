@@ -47,7 +47,8 @@ smallest that does. They cover what examples and replications can't reach: the i
   decision tree's rollback is optimal and perfect information is never worth less than nothing; a Markov
   matrix's rows are distributions and the cohort is conserved; FCM activations stay in [0, 1]; quantiles
   rise, Latin hypercube fills every stratum, sampling repeats for a seed; Bayesian-network posteriors sum
-  to 1 and average back to the prior.
+  to 1 and average back to the prior; options compared on the same draws meet a threshold in the share a
+  count gives, and their paired difference is the difference of the shares.
 - `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
   uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
   quotes, line breaks, other scripts) and whatever floats.

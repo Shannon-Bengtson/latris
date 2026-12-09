@@ -318,6 +318,7 @@ def compare_options(
     sampling: str = "lhs",
     max_seconds: float = 60.0,
     reference: str | None = None,
+    thresholds: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run the baseline and every option on the SAME sampled draws and compare one result metric.
 
@@ -332,8 +333,12 @@ def compare_options(
     against that parent (delayed vs undelayed), every other option against the baseline. A row whose
     reference isn't the baseline also carries ``vs_baseline``. ``warnings`` flags comparisons likely
     to be misread (an option whose parent wasn't compared).
+
+    ``thresholds`` ('Variable < value [units] [at T]', or >, <=, >=) adds to each row the share of the draws
+    in which that option meets each, and, against its reference, the paired difference in that share
+    (:func:`_option_thresholds`).
     """
-    from latris.operations.sd_sensitivity import measure, metric_label, metric_units, parse_metric
+    from latris.operations.sd_sensitivity import metric_label, metric_units, parse_metric
 
     if not 2 <= runs <= MAX_RUNS:
         raise ValueError(f"runs must be between 2 and {MAX_RUNS}")
@@ -352,17 +357,15 @@ def compare_options(
     ref_run = simulate(model)
     if not ref_run.success:
         raise ValueError(f"the baseline run failed before sampling: {ref_run.message}")
+    asked = resolve_thresholds(model, thresholds, list(ref_run.times), ref_run.units)
 
-    def value(m: SDModel) -> float:
-        res = simulate(m)
-        if not res.success:
-            raise EquationError(res.message)
-        return measure(res.times, res.series[vid], kind, at)
+    def outcome(m: SDModel) -> dict[str, Any]:
+        return _arm_outcome(m, vid, kind, at, asked)
 
-    central = {name: value(m) for name, m, _ in arms}
+    central = {name: outcome(m)["metric"] for name, m, _ in arms}
 
     def options_at(draw: dict[str, Any]) -> dict[str, Any]:  # every option on one draw (common random numbers)
-        return {name: value(_with_draw(m, {k: v for k, v in draw.items() if k not in fixed}))
+        return {name: outcome(_with_draw(m, {k: v for k, v in draw.items() if k not in fixed}))
                 for name, m, fixed in arms}
 
     keys = sorted(uncertain)
@@ -373,40 +376,17 @@ def compare_options(
     _, got = mc.evaluate(prob, mc.draw(prob, runs, seed=seed, sampling=sampling), skip=(EquationError, ValueError),
                          max_seconds=max_seconds, failures=failures,
                          too_slow=f"{len(arms)} options each; use fewer runs, a larger dt, or method euler")
-    per_arm: dict[str, list[float]] = {name: got.get(name, []) for name, _, _ in arms}
+    outcomes: dict[str, list[dict[str, Any]]] = {name: got.get(name, []) for name, _, _ in arms}
+    per_arm = {name: [o["metric"] for o in got_] for name, got_ in outcomes.items()}
     kept = len(per_arm["baseline"])
     if kept < max(2, runs // 2):
         detail = f" First error: {failures[0]}" if failures else ""
         raise ValueError(f"only {kept} of {runs} draws succeeded; the sampled ranges break the model.{detail}")
 
-    def spread(xs: list[float]) -> dict[str, float]:
-        ys = sorted(xs)
-        return {"p2.5": _r(percentile(ys, 2.5)), "p50": _r(percentile(ys, 50)), "p97.5": _r(percentile(ys, 97.5)),
-                "mean": _r(sum(ys) / len(ys))}
-
-    def paired(xs: list[float], ref: list[float]) -> dict[str, float]:
-        diffs = [x - b for x, b in zip(xs, ref, strict=True)]
-        return {
-            **spread(diffs),
-            "share_lower": _r(sum(d < 0 for d in diffs) / len(diffs)),
-            "share_higher": _r(sum(d > 0 for d in diffs) / len(diffs)),
-        }
-
     references, warnings, reference = _references(options, reference)
-    rows = []
-    for name, _, _ in arms:
-        xs = per_arm[name]
-        row: dict[str, Any] = {"name": name, "central": _r(central[name]), **spread(xs)}
-        ref = references.get(name)
-        if ref is not None:
-            row["reference"] = ref
-            row["difference"] = paired(xs, per_arm[ref])
-            if ref != "baseline":
-                row["vs_baseline"] = paired(xs, per_arm["baseline"])
-        parent = next((sc.extends for sc in options if sc.name == name), None)
-        if parent:
-            row["extends"] = parent
-        rows.append(row)
+    parents = {sc.name: sc.extends for sc in options if sc.extends}
+    rows = [_option_row(name, central[name], per_arm, outcomes, references.get(name), parents.get(name), asked,
+                        list(ref_run.times)) for name, _, _ in arms]
     units = metric_units(kind, ref_run.units[vid], ref_run.time_units)
     return {
         "variable": vid,
@@ -419,6 +399,9 @@ def compare_options(
         "options": rows,
         "scenarios": [sc.name for sc in options],
         "reference": reference,
+        **({"thresholds": [t["asked"] for t in asked], "labels": {t["variable"]: model.labels[t["variable"]]
+                                                                  for t in asked},
+            "threshold_units": {t["variable"]: ref_run.units[t["variable"]] for t in asked}} if asked else {}),
         "warnings": warnings,
         "uncertain": sorted(model.labels.get(k, k) for k in uncertain),
         "runs": runs,
@@ -433,6 +416,89 @@ def compare_options(
         "settings": ref_run.settings,
         "seconds": round(time.perf_counter() - started, 3),
     }
+
+
+def _spread(xs: list[float]) -> dict[str, float]:
+    ys = sorted(xs)
+    return {"p2.5": _r(percentile(ys, 2.5)), "p50": _r(percentile(ys, 50)), "p97.5": _r(percentile(ys, 97.5)),
+            "mean": _r(sum(ys) / len(ys))}
+
+
+def _paired(xs: list[float], ref: list[float]) -> dict[str, float]:
+    diffs = [x - b for x, b in zip(xs, ref, strict=True)]
+    return {
+        **_spread(diffs),
+        "share_lower": _r(sum(d < 0 for d in diffs) / len(diffs)),
+        "share_higher": _r(sum(d > 0 for d in diffs) / len(diffs)),
+    }
+
+
+def _option_row(name: str, central: float, per_arm: dict[str, list[float]],
+                outcomes: dict[str, list[dict[str, Any]]], ref: str | None, parent: str | None,
+                asked: list[dict[str, Any]], times: list[float]) -> dict[str, Any]:
+    """One option's row: its metric's spread over the draws, its paired difference from its reference (and
+    from the baseline, when that isn't its reference), its thresholds, and the scenario it extends."""
+    xs = per_arm[name]
+    row: dict[str, Any] = {"name": name, "central": _r(central), **_spread(xs)}
+    if ref is not None:
+        row["reference"] = ref
+        row["difference"] = _paired(xs, per_arm[ref])
+        if ref != "baseline":
+            row["vs_baseline"] = _paired(xs, per_arm["baseline"])
+    if asked:
+        row["thresholds"] = _option_thresholds(asked, outcomes[name], outcomes[ref] if ref else None, times)
+    if parent:
+        row["extends"] = parent
+    return row
+
+
+def _arm_outcome(m: SDModel, vid: str, kind: str, at: float | None, asked: list[dict[str, Any]]) -> dict[str, Any]:
+    """One arm's run on one draw: the compared metric, and the value each threshold reads (by its place)."""
+    from latris.operations.sd_sensitivity import measure
+
+    res = simulate(m)
+    if not res.success:
+        raise EquationError(res.message)
+    return {"metric": measure(res.times, res.series[vid], kind, at),
+            "thresholds": [res.series[t["variable"]][t["index"]] for t in asked]}
+
+
+def _option_thresholds(asked: list[dict[str, Any]], mine: list[dict[str, Any]],
+                       ref: list[dict[str, Any]] | None, times: list[float]) -> list[dict[str, Any]]:
+    """For one option, the share of the draws that meet each threshold, with its binomial standard error;
+    and, when it has a reference, the paired difference from the reference's share (``difference``, in
+    shares) with its standard error, sqrt(var(d)/n) over the per-draw differences d ∈ {−1, 0, 1}. Pairing
+    the draws makes that error far smaller than two independent shares' would be."""
+    rows = []
+    for i, t in enumerate(asked):
+        values = [o["thresholds"][i] for o in mine]
+        met, share, se = mc.share_meeting(values, t["op"], t["value"])
+        row = {"asked": t["asked"], "variable": t["variable"], "op": t["op"], "value": _r(t["value"]),
+               "at": _r(times[t["index"]]), "met": met, "runs": len(values), "share": _r(share), "se": _r(se)}
+        if ref is not None:
+            meets = mc.MEETS[t["op"]]
+            d = [int(meets(a, t["value"])) - int(meets(o["thresholds"][i], t["value"]))
+                 for a, o in zip(values, ref, strict=True)]
+            mean = sum(d) / len(d)
+            var = sum((x - mean) ** 2 for x in d) / len(d)
+            row["difference"] = _r(mean)
+            row["difference_se"] = _r(math.sqrt(var / len(d)))
+        rows.append(row)
+    return rows
+
+
+def describe_option_threshold(p: dict[str, Any], row: dict[str, Any], t: dict[str, Any]) -> str:
+    """'Water < 60 liter at 10 years: 83% of draws (50 of 60; ±4.8 points); 30 points higher than the baseline
+    (±5.9)'."""
+    v = t["variable"]
+    units = p.get("threshold_units", {}).get(v, "")
+    head = (f"{p['labels'][v]} {t['op']} {t['value']:g}{' ' + units if units else ''} at {t['at']:g} "
+            f"{p['time_units']}: {t['share']:.0%} of draws ({t['met']} of {t['runs']}; ±{t['se'] * 100:.1f} points)")
+    if "difference" in t:
+        pts = t["difference"] * 100
+        size = f"{abs(pts):.0f} points {'higher' if pts > 0 else 'lower'} than" if pts else "the same share as"
+        head += f"; {size} {arm_label(row.get('reference', 'baseline'))} (±{t['difference_se'] * 100:.1f})"
+    return head
 
 
 def describe_option(p: dict[str, Any], row: dict[str, Any]) -> str:
@@ -457,6 +523,8 @@ def describe_option(p: dict[str, Any], row: dict[str, Any]) -> str:
         if b:
             bword = "lower" if b["p50"] < 0 else "higher" if b["p50"] > 0 else "no different"
             head += f"; vs the baseline: {abs(b['p50']):.4g} {u} {bword} in the median draw"
+    for t in row.get("thresholds") or []:
+        head += "; " + describe_option_threshold(p, row, t)
     world = p.get("world")
     if world:
         head += f"; in every run: {', '.join(world)}"

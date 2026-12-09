@@ -449,6 +449,14 @@ class Model:
                 return getattr(r, what), r
         return None, None
 
+    def timed(self, what: str, target: str, strategy: str | None, span: tuple[int, int | None, str]
+              ) -> MarkovTransitionEntry | MarkovRewardEntry | None:
+        """The value ``strategy`` has itself for exactly the cycles ``span`` (first, last or None, clock): a
+        transition (``what`` "transition", on an edge) or a reward (on a state); None if it has none."""
+        store = self.timed_transitions if what == "transition" else self.timed_rewards
+        return next((e for e in store.get((target, strategy), [])
+                     if (e.from_cycle or 1, e.to_cycle, e.clock) == span), None)
+
     def tunnel(self, state: str) -> int:
         """How many cycles in ``state`` its values tell apart (1: none depend on time in the state). The last one
         stands for that many cycles or more."""

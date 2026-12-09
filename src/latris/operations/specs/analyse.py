@@ -425,7 +425,7 @@ class LeaveOut(BaseModel):
 
     factor: str
     kind: Literal["mediator", "descendant", "collider"]
-    reason: str
+    rationale: str
 
 
 class BriefData(BaseModel):
@@ -450,8 +450,8 @@ class BriefSource(BaseModel):
 
 
 class BriefLink(BaseModel):
-    """A link the answer rests on, whether a person has checked it, the reason given for it (when there is
-    one), and its sources."""
+    """A link the answer rests on, whether a person has checked it, the rationale given for it (when there
+    is one), and its sources."""
 
     model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
 
@@ -460,7 +460,7 @@ class BriefLink(BaseModel):
     id: str
     checked: bool
     origin: ProvenanceOrigin
-    reason: str | None = None
+    rationale: str | None = None
     sources: list[BriefSource]
 
 

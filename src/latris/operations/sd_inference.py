@@ -744,6 +744,20 @@ def evaluate_step(model: SDModel, t: float, y: list[float]) -> dict[str, Any]:
     return out
 
 
+def baseline_names(model: SDModel) -> dict[str, Any]:
+    """Every name an equation can read at the initial time, stocks at their initial values: the clock,
+    the stocks, the constants and each computed variable (by slug)."""
+    names = _base_names(model, model.settings.initial_time, [model.initial[s] for s in model.stocks])
+    for v in model.order:
+        names[model.slugs[v]] = _evaluate(model, v, names)
+    return names
+
+
+def evaluate_variable(model: SDModel, v: str, names: dict[str, Any]) -> Any:
+    """Variable ``v``'s equation over ``names`` (in its declared units); the others are left as given."""
+    return _evaluate(model, v, names)
+
+
 def derivatives(model: SDModel, t: float, y: list[float]) -> list[float]:
     """dS/dt for every stock, in each stock's units per time unit."""
     values = evaluate_step(model, t, y)

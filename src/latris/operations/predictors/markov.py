@@ -3,7 +3,8 @@ model's settings in; each strategy's costs and outcomes, time in each state, the
 more than one strategy) ICERs, net monetary benefit and the best strategy out.
 
 Cells follow the address probabilistic sensitivity analysis uses (``markov:transition:<strategy>``,
-``markov:cost``…), and :meth:`MarkovPredictor.apply` is the code PSA samples through (``markov_psa.psa``).
+``markov:cost``…; a value for some cycles only adds them, ``markov:transition@cycles3-5``), and
+:meth:`MarkovPredictor.apply` is the code PSA samples through (``markov_psa.psa``).
 What belongs to the model as a whole (its discount rate, the base case's totals, the best strategy) is
 addressed as ``model``.
 """
@@ -14,6 +15,7 @@ from dataclasses import replace
 from typing import Any
 
 from latris.operations.predictors import MODEL, Candidate, Run, split_key
+from latris.operations.psa import cycles_of, with_cycles
 from latris.schema.markov import HAZARD_WORDS
 
 _TIME_UNIT = {"days": "day", "weeks": "week", "months": "month", "years": "year"}
@@ -26,6 +28,16 @@ _SETTINGS = {  # model-level input → (label, settings field, valid range)
 # Per strategy: (cell quantity, what it is, discounted?)
 _TOTALS = (("cost", "cost"), ("outcome", "outcome"), ("cost_undiscounted", "cost, undiscounted"),
            ("outcome_undiscounted", "outcome, undiscounted"))
+
+
+def _span(entry: Any) -> tuple[int, int | None, str]:
+    """The cycles a timed transition or reward holds for, as a cell names them (``psa.with_cycles``)."""
+    return (entry.from_cycle or 1, entry.to_cycle, entry.clock)
+
+
+def span_words(span: Any) -> str:
+    a, b, clock = span
+    return f" cycles {a}–{'' if b is None else b}" + (" in the state" if clock == "state" else "")
 
 
 def cell(quantity: str, qualifier: str | None = None) -> str:
@@ -89,6 +101,7 @@ class MarkovPredictor:
                 out.append(Candidate(st, f"{lab[st]} utility{self._who(sid)}", ("value",), units="dimensionless",
                                      value=r.utility, valid_max=1.0, role="utility weight (per year)", suggested=True,
                                      cell=cell("utility", sid)))
+        out += self._timed_inputs()
         for st in m.states:
             out.append(Candidate(st, f"{lab[st]} (starting share)", ("value",), units="dimensionless",
                                  value=m.start.get(st, 0.0), valid_min=0.0, valid_max=1.0, role="starting share",
@@ -103,6 +116,32 @@ class MarkovPredictor:
                 value = s.discount_rate
             out.append(Candidate(MODEL, label, ("value",), units=units, value=value, valid_min=lo, valid_max=hi,
                                  role="setting", cell=cell(name), exact=True))
+        return out
+
+    def _timed_inputs(self) -> list[Candidate]:
+        """The transitions and rewards that hold for some cycles only, each addressed by its cycles."""
+        m, lab = self.m, self.m.labels
+        out = []
+        for (e, sid), ts in sorted(m.timed_transitions.items(), key=lambda kv: (lab[m.edges[kv[0][0]][0]],
+                                                                               lab[m.edges[kv[0][0]][1]],
+                                                                               kv[0][1] or "")):
+            a, b = m.edges[e]
+            for t in sorted(ts, key=_span):
+                out.append(Candidate(e, f"P({lab[a]} → {lab[b]}), {t.cycles_text()}{self._who(sid)}", ("value",),
+                                     units="dimensionless", value=t.probability, valid_min=0.0, valid_max=1.0,
+                                     role="transition (per cycle), for some cycles",
+                                     cell=cell(with_cycles("transition", _span(t)), sid), exact=True))
+        for (st, sid), rs in sorted(m.timed_rewards.items(), key=lambda kv: (lab[kv[0][0]], kv[0][1] or "")):
+            for r in sorted(rs, key=_span):
+                if r.cost is not None:
+                    out.append(Candidate(st, f"{lab[st]} cost, {r.cycles_text()}{self._who(sid)}", ("value",),
+                                         units=self.cost_units, value=r.cost, role="cost per cycle, for some cycles",
+                                         cell=cell(with_cycles("cost", _span(r)), sid)))
+                if r.utility is not None:
+                    out.append(Candidate(st, f"{lab[st]} utility, {r.cycles_text()}{self._who(sid)}", ("value",),
+                                         units="dimensionless", value=r.utility, valid_max=1.0,
+                                         role="utility weight (per year), for some cycles",
+                                         cell=cell(with_cycles("utility", _span(r)), sid)))
         return out
 
     def outputs(self) -> list[Candidate]:
@@ -144,12 +183,16 @@ class MarkovPredictor:
         over a state's way out, the transition edges in the draw's order."""
         m = self.m
         transitions, rewards, start, hazards = dict(m.transitions), dict(m.rewards), dict(m.start), dict(m.hazards)
+        timed = {"transition": dict(m.timed_transitions), "reward": dict(m.timed_rewards)}
         settings: dict[str, Any] = {}
         started = False
         for k, v in values.items():
             target, c = split_key(k)
             q, sid = parse(c)
-            if q == "transition":
+            q, span = cycles_of(q)
+            if span is not None:
+                self._apply_timed(timed, target, sid, q, span, v, (leaving or {}).get(k))
+            elif q == "transition":
                 transitions[(target, sid)] = transitions[(target, sid)].model_copy(
                     update={"probability": min(max(float(v), 0.0), 1.0)})
             elif q in ("rate", "shape", "hazard_ratio"):
@@ -173,7 +216,30 @@ class MarkovPredictor:
             raise ValueError(f"the starting shares must sum to 1; with these inputs they sum to "
                              f"{sum(start.values()):.6g}")
         return replace(m, transitions=transitions, rewards=rewards, start=start, hazards=hazards, _from_hazard={},
+                       timed_transitions=timed["transition"], timed_rewards=timed["reward"],
                        settings=m.settings.model_copy(update=settings) if settings else m.settings)
+
+    def _apply_timed(self, timed: dict[str, dict], target: str, sid: str | None, q: str, span: Any, v: Any,  # noqa: PLR0913
+                     ways: list[str] | None) -> None:
+        """Put a value for a span of cycles in place: a transition's or reward's own, or (``q`` "leaving") a
+        Dirichlet draw over the state's ways out for those cycles, ``ways`` the edges in the draw's order."""
+        def put(what: str, key: tuple[str, str | None], update: dict[str, Any]) -> None:
+            own = timed[what].get(key, [])
+            if any(_span(x) == span for x in own):
+                timed[what][key] = [x.model_copy(update=update) if _span(x) == span else x for x in own]
+                return
+            base = self.m.timed(what, key[0], None, span)  # every strategy's, made this strategy's own
+            if base is None:
+                raise ValueError(f"no value for{span_words(span)} to replace")
+            timed[what][key] = [*own, base.model_copy(update={**update, "strategy": key[1]})]  # its own first
+
+        if q == "transition":
+            put("transition", (target, sid), {"probability": min(max(float(v), 0.0), 1.0)})
+        elif q in ("cost", "utility"):
+            put("reward", (target, sid), {q: float(v)})
+        elif q == "leaving":
+            for x, p in zip(ways or [], v, strict=False):
+                put("transition", (x, sid), {"probability": p})
 
     def _hazard_with(self, edge: str, sid: str | None, q: str, v: float):  # noqa: ANN202
         """The edge's hazard with one parameter replaced, refused where the hazard can't take the value (a rate or

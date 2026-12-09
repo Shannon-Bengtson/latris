@@ -457,7 +457,7 @@ register(Formalism(
         algorithm="Monte Carlo through the cohort model; incremental analysis on the means; cost-effectiveness "
                   "acceptability curve and EVPI over a willingness-to-pay grid; Spearman rank correlation"),
     range_slot=_psa.range_slot("markov"),
-    range_options=frozenset({"quantity", "strategy"}),
+    range_options=frozenset({"quantity", "strategy", "from_cycle", "to_cycle", "clock"}),
     cli=("latris.cli.markov_cmd", "markov"),
     routes="latris.server.routes.markov",
 ))

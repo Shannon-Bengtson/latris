@@ -21,7 +21,10 @@ provenance; the cell names what it describes):
 - Markov: a transition probability (``markov:transition``), a state's cost per
   cycle (``markov:cost``) or utility (``markov:utility``), or every
   probability of leaving a state as a Dirichlet (``markov:leaving``); each for
-  every strategy, or for one (``:<strategy id>`` on the cell).
+  every strategy, or for one (``:<strategy id>`` on the cell). A value that
+  holds for some cycles only names them on its quantity
+  (``markov:transition@cycles3-5``, ``markov:cost@state1-2`` for cycles counted
+  in the state; :func:`with_cycles`).
 
 The conventional families are beta for probabilities and utilities and gamma
 for costs, often described by a mean and standard error from a study;
@@ -121,6 +124,37 @@ def correlation_rows(model_type: str, paths, labels: dict[str, str]) -> list[dic
     return [{"a": labels[c.a], "b": labels[c.b], "rho": c.rho, "reason": c.rationale,
              "weak": c.checked is None}
             for c in store.correlations if prefix in c.a and c.a in labels and c.b in labels]
+
+
+Span = tuple[int, int | None, str]  # cycles first–last (last None: to the end), counted on the "model" or "state" clock
+
+
+def span_of(from_cycle: int | None, to_cycle: int | None, clock: str | None) -> Span | None:
+    """The cycles a value holds for, as one key (``from_cycle`` 1 when left open); None for every cycle."""
+    if from_cycle is None and to_cycle is None:
+        if clock is not None:
+            raise ValueError("--clock says how --from-cycle and --to-cycle count; give one of them too")
+        return None
+    return (from_cycle or 1, to_cycle, clock or "model")
+
+
+def with_cycles(quantity: str, span: Span | None) -> str:
+    """A quantity with the cycles its value holds for (``transition@cycles3-5``, ``cost@state1-``); as it was
+    for a value of every cycle."""
+    if span is None:
+        return quantity
+    a, b, clock = span
+    return f"{quantity}@{'state' if clock == 'state' else 'cycles'}{a}-{'' if b is None else b}"
+
+
+def cycles_of(quantity: str) -> tuple[str, Span | None]:
+    """(the quantity, the cycles its value holds for or None) from a cell's quantity (:func:`with_cycles`)."""
+    if "@" not in quantity:
+        return quantity, None
+    q, span = quantity.split("@", 1)
+    clock = "state" if span.startswith("state") else "model"
+    a, b = span.removeprefix("state").removeprefix("cycles").split("-", 1)
+    return q, (int(a), int(b) if b else None, clock)
 
 
 def describe_cell(cell: str) -> tuple[str, str | None]:
