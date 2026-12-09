@@ -111,6 +111,55 @@ _SECTION_SPAN = timedelta(minutes=10)
 DEMO_DIR_NAME = "latris-demo"
 
 
+_MARK = ".latris-worked-example"  # in a folder this example made, holding the pid of the run that has it
+
+
+def claim_demo_dir(demo_dir: Path) -> None:
+    """Make the example's folder, refusing one this example didn't make or another run is using.
+
+    The folder's name is fixed, so it is never deleted unless it carries the example's mark: a
+    folder of someone else's is left alone, and so is one a run still alive is working in. A mark
+    left by a run that died is cleared with its folder.
+    """
+    mark = demo_dir / _MARK
+    if demo_dir.exists():
+        if not mark.is_file():
+            raise RuntimeError(f"{demo_dir} exists and isn't the worked example's; move it, or pass another demo_dir")
+        try:
+            pid = int(mark.read_text(encoding="utf-8").strip() or 0)
+        except ValueError:
+            pid = 0
+        if pid and pid != os.getpid() and _alive(pid):
+            raise RuntimeError(f"another worked example (pid {pid}) may be running in {demo_dir}; "
+                               "if none is, delete the folder")
+        shutil.rmtree(demo_dir)
+    demo_dir.mkdir(parents=True)
+    mark.write_text(str(os.getpid()), encoding="utf-8")
+
+
+def release_demo_dir(demo_dir: Path) -> None:
+    """Remove the folder, only while it still carries this run's mark."""
+    mark = demo_dir / _MARK
+    try:
+        mine = mark.read_text(encoding="utf-8").strip() == str(os.getpid())
+    except OSError:
+        return
+    if mine:
+        shutil.rmtree(demo_dir, ignore_errors=True)
+
+
+def _alive(pid: int) -> bool:
+    if os.name == "nt":  # signal 0 is CTRL_C_EVENT there, not a check: assume it may be running
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:  # it exists but isn't ours to signal, or the platform can't say: assume it is running
+        return True
+    return True
+
+
 @dataclass
 class DemoClock:
     """A deterministic clock for the worked example: fixed start, 1 ms per reading."""
@@ -3783,8 +3832,7 @@ def run_worked_example(
 
     # A fixed folder, not a random one: its path is printed throughout the transcript.
     demo_dir = demo_dir or Path(tempfile.gettempdir()) / DEMO_DIR_NAME
-    shutil.rmtree(demo_dir, ignore_errors=True)
-    demo_dir.mkdir(parents=True)
+    claim_demo_dir(demo_dir)
     try:
         root = demo_dir / "air-quality-model"
         ex = WorkedExample(root=root)
@@ -3803,7 +3851,7 @@ def run_worked_example(
         transcript_path = output_dir / "worked_example_output.md"
         ex.write_transcript(transcript_path)
     finally:
-        shutil.rmtree(demo_dir, ignore_errors=True)
+        release_demo_dir(demo_dir)
 
     return ex
 

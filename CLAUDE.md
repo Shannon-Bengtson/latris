@@ -343,8 +343,10 @@ isn't in the worked example isn't done. The transcript is living
 documentation — it always shows the tool's full current capabilities.
 
 The transcript is reproducible: two runs on the same commit write the same
-bytes (`tests/test_worked_example_reproducible.py` holds it). The project
-folder has a fixed name, and while the example runs Latris's clock, its ids,
+bytes. `tests/test_worked_example_reproducible.py` checks each reader of the
+clock and runs a short stretch twice; the whole example is too slow to run
+twice there. The project folder has a fixed name (the example deletes it only
+when it carries the example's own mark), and while it runs Latris's clock, its ids,
 git's commit dates and the stopwatches that time a run are on a fixed clock
 (`deterministic` in `worked_example.py`). So a regeneration changes only what
 your change changed, from your command on in its section, plus the commit ids

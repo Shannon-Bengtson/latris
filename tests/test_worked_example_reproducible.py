@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -95,3 +96,99 @@ def test_the_clock_starts_each_section_on_its_own_stretch(monkeypatch: pytest.Mo
     assert one.now() == two.now()
     assert one.ulid() == two.ulid()
     assert one.now() < one.now()  # still only moves forward
+
+
+def test_every_reader_of_the_clock_is_on_the_fixed_one(monkeypatch: pytest.MonkeyPatch):
+    """Each reader ``deterministic`` patches gives the same values from two fresh clocks."""
+    import latris.ai.call as ai_call
+    import latris.operations.bn_compare as bn_compare
+    import latris.operations.bn_montecarlo as bn_montecarlo
+    import latris.operations.elicitation as elicitation
+    import latris.operations.monte_carlo as monte_carlo
+    import latris.operations.sd_montecarlo as sd_montecarlo
+    import latris.operations.sync as sync
+    from latris.schema.common import now_utc
+    from latris.schema.ids import id_timestamp, new_id
+    from worked_example.worked_example import DemoClock, deterministic
+
+    for var in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(var, "before")
+
+    def readings() -> list:
+        clock = DemoClock()
+        with deterministic(clock):
+            clock.start_section()
+            node = new_id("node")
+            out = [now_utc(), node, id_timestamp(node), sync._now_iso(), elicitation.date.today(),
+                   os.environ["GIT_AUTHOR_DATE"]]
+            out += [m.time.perf_counter() for m in (bn_compare, bn_montecarlo, monte_carlo, sd_montecarlo)]
+            out.append(ai_call.time.monotonic())
+        return out
+
+    first, second = readings(), readings()
+    assert first == second
+    assert first[2] < first[0] < datetime.fromisoformat(first[3])  # the clock only moves forward
+    assert first[2].year == 2026 and first[4] == first[0].date()
+    assert os.environ["GIT_AUTHOR_DATE"] == "before"  # put back afterwards
+
+
+# The wall clock is read here only where no command the worked example runs reaches it, or where
+# `deterministic` patches it. A new reader goes through `schema.common.now_utc`, or is patched there.
+_CLOCK_READERS_ALLOWED = {
+    "schema/common.py",  # now_utc: patched
+    "operations/sync.py", "operations/elicitation.py",  # patched
+    "operations/bn_compare.py", "operations/bn_montecarlo.py", "operations/monte_carlo.py",
+    "operations/sd_montecarlo.py", "ai/call.py",  # stopwatches: patched
+    "server/perf.py", "perf.py",  # request and step timings, logged when asked; never in the transcript
+    "_mutation_signal.py",  # how recently this process wrote, to ignore its own file events
+}
+
+
+def test_no_other_code_reads_the_wall_clock():
+    import re
+
+    pattern = re.compile(r"\b(datetime\.now|datetime\.utcnow|date\.today|time\.time|time\.perf_counter"
+                         r"|time\.monotonic|time\.time_ns|ULID)\(")
+    src = REPO / "src" / "latris"
+    found = {
+        p.relative_to(src).as_posix()
+        for p in src.rglob("*.py")
+        if pattern.search(p.read_text(encoding="utf-8"))
+    }
+    assert found - _CLOCK_READERS_ALLOWED - {"schema/ids.py"} == set()  # ids.py: new_id, patched
+
+
+def test_the_example_never_deletes_a_folder_it_did_not_make(tmp_path: Path):
+    from worked_example.worked_example import claim_demo_dir, release_demo_dir
+
+    theirs = tmp_path / "theirs"
+    theirs.mkdir()
+    (theirs / "keep.txt").write_text("someone's work")
+    with pytest.raises(RuntimeError, match="isn't the worked example's"):
+        claim_demo_dir(theirs)
+    release_demo_dir(theirs)
+    assert (theirs / "keep.txt").exists()
+
+    ours = tmp_path / "ours"
+    claim_demo_dir(ours)
+    (ours / "project").mkdir()
+    claim_demo_dir(ours)  # a leftover of this example is cleared
+    assert not (ours / "project").exists()
+    release_demo_dir(ours)
+    assert not ours.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="liveness isn't checked on Windows; any mark is taken as running")
+def test_the_example_leaves_a_folder_another_run_is_using(tmp_path: Path):
+    from worked_example.worked_example import _MARK, claim_demo_dir
+
+    busy = tmp_path / "busy"
+    busy.mkdir()
+    with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]) as other:
+        try:
+            (busy / _MARK).write_text(str(other.pid))
+            with pytest.raises(RuntimeError, match="may be running"):
+                claim_demo_dir(busy)
+            assert busy.exists()
+        finally:
+            other.kill()

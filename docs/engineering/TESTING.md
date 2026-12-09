@@ -38,8 +38,11 @@ The worked example's transcript is reproducible: two runs on one commit write th
 draft's regenerated transcript shows only what its change changed. While it runs, Latris's clock
 (`schema.common.now_utc`), its ULIDs (`schema.ids.new_id`), git's commit dates and the stopwatches that
 time a run are on a fixed clock (`deterministic` in `worked_example.py`); each section starts its own
-stretch of that clock, and the project folder has a fixed name. `tests/test_worked_example_reproducible.py`
-runs a short stretch twice, under two hash seeds, and compares. A regeneration that rewrites lines a
+stretch of that clock, and the project folder has a fixed name (deleted only when it carries the
+example's mark, and never while another run holds it). `tests/test_worked_example_reproducible.py` checks
+that each reader of the clock is on the fixed one, that no other code reads the wall clock, and runs a
+short stretch twice, under two hash seeds, comparing the transcripts; the whole example is too slow to
+run twice in the suite. A regeneration that rewrites lines a
 change didn't touch means something else reads the wall clock, or writes a set in its own order: fix
 that (sort what is written), and don't commit the noise.
 

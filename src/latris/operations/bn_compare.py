@@ -156,8 +156,9 @@ def compare_options(
         "runs": runs if uncertain else 0,
         "seed": seed,
         "uncertain": sorted(labels.get(k, k) for k in uncertain),
-        "labels": {k: labels.get(k, k) for k in {target, *base.evidence, *base.soft, *base.likelihood,
-                                                 *base.interventions}},
+        # Sorted: a set's order changes from run to run, and this is written to the project.
+        "labels": {k: labels.get(k, k) for k in sorted({target, *base.evidence, *base.soft, *base.likelihood,
+                                                        *base.interventions})},
         "seconds": round(time.perf_counter() - started, 3),
     }
 
