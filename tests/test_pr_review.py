@@ -137,6 +137,16 @@ def test_the_first_round_sends_the_rules_and_fences_the_material():
     assert "Never weaken a test." in text and "## Sibling repos" in text and text.rstrip().endswith("END MATERIAL TO REVIEW")
 
 
+def test_the_reviewer_is_told_which_changed_files_it_was_not_sent():
+    """Or it reports a regenerated file that is in the pull request as never committed."""
+    _, user = pr_review.build_messages(PR, DIFF, {}, [], [], 1, ["worked_example/worked_example_output.md"])
+    text = user["content"]
+    told = text.index("too large to include in the diff below: worked_example/worked_example_output.md")
+    assert text.index("BEGIN MATERIAL TO REVIEW") < told < text.index("The diff:")
+    assert "do not report them as unchanged, missing or not committed" in text
+    assert "too large to include" not in pr_review.build_messages(PR, DIFF, {}, [], [], 1)[1]["content"]
+
+
 def test_the_second_round_sends_the_earlier_review_and_the_replies():
     rounds = [{"round": 1, "body": "## Second review, round 1: 1 finding", "at": "2026-01-01T00:00:00Z"}]
     system, user = pr_review.build_messages(PR, DIFF, {}, rounds, ["1. fixed in abc."], 2)

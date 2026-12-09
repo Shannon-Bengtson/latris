@@ -203,8 +203,10 @@ def cut_diff(diff: str, limit: int = DIFF_LIMIT) -> tuple[str, list[str]]:
 
 
 def build_messages(pr: dict, diff: str, rules: dict[str, str], rounds: list[dict], replies: list[str],
-                   round_number: int) -> list[dict]:
-    """The chat messages sent to the reviewer."""
+                   round_number: int, left_out: list[str] | tuple[str, ...] = ()) -> list[dict]:
+    """The chat messages sent to the reviewer. ``left_out``: files the pull request changes whose diff
+    was too large to send. The reviewer is told, or it reports them as never changed (a regenerated
+    transcript that is in the pull request, reported as not committed)."""
     parts = [f"Repository: {pr['base']['repo']['full_name']}", f"Pull request #{pr['number']}",
              "", "BEGIN MATERIAL TO REVIEW", "", f"Title: {pr['title']}", "", "Description:",
              pr.get("body") or "(none)", ""]
@@ -213,6 +215,11 @@ def build_messages(pr: dict, diff: str, rules: dict[str, str], rounds: list[dict
     if rounds:
         parts += ["Your earlier review:", rounds[-1]["body"], "", "The author's replies since:",
                   "\n\n---\n\n".join(replies) if replies else "(none)", ""]
+    if left_out:
+        parts += ["Changed in this pull request, but too large to include in the diff below: "
+                  + ", ".join(left_out) + ". These files did change: do not report them as unchanged, "
+                  "missing or not committed. You have not read them, so claim nothing about what they "
+                  "contain.", ""]
     parts += ["The diff:", diff, "", "END MATERIAL TO REVIEW"]
     system = SYSTEM + ("\n\n" + SECOND_ROUND.format(n=round_number) if rounds else "")
     return [{"role": "system", "content": system}, {"role": "user", "content": "\n".join(parts)}]
@@ -323,7 +330,7 @@ def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
     diff, left_out = cut_diff(github.call("GET", f"/pulls/{number}", text_as="application/vnd.github.diff"))
     rules = {name: text[:RULE_LIMIT] for name in RULE_FILES if (text := github.file(name))}
     replies = replies_since(comments, rounds[-1]["at"], owner) if rounds else []
-    messages = build_messages(pr, diff, rules, rounds, replies, round_number)
+    messages = build_messages(pr, diff, rules, rounds, replies, round_number, left_out)
     if dry_run:
         size = sum(len(m["content"]) for m in messages)
         print(f"round {round_number}; {size} characters to send; notes read: {list(rules)}; left out: {left_out}")
