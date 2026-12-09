@@ -72,6 +72,33 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      # EXPERIMENT (one run): which of the two makes the Windows suite faster. py3.11: no virus scan
+      # alone. py3.12: a Dev Drive alone. py3.14: both.
+      - name: No virus scan of the tests' files (Windows)
+        if: runner.os == 'Windows' && matrix.python-version != '3.12'
+        shell: pwsh
+        run: |
+          try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop; "real-time scanning is off" }
+          catch { "could not turn real-time scanning off: $_" }
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled | Format-List
+
+      - name: A Dev Drive for the tests' files (Windows)
+        if: runner.os == 'Windows' && matrix.python-version != '3.11'
+        shell: pwsh
+        run: |
+          try {
+            $volume = New-VHD -Path C:/latris_dev_drive.vhdx -SizeBytes 12GB |
+              Mount-VHD -Passthru |
+              Initialize-Disk -Passthru |
+              New-Partition -AssignDriveLetter -UseMaximumSize |
+              Format-Volume -DevDrive -Confirm:$false -Force
+            $tmp = "$($volume.DriveLetter):/tmp"
+            New-Item $tmp -ItemType Directory | Out-Null
+            "TMP=$tmp" >> $env:GITHUB_ENV
+            "TEMP=$tmp" >> $env:GITHUB_ENV
+            "the tests' files go to a Dev Drive at $tmp"
+          } catch { "no Dev Drive ($_): the tests' files stay where they were" }
+
       - name: Install package with dev + data + server extras
         run: python -m pip install -e ".[server,data,dev]"
 
