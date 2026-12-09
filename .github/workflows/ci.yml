@@ -77,8 +77,8 @@ jobs:
 
       - name: A Dev Drive for the tests' files (Windows)
         # The suite writes thousands of small projects under the temporary folder, and on a Windows
-        # runner that folder is the slow part: the same suite took 53 to 57 minutes with it on C:, and
-        # 28 to 40 with it on a Dev Drive (a virtual disk Windows scans after a write, not during it).
+        # runner that folder is the slow part: the job took 53 to 57 minutes with it on C:, and 30 to
+        # 46 with it on a Dev Drive (a virtual disk Windows scans after a write, not during it).
         # Turning the virus scan off on C: made no difference. If the drive can't be made, the tests'
         # files stay where they were and the run is only slower.
         if: runner.os == 'Windows'

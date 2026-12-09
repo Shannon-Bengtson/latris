@@ -191,7 +191,7 @@ coverage falls back to its slower tracer, so measure locally on 3.14 too
 On Windows the cost is the disk. The suite writes thousands of small projects under the temporary
 folder, and a Windows runner's `C:` checks every file as it is written. CI's test job makes a Dev Drive
 (a virtual disk that Windows scans after a write, not during it) and points `TMP` and `TEMP` at it:
-the same suite went from 53 to 57 minutes to 28 to 40. The job stops after 90 minutes whatever the
+the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The job stops after 90 minutes whatever the
 machine, so a hung run does not hold a release or a rehearsal for six hours.
 
 ## Running
