@@ -41,8 +41,8 @@ def _in_example(command: str, text: str) -> bool:
 
 
 def test_every_command_is_in_the_worked_example() -> None:
-    text = EXAMPLE.read_text()
+    text = EXAMPLE.read_text(encoding="utf-8")
     missing = {c for c in _commands() if not _in_example(c, text)}
-    allowed = {ln.strip() for ln in ALLOWED.read_text().splitlines() if ln.strip() and not ln.startswith("#")}
+    allowed = {ln.strip() for ln in ALLOWED.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")}
     assert sorted(missing - allowed) == [], "add these to worked_example/worked_example.py"
     assert sorted(allowed - missing) == [], f"in the worked example now (or gone): take them off {ALLOWED.name}"

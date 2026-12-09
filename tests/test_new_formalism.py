@@ -228,7 +228,7 @@ def _run(args: list[str], root: Path, cwd: Path) -> subprocess.CompletedProcess[
     env = {**os.environ, "PYTHONPATH": str(root / "src"), "LATRIS_AI_MOCK": "1",
            "GIT_AUTHOR_NAME": "Test Runner", "GIT_AUTHOR_EMAIL": "test-runner@example.invalid",
            "GIT_COMMITTER_NAME": "Test Runner", "GIT_COMMITTER_EMAIL": "test-runner@example.invalid"}
-    return subprocess.run([sys.executable, *args], capture_output=True, text=True, cwd=cwd, env=env, timeout=600)
+    return subprocess.run([sys.executable, *args], capture_output=True, text=True, cwd=cwd, env=env, timeout=600, encoding="utf-8")
 
 
 @pytest.fixture(scope="module")

@@ -40,7 +40,7 @@ def test_recent_commits_returns_entries(project: Path) -> None:
 def test_recent_commits_respects_limit(project: Path) -> None:
     # Create extra commits so we can test the limit.
     for i in range(3):
-        (project / f"file{i}.txt").write_text(f"content {i}")
+        (project / f"file{i}.txt").write_text(f"content {i}", encoding="utf-8")
         git.add_all(project)
         git.commit(project, f"Commit {i}")
 
@@ -75,10 +75,10 @@ def test_activity_endpoint(client: TestClient) -> None:
 
 def test_activity_limit_param(client: TestClient, project: Path) -> None:
     # Add a couple of commits.
-    (project / "a.txt").write_text("a")
+    (project / "a.txt").write_text("a", encoding="utf-8")
     git.add_all(project)
     git.commit(project, "Add a")
-    (project / "b.txt").write_text("b")
+    (project / "b.txt").write_text("b", encoding="utf-8")
     git.add_all(project)
     git.commit(project, "Add b")
 

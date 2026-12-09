@@ -216,7 +216,7 @@ def test_the_foundations_entry_names_its_types_in_a_process_that_loaded_nothing_
 
     code = ("from latris.operations import foundations; "
             "print(next(f.applies_to for f in foundations.FOUNDATIONS if f.id == 'influence-dependence'))")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, encoding="utf-8").stdout
     assert all(mt in out for mt in for_types.model_types()) and for_types.model_types()
 
 

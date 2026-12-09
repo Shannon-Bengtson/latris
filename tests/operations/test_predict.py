@@ -156,7 +156,7 @@ def test_a_fixed_value_outside_its_range_is_reported_too(project):
 
 def test_unsaved_changes_are_flagged(project):
     contract.init("equation_model", root=project)
-    (project / "notes.txt").write_text("scratch")
+    (project / "notes.txt").write_text("scratch", encoding="utf-8")
     r = predict.predict(root=project)
     assert r["provenance"]["uncommitted_changes"] and "aren't saved yet" in r["warnings"][-1]
 
@@ -428,7 +428,7 @@ def test_cli(project, tmp_path):
     assert "milestone 'Signed off' (proposed)" in run("contract", "show", "--milestone", "Signed off")
     assert "no milestone called" in run("predict", "--version", name, "--milestone", "Nope", code=2)
     inputs = tmp_path / "inputs.json"
-    inputs.write_text(json.dumps({"depth": 1}))
+    inputs.write_text(json.dumps({"depth": 1}), encoding="utf-8")
     data = json.loads(run("--json", "predict", "--inputs", str(inputs), "-s", "speed=2"))["result"]
     assert data["outputs"]["discharge"]["value"] == pytest.approx(16) and data["provenance"]["contract_hash"]
     data = json.loads(run("--json", "predict", "--inputs", "-", stdin='{"depth": 3}'))["result"]
@@ -551,7 +551,7 @@ def test_a_model_type_never_names_a_file(project, tmp_path):
 
     contract.init("equation_model", root=project)
     secret = tmp_path / "secret.yaml"
-    secret.write_text("password: hunter2\n")
+    secret.write_text("password: hunter2\n", encoding="utf-8")
     c = TestClient(create_app(project_root=project))
     up = "../../../../secret"
     for r in (c.get("/api/contract/check", params={"model_type": up}),

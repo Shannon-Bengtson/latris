@@ -28,10 +28,10 @@ from latris.schema import Substrate
 from latris.testing import build_example
 
 HERE = Path(__file__).parent / "golden"
-GOLDEN = json.loads((HERE / "monte_carlo_risk_eq.json").read_text())
-PSA = json.loads((HERE / "psa.json").read_text())
-BN = json.loads((HERE / "bn_monte_carlo.json").read_text())
-SD = json.loads((HERE / "sd_monte_carlo.json").read_text())
+GOLDEN = json.loads((HERE / "monte_carlo_risk_eq.json").read_text(encoding="utf-8"))
+PSA = json.loads((HERE / "psa.json").read_text(encoding="utf-8"))
+BN = json.loads((HERE / "bn_monte_carlo.json").read_text(encoding="utf-8"))
+SD = json.loads((HERE / "sd_monte_carlo.json").read_text(encoding="utf-8"))
 ULID = re.compile(r"[a-z-]+_[0-9A-HJKMNP-TV-Z]{26}")
 RISK = ("fault_tree", "bow_tie", "event_tree")
 

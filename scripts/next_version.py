@@ -62,7 +62,7 @@ def choose(pulls: list[dict]) -> tuple[str, list[int]]:
 
 
 def _run(*argv: str) -> str:
-    done = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 — fixed argv
+    done = subprocess.run(argv, capture_output=True, text=True, check=False, encoding="utf-8")  # noqa: S603 — fixed argv
     if done.returncode != 0:
         raise SystemExit(f"error: {' '.join(argv[:3])}… failed: {done.stderr.strip()[-300:]}")
     return done.stdout

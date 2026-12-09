@@ -39,7 +39,7 @@ def git(repo: Path, *args: str) -> str:
     env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": str(repo / "none"),
            "GIT_CONFIG_SYSTEM": str(repo / "none"), "PATH": __import__("os").environ["PATH"]}
-    return subprocess.run(["git", *args], cwd=repo, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603, S607
+    return subprocess.run(["git", *args], cwd=repo, env=env, capture_output=True, text=True, check=True, encoding="utf-8").stdout  # noqa: S603, S607
 
 
 def three_branches(tmp_path: Path, monkeypatch) -> Path:

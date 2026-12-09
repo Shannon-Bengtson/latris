@@ -31,7 +31,7 @@ def step(what: str) -> None:
 def cli(*args: str, cwd: Path) -> str:
     """Run the installed ``latris`` console script (beside this interpreter) and return what it printed."""
     exe = Path(sys.executable).parent / ("latris.exe" if os.name == "nt" else "latris")
-    done = subprocess.run([str(exe), *args], cwd=cwd, capture_output=True, text=True, check=False)
+    done = subprocess.run([str(exe), *args], cwd=cwd, capture_output=True, text=True, check=False, encoding="utf-8")
     if done.returncode != 0:
         raise SystemExit(f"`latris {' '.join(args)}` exited {done.returncode}:\n{done.stdout}\n{done.stderr}")
     return done.stdout

@@ -41,11 +41,11 @@ ROOT = Path.cwd()
 def run(cmd: list[str], *, cwd: Path | None = None, timeout: int = 1800,
         group: bool = False) -> subprocess.CompletedProcess:
     if not group or os.name != "posix":
-        return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True, timeout=timeout, encoding="utf-8")
     # In a process group of its own, so that a timeout stops its children too: pytest's xdist workers keep
     # the output pipes open, and subprocess.run, having killed only pytest, would wait on them for ever.
     with subprocess.Popen(cmd, cwd=cwd or ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          start_new_session=True) as proc:
+                          start_new_session=True, encoding="utf-8") as proc:
         try:
             out, err = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -326,7 +326,7 @@ def duplication(rep: Report, label: str, src: str, ignore: str = "") -> None:
         if not report.exists():
             rep.add(f"- {label}: _jscpd didn't run_")
             return
-        total = json.loads(report.read_text())["statistics"]["total"]
+        total = json.loads(report.read_text(encoding="utf-8"))["statistics"]["total"]
     rep.add(f"- {label} (`{src}`): {total['percentage']}% duplicated, {total['clones']} clones")
     rep.note(f"Duplication ({label})", f"{total['percentage']}%")
 

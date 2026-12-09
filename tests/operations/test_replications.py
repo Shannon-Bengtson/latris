@@ -384,7 +384,7 @@ def test_dagitty_examples_by_exhaustive_search() -> None:
             if _backdoor(nx.DiGraph(part), x, y, set(z))
         ]
         assert sorted(sorted(z) for z in valid if not any(o < z for o in valid)) == c.expected, c.id
-    assert re.search(r"#84", (ops.REPLICATIONS_DIR / "dagitty-examples" / "replication.yaml").read_text())
+    assert re.search(r"#84", (ops.REPLICATIONS_DIR / "dagitty-examples" / "replication.yaml").read_text(encoding="utf-8"))
 
 
 def _chancellor_by_hand() -> dict[str, tuple[float, float]]:

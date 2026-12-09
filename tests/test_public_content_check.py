@@ -57,7 +57,7 @@ def test_a_branch_is_scanned_and_the_term_stays_out_of_the_output(
     def run(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--denylist", str(listed), *args], cwd=repo, capture_output=True, text=True
-        )
+        , encoding="utf-8")
 
     found = run("--base", "main")
     assert found.returncode == 1
