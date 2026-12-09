@@ -65,4 +65,4 @@ def test_coherence_check_clean_project_exits_zero(tmp_path, git_identity, monkey
 
     result = runner.invoke(app, ["check", "coherence"])
     assert result.exit_code == 0
-    assert "No polarity ↔ description contradictions" in result.stdout
+    assert "No link's polarity contradicts its description or an equation" in result.stdout

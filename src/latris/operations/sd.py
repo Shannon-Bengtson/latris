@@ -389,10 +389,11 @@ def _shares_map(ctx: ValidationContext) -> bool:
     return shares_map(ctx.paths, ctx.spec.id)  # type: ignore[arg-type]
 
 
-def advisories(root: Path) -> list[Problem]:
+def advisories(root: Path, polarity: dict[str, str] | None = None) -> list[Problem]:
     """What a run ignores but a reader should know: loop-map links into the simulation, (in a model
-    sharing its map with a loop map) links into stocks or that no equation uses, and what compiling the
-    model notes (the clock disagreeing with the flows). Never blocks a run."""
+    sharing its map with a loop map) links into stocks or that no equation uses, what compiling the
+    model notes (the clock disagreeing with the flows), and links whose polarity the equations
+    contradict (:func:`sign_conflicts`, given the links' ``polarity``). Never blocks a run."""
     from latris.operations.membership import outside_links
 
     paths = require_project(root)
@@ -415,7 +416,33 @@ def advisories(root: Path) -> list[Problem]:
     ]
     if not any(p.severity == "gap" for p in ctx.cache["sd_problems"]):
         out += [Problem(None, "note", n, "advisory", label="(model)") for n in notes(root=paths.root)]
+        out += [Problem(c.target_id, "polarity_equation_conflict", c.reason, "advisory",
+                        label=labels.get(c.target_id, c.target_id))
+                for c in sign_conflicts(polarity or {}, root=paths.root)]
     return out
+
+
+def sign_conflicts(polarity: dict[str, str], *, root: Path | None = None) -> list:
+    """The links whose polarity the simulation contradicts (``operations/sd_polarity.py``): a '+' link whose
+    target's equation falls as its source rises, a '+' link from a flow that drains its stock. ``polarity``
+    is link id → '+' / '-' (the formalism module reads it, so this module needn't import the registry).
+    [] when the model doesn't compile or no link carries a polarity."""
+    from latris.operations import sd_polarity
+
+    paths = require_project(root)
+    if not polarity:
+        return []
+    try:
+        model = compile_project(root=paths.root)
+    except (ValueError, sd_inference.EquationError):
+        return []
+    substrate = load_model(Substrate, paths.conceptual_yaml)
+    _, edge_ids = _scope_ids(paths, substrate)
+    in_scope = set(edge_ids)
+    return sd_polarity.conflicts(
+        model, [e for e in substrate.edges if e.id in in_scope], polarity,
+        {e.id: e.label for e in substrate.entities},
+    )
 
 
 def structure_gaps(*, root: Path | None = None, _ctx: ValidationContext | None = None) -> list[Problem]:

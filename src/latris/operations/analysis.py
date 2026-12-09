@@ -217,7 +217,8 @@ def record_fcm(payload: dict[str, Any], *, root: Path | None = None) -> tuple[st
 
 
 def run_coherence_check(root: Path | None = None) -> list[CoherenceFinding]:
-    """Flag edges whose description and CLD polarity tell opposite causal stories."""
+    """Flag links whose polarity contradicts their description (opposite causal stories) or what a model
+    type computes from them (``Formalism.sign_conflicts``: a simulation's equation)."""
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     descs = load_model(DescriptionSet, paths.descriptions_yaml)
@@ -228,4 +229,16 @@ def run_coherence_check(root: Path | None = None) -> list[CoherenceFinding]:
     desc_lookup = {(d.target_id, d.attribute): d for d in descs.entries}
     pol_lookup = {(p.target_id, p.attribute): p for p in pol_set.entries}
 
-    return check_polarity_description_coherence(substrate.edges, desc_lookup, pol_lookup)
+    found = check_polarity_description_coherence(substrate.edges, desc_lookup, pol_lookup)
+    for f in formalisms.all_formalisms():
+        if f.sign_conflicts is None:
+            continue
+        for c in f.sign_conflicts(paths.root):
+            desc = desc_lookup.get((c.target_id, "description"))
+            pol = pol_lookup.get((c.target_id, "polarity"))
+            found.append(CoherenceFinding(
+                target_id=c.target_id, kind="polarity_equation_conflict",
+                description=desc.value if desc else "", polarity=c.polarity,
+                polarity_rationale=pol.rationale if pol else "", severity="likely", reason=c.reason,
+            ))
+    return found

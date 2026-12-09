@@ -275,6 +275,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | Hook | Used by |
 |---|---|
 | `structure_problems`, `validators` (name → problem kinds), `advisories`, `whole_label` | the structure check (`checks/structure.py`: `STRUCTURAL_VALIDATORS`, which adds the two shared graph checks, `acyclicity` and `loops_present`; advisories never block) |
+| `sign_conflicts` | the coherence check (`analysis.run_coherence_check`): the links whose polarity what the type computes contradicts (SD: the sign of the target's equation with respect to the source at the baseline, and a flow's direction into its stock; `operations/sd_polarity.py`) |
 | `outcome_role`, `outcome_refusal`, `outcome_ids`, `set_outcome` | `view_roles.set_role`, interpretation, `build --spec` `outcome:` |
 | `claims(paths, section)`, `centrality`, `own_implications`, `sensitivity_fallback` | interpretation claims |
 | `results` (`ResultKind`: kind, title, `render`, analysis, `run`, `definition`), `fingerprint_files` | `analysis_results` (report order, staleness; an estimate that writes its values into the model records them as `fitted`, and its fingerprint leaves them out), the report's Results section, `analysis_replay` (build-spec analyses and share links) |
@@ -499,7 +500,7 @@ Three answers to "is this model OK?", each with one module and one surface:
    over `structure_problems`, plus `acyclicity` and `loops_present` where a type names them), the link
    values it requires, and its `advisories`; every problem is one `checks/problem.Problem` (target, kind,
    message, severity, label, fix), and the 0–100 score is derived from them. `integrity.py` (references
-   between files resolve) and `coherence.py` (stores that contradict each other) sit beside it.
+   between files resolve) and `coherence.py` (stores that contradict each other: a link's description or, through `Formalism.sign_conflicts`, a simulation's equation against its polarity) sit beside it.
    `latris check structure|integrity|coherence`, `/api/checks*`.
 2. **Gates** (`operations/gates/`): can the model move from one stage to the next, and what is left? One
    function per gate, keyed by the stage it leads into (`stages.py`), composing the checks with what the stage

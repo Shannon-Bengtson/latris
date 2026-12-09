@@ -152,7 +152,8 @@ def _likely(found: list[CoherenceFinding]) -> int:
 @operation("check.coherence", cli="check coherence", route=("GET", "/api/checks/coherence"), step=STEP,
            output=list[CoherenceFinding], fails_when=_likely, examples=[{}])
 def coherence(inp: NoInput, ctx: OpContext) -> list[CoherenceFinding]:
-    """Links whose description and polarity tell opposite stories. Exits 1 when one likely does."""
+    """Links whose polarity contradicts their description or a simulation's equation. Exits 1 when one likely
+    does."""
     from latris.operations.analysis import run_coherence_check
 
     return list(run_coherence_check(root=ctx.root))

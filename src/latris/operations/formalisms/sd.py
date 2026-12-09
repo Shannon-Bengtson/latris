@@ -559,7 +559,22 @@ def _problems(root: Path) -> list[CheckProblem]:
 def _advisories(root: Path) -> list[CheckProblem]:
     from latris.operations import sd as sd_ops
 
-    return sd_ops.advisories(root)
+    return sd_ops.advisories(root, _polarity(root))
+
+
+def _sign_conflicts(root: Path) -> list[Any]:
+    from latris.operations import sd as sd_ops
+
+    return sd_ops.sign_conflicts(_polarity(root), root=root)
+
+
+def _polarity(root: Path) -> dict[str, str]:
+    """Each link's '+' / '-', wherever the type whose links carry a polarity keeps it."""
+    from latris.operations.formalisms import link_values
+    from latris.repo.project import require_project
+
+    return {e.target_id: e.value for e in link_values(require_project(root), "polarity").entries
+            if e.attribute == "polarity"}
 
 
 # Validator name → the problem kinds it reports. The sets are sd_inference's
@@ -820,6 +835,7 @@ register(Formalism(
     structure_problems=_problems,
     validators=_VALIDATORS,
     advisories=_advisories,
+    sign_conflicts=_sign_conflicts,
     verification={
         "units": Verification(kinds=("units_invalid", "flow_units_incompatible", "units_mismatch"),
                               passed="Every equation and every flow into a stock is dimensionally consistent."),

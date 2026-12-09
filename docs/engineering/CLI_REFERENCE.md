@@ -1279,7 +1279,8 @@ latris check summary                # how much of the map is described and cited
 latris check structure [--type T]   # each model type's problems (gaps block; advisories never do) and score
                     [--all]         # (default: every model type the project is; --all: every registered type);
                                     # always a list, one entry per type; exit 1 while one isn't ready
-latris check coherence              # links whose description and polarity tell opposite stories (exit 1 when one likely does)
+latris check coherence              # links whose polarity contradicts their description, or a simulation's equation
+                                    # (a '+' link whose target falls as its source rises); exit 1 when one likely does
 latris check integrity [--all]      # does every reference between files resolve? (exit 1 on errors); --all also lists
                                     # history notes about removed elements
 latris check fix                    # remove rows left by deleted nodes/links, and point records whose target was kept

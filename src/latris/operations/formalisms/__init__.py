@@ -180,6 +180,8 @@ class Formalism:
     structure_problems: Callable[[Path], list[Any]] | None = None  # root → its structure's ``Problem``s
     validators: dict[str, tuple[str, ...]] = field(default_factory=dict)  # validator name → problem kinds it reports
     advisories: Callable[[Path], list[Any]] | None = None  # root → ``Problem``s worth knowing that never block
+    # root → ``checks.coherence.SignConflict``s: links whose polarity what this type computes contradicts
+    sign_conflicts: Callable[[Path], list[Any]] | None = None
     whole_label: str = "(model)"  # how a problem about the whole model is labelled
     # verification test kind (``operations/test_kinds/verification``) → the check behind it
     verification: dict[str, Verification] = field(default_factory=dict)
