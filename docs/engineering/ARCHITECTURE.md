@@ -287,7 +287,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `spec_info` | what applying the values tells the author (`build`'s `info`, e.g. which factors an SD equation reads), shown in chat after the operation |
 | `mermaid` (full diagram) or `mermaid_groups` (columns) | the report's diagram |
 | `cli` (module, command), `routes` (module) | `cli/app.py`, `server/app.py` |
-| `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check; a `whole_map` type also gets the influence-and-dependence result (`operations/influence.py`) |
+| `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check; a `whole_map` type also gets the influence-and-dependence result (`operations/influence.py`) and the network measures (`operations/network_measures.py`) |
 | `source_label`, `scope_noun`, `loop_claims`, `acyclicity_claims`, `feedback_via_stocks`, `findings_priority` | interpretation wording and claims |
 | `link_attribute` (the value its links carry: CLD polarity, FCM weight) and `link_attribute_step` (where setting it sits: polarity `build.structure`, weight `formalise.values`) | the AI context; the surface manifest's `link_attribute`; `formalisms.attribute_home("polarity")` tells exporters where polarity is stored |
 | `link_store` (`LinkStore`: the attribute set's model, how a value given as text is read, how an entry is made; required with `link_attribute`) | `view set`, `configure`, the structure check's missing-value problems and elicitation read how the value is kept from here (`formalisms.link_store("polarity")`); there is no other register of attribute handlers |
@@ -350,7 +350,8 @@ static schema:
 
 A type with a `problem` also adds its `<short>_gsa` and `<short>_tornado` analysis kinds to the two
 shared sensitivity models in `schema/build_spec.py` (part of entry 2: a static schema), and a type that is
-the `whole_map` its `<type>_influence` kind to `InfluenceAnalysis` there.
+the `whole_map` its `<type>_influence` and `<type>_network` kinds to `InfluenceAnalysis` and
+`NetworkAnalysis` there.
 
 The steps for a new type: schema for its parameters (with round-trip tests)
 → its operations module (setters, structure check, analysis, `record`; storage through

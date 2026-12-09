@@ -2102,6 +2102,15 @@ def build_example(ex: WorkedExample) -> None:
             "link counts the same.")
     ex.run(["analyse", "influence", "--type", "fcm"])
     ex.run(["analyse", "influence", "--type", "fcm", "--power", "2", "--no-record"])
+    ex.note("Network measures, a row per factor: degrees, betweenness, closeness, eigenvector centrality, reach "
+            "and community. These aren't defined the same way on every graph, so the result says how each was "
+            "computed: which follow the direction of the links, that a sign is never read, where weights enter, "
+            "and how a map in unconnected parts is treated.")
+    ex.run(["analyse", "network", "--type", "fcm"])
+    ex.note("Upstream: what drives a factor, nearest first (`analyse propagate` runs downstream), and the "
+            "shortest chain of links between two factors.")
+    ex.run(["analyse", "drivers", "Respiratory Health", "--steps", "2"])
+    ex.run(["analyse", "shortest-path", "Transport Policy", "Respiratory Health"])
     ex.run(["fcm", "infer"])
     ex.run(["fcm", "infer", "--clamp", "Transport Policy=1.0"])
     ex.note("A run can take a setting of its own. `--memory` adds each factor's own previous level to what its "

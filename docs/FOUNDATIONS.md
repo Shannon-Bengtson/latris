@@ -600,6 +600,54 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   measures it. A set of probabilities (a chance node's branches, a state's
   transitions out) moves as a whole and is held at its point.
 
+## Network measures of the map
+
+- **Lineage.** The centrality measures of social network analysis (Freeman
+  1979; Wasserman & Faust 1994), eigenvector centrality (Bonacich 1972),
+  Brandes' (2001) algorithm for betweenness, and community detection by
+  modularity (Clauset, Newman & Moore 2004).
+- **Implemented.** `latris analyse network`, for a model that is the whole
+  map, gives a row per factor. These measures aren't defined the same way on
+  every graph, so each is given as computed and the result carries the same
+  sentences:
+  - *Degree.* In-degree is the number of factors that act on it, out-degree
+    the number it acts on. Direction followed.
+  - *Weighted degree.* The summed sizes of the weights on the links in and
+    out (a weight of −0.6 adds 0.6); only where the links carry numbers (a
+    fuzzy cognitive map). A link with no weight adds nothing and is listed.
+  - *Betweenness.* The share of shortest directed paths between other pairs
+    of factors that pass through it, divided by (N − 1)(N − 2). A pair with
+    no directed path adds nothing.
+  - *Closeness.* Outward along directed links, Wasserman & Faust's form:
+    with r factors reachable and S the summed steps to them,
+    (r / (N − 1)) × (r / S). A factor that reaches little of the map scores
+    low however near that little is; one that reaches nothing scores 0.
+  - *Eigenvector centrality.* Direction ignored: a factor scores high when
+    its neighbours do. It is worked out inside each connected part and
+    scaled so the part's highest is 1. Followed along direction it would
+    give 0 to every factor nothing reaches, which in a map without feedback
+    is most of them.
+  - *Reach.* The factors a chain of directed links leads to, the factors
+    with a chain to it, and how many of the model's outcomes are in its
+    reach.
+  - *Communities.* Greedy modularity: each factor starts alone and the two
+    linked groups whose union raises modularity most are joined until no
+    union raises it; ties go to the pair that comes first, so the same map
+    gives the same groups. Direction ignored.
+  `latris analyse drivers` lists what drives a factor (every factor with a
+  chain of directed links to it, nearest first) and `latris analyse
+  shortest-path` the shortest chain between two.
+- **Limits.** These describe the map's shape, not how strongly anything
+  acts. A link's sign is never read, and weights enter the weighted degrees
+  alone: betweenness and closeness count steps, not strength. In a map of
+  several unconnected parts, eigenvector centrality is compared within a
+  part and not across parts, and a community never spans parts. Eigenvector
+  centrality is found by repeated steps; a long, thin part can need more
+  than the limit on that work allows, and the result then says its values
+  there are approximate. Greedy
+  modularity finds a good grouping, not the best one, and a different
+  method can group the same map differently.
+
 ## Influence and dependence (structural analysis by a cross-impact matrix)
 
 - **Lineage.** Godet's structural analysis and its MICMAC method (*Matrice
@@ -884,11 +932,16 @@ the code it describes win, and this page is wrong.
 - Birnbaum, Z. W. (1969). "On the Importance of Different Components in a
   Multicomponent System." In P. R. Krishnaiah (Ed.), *Multivariate Analysis
   II*. Academic Press.
+- Bonacich, P. (1972). "Factoring and weighting approaches to status scores
+  and clique identification." *Journal of Mathematical Sociology*, 2(1),
+  113–120.
 - Bradford Hill, A. (1965). "The Environment and Disease: Association or
   Causation?" *Proceedings of the Royal Society of Medicine*, 58(5), 295–300.
 - Branch, M. A., Coleman, T. F., & Li, Y. (1999). "A subspace, interior,
   and conjugate gradient method for large-scale bound-constrained
   minimization problems." *SIAM Journal on Scientific Computing*, 21(1), 1–23.
+- Brandes, U. (2001). "A faster algorithm for betweenness centrality."
+  *Journal of Mathematical Sociology*, 25(2), 163–177.
 - Briggs, A., Claxton, K., & Sculpher, M. (2006). *Decision Modelling for
   Health Economic Evaluation*. Oxford University Press.
 - Bridgman, P. W. (1922). *Dimensional Analysis*. Yale University Press.
@@ -910,6 +963,8 @@ the code it describes win, and this page is wrong.
 - Chambers, C., Wilday, J., & Turner, S. (2009). *A review of Layers of
   Protection Analysis (LOPA) analyses of overfill of fuel storage tanks*
   (Research Report RR716). Health and Safety Executive.
+- Clauset, A., Newman, M. E. J., & Moore, C. (2004). "Finding community
+  structure in very large networks." *Physical Review E*, 70, 066111.
 - Claxton, K. (1999). "The irrelevance of inference: a decision-making
   approach to the stochastic evaluation of health care technologies."
   *Journal of Health Economics*, 18(3), 341–364.
@@ -939,6 +994,8 @@ the code it describes win, and this page is wrong.
 - Forrester, J. W., & Senge, P. M. (1980). "Tests for building confidence in
   system dynamics models." *TIMS Studies in the Management Sciences*, 14,
   209–228.
+- Freeman, L. C. (1979). "Centrality in social networks: conceptual
+  clarification." *Social Networks*, 1(3), 215–239.
 - Fussell, J. B. (1975). "How to Hand-Calculate System Reliability and
   Safety Characteristics." *IEEE Transactions on Reliability*, R-24(3),
   169–174.
@@ -1085,6 +1142,8 @@ the code it describes win, and this page is wrong.
   "Segmented regression analysis of interrupted time series studies in
   medication use research." *Journal of Clinical Pharmacy and Therapeutics*,
   27(4), 299–309.
+- Wasserman, S., & Faust, K. (1994). *Social Network Analysis: Methods and
+  Applications*. Cambridge University Press.
 - Weiss, C. H. (1995). "Nothing as Practical as Good Theory: Exploring
   Theory-Based Evaluation for Comprehensive Community Initiatives for
   Children and Families." In J. P. Connell, A. C. Kubisch, L. B. Schorr & C.

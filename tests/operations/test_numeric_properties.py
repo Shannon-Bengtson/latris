@@ -21,6 +21,7 @@ from latris.operations import _sampling, mcda
 from latris.operations import decision_tree as dt
 from latris.operations import influence as inf
 from latris.operations import markov as mk
+from latris.operations import network_measures as nm
 from latris.operations.fcm_inference import fcm_infer
 from latris.schema.attributes import ParameterUncertainty
 from latris.schema.decision_tree import DTBranchEntry, DTPayoffEntry, DTSettings
@@ -751,3 +752,35 @@ def test_rules_that_hold_for_every_map(shape, power) -> None:
 
 
 # ── on a project ──────────────────────────────────────────────────────────────────────────────────────
+
+
+# ── network measures ─────────────────────────────────────────────────────────────────────────────────
+
+
+@PROPERTY
+@given(st.integers(1, 7).flatmap(lambda n: st.tuples(st.just(n), st.sets(
+    st.tuples(st.integers(0, n - 1), st.integers(0, n - 1)).filter(lambda e: e[0] != e[1])))))
+def test_network_measures_keep_their_rules_for_every_map(shape) -> None:
+    n, edges = shape
+    ids = [str(i) for i in range(n)]
+    links = [(str(a), str(b)) for a, b in edges]
+    p = nm.measures(ids, links)
+    rows = p["by_factor"]
+    assert sum(r["in_degree"] for r in rows) == sum(r["out_degree"] for r in rows) == len(edges)
+    assert all(0 <= r[m] <= 1 + 1e-9 for r in rows for m in ("betweenness", "closeness", "eigenvector"))
+    assert all(r["reach"] >= r["out_degree"] and r["reached_by"] >= r["in_degree"] for r in rows)
+    assert {r["part"] for r in rows} == set(range(1, p["parts"] + 1))
+    assert {r["community"] for r in rows} == set(range(1, p["communities"] + 1))
+    assert -0.5 <= p["modularity"] <= 1
+    by = {r["id"]: r for r in rows}
+    home: dict[int, set[int]] = {}
+    for r in rows:
+        home.setdefault(r["community"], set()).add(r["part"])
+        assert (r["eigenvector"] == 0) == (r["in_degree"] + r["out_degree"] == 0)
+    assert all(len(v) == 1 for v in home.values())  # a community never spans parts
+    for a, b in links:
+        assert by[a]["part"] == by[b]["part"]
+        assert any(d["id"] == a and d["steps"] == 1 for d in nm.drivers(ids, links, b))
+        assert nm.shortest_path(ids, links, a, b)["steps"] == 1
+    for r in rows:  # upstream and downstream agree
+        assert len(nm.drivers(ids, links, r["id"])) == r["reached_by"]

@@ -213,3 +213,62 @@ def _influence(r: Any, sha: str | None) -> None:
 command(app, "analyse.influence", human=_influence)
 command(app, "analyse.brief", human=_brief)
 command(app, "analyse.record-estimate", human=_record_estimate)
+
+
+def _network(r: Any, sha: str | None) -> None:
+    table = Table(show_header=True, header_style="bold")
+    cols = ["Factor", "In", "Out"] + (["W in", "W out"] if r.weighted else []) + [
+        "Betw.", "Close.", "Eigen.", "Reach"] + (["Outc."] if r.outcomes else [])
+    for col in cols:
+        table.add_column(col, justify="left" if col == "Factor" else "right", min_width=14 if col == "Factor" else None)
+    for f in r.by_factor:
+        row = [escape(f.variable), str(f.in_degree), str(f.out_degree)]
+        if r.weighted:
+            row += [f"{f.weighted_in:.2f}", f"{f.weighted_out:.2f}"]
+        row += [f"{f.betweenness:.3f}", f"{f.closeness:.3f}", f"{f.eigenvector:.3f}", str(f.reach)]
+        table.add_row(*row, *([str(f.outcomes_reached)] if r.outcomes else []))
+    console.print(table)
+    console.print(f"\n{r.factors} factors, {r.links} links, {r.parts} connected part(s), {r.communities} "
+                  f"communities (modularity {r.modularity:.2f}):", soft_wrap=True)
+    for n in range(1, r.communities + 1):
+        names = ", ".join(f.variable for f in r.by_factor if f.community == n)
+        console.print(f"  {n}. {escape(names)}", soft_wrap=True)
+    console.print()
+    if not r.eigenvector_settled:
+        from latris.operations.network_measures import NOT_SETTLED
+        console.print(f"[yellow]{escape(NOT_SETTLED)}[/yellow]", soft_wrap=True)
+        console.print()
+    for name, text in r.definitions.items():
+        console.print(f"[dim]{escape(name)}: {escape(text)}[/dim]", soft_wrap=True)
+    _recorded(sha, r.run_id)
+
+
+def _drivers(r: Any) -> None:
+    within = f" within {r.steps} link(s)" if r.steps else ""
+    if not r.drivers:
+        console.print(f"[dim](nothing drives {escape(r.target)}{within}: no factor has a chain of links to it)[/dim]")
+        return
+    table = Table(title=f"What drives [bold]{escape(r.target)}[/bold]{within}", show_header=True,
+                  header_style="bold")
+    for col in ("Factor", "Links away", "Through", "Shortest chains"):
+        table.add_column(col)
+    for d in r.drivers:
+        table.add_row(escape(d.label), str(d.steps), "(directly)" if d.steps == 1 else escape(d.next_label),
+                      str(d.shortest_chains))
+    console.print(table)
+    console.print(f"\n{r.count} factor(s).")
+
+
+def _shortest_path(r: Any) -> None:
+    if not r.found:
+        console.print("[dim](no chain of directed links from the first to the second)[/dim]")
+        return
+    console.print(escape(" → ".join(r.labels)))
+    more = f"; {r.shortest_chains} chains are this short" if r.shortest_chains > 1 else ""
+    console.print(f"\n{r.steps} link(s){more}.")
+
+
+command(app, "analyse.network", human=_network)
+command(app, "analyse.drivers", human=_drivers)
+command(app, "analyse.shortest-path", human=_shortest_path)
+
