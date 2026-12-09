@@ -641,7 +641,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   acts. A link's sign is never read, and weights enter the weighted degrees
   alone: betweenness and closeness count steps, not strength. In a map of
   several unconnected parts, eigenvector centrality is compared within a
-  part and not across parts, and a community never spans parts. Greedy
+  part and not across parts, and a community never spans parts. Eigenvector
+  centrality is found by repeated steps; a long, thin part can need more
+  than the limit on that work allows, and the result then says its values
+  there are approximate. Greedy
   modularity finds a good grouping, not the best one, and a different
   method can group the same map differently.
 

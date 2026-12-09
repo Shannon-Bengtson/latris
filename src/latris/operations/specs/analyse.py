@@ -846,6 +846,9 @@ class Network(BaseModel):
     modularity: float
     weighted: bool
     unweighted: list[str]  # links with no weight, where the type's links carry them
+    # False when eigenvector centrality had not stopped moving in some part by the limit on its work (a
+    # long, thin part): its values there are approximate.
+    eigenvector_settled: bool
     outcomes: list[str]
     definitions: dict[str, str]  # each measure as it was computed
     by_factor: list[FactorMeasures]

@@ -65,7 +65,7 @@ def analyse(model_type: str, *, root: Any = None) -> dict[str, Any]:
 
 def _render(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
-    from latris.operations.network_measures import describe
+    from latris.operations.network_measures import NOT_SETTLED, describe
 
     out = [describe(p) + ".", ""]
     head = ["Factor", "In", "Out"] + (["Weight in", "Weight out"] if p["weighted"] else []) + [
@@ -85,19 +85,23 @@ def _render(p: dict[str, Any]) -> list[str]:
     if p["unweighted"]:
         out += [f"{len(p['unweighted'])} link(s) have no weight and add nothing to a weighted degree "
                 f"({', '.join(p['unweighted'][:5])}{'…' if len(p['unweighted']) > 5 else ''}).", ""]
+    if not p.get("eigenvector_settled", True):
+        out += [NOT_SETTLED, ""]
     out += ["How each measure is computed here:", ""]
     out += [f"- **{name.capitalize()}.** {text}" for name, text in p["definitions"].items()] + [""]
     return out
 
 
 def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
-    from latris.operations.network_measures import describe
+    from latris.operations.network_measures import NOT_SETTLED, describe
 
     out["key_findings"].append(describe(p) + ".")
     if p["parts"] > 1:
         out["assumptions_limitations"].append(
             f"The map is in {p['parts']} unconnected parts: eigenvector centrality is scaled inside each, so "
             "it is not compared across them.")
+    if not p.get("eigenvector_settled", True):
+        out["assumptions_limitations"].append(NOT_SETTLED)
 
 
 def _kind(model_type: str) -> ResultKind:

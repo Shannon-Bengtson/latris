@@ -118,23 +118,37 @@ def parts(ids: list[str], neighbours: Mapping[str, set[str]]) -> list[list[str]]
     return sorted(out, key=len, reverse=True)
 
 
-def eigenvector(part: list[str], neighbours: Mapping[str, set[str]], *, rounds: int = 1000,
-                tolerance: float = 1e-10) -> dict[str, float]:
-    """Eigenvector centrality inside one connected part, the highest scaled to 1. Power iteration on the
-    adjacency plus the identity, which has the same leading vector and settles on a part that would
-    otherwise alternate (a chain, a star)."""
+# Eigenvector centrality is found by repeating one step until the values stop moving. A long, thin part
+# (a chain of fifty factors) takes thousands of steps where a well-linked one takes dozens, so the limit is
+# on the work, a step costing a part's factors plus twice its links, and not on the steps.
+EIGEN_WORK = 3_000_000
+EIGEN_TOLERANCE = 1e-12
+NOT_SETTLED = ("Eigenvector centrality had not settled in every part of this map when its limit on work was "
+               "reached (a long, thin part settles slowly): read those values as approximate.")
+
+
+def eigenvector(part: list[str], neighbours: Mapping[str, set[str]], *, work: int | None = None,
+                tolerance: float = EIGEN_TOLERANCE) -> tuple[dict[str, float], bool]:
+    """Eigenvector centrality inside one connected part, the highest scaled to 1, and whether it settled.
+
+    Power iteration on the adjacency plus the identity, which has the same leading vector and settles on a
+    part that would otherwise alternate (a chain, a star). It stops when no value moves by ``tolerance`` in
+    a step: what is then left of the error is that movement over the share of it a step removes, well
+    inside the six decimals reported. A part that has not got there within ``work`` (``EIGEN_WORK`` unless
+    given) comes back as it stands, marked not settled, and the result says so."""
     if len(part) < 2:
-        return dict.fromkeys(part, 0.0)
+        return dict.fromkeys(part, 0.0), True
     x = dict.fromkeys(part, 1.0)
-    for _ in range(rounds):
+    step = len(part) + sum(len(neighbours[i]) for i in part)
+    for _ in range(max((EIGEN_WORK if work is None else work) // step, 1)):
         nxt = {i: x[i] + sum(x[j] for j in neighbours[i]) for i in part}
         top = max(nxt.values())
         nxt = {i: v / top for i, v in nxt.items()}
         moved = max(abs(nxt[i] - x[i]) for i in part)
         x = nxt
         if moved < tolerance:
-            break
-    return x
+            return x, True
+    return x, False
 
 
 def communities(ids: list[str], neighbours: Mapping[str, set[str]]) -> tuple[list[list[str]], float]:
@@ -206,8 +220,11 @@ def measures(ids: list[str], links: Iterable[tuple[str, str]], *,
     pieces = parts(ids, both)
     piece = {i: k for k, g in enumerate(pieces) for i in g}
     eigen: dict[str, float] = {}
+    eigen_settled = True
     for g in pieces:
-        eigen.update(eigenvector(g, both))
+        values, settled = eigenvector(g, both)
+        eigen.update(values)
+        eigen_settled = eigen_settled and settled
     wanted = set(outcomes) & set(ids)
     unweighted = [(a, b) for a, b in edges if weights is not None and weights.get((a, b)) is None]
     rows = []
@@ -227,6 +244,7 @@ def measures(ids: list[str], links: Iterable[tuple[str, str]], *,
     return {
         "factors": n, "links": len(edges), "parts": len(pieces), "communities": len(groups),
         "modularity": round(modularity, 6), "weighted": weights is not None, "unweighted": unweighted,
+        "eigenvector_settled": eigen_settled,
         "outcomes": [i for i in ids if i in wanted], "by_factor": rows,
     }
 

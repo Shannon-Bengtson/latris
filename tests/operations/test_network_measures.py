@@ -4,6 +4,7 @@ weights and unconnected parts, what drives a factor and the shortest path; and t
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pytest
@@ -77,6 +78,32 @@ def test_eigenvector_centrality_ignores_direction_and_is_scaled_in_each_part() -
     # Reversing every link changes nothing: direction is not read.
     back = _by(nm.measures(IDS, [(b, a) for a, b in LINKS]))
     assert {k: r["eigenvector"] for k, r in back.items()} == {k: r["eigenvector"] for k, r in by.items()}
+
+
+def test_eigenvector_centrality_is_right_on_a_map_that_settles_slowly() -> None:
+    """A chain of n factors has a known answer, sin(kπ / (n + 1)), and takes thousands of steps to reach:
+    stopping at a fixed number of steps left the third decimal wrong."""
+    n = 60
+    ids = [str(k) for k in range(1, n + 1)]
+    p = nm.measures(ids, list(zip(ids, ids[1:], strict=False)))
+    top = math.sin((n // 2) * math.pi / (n + 1))
+    assert p["eigenvector_settled"]
+    for k, row in enumerate(p["by_factor"], start=1):
+        assert row["eigenvector"] == pytest.approx(math.sin(k * math.pi / (n + 1)) / top, abs=2e-6), k
+
+
+def test_a_part_that_has_not_settled_is_said_so_and_never_passed_off_as_exact(clinic: Path, monkeypatch) -> None:
+    assert for_types.analyse("fcm", root=clinic)["eigenvector_settled"]
+    monkeypatch.setattr(nm, "EIGEN_WORK", 1)  # one step
+    payload = for_types.analyse("fcm", root=clinic)
+    assert not payload["eigenvector_settled"]
+    _, kind = formalisms.result_kind("fcm-network")
+    assert nm.NOT_SETTLED in kind.render(payload)
+    out: dict[str, list[str]] = {"key_findings": [], "assumptions_limitations": []}
+    kind.claims(payload, out)
+    assert nm.NOT_SETTLED in out["assumptions_limitations"]
+    shown = CliRunner().invoke(app, ["analyse", "network", "--type", "fcm", "--no-record"])
+    assert shown.exit_code == 0 and "had not settled" in " ".join(shown.output.split())
 
 
 def test_communities_are_the_two_loops_and_never_span_parts() -> None:

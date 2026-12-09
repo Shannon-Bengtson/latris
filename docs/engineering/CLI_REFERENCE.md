@@ -97,7 +97,7 @@ Errors print `{"error": ..., "type": ...}` with the usual exit codes (1 for
 not-found / git / sync errors, 2 for invalid input). Supported today:
 `node add|list|show|rename|remove`, `edge add|list|remove`, `attr set`,
 `view set|role`, `ref add|list`, `evidence add|check`, `check coherence|integrity|structure`, `gate`, `build`, `init`, `docs`,
-`analyse loops|propagate|drivers|paths|shortest-path|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose`,
+`analyse loops|propagate|drivers|paths|shortest-path|network|influence|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose`,
 `bn` (setters, `state-spaces`, `cpts`, `marginals`, `query`, `sensitivity`), `sd` (every command; it prints
 what its route answers, e.g. `sd simulate`'s `{success, baseline, comparison, run_id}`, thinned with
 `--max-points N`) and `fcm`

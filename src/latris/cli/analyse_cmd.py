@@ -234,6 +234,10 @@ def _network(r: Any, sha: str | None) -> None:
         names = ", ".join(f.variable for f in r.by_factor if f.community == n)
         console.print(f"  {n}. {escape(names)}", soft_wrap=True)
     console.print()
+    if not r.eigenvector_settled:
+        from latris.operations.network_measures import NOT_SETTLED
+        console.print(f"[yellow]{escape(NOT_SETTLED)}[/yellow]", soft_wrap=True)
+        console.print()
     for name, text in r.definitions.items():
         console.print(f"[dim]{escape(name)}: {escape(text)}[/dim]", soft_wrap=True)
     _recorded(sha, r.run_id)
