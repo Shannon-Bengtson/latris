@@ -391,7 +391,9 @@ number, and comment `/review` once more: the second round reads your reply
 and says which findings still stand. Two rounds is the limit, with one
 exception: when the second round left findings and you fixed every one of
 them, comment `/review again`, once, so the label says what the code is now
-and not what it was. The script refuses an agent a round after that one.
+and not what it was. The script refuses an agent a round after that one; it
+knows an agent's request by the line every agent ends its comments with
+(`AGENTS.md` → "Sign what you post").
 What is still disputed is the founder's to decide (the founder can ask for
 any number of rounds with `/review again`), and the morning digest shows the
 label. Never edit a review label by hand, and never weaken a test to settle
