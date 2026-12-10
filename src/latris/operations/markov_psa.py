@@ -27,6 +27,7 @@ from latris.operations.psa import (
     evppi_rows,
     span_of,
     summary_of,
+    threshold_rows,
     with_cycles,
 )
 from latris.repo.project import require_project
@@ -330,9 +331,12 @@ def fixed(m: Any, scalar: dict[str, ParameterUncertainty], sets: dict[str, Any],
     return fixed
 
 
-def psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
+def psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs", thresholds: list[str] | None = None,
                root: Path | None = None) -> dict[str, Any]:
     """Sample every Markov input with a range; costs and outcomes per strategy, the CEAC and the EVPI.
+
+    ``thresholds`` ("Treatment cost < 5000 [units]") adds the share of the runs in which a strategy's cost or
+    outcome (or, at a willingness to pay, the best strategy's net monetary benefit over the next) meets each.
 
     The draws and the model's evaluation are the shared Monte Carlo's (``operations/monte_carlo.py``); the
     decision's own results (the CEAC, EVPI, EVPPI) are here."""
@@ -380,8 +384,11 @@ def psa(*, runs: int = 1000, seed: int = 1234, sampling: str = "lhs",
 
     target, driver_target = _mk_decision(payload, names, cost, out, s.wtp, s.outcome_units, evppi)
     drivers = _mk_drivers(m, scalar, sets, labels, points, leaving, draws, [float(v) for v in target])
+    outcomes = {f"{n} {ou}" for n in names}  # the rest are costs, or a net monetary benefit in money
+    units = {c: (s.outcome_units if c in outcomes else s.cost_units) or "" for c in columns}
     payload.update(driver_target=driver_target, drivers=drivers, fixed=fixed(m, scalar, sets, leaving),
-                   correlations=correlation_rows("markov", paths, labels))
+                   correlations=correlation_rows("markov", paths, labels),
+                   **threshold_rows(columns, thresholds, units))
     return payload
 
 

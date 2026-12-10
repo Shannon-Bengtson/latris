@@ -1021,7 +1021,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - Start from the library: `latris replicate list` lists textbook models rebuilt in Latris (every model type), each with its source and the results it must reproduce; `latris init <folder> --from <id>` makes one a project of your own, analyses run, with the results its source reports as its first tests (`latris test list`; if one says the result it reads is out of date after you change the model, run that analysis again, then `latris test run`). Good for showing someone what a model type does before building theirs. In such a project, `latris replicate changed` says what the library model says differently now (after an upgrade); `--ask` raises a question about each difference and changes nothing else.
 - Build a whole model in one step: `latris build --spec model.yaml` (YAML or JSON; `-` reads stdin) adds factors, links with polarity and reasons, sources, citations, assumptions (with target and rationale), questions, proposed findings, challenges, interpretation prose and the outcome as one commit, after checking the whole spec — `latris build --help` lists every key. Mark the outcome with `outcome:` (or `latris view role cld "<factor>" outcome`) so it isn't suggested as an intervention point.
 - Bring in or hand over a model in another tool's format: `latris import links.csv --format links-csv` reads a link list (CSV columns `from`, `to`, `polarity`, `weight`, `kind`, `confidence`, `rationale`, `description`; `source` and `target` are read as `from` and `to`) as one commit, recorded as imported; `latris export model --format links-csv` writes one and lists what it leaves out. `matrix-csv` (an adjacency matrix: `+`, `-`, a weight from -1 to 1, or `x` in each cell) and `graphml` work the same way. `latris export formats` lists the formats.
-- Quantify and stress-test: system dynamics scenarios (`latris sd set-scenario NAME --set "Var=value"`, compared by `sd simulate --scenario NAME`), uncertainty ranges (`range set <node> triangular --min --mode --max`) feeding `analyse uncertainty` (percentile bands, seeded; `--threshold "Stock < 30 at 10"` gives the share of runs that meet a threshold; an equation model, fault tree, bow-tie and event tree take `--threshold "Output < value"` too; `sd compare Water -s OptionA --threshold "Water < 60 at 10"` gives each option's share and its paired difference from its reference's) and `analyse sensitivity -m tornado --variable <variable>` (tornado, unreviewed values flagged), and `sd loops` (which feedback loop dominates, when). Calibrate to data: `sd calibrate <dataset> --time COL --fit "Rate" --fit Stock [--log] [--apply]` (least squares; estimates with 95% intervals and cautions; elicited values never fitted; applied values data-derived). Results — and `bn query` posteriors — are recorded; the client report shows the latest of each with charts in the hosted report, and they become interpretation claims. A `latris link` carries the parameters and analyses and recomputes them on opening; `latris build --spec` takes `sd:`, `bn:` and `analyses:` blocks.
+- Quantify and stress-test: system dynamics scenarios (`latris sd set-scenario NAME --set "Var=value"`, compared by `sd simulate --scenario NAME`), uncertainty ranges (`range set <node> triangular --min --mode --max`) feeding `analyse uncertainty` (percentile bands, seeded; `--threshold "Stock < 30 at 10"` gives the share of runs that meet a threshold; an equation model, fault tree, bow-tie and event tree take `--threshold "Output < value"` too, and a decision tree's PSA an option's expected value and a Markov model's a strategy's cost or outcome; `sd compare Water -s OptionA --threshold "Water < 60 at 10"` gives each option's share and its paired difference from its reference's) and `analyse sensitivity -m tornado --variable <variable>` (tornado, unreviewed values flagged), and `sd loops` (which feedback loop dominates, when). Calibrate to data: `sd calibrate <dataset> --time COL --fit "Rate" --fit Stock [--log] [--apply]` (least squares; estimates with 95% intervals and cautions; elicited values never fitted; applied values data-derived). Results — and `bn query` posteriors — are recorded; the client report shows the latest of each with charts in the hosted report, and they become interpretation claims. A `latris link` carries the parameters and analyses and recomputes them on opening; `latris build --spec` takes `sd:`, `bn:` and `analyses:` blocks.
 - Bayesian networks: soft evidence `latris bn query -s "Node=state:0.8"` (afterwards the node is 80% that state; `--likelihood` for likelihood ratios), the most likely explanation `latris bn explain -e "Node=state"` (MPE; `--over` for MAP), and probabilistic sensitivity — `latris range set <node> --n 20` ("worth 20 observations") then `latris analyse uncertainty --target <node>` (point estimate with 50%/95% intervals and which tables drive them). All recorded for the report and carried by `latris link`.
 - Links true by definition or accounting (departures reduce active volunteers): `confidence: by-definition` in a build spec, or `latris attr set <link> confidence by-definition`. They need no source, don't count against coverage, and the figure draws them solid, not as unproven.
 - Checking a source: `latris evidence check "<from> -> <to>" polarity <bibkey> supports|against|off-topic --rationale "..."` records whether the source supports the claim (`--by ai` when an agent runs it; `--by human --confirmed-by-person` when the person read it and told you what it says). Until then reports say "not yet checked against the source". A person's check is recorded as the check (who and when); an AI's sets the verdict and is not a person's check.
@@ -12527,6 +12527,116 @@ independently, each once per run.
 recorded · run analysis-run_01KE7… · commit 2d9308fdd3
 ```
 
+_Asked as a chance: `--threshold` gives the share of the runs in which a strategy's cost or outcome meets a stated value, with its Monte Carlo standard error — here, how likely the drug is to cost under £16,000 a person and to give more than 9 QALYs. A decision tree's PSA takes it on an option's expected value._
+
+### `latris analyse uncertainty --type markov --runs 1000 --threshold New drug cost < 16000 £ --threshold New drug QALY > 9`
+
+```
+markov-psa
+
+At £20,000 per QALY, New drug is the most cost-effective in 88% of 1000 runs;   
+the expected value of perfect information is £879 per person; probabilistic ICER
+of New drug vs Standard care £4,350 per QALY; the net monetary benefit of New   
+drug over Standard care depends most on P(Healthy → Sick) (rank correlation     
++0.90); New drug cost < 16000 £: 65% of runs (651 of 1000; ±1.5 points); New    
+drug QALY > 9 QALY: 72% of runs (721 of 1000; ±1.4 points).                     
+
+                                                                           
+ Strategy       Mean cost  Cost, 90% of runs  Mean QALY  QALY, 90% of runs 
+ ───────────────────────────────────────────────────────────────────────── 
+ New drug       £15,482    £13,084 – £18,283  9.229      8.472 – 9.927     
+ Standard care  £11,447    £8,927 – £14,354   8.301      6.930 – 9.825     
+                                                                           
+
+Incremental analysis on the probabilistic means:                                
+
+                                                           
+ Strategy       Status    ICER                             
+ ───────────────────────────────────────────────────────── 
+ Standard care  frontier  —                                
+ New drug       frontier  £4,350 per QALY vs Standard care 
+                                                           
+
+Probability each strategy is the most cost-effective, by willingness to pay per 
+QALY (the acceptability curve), the strategy with the highest expected net      
+benefit, and the EVPI per person:                                               
+
+                                                                             
+ Willingness to pay per QALY  New drug  Standard care  Choose         EVPI   
+ ─────────────────────────────────────────────────────────────────────────── 
+ £0                           0%        100%           Standard care  £-0    
+ £12,500                      85%       15%            New drug       £764   
+ £25,000                      90%       10%            New drug       £978   
+ £37,500                      91%       9%             New drug       £1,250 
+ £50,000                      91%       9%             New drug       £1,532 
+                                                                             
+
+The share of the runs that meet each threshold (± its Monte Carlo standard      
+error):                                                                         
+
+                                                              
+ Threshold                Runs that meet it  Share            
+ ──────────────────────────────────────────────────────────── 
+ New drug cost < 16000 £  651 of 1000        65% ± 1.5 points 
+ New drug QALY > 9 QALY   721 of 1000        72% ± 1.4 points 
+                                                              
+
+What knowing each input exactly before choosing would be worth per person, the  
+rest still uncertain (partial EVPI; all of them together: £879):                
+
+                                                                               
+ Input                                                            Partial EVPI 
+ ───────────────────────────────────────────────────────────────────────────── 
+ P(Healthy → Sick) and P(Healthy → Sick) under New drug together  £879         
+ P(Healthy → Sick)                                                £756         
+ P(Healthy → Sick) under New drug                                 £0           
+ P(Sick → Dead), cycle 1 in the state                             £0           
+ Sick cost                                                        £0           
+ Sick utility                                                     £0           
+                                                                               
+
+What drives the net monetary benefit of New drug over Standard care: each       
+uncertain input's range and its rank correlation with it.                       
+
+                                                                                
+                                 Rank                                           
+ Input           Range           correlation     Why this range   Range checked 
+ ────────────────────────────────────────────────────────────────────────────── 
+ P(Healthy →     beta            +0.90           mean 0.1, sd     unverified    
+ Sick)           (5th–95th:                      0.02                           
+                 0.06925 –                                                      
+                 0.1348)                                                        
+ P(Healthy →     beta            +0.47           mean 0.06, sd    unverified    
+ Sick) under     (5th–95th:                      0.015; trial                   
+ New drug        0.03748 –                       arm, 95% CI                    
+                 0.08652)                        0.03–0.09                      
+ Sick utility    beta            -0.06           mean 0.6, sd     unverified    
+                 (5th–95th:                      0.05                           
+                 0.5165 –                                                       
+                 0.6811)                                                        
+ P(Sick →        beta            +0.05           mean 0.35, sd    unverified    
+ Dead), cycle 1  (5th–95th:                      0.05                           
+ in the state    0.2696 –                                                       
+                 0.4342)                                                        
+ Sick cost       gamma           -0.02           mean 3000, sd    unverified    
+                 (5th–95th:                      600                            
+                 2,086 – 4,050)                                                 
+                                                                                
+
+Sampled together: P(Healthy → Sick) and P(Healthy → Sick) under New drug (rank  
+correlation +0.8: both estimated in the same registry cohort).                  
+
+Held at their point value (no range given): P(Healthy → Dead), P(Sick → Dead),  
+Dead cost, Dead utility, Healthy cost, Healthy cost under New drug, Healthy     
+utility, Healthy → Dead hazard rate, Healthy → Dead hazard shape, P(Healthy →   
+Sick), from cycle 6 under New drug, Healthy cost, from cycle 6 under New drug.  
+
+1000 runs, Latin hypercube sampling, seed 1234. The other inputs are sampled    
+independently, each once per run.                                               
+
+recorded · run analysis-run_01KE7… · commit cf3adf27dd
+```
+
 _Morris screening ranks the same inputs in far fewer runs: μ* for influence, σ for interaction._
 
 ### `latris analyse sensitivity --type markov --method morris -n 10`
@@ -12567,13 +12677,13 @@ P(Healthy → Sick) under New drug is ignored (Sobol and Morris need independent
 inputs; the PSA honours it). 60 model runs (Morris, 10 trajectories), seed 1234.
 Inputs vary independently, each over its whole distribution.                    
 
-recorded · run analysis-run_01KE7… · commit 1dc89bbff3
+recorded · run analysis-run_01KE7… · commit 5ef9670f81
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit a1ba58c31b
+initialised 10 section(s) · commit 4ffb3d12ac
   · interpret-section_01  structural_summary (markov)  state=claims_only
   · interpret-section_01  key_findings (markov)  state=claims_only
   · interpret-section_01  sensitivity (markov)  state=claims_only
@@ -12589,7 +12699,7 @@ initialised 10 section(s) · commit a1ba58c31b
 ### `latris interpret show sensitivity --model-type markov`
 
 ```
-sensitivity (markov) · interpret-section_01KE7AR4CGR2VS16X5H7NVHFQM · 
+sensitivity (markov) · interpret-section_01KE7AR4CHBJY87085G05P5DKW · 
 state=claims_only
 
 Claims
@@ -12601,7 +12711,9 @@ worth more than £3,938 — its ICER is the threshold.
 runs; the expected value of perfect information is £879 per person; 
 probabilistic ICER of New drug vs Standard care £4,350 per QALY; the net 
 monetary benefit of New drug over Standard care depends most on P(Healthy → 
-Sick) (rank correlation +0.90).
+Sick) (rank correlation +0.90); New drug cost < 16000 £: 65% of runs (651 of 
+1000; ±1.5 points); New drug QALY > 9 QALY: 72% of runs (721 of 1000; ±1.4 
+points).
   4. Morris screening of net monetary benefit of New drug over Standard care 
 over 60 runs (10 trajectories): most influential P(Healthy → Sick) (μ* 6.2e+04),
 P(Healthy → Sick) under New drug (μ* 2.99e+04), Sick cost (μ* 875); interacting 
@@ -12616,7 +12728,7 @@ _Survival extrapolation. The progression rates were typed in, but the trial behi
 ### `latris data add /tmp/latris_demo_trial.csv --name trial --description Time to falling sick in the drug's trial, one row per person (synthetic).`
 
 ```
-added dataset trial: 400 rows, 3 columns · commit 28aaa6f1d4
+added dataset trial: 400 rows, 3 columns · commit 4dc61cb694
 ```
 
 ### `latris markov fit-survival trial --time years --event sick --group arm --reference standard --link Healthy -> Sick --strategy drug=New drug --ranges`
@@ -12643,7 +12755,7 @@ Survival fitted to trial (117 events in 400): best by AIC exponential (rate
 │ drug     │ weibull     │ 0.024       │ 11.54  │ 0.762 │ 0.554 │ 0.277 │
 │ drug     │ gompertz    │ 0.023       │ 10.27  │ 0.762 │ 0.513 │ 0.125 │
 └──────────┴─────────────┴─────────────┴────────┴───────┴───────┴───────┘
-Recorded as run analysis-run_01KE7AR4D2R1B17A57D0QKXTW3 · commit ec6daed09c
+Recorded as run analysis-run_01KE7AR4D3R26ZHX5C43Z8JPRZ · commit e7eb3e3515
 Wrote the fit onto the transition: 5 commit(s)
 ```
 
@@ -12704,7 +12816,7 @@ Transitions per cycle
 │ Standard care │ £11,512 │ 7.660 │ frontier │                       — │
 └───────────────┴─────────┴───────┴──────────┴─────────────────────────┘
 
-recorded · commit 1db7a8cdbb
+recorded · commit be10d6a64e
 ```
 
 
@@ -15391,7 +15503,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   the runs, the incremental analysis on the means, the cost-effectiveness
   acceptability curve and EVPI over a willingness-to-pay grid, and the
   probability the chosen strategy is cost-effective at the stated
-  willingness to pay. Spearman rank correlation names the inputs driving
+  willingness to pay. For a stated threshold (`--threshold "Launch < 0"`,
+  `--threshold "New drug cost < 5000"`), the share of the runs in which an
+  option's expected value, or a strategy's cost or outcome, meets it, with
+  its binomial standard error. Spearman rank correlation names the inputs driving
   the decision (the best option's advantage, or its net monetary benefit,
   over the runner-up). The partial EVPI of each input — what knowing it
   alone before choosing is worth — comes from the same runs, without

@@ -15,7 +15,15 @@ from typing import Any
 from latris.operations import monte_carlo as mc
 from latris.operations import ranges as rg
 from latris.operations._resolve import resolve_target
-from latris.operations.psa import cell, check_runs, correlation_rows, describe_cell, evppi_rows, summary_of
+from latris.operations.psa import (
+    cell,
+    check_runs,
+    correlation_rows,
+    describe_cell,
+    evppi_rows,
+    summary_of,
+    threshold_rows,
+)
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -150,9 +158,12 @@ def fixed(t, used: set[str]) -> list[str]:
     return sorted(out)
 
 
-def psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
+def psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", thresholds: list[str] | None = None,
            root: Path | None = None) -> dict[str, Any]:
     """Sample every decision-tree input with a range; each option's expected value, how often it's best, EVPI.
+
+    ``thresholds`` ("Launch < 100 [units]") adds the share of the runs in which an option's expected value (or
+    the best option's advantage over the next) meets each.
 
     The draws and the tree's evaluation are the shared Monte Carlo's (``operations/monte_carlo.py``, on the
     type's uncertainty problem); what is the decision's own (EVPI, EVPPI, the rival) is here."""
@@ -226,6 +237,7 @@ def psa(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs",
         "driver_target": driver_target, "drivers": drivers,
         "fixed": fixed(t, set(scalar)),
         "correlations": correlation_rows("decision_tree", paths, labels),
+        **threshold_rows(columns, thresholds, dict.fromkeys(columns, t.settings.units or "")),
     }
 
 

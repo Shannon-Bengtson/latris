@@ -1059,7 +1059,8 @@ ANALYSIS_OPTIONS: dict[str, AnalysisOption] = {
     "variables": _o("Report these factors", "Factors to report (default: the stocks).", input="factors"),
     "thresholds": _o("Chance of meeting a threshold", "Each 'Factor < value [units] [at T]' (or >, <=, >=): the "
                      "share of the runs that meet it (system dynamics: at time T, or at the end of the run; comparing "
-                     "options, each option's share and its difference from its reference's)."),
+                     "options, each option's share and its difference from its reference's; a decision tree: an "
+                     "option's expected value; a Markov model: a strategy's cost or outcome)."),
     "variable": _o("Factor measured", "The factor whose result is measured.", input="factor"),
     "metric": _o("Measure",
         "final | peak | peak-time | min | mean | total | at:T (the value at time T).", input="metric"),
@@ -1537,6 +1538,9 @@ class PsaAnalysis(_Draws):
     each choice is best, the acceptability curve (Markov) and the expected value of perfect information."""
 
     kind: Literal["dt_psa", "markov_psa"]
+    # Each 'Output < value [units]' (or >, <=, >=): the share of the runs that meet it (an option's expected
+    # value; a strategy's cost or outcome; the net benefit of the best over the next).
+    thresholds: list[str] = Field(default_factory=list)
 
 
 class EqEvaluateAnalysis(_Analysis):
