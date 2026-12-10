@@ -84,6 +84,7 @@ def _fixture(base: Path) -> Path:
     _formalisms(root)
     _dag(root)
     _lineage(root)
+    _interpret(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
 
@@ -100,6 +101,20 @@ def _elicitation(root: Path, burnout: str) -> None:
         elicitation.start_session("delphi", "Alice", ["Dr A"], [(burnout, "confidence")],
                                   held_at=date(2026, 1, 2), root=root)
     elicitation.add_round(EXAMPLE_SESSION, "Dr A", "medium", root=root)
+
+
+def _interpret(root: Path) -> None:
+    """Two drafts of answer_to_question's prose, the earlier with the ID the restore example names."""
+    from unittest import mock
+
+    from latris.operations import interpret
+    from latris.operations.specs.interpret import EXAMPLE_PROSE_VERSION
+
+    with mock.patch.object(interpret, "new_id", lambda _kind: EXAMPLE_PROSE_VERSION):
+        interpret.update_prose(interpret.resolve_section("answer_to_question", root=root).id,
+                               "An earlier draft.", source="ai", root=root)
+    interpret.update_prose(interpret.resolve_section("answer_to_question", root=root).id, "The current draft.",
+                           root=root)
 
 
 def _lineage(root: Path) -> None:

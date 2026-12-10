@@ -50,7 +50,10 @@ jobs:
           repository: Shannon-Bengtson/latris
           ref: main
           persist-credentials: false
-          sparse-checkout: scripts/pr_review.py
+          # CLAUDE.md for its section on what an author may decide alone, which the reviewer is given
+          sparse-checkout: |
+            scripts/pr_review.py
+            CLAUDE.md
           sparse-checkout-cone-mode: false
 
       - name: Review

@@ -531,7 +531,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   the runs, the incremental analysis on the means, the cost-effectiveness
   acceptability curve and EVPI over a willingness-to-pay grid, and the
   probability the chosen strategy is cost-effective at the stated
-  willingness to pay. Spearman rank correlation names the inputs driving
+  willingness to pay. For a stated threshold (`--threshold "Launch < 0"`,
+  `--threshold "New drug cost < 5000"`), the share of the runs in which an
+  option's expected value, or a strategy's cost or outcome, meets it, with
+  its binomial standard error. Spearman rank correlation names the inputs driving
   the decision (the best option's advantage, or its net monetary benefit,
   over the runner-up). The partial EVPI of each input — what knowing it
   alone before choosing is worth — comes from the same runs, without

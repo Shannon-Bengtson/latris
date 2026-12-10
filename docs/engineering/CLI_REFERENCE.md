@@ -40,7 +40,7 @@ one are by command group.
 | **Test** | `test add`, `test add-implied`, `test confirm`, `test edit`, `test implied`, `test kinds`, `test list`, `test remove`, `test retire`, `test run`, `test show`, `test waive` |
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding edit`, `finding list`, `finding remove`, `finding show` |
-| Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret sections`, `interpret set-prose`, `interpret show` |
+| Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret restore-prose`, `interpret sections`, `interpret set-prose`, `interpret show` |
 | Communicate: Report | `export md`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
 | Communicate: Sharing | `export formats`, `export model`, `export spec`, `link`, `sync link`, `sync report-link` |
@@ -97,7 +97,7 @@ Errors print `{"error": ..., "type": ...}` with the usual exit codes (1 for
 not-found / git / sync errors, 2 for invalid input). Supported today:
 `node add|list|show|rename|remove`, `edge add|list|remove`, `attr set`,
 `view set|role`, `ref add|list`, `evidence add|check`, `check coherence|integrity|structure`, `gate`, `build`, `init`, `docs`,
-`analyse loops|propagate|drivers|paths|shortest-path|network|influence|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose`,
+`analyse loops|propagate|drivers|paths|shortest-path|network|influence|d-sep|blanket|adjustment-sets`, `interpret initialise|list|show|set-prose|restore-prose`,
 `bn` (setters, `state-spaces`, `cpts`, `marginals`, `query`, `sensitivity`), `sd` (every command; it prints
 what its route answers, e.g. `sd simulate`'s `{success, baseline, comparison, run_id}`, thinned with
 `--max-points N`) and `fcm`
@@ -600,8 +600,8 @@ latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|rand
     # time. The type's own analysis: a Monte Carlo (ft-, bt-, et-, eq-, sd-, bn-monte-carlo) or, for a decision
     # tree or Markov model, a PSA (dt-psa, markov-psa). --option passes any other option of it
     # (`GET /api/analyses` lists them), JSON where it parses. --threshold (<, >, <=, >=; system dynamics, an
-    # equation model, a fault tree, bow-tie or event tree) gives the share of the runs in which that output
-    # meets it, with its Monte Carlo standard error; system dynamics takes a variable, at T or at the end
+    # equation model, a fault tree, bow-tie or event tree, a decision tree's option or a Markov strategy's cost
+    # or outcome) gives the share of the runs in which that output meets it, with its Monte Carlo standard error; system dynamics takes a variable, at T or at the end
 latris analyse sensitivity [--type T] --method sobol|morris|tornado|sweep [-n N] [--seed S] [--output R]
     [--target R] [--variable V --metric M --pct P (SD)] [--state S -e "Factor=state" ... (BN)]
     [--input I --low X --high X --steps N (equation model sweep)] [--set ...] [--option ...] [--no-record]
@@ -1362,6 +1362,7 @@ latris interpret generate-prose <section>  # AI prose for one section
 latris interpret generate-all          # AI prose for all sections
 latris interpret show <section|type>   # a section's claims and prose (e.g. answer_to_question)
 latris interpret set-prose <section|type> "..." [--by human|ai]   # write the prose yourself
+latris interpret restore-prose <section|type> <version>   # bring back an earlier version (`show` lists them), as a new version
 ```
 
 ## Sync (collaboration)
