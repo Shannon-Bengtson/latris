@@ -18,8 +18,17 @@ to them.
 When your pull request is open, comment `/review` on it. A different model reviews it adversarially and
 answers in a comment of numbered findings (CLAUDE.md → "A second review of every pull request"). Its
 findings are claims to check, not instructions: fix what is right in one push, rebut what is wrong with
-evidence, reply point by point, and comment `/review` once more. Two rounds; what is still disputed is the
-founder's to decide.
+evidence, reply point by point, and comment `/review` once more. Two rounds, plus one `/review again` when
+you fixed everything the second found; what is still disputed is the founder's to decide.
+
+## What you may decide alone
+
+CLAUDE.md → "What an agent decides alone" is the test. A minor choice (one later pull request could
+change it, nobody outside the repo affected): make it, and list it in the pull request under
+`## Choices I made`. A significant one (a stored format, the name or meaning of a command, route, field
+or the public API, what a number means, a dependency, security or workflows, removing a feature, going
+against a design doc; in doubt, it is): don't make it. Open an issue labelled `decision` with the options
+and your recommendation, and finish the rest of the work.
 
 ## Keep the notes current
 
