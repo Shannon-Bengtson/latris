@@ -110,7 +110,8 @@ def fit_soft_evidence(
             if n == skip:
                 continue
             if n in out:
-                out[n] = {s: out[n].get(s, 0.0) * w.get(s, 0.0) for s in set(out[n]) | set(w)}
+                # In the states' own order, not a set's (which changes from run to run).
+                out[n] = {s: out[n].get(s, 0.0) * w.get(s, 0.0) for s in dict.fromkeys([*out[n], *w])}
             else:
                 out[n] = dict(w)
         return out
