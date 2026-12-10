@@ -178,6 +178,50 @@ def test_the_example_never_deletes_a_folder_it_did_not_make(tmp_path: Path):
     assert not ours.exists()
 
 
+def test_the_example_clears_its_folder_with_git_read_only_files_in_it(tmp_path: Path):
+    """Git writes its objects read-only; Windows won't delete those unless the bit is cleared first."""
+    import stat
+
+    from worked_example.worked_example import claim_demo_dir, release_demo_dir
+
+    ours = tmp_path / "ours"
+    lock = claim_demo_dir(ours)
+    objects = ours / "project" / ".git" / "objects" / "ab"
+    objects.mkdir(parents=True)
+    for name in ("cdef", "0123"):
+        (objects / name).write_bytes(b"blob")
+        (objects / name).chmod(stat.S_IREAD)
+    (ours / "notes.txt").write_text("x", encoding="utf-8")
+    (ours / "notes.txt").chmod(stat.S_IREAD)
+    release_demo_dir(ours, lock)
+    assert not ours.exists()
+    release_demo_dir(ours, claim_demo_dir(ours))  # and the next run starts clean
+
+
+def test_a_folder_that_could_not_be_cleared_keeps_its_mark(tmp_path: Path, monkeypatch):
+    """If a file can't go (Windows: still open), the mark stays, so the next run clears the rest."""
+    from worked_example import worked_example as we
+
+    ours = tmp_path / "ours"
+    lock = we.claim_demo_dir(ours)
+    (ours / "stuck.txt").write_text("x", encoding="utf-8")
+    real_unlink = Path.unlink
+
+    def refuse(self: Path, *a, **k):  # noqa: ANN002, ANN003 — Path.unlink's signature
+        if self.name == "stuck.txt":
+            raise PermissionError("in use")
+        return real_unlink(self, *a, **k)
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    we.release_demo_dir(ours, lock)
+    assert (ours / we._MARK).is_file() and (ours / "stuck.txt").exists()
+    with pytest.raises(RuntimeError, match="still in use"):
+        we.claim_demo_dir(ours)
+    monkeypatch.setattr(Path, "unlink", real_unlink)
+    we.release_demo_dir(ours, we.claim_demo_dir(ours))
+    assert not ours.exists()
+
+
 _HOLD = """
 import sys, time
 from pathlib import Path

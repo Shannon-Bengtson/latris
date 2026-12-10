@@ -20,7 +20,7 @@ import hashlib
 import json
 import os
 import re
-import shutil
+import stat
 import tempfile
 import textwrap
 import time
@@ -161,7 +161,8 @@ def claim_demo_dir(demo_dir: Path) -> DemoLock:
         if demo_dir.exists():
             if not (demo_dir / _MARK).is_file():
                 raise RuntimeError(f"{demo_dir} exists and isn't the worked example's; move it, or pass another demo_dir")
-            shutil.rmtree(demo_dir)  # a leftover of a run that ended without clearing it
+            if not _clear_demo_dir(demo_dir):  # a leftover of a run that ended without clearing it
+                raise RuntimeError(f"couldn't clear {demo_dir}: a file in it is still in use")
         demo_dir.mkdir()
         (demo_dir / _MARK).write_text("made by worked_example.py\n", encoding="utf-8")
     except BaseException:
@@ -174,9 +175,36 @@ def release_demo_dir(demo_dir: Path, lock: DemoLock) -> None:
     """Remove the folder this run made, then let the next run have it."""
     try:
         if (demo_dir / _MARK).is_file():
-            shutil.rmtree(demo_dir, ignore_errors=True)
+            _clear_demo_dir(demo_dir)
     finally:
         lock.unlock()
+
+
+def _clear_demo_dir(demo_dir: Path) -> bool:
+    """Delete the example's folder, its mark last; whether it is gone.
+
+    Git writes its objects read-only, which a plain delete skips on Windows (``remove_tree``
+    clears the bit). The mark goes only once everything else has: a folder that couldn't be
+    cleared keeps it, so the next run knows the folder is the example's and clears the rest.
+    """
+    from latris.repo.git import remove_tree
+
+    for child in demo_dir.iterdir():
+        if child.name == _MARK:
+            continue
+        if child.is_dir() and not child.is_symlink():
+            remove_tree(child)
+        else:
+            try:
+                child.chmod(stat.S_IWRITE)
+                child.unlink()
+            except OSError:
+                pass
+    if any(child.name != _MARK for child in demo_dir.iterdir()):
+        return False
+    (demo_dir / _MARK).unlink()
+    demo_dir.rmdir()
+    return True
 
 
 @dataclass
