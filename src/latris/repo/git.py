@@ -493,14 +493,16 @@ def remove_tree(path: Path) -> None:
     """Delete *path* recursively, best effort — including git's read-only object files.
 
     On Windows git writes its objects read-only and a plain ``shutil.rmtree`` fails on them
-    (silently, with ``ignore_errors``); clear the bit and retry each one.
+    (silently, with ``ignore_errors``); clear the bit and retry each one. The write bit is added
+    to what the path has, not put in its place: on Linux and macOS a folder left with only it
+    can't be read or entered, so whatever couldn't be deleted would be locked away.
     """
     import stat
     import sys
 
     def _retry(func, p, _exc):  # noqa: ANN001 — shutil's callback signature
         try:
-            os.chmod(p, stat.S_IWRITE)
+            os.chmod(p, os.lstat(p).st_mode | stat.S_IWRITE)
             func(p)
         except OSError:
             pass
