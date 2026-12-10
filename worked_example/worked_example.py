@@ -192,14 +192,16 @@ def _clear_demo_dir(demo_dir: Path) -> bool:
     for child in demo_dir.iterdir():
         if child.name == _MARK:
             continue
-        if child.is_dir() and not child.is_symlink():
-            remove_tree(child)
-        else:
-            try:
+        try:
+            if child.is_symlink():
+                child.unlink()  # the link itself: its target is left as it is
+            elif child.is_dir():
+                remove_tree(child)
+            else:
                 child.chmod(stat.S_IWRITE)
                 child.unlink()
-            except OSError:
-                pass
+        except OSError:
+            pass  # still there, so the check below keeps the mark
     if any(child.name != _MARK for child in demo_dir.iterdir()):
         return False
     (demo_dir / _MARK).unlink()

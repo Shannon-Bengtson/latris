@@ -205,21 +205,53 @@ def test_a_folder_that_could_not_be_cleared_keeps_its_mark(tmp_path: Path, monke
     ours = tmp_path / "ours"
     lock = we.claim_demo_dir(ours)
     (ours / "stuck.txt").write_text("x", encoding="utf-8")
-    real_unlink = Path.unlink
+    (ours / "project").mkdir()
+    (ours / "project" / "open.db").write_text("x", encoding="utf-8")
+    real_unlink, real_remove = Path.unlink, os.remove
 
     def refuse(self: Path, *a, **k):  # noqa: ANN002, ANN003 — Path.unlink's signature
         if self.name == "stuck.txt":
             raise PermissionError("in use")
         return real_unlink(self, *a, **k)
 
+    def refuse_nested(p, *a, **k):  # noqa: ANN001, ANN002, ANN003 — os.remove's signature
+        if str(p).endswith("open.db"):
+            raise PermissionError("in use")
+        return real_remove(p, *a, **k)
+
     monkeypatch.setattr(Path, "unlink", refuse)
-    we.release_demo_dir(ours, lock)
-    assert (ours / we._MARK).is_file() and (ours / "stuck.txt").exists()
+    monkeypatch.setattr(os, "remove", refuse_nested)  # what rmtree deletes a file with
+    monkeypatch.setattr(os, "unlink", refuse_nested)
+    we.release_demo_dir(ours, lock)  # neither the top-level nor the nested file raises out of it
+    assert (ours / we._MARK).is_file() and (ours / "stuck.txt").exists() and (ours / "project" / "open.db").exists()
     with pytest.raises(RuntimeError, match="still in use"):
         we.claim_demo_dir(ours)
-    monkeypatch.setattr(Path, "unlink", real_unlink)
+    monkeypatch.undo()
     we.release_demo_dir(ours, we.claim_demo_dir(ours))
     assert not ours.exists()
+
+
+def test_a_link_in_the_folder_is_removed_and_its_target_left_alone(tmp_path: Path):
+    import stat
+
+    from worked_example.worked_example import claim_demo_dir, release_demo_dir
+
+    outside = tmp_path / "outside.txt"
+    outside.write_text("someone's file", encoding="utf-8")
+    outside.chmod(stat.S_IREAD)
+    ours = tmp_path / "ours"
+    lock = claim_demo_dir(ours)
+    try:
+        (ours / "to-outside").symlink_to(outside)
+        (ours / "broken").symlink_to(tmp_path / "gone")
+    except OSError:  # Windows without the right to make links
+        release_demo_dir(ours, lock)
+        pytest.skip("this machine can't make symbolic links")
+    release_demo_dir(ours, lock)
+    assert not ours.exists()
+    assert outside.read_text(encoding="utf-8") == "someone's file"
+    assert not outside.stat().st_mode & stat.S_IWRITE  # its permissions weren't touched
+    outside.chmod(stat.S_IWRITE)
 
 
 _HOLD = """
