@@ -204,8 +204,14 @@ def _clear_demo_dir(demo_dir: Path) -> bool:
             pass  # still there, so the check below keeps the mark
     if any(child.name != _MARK for child in demo_dir.iterdir()):
         return False
-    (demo_dir / _MARK).unlink()
-    demo_dir.rmdir()
+    mark = demo_dir / _MARK
+    try:
+        mark.unlink()
+        demo_dir.rmdir()
+    except OSError:  # the empty folder itself is still in use: put the mark back for the next run
+        if demo_dir.is_dir() and not mark.exists():
+            mark.write_text("made by worked_example.py\n", encoding="utf-8")
+        return False
     return True
 
 

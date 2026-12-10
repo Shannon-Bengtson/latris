@@ -231,6 +231,30 @@ def test_a_folder_that_could_not_be_cleared_keeps_its_mark(tmp_path: Path, monke
     assert not ours.exists()
 
 
+def test_a_folder_that_could_not_itself_be_removed_keeps_its_mark(tmp_path: Path, monkeypatch):
+    """Everything in it went but the folder stayed (Windows: still in use): the mark comes back."""
+    from worked_example import worked_example as we
+
+    ours = tmp_path / "ours"
+    lock = we.claim_demo_dir(ours)
+    (ours / "project").mkdir()
+    real_rmdir = Path.rmdir
+
+    def refuse(self: Path, *a, **k):  # noqa: ANN002, ANN003 — Path.rmdir's signature
+        if self == ours:
+            raise PermissionError("in use")
+        return real_rmdir(self, *a, **k)
+
+    monkeypatch.setattr(Path, "rmdir", refuse)
+    we.release_demo_dir(ours, lock)  # nothing raises out of it
+    assert (ours / we._MARK).is_file() and not (ours / "project").exists()
+    with pytest.raises(RuntimeError, match="still in use"):
+        we.claim_demo_dir(ours)
+    monkeypatch.undo()
+    we.release_demo_dir(ours, we.claim_demo_dir(ours))
+    assert not ours.exists()
+
+
 def test_a_link_in_the_folder_is_removed_and_its_target_left_alone(tmp_path: Path):
     import stat
 
