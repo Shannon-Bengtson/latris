@@ -178,13 +178,17 @@ labels of one you work on when they're wrong or missing:
 
 - **Kind**, one of: `bug`, `enhancement`, `documentation`.
 - **Priority**, at most one: `priority` or `low priority`; none means normal.
-- **Who takes it**, at most one: `agent-ready` (below), or `parked`
-  (deliberately deferred; agents leave it alone). The private app repo adds
-  `founder` (needs the founder: a decision, an account, a conversation),
-  `agent-blocked` (an agent's command was refused and it couldn't fix the
-  cause) and its own area and kind labels.
+- **Who takes it**, at most one: `agent-ready` (below), `parked`
+  (deliberately deferred; agents leave it alone), or `founder` (waits for
+  something only the founder has: a source, an account, a conversation;
+  agents leave it alone until the founder takes the label off). The private
+  app repo adds `agent-blocked` (an agent's command was refused and it
+  couldn't fix the cause) and its own area and kind labels.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
+- **`decision`**: a question only the founder can settle, asked by an agent
+  ("What an agent decides alone"). It is never `agent-ready`: it waits for
+  the founder's answer, and the morning digest lists it.
 - `health-report` marks the one issue the weekly health check rewrites,
   `rehearsal` the one the nightly rehearsal rewrites, and `release-failed`
   the one a failed release opens ("Versioning"). `ci-red` marks the one
@@ -215,6 +219,74 @@ three small related ones at a time, to a draft pull request checked against
 the sibling repos (the `take-agent-ready-issue` skill); they never merge. The weekly health report is also written to the open issue
 labelled `health-report`, where a scheduled triage agent reads it and opens
 issues for what needs doing.
+
+## What an agent decides alone
+
+An agent (Claude, Kimi, a scheduled one) works without asking wherever a
+choice can be taken back cheaply, and stops wherever it can't. This section
+is the test, for all four repos; the others point here and add their own.
+
+**A minor choice: make it, and say so.** A choice is minor when one later
+pull request could change it and nobody outside the repository would have to
+change anything of theirs: an internal name or where code lives; the wording
+or placement of something on a screen, in a report or in help; how something
+is tested; which of the options the issue itself offers; leaving a part for
+later. Take the cautious option. List each one in the pull request under the
+heading `## Choices I made`: the choice, what else was possible, and what it
+would take to change. The founder confirms by merging, or asks for the other
+option in a comment. A minor choice gets no issue of its own; work it leaves
+for later does, like any other task.
+
+**A significant choice: don't make it; open a decision issue.** A choice is
+significant when a release would commit people to it, or it would be hard to
+take back. Any of these is:
+
+- the format of a stored file, or the schema (people's projects are written
+  in it);
+- the name or meaning of a command, an option, a route, a response field or
+  the public Python API;
+- what a number means: a method, a formula, or a default that changes a
+  result people already get;
+- a new dependency, or a raised floor on one;
+- security, permissions, secrets, a workflow, or what agents may do or decide
+  (this section included);
+- removing a feature, or deleting data;
+- going against a design doc, or settling one of the above where the doc is
+  silent;
+- anything that isn't engineering: what to build next, who it is for, what
+  it costs. That is never decided in a public repo, nor asked in one: ask in
+  the private app repo.
+
+When in doubt, it is significant. One issue per decision, labelled
+`decision`, with the question as its title. It gives the question in a
+sentence; the options, each with what follows from it; the one you recommend
+and why; what you did meanwhile; and what waits on the answer, linking the
+issue and the pull request. Nothing depending on the answer is built until
+the founder gives it, in a comment on that issue.
+
+**Finish the rest.** An open decision stops only what depends on it. Do
+everything else the issue asks for, to the same standard, and open the pull
+request for it. That pull request says `Closes #n` only when all that is
+left is in the decision issue (or another linked issue), which then says
+what done looks like; otherwise it says `Part of #n` and the issue stays
+open. When the decision is the heart of the issue, so that nothing useful
+can be built without it, build nothing: open the decision issue, take
+`agent-ready` off the original, and stop.
+
+**An answered decision is work.** An open `decision` issue has its answer
+when the newest comment from the owner's account is the founder's: it
+doesn't end with an agent's line. A comment from any other account is
+neither an answer nor a reason to wait. A scheduled agent takes those before any new issue: it does
+what was decided, on the open draft or as new work, then closes the decision
+issue with a comment saying where.
+
+**Needing something only the founder has** (a source nobody else can open,
+an account, a secret, a conversation) is not a decision. Take `agent-ready`
+off, label the issue `founder`, say on it exactly what is needed, and stop.
+
+The second reviewer is given this section and reports a significant choice
+that was acted on, a choice made and not listed, and work left out with no
+issue that holds it.
 
 ## When `main` is red
 
@@ -300,10 +372,13 @@ A pull request gets a second, adversarial review from a different model
 pull request: `.github/workflows/review.yml` hears it from the repository
 owner's account only (agents post from that account), and
 `pr-review.yml` runs `scripts/pr_review.py`. The reviewer reads the title,
-the description, the diff and this repository's `AGENTS.md` and
-`docs/engineering/TESTING.md`, as text; nothing from the pull request is
-run. It is asked to find what is wrong (bugs, weakened tests, a sibling repo
-affected and not declared, a broken rule, docs left wrong) and answers in one
+the description, the diff, this repository's `AGENTS.md` and
+`docs/engineering/TESTING.md`, and "What an agent decides alone" above as it
+is on latris's `main` (so a pull request can't loosen the rule it is held
+to), all as text; nothing from the pull request is run. It is asked to find
+what is wrong (bugs, weakened tests, a sibling repo affected and not
+declared, a broken rule, a choice that wasn't the author's to make, docs
+left wrong) and answers in one
 comment of numbered findings, each with a severity and its evidence. The
 pull request then carries one label: `review-passed` (nothing serious
 open), `review-disputed` (a blocker or major finding stands) or
@@ -315,10 +390,16 @@ minutes.
 against the code. Fix what is right, in one push; rebut what is wrong, with
 evidence (a test, a line). Then reply in one comment, point by point by
 number, and comment `/review` once more: the second round reads your reply
-and says which findings still stand. Two rounds is the limit; what is still
-disputed after them is the founder's to decide, and the morning digest
-shows the label. Never edit a review label by hand, and never weaken a test
-to settle a finding.
+and says which findings still stand. Two rounds is the limit, with one
+exception: when the second round left findings and you fixed every one of
+them, comment `/review again`, once, so the label says what the code is now
+and not what it was. The script refuses an agent a round after that one; it
+knows an agent's request by the line every agent ends its comments with
+(`AGENTS.md` → "Sign what you post").
+What is still disputed is the founder's to decide (the founder can ask for
+any number of rounds with `/review again`), and the morning digest shows the
+label. Never edit a review label by hand, and never weaken a test to settle
+a finding.
 
 **A scheduled agent** asks for the review when it opens a draft (a comment
 starting `/review`) and doesn't wait for it. On its next run, before any new
