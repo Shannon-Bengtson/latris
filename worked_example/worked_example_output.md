@@ -8791,7 +8791,7 @@ set Relief valve not tested → escalation_factor · commit aff3368cda
 ✓ Bow-Tie Diagram — 100/100. Ready: the Bow-Tie Diagram structure is complete.
 ```
 
-_Barriers carry their CCPS type, status and owner. The corrosion inhibitor is degraded, so it no longer counts as an effective barrier._
+_Barriers carry their CCPS type, status and owner. The corrosion inhibitor is degraded, so it no longer counts as an effective barrier, and once there are numbers it gets no credit in the frequencies either._
 
 ### `latris bowtie barrier Inspection programme --type human --owner Integrity engineer`
 
@@ -8871,7 +8871,7 @@ _Before any numbers, the analysis already points at the thin places: a threat wi
 Loss of containment: 3 threat(s) on 3 prevention line(s), 2 consequence(s) on 2 
 mitigation line(s), 6 barrier(s); 1 line(s) with no effective barrier; 3 resting
 on one barrier; 1 barrier(s) on more than one line; 1 escalation factor(s) with 
-no control; 8 value(s) missing, so not quantified.
+no control; 7 value(s) missing, so not quantified.
 
 No effective barrier: Impact damage → Loss of containment
 Resting on one barrier: Corrosion → Loss of containment, Overpressure → Loss of 
@@ -8899,9 +8899,9 @@ Barriers with no owner: Emergency shutdown
 │ valve             │         │     │       │     │                    │       │
 └───────────────────┴─────────┴─────┴───────┴─────┴────────────────────┴───────┘
 Not quantified — missing: Corrosion (frequency), Overpressure (frequency), 
-Impact damage (frequency), Inspection programme (failure probability), Corrosion
-inhibitor (failure probability), Pressure relief valve (failure probability), 
-Gas detection (failure probability), Emergency shutdown (failure probability)
+Impact damage (frequency), Inspection programme (failure probability), Pressure 
+relief valve (failure probability), Gas detection (failure probability), 
+Emergency shutdown (failure probability)
 ```
 
 _With threat frequencies and barrier failure probabilities (each with its source), the analysis adds a layer-of-protection estimate and how much each barrier buys._
@@ -8987,7 +8987,7 @@ set Fire: target 1e-05/year · commit 1c910dfc34
 Loss of containment: 3 threat(s) on 3 prevention line(s), 2 consequence(s) on 2 
 mitigation line(s), 6 barrier(s); 1 line(s) with no effective barrier; 3 resting
 on one barrier; 1 barrier(s) on more than one line; 1 escalation factor(s) with 
-no control; top-event frequency 0.02/year; 1 of 1 target(s) not met.
+no control; top-event frequency 0.025/year; 1 of 1 target(s) not met.
 
 No effective barrier: Impact damage → Loss of containment
 Resting on one barrier: Corrosion → Loss of containment, Overpressure → Loss of 
@@ -8998,42 +8998,42 @@ valve
 Barriers degraded or not in place: Corrosion inhibitor
 Barriers with no owner: Emergency shutdown
 
-Top-event frequency: 0.02 per year
-  Fire: 0.0001 per year
-  Toxic exposure: 0.002 per year
+Top-event frequency: 0.025 per year
+  Fire: 0.000125 per year
+  Toxic exposure: 0.0025 per year
 
               Threats (each one's own contribution, per year)              
 ┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━┓
 ┃ Threat        ┃ Frequency ┃ To the top event ┃    Fire ┃ Toxic exposure ┃
 ┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━┩
-│ Corrosion     │       0.1 │            0.005 │ 2.5e-05 │         0.0005 │
+│ Corrosion     │       0.1 │             0.01 │   5e-05 │          0.001 │
 │ Overpressure  │       0.5 │            0.005 │ 2.5e-05 │         0.0005 │
 │ Impact damage │      0.01 │             0.01 │   5e-05 │          0.001 │
 └───────────────┴───────────┴──────────────────┴─────────┴────────────────┘
 With no credit for the prevention barriers: top event 0.61 per year; Fire 
 0.00305; Toxic exposure 0.061
-Target not met for Fire: 0.0001 against 1e-05 per year; a further layer would 
-need a failure probability of 0.1 or less
+Target not met for Fire: 0.000125 against 1e-05 per year; a further layer would 
+need a failure probability of 0.08 or less
 
                            Barriers (most buy first)                            
 ┏━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━┳━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┓
 ┃ Barrier       ┃ Side    ┃  PFD ┃ Lines ┃  RAW ┃ Owner         ┃ Value        ┃
 ┡━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━╇━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━┩
-│ Pressure      │ prev    │ 0.01 │     1 │ 25.8 │ Maintenance   │ verified     │
+│ Pressure      │ prev    │ 0.01 │     1 │ 20.8 │ Maintenance   │ verified     │
 │ relief valve  │         │      │       │      │ lead          │ (lopa-gener… │
 │ Gas detection │ mitig   │  0.1 │     2 │   10 │ Instrument    │ weak         │
 │               │         │      │       │      │ technician    │ (lopa-gener… │
-│ Inspection    │ prev    │  0.1 │     1 │ 3.25 │ Integrity     │ weak         │
+│ Inspection    │ prev    │  0.1 │     1 │  4.6 │ Integrity     │ weak         │
 │ programme     │         │      │       │      │ engineer      │ (lopa-gener… │
 │ Emergency     │ mitig   │ 0.05 │     1 │  1.9 │ —             │ weak         │
 │ shutdown      │         │      │       │      │               │ (lopa-gener… │
-│ Corrosion     │ prev    │  0.5 │     1 │ 1.25 │ Chemicals     │ weak         │
+│ Corrosion     │ prev    │  0.5 │     1 │    1 │ Chemicals     │ weak         │
 │ inhibitor     │         │      │       │      │ supervisor    │ (lopa-gener… │
 │ Bypass permit │ control │  0.5 │     0 │    — │ Shift         │ weak         │
 │               │         │      │       │      │ supervisor    │ (lopa-gener… │
 └───────────────┴─────────┴──────┴───────┴──────┴───────────────┴──────────────┘
 
-recorded · commit 0645b64849
+recorded · commit cda0b1c456
 ```
 
 _Generic LOPA values are order-of-magnitude: give the barriers and threats ranges and see how wide the frequencies really are. The relief valve sits on one line but carries the overpressure threat alone._
@@ -9042,20 +9042,20 @@ _Generic LOPA values are order-of-magnitude: give the barriers and threats range
 
 ```
 range Pressure relief valve ~ lognormal(mean=0.02664, sd=0.06578, max=1) · 
-commit 23e690cdd5
+commit 341361e9dc
 ```
 
 ### `latris range set --type bow_tie Overpressure triangular --min 0.2 --mode 0.5 --max 1 --source site-incident-log --verified`
 
 ```
-range Overpressure ~ triangular(min=0.2, mode=0.5, max=1) · commit d976f6909d
+range Overpressure ~ triangular(min=0.2, mode=0.5, max=1) · commit 06a1c52013
 ```
 
 ### `latris range set --type bow_tie Gas detection --median 0.1 --error-factor 3`
 
 ```
 range Gas detection ~ lognormal(mean=0.125, sd=0.09372, max=1) · commit 
-41b3714de5
+2ea7f0f9eb
 ```
 
 ### `latris analyse uncertainty --type bow_tie --runs 5000`
@@ -9063,18 +9063,18 @@ range Gas detection ~ lognormal(mean=0.125, sd=0.09372, max=1) · commit
 ```
 bt-monte-carlo
 
-Loss of containment (per year): 90% of 5000 runs between 0.0155 and 0.0714      
-(median 0.0205, mean 0.0298, point estimate 0.02); most of the spread comes from
-Pressure relief valve (PFD) (rank correlation 0.97); 5 input(s) held at their   
-point value.                                                                    
+Loss of containment (per year): 90% of 5000 runs between 0.0205 and 0.0764      
+(median 0.0255, mean 0.0348, point estimate 0.025); most of the spread comes    
+from Pressure relief valve (PFD) (rank correlation 0.97); 4 input(s) held at    
+their point value.                                                              
 
                                                                                 
  Result                  Point estimate  Mean      5th pct   Median    95th pct 
  ────────────────────────────────────────────────────────────────────────────── 
- Loss of containment     0.02            0.0298    0.0155    0.0205    0.0714   
+ Loss of containment     0.025           0.0348    0.0205    0.0255    0.0764   
  (per year)                                                                     
- Fire (per year)         0.0001          0.000187  3.37e-05  0.000114  0.000546 
- Toxic exposure (per     0.002           0.00375   0.000675  0.00229   0.0109   
+ Fire (per year)         0.000125        0.000219  4.27e-05  0.000142  0.000618 
+ Toxic exposure (per     0.0025          0.00437   0.000854  0.00284   0.0124   
  year)                                                                          
                                                                                 
 
@@ -9101,14 +9101,13 @@ range and its rank correlation with the result.
                  0.299)                                                         
                                                                                 
 
-Held at their point value (no range given): Corrosion (frequency), Corrosion    
-inhibitor (PFD), Emergency shutdown (PFD), Impact damage (frequency), Inspection
-programme (PFD).                                                                
+Held at their point value (no range given): Corrosion (frequency), Emergency    
+shutdown (PFD), Impact damage (frequency), Inspection programme (PFD).          
 
 5000 runs, Latin hypercube sampling, seed 1234. Inputs are sampled              
 independently, each once per run.                                               
 
-recorded · run analysis-run_01KE7… · commit 71efc2adc3
+recorded · run analysis-run_01KE7… · commit c6ae649fb6
 ```
 
 _Called through a contract, the bow-tie answers 'what if?' directly. A barrier holds two inputs (its failure probability and its status), so the status is named by its cell: here, what if gas detection is out?_
@@ -9145,42 +9144,42 @@ Outputs
 │ fire                │ Fire                │ 1/year  │
 │ toxic_exposure      │ Toxic exposure      │ 1/year  │
 └─────────────────────┴─────────────────────┴─────────┘
-drafted · commit 1f09139eed
+drafted · commit 9d2748c75e
 ```
 
 ### `latris contract input bow_tie Gas detection --cell bow_tie:status --name gas_detection_status`
 
 ```
-input gas_detection_status ← node_01KE77A8R90BPV99F4TPPF4BGZ · commit 527d28d28e
+input gas_detection_status ← node_01KE77A8R90BPV99F4TPPF4BGZ · commit 266b776c80
 ```
 
 ### `latris predict --set gas_detection_status=not_in_place`
 
 ```
-┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┓
-┃ Output              ┃ Result       ┃
-┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━┩
-│ loss_of_containment │ 0.02 1/year  │
-│ Loss of containment │              │
-│ fire                │ 0.001 1/year │
-│ Fire                │              │
-│ toxic_exposure      │ 0.02 1/year  │
-│ Toxic exposure      │              │
-└─────────────────────┴──────────────┘
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┓
+┃ Output              ┃ Result         ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━┩
+│ loss_of_containment │ 0.025 1/year   │
+│ Loss of containment │                │
+│ fire                │ 0.00125 1/year │
+│ Fire                │                │
+│ toxic_exposure      │ 0.025 1/year   │
+│ Toxic exposure      │                │
+└─────────────────────┴────────────────┘
 with corrosion_frequency = 0.1 1/year (model), impact_damage_frequency = 0.01 
 1/year (model), overpressure_frequency = 0.5 1/year (model), 
 corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model), 
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 527d28d28e, contract fba89346513b, written with latris 0.25.1. 
+gas at commit 266b776c80, contract fba89346513b, written with latris 0.25.1. 
 Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 10 section(s) · commit 92f38697b8
+initialised 10 section(s) · commit c90517709a
   · interpret-section_01  structural_summary (bow_tie)  state=claims_only
   · interpret-section_01  key_findings (bow_tie)  state=claims_only
   · interpret-section_01  sensitivity (bow_tie)  state=claims_only
@@ -9223,115 +9222,115 @@ An event tree follows one initiating event forward through yes/no headings to en
 
 ```
 added concept Isolation succeeds (node_01KE77WJP1F1DT7GS9V64CY3N9) · commit 
-7700ca4922
+370cd2a25e
 ```
 
 ### `latris node add Ignition`
 
 ```
-added concept Ignition (node_01KE77WJP2J0FXE9H9MRGRQZ9A) · commit 2b12ce5c78
+added concept Ignition (node_01KE77WJP2J0FXE9H9MRGRQZ9A) · commit b0d27135bb
 ```
 
 ### `latris node add Contained release`
 
 ```
 added concept Contained release (node_01KE77WJP3GXAMRWZT3ZZD111M) · commit 
-fd90e06a73
+adabee7584
 ```
 
 ### `latris node add Jet fire`
 
 ```
-added concept Jet fire (node_01KE77WJP4Z8XH0ZEFYTNFXH5Y) · commit bb99513bc0
+added concept Jet fire (node_01KE77WJP4Z8XH0ZEFYTNFXH5Y) · commit 511e83307a
 ```
 
 ### `latris node add Gas cloud dispersed`
 
 ```
 added concept Gas cloud dispersed (node_01KE77WJP5ZDJRQY46X9Y2V40E) · commit 
-6b8e8699d5
+966f807a44
 ```
 
 ### `latris node add Gas detected`
 
 ```
-added concept Gas detected (node_01KE77WJP6GP933S80R5T3VYV3) · commit 0ae12efbe3
+added concept Gas detected (node_01KE77WJP6GP933S80R5T3VYV3) · commit 16d1701590
 ```
 
 ### `latris et element Loss of containment initiating_event`
 
 ```
-set Loss of containment → initiating_event · commit 475cae3c22
+set Loss of containment → initiating_event · commit 79beec36d3
 ```
 
 ### `latris et element Gas detected functional_event`
 
 ```
-set Gas detected → functional_event · commit dc4bb2daf0
+set Gas detected → functional_event · commit 09dd384fdf
 ```
 
 ### `latris et element Isolation succeeds functional_event`
 
 ```
-set Isolation succeeds → functional_event · commit 7c34adf067
+set Isolation succeeds → functional_event · commit 17f155f808
 ```
 
 ### `latris et element Ignition functional_event`
 
 ```
-set Ignition → functional_event · commit e4bcf2b7bf
+set Ignition → functional_event · commit 8a7be13fec
 ```
 
 ### `latris et element Contained release end_state`
 
 ```
-set Contained release → end_state · commit e844cd7d8e
+set Contained release → end_state · commit 646449912b
 ```
 
 ### `latris et element Jet fire end_state`
 
 ```
-set Jet fire → end_state · commit 73cc8556f5
+set Jet fire → end_state · commit 1921702323
 ```
 
 ### `latris et element Gas cloud dispersed end_state`
 
 ```
-set Gas cloud dispersed → end_state · commit 4bee47d374
+set Gas cloud dispersed → end_state · commit d78d4cf02b
 ```
 
 ### `latris et order Gas detected Isolation succeeds Ignition`
 
 ```
 set heading order: Gas detected → Isolation succeeds → Ignition · commit 
-aa38168a58
+a863f8f80c
 ```
 
 ### `latris et sequence Contained release Gas detected=yes Isolation succeeds=yes`
 
 ```
 set Gas detected=yes, Isolation succeeds=yes → Contained release · commit 
-e139229877
+525ef479f6
 ```
 
 ### `latris et sequence Jet fire Gas detected=yes Isolation succeeds=no Ignition=yes`
 
 ```
 set Gas detected=yes, Isolation succeeds=no, Ignition=yes → Jet fire · commit 
-fde1bfe542
+2b0c67d519
 ```
 
 ### `latris et sequence Gas cloud dispersed Gas detected=yes Isolation succeeds=no Ignition=no`
 
 ```
 set Gas detected=yes, Isolation succeeds=no, Ignition=no → Gas cloud dispersed ·
-commit c5c4334377
+commit be21b1d657
 ```
 
 ### `latris et sequence Jet fire Gas detected=no Ignition=yes`
 
 ```
-set Gas detected=no, Ignition=yes → Jet fire · commit 2c8f7f778b
+set Gas detected=no, Ignition=yes → Jet fire · commit 0ba77c4b28
 ```
 
 _One branch is missing; the check names it and exits 1._
@@ -9349,19 +9348,19 @@ _A sequence entered by mistake is removed by its answers._
 ### `latris et sequence Contained release Gas detected=no Ignition=no`
 
 ```
-set Gas detected=no, Ignition=no → Contained release · commit fc45d13798
+set Gas detected=no, Ignition=no → Contained release · commit d381aafeaf
 ```
 
 ### `latris et remove-sequence Gas detected=no Ignition=no`
 
 ```
-removed sequence · commit 3e18e5030e
+removed sequence · commit 2e6103241c
 ```
 
 ### `latris et sequence Gas cloud dispersed Gas detected=no Ignition=no`
 
 ```
-set Gas detected=no, Ignition=no → Gas cloud dispersed · commit c185cd4a4b
+set Gas detected=no, Ignition=no → Gas cloud dispersed · commit 05c2096239
 ```
 
 ### `latris check structure --type event_tree`
@@ -9394,31 +9393,31 @@ _Branch probabilities carry their source. An undetected release grows larger, so
 ### `latris et probability Gas detected 0.9 --source lopa-generic-values --verified`
 
 ```
-set P(Gas detected=yes) = 0.9 · commit 1a08502e54
+set P(Gas detected=yes) = 0.9 · commit be918f84db
 ```
 
 ### `latris et probability Isolation succeeds 0.95 --source lopa-generic-values`
 
 ```
-set P(Isolation succeeds=yes) = 0.95 · commit 3862dbf728
+set P(Isolation succeeds=yes) = 0.95 · commit da6d9e6d7d
 ```
 
 ### `latris et probability Ignition 0.1 --origin human-elicited`
 
 ```
-set P(Ignition=yes) = 0.1 · commit e4e8479eda
+set P(Ignition=yes) = 0.1 · commit e328f1305c
 ```
 
 ### `latris et probability Ignition 0.3 --given Gas detected=no --origin human-elicited`
 
 ```
-set P(Ignition=yes given Gas detected=no) = 0.3 · commit 065787c0a9
+set P(Ignition=yes given Gas detected=no) = 0.3 · commit 145b9913a9
 ```
 
 ### `latris et frequency Loss of containment 0.02 --source bow-tie analysis --origin data-derived`
 
 ```
-set Loss of containment: 0.02/year · commit 091f697008
+set Loss of containment: 0.02/year · commit fd8374beb0
 ```
 
 ### `latris et analyse`
@@ -9452,7 +9451,7 @@ Contained release 0.0171/year, Gas cloud dispersed 0.00221/year, Jet fire
 └─────────────────────┴─────────────┴──────────┴───────────────────┘
 Values nobody has verified: Ignition, Isolation succeeds
 
-recorded · commit fd2df5fd53
+recorded · commit 96be15d979
 ```
 
 _Uncertainty on a conditional branch and on the initiating frequency; the Monte Carlo headlines the jet fire._
@@ -9460,14 +9459,14 @@ _Uncertainty on a conditional branch and on the initiating frequency; the Monte 
 ### `latris range set --type event_tree Ignition beta --alpha 3 --beta 7 --given Gas detected=no --rationale elicited: 'about 30%, could be 10–60%'`
 
 ```
-range Ignition ~ beta(alpha=3, beta=7) · commit 36c595abde
+range Ignition ~ beta(alpha=3, beta=7) · commit f7c88d5491
 ```
 
 ### `latris range set --type event_tree Loss of containment --median 0.02 --error-factor 5`
 
 ```
 range Loss of containment ~ lognormal(mean=0.03228, sd=0.04089) · commit 
-0561c4dce6
+afc94aef3a
 ```
 
 ### `latris analyse uncertainty --type event_tree --runs 5000 --target Jet fire`
@@ -9512,7 +9511,7 @@ P(Ignition=yes), P(Isolation succeeds=yes).
 5000 runs, Latin hypercube sampling, seed 1234. Inputs are sampled              
 independently, each once per run.                                               
 
-recorded · run analysis-run_01KE7… · commit 6b30bb058b
+recorded · run analysis-run_01KE7… · commit bc9474d1ae
 ```
 
 _Each branch probability is an input of its own: ignition has one value after detection and another when the gas goes undetected. The project now has two contracts, so say which to run._
@@ -9540,7 +9539,7 @@ Outputs
 ┡━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
 │ jet_fire │ Jet fire │ 1/year  │
 └──────────┴──────────┴─────────┘
-drafted · commit 61c0cf07a8
+drafted · commit 7d7766c27c
 ```
 
 ### `latris contract available event_tree`
@@ -9594,7 +9593,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 61c0cf07a8, contract 6ee06dd004ef, written with latris 0.25.1. 
+gas at commit 7d7766c27c, contract 6ee06dd004ef, written with latris 0.25.1. 
 Nothing was recorded.
 ```
 
@@ -9603,13 +9602,13 @@ _The project now uses both views of the same event; selecting both gives each it
 ### `latris project select-models bow_tie event_tree`
 
 ```
-selected (49d7704e23) · model types: bow_tie, event_tree
+selected (16c3a9502d) · model types: bow_tie, event_tree
 ```
 
 ### `latris interpret initialise`
 
 ```
-initialised 16 section(s) · commit 97fa499de5
+initialised 16 section(s) · commit 94eb70e7a3
   · interpret-section_01  structural_summary (bow_tie)  state=claims_only
   · interpret-section_01  key_findings (bow_tie)  state=claims_only
   · interpret-section_01  sensitivity (bow_tie)  state=claims_only
@@ -9643,11 +9642,11 @@ containment.
   3. BOW_TIE: Lines resting on a single effective barrier: Corrosion → Loss of 
 containment, Overpressure → Loss of containment, Loss of containment → Toxic 
 exposure.
-  4. BOW_TIE: Estimated frequency of Loss of containment: 0.02 per year (layer 
+  4. BOW_TIE: Estimated frequency of Loss of containment: 0.025 per year (layer 
 of protection; barriers assumed independent).
-  5. BOW_TIE: Consequences per year: Fire 0.0001; Toxic exposure 0.002.
-  6. BOW_TIE: Fire does not meet its target: 0.0001 against 1e-05 per year. A 
-further independent layer would need a probability of failure on demand of 0.1 
+  5. BOW_TIE: Consequences per year: Fire 0.000125; Toxic exposure 0.0025.
+  6. BOW_TIE: Fire does not meet its target: 0.000125 against 1e-05 per year. A 
+further independent layer would need a probability of failure on demand of 0.08 
 or less.
   7. EVENT_TREE: Contained release: 0.0171 per year, mostly through Gas 
 detected=yes, Isolation succeeds=yes (100%).
@@ -15257,7 +15256,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   barriers on more than one line, escalation factors with no control and
   barriers with no owner. With every threat's frequency and every barrier's
   PFD: the top-event frequency (Σ over threats of frequency × probability
-  that some route gets through), each consequence's frequency, and risk
+  that some route gets through; a degraded or missing barrier gets no
+  credit here either: it fails every time, PFD 1, whatever PFD it was
+  given, so the line count and the frequency read it the same way), each consequence's frequency, and risk
   achievement worth per barrier. A threat's routes are combined exactly with
   the fault-tree decision diagram, so a barrier on two routes counts once.
   Each threat's own contribution to the top event and to each consequence
@@ -15269,7 +15270,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
 - **Limits.** Barriers are assumed to fail independently — shared barriers
   are flagged, but common-cause failure isn't modelled; LOPA is an
   order-of-magnitude method; its values are points unless given ranges for
-  Monte Carlo (below). Escalation factors
+  Monte Carlo (below). A degraded barrier is all or nothing: it gets no
+  partial credit (there is no reduced PFD for the degraded state), which
+  overstates the frequency when a degraded barrier still works some of the
+  time. Escalation factors
   are drawn and checked but not quantified, and there is no consequence
   severity or risk matrix. A target is a frequency someone enters with its
   source: Latris doesn't derive one from risk criteria, and doesn't name a

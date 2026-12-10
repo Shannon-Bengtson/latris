@@ -275,6 +275,8 @@ def test_bow_tie_targets_refused(gas):
     _refused("bow_tie", "Sabotage", "has no frequency yet", gas)
     bt.set_barrier("Gas detection", status="not_in_place", root=gas)
     _refused("bow_tie", "Gas detection", "is not in place, so it always fails", gas)
+    bt.set_barrier("Gas detection", status="degraded", root=gas)  # no credit either (latris#192)
+    _refused("bow_tie", "Gas detection", "is degraded, so it always fails", gas)
 
 
 def test_event_tree_targets_refused(release):

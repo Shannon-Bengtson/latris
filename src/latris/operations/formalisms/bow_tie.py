@@ -369,8 +369,9 @@ def _mc_target(ent, given: list[tuple[str, str]] | None, paths, _sub) -> dict[st
         if barrier is None or barrier.pfd is None:
             raise ValueError(f"{ent.label} has no failure probability yet; set one (`latris bowtie barrier "
                              "--pfd`) first")
-        if barrier.status == "not_in_place":
-            raise ValueError(f"{ent.label} is not in place, so it always fails; it has nothing uncertain")
+        if not bt.credited(barrier.status):  # degraded or not in place: no credit (bow_tie.credited)
+            raise ValueError(f"{ent.label} is {barrier.status.replace('_', ' ')}, so it always fails; it has "
+                             "nothing uncertain")
         return {"id": ent.id, "label": ent.label, "cell": ru.cell("bow_tie", "pfd"), "quantity": "probability",
                 "value": barrier.pfd}
     if role == "threat":

@@ -2583,7 +2583,8 @@ def build_example(ex: WorkedExample) -> None:
         ex.run(["bowtie", "element", _n, _el])
     ex.run(["check", "structure", "--type", "bow_tie"])
     ex.note("Barriers carry their CCPS type, status and owner. The corrosion inhibitor is degraded, so it no "
-            "longer counts as an effective barrier.")
+            "longer counts as an effective barrier, and once there are numbers it gets no credit in the "
+            "frequencies either.")
     for _n, _ty, _own in (("Inspection programme", "human", "Integrity engineer"),
                           ("Corrosion inhibitor", "passive_hardware", "Chemicals supervisor"),
                           ("Pressure relief valve", "passive_hardware", "Maintenance lead"),

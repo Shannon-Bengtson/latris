@@ -382,14 +382,21 @@ def structure_problems(*, root: Path | None = None) -> list[Problem]:
 # ── analysis ─────────────────────────────────────────────────────────
 
 
+def credited(status: str) -> bool:
+    """Whether a barrier with this status is credited: only one in place. A degraded barrier, like a missing
+    one, is left out of a line's effective barriers and fails every time (PFD 1) in the frequencies, so the
+    count and the frequency read it the same way."""
+    return status == "in_place"
+
+
 def _effective(bt: BowTie, b: str) -> bool:
     entry = bt.barriers.get(b)
-    return entry is None or entry.status == "in_place"
+    return entry is None or credited(entry.status)
 
 
 def _pfd(bt: BowTie, b: str) -> float | None:
     entry = bt.barriers.get(b)
-    if entry is not None and entry.status == "not_in_place":
+    if entry is not None and not credited(entry.status):
         return 1.0
     return entry.pfd if entry else None
 
