@@ -16,15 +16,22 @@ script. After adding, rerun to regenerate the transcript and commit both.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 import textwrap
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from typer.testing import CliRunner
+from ulid import ULID
 
 # Must set mock mode before importing anything that touches the adapter.
 os.environ["LATRIS_AI_MOCK"] = "1"
@@ -85,6 +92,206 @@ def _strip_markup(text: str) -> str:
         return text
 
 
+# ── Reproducible runs ────────────────────────────────────────────────────
+# The transcript is committed, so two runs on the same commit must write the same
+# bytes: otherwise every regeneration rewrites thousands of lines and every two
+# drafts that regenerate it conflict. What made runs differ was the clock (in
+# timestamps, in every ULID, and through both in every commit id) and the
+# random half of each ULID. While the example runs, Latris's clock is a fake
+# one that starts at a fixed instant and moves 1 ms each time it is read, so it
+# still only moves forward (Latris takes the newest analysis run by its id), and
+# a ULID's random half comes from the same count. Git's commit dates follow the
+# fake clock, and the stopwatches that time a run count 1 ms per reading (how long
+# a run took can't be reproduced). Each section starts its own stretch of the clock, so a command
+# added in one section moves the times and ids after it in that section only.
+# The project folder has a fixed name for the same reason.
+
+_EPOCH = datetime(2026, 1, 5, 8, 0, tzinfo=UTC)
+_SECTION_SPAN = timedelta(minutes=10)
+DEMO_DIR_NAME = "latris-demo"
+
+
+_MARK = ".latris-worked-example"  # in a folder this example made
+
+
+class DemoLock:
+    """An OS lock on ``<folder>.lock``, held for the whole run.
+
+    The OS gives it to one process at a time and drops it when that process ends, however it
+    ends, so two runs can't both hold it and a run that died leaves nothing stale behind.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._file = open(path, "a+b")  # noqa: SIM115 — held until unlock()
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                self._file.seek(0)
+                msvcrt.locking(self._file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self._file.close()
+            raise RuntimeError(f"another worked example is running ({path} is locked)") from None
+
+    def unlock(self) -> None:
+        if self._file.closed:
+            return
+        if os.name == "nt":
+            import msvcrt
+
+            self._file.seek(0)
+            msvcrt.locking(self._file.fileno(), msvcrt.LK_UNLCK, 1)
+        self._file.close()  # closing releases flock
+
+
+def claim_demo_dir(demo_dir: Path) -> DemoLock:
+    """Lock the example's folder and make it afresh; refuse one this example didn't make.
+
+    The folder's name is fixed, so it is deleted only while this run holds the lock (no other
+    run can be using it) and only when it carries the example's mark: a folder of someone
+    else's is left alone. The lock file beside it is never deleted, so the lock stays one file.
+    """
+    demo_dir.parent.mkdir(parents=True, exist_ok=True)
+    lock = DemoLock(demo_dir.with_name(demo_dir.name + ".lock"))
+    try:
+        if demo_dir.exists():
+            if not (demo_dir / _MARK).is_file():
+                raise RuntimeError(f"{demo_dir} exists and isn't the worked example's; move it, or pass another demo_dir")
+            shutil.rmtree(demo_dir)  # a leftover of a run that ended without clearing it
+        demo_dir.mkdir()
+        (demo_dir / _MARK).write_text("made by worked_example.py\n", encoding="utf-8")
+    except BaseException:
+        lock.unlock()
+        raise
+    return lock
+
+
+def release_demo_dir(demo_dir: Path, lock: DemoLock) -> None:
+    """Remove the folder this run made, then let the next run have it."""
+    try:
+        if (demo_dir / _MARK).is_file():
+            shutil.rmtree(demo_dir, ignore_errors=True)
+    finally:
+        lock.unlock()
+
+
+@dataclass
+class DemoClock:
+    """A deterministic clock for the worked example: fixed start, 1 ms per reading."""
+
+    section: int = 0
+    tick: int = 0
+    watch: float = 0.0
+
+    def start_section(self) -> None:
+        self.section += 1
+        self.tick = 0
+        self._stamp_git(self._at())
+
+    def now(self) -> datetime:
+        self.tick += 1
+        t = self._at()
+        self._stamp_git(t)
+        return t
+
+    def _at(self) -> datetime:
+        step = timedelta(milliseconds=self.tick)
+        if step >= _SECTION_SPAN:
+            raise RuntimeError(f"section {self.section} read the clock more than {self.tick - 1} times")
+        return _EPOCH + self.section * _SECTION_SPAN + step
+
+    @staticmethod
+    def _stamp_git(t: datetime) -> None:
+        # Commits take their dates from the environment, so they follow the clock too,
+        # including a commit made before anything in its section has read the clock.
+        os.environ["GIT_AUTHOR_DATE"] = os.environ["GIT_COMMITTER_DATE"] = t.isoformat()
+
+    def stopwatch(self) -> float:
+        """For timing a run: how long something took can't be reproduced, so the reading counts calls."""
+        self.watch += 0.001
+        return self.watch
+
+    def ulid(self) -> ULID:
+        t = self.now()
+        rand = hashlib.sha256(f"{self.section}:{self.tick}".encode()).digest()[:10]
+        return ULID.from_bytes(int(t.timestamp() * 1000).to_bytes(6, "big") + rand)
+
+
+@contextmanager
+def deterministic(clock: DemoClock) -> Iterator[None]:
+    """Route Latris's clock and ULIDs through *clock* while the example runs.
+
+    Latris reads the time in one place (``schema.common.now_utc``) and makes ids
+    in one place (``schema.ids.new_id``); the two other readers of the wall
+    clock a command reaches (sync's grace period, an elicitation's default date)
+    are patched alongside, and so are the stopwatches that time a run.
+    """
+    import pytest
+
+    import latris.ai.call as ai_call
+    import latris.operations.bn_compare as bn_compare
+    import latris.operations.bn_montecarlo as bn_montecarlo
+    import latris.operations.elicitation as elicitation
+    import latris.operations.monte_carlo as monte_carlo
+    import latris.operations.sd_montecarlo as sd_montecarlo
+    import latris.operations.sync as sync
+    import latris.schema.common as common
+    import latris.schema.ids as ids
+
+    class _Datetime(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            t = clock.now()
+            return t.astimezone(tz) if tz is not None else t.replace(tzinfo=None)
+
+    class _Date(date):
+        @classmethod
+        def today(cls):  # type: ignore[override]
+            return clock.now().date()
+
+    class _ULID:
+        """``ULID()`` makes the clock's next id; everything else is the real class (``ULID.from_str``)."""
+
+        def __call__(self) -> ULID:
+            return clock.ulid()
+
+        def __getattr__(self, name: str):
+            return getattr(ULID, name)
+
+    class _Time:
+        """The ``time`` module with its stopwatches (``perf_counter``, ``monotonic``) on the clock."""
+
+        def perf_counter(self) -> float:
+            return clock.stopwatch()
+
+        monotonic = perf_counter
+
+        def __getattr__(self, name: str):
+            return getattr(time, name)
+
+    saved = {k: os.environ.get(k) for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(common, "datetime", _Datetime)
+        mp.setattr(sync, "datetime", _Datetime)
+        mp.setattr(elicitation, "date", _Date)
+        mp.setattr(ids, "ULID", _ULID())
+        # What a run records about how long it took (a result's seconds, an AI call's latency).
+        for timed in (ai_call, bn_compare, bn_montecarlo, monte_carlo, sd_montecarlo):
+            mp.setattr(timed, "time", _Time())
+        try:
+            yield
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+
 @dataclass
 class WorkedExample:
     """Runs CLI commands and builds a markdown transcript."""
@@ -93,9 +300,11 @@ class WorkedExample:
     runner: CliRunner = field(default_factory=CliRunner)
     transcript: list[str] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
+    clock: DemoClock = field(default_factory=DemoClock)
 
     def section(self, heading: str, narrative: str = "") -> None:
         """Add a section heading + optional narrative."""
+        self.clock.start_section()
         self.transcript.append(f"\n## {heading}\n")
         if narrative:
             self.transcript.append(f"{narrative}\n")
@@ -3622,8 +3831,17 @@ def _clear_agent_env() -> None:
         os.environ.pop(var, None)
 
 
-def run_worked_example(*, output_dir: Path | None = None) -> WorkedExample:
-    """Run the full worked example. Returns the WorkedExample for assertions."""
+def run_worked_example(
+    *,
+    output_dir: Path | None = None,
+    build: Callable[[WorkedExample], None] | None = None,
+    demo_dir: Path | None = None,
+) -> WorkedExample:
+    """Run the full worked example. Returns the WorkedExample for assertions.
+
+    ``build`` replaces ``build_example`` and ``demo_dir`` the fixed project folder,
+    for a test that runs a short stretch of it.
+    """
     _clear_agent_env()
     # Set up hermetic git identity
     os.environ["GIT_AUTHOR_NAME"] = "Demo Runner"
@@ -3631,14 +3849,18 @@ def run_worked_example(*, output_dir: Path | None = None) -> WorkedExample:
     os.environ["GIT_COMMITTER_NAME"] = "Demo Runner"
     os.environ["GIT_COMMITTER_EMAIL"] = "demo@example.invalid"
 
-    with tempfile.TemporaryDirectory(prefix="latris-demo-") as tmpdir:
-        root = Path(tmpdir) / "air-quality-model"
+    # A fixed folder, not a random one: its path is printed throughout the transcript.
+    demo_dir = demo_dir or Path(tempfile.gettempdir()) / DEMO_DIR_NAME
+    lock = claim_demo_dir(demo_dir)
+    try:
+        root = demo_dir / "air-quality-model"
         ex = WorkedExample(root=root)
 
         # chdir so CLI commands find the project
         original_cwd = os.getcwd()
         try:
-            build_example(ex)
+            with deterministic(ex.clock):
+                (build or build_example)(ex)
         finally:
             os.chdir(original_cwd)
 
@@ -3647,6 +3869,8 @@ def run_worked_example(*, output_dir: Path | None = None) -> WorkedExample:
             output_dir = Path(__file__).parent
         transcript_path = output_dir / "worked_example_output.md"
         ex.write_transcript(transcript_path)
+    finally:
+        release_demo_dir(demo_dir, lock)
 
     return ex
 

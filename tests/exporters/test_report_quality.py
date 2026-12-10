@@ -419,3 +419,19 @@ def test_each_things_provenance_is_shown_beside_it_in_the_words_the_cli_uses(pro
     client = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
     assert "Does it differ by site?" not in client.split("### What is recorded about each link")[1].split("\n## ")[0]
     assert "smith2021" not in client
+
+
+def test_contested_links_with_the_same_name_are_ordered_by_id() -> None:
+    """Links that read alike are ordered by id, not by a set's order, which changes from run to run.
+
+    Six of them, so without the tie-break the order comes out right by chance once in 720 runs."""
+    from types import SimpleNamespace
+
+    from latris.exporters.report.sections.evidence import _render_contested
+
+    ids = [f"edge_{c}" for c in "FBDACE"]
+    evidence = SimpleNamespace(
+        citations=[SimpleNamespace(target_id=t, bibkey=f"src-{t}", is_against=True) for t in ids])
+    out = "\n".join(_render_contested(evidence, [], {t: "A → B" for t in ids}, []))
+    positions = [out.index(f"`src-{t}`") for t in sorted(ids)]
+    assert positions == sorted(positions)

@@ -1,0 +1,210 @@
+"""The worked example's transcript is reproducible: two runs on one commit write the same bytes.
+
+The transcript is committed, so a run that prints a random folder, a time or a commit id made from
+the time rewrites thousands of lines that mean nothing, and any two drafts that regenerate it
+conflict (#311). ``worked_example.deterministic`` puts Latris's clock, its ULIDs and git's commit
+dates on a fixed clock. This runs a short stretch of the example twice, each in its own Python with a
+different hash seed (so an order taken from a set shows up too), and compares the transcripts. The
+whole example is too slow to run twice here; ``tests/test_worked_example.py --slow`` runs it once.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+
+_STRETCH = r'''
+import sys
+from pathlib import Path
+
+from worked_example.worked_example import run_worked_example
+
+
+def stretch(ex):
+    root = str(ex.root)
+    ex.section("Setup", "A project with a small network.")
+    ex.run(["init", root, "--question", "Does clean air keep people well?"])
+    import os
+    os.chdir(ex.root)
+    for label in ("Transport Policy", "Vehicle Emissions", "Air Quality", "Respiratory Health"):
+        ex.run(["node", "add", label, "--kind", "variable"])
+    ex.run(["node", "show", "Vehicle Emissions"])
+    ex.section("Network", "Links, a model type and its tables.")
+    for a, b in (("Transport Policy", "Vehicle Emissions"), ("Vehicle Emissions", "Air Quality"),
+                 ("Air Quality", "Respiratory Health")):
+        ex.run(["edge", "add", a, b, "--kind", "causal"])
+    ex.run(["project", "select-models", "bn"])
+    ex.run(["project", "show"])
+    for label in ("Transport Policy", "Vehicle Emissions", "Air Quality", "Respiratory Health"):
+        ex.run(["bn", "set-state-space", label, "low,high"])
+    ex.run(["bn", "set-cpt", "Transport Policy", "--probs", "0.6,0.4"])
+    ex.run(["bn", "set-cpt", "Vehicle Emissions", "--parents", "Transport Policy", "--probs", "0.3,0.7,0.8,0.2"])
+    ex.run(["bn", "set-cpt", "Air Quality", "--parents", "Vehicle Emissions", "--probs", "0.7,0.3,0.2,0.8"])
+    ex.run(["bn", "set-cpt", "Respiratory Health", "--parents", "Air Quality", "--probs", "0.9,0.1,0.4,0.6"])
+    ex.section("Results", "Recorded results: their ids, times and commits.")
+    ex.run(["bn", "marginals"])
+    ex.run(["bn", "explain", "--evidence", "Respiratory Health=high"])
+    ex.run(["log", "--limit", "10"])
+
+
+ex = run_worked_example(output_dir=Path(sys.argv[1]), build=stretch, demo_dir=Path(sys.argv[2]))
+if ex.failures:
+    raise SystemExit("\n".join(ex.failures))
+'''
+
+
+def _run(out: Path, demo: Path, seed: str) -> str:
+    env = {**os.environ, "PYTHONHASHSEED": seed, "LATRIS_AI_MOCK": "1"}
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REPO), env.get("PYTHONPATH", "")) if p)
+    done = subprocess.run([sys.executable, "-c", _STRETCH, str(out), str(demo)], cwd=REPO, env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return (out / "worked_example_output.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.xdist_group("worked-example-reproducible")
+def test_two_runs_write_the_same_transcript(tmp_path: Path):
+    demo = tmp_path / "demo"  # the same folder for both runs, as the real example's is fixed
+    first = _run(tmp_path / "one", demo, "1")
+    second = _run(tmp_path / "two", demo, "2")
+    assert "### `latris bn explain" in first and "commit " in first
+    assert first == second
+
+
+def test_the_clock_starts_each_section_on_its_own_stretch(monkeypatch: pytest.MonkeyPatch):
+    """A command added in one section moves the times and ids after it in that section only."""
+    from worked_example.worked_example import DemoClock
+
+    for var in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):  # the clock sets these; put them back after
+        monkeypatch.setenv(var, "")
+
+    one, two = DemoClock(), DemoClock()
+    one.start_section()
+    two.start_section()
+    one.now()
+    one.now()  # section 1 of `one` read the clock once more than `two`'s
+    two.now()
+    one.start_section()
+    two.start_section()
+    assert one.now() == two.now()
+    assert one.ulid() == two.ulid()
+    assert one.now() < one.now()  # still only moves forward
+
+
+def test_every_reader_of_the_clock_is_on_the_fixed_one(monkeypatch: pytest.MonkeyPatch):
+    """Each reader ``deterministic`` patches gives the same values from two fresh clocks."""
+    import latris.ai.call as ai_call
+    import latris.operations.bn_compare as bn_compare
+    import latris.operations.bn_montecarlo as bn_montecarlo
+    import latris.operations.elicitation as elicitation
+    import latris.operations.monte_carlo as monte_carlo
+    import latris.operations.sd_montecarlo as sd_montecarlo
+    import latris.operations.sync as sync
+    from latris.schema.common import now_utc
+    from latris.schema.ids import id_timestamp, new_id
+    from worked_example.worked_example import DemoClock, deterministic
+
+    for var in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(var, "before")
+
+    def readings() -> list:
+        clock = DemoClock()
+        with deterministic(clock):
+            clock.start_section()
+            node = new_id("node")
+            out = [now_utc(), node, id_timestamp(node), sync._now_iso(), elicitation.date.today(),
+                   os.environ["GIT_AUTHOR_DATE"]]
+            out += [m.time.perf_counter() for m in (bn_compare, bn_montecarlo, monte_carlo, sd_montecarlo)]
+            out.append(ai_call.time.monotonic())
+        return out
+
+    first, second = readings(), readings()
+    assert first == second
+    assert first[2] < first[0] < datetime.fromisoformat(first[3])  # the clock only moves forward
+    assert first[2].year == 2026 and first[4] == first[0].date()
+    assert os.environ["GIT_AUTHOR_DATE"] == "before"  # put back afterwards
+
+
+# The wall clock is read here only where no command the worked example runs reaches it, or where
+# `deterministic` patches it. A new reader goes through `schema.common.now_utc`, or is patched there.
+_CLOCK_READERS_ALLOWED = {
+    "schema/common.py",  # now_utc: patched
+    "operations/sync.py", "operations/elicitation.py",  # patched
+    "operations/bn_compare.py", "operations/bn_montecarlo.py", "operations/monte_carlo.py",
+    "operations/sd_montecarlo.py", "ai/call.py",  # stopwatches: patched
+    "server/perf.py", "perf.py",  # request and step timings, logged when asked; never in the transcript
+    "_mutation_signal.py",  # how recently this process wrote, to ignore its own file events
+}
+
+
+def test_no_other_code_reads_the_wall_clock():
+    import re
+
+    pattern = re.compile(r"\b(datetime\.now|datetime\.utcnow|date\.today|time\.time|time\.perf_counter"
+                         r"|time\.monotonic|time\.time_ns|ULID)\(")
+    src = REPO / "src" / "latris"
+    found = {
+        p.relative_to(src).as_posix()
+        for p in src.rglob("*.py")
+        if pattern.search(p.read_text(encoding="utf-8"))
+    }
+    assert found - _CLOCK_READERS_ALLOWED - {"schema/ids.py"} == set()  # ids.py: new_id, patched
+
+
+def test_the_example_never_deletes_a_folder_it_did_not_make(tmp_path: Path):
+    from worked_example.worked_example import claim_demo_dir, release_demo_dir
+
+    theirs = tmp_path / "theirs"
+    theirs.mkdir()
+    (theirs / "keep.txt").write_text("someone's work", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="isn't the worked example's"):
+        claim_demo_dir(theirs)
+    assert (theirs / "keep.txt").exists()
+
+    ours = tmp_path / "ours"
+    lock = claim_demo_dir(ours)
+    (ours / "project").mkdir()
+    lock.unlock()  # as if the run died without clearing its folder
+    lock = claim_demo_dir(ours)  # the leftover is cleared
+    assert ours.exists() and not (ours / "project").exists()
+    release_demo_dir(ours, lock)
+    assert not ours.exists()
+
+
+_HOLD = """
+import sys, time
+from pathlib import Path
+from worked_example.worked_example import claim_demo_dir
+lock = claim_demo_dir(Path(sys.argv[1]))  # kept: dropping it would let the lock go
+(Path(sys.argv[1]) / "project").mkdir()
+print("held", flush=True)
+time.sleep(60)
+"""
+
+
+def test_two_runs_cannot_hold_the_folder_at_once(tmp_path: Path):
+    """Another run, alive in another process, holds the lock: this one is refused and deletes nothing."""
+    from worked_example.worked_example import claim_demo_dir, release_demo_dir
+
+    busy = tmp_path / "busy"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (str(REPO), os.environ.get("PYTHONPATH", "")) if p)}
+    with subprocess.Popen([sys.executable, "-c", _HOLD, str(busy)], cwd=REPO, env=env, stdout=subprocess.PIPE,
+                          text=True, encoding="utf-8") as other:
+        try:
+            assert other.stdout is not None and other.stdout.readline().strip() == "held"
+            with pytest.raises(RuntimeError, match="another worked example is running"):
+                claim_demo_dir(busy)
+            assert (busy / "project").exists()
+        finally:
+            other.kill()
+            other.wait()
+    lock = claim_demo_dir(busy)  # the OS let go of the lock when that run ended
+    assert not (busy / "project").exists()
+    release_demo_dir(busy, lock)

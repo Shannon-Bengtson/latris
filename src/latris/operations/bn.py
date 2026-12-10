@@ -775,8 +775,9 @@ def record_query(result: BNInferenceResult, *, root: Path | None = None) -> tupl
             "interventions": result.interventions,
             **({"scenario": result.scenario, "scenario_changes": result.scenario_changes} if result.scenario else {}),
             "posteriors": result.marginals, "priors": priors,
-            "labels": {n: labels.get(n, n) for n in {*nodes, *result.evidence, *result.soft, *result.likelihood,
-                                                       *result.interventions}},
+            # Sorted: a set's order changes from run to run, and this is written to the project.
+            "labels": {n: labels.get(n, n) for n in sorted({*nodes, *result.evidence, *result.soft,
+                                                              *result.likelihood, *result.interventions})},
             "method": result.method,
         },
         purpose="inference",
@@ -856,7 +857,7 @@ def explain(
     )
     labels = {e.id: e.label for e in substrate.entities}
     out["labels"] = {n: labels.get(n, n) for n in
-                     {*out["over"], *out["evidence"], *out["soft"], *out["likelihood"], *out["interventions"]}}
+                     sorted({*out["over"], *out["evidence"], *out["soft"], *out["likelihood"], *out["interventions"]})}
     return out
 
 
