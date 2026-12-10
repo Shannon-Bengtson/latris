@@ -272,9 +272,10 @@ open. When the decision is the heart of the issue, so that nothing useful
 can be built without it, build nothing: open the decision issue, take
 `agent-ready` off the original, and stop.
 
-**An answered decision is work.** An open `decision` issue whose newest
-comment is the founder's (the owner's account, without the agent line) has
-its answer. A scheduled agent takes those before any new issue: it does
+**An answered decision is work.** An open `decision` issue has its answer
+when the newest comment from the owner's account is the founder's: it
+doesn't end with an agent's line. A comment from any other account is
+neither an answer nor a reason to wait. A scheduled agent takes those before any new issue: it does
 what was decided, on the open draft or as new work, then closes the decision
 issue with a comment saying where.
 
