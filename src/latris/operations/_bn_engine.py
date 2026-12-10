@@ -170,7 +170,9 @@ def map_assignment(
         variables=list(variables), evidence=evidence or None, virtual_evidence=_virtual(network, likelihood),
         show_progress=False,
     )
-    return {str(k): str(v) for k, v in result.items() if k in variables and not str(k).startswith("__")}
+    found = {str(k): str(v) for k, v in result.items() if not str(k).startswith("__")}
+    # In the order asked for: pgmpy's own order changes from run to run, and the result is written to the project.
+    return {v: found[v] for v in variables if v in found}
 
 
 def joint_posterior(

@@ -600,8 +600,8 @@ latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|rand
     # time. The type's own analysis: a Monte Carlo (ft-, bt-, et-, eq-, sd-, bn-monte-carlo) or, for a decision
     # tree or Markov model, a PSA (dt-psa, markov-psa). --option passes any other option of it
     # (`GET /api/analyses` lists them), JSON where it parses. --threshold (<, >, <=, >=; system dynamics, an
-    # equation model, a fault tree, bow-tie or event tree) gives the share of the runs in which that output
-    # meets it, with its Monte Carlo standard error; system dynamics takes a variable, at T or at the end
+    # equation model, a fault tree, bow-tie or event tree, a decision tree's option or a Markov strategy's cost
+    # or outcome) gives the share of the runs in which that output meets it, with its Monte Carlo standard error; system dynamics takes a variable, at T or at the end
 latris analyse sensitivity [--type T] --method sobol|morris|tornado|sweep [-n N] [--seed S] [--output R]
     [--target R] [--variable V --metric M --pct P (SD)] [--state S -e "Factor=state" ... (BN)]
     [--input I --low X --high X --steps N (equation model sweep)] [--set ...] [--option ...] [--no-record]

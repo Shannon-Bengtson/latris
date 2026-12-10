@@ -42,10 +42,12 @@ as a pass.
    Anything else runs CI: check its commit messages (and the squash-merge message, which
    GitHub fills from them) don't contain the marker anywhere, even in a sentence about it.
    GitHub skips the run on the text alone.
-10. **Issues**: close the issue the change finishes (`Closes #n` in the pull request); open one
-    for anything you found and left.
+10. **Issues and choices**: close the issue the change finishes (`Closes #n` in the pull
+    request) only when everything left is in a linked issue; open one for anything you found and
+    left. List each choice you made under `## Choices I made`; a significant one isn't yours to
+    make (CLAUDE.md → "What an agent decides alone"): take it out and open a `decision` issue.
 11. **Commit** everything; never to `main`. Don't bump the version, tag or release: that is the
     founder's call.
 12. **Second review**: once the pull request is open, comment `/review` on it and answer what comes
     back (CLAUDE.md → "A second review of every pull request"): fix or rebut each finding, reply
-    point by point, `/review` once more.
+    point by point, `/review` once more; `/review again`, once, if you fixed what round two found.

@@ -212,7 +212,7 @@ def _render_contested(evidence, challenges, labels: dict[str, str], references) 
     for c in challenges:
         if c.state == "open" and c.target_id:
             open_challenges.setdefault(c.target_id, []).append(c.statement)
-    targets = sorted(set(against) | set(open_challenges), key=lambda t: labels.get(t, t))
+    targets = sorted(set(against) | set(open_challenges), key=lambda t: (labels.get(t, t), t))  # ties by id
     if not targets:
         return []
     ref_by_key = {r.bibkey: r for r in references}

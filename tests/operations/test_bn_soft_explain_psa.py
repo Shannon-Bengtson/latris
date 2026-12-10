@@ -124,6 +124,13 @@ def test_explanation_matches_enumeration(over):
     assert out["kind"] == ("MPE" if over is None else "MAP")
 
 
+@pytest.mark.parametrize("over", [["Rain", "Spr"], ["Spr", "Rain"]])
+def test_the_explanation_lists_its_nodes_in_the_order_asked(over):
+    """The assignment is written to the project, so its order can't be pgmpy's, which changes from run to run."""
+    out = explain(S, cpts(), over=over, evidence={"Wet": "yes"})
+    assert list(out["assignment"]) == over
+
+
 def test_margin_is_a_ratio_of_joint_probabilities():
     out = explain(S, cpts(), evidence={"Wet": "yes"})  # best: Rain=no, Spr=yes
     rain = next(r for r in out["rows"] if r["node"] == "Rain")

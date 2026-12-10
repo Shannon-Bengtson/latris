@@ -648,7 +648,9 @@ class UncertaintyInput(StepInput):
                                                       "every stock).")
     thresholds: list[str] = Opt([], "--threshold", help="'Output < value [units]' (or >, <=, >=): the share of "
                                                         "the runs that meet it (repeatable). System dynamics: a "
-                                                        "variable, and 'at T' for a time other than the end.")
+                                                        "variable, and 'at T' for a time other than the end. "
+                                                        "Decision tree: an option's expected value; Markov: a "
+                                                        "strategy's cost or outcome.")
 
 
 class SensitivityInput(StepInput):

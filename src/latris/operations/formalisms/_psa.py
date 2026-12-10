@@ -70,14 +70,18 @@ def _footer(p: dict[str, Any]) -> list[str]:
 def _render(p: dict[str, Any], parts: Parts) -> list[str]:
     from latris.exporters import md
     from latris.operations import psa
+    from latris.operations.monte_carlo import threshold_table
 
-    return [md.esc(psa.describe(p)) + ".", "", *parts.table(p), *_evppi(p, parts), *_drivers(p), *_footer(p)]
+    return [md.esc(psa.describe(p)) + ".", "", *parts.table(p), *threshold_table(p.get("thresholds") or []),
+            *_evppi(p, parts), *_drivers(p), *_footer(p)]
 
 
 def _claims(p: dict[str, Any], out: dict[str, list[str]], parts: Parts) -> None:
     from latris.operations import psa
+    from latris.operations.monte_carlo import threshold_claims
 
     out["sensitivity"].append(psa.describe(p) + ".")
+    threshold_claims(p.get("thresholds") or [], out)
     weak = [d["input"] for d in p["drivers"][:3] if d["weak"] and d["spearman"] and abs(d["spearman"]) >= 0.3]
     if weak:
         out["open_questions"].append(f"The ranges driving most of the uncertainty in the {p['driver_target']} "
@@ -109,13 +113,14 @@ def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: 
     def run(a, root: Path) -> str:
         from latris.operations import psa
 
-        return psa.record(psa.run(model_type, runs=a.runs, seed=a.seed, sampling=a.sampling, root=root),
-                          root=root)[1]
+        return psa.record(psa.run(model_type, runs=a.runs, seed=a.seed, sampling=a.sampling,
+                                  thresholds=a.thresholds or None, root=root), root=root)[1]
 
     def definition(p: dict[str, Any]):
         from latris.schema.build_spec import make_analysis
 
-        return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"], sampling=p["sampling"])
+        return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
+                             thresholds=[t["asked"] for t in p.get("thresholds") or []])
 
     return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title,
                       render=lambda p: _render(p, parts), analysis=analysis, run=run, definition=definition,

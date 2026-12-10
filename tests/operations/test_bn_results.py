@@ -116,3 +116,24 @@ def test_the_new_analyses_travel_in_a_link(flood: Path, tmp_path: Path) -> None:
     result = build_from_spec(spec, verified_by="ai", root=copy)
     assert not result.notes and len(result.analyses) == 3
     assert _comparable(copy) == _comparable(flood)
+
+
+def test_recorded_labels_are_in_id_order(flood: Path) -> None:
+    """The labels a query and an explanation write are sorted: a set's order changes from run to run.
+
+    Four labels, so without the sort they come out sorted by chance once in 24 runs."""
+    _, query_run = bn_ops.record_query(bn_ops.infer(query=["Flood", "Road Closed", "Levee Holds"],
+                                                    evidence={"Heavy Rain": "yes"}, root=flood), root=flood)
+    explanation = bn_ops.explain(evidence={"Road Closed": "yes"}, root=flood)
+    _, explain_run = bn_ops.record_explanation(explanation, root=flood)
+    assert list(explanation["labels"]) == sorted(explanation["labels"])
+    from latris.operations import bn_scenarios
+
+    bn_scenarios.set_scenario("Stronger levee", tables=["Levee Holds=0.99,0.01"], rationale="Upgrade", root=flood)
+    compared = bn_ops.run_compare("Road Closed", ["Stronger levee"], state="yes", runs=0,
+                                  evidence={"Heavy Rain": "yes", "Levee Holds": "no", "Flood": "yes"}, root=flood)
+    assert len(compared["labels"]) == 4 and list(compared["labels"]) == sorted(compared["labels"])
+    for run in (query_run, explain_run):
+        stored = json.loads((flood / "analysis" / "outputs" / f"{run}.json").read_text(encoding="utf-8"))
+        labels = stored["result"]["labels"]
+        assert len(labels) == 4 and list(labels) == sorted(labels)

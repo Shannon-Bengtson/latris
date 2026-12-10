@@ -386,8 +386,9 @@ _WRITTEN: tuple[Foundation, ...] = (
             "hypercube; how often each choice is best; Markov acceptability curves and the expected value of "
             "perfect information over a willingness-to-pay grid; the partial EVPI of each input from the same runs "
             "(a cross-fitted regression of net benefit on the input: a spline for one value, a quadratic for a "
-            "set); rank correlations between ranges induced by "
-            "Iman–Conover reordering; Spearman rank correlation for what drives the decision"
+            "set); the share of the runs that meet a stated threshold on an option's expected value or a "
+            "strategy's cost or outcome, with its binomial standard error; rank correlations between ranges "
+            "induced by Iman–Conover reordering; Spearman rank correlation for what drives the decision"
         ),
         limits=(
             "Correlations are rank correlations between single values (not within or with a Dirichlet set); "

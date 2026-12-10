@@ -438,3 +438,81 @@ def test_correlated_ranges(mk_project):
     ranges.set_correlation("markov", "Healthy -> Sick", "Sick", 0.3, other_quantity="cost", root=root)
     ranges.clear_range("markov", "Sick", quantity="cost", root=root)
     assert ranges.correlations("markov", paths=ProjectPaths(root)) == {}
+
+
+# ── thresholds (#121) ───────────────────────────────────────────────
+
+
+def test_dt_threshold_is_the_share_of_runs_that_meet_it(dt_project):
+    """Launch's expected value is normal (mean 80, sd √(0.16·100² + 0.36·60²)) and License is fixed at 90, so
+    the chance Launch's is below 0 is Φ(−80/σ), and the chance the advantage of License is below 0 is the
+    chance Launch is best."""
+    DT._build(dt_project)
+    ranges.set_range("decision_tree", "Launched, high", "normal", {"mean": 500, "sd": 100}, root=dt_project)
+    ranges.set_range("decision_tree", "Launched, low", "normal", {"mean": -200, "sd": 60}, root=dt_project)
+    assert "thresholds" not in psa.run("decision_tree", runs=200, root=dt_project)
+    p = psa.run("decision_tree", runs=4000, root=dt_project,
+                thresholds=["Launch < 0 $k", "advantage < 0", "License >= 90"])
+    below, gap, fixed = p["thresholds"]
+    sigma = math.sqrt(0.16 * 100**2 + 0.36 * 60**2)
+    assert below["output"] == "Launch (expected value)" and below["units"] == "$k" and below["runs"] == 4000
+    assert below["share"] == pytest.approx(NormalDist().cdf(-80 / sigma), abs=3 * below["se"] + 0.005)
+    assert below["se"] == pytest.approx(math.sqrt(below["share"] * (1 - below["share"]) / 4000))
+    launch = next(o for o in p["outputs"] if o["output"] == "Launch")
+    assert gap["output"] == "advantage of License over Launch" and gap["share"] == launch["p_best"]
+    assert (fixed["met"], fixed["share"], fixed["se"]) == (4000, 1.0, 0.0)
+    assert "Launch (expected value) < 0 $k:" in psa.describe(p)
+    with pytest.raises(ValueError, match="no time axis"):
+        psa.run("decision_tree", runs=50, root=dt_project, thresholds=["Launch < 0 at 3"])
+    with pytest.raises(ValueError, match="no single output matches"):
+        psa.run("decision_tree", runs=50, root=dt_project, thresholds=["Nothing < 0"])
+
+
+def test_markov_threshold_by_hand(mk_project):
+    """The tiny model's cost is 100 + 100·(1 − p) with p uniform on [0.4, 0.6]: uniform on [140, 160], so a
+    quarter of the runs cost under 145."""
+    MK._tiny(mk_project)
+    ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.4, "max": 0.6}, root=mk_project)
+    p = psa.run("markov", runs=2000, root=mk_project, thresholds=["Base case cost < 145", "Base case cost > 170"])
+    quarter, never = p["thresholds"]
+    assert quarter["output"] == "Base case cost" and quarter["share"] == pytest.approx(0.25, abs=0.01)
+    assert never["met"] == 0
+
+
+def test_markov_threshold_on_net_benefit_is_the_chance_of_cost_effectiveness(mk_project):
+    """With two strategies, the best one's net monetary benefit over the other is above 0 exactly in the runs
+    where it is the most cost-effective; costs and outcomes are read in their own units."""
+    MK._full(mk_project)
+    ranges.set_range("markov", "Sick", "gamma", {"mean": 3000, "sd": 600}, quantity="cost", root=mk_project)
+    ranges.set_range("markov", "Sick", "beta", {"mean": 0.6, "sd": 0.05}, quantity="utility", root=mk_project)
+    p = psa.run("markov", runs=500, root=mk_project,
+                thresholds=["net monetary benefit > 0", "New drug QALY > 0 QALY", "Standard care cost < 1e9 £"])
+    nmb, qaly, cost = p["thresholds"]
+    assert nmb["output"].startswith("net monetary benefit of ") and nmb["units"] == "£"
+    assert nmb["share"] == p["p_cost_effective"]
+    assert (qaly["units"], qaly["share"]) == ("QALY", 1.0) and (cost["units"], cost["share"]) == ("£", 1.0)
+
+
+def test_psa_thresholds_through_the_step_report_and_spec(mk_project):
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.exporters.markdown import render
+    from latris.operations.analysis_results import get_result, list_results
+    from latris.operations.interpret import extract_claims
+
+    root = mk_project
+    MK._tiny(root)
+    ranges.set_range("markov", "Healthy -> Dead", "uniform", {"min": 0.4, "max": 0.6}, root=root)
+    r = CliRunner().invoke(app, ["analyse", "uncertainty", "-t", "markov", "--runs", "200",
+                                 "--threshold", "Base case cost < 145"])
+    assert r.exit_code == 0, r.output
+    (run_id,) = [run.id for run, *_ in list_results(root=root) if run.result_kind == "markov-psa"]
+    run, payload = get_result(run_id, root=root)
+    assert run.hyperparameters["thresholds"] == ["Base case cost < 145"]
+    kind = next(k for _, k in formalisms._owned() if k.kind == "markov-psa")
+    assert kind.definition(payload).thresholds == ["Base case cost < 145"]
+    md = render(ProjectPaths(root), model_type="markov", ai=False)
+    assert "The share of the runs that meet each threshold" in md and "Base case cost < 145" in md
+    assert any("Base case cost < 145:" in c for c in extract_claims("answer_to_question", "markov", root=root))
+
