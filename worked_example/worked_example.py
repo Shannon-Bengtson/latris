@@ -3465,6 +3465,15 @@ def build_example(ex: WorkedExample) -> None:
                 "Vehicle emissions are the main lever: policy reaches air quality, and through it "
                 "respiratory health, mainly by changing emissions.",
                 "--model-type", sec.model_type, "--by", "ai"])
+        ex.note("Every draft is kept. A person rewrites the answer, then thinks better of it: `interpret show` "
+                "lists the earlier drafts, and `interpret restore-prose` brings one back as a new version that "
+                "keeps who wrote the words and records who restored them.")
+        ex.run(["interpret", "set-prose", sec.section_type, "Policy matters for health.",
+                "--model-type", sec.model_type, "--by", "human"])
+        ex.run(["interpret", "show", sec.section_type, "--model-type", sec.model_type])
+        drafts = next(s for s in load_interpretation(root=ex.root).sections if s.id == sec.id).prose_versions
+        ex.run(["interpret", "restore-prose", sec.section_type, drafts[-2].version_id,
+                "--model-type", sec.model_type])
 
     # ── 13. Elicitation ───────────────────────────────────────────────
     ex.section("Expert Elicitation", "Run a structured expert elicitation session.")

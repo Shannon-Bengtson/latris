@@ -123,6 +123,27 @@ def test_set_prose_by_human_under_an_agent(loop: Path, monkeypatch) -> None:
     assert runner.invoke(app, ["interpret", "set-prose", sec.id, "x"]).exit_code == 0
 
 
+def test_restore_prose(loop: Path, monkeypatch) -> None:
+    sec = _first(loop)
+    runner.invoke(app, ["interpret", "set-prose", sec.id, "First draft."])
+    runner.invoke(app, ["interpret", "set-prose", sec.id, "Second draft."])
+    out = runner.invoke(app, ["interpret", "show", sec.id]).output
+    assert "Earlier versions" in out and "First draft." in out
+    first = json.loads(runner.invoke(app, ["--json", "interpret", "show", sec.id]).output)["result"]["prose_versions"][0]
+
+    monkeypatch.setenv("LATRIS_AGENT", "test-agent")  # choosing the text is a person's call
+    refused = runner.invoke(app, ["interpret", "restore-prose", sec.id, first["version_id"]])
+    assert refused.exit_code == 2 and "--confirmed-by-person" in refused.output
+    monkeypatch.delenv("LATRIS_AGENT")
+
+    result = runner.invoke(app, ["interpret", "restore-prose", sec.id, first["version_id"]])
+    assert result.exit_code == 0, result.output
+    assert f"to version {first['version_id']}" in result.output
+    shown = json.loads(runner.invoke(app, ["--json", "interpret", "show", sec.id]).output)["result"]
+    assert shown["prose"] == "First draft."
+    assert len(shown["prose_versions"]) == 3 and shown["prose_versions"][-1]["restored_from"] == first["version_id"]
+
+
 def test_show_unknown_section(loop: Path) -> None:
     result = runner.invoke(app, ["interpret", "show", "no_such_section"])
     assert result.exit_code == 2

@@ -21,7 +21,7 @@ from typing import Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import now_utc
+from latris.schema.common import HumanActor, now_utc
 
 InterpretSectionId = Literal[
     "structural_summary",
@@ -67,12 +67,18 @@ class InterpretTextVersion(_Base):
     """A single version of the prose text for an interpretation section.
 
     Creation timestamp derives from ``version_id`` via ``id_timestamp``.
+
+    A version that brings back an earlier one (``latris interpret restore-prose``) is a new version, so
+    nothing is lost: it keeps the earlier one's text and source (who wrote the words), and says which version
+    it restores and who restored it.
     """
 
     version_id: str
     text: str
     source: InterpretTextSource
     model_commit: str = ""
+    restored_from: str | None = None  # the version_id of the earlier version this one brings back
+    restored_by: HumanActor | None = None  # the person who brought it back
 
 
 class InterpretSection(_Base):

@@ -1862,25 +1862,25 @@ initialised 10 section(s) · commit bb7ffe1977
 ### `latris interpret set-prose structural_summary Three factors form one reinforcing loop. --by ai`
 
 ```
-wrote structural_summary (cld) · commit 76b0ec2b4b
+wrote structural_summary (cld) · commit 375585b6dd
 ```
 
 ### `latris node add Recognition`
 
 ```
-added concept Recognition (node_01KE6Q9JH5VE5C5P836ASXJY4X) · commit dfe3e72d6a
+added concept Recognition (node_01KE6Q9JH5VE5C5P836ASXJY4X) · commit d8374d2a7a
 ```
 
 ### `latris edge add Recognition Volunteer departures`
 
 ```
-added edge edge_01KE6Q9JH6SXGJVX9RYEJH8296 (causal) · commit 05c110843d
+added edge edge_01KE6Q9JH6SXGJVX9RYEJH8296 (causal) · commit 4d424da6ba
 ```
 
 ### `latris interpret refresh-claims`
 
 ```
-refreshed 10 section(s) · commit c7e2bb00f5
+refreshed 10 section(s) · commit ad60cc6102
 out of date (rewrite the prose): structural_summary
 ```
 
@@ -1890,25 +1890,25 @@ _Removing a factor removes its links and everything describing them — descript
 
 ```
 added concept Seasonal events (node_01KE6Q9JHHQERDPTPEGXQ9BGHA) · commit 
-3fb30a5d18
+742a4def63
 ```
 
 ### `latris edge add Seasonal events Volunteer burnout`
 
 ```
-added edge edge_01KE6Q9JHJ8T0J704AHSJ14TJS (causal) · commit d54f63cd0e
+added edge edge_01KE6Q9JHJ8T0J704AHSJ14TJS (causal) · commit 01f92c7df9
 ```
 
 ### `latris attr set Seasonal events description Festivals and emergencies that spike demand.`
 
 ```
-set description on node_01KE6Q9JHHQERDPTPEGXQ9BGHA · commit b0139c10ab
+set description on node_01KE6Q9JHHQERDPTPEGXQ9BGHA · commit 7be866c9c5
 ```
 
 ### `latris node remove Seasonal events`
 
 ```
-removed 1 node(s) + 1 edge(s) · commit f81532577d
+removed 1 node(s) + 1 edge(s) · commit cc293206ec
 ```
 
 _Every reference between the project's files should resolve — no link to a missing factor, no citation of a source that isn't in the library, no duplicate labels or links. The gate into Communicate includes this; `check fix` clears rows left by older removals or hand edits._
@@ -2020,7 +2020,7 @@ _One item is the reason for the model type — the report's Modelling Approach s
 ### `latris project choose cld --rationale Volunteer departures feed back on the workload of those who stay.`
 
 ```
-chose (a51d79a98c) · model types: cld
+chose (abacd0bdd4) · model types: cld
 ```
 
 _Is the CLD's structure complete? The structure check lists each model type's problems — what its validators report and the values its links must carry — with a score._
@@ -14486,7 +14486,45 @@ Prose
 ### `latris interpret set-prose answer_to_question Vehicle emissions are the main lever: policy reaches air quality, and through it respiratory health, mainly by changing emissions. --model-type model --by ai`
 
 ```
-wrote answer_to_question (model) · commit 05b8f72859
+wrote answer_to_question (model) · commit 8aad3c44db
+```
+
+_Every draft is kept. A person rewrites the answer, then thinks better of it: `interpret show` lists the earlier drafts, and `interpret restore-prose` brings one back as a new version that keeps who wrote the words and records who restored them._
+
+### `latris interpret set-prose answer_to_question Policy matters for health. --model-type model --by human`
+
+```
+wrote answer_to_question (model) · commit 0ad3e69c7a
+```
+
+### `latris interpret show answer_to_question --model-type model`
+
+```
+answer_to_question (model) · interpret-section_01KE7DKP36A9X24WPGPV15WD6A · 
+state=edited
+
+Claims
+  1. Loop map: Modelling question: What factors drive urban air quality, and how
+do they affect respiratory health outcomes?
+  2. Loop map: 1 reinforcing feedback mechanism(s) may drive escalation or 
+growth.
+  3. Loop map: 1 balancing feedback mechanism(s) provide natural stabilisation.
+  4. Loop map: Key factors in the system: Air Quality Index, Green 
+Infrastructure, Stagnation Effect.
+
+Prose
+Policy matters for health.
+
+Earlier versions (bring one back with `latris interpret restore-prose`)
+  version_01KE7DKP45WVYADG24X66WR9SB  2026-01-05 15:50  (AI)  Vehicle emissions 
+are the main lever: policy reaches air qua…
+```
+
+### `latris interpret restore-prose answer_to_question version_01KE7DKP45WVYADG24X66WR9SB --model-type model`
+
+```
+restored answer_to_question (model) to version 
+version_01KE7DKP45WVYADG24X66WR9SB · commit 3c3c341053
 ```
 
 
@@ -14497,31 +14535,31 @@ Run a structured expert elicitation session.
 ### `latris elicit start --protocol delphi --facilitator Alice --expert Dr. Smith --expert Dr. Jones --target node_01KE6ME0T2EJEE6A3F6JE6G9BJ/confidence --date 2026-04-20`
 
 ```
-Started session elicitation_01KE7E60… (delphi) · commit e6f0fd08f8
+Started session elicitation_01KE7E60… (delphi) · commit 0ab7261212
 ```
 
 ### `latris elicit round elicitation_01KE7E6001Y94E7RKXCMX926SM --expert Dr. Smith --input high confidence based on WHO data --rationale 15 years of field monitoring --round 1`
 
 ```
-Added round 1 from Dr. Smith · commit 71b4ff4749
+Added round 1 from Dr. Smith · commit db815efe81
 ```
 
 ### `latris elicit round elicitation_01KE7E6001Y94E7RKXCMX926SM --expert Dr. Jones --input medium — uncertain about rural transferability --round 1`
 
 ```
-Added round 1 from Dr. Jones · commit 088f4d9e15
+Added round 1 from Dr. Jones · commit 1c242aae02
 ```
 
 ### `latris elicit aggregate elicitation_01KE7E6001Y94E7RKXCMX926SM --result {"confidence": "high"} --confidence Agreement: both experts support medium-to-high.`
 
 ```
-Aggregated session elicitation_01KE7E60… · commit ea54157196
+Aggregated session elicitation_01KE7E60… · commit b5af6ab532
 ```
 
 ### `latris elicit finalise elicitation_01KE7E6001Y94E7RKXCMX926SM`
 
 ```
-Finalised session elicitation_01KE7E60… · commit ee7c915224
+Finalised session elicitation_01KE7E60… · commit a5b350e8bb
 ```
 
 ### `latris elicit list`
@@ -17399,21 +17437,21 @@ View semantic commit history, status, and diffs.
 ### `latris log --limit 10`
 
 ```
-ee7c915224 2026-01-05 Demo Runner · Finalise elicitation session 
+a5b350e8bb 2026-01-05 Demo Runner · Finalise elicitation session 
 elicitation_01KE7E60
-ea54157196 2026-01-05 Demo Runner · Aggregate elicitation session 
+b5af6ab532 2026-01-05 Demo Runner · Aggregate elicitation session 
 elicitation_01KE7E60
-088f4d9e15 2026-01-05 Demo Runner · Add round 1 response from Dr. Jones
-71b4ff4749 2026-01-05 Demo Runner · Add round 1 response from Dr. Smith
-e6f0fd08f8 2026-01-05 Demo Runner · Start elicitation session (delphi)
-05b8f72859 2026-01-05 Demo Runner · Write (AI agent) interpretation: 
+1c242aae02 2026-01-05 Demo Runner · Add round 1 response from Dr. Jones
+db815efe81 2026-01-05 Demo Runner · Add round 1 response from Dr. Smith
+0ab7261212 2026-01-05 Demo Runner · Start elicitation session (delphi)
+3c3c341053 2026-01-05 Demo Runner · Restore interpretation: answer_to_question 
+(version version_01KE7DKP45WVYADG24X66WR9SB)
+0ad3e69c7a 2026-01-05 Demo Runner · Edit interpretation: answer_to_question
+8aad3c44db 2026-01-05 Demo Runner · Write (AI agent) interpretation: 
 answer_to_question
-c4ec4f2980 2026-01-05 Demo Runner · Generate interpretation: structural_summary
+e487c2a39e 2026-01-05 Demo Runner · Generate interpretation: structural_summary
 6f63116be5 2026-01-05 Demo Runner · AI interaction interaction_01KE7DKP…: 
 approved
-b5a96ffa28 2026-01-05 Demo Runner · AI interaction: InterpretStructuralSummary 
-(pending)
-701646e7a5 2026-01-05 Demo Runner · Refresh all interpretation claims
 ```
 
 ### `latris status`
@@ -17439,7 +17477,7 @@ Commits are always in the person's git name — they are responsible for the pro
 ### `latris node add Peer support`
 
 ```
-added concept Peer support (node_01KE7H1HP1NY89AC6C0BEZ8DV9) · commit 87a40db011
+added concept Peer support (node_01KE7H1HP1NY89AC6C0BEZ8DV9) · commit db22c255b9
 ```
 
 ### `latris mature approve Peer support`
@@ -17456,7 +17494,7 @@ _The person looks at it and says "approve Peer support":_
 ### `latris mature approve Peer support --confirmed-by-person`
 
 ```
-signed off Peer support · commit f74a90928e
+signed off Peer support · commit b550ca4a68
 ```
 
 The commit message ends:
@@ -17471,7 +17509,7 @@ _An assumption, a question or a challenge the agent writes says so too. The pers
 ### `latris question add Does peer support matter apart from workload? --target Peer support`
 
 ```
-logged question question_01KE7H1HP4V0SM3Y5GEY7XHP23 · commit c774d307f7
+logged question question_01KE7H1HP4V0SM3Y5GEY7XHP23 · commit c1e758a99f
 ```
 
 The entry as stored (`provenance/questions.yaml`):
@@ -17732,7 +17770,7 @@ _Mark the current state as a milestone before exploring alternatives._
 
 ```
 milestone milestone_01KE7J65J2ZQRK1RDGNHXT0KA8 'Baseline CLD' (proposed) · 
-commit d7bccec821
+commit 110dfd821f
 ```
 
 _Show the version tree — one root version with a milestone._
@@ -17767,14 +17805,14 @@ _We're now on the alternative version. Add a node that only exists here._
 
 ```
 added variable Wind Patterns (node_01KE7J65J45J3TJHZR8Y78BYSR) · commit 
-c424e8bc17
+5e36863cea
 ```
 
 ### `latris version milestone With wind patterns`
 
 ```
 milestone milestone_01KE7J65J5SAPXWZCEWHGSPD8S 'With wind patterns' (proposed) ·
-commit 9bc57ab516
+commit bdb72004df
 ```
 
 _Show the tree from the alternative — it knows about its parent._
@@ -17792,7 +17830,7 @@ _Switch back to the original (root) version._
 ### `latris version switch main`
 
 ```
-switched to 'air-quality-model' (unsaved changes saved · commit 59e2347d16)
+switched to 'air-quality-model' (unsaved changes saved · commit 0df81196b9)
 ```
 
 _Create a second alternative from the original baseline milestone._
@@ -17834,7 +17872,7 @@ switched to 'air-quality-model'
 ### `latris version update --name Air Quality CLD v1 --maturity signed-off`
 
 ```
-updated version 'Air Quality CLD v1' (signed off) · commit ca20582b4c
+updated version 'Air Quality CLD v1' (signed off) · commit d77799fb43
 ```
 
 _A sign-off covers the model as it was when signed. The version tree shows where each version and milestone stands; change the model and this version drops back until it is signed again._
@@ -17853,7 +17891,7 @@ _Tag the original as the preferred (canonical) model._
 ### `latris version preferred main`
 
 ```
-preferred → version_01KE7J65J1S7W77Q2WQYY0C61J · commit 07f6f936a6
+preferred → version_01KE7J65J1S7W77Q2WQYY0C61J · commit a899cfe0f6
 ```
 
 _Start a new version from a milestone's state, then return to the original._
@@ -17913,7 +17951,7 @@ no upstream tracking yet — push to establish it
 ### `latris sync push`
 
 ```
-pushed to origin · HEAD 07f6f936a6
+pushed to origin · HEAD a899cfe0f6
 ```
 
 _After pushing, the branch is up to date with the remote._
@@ -17931,7 +17969,7 @@ _Sync state is also tracked per version. Once the project is shared, you publish
 ### `latris version publish main`
 
 ```
-published 'main' · commit 07f6f936a6
+published 'main' · commit a899cfe0f6
 ```
 
 _Per-version status: the published version is in sync, while the what-if alternatives remain local until you publish them too._
@@ -17950,7 +17988,7 @@ _Publish one of the alternatives, then check status again._
 ### `latris version publish What-if: add meteorology`
 
 ```
-published 'lineage/01KE7J65J3SXJFQJ0TT547F0VT' · commit 59e2347d16
+published 'lineage/01KE7J65J3SXJFQJ0TT547F0VT' · commit 0df81196b9
 ```
 
 ### `latris version sync-status`
@@ -17978,7 +18016,7 @@ _Meanwhile we make a different change to the same version; the app fetches and d
 
 ```
 added concept Our local change (node_01KE7JRFG2SDVC6HJYSHY2EDCW) · commit 
-d5e52fedbb
+5b44ba1fc9
 ```
 
 ### `latris version sync-status`
@@ -18042,7 +18080,7 @@ added 'lineage/01KE7JRFG4698W6AMFR9GGKK6R' to your workspace
 ### `latris sync pull`
 
 ```
-pulled from origin · HEAD e57bb7ee97
+pulled from origin · HEAD c28e008ebb
 ```
 
 _The hosted Latris service adds accounts to this: sign in, share a project under a name, and anyone you add can clone it by that name. Here the test suite's stand-in plays the service (`tests/sync/fake_control_plane.py`: an in-memory server, a dict for the keyring, a local bare repository per project), so nothing leaves this machine. Signing in takes two calls: the first emails a code, the second gives it back._

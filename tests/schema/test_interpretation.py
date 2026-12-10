@@ -103,3 +103,22 @@ class TestYamlRoundTrip:
 
         loaded = load_model(InterpretationStore, path)
         assert loaded.sections == []
+
+
+def test_restored_version_round_trip(tmp_path):
+    """A version that brings back an earlier one keeps which it restores and who restored it."""
+    from latris.schema.common import HumanActor
+
+    earlier = InterpretTextVersion(version_id=new_id("version"), text="First.", source="ai")
+    restored = InterpretTextVersion(version_id=new_id("version"), text="First.", source="ai",
+                                    restored_from=earlier.version_id,
+                                    restored_by=HumanActor(name="Ana", email="ana@example.org"))
+    section = _make_section()
+    section.prose_versions = [earlier, restored]
+    path = tmp_path / "interpretation.yaml"
+    dump_model(InterpretationStore(sections=[section]), path)
+
+    loaded = load_model(InterpretationStore, path).sections[0].prose_versions
+    assert loaded[0].restored_from is None and loaded[0].restored_by is None
+    assert loaded[1].restored_from == earlier.version_id
+    assert loaded[1].restored_by == HumanActor(name="Ana", email="ana@example.org")
