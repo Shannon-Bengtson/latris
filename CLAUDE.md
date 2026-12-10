@@ -178,11 +178,12 @@ labels of one you work on when they're wrong or missing:
 
 - **Kind**, one of: `bug`, `enhancement`, `documentation`.
 - **Priority**, at most one: `priority` or `low priority`; none means normal.
-- **Who takes it**, at most one: `agent-ready` (below), or `parked`
-  (deliberately deferred; agents leave it alone). The private app repo adds
-  `founder` (needs the founder: a decision, an account, a conversation),
-  `agent-blocked` (an agent's command was refused and it couldn't fix the
-  cause) and its own area and kind labels.
+- **Who takes it**, at most one: `agent-ready` (below), `parked`
+  (deliberately deferred; agents leave it alone), or `founder` (waits for
+  something only the founder has: a source, an account, a conversation;
+  agents leave it alone until the founder takes the label off). The private
+  app repo adds `agent-blocked` (an agent's command was refused and it
+  couldn't fix the cause) and its own area and kind labels.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - **`decision`**: a question only the founder can settle, asked by an agent
@@ -281,7 +282,7 @@ issue with a comment saying where.
 
 **Needing something only the founder has** (a source nobody else can open,
 an account, a secret, a conversation) is not a decision. Take `agent-ready`
-off, say on the issue exactly what is needed, and stop.
+off, label the issue `founder`, say on it exactly what is needed, and stop.
 
 The second reviewer is given this section and reports a significant choice
 that was acted on, a choice made and not listed, and work left out with no
