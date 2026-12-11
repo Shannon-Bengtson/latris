@@ -184,11 +184,14 @@ def monte_carlo(
     labels: dict[str, str] | None = None,
     fixed_rows: dict[str, set[int]] | None = None,
     held: set[str] | None = None,
+    thresholds: list[str] | None = None,
 ) -> dict[str, Any]:
     """Re-ask P(target | evidence) under ``runs`` draws of the uncertain tables.
 
     ``fixed_rows`` (node → row indices) and ``held`` (whole tables) are kept as given — a scenario's
-    table overrides and the factors it sets carry no sampled uncertainty of their own."""
+    table overrides and the factors it sets carry no sampled uncertainty of their own. ``thresholds``
+    ('Target < 0.3', or >, <=, >=) adds the share of the draws in which the target state's probability meets
+    each (:func:`threshold_rows`)."""
     if not 2 <= runs <= MAX_RUNS:
         raise ValueError(f"runs must be between 2 and {MAX_RUNS}")
     evidence = dict(evidence or {})
@@ -222,6 +225,7 @@ def monte_carlo(
     if state is not None and state not in states:
         raise ValueError(f"{state!r} is not a state of {labels.get(target, target)} (states: {states})")
     focus = state or states[0]  # the state asked about; by default the first (usually the event)
+    asked = threshold_rows(answers, states, focus, target, labels.get(target, target), thresholds or [])
     drivers = _drivers(order, sampled, [a[focus] for a in answers], labels)
     tables_out = _tables_report(cpts, noisy, uncertain, labels)
     return {
@@ -238,7 +242,41 @@ def monte_carlo(
         "drivers": drivers,
         "labels": {**{k: labels.get(k, k) for k in cpts}},
         "seconds": round(seconds, 3),
+        **({"thresholds": asked} if asked else {}),
     }
+
+
+def threshold_rows(answers: list[dict[str, float]], states: list[str], focus: str, target: str, label: str,
+                   texts: list[str]) -> list[dict[str, Any]]:
+    """The share of the draws in which the target state's probability meets each threshold, with its binomial
+    standard error, in the rows ``monte_carlo.threshold_rows`` gives the other types. The output is the target,
+    by its name (the state asked about) or as 'P(Target = state)' (any of its states); the value is a
+    probability, 0.3 or '30 %'."""
+    if not texts:
+        return []
+    named = {f"P({label} = {s})": s for s in states}
+    columns = {name: [a[s] for a in answers] for name, s in named.items()}
+    own = f"P({label} = {focus})"
+    rows = []
+    for text in texts:
+        said = mc.parse_threshold(text)
+        if said["at"] is not None:
+            raise ValueError(f"{text!r}: a Bayesian network has no time axis, so a threshold has no 'at'")
+        asked = said["name"].casefold()
+        name = own if asked in {label.casefold(), target.casefold()} else next(
+            (n for n in named if n.casefold() == asked), None)
+        if name is None:
+            raise ValueError(f"{text!r}: a Bayesian network's threshold is on its target's probability: "
+                             f"{label!r} (the state asked about) or one of {', '.join(named)}")
+        value = said["value"] / 100 if said["units"] in ("%", "percent") else mc.in_own_units(
+            said["value"], said["units"], "", name)
+        if not 0 <= value <= 1:
+            raise ValueError(f"{text!r}: a probability is between 0 and 1 (write 0.3, or 30 %)")
+        met, share, se = mc.share_meeting(columns[name], said["op"], value)
+        row = {"output": name, "op": said["op"], "value": value, "units": "", "met": met,
+               "runs": len(columns[name]), "share": share, "se": se}
+        rows.append({"asked": text, **row})
+    return rows
 
 
 def _uncertain_tables(

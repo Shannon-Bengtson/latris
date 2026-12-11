@@ -923,12 +923,14 @@ def run_monte_carlo(
     seed: int = 1234,
     max_seconds: float = 60.0,
     scenario: str | None = None,
+    thresholds: list[str] | None = None,
     root: Path | None = None,
 ) -> dict:
     """Re-ask P(target | evidence) under draws of every table that has an uncertainty ("worth n").
 
     ``scenario`` applies a saved BN scenario: its overridden rows and the factors it sets are held at the
-    scenario's values (they carry no sampled uncertainty of their own)."""
+    scenario's values (they carry no sampled uncertainty of their own). ``thresholds`` ('Target < 0.3')
+    adds the share of the draws in which the target state's probability meets each."""
     from latris.operations import bn_montecarlo
 
     paths = require_project(root)
@@ -947,7 +949,7 @@ def run_monte_carlo(
         ss_map, tables, noisy, bn_uncertainty.bn_specs(paths), resolve_target(target, substrate),
         state=state, evidence=applied.evidence, soft=applied.soft, likelihood=applied.likelihood, runs=runs,
         seed=seed, max_seconds=max_seconds, labels=labels, fixed_rows=applied.fixed_rows,
-        held=set(applied.interventions),
+        held=set(applied.interventions), thresholds=thresholds,
     )
     if applied.interventions:
         out["interventions"] = applied.interventions
@@ -980,7 +982,9 @@ def record_monte_carlo(payload: dict, *, root: Path | None = None) -> tuple[str,
                          "evidence": payload["evidence"], "soft": payload["soft"],
                          "likelihood": payload["likelihood"], "runs": payload["runs"],
                          **({"interventions": payload["interventions"]} if payload.get("interventions") else {}),
-                         **({"scenario": payload["scenario"]} if payload.get("scenario") else {})},
+                         **({"scenario": payload["scenario"]} if payload.get("scenario") else {}),
+                         **({"thresholds": [t["asked"] for t in payload["thresholds"]]}
+                            if payload.get("thresholds") else {})},
         scenarios=[payload["scenario"]] if payload.get("scenario") else None,
         uncertainty=True,
         seed=payload["seed"],

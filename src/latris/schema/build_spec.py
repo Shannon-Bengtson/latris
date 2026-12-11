@@ -1060,7 +1060,8 @@ ANALYSIS_OPTIONS: dict[str, AnalysisOption] = {
     "thresholds": _o("Chance of meeting a threshold", "Each 'Factor < value [units] [at T]' (or >, <=, >=): the "
                      "share of the runs that meet it (system dynamics: at time T, or at the end of the run; comparing "
                      "options, each option's share and its difference from its reference's; a decision tree: an "
-                     "option's expected value; a Markov model: a strategy's cost or outcome)."),
+                     "option's expected value; a Markov model: a strategy's cost or outcome; a Bayesian network: "
+                     "the target state's probability, 'Target < 0.3')."),
     "variable": _o("Factor measured", "The factor whose result is measured.", input="factor"),
     "metric": _o("Measure",
         "final | peak | peak-time | min | mean | total | at:T (the value at time T).", input="metric"),
@@ -1293,6 +1294,9 @@ class BnMonteCarloAnalysis(_Evidence, _Target):
     runs: int | None = None
     seed: int | None = None
     scenario: str | None = None
+    # Each 'Target < value' (or >, <=, >=; a probability, 0.3 or '30 %'): the share of the draws in which the
+    # target state's probability meets it.
+    thresholds: list[str] = Field(default_factory=list)
 
 
 class BnCompareAnalysis(_Evidence, _Target):

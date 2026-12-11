@@ -650,7 +650,8 @@ class UncertaintyInput(StepInput):
                                                         "the runs that meet it (repeatable). System dynamics: a "
                                                         "variable, and 'at T' for a time other than the end. "
                                                         "Decision tree: an option's expected value; Markov: a "
-                                                        "strategy's cost or outcome.")
+                                                        "strategy's cost or outcome; Bayesian network: the "
+                                                        "target state's probability, 'Target < 0.3'.")
 
 
 class SensitivityInput(StepInput):

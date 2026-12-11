@@ -137,3 +137,33 @@ def test_recorded_labels_are_in_id_order(flood: Path) -> None:
         stored = json.loads((flood / "analysis" / "outputs" / f"{run}.json").read_text(encoding="utf-8"))
         labels = stored["result"]["labels"]
         assert len(labels) == 4 and list(labels) == sorted(labels)
+
+
+def test_thresholds_through_the_step_report_claims_and_spec(flood: Path, monkeypatch) -> None:
+    """`analyse uncertainty --threshold` on a Bayesian network: recorded, in the report's table, in the claims and
+    in the analysis's build-spec entry (#121)."""
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.operations import formalisms
+
+    monkeypatch.chdir(flood)
+    ranges.set_range("bn", "Flood", "dirichlet", {"n": 10}, root=flood)
+    r = CliRunner().invoke(app, ["analyse", "uncertainty", "-t", "bn", "--target", "Flood", "--state", "yes",
+                                 "-e", "Heavy Rain=yes", "--runs", "200", "--seed", "2",
+                                 "--threshold", "Flood < 0.5", "--threshold", "Flood <= 1"])
+    assert r.exit_code == 0, r.output
+    (row,) = [x for x in ar.list_results(root=flood) if x[0].result_kind == "bn-monte-carlo"]
+    run, payload = ar.get_result(row[0].id, root=flood)
+    assert run.hyperparameters["thresholds"] == ["Flood < 0.5", "Flood <= 1"]
+    half, every = payload["thresholds"]
+    assert half["output"] == "P(Flood = yes)" and every["share"] == 1.0 and every["met"] == 200
+    kind = next(k for _, k in formalisms._owned() if k.kind == "bn-monte-carlo")
+    assert kind.definition(payload).thresholds == ["Flood < 0.5", "Flood <= 1"]
+    md = markdown.render(ProjectPaths(flood), model_type="bn", ai=False)
+    assert "The share of the runs that meet each threshold" in md and "P(Flood = yes) <= 1" in md
+    answer = extract_claims("answer_to_question", "bn", root=flood)
+    assert any(c.startswith("Across the sampled runs, P(Flood = yes) < 0.5:") for c in answer)
+    bad = CliRunner().invoke(app, ["analyse", "uncertainty", "-t", "bn", "--target", "Flood", "--runs", "20",
+                                   "--threshold", "Flood < 50"])
+    assert bad.exit_code != 0 and "between 0 and 1" in bad.output
