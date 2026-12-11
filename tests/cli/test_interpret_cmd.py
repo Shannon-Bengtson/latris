@@ -127,8 +127,16 @@ def test_restore_prose(loop: Path, monkeypatch) -> None:
     sec = _first(loop)
     runner.invoke(app, ["interpret", "set-prose", sec.id, "First draft."])
     runner.invoke(app, ["interpret", "set-prose", sec.id, "Second draft."])
-    out = runner.invoke(app, ["interpret", "show", sec.id]).output
+    from latris.cli import interpret_cmd
+
+    interpret_cmd.console.width = 40  # a narrow terminal
+    try:
+        out = runner.invoke(app, ["interpret", "show", sec.id]).output
+    finally:
+        interpret_cmd.console._width = None  # back to the terminal's own width
     assert "Earlier versions" in out and "First draft." in out
+    # Each earlier version is one line, however narrow the terminal (Rich wrapped it at 80 columns).
+    assert any(line.strip().startswith("version_") and line.rstrip().endswith("First draft.") for line in out.splitlines())
     first = json.loads(runner.invoke(app, ["--json", "interpret", "show", sec.id]).output)["result"]["prose_versions"][0]
 
     monkeypatch.setenv("LATRIS_AGENT", "test-agent")  # choosing the text is a person's call

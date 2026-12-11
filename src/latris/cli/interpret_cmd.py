@@ -50,7 +50,9 @@ def _show(s) -> None:
     if earlier:
         console.print("\n[bold]Earlier versions[/bold] (bring one back with `latris interpret restore-prose`)")
         for v in reversed(earlier):
-            console.print(f"  {_version_line(v)}", markup=False, highlight=False)
+            # One line each, however narrow the terminal: Rich would otherwise break it at the
+            # console's width, splitting the version's ID or its text.
+            console.print(f"  {_version_line(v)}", markup=False, highlight=False, soft_wrap=True)
 
 
 def _version_line(v) -> str:
