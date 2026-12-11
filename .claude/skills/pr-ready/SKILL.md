@@ -43,8 +43,11 @@ as a pass.
    GitHub fills from them) don't contain the marker anywhere, even in a sentence about it.
    GitHub skips the run on the text alone.
 10. **Issues and choices**: close the issue the change finishes (`Closes #n` in the pull
-    request) only when everything left is in a linked issue; open one for anything you found and
-    left. List each choice you made under `## Choices I made`; a significant one isn't yours to
+    request) only when everything left is in a linked issue. What you found and left goes under
+    `## Noticed` in the pull request; open an issue only for a bug you reproduced or a follow-up the
+    change needs, as `proposed`, written as a task (CLAUDE.md → "Who may do what"); never
+    `agent-ready`, unless the founder approved it in this session. List each choice you made under
+    `## Choices I made`; a significant one isn't yours to
     make (CLAUDE.md → "What an agent decides alone"): take it out and open a `decision` issue.
 11. **Commit** everything; never to `main`. Don't bump the version, tag or release: that is the
     founder's call.
