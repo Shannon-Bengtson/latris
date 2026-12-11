@@ -170,6 +170,11 @@ jobs:
     # Only for a version this run chose: nobody looked at that release first.
     if: ${{ needs.plan.outputs.go == 'true' && needs.plan.outputs.chosen == 'true' }}
     uses: ./.github/workflows/ci.yml
+    # What ci.yml's jobs ask for (its `setup` job asks GitHub whether a pushed commit is a merged
+    # pull request's).
+    permissions:
+      contents: read
+      pull-requests: read
 
   siblings:
     name: the app and the examples against this latris

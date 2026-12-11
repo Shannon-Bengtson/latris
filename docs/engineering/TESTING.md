@@ -48,8 +48,8 @@ that (sort what is written), and don't commit the noise.
 
 ## Every machine
 
-A pull request runs the suite on Linux alone; Windows and macOS run each week, when CI is started by
-hand, and before a release. The commonest way a change passed on Linux and failed on Windows was text
+A pull request runs the suite on Linux alone; Windows and macOS run when CI is started by hand and
+before a release. The commonest way a change passed on Linux and failed on Windows was text
 read or written with no encoding named: `path.read_text()`, `path.write_text(s)`, `open(path)`, or
 `subprocess.run(..., text=True)`. Linux and macOS read and write UTF-8 by default; Windows uses the
 machine's code page, and the first arrow or accent fails.
@@ -234,7 +234,7 @@ On Windows the cost is the disk. The suite writes thousands of small projects un
 folder, and a Windows runner's `C:` checks every file as it is written. CI's test job makes a Dev Drive
 (a virtual disk that Windows scans after a write, not during it) and points `TMP` and `TEMP` at it:
 the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The job stops after 90 minutes whatever the
-machine, so a hung run does not hold a release or a rehearsal for six hours.
+machine, so a hung run does not hold a release for six hours.
 
 ## Running
 
@@ -309,13 +309,16 @@ Three scheduled runs look at what a push doesn't:
   `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
   what needs doing. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
-- **The full matrix**: CI (`ci.yml`) runs on all three operating systems and three Python versions (3.11,
-  3.12, 3.14) on the same morning, which pushes don't. It starts mypy from cold, so its cache can't hide
-  a type error for more than a week. The same nine machines run each night on the open pull requests
-  merged together (the rehearsal, `rehearsal.yml`) and before every release (`publish.yml`), so a test
-  that fails on only one of them is named in the `rehearsal` issue before its pull request is merged.
-  A full-matrix run takes over an hour and isn't cancelled by a merge to `main` while it runs (a push
-  only replaces the run of an older push to the same branch or pull request).
+- **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
+  and Windows on the newest, five machines, when it is started by hand and before every release
+  (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
+  scheduled: the release is the one run of every machine. A pull request runs Linux on 3.14 alone, and
+  a merged pull request's commit on `main` runs nothing. To try a fix on one system,
+  `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A full-matrix run
+  starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
+  half an hour (Windows is the slowest) and isn't cancelled by a merge to `main` while it runs (a push
+  only replaces the run of an older push to the same branch or pull request). The nightly rehearsal
+  (`rehearsal.yml`) only merges the open pull requests together and names the ones that conflict.
 
 - **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
   run, not that anything checked what it computed. `scripts/mutation_report.py` runs
