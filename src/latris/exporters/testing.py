@@ -45,29 +45,53 @@ def _ran(s: Any, show_ids: bool) -> str:
     return f"{at} (`{s.run.commit[:10]}`)" if show_ids and s.run.commit else at
 
 
-def _not_tested(by_step: dict[str, list[Any]], outcomes: int, model_types: list[str]) -> list[str]:
+def _can_have(kind: Any, model_type: str, paths: ProjectPaths) -> bool:
+    """Whether this model can have a test of this kind as its ``model_type``: the type can, and for a check
+    Latris adds itself, the model has something for it to hold (a run adds none otherwise)."""
+    from latris.operations.test_kinds import verification
+
+    if kind.unable(model_type) is not None or kind.comes_with:
+        return False  # one that comes with a library model is already recorded when the model has it
+    if not kind.automatic:
+        return True
+    check = verification.declared(model_type, kind.name)
+    return check is not None and (check.applies is None or bool(check.applies(paths)))
+
+
+def _not_tested(by_step: dict[str, list[Any]], outcomes: int, model_types: list[str], paths: ProjectPaths,
+                reader: bool) -> list[str]:
+    """A line for each step of the Test stage with no test that this model could have had, and one line
+    naming the steps it can't have any test of: a check that can't apply isn't one left undone."""
+    from latris.exporters.report.context import model_type_name
     from latris.operations import test_kinds
     from latris.schema.workflow import stage
 
     kinds = test_kinds.kinds()
     lines: list[str] = []
+    cannot: list[str] = []
     for step in stage("test").steps:
         if by_step.get(step.id) or (step.id == "test.outcomes" and outcomes):
             continue
         mine = [k for k in kinds if k.step == step.id]
+        able = [k for k in mine if any(_can_have(k, mt, paths) for mt in model_types)] if model_types else mine
+        if mine and not able:
+            cannot.append(step.name)
+            continue
+        what = step.description[0].lower() + step.description[1:].rstrip(".")
+        if able and all(k.automatic for k in able):  # checks Latris makes: named, only those this model has
+            what = "; ".join(k.holds[0].lower() + k.holds[1:].rstrip(".") for k in able)
         why = ""
         if step.id == "test.outcomes":
             pass  # a claim about the world, recorded with `latris prediction add`: any model can have one
         elif not mine:
             why = " Latris has no tests of this kind yet."
-        else:
-            unable = {k.unable(mt) for k in mine for mt in model_types}
-            if model_types and None not in unable:
-                why = " " + " ".join(f"{u}." for u in sorted(u for u in unable if u))
-            elif any(k.automatic and k.unable(mt) is None for k in mine for mt in model_types):
-                why = " Latris makes these checks itself when the tests are run; they have not been run."
-        lines.append(f"- **{step.name}** ({step.description[0].lower()}{step.description[1:].rstrip('.')}): none."
-                     + why)
+        elif any(k.automatic for k in able):
+            why = " Latris makes these checks itself when the tests are run; they have not been run."
+        lines.append(f"- **{step.name}** ({what}): none." + why)
+    if cannot:
+        types = ", ".join(model_type_name(mt) for mt in model_types)
+        lines.append(f"- {', '.join(cannot)}: none can apply to this model ({types})."
+                     + ("" if reader else " `latris test kinds` says why."))
     return lines
 
 
@@ -205,7 +229,7 @@ def render_testing(
     out += _tables(by_step, result_times, show_ids) + _failures(active) + _rests_on(active, paths)
     from latris.operations import test_state
 
-    missing = _not_tested(by_step, outcomes, model_types)
+    missing = _not_tested(by_step, outcomes, model_types, paths, reader)
     missing += [f"- {_esc(line)}" for line in test_state.untested_outputs(active, paths, model_types)]
     missing += [f"- {_esc(line)}" for line in test_state.evaluated_again(active)]
     if missing:
