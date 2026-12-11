@@ -251,7 +251,7 @@ def threshold_rows(answers: list[dict[str, float]], states: list[str], focus: st
     """The share of the draws in which the target state's probability meets each threshold, with its binomial
     standard error, in the rows ``monte_carlo.threshold_rows`` gives the other types. The output is the target,
     by its name (the state asked about) or as 'P(Target = state)' (any of its states); the value is a
-    probability, 0.3 or '30 %'."""
+    probability, a number from 0 to 1."""
     if not texts:
         return []
     named = {f"P({label} = {s})": s for s in states}
@@ -268,10 +268,9 @@ def threshold_rows(answers: list[dict[str, float]], states: list[str], focus: st
         if name is None:
             raise ValueError(f"{text!r}: a Bayesian network's threshold is on its target's probability: "
                              f"{label!r} (the state asked about) or one of {', '.join(named)}")
-        value = said["value"] / 100 if said["units"] in ("%", "percent") else mc.in_own_units(
-            said["value"], said["units"], "", name)
+        value = mc.in_own_units(said["value"], said["units"], "", name)
         if not 0 <= value <= 1:
-            raise ValueError(f"{text!r}: a probability is between 0 and 1 (write 0.3, or 30 %)")
+            raise ValueError(f"{text!r}: a probability is between 0 and 1 (write 0.3)")
         met, share, se = mc.share_meeting(columns[name], said["op"], value)
         row = {"output": name, "op": said["op"], "value": value, "units": "", "met": met,
                "runs": len(columns[name]), "share": share, "se": se}

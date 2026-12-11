@@ -234,7 +234,7 @@ def test_threshold_share_matches_the_beta_by_hand():
     stats = pytest.importorskip("scipy.stats")
     a, b = 0.4 * 0.99 + 0.6 * 0.9, 0.4 * 0.8 + 0.6 * 0.05
     out = bn_montecarlo.monte_carlo(S, cpts(), {}, {"Rain": {"bn:cpt": _spec(20)}}, "Wet", runs=2000, seed=3,
-                                    thresholds=["Wet < 0.45", "P(Wet = no) >= 60 %"])
+                                    thresholds=["Wet < 0.45", "P(Wet = no) >= 0.6"])
     below, no = out["thresholds"]
     expected = stats.beta.cdf((0.45 - b) / (a - b), 4, 16)
     assert below["output"] == "P(Wet = yes)" and below["op"] == "<" and below["value"] == 0.45
@@ -263,6 +263,7 @@ def test_a_threshold_no_draw_meets_and_one_every_draw_meets():
     ("P(Wet = maybe) < 0.3", "target.s probability"),
     ("Rain < 0.3", "target's probability"),
     ("Wet < 0.3 tonne", "can't be compared"),
+    ("Wet < 30 %", "can't be compared"),
 ])
 def test_bad_thresholds_are_refused(text, match):
     with pytest.raises(ValueError, match=match):

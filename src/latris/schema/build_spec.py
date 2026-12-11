@@ -1294,7 +1294,7 @@ class BnMonteCarloAnalysis(_Evidence, _Target):
     runs: int | None = None
     seed: int | None = None
     scenario: str | None = None
-    # Each 'Target < value' (or >, <=, >=; a probability, 0.3 or '30 %'): the share of the draws in which the
+    # Each 'Target < value' (or >, <=, >=; a probability from 0 to 1): the share of the draws in which the
     # target state's probability meets it.
     thresholds: list[str] = Field(default_factory=list)
 

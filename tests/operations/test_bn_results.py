@@ -167,3 +167,36 @@ def test_thresholds_through_the_step_report_claims_and_spec(flood: Path, monkeyp
     bad = CliRunner().invoke(app, ["analyse", "uncertainty", "-t", "bn", "--target", "Flood", "--runs", "20",
                                    "--threshold", "Flood < 50"])
     assert bad.exit_code != 0 and "between 0 and 1" in bad.output
+
+
+def test_a_spec_carries_thresholds_into_the_run_and_back_out(flood: Path, tmp_path: Path) -> None:
+    """A build spec's BN Monte Carlo with thresholds round-trips through JSON and YAML, runs with them (they reach
+    the run and are recorded), gives them back in its definition, and travels in a link to another project."""
+    from latris.operations.analysis_replay import definitions, run_analysis
+    from latris.repo.yaml_io import dump_model
+    from latris.schema.build_spec import BnMonteCarloAnalysis, make_analysis
+
+    ranges.set_range("bn", "Flood", "dirichlet", {"n": 10}, root=flood)
+    spec = make_analysis(kind="bn_monte_carlo", target="Flood", state="yes", evidence={"Heavy Rain": "yes"},
+                         runs=100, seed=4, thresholds=["Flood < 0.5", "P(Flood = no) >= 0.2"])
+    assert BnMonteCarloAnalysis.model_validate_json(spec.model_dump_json()) == spec
+    dump_model(spec, tmp_path / "analysis.yaml")
+    assert load_model(BnMonteCarloAnalysis, tmp_path / "analysis.yaml") == spec
+    assert BnMonteCarloAnalysis.model_validate({"kind": "bn_monte_carlo", "target": "Flood"}).thresholds == []
+
+    run_analysis(spec, root=flood)
+    (row,) = [x for x in ar.list_results(root=flood) if x[0].result_kind == "bn-monte-carlo"]
+    run, payload = ar.get_result(row[0].id, root=flood)
+    assert run.hyperparameters["thresholds"] == ["Flood < 0.5", "P(Flood = no) >= 0.2"]
+    assert [t["output"] for t in payload["thresholds"]] == ["P(Flood = yes)", "P(Flood = no)"]
+    (back,) = [d for d in definitions(root=flood) if d.kind == "bn_monte_carlo"]
+    assert back.thresholds == ["Flood < 0.5", "P(Flood = no) >= 0.2"]
+
+    link = share_link.make_link(root=flood)
+    carried = share_link.decode_payload(link.url.split("#", 1)[1]).spec
+    copy = tmp_path / "copy"
+    init_project(copy, statement="How likely is a flood?")
+    update_selected_models(["bn"], root=copy)
+    assert not build_from_spec(carried, verified_by="ai", root=copy).notes
+    (copied,) = [r for r in ar.report_results(root=copy) if r.run.result_kind == "bn-monte-carlo"]
+    assert copied.payload["thresholds"] == payload["thresholds"]
