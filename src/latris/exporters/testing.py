@@ -78,14 +78,16 @@ def _not_tested(by_step: dict[str, list[Any]], outcomes: int, model_types: list[
             cannot.append(step.name)
             continue
         what = step.description[0].lower() + step.description[1:].rstrip(".")
-        if able and all(k.automatic for k in able):  # checks Latris makes: named, only those this model has
+        # Checks Latris makes are named, only those this model has; with no model type, there are none to name
+        # (a run adds none), so the step reads as before.
+        if model_types and able and all(k.automatic for k in able):
             what = "; ".join(k.holds[0].lower() + k.holds[1:].rstrip(".") for k in able)
         why = ""
         if step.id == "test.outcomes":
             pass  # a claim about the world, recorded with `latris prediction add`: any model can have one
         elif not mine:
             why = " Latris has no tests of this kind yet."
-        elif any(k.automatic for k in able):
+        elif model_types and any(k.automatic for k in able):
             why = " Latris makes these checks itself when the tests are run; they have not been run."
         lines.append(f"- **{step.name}** ({what}): none." + why)
     if cannot:

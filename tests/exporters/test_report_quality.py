@@ -453,6 +453,22 @@ def test_model_testing_lists_no_check_a_loop_map_cant_have_as_not_done(project: 
     assert "Verification" in section and "Tests against data" in section
     # A step with a kind it could have is listed as before.
     assert "- **Behaviour tests** (against what a person says it must do, with no data): none." in section
+    # Why: the modelling team's pack points to where the reasons are; a reader's doesn't.
+    assert ("`latris test kinds` says why." in section) == (pack == "audit")
+
+
+def _build_untyped(base: Path) -> Path:
+    root = base / "map"
+    init_project(root, statement="What drives what?")
+    return root
+
+
+def test_model_testing_with_no_model_type_names_no_check_a_run_would_add(built_once) -> None:
+    """With no model type, a test run adds no check of Latris's own, so the report doesn't say it will."""
+    section = _not_tested(md_exporter.render(ProjectPaths(built_once(_build_untyped)), pack="audit", ai=False))
+    assert "- **Verification** (against its own specification: units, numerical settings, conservation): none.\n" \
+        in section
+    assert "Latris makes these checks itself" not in section and "none can apply" not in section
 
 
 def _build_sd(base: Path) -> Path:
