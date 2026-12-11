@@ -356,7 +356,11 @@ Nothing is refused for want of a test, and nothing is quiet about it.
   (test, criterion, who set it, outcome, measured value against baseline);
   failures and what was done about them; **what was not tested** (outputs of
   the outcome or the contract no test reads, steps with no test, held-out
-  data contaminated or evaluated more than once); the **tested range** for
+  data contaminated or evaluated more than once). A step none of whose kinds
+  this model can have (none its types can have, and no check Latris makes
+  itself that has anything to hold in it) is not listed as not done: those
+  steps are named once, on one line, as not applying to the model; a step of
+  Latris's own checks names only the ones this model has. Then the **tested range** for
   each input a test changed; **fit to the data used for fitting**, labelled as
   that and never counted as a test passed; and a pointer to the review record.
 - **Findings and interpretation.** A finding about the output of a failed,

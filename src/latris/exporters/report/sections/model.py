@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC
-
 from latris.exporters._format import actor_name as _actor_name
 from latris.exporters.report.context import (
     MECHANISM_EDGE_KINDS,
@@ -13,6 +11,7 @@ from latris.exporters.report.context import (
     md_escape,
     md_table,
     recorded_about,
+    stamp,
 )
 from latris.exporters.report.diagrams import diagram_blocks
 from latris.repo import git as git_repo
@@ -43,8 +42,7 @@ def section_foundation(rep: ReportContext) -> None:
                 git_repo.head_sha(rep.paths.root),
                 rep.paths.root,
             )
-            utc = head_ts.astimezone(UTC)
-            rep.out.append(f"_Last updated {utc.day} {utc:%b %Y, %H:%M} UTC_")
+            rep.out.append(f"_Last updated {stamp(head_ts)}_")
         except git_repo.GitError:
             pass
         rep.out.append("")
