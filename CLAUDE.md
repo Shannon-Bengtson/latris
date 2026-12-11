@@ -250,13 +250,14 @@ own shape.
 ### Who may do what
 
 - **Only the founder makes work `agent-ready`.** They label it themselves,
-  or comment `/ready` (on the issue, or on a `shape` issue to approve the
-  `proposed` issues of the same repo it lists, or naming them:
-  `/ready #12 #14`), or say so in a Claude session, which then runs
+  or comment `/ready` (on the issue; on a `shape` issue to approve the
+  `proposed` issues of the same repo listed under its `Tasks` heading; or
+  naming them: `/ready #12 #14`), or say so in a Claude session, which then runs
   `python scripts/issue_gate.py approve --repo OWNER/REPO --issue N --words
   "<their words>"`: it comments the founder's words on the issue and labels
   it. A workflow labels the issues it opens itself (`ci-red`, `flaky`,
-  `release-failed`). Nothing else makes work agent-ready. A backlog agent
+  `release-failed`). Nothing else makes work agent-ready. An approval is of
+  the text as it was: an issue edited after it needs approving again. A backlog agent
   takes only what `python scripts/issue_gate.py candidates --repo
   OWNER/REPO` offers, which reads how each label got there: every agent
   posts from the founder's account, but GitHub marks what a Claude session
