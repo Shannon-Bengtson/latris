@@ -109,7 +109,8 @@ take the first part. Stopping with a clear question is a good outcome, not a fai
   follow (release, pin, regenerated pages) in which order. Follow the repository's pull-request
   conventions and the public-content rule.
 - Comment on the issue with the pull request's link.
-- File an issue only for a bug you reproduced or a follow-up this work needs: labelled `proposed`
+- Besides a `decision` issue for a significant choice (above), file an issue only for a bug
+  you reproduced or a follow-up this work needs: labelled `proposed`
   and `agent:found`, written as a task, after searching open and recently closed issues (add to a
   match instead), at most three in a run. Never label anything `agent-ready`. Everything else
   you noticed goes under `## Noticed`.

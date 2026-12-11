@@ -231,8 +231,8 @@ session with the founder, a review, the health check, an agent working on
 
 A `proposed` or `agent-ready` issue is the spec an agent builds from
 overnight with nobody to ask, so it also has these headings, each with
-something under it (the Task form gives them; `scripts/issue_gate.py`
-checks them):
+something under it (`##` as written by hand, or `###` as the Task form
+writes them; `scripts/issue_gate.py` checks them):
 
 - `## What and why`
 - `## Done when`: the command or check that proves it, such as a test, an
@@ -266,7 +266,8 @@ own shape.
   `chore` issues and closes ideas. It applies `agent-ready` only to the
   issues the founder approved in that session, never on its own judgement.
 - **A scheduled agent never applies `agent-ready`.** It may take it off to
-  ask a question ("What an agent decides alone"). It files only a bug it
+  ask a question ("What an agent decides alone"). Besides a `decision` issue
+  for a significant choice (that section), it files only a bug it
   reproduced, or a follow-up that the work it was given needs: labelled
   `proposed` and `agent:found`, after searching open and recently closed
   issues (it adds to a match instead), at most three in a run. Anything
