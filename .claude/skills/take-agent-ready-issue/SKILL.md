@@ -5,8 +5,9 @@ description: Pick one open latris issue labelled agent-ready and carry it to a d
 
 # Take an agent-ready issue
 
-`agent-ready` marks an issue an agent can take without asking. Its conditions, and who applies
-it, are in CLAUDE.md → "Labels".
+`agent-ready` marks an issue the founder approved for an agent to build, written as a task
+(CLAUDE.md → "Open work lives in GitHub issues"). You never apply it: only the founder does. You
+may take it off to ask a question.
 
 ## The repos are connected
 
@@ -27,7 +28,8 @@ checks as new work before pushing; it stays a draft. Servicing doesn't count aga
 limit.
 
 Then the answered decisions, also before any new issue: the open issues labelled `decision` (all
-four repos) whose newest comment from the owner's account doesn't end with an agent's line (a
+four repos) whose newest comment from the owner's account is the founder's: it doesn't end with an
+agent's line, or it carries `<!-- the-founder-said -->`, their words passed on from a session (a
 comment from any other account doesn't count either way). Each copy
 takes those whose number leaves its remainder when divided by six. Do what was decided, on the
 open draft it names or as new work on a branch of its own, and close the decision issue with a
@@ -41,10 +43,11 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
 
 ## Choose one
 
-1. List them: `gh api "repos/Shannon-Bengtson/latris/issues?labels=agent-ready&state=open&per_page=100"`.
-2. Skip any that already has an open pull request (search the open pull requests for `#<n>` in
-   title or body, and for a branch named `agent/issue-<n>`) or a comment from the last fortnight
-   saying someone is on it. Prefer `priority`, then the oldest.
+1. List them: `python scripts/issue_gate.py candidates --repo Shannon-Bengtson/latris`. It offers
+   only issues the founder approved, written as tasks and not taken by an open pull request or an
+   `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips each other
+   `agent-ready` issue. Take only what it offers. Also skip one with a comment from the last
+   fortnight saying someone is on it.
 3. One issue per run, or up to three small ones in the same area that one pull request can
    carry (branch `agent/issue-<n>` after the first). If none is free, say so and stop. Also stop
    if eight or more draft pull requests from branches starting `agent/` are already open in this
@@ -71,9 +74,10 @@ building on it:
   lists them; in doubt, it is): don't make it. Open an issue labelled `decision`: the question as
   the title, the options and what follows from each, the one you recommend and why, what you did
   meanwhile, what waits. Then do the rest of the issue. If the decision is the heart of it, build
-  nothing, take `agent-ready` off the issue, and stop.
-- **Something only the founder has** (a source, an account, a secret): take `agent-ready` off, say
-  on the issue exactly what is needed, and stop.
+  nothing, put `waiting` on the issue in place of `agent-ready` (saying it waits on the decision),
+  and stop.
+- **Something only the founder has** (a source, an account, a secret): put `chore` on the issue in
+  place of `agent-ready`, say on it exactly what is needed, and stop.
 
 If the work is much larger than the issue says, say so on the issue with a proposed split, and
 take the first part. Stopping with a clear question is a good outcome, not a failure.
@@ -97,13 +101,19 @@ take the first part. Stopping with a clear question is a good outcome, not a fai
 
 - Open a **draft** pull request: what changed, how it was tested (the commands and their
   results), `## Choices I made` (each minor choice, what else was possible, what it would take
-  to change; "None" if none), anything left out with the issue that now holds it, and a
+  to change; "None" if none), anything left out with the issue that now holds it,
+  `## Noticed` (what you saw outside the issue that may be worth doing; "None" if none), and a
   "Sibling repos" section. It says `Closes #<n>` only when everything left is in a linked issue
   that says what done looks like; otherwise `Part of #<n>`. The "Sibling repos" section: for each of
   the app, latris-site and latris-examples, affected or not and why, what was run, and what has to
   follow (release, pin, regenerated pages) in which order. Follow the repository's pull-request
   conventions and the public-content rule.
 - Comment on the issue with the pull request's link.
+- Besides a `decision` issue for a significant choice (above), file an issue only for a bug
+  you reproduced or a follow-up this work needs: labelled `proposed`
+  and `agent:found`, written as a task, after searching open and recently closed issues (add to a
+  match instead), at most three in a run. Never label anything `agent-ready`. Everything else
+  you noticed goes under `## Noticed`.
 - Ask for the second review, if `.github/workflows/review.yml` is on `main`: comment `/review` on
   the pull request. It takes around ten minutes, so a scheduled run doesn't wait for it: the next
   run answers it. An open draft of yours whose latest "Second review" comment has no reply from

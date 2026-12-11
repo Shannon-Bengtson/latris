@@ -1,0 +1,53 @@
+name: Task
+description: Work for the backlog agents, written so it can be built overnight with nobody to ask.
+labels: ["proposed"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        A task is built once the founder approves it (CLAUDE.md → "Open work lives in GitHub
+        issues"). It fits one night and one pull request per repository; split bigger work.
+        Ideas from outside are welcome, and may be closed as "not planned".
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+      description: What is wrong or wanted, why, and where it came from (a session, a review, an agent working on #n).
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The command or check that proves it, such as a test, an output or a figure.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where to look
+      description: The files or modules.
+    validations:
+      required: true
+  - type: textarea
+    id: repos
+    attributes:
+      label: Repos
+      description: Which of latris, latris-app, latris-site and latris-examples, in order.
+      value: latris only.
+    validations:
+      required: true
+  - type: textarea
+    id: out
+    attributes:
+      label: Out of scope
+    validations:
+      required: true
+  - type: textarea
+    id: rests
+    attributes:
+      label: Rests on
+      description: The decisions and docs it follows, linked, or "none".
+      value: none
+    validations:
+      required: true
