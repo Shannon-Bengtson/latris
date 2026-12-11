@@ -24,6 +24,7 @@ from latris.operations.formalisms import (
     register,
     spec_check_of,
 )
+from latris.operations.monte_carlo import threshold_claims, threshold_table
 from latris.operations.uncertainty_problem import Problem, ProblemSource
 from latris.schema.substrate import MECHANISM_EDGE_KINDS
 
@@ -153,7 +154,7 @@ def _render_monte_carlo(p: dict[str, Any]) -> list[str]:
     if drivers:
         listed = ", ".join(f"{d['label']} (rank correlation {d['rho']:+.2f})" for d in drivers)
         out += [f"What drives the spread: {listed}.", ""]
-    return out
+    return out + threshold_table(p.get("thresholds") or [])
 
 
 def _render_options(p: dict[str, Any]) -> list[str]:
@@ -316,6 +317,7 @@ def _claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     )
     out["sensitivity"].append(claim)
     out["confidence_assessment"].append(claim)
+    threshold_claims(p.get("thresholds") or [], out)
     _soft_question(p, out)
     tables = {t["node"]: t for t in p["tables"]}
     drivers = [d for d in p["drivers"] if d["rho"] is not None and abs(d["rho"]) >= 0.3]
@@ -379,7 +381,8 @@ def _run_monte_carlo(a, root: Path) -> str:
     out = bn_ops.run_monte_carlo(
         a.target, state=a.state, evidence=a.evidence or None, soft=a.soft or None,
         likelihood=a.likelihood or None, interventions=a.interventions or None, runs=a.runs or 500,
-        seed=a.seed if a.seed is not None else 1234, scenario=a.scenario, root=root,
+        seed=a.seed if a.seed is not None else 1234, scenario=a.scenario, thresholds=a.thresholds or None,
+        root=root,
     )
     return bn_ops.record_monte_carlo(out, root=root)[1]
 
@@ -449,6 +452,7 @@ def _def_monte_carlo(p: dict[str, Any]):
         interventions={labels.get(k, k): v for k, v in
                        (p.get("interventions_asked" if p.get("scenario") else "interventions") or {}).items()},
         runs=p["runs"], seed=p["seed"], scenario=p.get("scenario"),
+        thresholds=[t["asked"] for t in p.get("thresholds") or []],
     )
 
 

@@ -38,7 +38,7 @@ In the editor, a selected factor's pane has **Weighted table (many-state parents
 
 ## Uncertainty analysis (Monte Carlo)
 
-- **`latris range set <node> --n 20`** — how well a probability table is known: "worth about n observations" (`--row "Parent=state,…"` for one row). **`latris analyse uncertainty --target <node> [--state s] -e …`** then re-asks the query under seeded draws of every such table and gives the point estimate, median and the range 50% / 95% of draws fall in, the tables held fixed, and which tables drive the spread.
+- **`latris range set <node> --n 20`** — how well a probability table is known: "worth about n observations" (`--row "Parent=state,…"` for one row). **`latris analyse uncertainty --target <node> [--state s] -e …`** then re-asks the query under seeded draws of every such table and gives the point estimate, median and the range 50% / 95% of draws fall in, the tables held fixed, and which tables drive the spread. `--threshold "Flood < 0.3"` (or >, <=, >=; the value is a probability from 0 to 1) asks the chance directly: the share of the draws in which the target state's probability meets it, with its Monte Carlo error; `"P(Flood = no) > 0.5"` names another state of the target.
 
 ## Sensitivity analysis
 
