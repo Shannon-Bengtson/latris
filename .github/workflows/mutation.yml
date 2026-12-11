@@ -8,7 +8,7 @@ name: Weekly mutation report
 # See docs/engineering/TESTING.md → "Weekly". Scheduled runs start from the default branch only.
 on:
   schedule:
-    - cron: "11 20 * * 0"  # Sunday 20:11 UTC: after the health check and the full matrix
+    - cron: "11 20 * * 0"  # Sunday 20:11 UTC: after the health check
   workflow_dispatch:
     inputs:
       mutants:
