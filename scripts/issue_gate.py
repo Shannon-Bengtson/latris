@@ -106,10 +106,18 @@ def _approval_comment(event: dict, owner: str) -> bool:
             and body.startswith(f"{APPROVAL_MARK}\n{APPROVAL_TEXT}"))
 
 
-def labelled_at(timeline: list[dict]) -> str:
-    """When the issue's newest ``agent-ready`` label was applied, or ""."""
+def approved_at(timeline: list[dict], owner: str) -> str:
+    """When the founder approved the text: the newest ``agent-ready`` label, or the session's approval
+    comment when that came first (``approve`` comments, then labels). "" when nothing approved it."""
     labelled = [e for e in timeline if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == READY]
-    return labelled[-1]["created_at"] if labelled else ""
+    if not labelled:
+        return ""
+    at = labelled[-1]["created_at"]
+    if approval(timeline, owner) == "session":
+        near = [e["created_at"] for e in timeline if _approval_comment(e, owner)
+                and abs(_when(e["created_at"]) - _when(at)) <= APPROVAL_WINDOW]
+        at = min([at, *near], key=_when)
+    return at
 
 
 def approval(timeline: list[dict], owner: str) -> str:
@@ -133,6 +141,9 @@ def approval(timeline: list[dict], owner: str) -> str:
     return ""
 
 
+CLAIM = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of)[ \t]*:?[ \t]+#(\d+)\b")
+
+
 def branch_pattern(repo: str) -> str:
     name = repo.rsplit("/", 1)[-1]
     return {"latris": r"agent/issue-(\d+)", "latris-app": r"agent/app-issue-(\d+)"}.get(
@@ -141,7 +152,8 @@ def branch_pattern(repo: str) -> str:
 
 def taken(repo: str, prs: list[dict], branches: list[str], owner: str) -> set[int]:
     """Issues that an open pull request from this repository's own branches, opened from the owner's
-    account, works on (by its branch, or ``#n`` in its title or body), or that an agent has claimed by
+    account, works on (by its branch, or ``Closes #n``, ``Fixes #n``, ``Resolves #n`` or ``Part of #n`` in
+    its title or body; a mere mention claims nothing), or that an agent has claimed by
     pushing the issue's branch. A pull request from a fork or another account claims nothing: on a
     public repository anyone can open one, and naming every issue would block the queue."""
     pattern = branch_pattern(repo)
@@ -152,7 +164,7 @@ def taken(repo: str, prs: list[dict], branches: list[str], owner: str) -> set[in
         if match:
             out.add(int(match.group(1)))
     for pr in ours:
-        out.update(int(n) for n in re.findall(r"(?<![\w/])#(\d+)\b", f"{pr.get('title', '')}\n{pr.get('body') or ''}"))
+        out.update(int(n) for n in CLAIM.findall(f"{pr.get('title', '')}\n{pr.get('body') or ''}"))
     return out
 
 
@@ -164,7 +176,7 @@ def judge(issue: dict, timeline: list[dict], owner: str, busy: set[int], last_ed
         return "an open pull request or an agent's branch already has it"
     if not approval(timeline, owner):
         return "agent-ready wasn't applied by the founder (see CLAUDE.md, \"Who may do what\")"
-    if last_edited and _when(last_edited) > _when(labelled_at(timeline)):
+    if last_edited and _when(last_edited) > _when(approved_at(timeline, owner)):
         return "its text changed after the founder approved it; it needs approving again"
     gaps = missing(issue.get("body"), labels)
     if gaps:

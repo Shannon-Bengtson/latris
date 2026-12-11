@@ -126,8 +126,9 @@ def test_a_workflows_own_issue_keeps_its_shape():
 def test_what_open_pull_requests_and_claimed_branches_have_taken():
     ours = {"same_repo": True, "author": OWNER}
     prs = [{"branch": "agent/issue-12", "title": "Fix it", "body": "", **ours},
-           {"branch": "fix-thing", "title": "Thing", "body": "Closes #30, see also https://x.org/#99", **ours}]
-    assert issue_gate.taken("o/latris", prs, ["agent/issue-41", "main"], OWNER) == {12, 30, 41}
+           {"branch": "fix-thing", "title": "Thing", "body": "Closes #30, see also #31 and https://x.org/#99", **ours},
+           {"branch": "other", "title": "Other (fixes #32)", "body": "Part of #33. Like #34, not #35.", **ours}]
+    assert issue_gate.taken("o/latris", prs, ["agent/issue-41", "main"], OWNER) == {12, 30, 32, 33, 41}
     assert issue_gate.taken("o/latris-app", [], ["agent/app-issue-7", "agent/issue-8"], OWNER) == {7}
 
 
@@ -145,6 +146,11 @@ def test_an_approval_is_of_the_text_as_it_was():
     assert issue_gate.judge(issue, by_founder, OWNER, set(), "2026-12-11T08:30:00Z") == ""  # edited, then approved
     assert issue_gate.judge(issue, by_founder, OWNER, set(), None) == ""  # never edited
     assert "approving again" in issue_gate.judge(issue, by_founder, OWNER, set(), "2026-12-11T09:05:00Z")
+    # a session approves (the comment), then labels: an edit between the two isn't what was approved
+    by_session = [commented(OWNER, "2026-12-11T09:00:00Z", APPROVED, app="claude"),
+                  labelled(OWNER, "2026-12-11T09:10:00Z", app="claude")]
+    assert issue_gate.judge(issue, by_session, OWNER, set(), "2026-12-11T08:50:00Z") == ""
+    assert "approving again" in issue_gate.judge(issue, by_session, OWNER, set(), "2026-12-11T09:05:00Z")
 
 
 def test_a_shape_issue_lists_its_tasks_in_one_place():
