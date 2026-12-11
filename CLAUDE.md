@@ -343,7 +343,10 @@ the decision), and stop.
 
 **An answered decision is work.** An open `decision` issue has its answer
 when the newest comment from the owner's account is the founder's: it
-doesn't end with an agent's line. A comment from any other account is
+doesn't end with an agent's line, or it passes on their words from a Claude
+session they were in (`python scripts/issue_gate.py relay`, which marks it
+`<!-- the-founder-said -->`; only a session with the founder runs it, and
+the digest lists what it passed on). A comment from any other account is
 neither an answer nor a reason to wait. A scheduled agent takes those before any new issue: it does
 what was decided, on the open draft or as new work, then closes the decision
 issue with a comment saying where.

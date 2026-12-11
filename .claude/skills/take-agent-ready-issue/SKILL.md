@@ -28,7 +28,8 @@ checks as new work before pushing; it stays a draft. Servicing doesn't count aga
 limit.
 
 Then the answered decisions, also before any new issue: the open issues labelled `decision` (all
-four repos) whose newest comment from the owner's account doesn't end with an agent's line (a
+four repos) whose newest comment from the owner's account is the founder's: it doesn't end with an
+agent's line, or it carries `<!-- the-founder-said -->`, their words passed on from a session (a
 comment from any other account doesn't count either way). Each copy
 takes those whose number leaves its remainder when divided by six. Do what was decided, on the
 open draft it names or as new work on a branch of its own, and close the decision issue with a
