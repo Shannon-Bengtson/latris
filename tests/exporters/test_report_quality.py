@@ -435,3 +435,81 @@ def test_contested_links_with_the_same_name_are_ordered_by_id() -> None:
     out = "\n".join(_render_contested(evidence, [], {t: "A → B" for t in ids}, []))
     positions = [out.index(f"`src-{t}`") for t in sorted(ids)]
     assert positions == sorted(positions)
+
+
+def _not_tested(out: str) -> str:
+    return out.split("## Model testing", 1)[1].split("### What was not tested", 1)[1].split("\n## ", 1)[0]
+
+
+@pytest.mark.parametrize("pack", ["client", "audit"])
+def test_model_testing_lists_no_check_a_loop_map_cant_have_as_not_done(project: Path, pack: str) -> None:
+    """A board read the checks a causal loop diagram can't have as a list of failures (#338)."""
+    section = _not_tested(md_exporter.render(ProjectPaths(project), pack=pack, ai=False))
+    for kind in ("conservation", "convergence", "units", "dimensionally", "time step", "numerical settings"):
+        assert kind not in section.lower()
+    assert "**Verification**" not in section and "**Tests against data**" not in section
+    # Named once, on one line, as not applying to this model.
+    assert section.count("none can apply to this model (Causal Loop Diagram)") == 1
+    assert "Verification" in section and "Tests against data" in section
+    # A step with a kind it could have is listed as before.
+    assert "- **Behaviour tests** (against what a person says it must do, with no data): none." in section
+    # Why: the modelling team's pack points to where the reasons are; a reader's doesn't.
+    assert ("`latris test kinds` says why." in section) == (pack == "audit")
+
+
+def _build_untyped(base: Path) -> Path:
+    root = base / "map"
+    init_project(root, statement="What drives what?")
+    return root
+
+
+def test_model_testing_with_no_model_type_names_no_check_a_run_would_add(built_once) -> None:
+    """With no model type, a test run adds no check of Latris's own, so the report doesn't say it will."""
+    section = _not_tested(md_exporter.render(ProjectPaths(built_once(_build_untyped)), pack="audit", ai=False))
+    assert "- **Verification** (against its own specification: units, numerical settings, conservation): none.\n" \
+        in section
+    assert "Latris makes these checks itself" not in section and "none can apply" not in section
+
+
+def _build_sd(base: Path) -> Path:
+    root = base / "sd"
+    init_project(root, statement="How fast does the reservoir fill?")
+    from latris.operations.project import update_selected_models
+
+    update_selected_models(["sd"], root=root)
+    return root
+
+
+def test_model_testing_still_lists_a_stock_and_flow_models_checks_when_not_run(built_once) -> None:
+    section = _not_tested(md_exporter.render(ProjectPaths(built_once(_build_sd)), pack="client", ai=False))
+    assert "- **Verification** (every equation is dimensionally consistent): none. Latris makes these checks itself" \
+        in section
+    assert "none can apply to this model" not in section
+
+
+def test_dates_the_report_is_last_updated_carry_their_time_zone(project: Path) -> None:
+    """A date in UTC alone read as a day behind in Australia (#338)."""
+    import re
+    from datetime import UTC, datetime, timedelta, timezone
+
+    from latris.exporters.report.context import stamp
+    from latris.operations import interpret as interpret_ops
+    from latris.operations.project import update_selected_models
+
+    sydney = timezone(timedelta(hours=11))
+    assert stamp(datetime(2026, 12, 11, 9, 10, tzinfo=sydney)) == "10 Dec 2026, 22:10 UTC"
+    assert stamp(datetime(2026, 12, 10, 22, 10)) == "10 Dec 2026, 22:10 UTC"  # naive: already UTC
+    assert stamp(datetime(2026, 12, 10, 22, 10, tzinfo=UTC)) == "10 Dec 2026, 22:10 UTC"
+
+    update_selected_models(["cld"], root=project)
+    edge_ops.add_edge("Burnout", "Workload", root=project)
+    store, _, _ = interpret_ops.initialise_sections(root=project)
+    answer = next(s for s in store.sections if s.section_type == "answer_to_question")
+    interpret_ops.update_prose(answer.id, "Volunteers leave because of workload.", root=project)
+    when = r"\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC"
+    client = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
+    assert re.search(rf"_Last updated {when}_", client)  # the model's
+    assert re.search(rf"_The interpretation in this report.*Last updated {when}\._", client)
+    audit = md_exporter.render(ProjectPaths(project), pack="audit", ai=False)
+    assert re.search(rf"_Last updated {when}_", audit)
+    assert re.search(rf"_State: .* · last updated {when}_", audit)  # each section's
