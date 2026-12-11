@@ -19,7 +19,8 @@ nobody does. Latris's answer is a different division of labour.
 
 ## The AI bar
 
-**An AI may choose the steps. It never writes the code that runs them.**
+**An AI may choose the steps. It doesn't write the code that runs them** (or when it does, the
+step says so: "Two tiers of step", below).
 
 The steps are a fixed vocabulary of operations, each implemented once in Latris, specified in
 words, and tested against independently computed results. An AI (or a person) composes them into a
@@ -53,11 +54,19 @@ because someone read the model's arithmetic. Every data operation is held to it:
    operation computes is a change of what a number means, decided like any other (CLAUDE.md → "What
    an agent decides alone").
 
-**The escape hatch.** Some step will always be missing. Formulas over columns already run in the
-restricted expression sandbox (`_safe_expr`), and stay inside the bar. Anything beyond that is done
-outside Latris and brought in as a new source, its origin stated, unverified until a person checks
-it: the same rule as an estimate made outside (`analyse record-estimate`). Latris never runs code a
-recipe carries.
+**Two tiers of step.** Some step will always be missing, and people (and AIs) will write code for
+it. Forcing that work out of Latris altogether would end the record at Latris's edge, and the record
+is the point. So a recipe holds two kinds of step, both recorded, told apart wherever a step is shown:
+
+- **Operations**, held to the bar above: the implementation is trusted. Formulas over columns run in
+  the restricted expression sandbox (`_safe_expr`) and are operations too.
+- **Recorded external steps**: code run outside Latris (a script, a notebook cell, a pipeline). Latris
+  keeps the code itself (readable, and hashed), the hashes of what went in and what came out, who ran
+  it and with what, and marks the step unverified until a person has read it: the same rule as an
+  estimate made outside (`analyse record-estimate`). Latris doesn't run it; a re-run that gives
+  different bytes is reported as one.
+
+The report says which tier each number rests on: "two operations and one reviewed script".
 
 ## What exists
 
@@ -97,7 +106,7 @@ A source is a manifest entry, small and committed; its bytes may or may not be.
 
 | Field | Holds |
 |---|---|
-| `kind` | `table` (CSV, TSV, Parquet), `field` (a gridded variable: NetCDF, Zarr, GeoTIFF), `features` (vector: GeoPackage, GeoJSON, a shapefile) |
+| `kind` | `table` (CSV, TSV, Parquet), `field` (a gridded variable: NetCDF, Zarr, GeoTIFF), `features` (vector: GeoPackage, GeoJSON, GeoParquet, a shapefile uploaded as a `.zip` of its parts) |
 | `storage` | `committed`: small, its bytes in git under `data/files/`, as today. `referenced`: a path or URL, the bytes outside git |
 | `content_hash` | sha256 of the bytes; for a chunked store, a hash per chunk, so a check needn't read everything |
 | metadata | tables: columns, types, units, missing-value markers. Fields: dimensions, variables, units, the calendar. Anything spatial: coordinate system, extent, time range |
@@ -132,6 +141,33 @@ above. The action log becomes the definition of the data rather than its history
 
 Existing projects keep working: a committed dataset becomes a source, and its current file the
 starting point of a recipe whose steps begin from the change.
+
+### Seeing each step
+
+Writing a step is the part an AI does fastest; checking it is the part only the person can. So the
+data at every step of a recipe can be looked at, and every step shows what it changed:
+
+- **The data as of any step**: a table's rows, a field's map at a chosen time, features on a map with
+  their attributes, each with summary statistics (for a grid on latitude and longitude, weighted by
+  cell area).
+- **What the step changed**, by kind. A table: rows and columns added or removed, the cells changed,
+  each column's statistics before and after. A field: before, after and their difference as maps (the
+  first two on one colour scale, the difference on a diverging one), the statistics before and after,
+  the time series at a chosen cell before and after, and any change of shape: a dimension added or
+  collapsed, units changed. Features: those added, removed, or whose geometry or attributes changed.
+- **The step's own checks** (the bar, point 4) at the head of its change: "this step made 3% of the
+  values missing", "this join matched 412 of 430 places".
+- **A draft step** is applied and shown with its change before it joins the recipe; kept or discarded.
+  An AI's proposed step arrives as a draft, so the person sees what it does before accepting it.
+
+The change is an operation like any other (described once), so the command line and the chat get it
+as numbers: an AI that adds a step reads what the step did, and says so. Take an anomaly: one step
+computes a daily climatology (its baseline years and its treatment of 29 February stated), the next
+subtracts it; the second step's change shows the raw temperature, the anomaly, and their difference
+(the climatology), and its statistics show the mean moving from about 14 °C to about 0.
+
+Every view is computed on a preview (below), never the whole data, so looking costs the same whatever
+the size.
 
 ## From grids and features to the model's table
 
@@ -178,11 +214,15 @@ are local:
   them; for a linear fit the sums `XᵀX` and `Xᵀy` accumulate exactly, chunk by chunk.
 - **Units are checked once.** A formula's dimensions are checked symbolically; the arrays it then
   runs on carry no units.
-- **Two extents.** A model is built and fitted on a working extent (one basin, one year) where every
-  step is quick, and run on the full extent as a recorded run whose outputs are referenced, not
-  committed.
-- **Previews.** A viewer is served a sample of rows, a coarsened grid for one time step, simplified
-  geometry; never the data itself.
+- **A working extent.** A model is built, fitted and checked on a working extent (one basin, one
+  year) where every step is quick.
+- **Previews.** A viewer, and every step's change, is served a sample of rows, a coarsened grid for
+  one time step, simplified geometry; never the data itself.
+
+**Running at full scale is not Latris's.** Anyone with hourly global data already has a pipeline
+(xarray, dask, CDO, a cluster), and an AI will write more of them. Latris doesn't compete with it: the
+full-extent run is a recorded external step, its code, inputs and outputs hashed, and its outputs
+referenced as a source.
 
 ## Order of work
 
@@ -192,13 +232,18 @@ are local:
 | 1 | Each operation brought to the bar: its specification, independent tests; lags and windows by place and time | 0 |
 | 2 | Sources: `kind`, `committed` or `referenced`, content hash, standard metadata; runs pin data hashes | decision 1 |
 | 3 | Recipes replace edits in place; the cache; lineage | decision 2 |
-| 4 | Fields and features: register, read their metadata, previews | decision 3 |
-| 5 | The bridging operations and factor binding | 3, 4, decision 4 |
-| 6 | Chunked runs, working and full extent | 5 |
-| 7 | The equation model on fields: time and neighbour lags in formulas | 5, 6 |
+| 4 | Seeing each step: the data as of a step, what a step changed, draft steps; recorded external steps | 3 |
+| 5 | Fields and features: register, read their metadata, previews and their changes | 4, decision 3 |
+| 6 | The bridging operations and factor binding, built against a real spatial problem | 5, decision 4 |
+| 7 | The equation model on fields: time and neighbour lags in formulas | 6 |
 
-Steps 0 to 3 are worth doing for tables alone: every project with a CSV gets reproducible runs,
-undo that isn't a checkout, its data steps in the command line and the chat, and lineage in the report.
+Steps 0 to 4 are worth doing for tables alone: every project with a CSV gets reproducible runs,
+undo that isn't a checkout, its data steps in the command line and the chat, each step's effect shown,
+and lineage in the report. Step 6 waits for someone's real problem rather than an imagined one.
+
+Deliberately not built: a richer palette of buttons for authoring steps. People will ask for steps in
+the chat; a step's form is generated from its typed parameters, and the effort goes into seeing and
+reviewing steps instead.
 
 ## Decisions this needs
 
@@ -208,6 +253,7 @@ Each is a `decision` issue before the work that depends on it:
    Frictionless, CF and STAC.
 2. **Recipes replace edits in place**: a change to stored data and the end of a behaviour (restore by
    checkout).
-3. **Dependencies**, as an optional extra: `xarray`, a NetCDF reader (`netCDF4` or `h5netcdf`),
-   `dask`, `zarr` and `fsspec` for fields; `pyogrio` and `shapely` for features.
+3. **Dependencies**, as an optional extra: `pyarrow` for Parquet; `xarray`, a NetCDF reader
+   (`netCDF4` or `h5netcdf`), `zarr`, `fsspec` and (for chunked previews) `dask` for fields;
+   `pyogrio` and `shapely` for features.
 4. **The binding of a factor to data**: its schema, and how its units are reconciled.
