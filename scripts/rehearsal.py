@@ -16,6 +16,12 @@ repeats exactly those merges from the record, so the job that runs the pull requ
 different one, with no write access, from the jobs that push and write the issue. ``report`` rewrites
 the one issue labelled ``rehearsal`` with what was combined, what conflicted and how the tests went.
 
+The job's token may not push a change to a workflow file, and the app, the examples and every machine
+are tried on the pushed branch. So when a pull request in the set changes ``.github/workflows/``,
+``combine`` also writes one commit on top of the base with the combination's files and the base's
+workflow files (``push`` in the record), and the issue names the pull requests whose workflow changes
+that left out. The tests job still runs on the whole combination.
+
 Nothing is merged anywhere a person works: it is a rehearsal, and the order to merge in is still the
 founder's. Standard library, ``git`` and ``gh`` (``GH_TOKEN``).
 """
@@ -25,15 +31,18 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 LABEL = "rehearsal"
 BRANCH = "rehearsal/nightly"
 SET_MARK = "<!-- rehearsal set {digest} -->"
 NOT_TAKEN_PREFIXES = ("rehearsal/", "latris-", "release/")
+WORKFLOWS = ".github/workflows"
 MOST_PULLS = 1000  # more open pull requests than this and the rehearsal stops rather than rehearse a part
 
 TESTS_SAY = {
@@ -44,8 +53,8 @@ TESTS_SAY = {
 SIBLINGS_SAY = {
     "passed": "The app and the examples work against the combination.",
     "failed": "**The app or the examples fail against the combination** (the sibling check).",
-    "unpushable": "The app and the examples were not tried against it: a pull request in the set changes a "
-                  "workflow file, which this job may not push to its branch.",
+    "unpushable": "The app and the examples were not tried against it, nor the other machines a release tests "
+                  "on: the throwaway branch wasn't pushed (see the run).",
     "unavailable": "The app and the examples were not tried against it: the sibling check didn't start or "
                    "didn't finish. That says nothing about the pull requests.",
 }
@@ -68,6 +77,14 @@ def machines_line(machines: str, failed_on: str) -> str:
     where = ", ".join(named) if named else "see the run for which"
     return ("**The tests fail on some of the machines a release tests on:** " + where + ". A pull request's own "
             "check runs one machine, so each can be green alone; a release would stop here.")
+
+
+def workflows_line(numbers: list[int]) -> str:
+    """Which pull requests' workflow changes the throwaway branch left out."""
+    named = ", ".join(f"#{n}" for n in numbers)
+    return (f"Left out of what the app, the examples and the other machines were tried against: the changes to "
+            f"`{WORKFLOWS}/` in {named}. This job may not push a workflow change, so the throwaway branch keeps "
+            "the base's workflow files; the tests above ran on the whole combination.")
 
 
 def taken(pulls: list[dict]) -> list[dict]:
@@ -100,6 +117,8 @@ def render(result: dict, *, tests: str, siblings: str, run_url: str, machines: s
             lines += [machines_line(machines, failed_on), ""]
         if siblings not in ("", "skipped"):
             lines += [SIBLINGS_SAY.get(siblings, f"The sibling check ended as `{siblings}`."), ""]
+        if result.get("workflow_changes") and siblings not in ("", "skipped", "unpushable"):
+            lines += [workflows_line(result["workflow_changes"]), ""]
         lines += ["Combined, in this order:", ""]
         lines += [f"- #{pull['number']} {pull['title']}" for pull in merged]
         lines.append("")
@@ -121,8 +140,9 @@ def render(result: dict, *, tests: str, siblings: str, run_url: str, machines: s
 # ---------------------------------------------------------------------------------------------------
 
 
-def _run(*argv: str, check: bool = True, cwd: str | None = None) -> subprocess.CompletedProcess:
-    done = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=cwd, encoding="utf-8")  # noqa: S603 — fixed argv
+def _run(*argv: str, check: bool = True, cwd: str | None = None,
+         env: dict | None = None) -> subprocess.CompletedProcess:
+    done = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=cwd, env=env, encoding="utf-8")  # noqa: S603 — fixed argv
     if check and done.returncode != 0:
         raise SystemExit(f"error: {' '.join(argv[:4])} failed: {done.stderr.strip()[-400:]}")
     return done
@@ -142,6 +162,30 @@ def merge_all(pulls: list[dict], cwd: str | None = None) -> tuple[list[dict], li
         _run("git", "merge", "--abort", check=False, cwd=cwd)
         conflicted.append({**pull, "files": [name for name in names.split("\0") if name]})
     return merged, conflicted
+
+
+def changes_workflows(base: str, head: str, cwd: str | None = None) -> bool:
+    """Whether a pull request itself changes a workflow file: what its head changes since it left ``base``.
+    When git can't tell (no common commit), it is taken to."""
+    done = _run("git", "diff", "--name-only", f"{base}...{head}", "--", WORKFLOWS, check=False, cwd=cwd)
+    return done.returncode != 0 or bool(done.stdout.strip())
+
+
+def pushable(base: str, message: str, cwd: str | None = None) -> str:
+    """The commit the throwaway branch can take: the checked-out combination when it leaves the workflow
+    files as they are on ``base``; otherwise one new commit whose only parent is ``base``, with the
+    combination's files and ``base``'s workflow files, so nothing pushed changes a workflow."""
+    head = _run("git", "rev-parse", "HEAD", cwd=cwd).stdout.strip()
+    if _run("git", "diff", "--quiet", base, head, "--", WORKFLOWS, check=False, cwd=cwd).returncode == 0:
+        return head
+    with tempfile.TemporaryDirectory() as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        _run("git", "read-tree", head, cwd=cwd, env=env)
+        _run("git", "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", WORKFLOWS, cwd=cwd, env=env)
+        if _run("git", "rev-parse", "--verify", "-q", f"{base}:{WORKFLOWS}", check=False, cwd=cwd).returncode == 0:
+            _run("git", "read-tree", f"--prefix={WORKFLOWS}/", f"{base}:{WORKFLOWS}", cwd=cwd, env=env)
+        tree = _run("git", "write-tree", cwd=cwd, env=env).stdout.strip()
+    return _run("git", "commit-tree", tree, "-p", base, "-m", message, cwd=cwd).stdout.strip()
 
 
 def _identity() -> None:
@@ -167,16 +211,23 @@ def combine(out: Path) -> int:
         for pull in chosen:
             _run("git", "fetch", "-q", "origin", f"+refs/pull/{pull['number']}/head:refs/rehearsal/{pull['number']}")
         merged, conflicted = merge_all(chosen)
+    numbers = ", ".join(f"#{p['number']}" for p in merged)
+    push = pushable(base, f"Rehearsal: {numbers}, with the base's workflow files") if merged else ""
+    flattened = bool(push) and push != _run("git", "rev-parse", "HEAD").stdout.strip()
     result = {
         "base": base, "digest": digest, "unchanged": unchanged,
         "merged": [{"number": p["number"], "title": p["title"], "head": p["headRefOid"]} for p in merged],
         "conflicted": [{"number": p["number"], "title": p["title"], "files": p["files"]} for p in conflicted],
         "not_taken": sorted(pull["number"] for pull in pulls if pull not in chosen),
+        "push": push,
+        "workflow_changes": [p["number"] for p in merged
+                             if flattened and changes_workflows(base, f"refs/rehearsal/{p['number']}")],
     }
     out.write_text(json.dumps(result), encoding="utf-8")
     print(f"unchanged={str(unchanged).lower()}")
     print(f"merged={len(merged)}")
     print(f"conflicted={len(conflicted)}")
+    print(f"push={push}")  # the commit the throwaway branch takes; nothing in it changes a workflow file
     print(f"result={json.dumps(result)}")  # one line: the record the other jobs work from
     return 0
 

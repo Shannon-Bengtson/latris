@@ -403,9 +403,12 @@ rewrites the issue labelled `rehearsal`: what combined, what conflicted and
 in which files, how the tests went and on which machines they failed. Nothing
 is merged anywhere a person works. A pull request
 from a fork or labelled `hold` isn't taken, a night with the same pull
-requests at the same commits is skipped, and when the combination changes a
-workflow file neither run on the branch happens (the job's token may not push
-one). The suite runs the pull requests' code, so it has a job of its own
+requests at the same commits is skipped. The job's token may not push a
+workflow change, so when a pull request in the set changes a workflow file the
+branch takes one commit on top of `main` with the combination's files and
+`main`'s `.github/workflows/`, and the issue names the pull requests whose
+workflow changes the runs on the branch left out (the suite's own job still
+tests the whole combination). The suite runs the pull requests' code, so it has a job of its own
 with a read-only token; the jobs that push and write the issue run none of
 that code. Keep it that way when you change the workflow. Never work on
 `rehearsal/nightly`: it is overwritten. Run it now with
