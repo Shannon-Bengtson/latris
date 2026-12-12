@@ -110,6 +110,44 @@ def test_a_rationale_set_with_view_set_reaches_the_brief(project):
     assert next(ln for ln in b["links"] if (ln["from"], ln["to"]) == ("Age", "Exercise"))["rationale"] == why
 
 
+def test_the_first_selected_type_with_a_rationale_wins(project, monkeypatch):
+    """With several model types carrying a polarity, a link's rationale comes from the project's selected types in
+    the project's order, not the registry's (#304). Only one real type carries a polarity, so a second one stands
+    in for the registry here; reversing the selection reverses which rationale the brief carries."""
+    import dataclasses
+
+    from latris.operations import project as project_ops
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import dump_model
+    from latris.schema import PolaritySet
+    from latris.schema import model_types as mt
+    from latris.schema.attributes import PolarityEntry
+
+    cld = mt.get_model_type("cld")
+    stand_in = dataclasses.replace(cld, id="stand-in")
+    monkeypatch.setattr(mt, "list_model_types", lambda **_: [cld, stand_in])
+    paths = ProjectPaths(Path(project))
+    edge_id = _edge_id(project, "Age", "Exercise")
+    for kind, why in (("cld", "the cld reason"), ("stand-in", "the stand-in reason")):
+        file = paths.view_attribute_path(kind, "polarity")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        dump_model(PolaritySet(entries=[PolarityEntry(target_id=edge_id, value="-", rationale=why)]), file)
+    real = project_ops.load_foundation
+
+    def rationale_with(selected: list[str]) -> str:
+        def load(start=None):
+            p, foundation = real(start)
+            return p, foundation.model_copy(update={"selected_model_types": selected})
+        monkeypatch.setattr(project_ops, "load_foundation", load)
+        b = eb.brief("Exercise", "Heart health", root=project)
+        return next(ln for ln in b["links"] if (ln["from"], ln["to"]) == ("Age", "Exercise"))["rationale"]
+
+    assert rationale_with(["stand-in", "cld"]) == "the stand-in reason"
+    assert rationale_with(["cld", "stand-in"]) == "the cld reason"
+    assert rationale_with(["stand-in"]) == "the stand-in reason"  # a selected type before the registry's first
+    assert rationale_with([]) == "the cld reason"  # none selected: the registry's order
+
+
 def test_a_links_rationale_is_carried_as_rationale(project):
     """A link's written rationale reaches the brief under ``rationale`` (#189), and its Markdown says it. An older
     project keeps it in the model map's polarity file (``attributes/polarity.yaml``), which nothing writes any
