@@ -29,9 +29,13 @@ name: Rehearsal
 #             every machine) and waits; passes on only the failed jobs' names
 #   siblings  starts the sibling check on the throwaway branch and waits
 #   report    rewrites the issue, from main's copy of the script
-# The job's token may not push a change to a workflow file: when the
-# combination changes one, neither run on the branch happens and the issue
-# says so.
+# The job's token may not push a change to a workflow file. So when a pull
+# request in the set changes one, the throwaway branch takes a single commit
+# on top of main with the combination's files and main's .github/workflows/
+# (scripts/rehearsal.py writes it), the checks on the branch run on that, and
+# the issue names the pull requests whose workflow changes were left out.
+# The tests job still runs on the whole combination. If GitHub refuses the
+# push anyway, neither run on the branch happens and the issue says so.
 #
 # Two starts of this workflow never overlap: the second waits, then finds the
 # set already rehearsed and stops. (A Claude scheduled task and the schedule
@@ -84,16 +88,23 @@ jobs:
         if: steps.combine.outputs.unchanged != 'true' && steps.combine.outputs.merged != '0'
         env:
           GH_TOKEN: ${{ github.token }}
+          PUSH: ${{ steps.combine.outputs.push }}
         run: |
-          if ! git diff --quiet "$GITHUB_SHA" HEAD -- .github/workflows; then
+          # PUSH is the combination, or (when it changes a workflow file) one commit on top of main with
+          # main's workflow files: scripts/rehearsal.py, pushable().
+          if [ -z "$PUSH" ] || ! git diff --quiet "$GITHUB_SHA" "$PUSH" -- .github/workflows; then
             echo "pushed=false" >> "$GITHUB_OUTPUT"
-            echo "Not pushed: the combination changes a workflow file, so the sibling check can't run on it." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Not pushed: the commit to push changes a workflow file, which this job may not push." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
-            "HEAD:refs/heads/rehearsal/nightly"
+          if ! git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+              "${PUSH}:refs/heads/rehearsal/nightly"; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "Not pushed: GitHub refused the push to rehearsal/nightly (see the log above)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "pushed=true" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "sha=${PUSH}" >> "$GITHUB_OUTPUT"
 
       - name: Nothing new to rehearse
         if: steps.combine.outputs.unchanged == 'true'

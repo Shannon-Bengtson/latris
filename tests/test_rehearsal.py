@@ -140,8 +140,97 @@ def test_a_passing_night_and_an_empty_one():
     clean = {**RESULT, "conflicted": [], "not_taken": []}
     text = rehearsal.render(clean, tests="passed", siblings="", run_url="u")
     assert "**The tests pass on the combination.**" in text and "Left out" not in text and "sibling" not in text
-    assert "changes a workflow file" in rehearsal.render(clean, tests="passed", siblings="unpushable", run_url="u")
+    assert "wasn't pushed" in rehearsal.render(clean, tests="passed", siblings="unpushable", run_url="u")
     unavailable = rehearsal.render(clean, tests="passed", siblings="unavailable", run_url="u")
     assert "didn't start" in unavailable and "fail against" not in unavailable
     empty = {**clean, "merged": []}
     assert "No pull request was open to rehearse." in rehearsal.render(empty, tests="skipped", siblings="", run_url="u")
+
+
+def with_workflows(tmp_path: Path, monkeypatch) -> Path:
+    """A repository whose ``main`` has a workflow file, and pull request 5 (changes that workflow, adds
+    another and changes ``code.py``) and 6 (changes ``code.py``'s neighbour only), at ``refs/rehearsal/<n>``."""
+    repo = three_branches(tmp_path, monkeypatch)
+    flows = repo / ".github" / "workflows"
+    flows.mkdir(parents=True)
+    (flows / "ci.yml").write_text("main's\n", encoding="utf-8")
+    (repo / "code.py").write_text("x = 1\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "workflows on main")
+    git(repo, "checkout", "-q", "-b", "pr5", "main")
+    (flows / "ci.yml").write_text("the draft's\n", encoding="utf-8")
+    (flows / "new.yml").write_text("added\n", encoding="utf-8")
+    (repo / "code.py").write_text("x = 5\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "change 5")
+    git(repo, "update-ref", "refs/rehearsal/5", "HEAD")
+    git(repo, "checkout", "-q", "-b", "pr6", "main")
+    (repo / "other.py").write_text("y = 6\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "change 6")
+    git(repo, "update-ref", "refs/rehearsal/6", "HEAD")
+    git(repo, "checkout", "-q", "main")
+    return repo
+
+
+def test_a_combination_that_leaves_the_workflows_alone_is_pushed_as_it_is(tmp_path: Path, monkeypatch):
+    repo = with_workflows(tmp_path, monkeypatch)
+    base = git(repo, "rev-parse", "HEAD").strip()
+    rehearsal.merge_all([pull(6, "pr6")], cwd=str(repo))
+
+    assert rehearsal.pushable(base, "m", cwd=str(repo)) == git(repo, "rev-parse", "HEAD").strip()
+    assert not rehearsal.changes_workflows(base, "refs/rehearsal/6", cwd=str(repo))
+
+
+def test_a_workflow_change_is_kept_off_the_pushed_commit_and_nothing_else_is(tmp_path: Path, monkeypatch):
+    repo = with_workflows(tmp_path, monkeypatch)
+    base = git(repo, "rev-parse", "HEAD").strip()
+    merged, _ = rehearsal.merge_all([pull(5, "pr5"), pull(6, "pr6")], cwd=str(repo))
+    assert [p["number"] for p in merged] == [5, 6]
+    combination = git(repo, "rev-parse", "HEAD").strip()
+
+    push = rehearsal.pushable(base, "Rehearsal: #5, #6", cwd=str(repo))
+
+    assert push != combination
+    assert git(repo, "rev-list", "--parents", "-n", "1", push).split() == [push, base]  # one commit, on main
+    assert git(repo, "diff", "--name-only", base, push, "--", ".github/workflows") == ""
+    assert sorted(git(repo, "diff", "--name-only", base, push).split()) == ["code.py", "other.py"]
+    assert git(repo, "diff", "--name-only", combination, push).split() == [".github/workflows/ci.yml",
+                                                                         ".github/workflows/new.yml"]
+    assert git(repo, "rev-parse", "HEAD").strip() == combination  # the checkout and its index are untouched
+    assert git(repo, "status", "--porcelain") == ""
+    assert rehearsal.changes_workflows(base, "refs/rehearsal/5", cwd=str(repo))
+    assert not rehearsal.changes_workflows(base, "refs/rehearsal/6", cwd=str(repo))
+
+
+def test_a_workflow_added_where_main_has_none_is_left_off_too(tmp_path: Path, monkeypatch):
+    repo = three_branches(tmp_path, monkeypatch)
+    base = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "checkout", "-q", "-b", "pr7", "main")
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "x.yml").write_text("x\n", encoding="utf-8")
+    (repo / ".github" / "CODEOWNERS").write_text("* @nobody\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "change 7")
+    git(repo, "update-ref", "refs/rehearsal/7", "HEAD")
+    git(repo, "checkout", "-q", "main")
+    rehearsal.merge_all([pull(7, "pr7")], cwd=str(repo))
+
+    push = rehearsal.pushable(base, "m", cwd=str(repo))
+
+    assert git(repo, "diff", "--name-only", base, push).split() == [".github/CODEOWNERS"]
+
+
+def test_the_issue_names_the_drafts_whose_workflow_changes_were_not_checked():
+    clean = {**RESULT, "conflicted": [], "not_taken": [], "workflow_changes": [4]}
+    checked = rehearsal.render(clean, tests="passed", siblings="passed", machines="passed", run_url="u")
+    assert "the changes to `.github/workflows/` in #4" in checked
+    assert "the tests above ran on the whole combination" in checked
+    assert checked.index("The app and the examples work") < checked.index("in #4") < checked.index("Combined")
+    for siblings in ("failed", "unavailable"):
+        assert "in #4" in rehearsal.render(clean, tests="passed", siblings=siblings, run_url="u")
+    # Nothing ran on the branch (the push was refused), or there are no siblings to try (the app's rehearsal).
+    for siblings in ("unpushable", "skipped", ""):
+        assert ".github/workflows" not in rehearsal.render(clean, tests="passed", siblings=siblings, run_url="u")
+    assert "wasn't pushed" in rehearsal.render(clean, tests="passed", siblings="unpushable", run_url="u")
+    assert ".github/workflows" not in rehearsal.render(RESULT, tests="passed", siblings="passed", run_url="u")
