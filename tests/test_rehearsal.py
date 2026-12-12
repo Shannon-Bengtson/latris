@@ -234,3 +234,57 @@ def test_the_issue_names_the_drafts_whose_workflow_changes_were_not_checked():
         assert ".github/workflows" not in rehearsal.render(clean, tests="passed", siblings=siblings, run_url="u")
     assert "wasn't pushed" in rehearsal.render(clean, tests="passed", siblings="unpushable", run_url="u")
     assert ".github/workflows" not in rehearsal.render(RESULT, tests="passed", siblings="passed", run_url="u")
+
+
+def combine_here(repo: Path, monkeypatch, tmp_path: Path, pulls: list[dict], capsys) -> tuple[dict, dict]:
+    """``combine`` in ``repo``, with GitHub stubbed (the open pull requests, no rehearsal issue yet) and the
+    heads already at ``refs/rehearsal/<n>``. Returns the record and the printed outputs."""
+    real = rehearsal._run
+
+    def run(*argv: str, **kw):
+        if argv[0] == "gh":
+            out = __import__("json").dumps(pulls if argv[1] == "pr" else [])
+            return subprocess.CompletedProcess(argv, 0, out, "")
+        if argv[:2] == ("git", "fetch"):
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return real(*argv, **kw)
+
+    monkeypatch.setattr(rehearsal, "_run", run)
+    monkeypatch.chdir(repo)
+    record = tmp_path / "result.json"
+    assert rehearsal.combine(record) == 0
+    printed = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
+    return __import__("json").loads(record.read_text(encoding="utf-8")), printed
+
+
+def test_combine_records_the_flattened_commit_and_the_drafts_it_left_out(tmp_path: Path, monkeypatch, capsys):
+    repo = with_workflows(tmp_path, monkeypatch)
+    base = git(repo, "rev-parse", "HEAD").strip()
+
+    result, printed = combine_here(repo, monkeypatch, tmp_path, [pull(6, "pr6"), pull(5, "pr5")], capsys)
+
+    assert [p["number"] for p in result["merged"]] == [5, 6]
+    combination = git(repo, "rev-parse", "HEAD").strip()
+    assert printed["push"] == result["push"] != combination
+    assert git(repo, "rev-list", "--parents", "-n", "1", result["push"]).split() == [result["push"], base]
+    assert git(repo, "diff", "--name-only", base, result["push"], "--", ".github/workflows") == ""
+    assert result["workflow_changes"] == [5]
+    assert "#5" in rehearsal.render(result, tests="passed", siblings="passed", run_url="u").split("Combined")[0]
+
+
+def test_combine_pushes_a_combination_that_leaves_the_workflows_alone_as_it_is(tmp_path: Path, monkeypatch, capsys):
+    repo = with_workflows(tmp_path, monkeypatch)
+
+    result, printed = combine_here(repo, monkeypatch, tmp_path, [pull(6, "pr6"), pull(3, "pr3")], capsys)
+
+    assert [p["number"] for p in result["merged"]] == [3, 6]
+    assert printed["push"] == result["push"] == git(repo, "rev-parse", "HEAD").strip()
+    assert result["workflow_changes"] == []
+
+
+def test_combine_with_nothing_merged_pushes_nothing(tmp_path: Path, monkeypatch, capsys):
+    repo = with_workflows(tmp_path, monkeypatch)
+
+    result, printed = combine_here(repo, monkeypatch, tmp_path, [], capsys)
+
+    assert printed["push"] == result["push"] == "" and result["workflow_changes"] == []
