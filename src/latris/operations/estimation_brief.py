@@ -171,13 +171,31 @@ def _sources_by_link(paths, edges: list[Any]) -> dict[str, list[dict[str, Any]]]
     return out
 
 
+def _polarity_files(paths) -> list[Path]:
+    """Where a link's written rationale is kept, the first that has one winning: the polarity file of each
+    model type that carries a polarity (``view set <type> <link> polarity <value> --rationale``), the project's
+    selected types first in its order, then the model map's older ``attributes/polarity.yaml``, which nothing
+    writes any more but an older project may have (#304)."""
+    from latris.operations.project import load_foundation
+    from latris.schema.model_types import list_model_types
+
+    _, foundation = load_foundation(paths.root)
+    selected = list(foundation.selected_model_types)
+    with_polarity = [t.id for t in list_model_types() if "polarity" in t.model_attributes]
+    ordered = [t for t in selected if t in with_polarity] + [t for t in with_polarity if t not in selected]
+    return [paths.view_attribute_path(t, "polarity") for t in ordered] + [paths.polarity_yaml]
+
+
 def _rationales(paths, edges: list[Any]) -> dict[str, str]:
     from latris.schema.attributes import PolaritySet
 
     ids = {e.id for e in edges}
-    pol = paths.attributes_dir / "polarity.yaml"
-    store = load_model_or_default(PolaritySet, pol)
-    return {p.target_id: p.rationale for p in store.entries if p.target_id in ids and p.rationale}
+    out: dict[str, str] = {}
+    for file in _polarity_files(paths):
+        for p in load_model_or_default(PolaritySet, file).entries:
+            if p.target_id in ids and p.rationale and p.target_id not in out:
+                out[p.target_id] = p.rationale
+    return out
 
 
 def _links(paths, x: str, y: str, z: set[str], edges: list[Any], labels: dict[str, str]) -> list[dict[str, Any]]:
