@@ -74,9 +74,46 @@ def test_brief_says_what_to_adjust_for_and_what_not(project):
 
 
 
+def _edge_id(root, frm: str, to: str) -> str:
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    substrate = load_model(Substrate, ProjectPaths(Path(root)).conceptual_yaml)
+    labels = {n.label: n.id for n in substrate.entities}
+    return next(e.id for e in substrate.edges if (e.from_id, e.to_id) == (labels[frm], labels[to]))
+
+
+def test_a_rationale_set_with_view_set_reaches_the_brief(project):
+    """A link's rationale written the way a person writes one today, with its polarity
+    (``view set cld <link> polarity - --rationale``, ``set_view_attribute``), reaches the brief's JSON and its
+    Markdown (#304). The project selects no model type: the brief reads the rationale anyway."""
+    from latris.operations.view_attributes import set_view_attribute
+
+    why = "older people exercise less"
+    set_view_attribute("Age -> Exercise", "cld", "polarity", "-", rationale=why, root=project)
+    b = eb.brief("Exercise", "Heart health", root=project)
+    link = next(ln for ln in b["links"] if (ln["from"], ln["to"]) == ("Age", "Exercise"))
+    assert link["rationale"] == why
+    assert all("rationale" not in ln for ln in b["links"] if ln is not link)
+    assert f"- Age → Exercise: {why} [no source]" in eb.render_markdown(b)
+
+    # A link's current rationale wins over one left in the older model-map file.
+    from latris.repo.layout import ProjectPaths
+    from latris.repo.yaml_io import dump_model
+    from latris.schema import PolaritySet
+    from latris.schema.attributes import PolarityEntry
+
+    old = PolarityEntry(target_id=_edge_id(project, "Age", "Exercise"), value="+", rationale="an old reason")
+    dump_model(PolaritySet(entries=[old]), ProjectPaths(Path(project)).polarity_yaml)
+    b = eb.brief("Exercise", "Heart health", root=project)
+    assert next(ln for ln in b["links"] if (ln["from"], ln["to"]) == ("Age", "Exercise"))["rationale"] == why
+
+
 def test_a_links_rationale_is_carried_as_rationale(project):
-    """A link's written rationale reaches the brief under ``rationale`` (#189), and its Markdown says it. The
-    brief reads it from the model map's polarity file (``attributes/polarity.yaml``), written here directly."""
+    """A link's written rationale reaches the brief under ``rationale`` (#189), and its Markdown says it. An older
+    project keeps it in the model map's polarity file (``attributes/polarity.yaml``), which nothing writes any
+    more; written here directly, it is still read (#304)."""
     from latris.repo.layout import ProjectPaths
     from latris.repo.yaml_io import dump_model, load_model
     from latris.schema import PolaritySet, Substrate
