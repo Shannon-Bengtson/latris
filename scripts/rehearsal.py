@@ -14,7 +14,9 @@ A pull request from a fork, one labelled ``hold``, and a release's own branches 
 leaves the combination checked out and records each merged pull request's head commit. ``rebuild``
 repeats exactly those merges from the record, so the job that runs the pull requests' code can be a
 different one, with no write access, from the jobs that push and write the issue. ``report`` rewrites
-the one issue labelled ``rehearsal`` with what was combined, what conflicted and how the tests went.
+the one issue labelled ``rehearsal`` with what was combined, what conflicted and how the tests went;
+given ``--run`` (the rehearsal's run id), it reads the tests job's log with ``release_report.py`` and
+names the tests that failed on the combination.
 
 Nothing is merged anywhere a person works: it is a rehearsal, and the order to merge in is still the
 founder's. Standard library, ``git`` and ``gh`` (``GH_TOKEN``).
@@ -25,6 +27,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -35,12 +38,15 @@ BRANCH = "rehearsal/nightly"
 SET_MARK = "<!-- rehearsal set {digest} -->"
 NOT_TAKEN_PREFIXES = ("rehearsal/", "latris-", "release/")
 MOST_PULLS = 1000  # more open pull requests than this and the rehearsal stops rather than rehearse a part
+MOST_TESTS = 10  # failed tests the issue names; the run has the rest
+TESTS_JOB = "the test suite on the combination"  # rehearsal.yml's name for the job that runs the suite
 
 TESTS_SAY = {
     "passed": "**The tests pass on the combination.**",
     "failed": "**The tests fail on the combination.** Each may pass alone; see the run for which tests.",
     "skipped": "The tests were not run.",
 }
+TESTS_FAILED_SAY = "**The tests fail on the combination.** Each may pass alone. These failed:"
 SIBLINGS_SAY = {
     "passed": "The app and the examples work against the combination.",
     "failed": "**The app or the examples fail against the combination** (the sibling check).",
@@ -70,6 +76,46 @@ def machines_line(machines: str, failed_on: str) -> str:
             "check runs one machine, so each can be green alone; a release would stop here.")
 
 
+def _code(text: str) -> str:
+    """Text from the pull requests' own code (a test's name, its failure) as a code span, so it can't
+    mention anyone or link anywhere in the issue."""
+    return "`" + " ".join(text.replace("`", "'").split()) + "`"
+
+
+def failed_tests_lines(failed: list[str]) -> list[str]:
+    """The failed tests as the issue lists them: the first ``MOST_TESTS``, each with the first line of
+    its failure, then how many more. ``failed`` is ``release_report.failures``' items; only the tests
+    among them (``FAILED``/``ERROR`` lines) are named."""
+    tests = []
+    for item in failed:
+        found = re.match(r"^`(\S+)`(?:: (.*))?$", item)
+        if found:
+            tests.append(_code(found[1]) + (f": {_code(found[2])}" if found[2] else ""))
+    lines = [f"- {test}" for test in tests[:MOST_TESTS]]
+    if len(tests) > MOST_TESTS:
+        lines.append(f"- and {len(tests) - MOST_TESTS} more; see the run.")
+    return lines
+
+
+def failed_tests(repo: str, run: str, job_name: str = TESTS_JOB) -> list[str]:
+    """What the log of the run's tests job names as failing, read by ``release_report.py`` beside this
+    script. Nothing when it can't be read (the issue then says to see the run); says why on stderr."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import release_report  # noqa: PLC0415 (only here: latris-app's rehearsal fetches this script alone)
+
+        listed = json.loads(release_report._gh("api", "--paginate", "--slurp",
+                                               f"repos/{repo}/actions/runs/{run}/jobs?per_page=100"))
+        jobs = [job for page in listed for job in page["jobs"] if job["name"] == job_name]
+        if not jobs:
+            print(f"no job named {job_name!r} in run {run}", file=sys.stderr)
+            return []
+        return release_report.failures(release_report.log_or_nothing(repo, jobs[-1]))
+    except (ImportError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as err:
+        print(f"couldn't read which tests failed: {str(err)[:300]}", file=sys.stderr)
+        return []
+
+
 def taken(pulls: list[dict]) -> list[dict]:
     """The pull requests a rehearsal combines, oldest first: open ones from this repository's own
     branches, not labelled ``hold``, and not a release's or a rehearsal's own branch."""
@@ -88,14 +134,21 @@ def set_digest(base: str, pulls: list[dict]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def render(result: dict, *, tests: str, siblings: str, run_url: str, machines: str = "", failed_on: str = "") -> str:
-    """The rehearsal issue's body."""
+def render(result: dict, *, tests: str, siblings: str, run_url: str, machines: str = "", failed_on: str = "",
+           failed: list[str] | None = None) -> str:
+    """The rehearsal issue's body. ``failed`` is what the tests job's log names as failing
+    (``release_report.failures``); the morning digest quotes the top of the issue, so the verdict and
+    the first tests come first."""
     merged, conflicted = result["merged"], result["conflicted"]
     lines = [f"The open pull requests, merged together on top of `{result['base'][:7]}` and tested as one.", ""]
     if not merged and not conflicted:
         lines += ["No pull request was open to rehearse.", ""]
     if merged:
-        lines += [TESTS_SAY.get(tests, f"The tests ended as `{tests}`."), ""]
+        named = failed_tests_lines(failed or []) if tests == "failed" else []
+        if named:
+            lines += [TESTS_FAILED_SAY, ""] + named + [""]
+        else:
+            lines += [TESTS_SAY.get(tests, f"The tests ended as `{tests}`."), ""]
         if machines not in ("", "skipped") and machines_line(machines, failed_on):
             lines += [machines_line(machines, failed_on), ""]
         if siblings not in ("", "skipped"):
@@ -199,9 +252,12 @@ def rebuild(result_file: Path) -> int:
     return 0
 
 
-def report(result_file: Path, tests: str, siblings: str, run_url: str, machines: str = "", failed_on: str = "") -> int:
+def report(result_file: Path, tests: str, siblings: str, run_url: str, machines: str = "", failed_on: str = "",
+           run: str = "", repo: str = "") -> int:
     result = json.loads(result_file.read_text(encoding="utf-8"))
-    body = render(result, tests=tests, siblings=siblings, run_url=run_url, machines=machines, failed_on=failed_on)
+    failed = failed_tests(repo, run) if tests == "failed" and run and repo else []
+    body = render(result, tests=tests, siblings=siblings, run_url=run_url, machines=machines, failed_on=failed_on,
+                  failed=failed)
     issue = json.loads(_run("gh", "issue", "list", "--label", LABEL, "--state", "open", "--limit", "1",
                             "--json", "number").stdout)
     if issue:
@@ -226,12 +282,15 @@ def main() -> int:
     three.add_argument("--machines", default="", help="how the run on every machine ended")
     three.add_argument("--failed-on", default="", help="the names of its jobs that failed")
     three.add_argument("--run-url", default="")
+    three.add_argument("--run", default="", help="this run's id: the issue then names the tests that failed")
+    three.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="OWNER/NAME, for --run")
     args = parser.parse_args()
     if args.command == "combine":
         return combine(args.out)
     if args.command == "rebuild":
         return rebuild(args.result)
-    return report(args.result, args.tests, args.siblings, args.run_url, args.machines, args.failed_on)
+    return report(args.result, args.tests, args.siblings, args.run_url, args.machines, args.failed_on,
+                  args.run, args.repo)
 
 
 if __name__ == "__main__":

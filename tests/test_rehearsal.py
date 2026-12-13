@@ -145,3 +145,84 @@ def test_a_passing_night_and_an_empty_one():
     assert "didn't start" in unavailable and "fail against" not in unavailable
     empty = {**clean, "merged": []}
     assert "No pull request was open to rehearse." in rehearsal.render(empty, tests="skipped", siblings="", run_url="u")
+
+
+# The tests job's log as GitHub serves it: timestamps, colour, reruns, and the line that gives only the exit code.
+TESTS_LOG = "".join(f"2026-12-08T20:{i:02d}:00.0000000Z {line}\n" for i, line in enumerate([
+    "##[group]Run python -m pytest -n auto --reruns 2 --reruns-delay 1 --only-rerun GitError -q",
+    "\x1b[31mFAILED\x1b[0m tests/test_layering.py::test_the_import_contracts_hold - No cycles are allowed in latris.operations.",
+    "RERUN tests/repo/test_git.py::test_flaky",
+    *[f"FAILED tests/test_many.py::test_{n} - AssertionError: {n}" for n in range(11)],
+    "ERROR tests/test_setup.py::test_fixture - OSError: no such file",
+    "1 error, 12 failed, 6493 passed in 371.82s",
+    "##[error]Process completed with exit code 1.",
+]))
+
+
+def failed_from(log: str) -> list[str]:
+    """What release_report.py reads out of a log: the one reader of failed tests."""
+    return _release_report().failures(log)
+
+
+def _release_report():
+    spec = importlib.util.spec_from_file_location(
+        "release_report", Path(__file__).resolve().parents[1] / "scripts" / "release_report.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_issue_names_the_tests_that_failed_on_the_combination_first():
+    clean = {**RESULT, "conflicted": [], "not_taken": []}
+    text = rehearsal.render(clean, tests="failed", siblings="passed", run_url="u", failed=failed_from(TESTS_LOG))
+    lines = text.splitlines()
+    top = "\n".join(lines[:12])  # what the morning digest quotes
+    assert "**The tests fail on the combination.**" in top
+    assert ("- `tests/test_layering.py::test_the_import_contracts_hold`: "
+            "`No cycles are allowed in latris.operations.`") in top
+    named = [line for line in lines if line.startswith("- `")]
+    assert len(named) == rehearsal.MOST_TESTS  # the first ten
+    assert "- and 3 more; see the run." in text  # 13 failed, errors included; reruns and the exit code aren't tests
+    assert "test_flaky" not in text and "exit code" not in text and "see the run for which tests" not in text
+    assert text.index("These failed:") < text.index("The app and the examples") < text.index("- #3 Change 3")
+
+
+def test_a_failed_tests_name_can_neither_mention_nor_link():
+    failed = ["`tests/test_x.py::test_[@someone`]`: see [here](https://example.invalid) @someone `x`"]
+    text = rehearsal.render({**RESULT, "conflicted": []}, tests="failed", siblings="", run_url="u", failed=failed)
+    line = next(line for line in text.splitlines() if "test_x" in line)
+    assert line.startswith("- `") and line.count("`") == 4  # two code spans, no backtick of the log's own left
+
+
+def test_without_names_the_issue_says_to_see_the_run():
+    clean = {**RESULT, "conflicted": [], "not_taken": []}
+    for failed in (None, [], ["src/a.py:1:1: F401 unused import"]):  # nothing read, or nothing that names a test
+        text = rehearsal.render(clean, tests="failed", siblings="", run_url="u", failed=failed)
+        assert "see the run for which tests" in text and "These failed" not in text
+    passed = rehearsal.render(clean, tests="passed", siblings="", run_url="u", failed=failed_from(TESTS_LOG))
+    assert "These failed" not in passed and "test_layering" not in passed
+
+
+def test_the_failed_tests_are_read_from_the_tests_jobs_log(monkeypatch):
+    import sys
+
+    module = _release_report()
+    asked: list[str] = []
+    jobs = [{"id": 1, "name": "merge them together"}, {"id": 2, "name": rehearsal.TESTS_JOB},
+            {"id": 3, "name": "rewrite the rehearsal issue"}]
+    monkeypatch.setattr(module, "_gh", lambda *argv, **_: asked.append(argv[-1]) or __import__("json").dumps([{"jobs": jobs}]))
+    monkeypatch.setattr(module, "job_log", lambda repo, job: TESTS_LOG if job == 2 else "")
+    monkeypatch.setitem(sys.modules, "release_report", module)
+
+    failed = rehearsal.failed_tests("o/r", "77")
+
+    assert asked == ["repos/o/r/actions/runs/77/jobs?per_page=100"]
+    assert failed[0].startswith("`tests/test_layering.py::test_the_import_contracts_hold`")
+    assert rehearsal.failed_tests("o/r", "77", job_name="no such job") == []
+
+    def refused(*_argv, **_kw):
+        raise subprocess.CalledProcessError(1, "gh")
+
+    monkeypatch.setattr(module, "_gh", refused)
+    assert rehearsal.failed_tests("o/r", "77") == []  # the issue is still written; it says to see the run
