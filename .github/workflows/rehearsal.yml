@@ -28,9 +28,7 @@ name: Rehearsal
 #   machines  starts CI on the throwaway branch (started by hand it runs
 #             every machine) and waits; passes on only the failed jobs' names
 #   siblings  starts the sibling check on the throwaway branch and waits
-#   report    rewrites the issue, from main's copy of the script; when the
-#             suite failed, it reads the tests job's log (scripts/release_report.py)
-#             and names the tests that failed
+#   report    rewrites the issue, from main's copy of the script
 # The job's token may not push a change to a workflow file: when the
 # combination changes one, neither run on the branch happens and the issue
 # says so.
@@ -243,7 +241,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      actions: read         # the tests job's log, to name the tests that failed
       contents: read
       issues: write
     steps:
@@ -275,4 +272,4 @@ jobs:
           fi
           python3 scripts/rehearsal.py report --result "$RUNNER_TEMP/result.json" \
             --tests "$tests" --siblings "$siblings" --machines "$machines" --failed-on "$FAILED_ON" \
-            --run-url "$RUN_URL" --run "$GITHUB_RUN_ID"
+            --run-url "$RUN_URL"

@@ -400,9 +400,7 @@ where a failure on Windows, macOS or an older Python is found before the
 merge and not by the release), tries the app and the examples against it (the
 sibling check; both of these on the throwaway branch `rehearsal/nightly`), and
 rewrites the issue labelled `rehearsal`: what combined, what conflicted and
-in which files, how the tests went (the first ten tests that failed, each
-with the first line of its failure, read from the tests job's log by
-`scripts/release_report.py`) and on which machines they failed. Nothing
+in which files, how the tests went and on which machines they failed. Nothing
 is merged anywhere a person works. A pull request
 from a fork or labelled `hold` isn't taken, a night with the same pull
 requests at the same commits is skipped, and when the combination changes a
