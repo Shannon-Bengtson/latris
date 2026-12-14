@@ -367,7 +367,9 @@ issue that holds it.
 A red `main` stops everything built on it: every pull request fails the same
 way, a release stops at its checks, and the app can't be deployed. A test
 that fails now and then does the same for a night. So each time CI ends on
-`main` (a push, the weekly full matrix, or started by hand there),
+`main` (a direct push, or a run started by hand there; a merged pull
+request's commit runs nothing, and a release's own tests are reported by
+Publish, below),
 `.github/workflows/ci-alarm.yml` runs `scripts/ci_alarm.py`:
 
 - **Failed, first attempt:** the failed jobs are run again, once.
@@ -393,22 +395,20 @@ the pull request and leave the test alone.
 Each pull request is tested alone, so several can each be green and still
 clash once they are all merged. Each night `.github/workflows/rehearsal.yml`
 merges every open pull request from this repository's own branches, oldest
-first, into one throwaway commit (`scripts/rehearsal.py`), runs lint and the
-test suite on it, runs the suite again on every machine a release tests on
-(CI's full matrix: a pull request's own check runs one machine, so this is
-where a failure on Windows, macOS or an older Python is found before the
-merge and not by the release), tries the app and the examples against it (the
-sibling check; both of these on the throwaway branch `rehearsal/nightly`), and
-rewrites the issue labelled `rehearsal`: what combined, what conflicted and
-in which files, how the tests went and on which machines they failed. Nothing
-is merged anywhere a person works. A pull request
-from a fork or labelled `hold` isn't taken, a night with the same pull
-requests at the same commits is skipped, and when the combination changes a
-workflow file neither run on the branch happens (the job's token may not push
-one). The suite runs the pull requests' code, so it has a job of its own
-with a read-only token; the jobs that push and write the issue run none of
-that code. Keep it that way when you change the workflow. Never work on
-`rehearsal/nightly`: it is overwritten. Run it now with
+first, into one throwaway commit (`scripts/rehearsal.py`) and rewrites the
+issue labelled `rehearsal`: what combined, and what conflicted in which
+files. It runs none of their code and pushes nothing: a pull request from a
+fork or labelled `hold` isn't taken, and a night with the same pull requests
+at the same commits is skipped.
+
+It used to test the combination too (the suite, every machine a release
+tests on, and the sibling check), which repeated what each pull request's
+own check and the release run. Testing happens in two places now: a pull
+request's own check (one Linux machine), and the release, which runs the
+sibling check and CI's full matrix on what `main` holds and publishes nothing
+unless both pass (Versioning, below). So two pull requests that pass alone
+and break together are found by that night's release, which opens its
+`release-failed` issue. Run the rehearsal now with
 `gh workflow run rehearsal.yml`. Each night a Claude scheduled task, "Latris
 clock: rehearsals" (13:05 UTC), starts it that way, since GitHub's scheduler
 can't be counted on for the time; the workflow's own schedule stays as a
@@ -476,7 +476,9 @@ label. Never edit a review label by hand, and never weaken a test to settle
 a finding.
 
 **A scheduled agent** asks for the review when it opens a draft (a comment
-starting `/review`) and doesn't wait for it. On its next run, before any new
+starting `/review`) and doesn't wait for it, except on a draft in latris-app,
+whose reviews run on that private repository's monthly Actions minutes: there
+the founder asks when they want one. On its next run, before any new
 issue, an open draft of its own whose latest "Second review" comment it
 hasn't replied to is one that needs it, like an unanswered comment from the
 founder: it answers the findings as above. A comment saying the review
@@ -563,9 +565,12 @@ failing test and the machines it failed on; the scheduled backlog agents take
 commit, it tells the app's repository, which opens its own issue: what failed
 there is not written in this public one. A failure after the checks (the
 upload, the follow-up requests) opens the issue with `priority` and without
-`agent-ready`, since finishing it takes an account. The full test matrix runs
-only in a release, each week, and when CI is started by hand on a branch; a
-pull request runs one machine.
+`agent-ready`, since finishing it takes an account. The full test matrix
+(Linux on each supported Python, macOS and Windows on the newest) runs only
+in a release and when CI is started by hand (`gh workflow run ci.yml --ref
+<branch>`, with `-f os=windows` or another to try one system alone); a pull
+request runs one machine, and a merged pull request's commit on `main` runs
+nothing.
 
 **Releasing is the founder's call, and merging is how they make it.** With
 `AUTO_RELEASE` on, what is merged to `main` is on PyPI that night and can't

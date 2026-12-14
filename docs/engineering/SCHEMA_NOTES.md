@@ -277,7 +277,7 @@ or leaves out one it can.
 | Substrate (L2) | `Substrate` | `substrate/conceptual.yaml` |
 | Attribute: description | `DescriptionSet` | `substrate/attributes/descriptions.yaml` |
 | Attribute: confidence | `ConfidenceSet` | `substrate/attributes/confidence.yaml` |
-| Attribute: polarity | `PolaritySet` | `substrate/attributes/polarity.yaml` |
+| Attribute: polarity | `PolaritySet` | `substrate/attributes/polarity.yaml` (an older project's: nothing writes it now. A link's polarity and its rationale are set per model type, `view set <type> <link> polarity`, in that type's polarity file among its parameters; the older file is still read) |
 | Layer 2 ↔ 3 mapping (and what's left out of a type) | `MappingRegistry` (`entries`, `left_out`) | `substrate/mappings.yaml` |
 | Any formal view (CLD, DAG, FCM, …) | `View` (single class; `kind` validated against `MODEL_TYPE_REGISTRY`) | `views/{kind}.yaml` |
 | Evidence (citations) | `EvidenceLog` | `provenance/evidence.yaml` |

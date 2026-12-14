@@ -16243,7 +16243,7 @@ _Last updated 5 Jan 2026, 16:00 UTC_
 
 Vehicle emissions are the main lever: policy reaches air quality, and through it respiratory health, mainly by changing emissions.
 
-_The interpretation in this report was drafted with AI and hasn't yet been edited by a person. Last updated 5 Jan 2026._
+_The interpretation in this report was drafted with AI and hasn't yet been edited by a person. Last updated 5 Jan 2026, 15:50 UTC._
 
 ### Model Structure
 
@@ -16707,7 +16707,7 @@ _The open questions and the values nobody has checked on the factors each test c
 
 #### What was not tested
 
-- **Verification** (against its own specification: units, numerical settings, conservation): none. Latris makes these checks itself when the tests are run; they have not been run.
+- Verification: none can apply to this model (Causal Loop Diagram, Directed Acyclic Graph).
 - Respiratory Health (the model's outcome): no test reads it.
 
 People's judgement of the model is recorded apart from its tests: 3 open challenges and 1 sign-off.
@@ -17879,7 +17879,7 @@ _Switch back to the original (root) version._
 ### `latris version switch main`
 
 ```
-switched to 'air-quality-model' (unsaved changes saved · commit 936109177a)
+switched to 'air-quality-model' (unsaved changes saved · commit b856c722b2)
 ```
 
 _Create a second alternative from the original baseline milestone._
@@ -18037,7 +18037,7 @@ _Publish one of the alternatives, then check status again._
 ### `latris version publish What-if: add meteorology`
 
 ```
-published 'lineage/01KE7J65J3SXJFQJ0TT547F0VT' · commit 936109177a
+published 'lineage/01KE7J65J3SXJFQJ0TT547F0VT' · commit b856c722b2
 ```
 
 ### `latris version sync-status`
