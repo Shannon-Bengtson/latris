@@ -153,6 +153,40 @@ def test_an_approval_is_of_the_text_as_it_was():
     assert "approving again" in issue_gate.judge(issue, by_session, OWNER, set(), "2026-12-11T09:05:00Z")
 
 
+def test_where_graphql_is_refused_any_change_after_the_label_needs_a_new_approval():
+    issue = {"number": 5, "labels": [{"name": "agent-ready"}], "body": TASK}
+    by_founder = [labelled(OWNER, "2026-12-11T09:00:00Z")]
+    assert issue_gate.judge(issue, by_founder, OWNER, set(), touched="2026-12-11T09:00:30Z") == ""  # the label
+    assert "approving again" in issue_gate.judge(issue, by_founder, OWNER, set(), touched="2026-12-11T09:05:00Z")
+    # a session comments its approval, then labels: the label's own update is not a change
+    by_session = [commented(OWNER, "2026-12-11T09:00:00Z", APPROVED, app="claude"),
+                  labelled(OWNER, "2026-12-11T09:03:00Z", app="claude")]
+    assert issue_gate.judge(issue, by_session, OWNER, set(), touched="2026-12-11T09:03:10Z") == ""
+
+
+def test_candidates_are_listed_when_graphql_is_refused(monkeypatch):
+    """A Claude Code session is refused GraphQL: the listing still comes out, read over REST."""
+    ready = {"name": "agent-ready"}
+    fresh = {"number": 7, "labels": [ready], "body": TASK, "updated_at": "2026-12-11T09:00:20Z"}
+    later = {"number": 8, "labels": [ready], "body": TASK, "updated_at": "2026-12-12T10:00:00Z"}
+    pages = {"repos/o/latris/pulls?state=open&per_page=100": [],
+             "repos/o/latris/branches?per_page=100": [{"name": "main"}],
+             "repos/o/latris/issues?labels=agent-ready&state=open&per_page=100": [fresh, later],
+             "repos/o/latris/issues/7/timeline?per_page=100": [labelled("o", "2026-12-11T09:00:00Z")],
+             "repos/o/latris/issues/8/timeline?per_page=100": [labelled("o", "2026-12-11T09:00:00Z")]}
+    monkeypatch.setattr(issue_gate, "_pages", lambda path: pages[path])
+    asked = []
+
+    def refuse(*argv):
+        asked.append(argv)
+        raise issue_gate.subprocess.CalledProcessError(1, ["gh", *argv], stderr="HTTP 403: GraphQL is not available")
+    monkeypatch.setattr(issue_gate, "_gh_json", refuse)
+    take, skip = issue_gate.candidates("o/latris")
+    assert [i["number"] for i in take] == [7]
+    assert [(i["number"], "approving again" in why) for i, why in skip] == [(8, True)]
+    assert len(asked) == 1  # refused once, not asked again for every issue
+
+
 def test_a_shape_issue_lists_its_tasks_in_one_place():
     body = ("### The question\nSee #2 and latris#9.\n\n### Tasks\n- #11 first\n- #12 second, then latris#40\n"
             "\n### Decided\nNot #13.\n")
