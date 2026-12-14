@@ -16,7 +16,7 @@ It reads the run's failed jobs and their logs, and:
 - for a failure after the checks (the upload, the follow-up requests), opens the issue here with
   ``priority`` and without ``agent-ready``: that takes an account or a release, which an agent has not.
 
-The scheduled backlog agents take ``priority`` issues first, so the fix is a draft pull request by
+The scheduled backlog agents take ``priority`` issues first, so the fix is in the nightly batch by
 the next morning. Standard library and ``gh`` (``GH_TOKEN``; ``DISPATCH_TOKEN`` for the app's event).
 """
 

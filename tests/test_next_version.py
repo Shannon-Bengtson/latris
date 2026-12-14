@@ -38,6 +38,15 @@ def test_pull_requests_are_read_from_the_end_of_squash_subjects():
     assert nv.pr_numbers(subjects) == [282, 281]
 
 
+def test_a_merge_commit_names_its_pull_request():
+    """The nightly batch is merged with a merge commit, so its pieces keep their own subjects."""
+    subjects = ["Merge pull request #401 from Shannon-Bengtson/agent/batch-2026-12-15",
+                "Workspace: a way back to the project list",  # a piece of #401: no number of its own
+                "Merge main into agent/issue-7",  # not a pull request's merge
+                "Report: stamp dates with UTC (#343)"]
+    assert nv.pr_numbers(subjects) == [401, 343]
+
+
 def test_an_enhancement_makes_a_minor_by_its_own_label_or_its_issues():
     pulls = [
         {"number": 281, "merged": True, "labels": ["enhancement"], "closes": []},

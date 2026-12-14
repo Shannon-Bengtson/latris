@@ -15,7 +15,7 @@ on:
         default: all
   # Publish calls this before a release (publish.yml, the `ci` job). The event is then the caller's
   # (schedule or workflow_dispatch), so the full matrix runs on the commit being released. That run is
-  # the one test of every machine: no weekly run, and the nightly rehearsal only merges.
+  # the one test of every machine: no weekly run.
   workflow_call:
     inputs:
       os:
