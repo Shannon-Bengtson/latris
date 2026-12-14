@@ -317,8 +317,9 @@ Three scheduled runs look at what a push doesn't:
   `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A full-matrix run
   starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
   half an hour (Windows is the slowest) and isn't cancelled by a merge to `main` while it runs (a push
-  only replaces the run of an older push to the same branch or pull request). The nightly rehearsal
-  (`rehearsal.yml`) only merges the open pull requests together and names the ones that conflict.
+  only replaces the run of an older push to the same branch or pull request). The agents' pieces are
+  combined and tested together once a night, by the nightly batch (CLAUDE.md → "The nightly batch"),
+  whose one pull request is the run that tests them on GitHub.
 
 - **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
   run, not that anything checked what it computed. `scripts/mutation_report.py` runs
