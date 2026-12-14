@@ -284,8 +284,9 @@ own shape.
   instruction.
 
 Each evening the scheduled builders take `agent-ready` issues, each claiming
-its issue by pushing branch `agent/issue-<n>` first, up to three small
-related ones at a time, and build each as a piece on that branch, handed
+its issue by pushing branch `agent/issue-<n>` first, together with as many
+related issues as one night's piece can carry (each marked with
+`nightly_batch.py claim`), and build each as a piece on that branch, handed
 over on the issue (the `take-agent-ready-issue` skill). Later the same
 evening one agent merges the finished pieces into one pull request per repo
 ("The nightly batch"); nothing merges until the founder does.

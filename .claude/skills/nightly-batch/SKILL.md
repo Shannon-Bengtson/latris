@@ -68,7 +68,7 @@ git commit -F msg.txt
 Each piece becomes **one commit**. Its subject is one line a person reads in the changelog and the
 release notes (both are built from commit subjects): what changed for someone using Latris, in the
 repo's subject style, without a pull-request number. Its body: the piece's `## In short`, then its
-`Closes #<n>` or `Part of #<n>` (only for an issue in this same repo; a public repo's commit never
+`Closes #<n>` or `Part of #<n>` lines, one for each issue the piece carries (only for an issue in this same repo; a public repo's commit never
 names a latris-app issue), then the trailer `Piece-branch: agent/issue-<n>`.
 
 ### Conflicts

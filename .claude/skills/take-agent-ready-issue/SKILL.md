@@ -59,12 +59,19 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    request or an `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips
    each other `agent-ready` issue. Take only what it offers. Also skip one with a comment from the
    last fortnight saying someone is on it.
-3. One issue per run, or up to three small ones in the same area that one piece can carry (branch
-   `agent/issue-<n>` after the first). If none is free, say so and stop.
+3. One piece per run. It may carry **as many related issues as you judge belong together**
+   (the same area, the same files, one fix for several reports, a feature and its follow-ups),
+   from what `candidates` offers, provided you can build and test them all in this run: a piece
+   that can't be finished tonight is too big, so leave the rest for another night. Name the branch
+   after the first issue (`agent/issue-<n>`; an app issue's `agent/app-issue-<n>`). If none is
+   free, say so and stop.
 4. Claim it before reading in depth, since other builders choose at the same moment:
    `git push origin HEAD:refs/heads/agent/issue-<n>` from the latest `main`. If the branch already
-   exists, someone else has it: choose the next. A branch with no hand-over and no commit in 24
-   hours is abandoned and can be taken over.
+   exists, someone else has it: choose the next. Then claim each other issue you take into the
+   piece: `python scripts/nightly_batch.py claim --issue latris#<m> --piece latris#<n>` (it marks
+   the issue so `candidates` offers it to nobody else). Run `candidates` once more after claiming:
+   if another builder took one of them first, drop it from your piece. A branch with no hand-over
+   and no commit in 24 hours is abandoned and can be taken over.
 
 ## Before writing code
 
@@ -128,8 +135,9 @@ reads in the batch's pull request, so write them for a person, not a reviewer:
 - `## Noticed`: what you saw outside the issue that may be worth doing; "None" if none.
 - `## Sibling repos`: for each of the app, latris-site and latris-examples, affected or not and
   why, what was run, and what has to follow (release, pin, regenerated pages) in which order.
-- `## Closes`: `Closes #<n>` when everything left is in a linked issue that says what done looks
-  like; otherwise `Part of #<n>`, and the issue stays open.
+- `## Closes`: for each issue the piece carries, `Closes #<n>` when everything left is in a linked
+  issue that says what done looks like; otherwise `Part of #<n>`, and the issue stays open.
+  Write the hand-over on the first issue only, and in `## In short` say which issues it covers.
 
 Then:
 
