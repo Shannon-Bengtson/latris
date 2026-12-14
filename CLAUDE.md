@@ -553,18 +553,22 @@ bash scripts/bump-version.sh 0.3.1 --no-tag  # bump + commit only
 It runs the bump script, pushes the bump commit and the `v*` tag to main, and
 publishes to PyPI. It starts three ways:
 
-- **Every night, by itself,** when the repository variable
+- **Every morning, by itself,** when the repository variable
   `AUTO_RELEASE` is `on` and something under `src/` or `pyproject.toml`
   changed since the last `v*` tag. It chooses the version with
   `scripts/next_version.py`: a patch, or a minor when a pull request merged
   since the last release is labelled `enhancement` or closes an issue that
   is. Never a major. A Claude scheduled task, "Latris clock: release"
-  (14:05 UTC), starts it with a plain `gh workflow run publish.yml`: GitHub's
-  own scheduler starts this account's jobs hours late or not at all. The
-  workflow's schedule (14:07 UTC) stays as a second start, and a run that
-  finds nothing new stops at once.
-- **By hand with no version** (`gh workflow run publish.yml`): the night's
-  run, now. Like the night's run it releases only when `AUTO_RELEASE` is
+  (7:30am in the founder's time, after they has read the digest and merged),
+  starts it with a plain `gh workflow run publish.yml`, so what they merge
+  is released, pinned in the app and deployed before the working day.
+  GitHub's own scheduler starts this account's jobs hours late or not at
+  all; the workflow's schedule (21:40 UTC, after the clock in summer and
+  winter) stays as a second start. A run that finds nothing new stops at
+  once, and one stopped by a merge during the release (main moved) is
+  taken by the next.
+- **By hand with no version** (`gh workflow run publish.yml`): the morning's
+  run, now. Like the morning's run it releases only when `AUTO_RELEASE` is
   `on`; `-f anyway=true` releases whatever `AUTO_RELEASE` says.
 - **By hand with a version** (`gh workflow run publish.yml -f
   version=X.Y.Z`), for a major or to choose the number. Pushing a `v*` tag
@@ -593,12 +597,13 @@ request runs one machine, and a merged pull request's commit on `main` runs
 nothing.
 
 **Releasing is the founder's call, and merging is how they make it.** With
-`AUTO_RELEASE` on, what is merged to `main` is on PyPI that night and can't
-be taken back. So a merge to `main` is the founder's alone: work on a branch,
+`AUTO_RELEASE` on, what is merged to `main` is on PyPI the next morning and
+can't be taken back. So a merge to `main` is the founder's alone: work on a branch,
 open a pull request, and never merge it yourself. An agent never starts a
 release (a workflow run or a tag push) and never changes `AUTO_RELEASE`. The
 one exception is the scheduled task "Latris clock: release", which the
-founder set up on 2026-12-09 to start the night's run: it runs
+founder set up on 2026-12-09 to start the morning's run (moved from the
+night on 2026-12-14): it runs
 `gh workflow run publish.yml` with no version and no `anyway`, so the
 workflow and `AUTO_RELEASE` decide whether anything is released, never the
 task.

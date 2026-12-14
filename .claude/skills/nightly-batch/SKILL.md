@@ -116,7 +116,7 @@ Open it **ready for review, not as a draft**, so its CI runs once, on the whole 
 - `## In short`: one bullet per piece: its subject, then its `## In short` from the hand-over (for
   a latris-app issue in a public repo: the hand-over's `## Public summary`, or your own description
   of the public diff; never the private issue's words or number).
-- `## For you`: what the founder must do beyond merging (an answer, a deploy, a release to wait
+- `## For you`: what the founder must do beyond merging (an answer, a chat connector to refresh, a release to wait
   for), or "Nothing beyond merging."
 - `## Conflicts I resolved` ("None" if none).
 - `## Sent back tonight`: each piece left out, why, and that its builder has it ("None" if none).
