@@ -187,6 +187,19 @@ def test_candidates_are_listed_when_graphql_is_refused(monkeypatch):
     assert len(asked) == 1  # refused once, not asked again for every issue
 
 
+def test_an_issue_taken_into_another_issues_piece_is_claimed():
+    import datetime as dt
+    now = dt.datetime(2026, 12, 14, 12, 0, tzinfo=dt.UTC)
+    claim = issue_gate.CLAIM_MARK + "agent/issue-42 -->\nTaken into the piece." + issue_gate.SIGNATURE
+    said = [commented(OWNER, "2026-12-14T10:30:00Z", claim)]
+    assert issue_gate.claimed_by(said, OWNER, ["agent/issue-42"], now) == "agent/issue-42"
+    assert issue_gate.claimed_by(said, OWNER, [], now) == "agent/issue-42"  # fresh: its branch may be elsewhere
+    later = now + dt.timedelta(days=3)
+    assert issue_gate.claimed_by(said, OWNER, [], later) == ""  # stale, and its branch is gone
+    assert issue_gate.claimed_by(said, OWNER, ["agent/issue-42"], later) == "agent/issue-42"
+    assert issue_gate.claimed_by([commented("someone-else", "2026-12-14T10:30:00Z", claim)], OWNER, [], now) == ""
+
+
 def test_a_shape_issue_lists_its_tasks_in_one_place():
     body = ("### The question\nSee #2 and latris#9.\n\n### Tasks\n- #11 first\n- #12 second, then latris#40\n"
             "\n### Decided\nNot #13.\n")

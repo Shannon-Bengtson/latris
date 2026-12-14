@@ -77,3 +77,11 @@ def test_the_builders_and_issue_gate_agree_on_branch_names():
     for repo in ("latris", "latris-app"):
         assert nb.BRANCH.fullmatch(nb.branch_for(repo, 5))
         assert __import__("re").fullmatch(gate.branch_pattern(f"o/{repo}"), nb.branch_for(repo, 5))
+
+
+def test_the_claim_mark_is_the_one_issue_gate_reads():
+    spec = importlib.util.spec_from_file_location("issue_gate", _scripts / "issue_gate.py")
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    sys.path.remove(str(_scripts))
+    assert (nb.CLAIM + " ").startswith(gate.CLAIM_MARK.rstrip()) and gate.CLAIM_MARK == nb.CLAIM + " "
