@@ -308,7 +308,10 @@ def test_the_report_shows_each_test_its_outcome_failures_and_what_was_not_tested
     assert "### Behaviour tests" in section and "| With Depth +20%: Discharge increases |" in section
     assert "before any result" in section and "**failed**" in section
     assert "Nobody has accepted this failure." in section
-    assert "**Verification**" in section and "**Tests against data**" in section
+    assert "**Verification**" in section
+    # A step this model type can't have any test of is named once as not applying, not listed as undone (#338).
+    assert "**Tests against data**" not in section
+    assert "- Tests against data: none can apply to this model (Equation Model)." in section
     assert "**Behaviour tests**" not in section.split("### What was not tested")[1]
 
     model_tests.waive_test(failing.id, "This reach is unusually shallow.", root=project)
