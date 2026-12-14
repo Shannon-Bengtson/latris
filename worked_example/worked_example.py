@@ -1585,6 +1585,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["range", "clear", "--type", "bn", "Vehicle Emissions"])
     ex.run(["analyse", "uncertainty", "--type", "bn", "--target", "Respiratory Health", "--state", "poor",
             "--evidence", "Transport Policy=strict", "--runs", "300"])
+    ex.note("Asked as a chance: `--threshold` gives the share of the draws in which the target state's "
+            "probability meets a stated value, with its Monte Carlo standard error — here, how likely it is that "
+            "poor health stays under 30% under the strict policy, however the uncertain tables are drawn.")
+    ex.run(["analyse", "uncertainty", "--type", "bn", "--target", "Respiratory Health", "--state", "poor",
+            "--evidence", "Transport Policy=strict", "--runs", "300", "--threshold", "Respiratory Health < 0.3"])
     ex.note(
         "Which table's uncertainty matters more for that answer? Global sensitivity treats each table as one "
         "input — all its rows sampled together — and gives its share of the answer's variance."

@@ -7,6 +7,7 @@ rule, on the classic rain / sprinkler / wet-grass network.
 from __future__ import annotations
 
 import itertools
+import math
 
 import pytest
 
@@ -220,3 +221,51 @@ def test_monte_carlo_needs_uncertainty_and_respects_the_time_guard():
     with pytest.raises(ValueError, match="would take about"):
         bn_montecarlo.monte_carlo(S, cpts(), {}, {"Wet": {"bn:cpt": _spec(5)}}, "Rain", runs=2000,
                                   max_seconds=1e-6)
+
+
+# ── thresholds on the target state's probability (#121) ───────────────
+
+
+def test_threshold_share_matches_the_beta_by_hand():
+    """Only Rain's table is uncertain, worth 20 observations: P(Rain = yes) is drawn from Beta(4, 16). Given no
+    evidence, P(Wet = yes) = r·a + (1 − r)·b, with a = P(Wet = yes | Rain = yes) = 0.4·0.99 + 0.6·0.9 and
+    b = P(Wet = yes | Rain = no) = 0.4·0.8 + 0.6·0.05, so P(Wet = yes) < t exactly when r < (t − b)/(a − b).
+    The share is then the Beta's CDF there, worked out here with scipy, not Latris."""
+    stats = pytest.importorskip("scipy.stats")
+    a, b = 0.4 * 0.99 + 0.6 * 0.9, 0.4 * 0.8 + 0.6 * 0.05
+    out = bn_montecarlo.monte_carlo(S, cpts(), {}, {"Rain": {"bn:cpt": _spec(20)}}, "Wet", runs=2000, seed=3,
+                                    thresholds=["Wet < 0.45", "P(Wet = no) >= 0.6"])
+    below, no = out["thresholds"]
+    expected = stats.beta.cdf((0.45 - b) / (a - b), 4, 16)
+    assert below["output"] == "P(Wet = yes)" and below["op"] == "<" and below["value"] == 0.45
+    assert below["runs"] == 2000 and below["asked"] == "Wet < 0.45"
+    assert below["share"] == pytest.approx(expected, abs=4 * below["se"] + 0.005)
+    assert below["se"] == pytest.approx(math.sqrt(below["share"] * (1 - below["share"]) / 2000))
+    # P(Wet = no) >= 0.6 is P(Wet = yes) <= 0.4: r <= (0.4 − b)/(a − b).
+    assert no["output"] == "P(Wet = no)" and no["value"] == pytest.approx(0.6)
+    assert no["share"] == pytest.approx(stats.beta.cdf((0.4 - b) / (a - b), 4, 16), abs=4 * no["se"] + 0.005)
+
+
+def test_a_threshold_no_draw_meets_and_one_every_draw_meets():
+    """P(Wet = yes) lies between b = 0.35 and a = 0.936 whatever Rain's table is drawn as."""
+    out = bn_montecarlo.monte_carlo(S, cpts(), {}, {"Rain": {"bn:cpt": _spec(20)}}, "Wet", runs=300, seed=1,
+                                    state="yes", thresholds=["wet < 0.3", "Wet <= 1"])
+    never, always = out["thresholds"]
+    assert (never["met"], never["share"], never["se"]) == (0, 0.0, 0.0)
+    assert (always["met"], always["share"], always["se"]) == (300, 1.0, 0.0)
+    assert "thresholds" not in bn_montecarlo.monte_carlo(S, cpts(), {}, {"Rain": {"bn:cpt": _spec(20)}}, "Wet",
+                                                         runs=20, seed=1)
+
+
+@pytest.mark.parametrize(("text", "match"), [
+    ("Wet < 30", "between 0 and 1"),
+    ("Wet < 0.3 at 2", "no time axis"),
+    ("P(Wet = maybe) < 0.3", "target.s probability"),
+    ("Rain < 0.3", "target's probability"),
+    ("Wet < 0.3 tonne", "can't be compared"),
+    ("Wet < 30 %", "can't be compared"),
+])
+def test_bad_thresholds_are_refused(text, match):
+    with pytest.raises(ValueError, match=match):
+        bn_montecarlo.monte_carlo(S, cpts(), {}, {"Rain": {"bn:cpt": _spec(20)}}, "Wet", runs=10, seed=1,
+                                  thresholds=[text])
