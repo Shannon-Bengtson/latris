@@ -145,3 +145,10 @@ def test_a_passing_night_and_an_empty_one():
     assert "didn't start" in unavailable and "fail against" not in unavailable
     empty = {**clean, "merged": []}
     assert "No pull request was open to rehearse." in rehearsal.render(empty, tests="skipped", siblings="", run_url="u")
+
+
+def test_a_night_that_only_merges_says_nothing_was_tested():
+    result = {"base": "a" * 40, "merged": [{"number": 3, "title": "Three"}], "conflicted": [], "digest": "d"}
+    body = rehearsal.render(result, tests="not-run", siblings="", run_url="URL")
+    assert "and tested as one" not in body
+    assert "Merged only, not tested" in body and "#3 Three" in body

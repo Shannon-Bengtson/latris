@@ -5,16 +5,27 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Started by hand: the full matrix (below), or one system of it to try a fix for that system alone.
   workflow_dispatch:
-  # Publish calls this before a release it chose itself (publish.yml, the `ci` job). The event is then
-  # the caller's (schedule or workflow_dispatch), so the full matrix runs on the commit being released.
+    inputs:
+      os:
+        description: "Which systems to test on: all, or one of ubuntu, macos, windows"
+        type: choice
+        options: [all, ubuntu, macos, windows]
+        default: all
+  # Publish calls this before a release (publish.yml, the `ci` job). The event is then the caller's
+  # (schedule or workflow_dispatch), so the full matrix runs on the commit being released. That run is
+  # the one test of every machine: no weekly run, and the nightly rehearsal only merges.
   workflow_call:
-  schedule:
-    - cron: "47 19 * * 0"  # weekly, beside the health check: the full matrix, which pushes don't run
+    inputs:
+      os:
+        description: "Which systems to test on: all, or one of ubuntu, macos, windows"
+        type: string
+        default: all
 
 # A newer push replaces the run of an older one on the same branch or pull request. A full-matrix run
-# (weekly, started by hand, or called by Publish or the rehearsal) takes over an hour and gets a group
-# of its own, so a merge to main while it runs doesn't cancel it.
+# (started by hand, or called by Publish) takes over half an hour and gets a group of its own, so a
+# merge to main while it runs doesn't cancel it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'push' || github.run_id }}
   cancel-in-progress: true
@@ -28,32 +39,67 @@ env:
   PYTHONWARNDEFAULTENCODING: "1"
 
 jobs:
-  # Routine push/PR runs a slim matrix (1 job) to save Actions minutes; a
-  # manual "Run workflow" (workflow_dispatch) and the weekly scheduled run
-  # use the full 3-OS × 3-py matrix, so cross-platform breakage shows up
-  # within a week rather than at release. The routine job (and the coverage
-  # run) is on Python 3.14: there coverage.py measures branches with the
-  # interpreter's own monitoring (COVERAGE_CORE=sysmon), which takes the
-  # suite under coverage from ~10.5 to ~7.5 minutes. Older Pythons fall back
-  # to the slower tracer, so they run without coverage.
+  # Routine push/PR runs a slim matrix (1 job) to save time; a run started by
+  # hand (workflow_dispatch) and the run Publish calls before a release use the
+  # full matrix: Linux on every supported Python, and macOS and Windows on the
+  # newest one. Failures that depend on both the system and the Python are rare,
+  # and a Mac minute is billed as ten (the matrix used to be 3 systems x 3
+  # Pythons). The routine job (and the coverage run) is on Python 3.14: there
+  # coverage.py measures branches with the interpreter's own monitoring
+  # (COVERAGE_CORE=sysmon), which takes the suite under coverage from ~10.5 to
+  # ~7.5 minutes. Older Pythons fall back to the slower tracer, so they run
+  # without coverage.
+  #
+  # A push to main that is a merged pull request's commit runs nothing: the pull
+  # request's run tested it, and the release tests what main holds on every
+  # machine. Direct pushes to main still run.
   setup:
     name: choose matrix
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # is this commit a merged pull request's?
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
+      skip: ${{ steps.merged.outputs.skip == 'true' }}
     steps:
+      - name: A merged pull request's commit?
+        id: merged
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          merged="$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" \
+            --jq '[.[] | select(.merged_at != null)] | length' || echo 0)"
+          if [ "${merged:-0}" -gt 0 ]; then
+            echo "Part of a merged pull request, whose run already tested it: skipping." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - id: m
         shell: bash
+        env:
+          OS: ${{ inputs.os || 'all' }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "schedule" ]; then
-            echo 'matrix={"os":["ubuntu-latest","macos-latest","windows-latest"],"python-version":["3.11","3.12","3.14"]}' >> "$GITHUB_OUTPUT"
+            linux='{"os":"ubuntu-latest","python-version":"3.11"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"ubuntu-latest","python-version":"3.14"}'
+            mac='{"os":"macos-latest","python-version":"3.14"}'
+            windows='{"os":"windows-latest","python-version":"3.14"}'
+            case "$OS" in
+              ubuntu) include="$linux" ;;
+              macos) include="$mac" ;;
+              windows) include="$windows" ;;
+              *) include="$linux,$mac,$windows" ;;
+            esac
+            echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
           else
-            echo 'matrix={"os":["ubuntu-latest"],"python-version":["3.14"]}' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"os":"ubuntu-latest","python-version":"3.14"}]}' >> "$GITHUB_OUTPUT"
           fi
 
   test:
     name: tests (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: setup
+    if: needs.setup.outputs.skip != 'true'
     runs-on: ${{ matrix.os }}
     # A run that hangs stops here, not at GitHub's six hours. The slowest machine, Windows, takes
     # about an hour when its Dev Drive can't be made (below).
@@ -114,9 +160,10 @@ jobs:
       - name: Restore the mypy cache
         # The type-check guard runs mypy over src/latris: ~35s cold, ~3s from
         # its incremental cache. mypy rechecks whatever changed, so a cache
-        # from an older commit gives the same answer. The weekly run starts
-        # cold, so a stale cache can't hide an error for more than a week.
-        if: github.event_name != 'schedule'
+        # from an older commit gives the same answer. A full-matrix run
+        # (started by hand, or by Publish before a release) starts cold, so a
+        # stale cache can't hide an error past the next release.
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         uses: actions/cache@v6
         with:
           path: .mypy_cache

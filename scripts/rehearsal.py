@@ -2,7 +2,10 @@
 """The nightly rehearsal: do the open pull requests work together?
 
 Each pull request is tested alone, so several can each be green and still clash once they are all
-merged. ``.github/workflows/rehearsal.yml`` runs this each night, in separate jobs:
+merged. ``.github/workflows/rehearsal.yml`` runs this each night: ``combine``, then ``report`` with
+``--tests not-run`` (it only merges now, to name the pull requests that conflict; a release tests what
+main holds on every machine). ``rebuild``, ``--tests``, ``--siblings`` and ``--machines`` are kept for a
+run started by hand that does test the combination:
 
     python scripts/rehearsal.py combine --out result.json      # merge them into one throwaway commit
     python scripts/rehearsal.py rebuild --result result.json   # the same merges again, on a fresh checkout
@@ -40,6 +43,11 @@ TESTS_SAY = {
     "passed": "**The tests pass on the combination.**",
     "failed": "**The tests fail on the combination.** Each may pass alone; see the run for which tests.",
     "skipped": "The tests were not run.",
+    # What the nightly workflow passes now: it only merges. Each pull request is tested alone, and a
+    # release tests what main holds on every machine before it publishes (CLAUDE.md, "The nightly
+    # rehearsal").
+    "not-run": "Merged only, not tested: each pull request is tested alone, and a release tests what is "
+               "merged on every machine before it publishes.",
 }
 SIBLINGS_SAY = {
     "passed": "The app and the examples work against the combination.",
@@ -91,7 +99,8 @@ def set_digest(base: str, pulls: list[dict]) -> str:
 def render(result: dict, *, tests: str, siblings: str, run_url: str, machines: str = "", failed_on: str = "") -> str:
     """The rehearsal issue's body."""
     merged, conflicted = result["merged"], result["conflicted"]
-    lines = [f"The open pull requests, merged together on top of `{result['base'][:7]}` and tested as one.", ""]
+    tested = "" if tests == "not-run" else " and tested as one"
+    lines = [f"The open pull requests, merged together on top of `{result['base'][:7]}`{tested}.", ""]
     if not merged and not conflicted:
         lines += ["No pull request was open to rehearse.", ""]
     if merged:
