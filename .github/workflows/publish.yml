@@ -2,27 +2,31 @@ name: Publish
 
 # Build a release and publish it to PyPI. Three ways in:
 #
-# 1. Every night, when the repository variable AUTO_RELEASE is `on` and
+# 1. Every morning, when the repository variable AUTO_RELEASE is `on` and
 #    something under src/ or pyproject.toml changed since the last v* tag.
-#    Merging to main is the founder's go-ahead for that night's release. The
+#    Merging to main is the founder's go-ahead for the next morning's release. The
 #    `plan` job chooses the version (scripts/next_version.py: a patch, or a
 #    minor when a pull request merged since the last release is an
 #    `enhancement` or closes one; never a major). Set AUTO_RELEASE to anything
-#    else, or delete it, and no night releases.
+#    else, or delete it, and no morning releases.
 #
-#    The night's run is started by a Claude scheduled task ("Latris clock:
-#    release", 14:05 UTC) with a plain `gh workflow run publish.yml`, because
-#    GitHub's own scheduler starts this account's jobs hours late or not at
-#    all. The schedule below stays as a second start: a run that finds nothing
-#    new since the last release stops at once.
+#    The morning's run is started by a Claude scheduled task ("Latris clock:
+#    release", 7:30am in the founder's time) with a plain `gh workflow run publish.yml`,
+#    after the founder has read the morning digest and merged, so what they
+#    merge is released, pinned in the app and deployed before the working
+#    day. GitHub's own scheduler starts this account's jobs hours late or not
+#    at all, so the schedule below is only a second start, set after the
+#    clock in both summer and winter: a run that finds nothing new since the
+#    last release stops at once, and one whose first run stopped because main
+#    moved (a merge during the release) takes what that one couldn't.
 #
 # 2. From Actions: Actions → Publish → Run workflow on main. With a version it
-#    releases that version. With none it does what the night's run would, and
-#    like the night's run it releases only when AUTO_RELEASE is `on`; tick
+#    releases that version. With none it does what the morning's run would, and
+#    like the morning's run it releases only when AUTO_RELEASE is `on`; tick
 #    "anyway" to release whatever AUTO_RELEASE says. Or from a terminal:
 #
 #      gh workflow run publish.yml -f version=0.19.0
-#      gh workflow run publish.yml                     # the night's run, now
+#      gh workflow run publish.yml                     # the morning's run, now
 #      gh workflow run publish.yml -f anyway=true      # version chosen, AUTO_RELEASE or not
 #
 #    A plain run can't release with AUTO_RELEASE off, so the scheduled task
@@ -81,7 +85,7 @@ on:
     tags:
       - "v*"
   schedule:
-    - cron: "7 14 * * *"  # 1:07am in Sydney during daylight saving; releases only when AUTO_RELEASE is `on`
+    - cron: "40 21 * * *"  # after the 7:30am clock in the founder's time, summer and winter; releases only when AUTO_RELEASE is `on`
   workflow_dispatch:
     inputs:
       version:
@@ -146,7 +150,7 @@ jobs:
             exit 0
           fi
           out "chosen=true"
-          # A run with no version is the night's run, whoever started it (the schedule, the scheduled
+          # A run with no version is the morning's run, whoever started it (the schedule, the scheduled
           # task's `gh workflow run`, a person): AUTO_RELEASE decides, unless `anyway` was asked for.
           if [ "$AUTO_RELEASE" != on ] && [ "$INPUT_ANYWAY" != true ]; then
             out "go=false"
@@ -326,7 +330,7 @@ jobs:
   report:
     # A release that fails publishes nothing, and nothing else asks anyone to fix it. This opens the
     # issue (scripts/release_report.py): here for the library's own tests, labelled `priority` and
-    # `agent-ready` so that night's backlog agents take it first; in the app's repository for the app
+    # `agent-ready` so that evening's builders take it first; in the app's repository for the app
     # and the examples. A failed `plan` is a run started wrongly, not a release that failed.
     name: open an issue when the release fails
     needs: [plan, ci, siblings, publish, follow-ups]
