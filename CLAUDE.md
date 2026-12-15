@@ -526,8 +526,10 @@ twice there. The project folder has a fixed name (the example deletes it only
 when it carries the example's own mark), and while it runs Latris's clock, its ids,
 git's commit dates and the stopwatches that time a run are on a fixed clock
 (`deterministic` in `worked_example.py`). So a regeneration changes only what
-your change changed, from your command on in its section, plus the commit ids
-after it in that project (each commit's id includes the one before it). If a
+your change changed, from your command on in its section. The commit ids it
+prints are stand-ins made from the command that made each commit, not git's
+own (each of which includes the one before it), so a commit added in one
+section changes no commit id printed after it. If a
 regeneration rewrites lines your change has nothing to do with, something
 reads the clock or the order of a set another way: find it and fix it (sort
 what is written; route the time through `schema.common.now_utc`), don't
