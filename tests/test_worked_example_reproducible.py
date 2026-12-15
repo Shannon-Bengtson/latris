@@ -10,7 +10,9 @@ whole example is too slow to run twice here; ``tests/test_worked_example.py --sl
 
 from __future__ import annotations
 
+import difflib
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -76,6 +78,120 @@ def test_two_runs_write_the_same_transcript(tmp_path: Path):
     second = _run(tmp_path / "two", demo, "2")
     assert "### `latris bn explain" in first and "commit " in first
     assert first == second
+
+
+# Two runs of one project, the second with a command that commits added at the end of its first
+# section. Real commit ids would differ in every commit after it; the stand-ins don't (#331).
+_INSERTED = r"""
+import subprocess
+import sys
+from pathlib import Path
+
+from worked_example.worked_example import run_worked_example
+
+extra = sys.argv[3] == "extra"
+real = []
+
+
+def stretch(ex):
+    import os
+    ex.section("Setup", "A project with a few factors.")
+    ex.run(["init", str(ex.root), "--question", "Does clean air keep people well?"])
+    os.chdir(ex.root)
+    for label in ("Transport Policy", "Vehicle Emissions", "Air Quality"):
+        ex.run(["node", "add", label, "--kind", "variable"])
+    if extra:
+        ex.run(["node", "add", "Road Noise", "--kind", "variable"])
+    ex.section("Links", "Each link is a commit, and the log names them.")
+    ex.run(["edge", "add", "Transport Policy", "Vehicle Emissions", "--kind", "causal"])
+    ex.run(["edge", "add", "Vehicle Emissions", "Air Quality", "--kind", "causal"])
+    ex.run(["log", "--limit", "2"])
+    real.extend(subprocess.run(["git", "rev-list", "HEAD"], capture_output=True, text=True,
+                               check=True).stdout.split())
+
+
+ex = run_worked_example(output_dir=Path(sys.argv[1]), build=stretch, demo_dir=Path(sys.argv[2]))
+if ex.failures:
+    raise SystemExit("\n".join(ex.failures))
+(Path(sys.argv[1]) / "real-ids.txt").write_text("\n".join(real), encoding="utf-8")
+"""
+
+
+def _run_inserted(out: Path, demo: Path, extra: bool) -> tuple[str, list[str]]:
+    env = {**os.environ, "LATRIS_AI_MOCK": "1"}
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REPO), env.get("PYTHONPATH", "")) if p)
+    done = subprocess.run([sys.executable, "-c", _INSERTED, str(out), str(demo), "extra" if extra else "plain"],
+                          cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert done.returncode == 0, done.stdout + done.stderr
+    real = (out / "real-ids.txt").read_text(encoding="utf-8").split()
+    return (out / "worked_example_output.md").read_text(encoding="utf-8"), real
+
+
+def _blocks(transcript: str) -> list[str]:
+    """The transcript cut at each command's heading: a command's own part is its block."""
+    return re.split(r"(?m)^(?=### `latris )", transcript)
+
+
+@pytest.mark.xdist_group("worked-example-reproducible")
+def test_a_command_added_mid_project_changes_only_its_own_part(tmp_path: Path):
+    demo = tmp_path / "demo"
+    plain, plain_real = _run_inserted(tmp_path / "plain", demo, extra=False)
+    extra, extra_real = _run_inserted(tmp_path / "extra", demo, extra=True)
+
+    added = [b for b in _blocks(extra) if b.startswith("### `latris node add Road Noise")]
+    assert len(added) == 1
+    own = set(added[0].splitlines()) | {""}
+    changes = [op for op in difflib.SequenceMatcher(None, plain.splitlines(), extra.splitlines(), autojunk=False)
+               .get_opcodes() if op[0] != "equal"]
+    assert [op[0] for op in changes] == ["insert"]  # lines added, none changed or removed
+    _, _, _, j1, j2 = changes[0]
+    assert set(extra.splitlines()[j1:j2]) <= own
+
+    # The real ids did change after the added commit, and none of them is printed.
+    assert set(plain_real[:2]).isdisjoint(extra_real)  # the two links, made after it (newest first)
+    for real in plain_real + extra_real:
+        assert real[:7] not in plain and real[:7] not in extra
+    # The log names the commits the edge commands made, by the stand-ins those printed.
+    blocks = {b.split("\n", 1)[0]: b for b in _blocks(plain)}
+    edge = re.search(r"commit ([0-9a-f]{7,40})", blocks["### `latris edge add Vehicle Emissions Air Quality --kind causal`"])
+    assert edge is not None and edge.group(1) in blocks["### `latris log --limit 2`"]
+
+
+def _stand_ins_for(folder: Path, content: str) -> tuple[list[str], dict[str, str]]:
+    """Commits made in a fresh repository, each given its stand-in as the harness gives them."""
+    from worked_example.worked_example import StandIns
+
+    repo = folder / "project"
+    repo.mkdir(parents=True)
+    git = ["git", "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
+    ins = StandIns(folder=folder)
+    ins.start_section("Setup")
+    shas = []
+    for cmd in ("latris node add A", "latris node add A", "latris node add B"):
+        (repo / "f.txt").write_text(content + cmd + str(len(shas)), encoding="utf-8")
+        subprocess.run([*git, "add", "f.txt"], cwd=repo, check=True)
+        subprocess.run([*git, "commit", "-qm", cmd], cwd=repo, check=True)
+        ins.record(cmd)
+        shas.append(subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True,
+                                   check=True).stdout.strip())
+    return shas, ins.ids
+
+
+def test_a_stand_in_reads_as_a_commit_id_and_is_the_same_each_time(tmp_path: Path):
+    from worked_example.worked_example import StandIns
+
+    shas, ids = _stand_ins_for(tmp_path / "one", "first ")
+    other_shas, other_ids = _stand_ins_for(tmp_path / "two", "second ")
+    assert set(shas).isdisjoint(other_shas)  # different commits ...
+    assert [ids[s] for s in shas] == [other_ids[s] for s in other_shas]  # ... the same stand-ins
+    assert len(set(ids.values())) == 3  # a command run twice still gives two
+    assert all(re.fullmatch(r"[0-9a-f]{40}", v) for v in ids.values())
+
+    ins = StandIns(ids=ids)
+    real, sub = shas[0], ids[shas[0]]
+    text = f"commit {real[:10]} ({real}) and {real[:7]}; not abcdef0123, 2026010508 or node_01KE6ME0T6"
+    assert ins.apply(text) == f"commit {sub[:10]} ({sub}) and {sub[:7]}; not abcdef0123, 2026010508 or node_01KE6ME0T6"
 
 
 def test_the_clock_starts_each_section_on_its_own_stretch(monkeypatch: pytest.MonkeyPatch):
