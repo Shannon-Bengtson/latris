@@ -39,10 +39,17 @@ draft's regenerated transcript shows only what its change changed. While it runs
 (`schema.common.now_utc`), its ULIDs (`schema.ids.new_id`), git's commit dates and the stopwatches that
 time a run are on a fixed clock (`deterministic` in `worked_example.py`); each section starts its own
 stretch of that clock, and the project folder has a fixed name (deleted only when it carries the
-example's mark, and never while another run holds it). `tests/test_worked_example_reproducible.py` checks
+example's mark, and never while another run holds it). The commit ids the transcript prints are
+stand-ins (`StandIns` in `worked_example.py`): a real id includes the id of the commit before it, so
+a command added to a project would change every commit id printed after it there, and two drafts that
+each add a command to one project would conflict on them. A stand-in is the hash of the section and the
+command that made the commit, as long as the id printed and in the same alphabet, and a later command
+that names that commit (a log, a diff) shows the same stand-in; Latris itself still writes and reads
+the real ids, and only the written transcript is changed. `tests/test_worked_example_reproducible.py` checks
 that each reader of the clock is on the fixed one, that no other code reads the wall clock, and runs a
-short stretch twice, under two hash seeds, comparing the transcripts; the whole example is too slow to
-run twice in the suite. A regeneration that rewrites lines a
+short stretch twice, under two hash seeds, comparing the transcripts; it also runs a short project twice,
+once with a command that commits added in the middle, and checks that no other line changed. The whole
+example is too slow to run twice in the suite. A regeneration that rewrites lines a
 change didn't touch means something else reads the wall clock, or writes a set in its own order: fix
 that (sort what is written), and don't commit the noise.
 
