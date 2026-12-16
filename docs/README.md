@@ -182,7 +182,11 @@ agents: read these before changing code.
 13. Design notes for single features: [`PREDICT.md`](engineering/PREDICT.md)
     (contract and predict, the public Python API),
     [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
-    [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md).
+    [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md), and
+    [`DATA.md`](engineering/DATA.md) (where data is prepared for a model:
+    datasets in a store outside git, recipes of steps that are Python
+    functions, the record of each run, a view and tests for every step,
+    outputs bound to factors; the direction and its stages).
 14. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — the Test stage
     between Analyse and Interpret (verification, behaviour tests, tests
     against data, comparison tests, tests against outcomes): the rules a test

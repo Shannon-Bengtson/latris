@@ -51,3 +51,10 @@ body:
       value: none
     validations:
       required: true
+  - type: textarea
+    id: waits
+    attributes:
+      label: Waits on
+      description: >-
+        The tasks whose work this one builds on, by number (#12), and nothing else. It can be
+        approved now and starts by itself once they are closed. Leave empty when it waits on none.

@@ -57,7 +57,8 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
 2. List what you may take: `python scripts/issue_gate.py candidates --repo Shannon-Bengtson/latris`.
    It offers only issues the founder approved, written as tasks and not taken by an open pull
    request or an `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips
-   each other `agent-ready` issue. Take only what it offers. Also skip one with a comment from the
+   each other `agent-ready` issue (one whose `## Waits on` names an issue still open is held until
+   that work is merged). Take only what it offers. Also skip one with a comment from the
    last fortnight saying someone is on it.
 3. One piece per run. It may carry **as many related issues as you judge belong together**
    (the same area, the same files, one fix for several reports, a feature and its follow-ups),
