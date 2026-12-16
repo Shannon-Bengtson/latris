@@ -109,7 +109,7 @@ def _store_verify(v: Any) -> None:
         return
     console.print(f"[red]{len(v.failed)} of {v.checked} objects failed[/red]")
     for f in v.failed:
-        console.print(f"  {escape(f.fingerprint)}: {escape(f.reason)}")
+        console.print(f"  {escape(f.fingerprint)}: {escape(f.problem)}")
 
 
 command(store_app, "data.store.status", human=_store_status)

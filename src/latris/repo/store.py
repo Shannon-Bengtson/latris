@@ -1,6 +1,6 @@
 """The store: content-addressed objects beside the project, outside git (docs/engineering/DATA.md → "No data in git").
 
-The one module that reads or writes the store's folder (ARCHITECTURE.md → "The seven chokepoint files").
+The one module that reads or writes the store's folder (ARCHITECTURE.md → "The chokepoint files").
 An object is named by its fingerprint (``schema/fingerprint.py``), the SHA-256 of its bytes, and lives at
 ``.graph-tooling/store/objects/<first 2 hex>/<remaining 62 hex>`` (``repo/layout.py``). So:
 
@@ -50,10 +50,10 @@ class MissingObjectError(StoreError, LookupError):
 class CorruptObjectError(StoreError):
     """An object's bytes don't match its fingerprint. Carries the fingerprint, never the bytes."""
 
-    def __init__(self, fingerprint: str, reason: str) -> None:
+    def __init__(self, fingerprint: str, problem: str) -> None:
         self.fingerprint = fingerprint
-        self.reason = reason
-        super().__init__(f"store object {fingerprint} failed verification: {reason}")
+        self.problem = problem
+        super().__init__(f"store object {fingerprint} failed verification: {problem}")
 
 
 @dataclass(frozen=True)
@@ -67,7 +67,7 @@ class Failure:
     """An object that failed verification: which one (as found on disk) and why."""
 
     fingerprint: str
-    reason: str
+    problem: str
 
 
 @dataclass(frozen=True)

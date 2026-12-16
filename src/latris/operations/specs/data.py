@@ -62,7 +62,7 @@ class StoreStatus(BaseModel):
 
 class StoreFailure(BaseModel):
     fingerprint: str  # the object, as its place in the store names it
-    reason: str
+    problem: str
 
 
 class StoreVerification(BaseModel):
@@ -97,5 +97,5 @@ def store_verify(inp: NoInput, ctx: OpContext) -> StoreVerification:
 
     root = require_project(ctx.root).root
     v = store.verify_all(root)
-    failed = [StoreFailure(fingerprint=f.fingerprint, reason=f.reason) for f in v.failed]
+    failed = [StoreFailure(fingerprint=f.fingerprint, problem=f.problem) for f in v.failed]
     return StoreVerification(checked=v.checked, ok=v.checked - len(failed), failed=failed)
