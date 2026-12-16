@@ -24,7 +24,9 @@ words passed on by a session (``relay``), which ``answered`` counts as theirs an
     python scripts/issue_gate.py audit --repo OWNER/REPO [--hours 26] [--json]
 
 ``candidates`` is what a backlog agent may take, best first, and why each other ``agent-ready`` issue
-can't be taken. ``approve`` and ``relay`` are run only in a session with the founder, on what they said
+can't be taken. A task that needs another's work first lists it under ``## Waits on``; it is approved
+like any other and offered only once every issue named there is closed, so approval never has to wait for
+the order of work. ``approve`` and ``relay`` are run only in a session with the founder, on what they said
 there; a scheduled agent never runs either. Standard library and ``gh`` (``GH_TOKEN``).
 """
 
@@ -213,6 +215,32 @@ def judge(issue: dict, timeline: list[dict], owner: str, busy: set[int], last_ed
     return ""
 
 
+def waits_on(body: str | None, repo: str) -> list[tuple[str, int]]:
+    """The issues a task says it needs first: every ``#n`` (this repository's) or ``name#n`` (a sibling's,
+    same owner) under its ``Waits on`` heading, and only there. Approval says the founder is no longer
+    needed; this says whether what the task builds on is there yet."""
+    text = (body or "").replace("\r\n", "\n")
+    parts = re.split(r"^#{2,3}[ \t]+(.+?)[ \t]*$", text, flags=re.M)
+    section = next((parts[i + 1] for i in range(1, len(parts) - 1, 2) if parts[i].strip().lower() == "waits on"), "")
+    owner = repo.split("/")[0]
+    found = []
+    for name, number in re.findall(r"(?<![\w/.])(?:([A-Za-z][\w.-]*)#|(?<![\w-])#)(\d+)\b", section):
+        ref = (f"{owner}/{name}" if name else repo, int(number))
+        if ref not in found:
+            found.append(ref)
+    return found
+
+
+def still_waiting(issue: dict, repo: str, is_open) -> str:
+    """Why an approved task can't be started yet, or "": an issue it waits on is still open. ``is_open``
+    answers for one ``(repo, number)``; one that can't be read counts as open (the cautious reading)."""
+    held = [(r, n) for r, n in waits_on(issue.get("body"), repo) if is_open(r, n)]
+    if not held:
+        return ""
+    names = ", ".join(f"#{n}" if r == repo else f"{r.split('/')[1]}#{n}" for r, n in held)
+    return f"it waits on {names}, still open; it is offered once that work is merged and the issue closed"
+
+
 def _label_at(timeline: list[dict]) -> dt.datetime:
     labelled = [e for e in timeline if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == READY]
     return _when(labelled[-1]["created_at"])
@@ -319,6 +347,16 @@ def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
     branches = [b["name"] for b in _pages(f"repos/{repo}/branches?per_page=100")]
     busy = taken(repo, prs, branches, owner)
     take, skip = [], []
+    states: dict[tuple[str, int], bool] = {}
+
+    def is_open(where: str, number: int) -> bool:
+        if (where, number) not in states:
+            try:
+                states[(where, number)] = _issue(where, number).get("state") != "closed"
+            except Exception:  # noqa: BLE001  (unreadable from here: wait)
+                states[(where, number)] = True
+        return states[(where, number)]
+
     graphql = True
     for issue in best_first(_open_ready(repo)):
         timeline = _timeline(repo, issue["number"])
@@ -332,6 +370,8 @@ def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
             if not graphql:
                 touched = issue.get("updated_at")
         why = judge(issue, timeline, owner, busy, edited, touched)
+        if not why:
+            why = still_waiting(issue, repo, is_open)
         claim = claimed_by(timeline, owner, branches, dt.datetime.now(dt.UTC))
         if claim and not why:
             why = f"a builder took it into the piece on `{claim}`"

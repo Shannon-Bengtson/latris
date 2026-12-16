@@ -255,3 +255,22 @@ def test_the_rules_name_the_same_headings_and_labels():
         assert f"`## {heading}`" in notes, heading
     for label in issue_gate.OWNER_LABELS:
         assert f"`{label}`" in notes, label
+
+
+def test_what_a_task_waits_on_is_read_under_its_heading_only():
+    body = TASK + "\n## Waits on\n\n#12, #14 and latris-app#291. Best after #12.\n\n## Notes\nSee #99.\n"
+    assert issue_gate.waits_on(body, "Shannon-Bengtson/latris") == [
+        ("Shannon-Bengtson/latris", 12), ("Shannon-Bengtson/latris", 14), ("Shannon-Bengtson/latris-app", 291)]
+    assert issue_gate.waits_on(TASK + "\nIt follows #7.\n", "Shannon-Bengtson/latris") == []
+    assert issue_gate.waits_on(None, "Shannon-Bengtson/latris") == []
+
+
+def test_an_approved_task_is_offered_only_once_what_it_waits_on_is_closed():
+    repo = "Shannon-Bengtson/latris"
+    issue = {"number": 20, "body": TASK + "\n## Waits on\n\n#12, latris-app#291.\n"}
+    still = {(repo, 12): True, ("Shannon-Bengtson/latris-app", 291): False}
+    why = issue_gate.still_waiting(issue, repo, lambda r, n: still[(r, n)])
+    assert "#12" in why and "291" not in why
+    still[(repo, 12)] = False
+    assert issue_gate.still_waiting(issue, repo, lambda r, n: still[(r, n)]) == ""
+    assert issue_gate.still_waiting({"number": 21, "body": TASK}, repo, lambda r, n: True) == ""
