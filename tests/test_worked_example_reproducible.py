@@ -107,7 +107,7 @@ def stretch(ex):
     ex.run(["edge", "add", "Vehicle Emissions", "Air Quality", "--kind", "causal"])
     ex.run(["log", "--limit", "2"])
     real.extend(subprocess.run(["git", "rev-list", "HEAD"], capture_output=True, text=True,
-                               check=True).stdout.split())
+                               encoding="utf-8", check=True).stdout.split())
 
 
 ex = run_worked_example(output_dir=Path(sys.argv[1]), build=stretch, demo_dir=Path(sys.argv[2]))
@@ -174,7 +174,7 @@ def _stand_ins_for(folder: Path, content: str) -> tuple[list[str], dict[str, str
         subprocess.run([*git, "commit", "-qm", cmd], cwd=repo, check=True)
         ins.record(cmd)
         shas.append(subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True,
-                                   check=True).stdout.strip())
+                                   encoding="utf-8", check=True).stdout.strip())
     return shas, ins.ids
 
 
@@ -192,6 +192,53 @@ def test_a_stand_in_reads_as_a_commit_id_and_is_the_same_each_time(tmp_path: Pat
     real, sub = shas[0], ids[shas[0]]
     text = f"commit {real[:10]} ({real}) and {real[:7]}; not abcdef0123, 2026010508 or node_01KE6ME0T6"
     assert ins.apply(text) == f"commit {sub[:10]} ({sub}) and {sub[:7]}; not abcdef0123, 2026010508 or node_01KE6ME0T6"
+
+
+def _stand_ins_of(folder: Path, steps: list[tuple[str, str]]) -> list[str]:
+    """The stand-in of each commit made by *steps* (a list of (heading, command)), in order."""
+    from worked_example.worked_example import StandIns
+
+    repo = folder / "project"
+    repo.mkdir(parents=True)
+    git = ["git", "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
+    ins = StandIns(folder=folder)
+    heading = None
+    shas = []
+    for i, (h, cmd) in enumerate(steps):
+        if h != heading:
+            ins.start_section(h)
+            heading = h
+        (repo / "f.txt").write_text(f"{i} {cmd}", encoding="utf-8")
+        subprocess.run([*git, "add", "f.txt"], cwd=repo, check=True)
+        subprocess.run([*git, "commit", "-qm", cmd], cwd=repo, check=True)
+        ins.record(cmd)
+        shas.append(subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True,
+                                   encoding="utf-8", check=True).stdout.strip())
+    return [ins.ids[s] for s in shas]
+
+
+def test_a_repeated_command_or_heading_is_told_apart_by_its_place(tmp_path: Path):
+    """The limit TESTING.md names: an identical committing command (or heading) inserted before
+    another moves that one's stand-in; anything else inserted moves no other stand-in."""
+    base = [("Setup", "latris node add A"), ("Setup", "latris node add B"),
+            ("Links", "latris node add A"), ("Links", "latris edge add A B")]
+    plain = _stand_ins_of(tmp_path / "plain", base)
+    assert len(set(plain)) == 4  # the same command in two sections gives two stand-ins
+
+    # A different command inserted: every other stand-in is as it was.
+    other = _stand_ins_of(tmp_path / "other", [base[0], ("Setup", "latris node add C"), *base[1:]])
+    assert other[:1] + other[2:] == plain
+
+    # The same command inserted before its twin in one section: the twin is now the second of two.
+    twin = _stand_ins_of(tmp_path / "twin", [("Setup", "latris node add A"), *base])
+    assert twin[0] == plain[0] and twin[1] != plain[0]
+    assert twin[2:] == plain[1:]  # the other commands keep theirs
+
+    # A section with a heading used later inserted before it: the later section's stand-ins move.
+    again = _stand_ins_of(tmp_path / "again", [("Links", "latris node add Z"), ("Setup", "latris node add A"), *base[1:]])
+    assert again[1:3] == plain[:2]  # the sections with other headings keep theirs
+    assert again[3:] != plain[2:]   # the second "Links" section is told apart by its place
 
 
 def test_the_clock_starts_each_section_on_its_own_stretch(monkeypatch: pytest.MonkeyPatch):

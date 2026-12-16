@@ -45,7 +45,10 @@ a command added to a project would change every commit id printed after it there
 each add a command to one project would conflict on them. A stand-in is the hash of the section and the
 command that made the commit, as long as the id printed and in the same alphabet, and a later command
 that names that commit (a log, a diff) shows the same stand-in; Latris itself still writes and reads
-the real ids, and only the written transcript is changed. `tests/test_worked_example_reproducible.py` checks
+the real ids, and only the written transcript is changed. Two committing commands written the same in
+one section, or two sections with the same heading, are told apart by their place (the first, the
+second), so inserting an identical command before its twin, or a section with a heading used later,
+moves the twin's stand-ins too; any other insertion moves none. `tests/test_worked_example_reproducible.py` checks
 that each reader of the clock is on the fixed one, that no other code reads the wall clock, and runs a
 short stretch twice, under two hash seeds, comparing the transcripts; it also runs a short project twice,
 once with a command that commits added in the middle, and checks that no other line changed. The whole

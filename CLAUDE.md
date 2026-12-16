@@ -541,7 +541,9 @@ git's commit dates and the stopwatches that time a run are on a fixed clock
 your change changed, from your command on in its section. The commit ids it
 prints are stand-ins made from the command that made each commit, not git's
 own (each of which includes the one before it), so a commit added in one
-section changes no commit id printed after it. If a
+section changes no commit id printed after it (unless it is the same command
+as a later one in that section, or its section repeats a later heading: those
+are told apart by their place; TESTING.md says more). If a
 regeneration rewrites lines your change has nothing to do with, something
 reads the clock or the order of a set another way: find it and fix it (sort
 what is written; route the time through `schema.common.now_utc`), don't
