@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
-
 import pandas as pd
 
 TEMPLATE = "change_case"
 VERSION = 1
 
 
-def change_case(
-    table: pd.DataFrame, *, column: str | None = None, case: Literal["lower", "upper"] | None = None
-) -> pd.DataFrame:
+def change_case(table: pd.DataFrame, *, column: str | None = None, case: str | None = None) -> pd.DataFrame:
     """Write each text value of ``column`` in lower or upper case.
 
     Choices made: only text values change; a number, a date or a missing value is left as it is (it
@@ -28,7 +24,7 @@ def change_case(
     if case not in ("lower", "upper"):
         raise ValueError(f"case must be 'lower' or 'upper', not {case!r}.")
 
-    def change(value: Any) -> Any:
+    def change(value: object) -> object:
         if not isinstance(value, str):
             return value
         return value.lower() if case == "lower" else value.upper()

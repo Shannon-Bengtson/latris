@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "drop_missing"
 VERSION = 1
 
 
-def drop_missing(
-    table: pd.DataFrame, *, columns: list[str] | None = None, how: Literal["any", "all"] = "any"
-) -> pd.DataFrame:
+def drop_missing(table: pd.DataFrame, *, columns: list[str] | None = None, how: str = "any") -> pd.DataFrame:
     """Remove the rows that have missing values, keeping the others in their order.
 
     ``columns`` limits which columns are looked at (all of them when not given). ``how="any"`` (the

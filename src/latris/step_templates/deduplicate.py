@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "deduplicate"
@@ -14,7 +12,7 @@ def deduplicate(
     table: pd.DataFrame,
     *,
     columns: list[str] | None = None,
-    keep: Literal["first", "last", "none"] = "first",
+    keep: str = "first",
 ) -> pd.DataFrame:
     """Remove rows that repeat another row.
 
@@ -34,5 +32,7 @@ def deduplicate(
         unknown = [c for c in columns if c not in table.columns]
         if unknown:
             raise ValueError(f"No column named {unknown}. The columns are {list(table.columns)}.")
-    pandas_keep: Literal["first", "last", False] = False if keep == "none" else keep
-    return table.drop_duplicates(subset=list(columns) if columns else None, keep=pandas_keep)
+    subset = list(columns) if columns else None
+    if keep == "none":
+        return table.drop_duplicates(subset=subset, keep=False)
+    return table.drop_duplicates(subset=subset, keep="first" if keep == "first" else "last")

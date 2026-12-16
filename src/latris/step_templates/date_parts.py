@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "date_parts"
@@ -19,7 +17,7 @@ def date_parts(
     column: str | None = None,
     parts: list[str] | None = None,
     date_format: str | None = None,
-    invalid: Literal["refuse", "missing"] = "refuse",
+    invalid: str = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column for each part of the dates in ``column``: ``<column>_<part>``.

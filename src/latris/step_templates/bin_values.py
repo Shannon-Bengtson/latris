@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
-import numpy as np
 import pandas as pd
 
 TEMPLATE = "bin_values"
@@ -38,7 +35,7 @@ def bin_values(
     column: str | None = None,
     bins: int | list[float] = 5,
     labels: list[str] | None = None,
-    closed: Literal["right", "left"] = "right",
+    closed: str = "right",
     target: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
@@ -77,14 +74,14 @@ def bin_values(
             raise ValueError(f"{column!r} has no values to bin.")
         if low == high:
             raise ValueError(f"Every value of {column!r} is {low}: equal-width bins need a range. Give edges.")
-        edges = np.linspace(low, high, bins + 1)
+        edges = pd.Series([low + (high - low) * i / bins for i in range(bins)] + [high], dtype="float64")
     else:
         if len(bins) < 2 or any(isinstance(e, bool) or not isinstance(e, (int, float)) for e in bins):
             raise ValueError("Give at least two edges, as numbers.")
-        edges = np.asarray(bins, dtype="float64")
-        if (np.diff(edges) <= 0).any():
+        edges = pd.Series(bins, dtype="float64")
+        if (edges.diff().iloc[1:] <= 0).any():
             raise ValueError("The edges must rise, each above the one before.")
-        outside = (numbers < edges[0]) | (numbers > edges[-1])
+        outside = (numbers < edges.iloc[0]) | (numbers > edges.iloc[-1])
         if outside.any():
             values = list(numbers[outside].head(5))
             raise ValueError(f"Values of {column!r} fall outside the edges: {values}. Widen the edges.")
@@ -92,12 +89,9 @@ def bin_values(
     if labels is not None and (not isinstance(labels, list) or len(labels) != count):
         raise ValueError(f"Give one label per bin: {count} of them.")
     values = numbers.to_numpy()
-    if closed == "right":
-        index = np.searchsorted(edges, values, side="left") - 1
-    else:
-        index = np.searchsorted(edges, values, side="right") - 1
-    index = np.clip(index, 0, count - 1)
-    numbered = pd.Series(index, index=numbers.index).where(numbers.notna()).astype("Int64")
+    side = "left" if closed == "right" else "right"
+    found = pd.Series(edges.searchsorted(values, side=side) - 1, index=numbers.index).clip(0, count - 1)
+    numbered = found.where(numbers.notna()).astype("Int64")
     result = table.copy()
     if labels is None:
         result[name] = numbered

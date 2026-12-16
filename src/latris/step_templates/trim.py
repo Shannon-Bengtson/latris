@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pandas as pd
 
 TEMPLATE = "trim"
@@ -24,7 +22,7 @@ def trim(table: pd.DataFrame, *, columns: list[str] | None = None) -> pd.DataFra
     if unknown:
         raise ValueError(f"No column named {unknown}. The columns are {list(table.columns)}.")
 
-    def strip(value: Any) -> Any:
+    def strip(value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
     result = table.copy()

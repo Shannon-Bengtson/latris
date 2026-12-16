@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
-from typing import Any
-
 import pandas as pd
 
 TEMPLATE = "set_cells"
@@ -19,7 +16,7 @@ def _key_columns(table: pd.DataFrame, key: str | list[str]) -> list[str]:
     return columns
 
 
-def _key_values(columns: list[str], value: Any) -> list[Any]:
+def _key_values(columns: list[str], value: object) -> list[object]:
     values = list(value) if isinstance(value, (list, tuple)) else [value]
     if len(values) != len(columns):
         raise ValueError(f"A key here is {len(columns)} value(s), one for each of {columns}; got {value!r}.")
@@ -28,7 +25,7 @@ def _key_values(columns: list[str], value: Any) -> list[Any]:
     return values
 
 
-def _matches(table: pd.DataFrame, columns: list[str], value: Any) -> list[int]:
+def _matches(table: pd.DataFrame, columns: list[str], value: object) -> list[int]:
     """The positions of the rows whose key is *value*."""
     values = _key_values(columns, value)
     mask = pd.Series(True, index=table.index)
@@ -37,7 +34,7 @@ def _matches(table: pd.DataFrame, columns: list[str], value: Any) -> list[int]:
     return [int(i) for i in mask.to_numpy().nonzero()[0]]
 
 
-def _same(a: Any, b: Any) -> bool:
+def _same(a: object, b: object) -> bool:
     if isinstance(a, str) != isinstance(b, str):
         return False
     try:
@@ -46,7 +43,7 @@ def _same(a: Any, b: Any) -> bool:
         return False
 
 
-def _fits(series: pd.Series, value: Any) -> bool:
+def _fits(series: pd.Series, value: object) -> bool:
     """Whether *value* can go in *series* without changing its type (missing fits anything)."""
     if value is None:
         return True
@@ -60,15 +57,13 @@ def _fits(series: pd.Series, value: Any) -> bool:
     if pd.api.types.is_float_dtype(dtype):
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if pd.api.types.is_datetime64_any_dtype(dtype):
-        if isinstance(value, (pd.Timestamp, datetime, date)):
-            return True
-        if isinstance(value, str):
-            try:
-                pd.Timestamp(value)
-            except ValueError:
-                return False
-            return True
-        return False
+        if isinstance(value, (bool, int, float)):
+            return False
+        try:
+            pd.Timestamp(value)
+        except (ValueError, TypeError):
+            return False
+        return True
     if isinstance(dtype, pd.CategoricalDtype):
         return value in list(dtype.categories)
     present = series.dropna()
@@ -77,7 +72,7 @@ def _fits(series: pd.Series, value: Any) -> bool:
     return True
 
 
-def _holding_missing(table: pd.DataFrame, column: str) -> pd.DataFrame:
+def _holding_missing(table: pd.DataFrame, column: object) -> pd.DataFrame:
     """*table* with *column* able to hold a missing value (whole numbers and true/false become nullable)."""
     dtype = table[column].dtype
     if pd.api.types.is_bool_dtype(dtype) and not isinstance(dtype, pd.BooleanDtype):
@@ -87,7 +82,7 @@ def _holding_missing(table: pd.DataFrame, column: str) -> pd.DataFrame:
     return table
 
 
-def _as_stored(series: pd.Series, value: Any) -> Any:
+def _as_stored(series: pd.Series, value: object) -> object:
     if value is None:
         return pd.NA if not pd.api.types.is_float_dtype(series.dtype) else float("nan")
     if pd.api.types.is_datetime64_any_dtype(series.dtype):
@@ -96,7 +91,7 @@ def _as_stored(series: pd.Series, value: Any) -> Any:
 
 
 def set_cells(
-    table: pd.DataFrame, *, key: str | list[str] | None = None, edits: list[dict[str, Any]] | None = None
+    table: pd.DataFrame, *, key: str | list[str] | None = None, edits: list[dict[str, object]] | None = None
 ) -> pd.DataFrame:
     """Change cells by hand. Each edit is ``{"key": ..., "column": ..., "value": ..., "reason": ...}``:
     in the row whose ``key`` columns hold ``key``, set ``column`` to ``value``, for ``reason``.
@@ -123,7 +118,7 @@ def set_cells(
     if not isinstance(edits, list) or not edits:
         raise ValueError("Give edits: a list of {key, column, value, reason}.")
     result = table.copy()
-    seen: set[tuple[int, str]] = set()
+    seen: set[tuple[int, object]] = set()
     for n, edit in enumerate(edits):
         if not isinstance(edit, dict) or set(edit) != {"key", "column", "value", "reason"}:
             raise ValueError(f"Edit {n} must have exactly key, column, value and reason.")

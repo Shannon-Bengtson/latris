@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "remove_outliers"
@@ -32,9 +30,9 @@ def remove_outliers(
     table: pd.DataFrame,
     *,
     column: str | None = None,
-    method: Literal["iqr", "zscore"] = "iqr",
+    method: str = "iqr",
     factor: float = 1.5,
-    quantile_method: Literal["linear", "lower", "higher", "midpoint", "nearest"] = "linear",
+    quantile_method: str = "linear",
     threshold: float = 3.0,
     ddof: int = 1,
 ) -> pd.DataFrame:

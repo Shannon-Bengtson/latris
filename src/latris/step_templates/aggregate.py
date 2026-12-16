@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "aggregate"
@@ -33,8 +31,8 @@ def aggregate(
     *,
     by: str | list[str] | None = None,
     column: str | None = None,
-    func: Literal["mean", "sum", "min", "max", "median", "count", "std", "var"] = "mean",
-    shape: Literal["rows", "groups"] = "rows",
+    func: str = "mean",
+    shape: str = "rows",
     ddof: int = 1,
     target: str | None = None,
     overwrite: bool = False,

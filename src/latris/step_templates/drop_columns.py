@@ -11,8 +11,9 @@ VERSION = 1
 def drop_columns(table: pd.DataFrame, *, columns: list[str] | None = None) -> pd.DataFrame:
     """Remove the named columns, keeping the others in their order.
 
-    Choices made: a name that isn't a column is refused rather than ignored, and at least one column
-    must be named.
+    Choices made: a name that isn't a column is refused rather than ignored, so a typo can't leave a
+    column in place unnoticed, and at least one column must be named. The rows, their order and their
+    index are unchanged.
     """
     if columns is None:
         raise ValueError("Give columns: a list of column names.")

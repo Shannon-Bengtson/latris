@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pandas as pd
 
 TEMPLATE = "remove_rows"
@@ -18,7 +16,7 @@ def _key_columns(table: pd.DataFrame, key: str | list[str]) -> list[str]:
     return columns
 
 
-def _key_values(columns: list[str], value: Any) -> list[Any]:
+def _key_values(columns: list[str], value: object) -> list[object]:
     values = list(value) if isinstance(value, (list, tuple)) else [value]
     if len(values) != len(columns):
         raise ValueError(f"A key here is {len(columns)} value(s), one for each of {columns}; got {value!r}.")
@@ -27,7 +25,7 @@ def _key_values(columns: list[str], value: Any) -> list[Any]:
     return values
 
 
-def _matches(table: pd.DataFrame, columns: list[str], value: Any) -> list[int]:
+def _matches(table: pd.DataFrame, columns: list[str], value: object) -> list[int]:
     """The positions of the rows whose key is *value*."""
     values = _key_values(columns, value)
     mask = pd.Series(True, index=table.index)
@@ -36,7 +34,7 @@ def _matches(table: pd.DataFrame, columns: list[str], value: Any) -> list[int]:
     return [int(i) for i in mask.to_numpy().nonzero()[0]]
 
 
-def _same(a: Any, b: Any) -> bool:
+def _same(a: object, b: object) -> bool:
     if isinstance(a, str) != isinstance(b, str):
         return False
     try:
@@ -46,7 +44,11 @@ def _same(a: Any, b: Any) -> bool:
 
 
 def remove_rows(
-    table: pd.DataFrame, *, key: str | list[str] | None = None, keys: list[Any] | None = None, reason: str | None = None
+    table: pd.DataFrame,
+    *,
+    key: str | list[str] | None = None,
+    keys: list[object] | None = None,
+    reason: str | None = None,
 ) -> pd.DataFrame:
     """Remove the rows whose ``key`` columns hold one of ``keys``, keeping the rest in their order.
 

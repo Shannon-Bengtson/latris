@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "sort_rows"
@@ -15,7 +13,7 @@ def sort_rows(
     *,
     by: str | list[str] | None = None,
     descending: bool | list[bool] = False,
-    missing: Literal["first", "last"] = "last",
+    missing: str = "last",
 ) -> pd.DataFrame:
     """Put the rows in order of ``by`` (one column, or several, the first deciding first).
 

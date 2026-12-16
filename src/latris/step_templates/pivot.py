@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "pivot"
@@ -19,7 +17,7 @@ def pivot(
     index: str | list[str] | None = None,
     columns: str | None = None,
     values: str | list[str] | None = None,
-    aggregate: Literal["mean", "sum", "min", "max", "first", "last", "count"] | None = None,
+    aggregate: str | None = None,
 ) -> pd.DataFrame:
     """Turn rows into columns: one row per value of ``index``, and one column per value of
     ``columns`` holding ``values`` from the row that had it.

@@ -203,10 +203,17 @@ def test_a_template_refuses(name, table, settings, phrase):
     pd.testing.assert_frame_equal(table, before)
 
 
-def test_every_template_has_a_refusal():
+def test_every_table_template_has_a_refusal():
+    """The order-dependent templates (``order`` and ``every``) have their own tests; the rest have refusals here."""
+    import inspect
+
     from .test_convention import NAMES
 
-    assert sorted({c[0] for c in CASES}) == NAMES
+    def takes_order(name: str) -> bool:
+        function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
+        return {"order", "every"} <= set(inspect.signature(function).parameters)
+
+    assert sorted({c[0] for c in CASES}) == [n for n in NAMES if not takes_order(n)]
 
 
 # A template stands alone, so the few helpers several of them need are copied into each. Every copy is

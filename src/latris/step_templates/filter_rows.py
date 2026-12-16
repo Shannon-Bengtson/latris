@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
-
 import pandas as pd
 
 TEMPLATE = "filter_rows"
@@ -16,8 +14,8 @@ def filter_rows(
     table: pd.DataFrame,
     *,
     column: str | None = None,
-    test: Literal["eq", "ne", "gt", "lt", "ge", "le", "contains", "isin"] | None = None,
-    value: Any | None = None,
+    test: str | None = None,
+    value: object | None = None,
 ) -> pd.DataFrame:
     """Keep the rows whose ``column`` passes ``test`` against ``value``; drop the rest.
 
@@ -42,15 +40,18 @@ def filter_rows(
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     if test not in _TESTS:
         raise ValueError(f"test must be one of {list(_TESTS)}, not {test!r}.")
-    if test == "isin" and (isinstance(value, str) or not isinstance(value, (list, tuple, set))):
-        raise ValueError("For isin, give value as a list of the values to keep.")
+    choices: list[object] = []
+    if test == "isin":
+        if isinstance(value, str) or not isinstance(value, (list, tuple, set)):
+            raise ValueError("For isin, give value as a list of the values to keep.")
+        choices = list(value)
     series = table[column]
     present = series.notna()
     try:
         if test == "contains":
             mask = series.map(lambda v: str(value) in str(v))
         elif test == "isin":
-            mask = series.isin(list(value))
+            mask = series.isin(choices)
         else:
             compare = {"eq": "__eq__", "ne": "__ne__", "gt": "__gt__", "lt": "__lt__", "ge": "__ge__", "le": "__le__"}
             mask = getattr(series, compare[test])(value)

@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
-import numpy as np
 import pandas as pd
 
 TEMPLATE = "log"
@@ -36,9 +33,9 @@ def log(
     table: pd.DataFrame,
     *,
     column: str | None = None,
-    base: Literal["e"] | float = "e",
+    base: str | float = "e",
     target: str | None = None,
-    nonpositive: Literal["refuse", "missing"] = "refuse",
+    nonpositive: str = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column holding the logarithm of each value of ``column``.
@@ -70,9 +67,9 @@ def log(
             "Pass nonpositive='missing' to make their results missing."
         )
     positive = numbers.where(~bad)
-    logged = np.log(positive)
+    logged = positive.transform("log")  # numpy's natural logarithm, through pandas
     if base != "e":
-        logged = logged / np.log(float(base))
+        logged = logged / pd.Series([float(base)]).transform("log").iloc[0]
     result = table.copy()
     result[name] = logged
     return result

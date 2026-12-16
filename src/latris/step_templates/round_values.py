@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import math
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "round_values"
@@ -33,12 +29,37 @@ def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> N
         raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
 
 
+def _as_written(value: float) -> tuple[int, int, int]:
+    """*value* as Python writes it: (sign, digits, exponent), with value = sign × digits × 10^exponent."""
+    text = repr(value)
+    sign = -1 if text.startswith("-") else 1
+    text = text.lstrip("-")
+    mantissa, _, power = text.partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    return sign, int(whole + fraction), (int(power) if power else 0) - len(fraction)
+
+
+def _round(value: float, decimals: int, halves: str) -> float:
+    """*value* rounded to *decimals* places as it is written, halves to even or away from zero."""
+    if value != value or value in (float("inf"), float("-inf")):  # missing, or infinite
+        return value
+    sign, digits, exponent = _as_written(value)
+    cut = -decimals - exponent  # how many of the digits fall after the place kept
+    if cut <= 0:
+        return value
+    kept, rest = divmod(digits, 10**cut)
+    half = 5 * 10 ** (cut - 1)
+    if rest > half or (rest == half and (halves == "away" or kept % 2 == 1)):
+        kept += 1
+    return sign * float(f"{kept}e{-decimals}")
+
+
 def round_values(
     table: pd.DataFrame,
     *,
     column: str | None = None,
     decimals: int = 2,
-    halves: Literal["even", "away"] = "even",
+    halves: str = "even",
     target: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
@@ -65,17 +86,6 @@ def round_values(
     numbers = _numbers(table, column).astype("float64")
     name = target or column
     _target(table, name, column, overwrite)
-    step = Decimal(1).scaleb(-decimals)
-    mode = ROUND_HALF_EVEN if halves == "even" else ROUND_HALF_UP
-
-    def one(value: float) -> float:
-        if math.isnan(value) or math.isinf(value):
-            return value
-        try:
-            return float(Decimal(repr(value)).quantize(step, rounding=mode))
-        except InvalidOperation:  # pragma: no cover - a value too large for the places asked
-            return value
-
     result = table.copy()
-    result[name] = numbers.map(one)
+    result[name] = numbers.map(lambda v: _round(v, decimals, halves))
     return result

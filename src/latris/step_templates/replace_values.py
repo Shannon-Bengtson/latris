@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pandas as pd
 
 TEMPLATE = "replace_values"
@@ -11,7 +9,7 @@ VERSION = 1
 
 
 def replace_values(
-    table: pd.DataFrame, *, column: str | None = None, replacements: dict[Any, Any] | None = None
+    table: pd.DataFrame, *, column: str | None = None, replacements: dict[object, object] | None = None
 ) -> pd.DataFrame:
     """In ``column``, replace each value that equals a key of ``replacements`` with that key's value.
 
@@ -36,7 +34,7 @@ def replace_values(
         raise ValueError("Give replacements: a mapping of each value to replace to its replacement.")
     keys = list(replacements)
 
-    def swap(value: Any) -> Any:
+    def swap(value: object) -> object:
         for key in keys:
             if isinstance(key, str) != isinstance(value, str):
                 continue

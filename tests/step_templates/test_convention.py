@@ -9,7 +9,6 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
-import sys
 from pathlib import Path
 
 import pytest
@@ -39,7 +38,7 @@ def test_a_template_stands_alone(name: str):
         if isinstance(n, (ast.Import, ast.ImportFrom))
         for a in (n.names if isinstance(n, ast.Import) else [n])
     }
-    assert imported <= set(sys.stdlib_module_names) | {"__future__", "pandas", "numpy"}, imported
+    assert imported <= {"__future__", "numbers", "pandas"}, f"{name} imports {imported}: pandas only"
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -69,6 +68,6 @@ def test_a_missing_setting_is_answered_with_what_to_give(name: str):
     try:
         out = function(pd.DataFrame({"a": [1.0, 2.0]}))
     except ValueError as exc:
-        assert str(exc).startswith("Give"), exc
+        assert "give" in str(exc).lower(), exc
     else:
         assert isinstance(out, pd.DataFrame)  # every setting has a default

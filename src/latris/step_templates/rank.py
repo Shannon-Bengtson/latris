@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 import pandas as pd
 
 TEMPLATE = "rank"
@@ -38,7 +36,7 @@ def rank(
     table: pd.DataFrame,
     *,
     column: str | None = None,
-    method: Literal["average", "min", "max", "first", "dense"] = "average",
+    method: str = "average",
     descending: bool = False,
     target: str | None = None,
     overwrite: bool = False,

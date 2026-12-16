@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
-import numpy as np
 import pandas as pd
 
 TEMPLATE = "ratio"
@@ -32,7 +29,7 @@ def ratio(
     numerator: str | None = None,
     denominator: str | None = None,
     target: str | None = None,
-    zero: Literal["refuse", "missing", "infinite"] = "refuse",
+    zero: str = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column holding ``numerator`` divided by ``denominator``, row by row.
@@ -63,8 +60,7 @@ def ratio(
         raise ValueError(
             f"{denominator!r} is 0 in rows {rows}. Pass zero='missing' or zero='infinite' to say what those give."
         )
-    with np.errstate(divide="ignore", invalid="ignore"):
-        quotient = top / bottom
+    quotient = top / bottom  # pandas gives ±infinity for x / 0 and missing for 0 / 0
     quotient = quotient.where(~by_zero) if zero == "missing" else quotient.where(~(by_zero & (top == 0)))
     result = table.copy()
     result[name] = quotient

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
-
 import pandas as pd
 
 TEMPLATE = "cast_column"
@@ -13,7 +11,7 @@ _TRUE = {"true", "yes", "1"}
 _FALSE = {"false", "no", "0"}
 
 
-def _as_boolean(value: Any) -> Any:
+def _as_boolean(value: object) -> object:
     if isinstance(value, bool):
         return value
     if isinstance(value, (int, float)) and value in (0, 1):
@@ -59,8 +57,8 @@ def cast_column(
     table: pd.DataFrame,
     *,
     column: str | None = None,
-    to: Literal["text", "integer", "decimal", "boolean", "date", "category"] | None = None,
-    invalid: Literal["refuse", "missing"] = "refuse",
+    to: str | None = None,
+    invalid: str = "refuse",
     date_format: str | None = None,
 ) -> pd.DataFrame:
     """Change the type of ``column`` to ``to``, value by value, in place of the old column.
