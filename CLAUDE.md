@@ -289,13 +289,15 @@ own shape.
   does "via claude", so the morning digest lists every `agent-ready` a
   session applied with the words it quotes.
 - **A session with the founder** writes `shape`, `proposed`, `decision` and
-  `chore` issues and closes ideas. It applies `agent-ready` only to the
+  `chore` issues and closes ideas. It opens each task with `issue_gate.py
+  propose` ("What an issue says"), and tells the founder a task meets the
+  standard only on that command's word or `issue_gate.py missing`'s. It applies `agent-ready` only to the
   issues the founder approved in that session, never on its own judgement.
 - **A scheduled agent never applies `agent-ready`.** It may take it off to
   ask a question ("What an agent decides alone"). Besides a `decision` issue
   for a significant choice (that section), it files only a bug it
-  reproduced, or a follow-up that the work it was given needs: labelled
-  `proposed` and `agent:found`, after searching open and recently closed
+  reproduced, or a follow-up that the work it was given needs: opened with
+  `issue_gate.py propose` (so `proposed`) and labelled `agent:found`, after searching open and recently closed
   issues (it adds to a match instead), at most three in a run. Anything
   else it notices goes in its hand-over under `## Noticed`, which the
   batch's pull request carries and the digest collects. The weekly health triage files `proposed`, `chore` or
