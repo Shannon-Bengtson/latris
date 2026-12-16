@@ -16,12 +16,19 @@ the label got there:
 The founder answers an agent's ``decision`` issue the same two ways: a comment of their own, or their
 words passed on by a session (``relay``), which ``answered`` counts as theirs and ``audit`` lists.
 
+    python scripts/issue_gate.py template                                  (a task's headings, to fill in)
+    python scripts/issue_gate.py propose --repo OWNER/REPO --title T --body-file FILE [--label L ...] [--check]
     python scripts/issue_gate.py candidates --repo OWNER/REPO [--json]
     python scripts/issue_gate.py missing --repo OWNER/REPO --issue N
     python scripts/issue_gate.py approve --repo OWNER/REPO --issue N [N ...] --words "what the founder said"
     python scripts/issue_gate.py relay --repo OWNER/REPO --issue N --words "the founder's answer"
     python scripts/issue_gate.py ready --repo OWNER/REPO --issue N --comment ID      (the /ready workflow)
     python scripts/issue_gate.py audit --repo OWNER/REPO [--hours 26] [--json]
+
+``template`` and ``propose`` are how an agent or a session writes a task: fill in the template, and
+``propose`` opens the issue as ``proposed`` only if every heading has something real under it and every
+issue it waits on can be read; otherwise it opens nothing and says what to fix. A task is never opened
+with a bare API call, so none is opened malformed.
 
 ``candidates`` is what a backlog agent may take, best first, and why each other ``agent-ready`` issue
 can't be taken. A task that needs another's work first lists it under ``## Waits on``; it is approved
@@ -50,6 +57,19 @@ PROPOSED = "proposed"
 OWNER_LABELS = (READY, PROPOSED, "decision", "shape", "chore", "waiting")
 # What a task says, as `## <heading>`, each with something under it.
 SECTIONS = ("What and why", "Done when", "Where to look", "Repos", "Out of scope", "Rests on")
+# What ``template`` puts under each heading; a heading still holding only this counts as empty.
+HINTS = {
+    "What and why": "<what is wrong or wanted, why, and where it came from>",
+    "Done when": "<the command or check that proves it: a test, an output, a figure>",
+    "Where to look": "<the files or modules>",
+    "Repos": "<which of latris, latris-app, latris-site, latris-examples, in order>",
+    "Out of scope": "<what this task does not do>",
+    "Rests on": "<the decisions and docs it follows, linked, or: none>",
+}
+WAITS_HINT = ("<the issues whose work this builds on, by number (#12, latris#12), and nothing else; "
+              "or delete this heading>")
+PLACEHOLDER = re.compile(r"<[^<>\n]{3,}>")
+KINDS = ("bug", "enhancement", "documentation")
 # Opened by a workflow, in a shape of their own.
 EXEMPT = ("ci-red", "flaky", "release-failed")
 BOT = "github-actions[bot]"
@@ -89,8 +109,41 @@ def missing(body: str | None, labels: list[str] | set[str]) -> list[str]:
     text = (body or "").replace("\r\n", "\n")
     parts = re.split(r"^#{2,3}[ \t]+(.+?)[ \t]*$", text, flags=re.M)
     found = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
-    found = {k: ("" if v == "_No response_" else v) for k, v in found.items()}
+    found = {k: ("" if v == "_No response_" else PLACEHOLDER.sub("", v).strip()) for k, v in found.items()}
     return [name for name in SECTIONS if not found.get(name.lower())]
+
+
+def template() -> str:
+    """A task's headings with what goes under each: the one text a task is written from."""
+    parts = [f"## {name}\n\n{HINTS[name]}" for name in SECTIONS]
+    return "\n\n".join([*parts, f"## Waits on\n\n{WAITS_HINT}"]) + "\n"
+
+
+def unfit(title: str, body: str, labels: list[str], repo: str, exists) -> list[str]:
+    """Why a text can't be opened as a task, or [] when it can. ``exists`` answers whether one
+    ``(repo, number)`` it says it waits on can be read."""
+    problems = []
+    if not title.strip():
+        problems.append("it has no title")
+    gaps = missing(body, labels)
+    if gaps:
+        problems.append("nothing under " + ", ".join(f"`## {g}`" for g in gaps))
+    if PLACEHOLDER.search(_section(body, "waits on")):
+        problems.append("`## Waits on` still holds the template's hint: name the issues, or delete the heading")
+    if len(set(labels) & set(KINDS)) != 1:
+        problems.append("it needs exactly one kind: --label " + ", ".join(KINDS))
+    if READY in labels:
+        problems.append(f"`{READY}` is the founder's to give: a task is opened `{PROPOSED}`")
+    for where, number in waits_on(body, repo):
+        if not exists(where, number):
+            problems.append(f"it waits on {where.split('/')[1]}#{number}, which can't be read: check the number")
+    return problems
+
+
+def _section(body: str | None, name: str) -> str:
+    text = (body or "").replace("\r\n", "\n")
+    parts = re.split(r"^#{2,3}[ \t]+(.+?)[ \t]*$", text, flags=re.M)
+    return next((parts[i + 1] for i in range(1, len(parts) - 1, 2) if parts[i].strip().lower() == name), "")
 
 
 def founder_said(comment: dict, owner: str) -> bool:
@@ -257,9 +310,7 @@ def waits_on(body: str | None, repo: str) -> list[tuple[str, int]]:
     """The issues a task says it needs first: every ``#n`` (this repository's) or ``name#n`` (a sibling's,
     same owner) under its ``Waits on`` heading, and only there. Approval says the founder is no longer
     needed; this says whether what the task builds on is there yet."""
-    text = (body or "").replace("\r\n", "\n")
-    parts = re.split(r"^#{2,3}[ \t]+(.+?)[ \t]*$", text, flags=re.M)
-    section = next((parts[i + 1] for i in range(1, len(parts) - 1, 2) if parts[i].strip().lower() == "waits on"), "")
+    section = _section(body, "waits on")
     owner = repo.split("/")[0]
     found = []
     for name, number in re.findall(r"(?<![\w/.])(?:([A-Za-z][\w.-]*)#|(?<![\w-])#)(\d+)\b", section):
@@ -437,6 +488,32 @@ def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
     return take, skip
 
 
+def propose(repo: str, title: str, body: str, labels: list[str], check: bool) -> int:
+    """Open a task as ``proposed``, or nothing: every heading filled, one kind, what it waits on readable."""
+    def exists(where: str, number: int) -> bool:
+        try:
+            return bool(_issue(where, number).get("number"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    body = body.replace("\r\n", "\n").strip()
+    problems = unfit(title, body, labels, repo, exists)
+    if problems:
+        print("Not opened:", file=sys.stderr)
+        for line in problems:
+            print(f"- {line}", file=sys.stderr)
+        return 1
+    if check:
+        print("It can be opened as a task.")
+        return 0
+    if not AGENT_LINE.search(body):
+        body += SIGNATURE
+    payload = json.dumps({"title": title.strip(), "body": body + "\n", "labels": sorted({PROPOSED, *labels})})
+    made = json.loads(release_report._gh("api", "-X", "POST", f"repos/{repo}/issues", "--input", "-", stdin=payload))
+    print(f"#{made['number']}: proposed. {made['html_url']}")
+    return 0
+
+
 def approve(repo: str, numbers: list[int], words: str) -> int:
     """Run in a session with the founder, on what they approved there: comment their words, then label."""
     if not words.strip():
@@ -559,6 +636,13 @@ def audit(repo: str, hours: float) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     sub = parser.add_subparsers(dest="what", required=True)
+    sub.add_parser("template")
+    new = sub.add_parser("propose")
+    new.add_argument("--repo", required=True)
+    new.add_argument("--title", required=True)
+    new.add_argument("--body-file", required=True, help="the filled-in template; - for standard input")
+    new.add_argument("--label", action="append", default=[], help="its kind, and any other label (cross-repo, ...)")
+    new.add_argument("--check", action="store_true", help="say whether it could be opened; open nothing")
     for name in ("candidates", "missing", "approve", "relay", "ready", "audit"):
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True)
@@ -577,6 +661,12 @@ def main() -> int:
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):  # issue titles carry any character; a Windows console's code page doesn't
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if args.what == "template":
+        print(template(), end="")
+        return 0
+    if args.what == "propose":
+        text = sys.stdin.read() if args.body_file == "-" else Path(args.body_file).read_text(encoding="utf-8")
+        return propose(args.repo, args.title, text, args.label, args.check)
     if args.what == "missing":
         issue = _issue(args.repo, args.issue)
         gaps = missing(issue.get("body"), [label["name"] for label in issue.get("labels", [])])

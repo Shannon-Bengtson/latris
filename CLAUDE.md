@@ -256,6 +256,17 @@ fingerprint of the task's text, so comments, mentions and labels on a task
 while it waits don't undo it; only a change to its text does. The queue
 line and `/ready`'s reply say what can start now and what waits its turn.
 
+**A task is opened with `issue_gate.py propose`, never with a bare API
+call.** An agent or a session writes it from the one template (`python
+scripts/issue_gate.py template > task.md`, filled in) and opens it with
+`python scripts/issue_gate.py propose --repo OWNER/REPO --title "…"
+--body-file task.md --label enhancement`. That opens the issue as `proposed`
+only when every heading has something real under it, it has one kind, and
+every issue under `## Waits on` can be read; otherwise it opens nothing and
+says what to fix (`--check` says so without opening anything). A person
+uses the Task form, which asks for the same headings. After editing a
+task's text, run `issue_gate.py missing` on it.
+
 It fits one night and one piece of the nightly batch; bigger work is split
 into several. A correction goes into the body, not only into a comment. The
 issues a workflow opens (`ci-red`, `flaky`, `release-failed`) keep their
