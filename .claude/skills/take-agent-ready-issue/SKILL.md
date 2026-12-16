@@ -45,14 +45,36 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
 2. Skip any that already has an open pull request (search the open pull requests for `#<n>` in
    title or body, and for a branch named `agent/issue-<n>`) or a comment from the last fortnight
    saying someone is on it. Prefer `priority`, then the oldest.
-3. One issue per run, or up to three small ones in the same area that one pull request can
-   carry (branch `agent/issue-<n>` after the first). If none is free, say so and stop. Also stop
+3. **An issue that waits on others** lists them under a `## Waits on` heading: every `#n` in that
+   section, and nothing else there. It is free only when each of them is closed, or has an open
+   draft pull request whose checks pass (then your work is *stacked*: see "Stacked work"). Skip
+   it otherwise; never build on code that exists nowhere.
+4. One issue per run, or up to three small ones in the same area that one pull request can
+   carry (branch `agent/issue-<n>` after the first). **Or a chain:** when your issue is done and
+   its draft is open, you may go on to an issue that this step-3 rule now frees because of the
+   draft you just opened, stacked on it, with its own branch, claim and draft pull request; at
+   most three issues in a run, each to the full standard before the next starts. If none is free, say so and stop. Also stop
    if eight or more draft pull requests from branches starting `agent/` are already open in this
    repo or its siblings.
-4. Claim it before reading in depth, since other sessions may choose at the same moment:
+5. Claim it before reading in depth, since other sessions may choose at the same moment:
    `git push origin HEAD:refs/heads/agent/issue-<n>` from the latest `main`. If the branch already
    exists, someone else has it: choose the next. A branch with no open pull request and no commit
    in 24 hours is abandoned and can be taken over.
+
+## Stacked work
+
+An issue whose `## Waits on` names an open draft is built on that draft:
+
+- Branch from the latest `main`, then merge in the branch of each draft it waits on
+  (`git merge origin/agent/issue-<m>`). Never rebase or push to someone else's branch.
+- The pull request targets `main` and starts its description with `Stacked on #<pr>` for each,
+  and says which commits are its own. Its diff shows theirs too until they merge; it is reviewed
+  and merged after them.
+- When a draft beneath it changes or merges, servicing merges that branch (or `main`) in again.
+  If the draft beneath is closed unmerged, say so on yours and stop work on it.
+- If what the draft beneath built differs from what your issue assumes, follow what was built
+  and list the difference under `## Choices I made`; if it can't be followed without a
+  significant choice, open the `decision` issue.
 
 ## Before writing code
 

@@ -202,7 +202,13 @@ does the founder, when all of these hold: the issue says what done looks
 like (a test, a figure, a behaviour); no design or product decision is
 open; it fits one draft pull request per repo it touches; finishing it needs
 no account, secret, release, deploy or conversation with a person (merging
-aside); and it isn't `parked`. An agent that applies it says why in one line
+aside); and it isn't `parked`. An issue that needs another issue's work
+first can still be `agent-ready`: it lists those issues under a `## Waits on`
+heading (their numbers and nothing else), and an agent takes it only once
+each is closed or has an open draft with passing checks, stacking its work
+on that draft (the `take-agent-ready-issue` skill → "Stacked work"). So a
+series of issues is written and labelled in one go, and nobody has to
+relabel as each part merges. An agent that applies it says why in one line
 on the issue. If a question turns up later, remove the label and ask the
 question on the issue.
 
@@ -215,7 +221,8 @@ owner's account opened; the rest wait for the founder.
 
 Several copies of a scheduled agent take `agent-ready` issues each evening,
 each claiming its issue by pushing branch `agent/issue-<n>` first, up to
-three small related ones at a time, to a draft pull request checked against
+three small related ones at a time or a chain of up to three that wait on
+one another, to a draft pull request checked against
 the sibling repos (the `take-agent-ready-issue` skill); they never merge. The weekly health report is also written to the open issue
 labelled `health-report`, where a scheduled triage agent reads it and opens
 issues for what needs doing.
