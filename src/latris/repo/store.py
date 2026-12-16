@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from latris.repo.layout import STORE_GITIGNORE_LINE, ProjectPaths
+from latris.repo.yaml_io import atomic_replace
 from latris.schema.fingerprint import fingerprint_from_hex, fingerprint_hex, validate_fingerprint
 
 _BLOCK = 1024 * 1024  # bytes read at a time while hashing or copying
@@ -127,7 +128,7 @@ def _put(root: Path, chunks: Iterator[bytes]) -> str:
             target.parent.mkdir(parents=True, exist_ok=True)
             os.chmod(tmp, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
             try:
-                os.replace(tmp, target)
+                atomic_replace(tmp, target)
             except PermissionError:
                 # Another writer put the same bytes first (Windows refuses to replace a read-only file).
                 if not target.exists():

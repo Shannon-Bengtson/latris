@@ -67,8 +67,8 @@ def test_the_empty_object(project: Path) -> None:
 def test_the_same_bytes_are_stored_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fp = store.put_bytes(project, b"same")
     renames: list[object] = []
-    real = os.replace
-    monkeypatch.setattr(store.os, "replace", lambda a, b: (renames.append(b), real(a, b)))
+    real = store.atomic_replace
+    monkeypatch.setattr(store, "atomic_replace", lambda a, b: (renames.append(b), real(a, b)))
     assert store.put_bytes(project, b"same") == fp
     assert renames == []
     assert store.status(project).objects == 1
@@ -116,7 +116,7 @@ def test_an_interrupted_write_leaves_no_object(project: Path, monkeypatch: pytes
     def fail(*_: object) -> None:
         raise OSError("disk went away")
 
-    monkeypatch.setattr(store.os, "replace", fail)
+    monkeypatch.setattr(store, "atomic_replace", fail)
     with pytest.raises(OSError, match="disk went away"):
         store.put_bytes(project, b"half")
     assert not store.has(project, _sha(b"half"))
