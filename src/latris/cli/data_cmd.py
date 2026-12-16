@@ -80,3 +80,37 @@ def _removed(d: Any, sha: str | None) -> None:
 command(app, "data.list", human=_list)
 command(app, "data.show", human=_show)
 command(app, "data.remove", human=_removed)
+
+
+# ---------- the store ----------
+
+store_app = typer.Typer(help="The data store: content-addressed objects beside the project, outside git.",
+                        no_args_is_help=True)
+app.add_typer(store_app, name="store")
+
+
+def _size(n: int) -> str:
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1024  # type: ignore[assignment]
+    return f"{n} bytes"  # pragma: no cover
+
+
+def _store_status(s: Any) -> None:
+    console.print(f"[bold]{escape(s.location)}[/bold]: {s.objects} object{'' if s.objects == 1 else 's'}, "
+                  f"{_size(s.total_bytes)}")
+
+
+def _store_verify(v: Any) -> None:
+    if not v.failed:
+        console.print(f"[green]ok[/green] — {v.checked} object{'' if v.checked == 1 else 's'} match "
+                      "their fingerprints")
+        return
+    console.print(f"[red]{len(v.failed)} of {v.checked} objects failed[/red]")
+    for f in v.failed:
+        console.print(f"  {escape(f.fingerprint)}: {escape(f.reason)}")
+
+
+command(store_app, "data.store.status", human=_store_status)
+command(store_app, "data.store.verify", human=_store_verify)

@@ -36,6 +36,8 @@ STATE_DIR_NAME = ".graph-tooling"
 # The lineage node's path inside a project, as git names it (for reading it at another commit or branch).
 LINEAGE_NODE_REL = f"{STATE_DIR_NAME}/lineage-node.yaml"
 VERSION_FILE_NAME = "version"
+# The store's folder as a .gitignore line: `latris init` writes it, and the store's first write adds it.
+STORE_GITIGNORE_LINE = f"{STATE_DIR_NAME}/store/"
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,29 @@ class ProjectPaths:
         gitignore template.
         """
         return self.state_dir / "telemetry.jsonl"
+
+    @property
+    def gitignore(self) -> Path:
+        return self.root / ".gitignore"
+
+    # The store (docs/engineering/DATA.md → "No data in git"): content-addressed objects beside the
+    # project, never in git. Only ``repo/store.py`` reads or writes it.
+    @property
+    def store_dir(self) -> Path:
+        return self.state_dir / "store"
+
+    @property
+    def store_objects_dir(self) -> Path:
+        return self.store_dir / "objects"
+
+    @property
+    def store_tmp_dir(self) -> Path:
+        """Where a write is spelled out before it is renamed into ``objects/``."""
+        return self.store_dir / "tmp"
+
+    def store_object(self, hexdigest: str) -> Path:
+        """An object's path: ``objects/<first 2 hex>/<remaining 62 hex>``."""
+        return self.store_objects_dir / hexdigest[:2] / hexdigest[2:]
 
     @property
     def version_file(self) -> Path:

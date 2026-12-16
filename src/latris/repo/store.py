@@ -1,0 +1,245 @@
+"""The store: content-addressed objects beside the project, outside git (docs/engineering/DATA.md → "No data in git").
+
+The one module that reads or writes the store's folder (ARCHITECTURE.md → "The seven chokepoint files").
+An object is named by its fingerprint (``schema/fingerprint.py``), the SHA-256 of its bytes, and lives at
+``.graph-tooling/store/objects/<first 2 hex>/<remaining 62 hex>`` (``repo/layout.py``). So:
+
+- the same bytes are kept once: putting them again writes nothing;
+- a name never points at changed bytes: a write is spelled out in ``store/tmp/``, hashed as it goes, and
+  renamed into place only when it is whole; once there the object is read-only;
+- a file larger than memory can be put: hashing and copying stream in blocks.
+
+Changed bytes are never served quietly: ``verify`` re-hashes an object, and a failure names the object and
+never returns its bytes. The store's folder is in the project's ``.gitignore`` (``latris init`` writes the
+line; the first write here adds it to a project that lacks it), so nothing in it reaches a commit.
+
+Nothing uses the store yet: recipes (#358) and datasets (#363) will. Remotes are #361.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import os
+import stat
+import tempfile
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import BinaryIO
+
+from latris.repo.layout import STORE_GITIGNORE_LINE, ProjectPaths
+from latris.schema.fingerprint import fingerprint_from_hex, fingerprint_hex, validate_fingerprint
+
+_BLOCK = 1024 * 1024  # bytes read at a time while hashing or copying
+_HEX = frozenset("0123456789abcdef")
+
+
+class StoreError(Exception):
+    """Something about the store went wrong; the message says what and which object."""
+
+
+class MissingObjectError(StoreError, LookupError):
+    """The store has no object with this fingerprint."""
+
+    def __init__(self, fingerprint: str) -> None:
+        self.fingerprint = fingerprint
+        super().__init__(f"the store has no object {fingerprint}")
+
+
+class CorruptObjectError(StoreError):
+    """An object's bytes don't match its fingerprint. Carries the fingerprint, never the bytes."""
+
+    def __init__(self, fingerprint: str, reason: str) -> None:
+        self.fingerprint = fingerprint
+        self.reason = reason
+        super().__init__(f"store object {fingerprint} failed verification: {reason}")
+
+
+@dataclass(frozen=True)
+class StoreStatus:
+    objects: int
+    total_bytes: int
+
+
+@dataclass(frozen=True)
+class Failure:
+    """An object that failed verification: which one (as found on disk) and why."""
+
+    fingerprint: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Verification:
+    checked: int
+    failed: list[Failure]
+
+
+def location() -> str:
+    """The store's folder, from a project's root (``.graph-tooling/store``)."""
+    paths = ProjectPaths(Path("."))
+    return paths.store_dir.relative_to(paths.root).as_posix()
+
+
+# ── Writing ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def put_bytes(root: Path, data: bytes) -> str:
+    """Store *data*; return its fingerprint. Putting the same bytes twice writes once."""
+    return _put(root, _chunks_of(data))
+
+
+def put_file(root: Path, source: Path) -> str:
+    """Store a copy of the file at *source*, streaming it; return its fingerprint."""
+    with open(source, "rb") as fh:
+        return _put(root, _chunks_from(fh))
+
+
+def _chunks_of(data: bytes) -> Iterator[bytes]:
+    view = memoryview(data)
+    for start in range(0, len(view), _BLOCK):
+        yield bytes(view[start:start + _BLOCK])
+
+
+def _chunks_from(fh: BinaryIO) -> Iterator[bytes]:
+    while chunk := fh.read(_BLOCK):
+        yield chunk
+
+
+def _put(root: Path, chunks: Iterator[bytes]) -> str:
+    paths = ProjectPaths(root)
+    _ensure_ignored(paths)
+    paths.store_tmp_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    fd, tmp_name = tempfile.mkstemp(dir=paths.store_tmp_dir, prefix="put-", suffix=".part")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            for chunk in chunks:
+                digest.update(chunk)
+                out.write(chunk)
+            out.flush()
+            os.fsync(out.fileno())
+        hexdigest = digest.hexdigest()
+        target = paths.store_object(hexdigest)
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.chmod(tmp, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+            try:
+                os.replace(tmp, target)
+            except PermissionError:
+                # Another writer put the same bytes first (Windows refuses to replace a read-only file).
+                if not target.exists():
+                    raise
+        return fingerprint_from_hex(hexdigest)
+    finally:
+        _remove(tmp)
+
+
+def _remove(path: Path) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        if path.exists():
+            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+        path.unlink()
+
+
+def _ensure_ignored(paths: ProjectPaths) -> None:
+    """Add the store's line to the project's ``.gitignore`` when it isn't there, before any object is written."""
+    gitignore = paths.gitignore
+    text = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
+    if STORE_GITIGNORE_LINE in (line.strip() for line in text.splitlines()):
+        return
+    sep = "" if not text or text.endswith("\n") else "\n"
+    with open(gitignore, "a", encoding="utf-8", newline="") as fh:
+        fh.write(f"{sep}\n# latris: the data store keeps its objects outside git.\n{STORE_GITIGNORE_LINE}\n")
+
+
+# ── Reading ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _object_path(root: Path, fingerprint: str) -> Path:
+    return ProjectPaths(root).store_object(fingerprint_hex(fingerprint))
+
+
+def has(root: Path, fingerprint: str) -> bool:
+    """Whether the store holds an object with this fingerprint."""
+    return _object_path(root, fingerprint).is_file()
+
+
+def size(root: Path, fingerprint: str) -> int:
+    """The object's size in bytes."""
+    path = _object_path(root, fingerprint)
+    if not path.is_file():
+        raise MissingObjectError(fingerprint)
+    return path.stat().st_size
+
+
+def path(root: Path, fingerprint: str) -> Path:
+    """A path to read the object from. Read it, never write it: the file is read-only and is the object itself.
+
+    This doesn't re-hash the bytes; ``verify`` does.
+    """
+    target = _object_path(root, fingerprint)
+    if not target.is_file():
+        raise MissingObjectError(fingerprint)
+    return target
+
+
+# ── Checking ───────────────────────────────────────────────────────────────────────────────────────────
+
+
+def verify(root: Path, fingerprint: str) -> None:
+    """Re-hash the object and compare it with its fingerprint; raise ``CorruptObjectError`` when they differ."""
+    target = path(root, fingerprint)
+    actual = _hash_file(target)
+    if actual != fingerprint_hex(fingerprint):
+        raise CorruptObjectError(fingerprint, "its content no longer matches its fingerprint")
+
+
+def _hash_file(target: Path) -> str:
+    digest = hashlib.sha256()
+    with open(target, "rb") as fh:
+        for chunk in _chunks_from(fh):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _entries(root: Path) -> Iterator[tuple[str, Path]]:
+    """Every file under ``objects/``, as the fingerprint its place names (or its place, when that is no
+    fingerprint) and its path, in order."""
+    objects = ProjectPaths(root).store_objects_dir
+    if not objects.is_dir():
+        return
+    for file in sorted(p for p in objects.rglob("*") if p.is_file()):
+        rel = file.relative_to(objects).parts
+        hexdigest = "".join(rel)
+        if len(rel) == 2 and len(rel[0]) == 2 and len(hexdigest) == 64 and set(hexdigest) <= _HEX:
+            yield fingerprint_from_hex(hexdigest), file
+        else:
+            yield "/".join(rel), file
+
+
+def status(root: Path) -> StoreStatus:
+    """How many objects the store holds and their total size. A write still under way isn't counted."""
+    count = total = 0
+    for _, file in _entries(root):
+        count += 1
+        total += file.stat().st_size
+    return StoreStatus(objects=count, total_bytes=total)
+
+
+def verify_all(root: Path) -> Verification:
+    """Re-hash every object. Each one that fails is named with why; no object's bytes are returned."""
+    checked = 0
+    failed: list[Failure] = []
+    for name, file in _entries(root):
+        checked += 1
+        try:
+            validate_fingerprint(name)
+        except ValueError:
+            failed.append(Failure(name, "its place in the store isn't a fingerprint"))
+            continue
+        if _hash_file(file) != fingerprint_hex(name):
+            failed.append(Failure(name, "its content no longer matches its fingerprint"))
+    return Verification(checked=checked, failed=failed)

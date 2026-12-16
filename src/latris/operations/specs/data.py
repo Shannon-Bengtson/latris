@@ -45,3 +45,57 @@ def remove(inp: DatasetInput, ctx: OpContext) -> Done[Dataset]:
 
     ds, sha = datasets.remove_dataset(inp.dataset, root=ctx.root)
     return Done(ds, sha)
+
+
+# ── The store (docs/engineering/DATA.md → "No data in git") ────────────────────────────────────────────
+
+STORE = "/api/data/store"
+
+
+class StoreStatus(BaseModel):
+    """The project's local store: how many objects it holds and their total size."""
+
+    location: str  # the store's folder, from the project's root
+    objects: int
+    total_bytes: int
+
+
+class StoreFailure(BaseModel):
+    fingerprint: str  # the object, as its place in the store names it
+    reason: str
+
+
+class StoreVerification(BaseModel):
+    """Every object re-hashed against its fingerprint. ``failed`` names each one that doesn't match, never its
+    bytes."""
+
+    checked: int
+    ok: int
+    failed: list[StoreFailure]
+
+
+@operation("data.store.status", cli="data store status", route=("GET", STORE), step=STEP, output=StoreStatus,
+           examples=[{}])
+def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
+    """How many objects the data store holds, and their total size."""
+    from latris.repo import store
+    from latris.repo.project import require_project
+
+    paths = require_project(ctx.root)
+    st = store.status(paths.root)
+    return StoreStatus(location=store.location(), objects=st.objects, total_bytes=st.total_bytes)
+
+
+@operation("data.store.verify", cli="data store verify", route=("GET", f"{STORE}/verify"), step=STEP,
+           output=StoreVerification, fails_when=lambda r: 1 if r.failed else 0, examples=[{}])
+def store_verify(inp: NoInput, ctx: OpContext) -> StoreVerification:
+    """Re-hash every object in the data store against its fingerprint; name each that doesn't match.
+
+    Exits non-zero when any fails."""
+    from latris.repo import store
+    from latris.repo.project import require_project
+
+    root = require_project(ctx.root).root
+    v = store.verify_all(root)
+    failed = [StoreFailure(fingerprint=f.fingerprint, reason=f.reason) for f in v.failed]
+    return StoreVerification(checked=v.checked, ok=v.checked - len(failed), failed=failed)
