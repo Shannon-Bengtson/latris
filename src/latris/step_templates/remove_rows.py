@@ -45,7 +45,9 @@ def _same(a: Any, b: Any) -> bool:
         return False
 
 
-def remove_rows(table: pd.DataFrame, *, key: str | list[str], keys: list[Any], reason: str) -> pd.DataFrame:
+def remove_rows(
+    table: pd.DataFrame, *, key: str | list[str] | None = None, keys: list[Any] | None = None, reason: str | None = None
+) -> pd.DataFrame:
     """Remove the rows whose ``key`` columns hold one of ``keys``, keeping the rest in their order.
 
     ``key`` names the column that tells rows apart (or a list of them; then each of ``keys`` is a
@@ -53,8 +55,14 @@ def remove_rows(table: pd.DataFrame, *, key: str | list[str], keys: list[Any], r
 
     - A key that matches no row, or more than one, is refused, and so is a key given twice.
     - ``reason``, a text that isn't empty, says why the rows were removed; the recipe keeps it.
-    - The rows kept are numbered from 0 again.
+    - The rows kept stay in their order, with their index.
     """
+    if key is None:
+        raise ValueError("Give key: the column (or list of columns) that tells rows apart.")
+    if keys is None:
+        raise ValueError("Give keys: a list of the keys of the rows to remove.")
+    if reason is None:
+        raise ValueError("Give reason: why, as text.")
     columns = _key_columns(table, key)
     if not isinstance(reason, str) or not reason.strip():
         raise ValueError("Give a reason for removing the rows.")
@@ -69,4 +77,4 @@ def remove_rows(table: pd.DataFrame, *, key: str | list[str], keys: list[Any], r
             raise ValueError(f"The key {value!r} is given twice.")
         drop.append(rows[0])
     keep = [i for i in range(len(table)) if i not in set(drop)]
-    return table.iloc[keep].reset_index(drop=True)
+    return table.iloc[keep].copy()

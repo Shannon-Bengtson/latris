@@ -24,7 +24,7 @@ def deduplicate(
     - ``keep="first"`` (the default) keeps the first of each set of repeats in the table's order and
       removes the later ones; ``keep="last"`` keeps the last; ``keep="none"`` removes every row that
       has a repeat.
-    - The rows kept stay in their order and are numbered from 0 again.
+    - The rows kept stay in their order, with their index.
     """
     if keep not in ("first", "last", "none"):
         raise ValueError(f"keep must be 'first', 'last' or 'none', not {keep!r}.")
@@ -35,4 +35,4 @@ def deduplicate(
         if unknown:
             raise ValueError(f"No column named {unknown}. The columns are {list(table.columns)}.")
     pandas_keep: Literal["first", "last", False] = False if keep == "none" else keep
-    return table.drop_duplicates(subset=list(columns) if columns else None, keep=pandas_keep).reset_index(drop=True)
+    return table.drop_duplicates(subset=list(columns) if columns else None, keep=pandas_keep)

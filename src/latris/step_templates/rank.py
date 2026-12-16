@@ -37,7 +37,7 @@ _METHODS = ("average", "min", "max", "first", "dense")
 def rank(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     method: Literal["average", "min", "max", "first", "dense"] = "average",
     descending: bool = False,
     target: str | None = None,
@@ -53,6 +53,8 @@ def rank(
     unless ``target`` names a new one (writing over another existing column is refused unless
     ``overwrite=True``). The column must hold numbers (rank text after encoding it).
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if method not in _METHODS:
         raise ValueError(f"method must be one of {list(_METHODS)}, not {method!r}.")
     if not isinstance(descending, bool):

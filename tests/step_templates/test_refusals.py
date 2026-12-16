@@ -12,9 +12,17 @@ NAN = float("nan")
 
 T = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [0.0, 1.0, 2.0], "s": ["x", "y", "z"], "t": [True, False, True]})
 DUP = pd.DataFrame({"k": ["A", "A", "B"], "c": ["j", "j", "j"], "v": [1.0, 2.0, 3.0]})
-KEYED = pd.DataFrame({"id": ["A", "B", "B"], "n": [1, 2, 3], "x": [1.0, 2.0, 3.0], "s": ["p", "q", "r"],
-                      "ok": [True, False, True], "d": pd.to_datetime(["2020-01-01"] * 3),
-                      "c": pd.Categorical(["u", "v", "u"])})
+KEYED = pd.DataFrame(
+    {
+        "id": ["A", "B", "B"],
+        "n": [1, 2, 3],
+        "x": [1.0, 2.0, 3.0],
+        "s": ["p", "q", "r"],
+        "ok": [True, False, True],
+        "d": pd.to_datetime(["2020-01-01"] * 3),
+        "c": pd.Categorical(["u", "v", "u"]),
+    }
+)
 
 
 def edit(key="A", column="n", value=5, reason="why"):
@@ -40,8 +48,12 @@ CASES = [
     ("cast_column", T, {"column": "s", "to": "boolean"}, "can't become boolean"),
     ("cast_column", T, {"column": "a", "to": "date"}, "plain numbers"),
     ("cast_column", T, {"column": "s", "to": "date"}, "can't become date"),
-    ("cast_column", pd.DataFrame({"d": ["2024-01-01T00:00+01:00", "2024-01-01T00:00+05:00"]}),
-     {"column": "d", "to": "date"}, "can't be read as dates"),
+    (
+        "cast_column",
+        pd.DataFrame({"d": ["2024-01-01T00:00+01:00", "2024-01-01T00:00+05:00"]}),
+        {"column": "d", "to": "date"},
+        "can't be read as dates",
+    ),
     ("filter_rows", T, {"column": "zz", "test": "eq", "value": 1}, "No column named"),
     ("filter_rows", T, {"column": "a", "test": "like", "value": 1}, "test must be"),
     ("filter_rows", T, {"column": "a", "test": "isin", "value": 1}, "list of the values"),
@@ -101,8 +113,12 @@ CASES = [
     ("date_parts", T, {"column": "s", "invalid": "skip"}, "invalid must be"),
     ("date_parts", T, {"column": "a"}, "plain numbers"),
     ("date_parts", T, {"column": "s"}, "aren't dates"),
-    ("date_parts", pd.DataFrame({"d": ["2024-01-01T00:00+01:00", "2024-01-01T00:00+05:00"]}), {"column": "d"},
-     "can't be read as dates"),
+    (
+        "date_parts",
+        pd.DataFrame({"d": ["2024-01-01T00:00+01:00", "2024-01-01T00:00+05:00"]}),
+        {"column": "d"},
+        "can't be read as dates",
+    ),
     ("date_parts", pd.DataFrame({"d": ["2024-01-01"], "d_year": [1]}), {"column": "d"}, "overwrite"),
     ("label_encode", T, {"column": "zz"}, "No column named"),
     ("label_encode", T, {"column": "s", "target": "a"}, "exists"),
@@ -133,8 +149,12 @@ CASES = [
     ("pivot", DUP, {"index": "k", "columns": "c", "values": "v", "aggregate": "mode"}, "aggregate must be"),
     ("pivot", DUP.assign(c=["j", None, "j"]), {"index": "k", "columns": "c", "values": "v"}, "missing values"),
     ("pivot", DUP, {"index": "k", "columns": "c", "values": "v"}, "Rows [0, 1] share"),
-    ("pivot", pd.DataFrame({"k": ["A"], "c": ["k"], "v": [1.0]}), {"index": "k", "columns": "c", "values": "v"},
-     "clash"),
+    (
+        "pivot",
+        pd.DataFrame({"k": ["A"], "c": ["k"], "v": [1.0]}),
+        {"index": "k", "columns": "c", "values": "v"},
+        "clash",
+    ),
     ("set_cells", KEYED, {"key": "zz", "edits": [edit()]}, "key must name"),
     ("set_cells", KEYED, {"key": "id", "edits": []}, "Give edits"),
     ("set_cells", KEYED, {"key": "id", "edits": [{"key": "A"}]}, "exactly key, column, value and reason"),
@@ -171,7 +191,9 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize(("name", "table", "settings", "phrase"), CASES, ids=[f"{c[0]}-{i}" for i, c in enumerate(CASES)])
+@pytest.mark.parametrize(
+    ("name", "table", "settings", "phrase"), CASES, ids=[f"{c[0]}-{i}" for i, c in enumerate(CASES)]
+)
 def test_a_template_refuses(name, table, settings, phrase):
     function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
     before = table.copy(deep=True)
@@ -189,6 +211,7 @@ def test_every_template_has_a_refusal():
 
 # A template stands alone, so the few helpers several of them need are copied into each. Every copy is
 # held to the same answers.
+
 
 def _modules_with(helper: str):
     from .test_convention import NAMES

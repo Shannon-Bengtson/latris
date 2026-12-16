@@ -24,7 +24,7 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
 
 
 def clip(
-    table: pd.DataFrame, *, column: str, lower: float | None = None, upper: float | None = None
+    table: pd.DataFrame, *, column: str | None = None, lower: float | None = None, upper: float | None = None
 ) -> pd.DataFrame:
     """Raise every value of ``column`` below ``lower`` to ``lower``, and lower every value above ``upper``
     to ``upper``.
@@ -33,6 +33,8 @@ def clip(
     column must hold numbers (a value that isn't one is refused, not made missing). A missing value
     stays missing. The column is replaced.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     for bound in (lower, upper):
         if bound is not None and (isinstance(bound, bool) or not isinstance(bound, (int, float))):
             raise ValueError("Give lower, upper or both, as numbers.")

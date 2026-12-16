@@ -11,7 +11,7 @@ VERSION = 1
 def melt(
     table: pd.DataFrame,
     *,
-    keep: list[str],
+    keep: list[str] | None = None,
     columns: list[str] | None = None,
     name_column: str = "variable",
     value_column: str = "value",
@@ -22,9 +22,11 @@ def melt(
     Choices made: ``columns`` is every column not in ``keep`` when not given. The rows come in the
     table's row order, and within a row in the order of ``columns`` (pandas' ``melt`` gives all of
     one column first; this keeps each row's values together). Missing values are kept as rows. The
-    rows are numbered from 0. A ``name_column`` or ``value_column`` that is also a ``keep`` column is
-    refused.
+    rows are numbered from 0 (a reshaped table's rows aren't the input's). A ``name_column`` or
+    ``value_column`` that is also a ``keep`` column is refused.
     """
+    if keep is None:
+        raise ValueError("Give keep: a list of the columns to keep on every row (it may be empty).")
     if isinstance(keep, str) or not isinstance(keep, list):
         raise ValueError("keep must be a list of the columns to keep on every row (it may be empty).")
     melted = list(columns) if columns is not None else [c for c in table.columns if c not in keep]

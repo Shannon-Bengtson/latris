@@ -10,7 +10,9 @@ TEMPLATE = "replace_values"
 VERSION = 1
 
 
-def replace_values(table: pd.DataFrame, *, column: str, replacements: dict[Any, Any]) -> pd.DataFrame:
+def replace_values(
+    table: pd.DataFrame, *, column: str | None = None, replacements: dict[Any, Any] | None = None
+) -> pd.DataFrame:
     """In ``column``, replace each value that equals a key of ``replacements`` with that key's value.
 
     Choices made:
@@ -24,6 +26,10 @@ def replace_values(table: pd.DataFrame, *, column: str, replacements: dict[Any, 
     - A key that matches no value is allowed and changes nothing. A missing value matches no key
       (filling missing values is ``fill_missing``).
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
+    if replacements is None:
+        raise ValueError("Give replacements: a mapping of each value to replace to its replacement.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     if not isinstance(replacements, dict) or not replacements:

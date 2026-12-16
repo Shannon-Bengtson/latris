@@ -45,10 +45,15 @@ def test_set_cells_finds_rows_by_key(table):
 
 
 def test_set_cells_by_a_two_column_key_and_to_missing(table):
-    out = run(set_cells, table, key=["site", "year"], edits=[
-        {"key": ["A", 2020], "column": "count", "value": None, "reason": "unreadable"},
-        {"key": ("C", 2021), "column": "ok", "value": None, "reason": "unknown"},
-    ])
+    out = run(
+        set_cells,
+        table,
+        key=["site", "year"],
+        edits=[
+            {"key": ["A", 2020], "column": "count", "value": None, "reason": "unreadable"},
+            {"key": ("C", 2021), "column": "ok", "value": None, "reason": "unknown"},
+        ],
+    )
     assert out["count"].isna().tolist() == [True, False, False]
     assert str(out["count"].dtype) == "Int64" and out["count"].tolist()[1:] == [2, 3]
     assert out["ok"].isna().tolist() == [False, False, True] and str(out["ok"].dtype) == "boolean"
@@ -60,13 +65,28 @@ def test_add_rows(table):
     assert out.loc[3, "count"] == 4 and out.loc[3, "note"] == "new"
     assert pd.isna(out.loc[3, "depth"]) and pd.isna(out.loc[3, "ok"]) and pd.isna(out.loc[3, "when"])
     assert out["count"].tolist()[:3] == [1, 2, 3]
-    two = run(add_rows, table, key=["site", "year"], rows=[{"site": "A", "year": 2021}, {"site": "A", "year": 2022}],
-              reason="new years")
+    two = run(
+        add_rows,
+        table,
+        key=["site", "year"],
+        rows=[{"site": "A", "year": 2021}, {"site": "A", "year": 2022}],
+        reason="new years",
+    )
     assert two[["site", "year"]].values.tolist()[3:] == [["A", 2021], ["A", 2022]]
 
 
 def test_remove_rows(table):
     out = run(remove_rows, table, key="site", keys=["C", "A"], reason="duplicates of another survey")
-    assert out["site"].tolist() == ["B"] and out.index.tolist() == [0]
+    assert out["site"].tolist() == ["B"] and out.index.tolist() == [1]  # it keeps its index
     pairs = run(remove_rows, table, key=["site", "year"], keys=[["B", 2020]], reason="test")
     assert pairs["site"].tolist() == ["A", "C"]
+
+
+def test_add_rows_continues_a_whole_number_index(table):
+    numbered = table.set_axis([5, 9, 12])
+    out = run(add_rows, numbered, key="site", rows=[{"site": "D"}, {"site": "E"}], reason="new sites")
+    assert out.index.tolist() == [5, 9, 12, 13, 14] and out["count"].dtype == "Int64"
+    labelled = table.set_index("site", drop=False)
+    assert run(add_rows, labelled, key="site", rows=[{"site": "D"}], reason="r").index.tolist() == [0, 1, 2, 3]
+    whole = run(add_rows, table, key="site", rows=[{**table.iloc[0].to_dict(), "site": "D"}], reason="a copy of A")
+    assert whole["count"].dtype == "int64" and whole["ok"].dtype == "bool"

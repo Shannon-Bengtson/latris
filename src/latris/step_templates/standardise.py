@@ -30,7 +30,7 @@ def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> N
 
 
 def standardise(
-    table: pd.DataFrame, *, column: str, ddof: int = 1, target: str | None = None, overwrite: bool = False
+    table: pd.DataFrame, *, column: str | None = None, ddof: int = 1, target: str | None = None, overwrite: bool = False
 ) -> pd.DataFrame:
     """Replace each value of ``column`` with its z-score: (x - mean) / standard deviation.
 
@@ -45,6 +45,8 @@ def standardise(
     - The result replaces the column unless ``target`` names a new one (writing over another
       existing column is refused unless ``overwrite=True``). The column must hold numbers.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if isinstance(ddof, bool) or not isinstance(ddof, int) or ddof < 0:
         raise ValueError("ddof must be a whole number, 0 or more.")
     numbers = _numbers(table, column).astype("float64")

@@ -10,12 +10,14 @@ TEMPLATE = "trim"
 VERSION = 1
 
 
-def trim(table: pd.DataFrame, *, columns: list[str]) -> pd.DataFrame:
+def trim(table: pd.DataFrame, *, columns: list[str] | None = None) -> pd.DataFrame:
     """Remove spaces, tabs and line breaks from the start and end of each text value in ``columns``.
 
     Choices made: only text values change; a number, a date or a missing value is left as it is (it
     is never turned into text). Spaces inside a value are kept.
     """
+    if columns is None:
+        raise ValueError("Give columns: a list of column names.")
     if isinstance(columns, str) or not columns:
         raise ValueError("Give columns: a list of the column names to trim.")
     unknown = [c for c in columns if c not in table.columns]

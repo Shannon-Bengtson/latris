@@ -15,9 +15,9 @@ _TESTS = ("eq", "ne", "gt", "lt", "ge", "le", "contains", "isin")
 def filter_rows(
     table: pd.DataFrame,
     *,
-    column: str,
-    test: Literal["eq", "ne", "gt", "lt", "ge", "le", "contains", "isin"],
-    value: Any,
+    column: str | None = None,
+    test: Literal["eq", "ne", "gt", "lt", "ge", "le", "contains", "isin"] | None = None,
+    value: Any | None = None,
 ) -> pd.DataFrame:
     """Keep the rows whose ``column`` passes ``test`` against ``value``; drop the rest.
 
@@ -30,8 +30,14 @@ def filter_rows(
     - A row whose ``column`` is missing is never kept, under any test, ``ne`` included.
     - Comparisons are pandas', so a number column compared with text is refused by pandas (or, for
       ``eq``, matches nothing).
-    - The rows kept stay in their order and are numbered from 0 again.
+    - The rows kept stay in their order, with their index.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
+    if test is None:
+        raise ValueError("Give test: the test to apply.")
+    if value is None:
+        raise ValueError("Give value: the value to test against.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     if test not in _TESTS:
@@ -51,4 +57,4 @@ def filter_rows(
     except TypeError as exc:
         raise ValueError(f"{column!r} can't be compared with {value!r}: {exc}") from exc
     keep = (mask.fillna(False).astype(bool)) & present
-    return table[keep].reset_index(drop=True)
+    return table[keep].copy()

@@ -35,7 +35,7 @@ def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> N
 def bin_values(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     bins: int | list[float] = 5,
     labels: list[str] | None = None,
     closed: Literal["right", "left"] = "right",
@@ -60,6 +60,8 @@ def bin_values(
     - The new column is ``target``, ``<column>_bin`` when not given; writing over another existing
       column is refused unless ``overwrite=True``. The column must hold numbers.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if closed not in ("right", "left"):
         raise ValueError(f"closed must be 'right' or 'left', not {closed!r}.")
     numbers = _numbers(table, column).astype("float64")

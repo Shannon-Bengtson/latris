@@ -35,7 +35,7 @@ def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> N
 def log(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     base: Literal["e"] | float = "e",
     target: str | None = None,
     nonpositive: Literal["refuse", "missing"] = "refuse",
@@ -53,6 +53,8 @@ def log(
       ``nonpositive="missing"``, which makes its result missing. A missing value stays missing.
     - The column must hold numbers.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if base != "e" and (isinstance(base, bool) or not isinstance(base, (int, float)) or base <= 0 or base == 1):
         raise ValueError("base must be 'e' or a number above 0 other than 1.")
     if nonpositive not in ("refuse", "missing"):

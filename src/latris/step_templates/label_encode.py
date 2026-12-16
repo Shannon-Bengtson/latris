@@ -11,7 +11,7 @@ VERSION = 1
 def label_encode(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     order: list | None = None,
     target: str | None = None,
     overwrite: bool = False,
@@ -25,6 +25,8 @@ def label_encode(
     ``target`` names a new one (writing over another existing column is refused unless
     ``overwrite=True``).
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     name = target or column

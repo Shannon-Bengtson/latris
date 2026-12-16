@@ -31,8 +31,8 @@ _FUNCS = ("mean", "sum", "min", "max", "median", "count", "std", "var")
 def aggregate(
     table: pd.DataFrame,
     *,
-    by: str | list[str],
-    column: str,
+    by: str | list[str] | None = None,
+    column: str | None = None,
     func: Literal["mean", "sum", "min", "max", "median", "count", "std", "var"] = "mean",
     shape: Literal["rows", "groups"] = "rows",
     ddof: int = 1,
@@ -55,6 +55,10 @@ def aggregate(
       and ``<column>_<func>`` under "groups" when not given; under "rows", writing over an existing
       column is refused unless ``overwrite=True``.
     """
+    if by is None:
+        raise ValueError("Give by: the column (or list of columns) to use.")
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     keys = [by] if isinstance(by, str) else list(by)
     unknown = [c for c in keys if c not in table.columns]
     if not keys or unknown:

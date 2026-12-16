@@ -276,7 +276,13 @@ def test_date_parts():
     t = pd.DataFrame({"d": ["2024-03-31 13:45", "2024-12-30", None]})
     out = run(date_parts, t, column="d", parts=["year", "quarter", "month", "day", "dayofweek", "dayofyear", "hour"])
     assert out.loc[0, ["d_year", "d_quarter", "d_month", "d_day", "d_dayofweek", "d_dayofyear", "d_hour"]].tolist() == [
-        2024, 1, 3, 31, 6, 91, 13,  # 31 March 2024 was a Sunday, day 31 + 29 + 31 of a leap year
+        2024,
+        1,
+        3,
+        31,
+        6,
+        91,
+        13,  # 31 March 2024 was a Sunday, day 31 + 29 + 31 of a leap year
     ]
     assert out.loc[1, "d_dayofweek"] == 0  # a Monday
     assert out.loc[2, "d_year"] is NA
@@ -368,3 +374,12 @@ def test_cast_column_reads_numbers_as_booleans_and_one_hot_sorts_mixed_values_as
     t = pd.DataFrame({"n": [1, 0, 1], "m": [2, "a", 10]})
     assert run(cast_column, t, column="n", to="boolean")["n"].tolist() == [True, False, True]
     assert list(run(one_hot, t, column="m").columns) == ["n", "m_10", "m_2", "m_a"]
+
+
+def test_rows_removed_or_sorted_keep_their_index():
+    t = pd.DataFrame({"v": [3.0, NAN, 1.0, 2.0]}, index=[10, 20, 30, 40])
+    assert run(drop_missing, t).index.tolist() == [10, 30, 40]
+    assert run(filter_rows, t, column="v", test="gt", value=1)["v"].index.tolist() == [10, 40]
+    assert run(sort_rows, t, by="v").index.tolist() == [30, 40, 10, 20]
+    assert run(deduplicate, t.assign(v=1.0)).index.tolist() == [10]
+    assert run(remove_outliers, t, column="v", factor=0).index.tolist() == [20, 40]

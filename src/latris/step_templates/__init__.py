@@ -1,20 +1,45 @@
-"""Step templates: the starter steps Latris ships (docs/engineering/DATA.md → "Templates").
+"""Step templates: starter steps Latris ships, each a plain function a project copies and owns.
 
-A template is copied into a project and run there, so each file stands alone. The convention every
-template follows:
+A step is a plain Python function in a project (docs/engineering/DATA.md → "Steps"). Latris ships a
+few as templates (DATA.md → "Templates"); using one copies its file into the project, so a project
+holds every line it runs and a later Latris can't change it underneath.
 
-- One file per template, holding one public function and two constants: ``TEMPLATE`` (its name, the
-  same as the file's and the function's) and ``VERSION`` (an integer, starting at 1).
-- It imports nothing from ``latris``, and uses pandas (and numpy, which pandas brings) only.
-- Data arguments are ordinary parameters; **settings are keyword-only**.
-- The input is never changed in place: the function returns a new table.
-- The output keeps the input's row order, unless putting rows in order is what the template does
-  (sorting) or the table is reshaped (melt, pivot); a template that removes rows keeps the rest in
-  their order.
-- The docstring says in words what the function does and every choice it makes.
-- A setting that is wrong or missing, or data the template can't handle as it says, raises
-  ``ValueError`` saying what to give.
+The convention every template follows:
 
-Nothing imports this package's modules from the rest of Latris; ``tests/step_templates/`` holds the
-convention.
+- **One file per template**, holding one public function and two constants: ``TEMPLATE`` (its name)
+  and ``VERSION`` (an integer, raised when its behaviour changes).
+- **It imports nothing from Latris**, nor from another template: the file is copied on its own and
+  runs with pandas alone. Helpers it needs are written in the file.
+- **Data arguments are ordinary parameters; settings are keyword-only.**
+- **The input is never changed in place**, and the output keeps the input's rows in the input's
+  order (with its index).
+- **The docstring says in words what the function does and every choice it makes**, so someone who
+  doesn't read the code can tell what it will do.
+- **A setting that is wrong or missing raises ``ValueError``** saying what to give. A required
+  setting defaults to ``None`` so that leaving it out is answered that way too.
+
+The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cumulative_sum``,
+``rolling``, ``fill_missing``) also share these rules:
+
+- ``order`` (the column that puts rows in sequence, a date or a number) is required; ``by`` (one or
+  more columns naming a group, such as a station) is optional. A value never comes from another group.
+- Two rows with the same ``by`` and ``order`` are refused, as is a row with no value in either.
+- ``every`` (the spacing of ``order``: a number, or a pandas offset such as ``"1D"`` for dates) is
+  optional. Given, "three back" means the row whose ``order`` is three times ``every`` earlier in
+  the same group, and is missing where there is no such row. Not given, it means three rows back in
+  the group, and the template refuses a group whose spacing isn't constant, unless
+  ``gaps="by-position"`` says counting rows is intended.
+
+Their helpers are written out the same in each of those files, between the ``# --- shared`` markers;
+``tests/step_templates/test_order_dependent.py`` checks they stay the same.
+
+The table templates (renaming, casting, filtering, sorting, rescaling, encoding, reshaping and the
+rest of what a table needs that doesn't depend on row order) follow the same convention, with these
+exceptions to "the output keeps the input's rows": a template whose job is to remove rows keeps the
+rest in their order with their index; ``sort_rows`` puts them in a new order, each keeping its index;
+``add_rows`` adds rows after them; and a reshaped table (``melt``, ``pivot``, ``aggregate`` with
+``shape="groups"``) has rows of its own, numbered from 0. Hand edits (``set_cells``, ``add_rows``,
+``remove_rows``) find a row by its key, never by its position. A derived column has no template: it
+is a step someone writes. ``tests/step_templates/test_convention.py`` checks every template against
+the convention.
 """

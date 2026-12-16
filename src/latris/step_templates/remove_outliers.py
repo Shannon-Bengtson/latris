@@ -31,7 +31,7 @@ _QUANTILE_METHODS = ("linear", "lower", "higher", "midpoint", "nearest")
 def remove_outliers(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     method: Literal["iqr", "zscore"] = "iqr",
     factor: float = 1.5,
     quantile_method: Literal["linear", "lower", "higher", "midpoint", "nearest"] = "linear",
@@ -53,9 +53,11 @@ def remove_outliers(
       standard deviation. A column with no spread, or too few values to measure one, has no outliers.
 
     Choices made: the mean, percentiles and standard deviation are of the values that aren't
-    missing; a row whose value is missing is kept. The column must hold numbers. The rows kept are
-    numbered from 0 again.
+    missing; a row whose value is missing is kept. The column must hold numbers. The rows kept stay
+    in their order, with their index.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if method not in ("iqr", "zscore"):
         raise ValueError(f"method must be 'iqr' or 'zscore', not {method!r}.")
     if quantile_method not in _QUANTILE_METHODS:
@@ -78,4 +80,4 @@ def remove_outliers(
             outlier = pd.Series(False, index=numbers.index)
         else:
             outlier = ((numbers - numbers.mean()) / sd).abs() > threshold
-    return table[~outlier.fillna(False).astype(bool)].reset_index(drop=True)
+    return table[~outlier.fillna(False).astype(bool)].copy()

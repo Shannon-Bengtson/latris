@@ -29,7 +29,9 @@ def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> N
         raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
 
 
-def normalise(table: pd.DataFrame, *, column: str, target: str | None = None, overwrite: bool = False) -> pd.DataFrame:
+def normalise(
+    table: pd.DataFrame, *, column: str | None = None, target: str | None = None, overwrite: bool = False
+) -> pd.DataFrame:
     """Scale ``column`` so its lowest value is 0 and its highest is 1: (x - min) / (max - min).
 
     Choices made: the result replaces the column unless ``target`` names a new one (writing over
@@ -37,6 +39,8 @@ def normalise(table: pd.DataFrame, *, column: str, target: str | None = None, ov
     values that aren't missing, and a missing value stays missing. A column whose values are all the
     same has no range: every value becomes 0. The column must hold numbers.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     numbers = _numbers(table, column).astype("float64")
     name = target or column
     _target(table, name, column, overwrite)

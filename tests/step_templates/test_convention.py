@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+import sys
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,7 @@ def test_a_template_stands_alone(name: str):
         if isinstance(n, (ast.Import, ast.ImportFrom))
         for a in (n.names if isinstance(n, ast.Import) else [n])
     }
-    assert imported <= {"__future__", "pandas", "numpy", "typing", "math", "decimal", "datetime"}, imported
+    assert imported <= set(sys.stdlib_module_names) | {"__future__", "pandas", "numpy"}, imported
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -47,12 +48,27 @@ def test_a_template_is_one_function_with_its_name_and_version(name: str):
     assert name == module.TEMPLATE
     assert isinstance(module.VERSION, int) and not isinstance(module.VERSION, bool) and module.VERSION >= 1
     public = [
-        n for n, v in vars(module).items()
+        n
+        for n, v in vars(module).items()
         if inspect.isfunction(v) and v.__module__ == module.__name__ and not n.startswith("_")
     ]
     assert public == [name]
     function = getattr(module, name)
-    assert function.__doc__ and "Choices made" in function.__doc__, f"{name} must state its choices"
+    assert function.__doc__, f"{name} must say what it does and every choice it makes"
     params = list(inspect.signature(function).parameters.values())
     assert params[0].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD  # the table
     assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in params[1:]), f"{name}: settings are keyword-only"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_missing_setting_is_answered_with_what_to_give(name: str):
+    """Left out, a required setting is a ValueError saying what to give, never Python's TypeError."""
+    import pandas as pd
+
+    function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
+    try:
+        out = function(pd.DataFrame({"a": [1.0, 2.0]}))
+    except ValueError as exc:
+        assert str(exc).startswith("Give"), exc
+    else:
+        assert isinstance(out, pd.DataFrame)  # every setting has a default

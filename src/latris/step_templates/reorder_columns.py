@@ -8,13 +8,15 @@ TEMPLATE = "reorder_columns"
 VERSION = 1
 
 
-def reorder_columns(table: pd.DataFrame, *, columns: list[str]) -> pd.DataFrame:
+def reorder_columns(table: pd.DataFrame, *, columns: list[str] | None = None) -> pd.DataFrame:
     """Return the table with its columns in the order ``columns`` gives.
 
     Choices made: ``columns`` must name every column exactly once. A column left out is refused rather
     than dropped (dropping is ``drop_columns``), and a name that isn't a column, or named twice, is
     refused. The rows and their values are unchanged.
     """
+    if columns is None:
+        raise ValueError("Give columns: a list of column names.")
     if isinstance(columns, str) or not columns:
         raise ValueError("Give columns: every column's name, in the order wanted.")
     unknown = [c for c in columns if c not in table.columns]

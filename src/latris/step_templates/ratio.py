@@ -29,8 +29,8 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
 def ratio(
     table: pd.DataFrame,
     *,
-    numerator: str,
-    denominator: str,
+    numerator: str | None = None,
+    denominator: str | None = None,
     target: str | None = None,
     zero: Literal["refuse", "missing", "infinite"] = "refuse",
     overwrite: bool = False,
@@ -46,6 +46,10 @@ def ratio(
     - The new column is ``target``, ``<numerator>_over_<denominator>`` when not given; writing over
       an existing column is refused unless ``overwrite=True``. Both columns must hold numbers.
     """
+    if numerator is None:
+        raise ValueError("Give numerator: the column to divide.")
+    if denominator is None:
+        raise ValueError("Give denominator: the column to divide by.")
     if zero not in ("refuse", "missing", "infinite"):
         raise ValueError(f"zero must be 'refuse', 'missing' or 'infinite', not {zero!r}.")
     top = _numbers(table, numerator).astype("float64")

@@ -11,7 +11,7 @@ VERSION = 1
 def split_string(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     delimiter: str = ",",
     max_splits: int | None = None,
     overwrite: bool = False,
@@ -29,6 +29,8 @@ def split_string(
     - A missing value gives missing parts. A value that isn't text is refused (cast it first).
     - ``column`` is kept. A new column that already exists is refused unless ``overwrite=True``.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     if not isinstance(delimiter, str) or delimiter == "":

@@ -58,8 +58,8 @@ def _convert(series: pd.Series, to: str, date_format: str | None) -> pd.Series:
 def cast_column(
     table: pd.DataFrame,
     *,
-    column: str,
-    to: Literal["text", "integer", "decimal", "boolean", "date", "category"],
+    column: str | None = None,
+    to: Literal["text", "integer", "decimal", "boolean", "date", "category"] | None = None,
     invalid: Literal["refuse", "missing"] = "refuse",
     date_format: str | None = None,
 ) -> pd.DataFrame:
@@ -82,6 +82,10 @@ def cast_column(
       refused unless ``date_format`` says how to read them (each number is then read as its
       digits), since pandas would read them as nanoseconds since 1970.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
+    if to is None:
+        raise ValueError("Give to: the type to change to.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     if to not in ("text", "integer", "decimal", "boolean", "date", "category"):

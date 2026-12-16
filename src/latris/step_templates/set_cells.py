@@ -95,7 +95,9 @@ def _as_stored(series: pd.Series, value: Any) -> Any:
     return value
 
 
-def set_cells(table: pd.DataFrame, *, key: str | list[str], edits: list[dict[str, Any]]) -> pd.DataFrame:
+def set_cells(
+    table: pd.DataFrame, *, key: str | list[str] | None = None, edits: list[dict[str, Any]] | None = None
+) -> pd.DataFrame:
     """Change cells by hand. Each edit is ``{"key": ..., "column": ..., "value": ..., "reason": ...}``:
     in the row whose ``key`` columns hold ``key``, set ``column`` to ``value``, for ``reason``.
 
@@ -113,6 +115,10 @@ def set_cells(table: pd.DataFrame, *, key: str | list[str], edits: list[dict[str
     - A key column can't be edited (its value is how the edit finds the row), and two edits of one
       cell are refused. An unknown column is refused.
     """
+    if key is None:
+        raise ValueError("Give key: the column (or list of columns) that tells rows apart.")
+    if edits is None:
+        raise ValueError("Give edits: a list of {key, column, value, reason}.")
     columns = _key_columns(table, key)
     if not isinstance(edits, list) or not edits:
         raise ValueError("Give edits: a list of {key, column, value, reason}.")

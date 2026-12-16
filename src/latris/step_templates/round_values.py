@@ -36,7 +36,7 @@ def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> N
 def round_values(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     decimals: int = 2,
     halves: Literal["even", "away"] = "even",
     target: str | None = None,
@@ -56,6 +56,8 @@ def round_values(
     - The result replaces the column unless ``target`` names a new one (writing over another
       existing column is refused unless ``overwrite=True``). The column must hold numbers.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if isinstance(decimals, bool) or not isinstance(decimals, int):
         raise ValueError("decimals must be a whole number.")
     if halves not in ("even", "away"):

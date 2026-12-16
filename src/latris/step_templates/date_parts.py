@@ -16,7 +16,7 @@ _ACCESSORS = {"dayofweek": "day_of_week", "dayofyear": "day_of_year"}
 def date_parts(
     table: pd.DataFrame,
     *,
-    column: str,
+    column: str | None = None,
     parts: list[str] | None = None,
     date_format: str | None = None,
     invalid: Literal["refuse", "missing"] = "refuse",
@@ -37,6 +37,8 @@ def date_parts(
     - A part's column that already exists is refused unless ``overwrite=True``. The date column
       itself is kept.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     wanted = ["year", "month", "day"] if parts is None else list(parts)

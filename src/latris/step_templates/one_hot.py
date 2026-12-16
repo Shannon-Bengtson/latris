@@ -9,7 +9,7 @@ VERSION = 1
 
 
 def one_hot(
-    table: pd.DataFrame, *, column: str, prefix: str | None = None, keep_column: bool = False
+    table: pd.DataFrame, *, column: str | None = None, prefix: str | None = None, keep_column: bool = False
 ) -> pd.DataFrame:
     """Replace ``column`` with one column per value it holds, 1 in the rows holding that value and 0
     elsewhere: ``<prefix>_<value>``, the prefix being the column's name when not given.
@@ -19,6 +19,8 @@ def one_hot(
     column. ``column`` itself is removed unless ``keep_column=True``. A new column whose name already
     exists is refused.
     """
+    if column is None:
+        raise ValueError("Give column: the name of the column to work on.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     series = table[column]

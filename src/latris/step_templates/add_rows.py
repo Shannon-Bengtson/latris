@@ -96,7 +96,11 @@ def _as_stored(series: pd.Series, value: Any) -> Any:
 
 
 def add_rows(
-    table: pd.DataFrame, *, key: str | list[str], rows: list[dict[str, Any]], reason: str
+    table: pd.DataFrame,
+    *,
+    key: str | list[str] | None = None,
+    rows: list[dict[str, Any]] | None = None,
+    reason: str | None = None,
 ) -> pd.DataFrame:
     """Add ``rows`` at the end of the table, in the order given. Each row is a mapping of column name
     to value, and must give its ``key`` (the column, or list of columns, that tells rows apart).
@@ -109,14 +113,20 @@ def add_rows(
       one that can hold missing values). An unknown column is refused.
     - A value that doesn't fit its column's type is refused (the same test as ``set_cells``).
     - ``reason``, a text that isn't empty, says why the rows were added; the recipe keeps it.
-    - The rows, old and new, are numbered from 0 again.
+    - The rows already there keep their index. When it is whole numbers, the new rows continue it
+      from its highest; otherwise the whole table is numbered from 0 again.
     """
+    if key is None:
+        raise ValueError("Give key: the column (or list of columns) that tells rows apart.")
+    if rows is None:
+        raise ValueError("Give rows: a list of mappings of column name to value.")
+    if reason is None:
+        raise ValueError("Give reason: why, as text.")
     columns = _key_columns(table, key)
     if not isinstance(reason, str) or not reason.strip():
         raise ValueError("Give a reason for adding the rows.")
     if not isinstance(rows, list) or not rows:
         raise ValueError("Give rows: a list of mappings of column name to value.")
-    result = table.reset_index(drop=True)
     new_keys: list[list[Any]] = []
     for n, row in enumerate(rows):
         if not isinstance(row, dict):
@@ -134,12 +144,20 @@ def add_rows(
         for column, value in row.items():
             if not _fits(table[column], value):
                 raise ValueError(f"Row {n}: {value!r} doesn't fit {column!r}, a column of {table[column].dtype}.")
-    for row in rows:
-        position = len(result)
-        for column in table.columns:
-            if row.get(column) is None:
-                result = _holding_missing(result, column)
-        result = result.reindex(range(position + 1))
-        for column in table.columns:
-            result.iat[position, result.columns.get_loc(column)] = _as_stored(result[column], row.get(column))
+    if len(table) == 0 or pd.api.types.is_integer_dtype(table.index.dtype):
+        result = table.copy()
+        start = int(table.index.max()) + 1 if len(table) else 0
+    else:
+        result = table.reset_index(drop=True)
+        start = len(table)
+    added = pd.DataFrame(
+        [{c: _as_stored(table[c], row.get(c)) for c in table.columns} for row in rows],
+        columns=table.columns,
+        index=range(start, start + len(rows)),
+    )
+    for column in table.columns:
+        if added[column].isna().any():
+            result = _holding_missing(result, column)
+        added[column] = added[column].astype(result[column].dtype)
+    result = pd.concat([result, added])
     return result
