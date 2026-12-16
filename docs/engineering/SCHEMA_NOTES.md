@@ -710,8 +710,8 @@ Two top-level concerns have their own files. **Both are built.**
   `AIInteraction`, which is an LLM call.
 
 Full design in the DATA_AND_ANALYSIS design spec (held in the private design docs).
-Where datasets go next (sources by reference, recipes, grids and features) is
-proposed in [`DATA.md`](DATA.md).
+What replaces this (a store outside git, recipes of steps, bindings to factors) is
+in [`DATA.md`](DATA.md).
 
 ## Quantitative parameters per view
 
