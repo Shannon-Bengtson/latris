@@ -1,0 +1,18 @@
+name: Bug
+description: Something latris does wrong.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you ran, what it did, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to see it
+      description: The smallest steps or model that shows it, and the latris version (`latris --version`).
+    validations:
+      required: true

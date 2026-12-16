@@ -44,10 +44,11 @@ def bump(version: str, kind: str) -> str:
 
 
 def pr_numbers(subjects: list[str]) -> list[int]:
-    """The pull requests the commits came from, each once, in order: ``… (#281)`` at a subject's end."""
+    """The pull requests the commits came from, each once, in order: ``… (#281)`` at a subject's end (a
+    squash merge), or ``Merge pull request #281 from …`` (a merge commit: the nightly batch's)."""
     found: dict[int, None] = {}
     for subject in subjects:
-        match = re.search(r"\(#(\d+)\)\s*$", subject)
+        match = re.search(r"\(#(\d+)\)\s*$", subject) or re.match(r"Merge pull request #(\d+) from ", subject)
         if match:
             found.setdefault(int(match.group(1)))
     return list(found)
@@ -93,7 +94,7 @@ def read_pulls(repository: str, numbers: list[int]) -> list[dict]:
 
 def main() -> int:
     last = last_release()
-    subjects = _run("git", "log", "--no-merges", "--format=%s", f"v{last}..HEAD").splitlines()
+    subjects = _run("git", "log", "--format=%s", f"v{last}..HEAD").splitlines()
     repository = _run("gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").strip()
     numbers = pr_numbers(subjects)
     kind, why = choose(read_pulls(repository, numbers)) if numbers else ("patch", [])

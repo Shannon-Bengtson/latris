@@ -652,7 +652,8 @@ _WRITTEN: tuple[Foundation, ...] = (
         citation="sampling practice after McKay, Beckman & Conover (1979), *Technometrics* 21(2)",
         used_for=(
             "propagating uncertainty in CPT rows to the target's posterior — the uncertain rows are "
-            "marked with how well each is known, then sampled"
+            "marked with how well each is known, then sampled; the share of the draws in which the target "
+            "state's probability meets a stated threshold, with its binomial standard error"
         ),
         limits="Monte Carlo over declared uncertain rows only; EVPI deferred.",
     ),

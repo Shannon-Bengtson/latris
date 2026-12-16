@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from latris.exporters._format import actor_name as _actor_name
@@ -18,6 +19,13 @@ from latris.schema import (
     Substrate,
 )
 from latris.schema.ids import id_timestamp
+
+
+def stamp(when: datetime) -> str:
+    """When something was last updated, with its time and time zone ("11 Dec 2026, 22:10 UTC"): a date
+    alone, in UTC, reads as a day behind to a reader whose day has already turned."""
+    utc = (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(UTC)
+    return f"{utc.day} {utc:%b %Y, %H:%M} UTC"
 
 
 def md_escape(text: str) -> str:

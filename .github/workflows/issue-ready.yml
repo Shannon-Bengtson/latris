@@ -1,0 +1,56 @@
+name: Ready (called)
+
+# The founder's `/ready` comment: approve tasks for the backlog agents
+# (scripts/issue_gate.py ready; CLAUDE.md → "Who may do what"). Each repo
+# that takes tasks has a small ready.yml that calls this when the repository
+# owner comments `/ready` on an issue; this file holds the job once.
+#
+# It counts only the founder's own comment: the owner's account, made in
+# GitHub's app or website (not "via" an app, so not from a Claude session),
+# without an agent's line; the script checks that again. It approves the
+# `proposed` issues the comment names (`/ready #12 #14`), or those a `shape`
+# issue lists, or the issue it is on, each only if it is written as a task:
+# `agent-ready` in place of `proposed`, labelled by this workflow. It answers
+# with what it approved, what it refused and why, and the queue's size. It
+# labels issues of the calling repository only, and runs no code but the
+# script.
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: "The issue the comment is on, in the calling repository"
+        required: true
+        type: number
+      comment:
+        description: "The comment's id"
+        required: true
+        type: number
+
+permissions: {}
+
+jobs:
+  ready:
+    name: ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write   # the labels and the answer
+    steps:
+      - name: Checkout the script (latris main)
+        uses: actions/checkout@v7
+        with:
+          repository: Shannon-Bengtson/latris
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/issue_gate.py
+            scripts/release_report.py
+          sparse-checkout-cone-mode: false
+
+      - name: Approve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          COMMENT: ${{ inputs.comment }}
+        run: python3 scripts/issue_gate.py ready --repo "$GITHUB_REPOSITORY" --issue "$ISSUE" --comment "$COMMENT"

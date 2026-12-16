@@ -12,8 +12,8 @@ name: CI alarm
 #                             `flaky` issue, or a comment on its open one
 #   passed                    an open `ci-red` issue is closed
 #
-# Only runs on the default branch count: started by a push, the weekly
-# schedule (the full matrix) or by hand there. A pull request's run never
+# Only runs on the default branch count: started by a direct push or by hand
+# there (a merged pull request's commit runs nothing). A pull request's run never
 # does, whatever its branch is called, so nothing a pull request's logs say
 # reaches an issue. A release's own tests are reported by publish.yml.
 #

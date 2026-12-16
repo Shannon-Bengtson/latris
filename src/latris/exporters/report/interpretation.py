@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from latris.exporters.report.context import ANSWER_FIRST, INTERPRETATION_REST, md_escape, model_type_name
+from latris.exporters.report.context import ANSWER_FIRST, INTERPRETATION_REST, md_escape, model_type_name, stamp
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
 
@@ -124,7 +124,7 @@ def render_interpretation(
             }.get(s.generation_state, s.generation_state)
             if stale:
                 state_marker += ", out of date"
-            out.append(f"_State: {state_marker} · last updated {s.updated_at.date().isoformat()}_")
+            out.append(f"_State: {state_marker} · last updated {stamp(s.updated_at)}_")
             out.append("")
 
     return out
@@ -200,7 +200,7 @@ def render_reader_interpretation(paths: ProjectPaths, *, model_type: str | None 
         (False, True): " was written or edited by a person",
     }.get((drafted, edited), "")
     when = max(s.updated_at for s in written)
-    note = [f"_The interpretation in this report{who}. Last updated {when.day} {when:%b %Y}._", ""]
+    note = [f"_The interpretation in this report{who}. Last updated {stamp(when)}._", ""]
     # After the answer when there is one, else ahead of the first section shown.
     first = next(c for c in ("interpretation", "interpretation_analysis", "interpretation_confidence") if c in chunks)
     chunks[first] = chunks[first] + note if first == "interpretation" else note + chunks[first]
