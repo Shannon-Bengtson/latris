@@ -25,6 +25,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   module plus the central entries (ARCHITECTURE.md → "Adding a
   formalism"; `tests/test_new_formalism.py` holds it). What comes next is in
   [`docs/engineering/ROADMAP.md`](./docs/engineering/ROADMAP.md).
+- [`src/latris/step_templates/`](./src/latris/step_templates/) — starter data steps, one
+  plain function per file, copied into a project when used: they import nothing of Latris
+  (docs/engineering/DATA.md → "Templates"; the convention is at the top of the package).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
   (the list, with each one's source, is [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md)) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library
@@ -35,10 +38,6 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md):
   the record of each one's source and how it was checked, the errors found in
   the sources, and the gaps found in Latris.
-- [`src/latris/step_templates/`](./src/latris/step_templates/) — the starter
-  steps Latris ships for preparing data, one file each, copied into a project
-  when used, so each imports nothing of `latris` (docs/engineering/DATA.md →
-  "Templates"; the package's docstring has the convention).
 - [`tests/`](./tests/) — pytest suite mirroring the package layout.
   Hermetic — env-var git identity, commit signing off, and
   `LATRIS_AI_MOCK=1`; no network or real keys required.
