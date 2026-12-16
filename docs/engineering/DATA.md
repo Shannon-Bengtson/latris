@@ -1,0 +1,357 @@
+# Data — design
+
+*Status: agreed direction (2026-12-16), built in the stages at the end of this page; none is built
+yet. What exists today is in "What this replaces". The order of work is
+[#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
+
+## The position
+
+**Latris is where you prepare data for a model.** Each step is code: a person's, an AI's, or a
+template's. Latris runs it, shows what it produced, records what ran on what, and ties the result to
+the model and its review. Work done elsewhere can come in, marked as claimed rather than recorded.
+
+Latris runs the processing; it doesn't prescribe it. There is no fixed set of operations to choose
+from: a step is any Python function. That is what keeps this finite. The operations people need have
+no end; the things Latris does around a step do:
+
+| | |
+|---|---|
+| **Yes** | running steps; a record of each run; the identity of data and code; a view of every step's output; tests on steps; review; binding outputs to factors; the trace in the report; a small set of template steps |
+| **No** | a general library of operations; managed compute or scheduling; a GIS; a data catalogue |
+| **At first** | Python only; data that feeds a model |
+
+**What a recorded step is, and isn't.** It is captured and reviewable: which code ran, on which data,
+with which settings, in which environment, producing what, and who has looked at it. It is not
+thereby correct ("A recorded step that was wrong", below) and not thereby reproducible ("The identity
+of data"). Latris claims what the record supports and no more. As with models
+([MODEL_TESTING.md](MODEL_TESTING.md)), it never calls data validated.
+
+**Who it is for first.** Someone who doesn't read Python and has an AI write the steps. So a step has
+to be reviewable by its behaviour (its views, checks and tests), not only by its code. The code is
+always there to read.
+
+## The shape
+
+```
+datasets ──▶ recipe: step ─▶ step ─▶ step ──▶ outputs ──bound to──▶ factors in the model
+(provenance)        each step: a function, its run record, a view of its output, its tests, its review
+```
+
+One system handles all data: a table typed in by hand, a CSV, a gridded NetCDF field, a set of
+polygons. Three data types have views and identities of their own: a **table** (pandas), a **grid**
+(xarray) and **shapes** (geopandas).
+
+## No data in git
+
+Git holds what a person wrote or decided: recipes, step code, the registration of each dataset, run
+records, bindings, tests. It never holds data. Data lives in a **store**:
+
+- **Content-addressed.** An object is named by the fingerprint of its content, so the same bytes are
+  stored once, and a name can't point at changed bytes.
+- **Local, with an optional remote.** The local store sits beside the project, outside git. A remote
+  is a folder, a bucket or any place a filesystem library can reach; `push` and `pull` copy the
+  objects a project's commit refers to. This is the pattern DVC and Git LFS use: a pointer in git,
+  the bytes in an object store.
+- **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
+  keeps the history. A derived output's version is the fingerprint of the step run that made it. A
+  name ("as submitted") can be given to any of them.
+
+A project cloned without its data still opens, reads and reports. Only a run that needs missing bytes
+stops, naming what is missing and where it came from. Bytes that don't match their fingerprint are
+never used quietly.
+
+## Datasets
+
+A dataset is the data a project starts from: a file or a folder registered with Latris. (A *source*
+in Latris is a cited reference; a dataset can cite one.) It is registered by Latris, not opened by a step: where it came from, its fingerprint, when it
+was retrieved, its licence and citation, and its metadata. The metadata follows the standards that
+exist: Frictionless Table Schema for tables (columns, types, units, missing-value markers); the CF
+conventions for grids (dimensions, units, calendar), read from the file where it follows them;
+extent and coordinate system as STAC writes them for anything spatial.
+
+A dataset made elsewhere (a notebook, a GIS, an existing pipeline) is registered the same way, with
+what produced it. Its lineage is **claimed**: Latris has the person's word, not a record. This is the
+`imported` origin a result computed elsewhere already has.
+
+## Steps
+
+A step is a plain Python function in the project, committed with it. It takes data and settings and
+returns data. Its docstring says in words what it does and which choices it makes. It uses no
+decorator, Latris's or anyone else's, so the file runs without Latris.
+
+### A recorded step that was wrong
+
+An anomaly step written while designing this:
+
+```python
+def anomaly(temperature, climatology):
+    """Daily temperature minus the day-of-year climatology.
+    29 February uses the climatology for day 60 (the mean of all 29 Februaries in the baseline)."""
+    doy = temperature.time.dt.dayofyear
+    return temperature - climatology.sel(dayofyear=doy)
+```
+
+Day 60 is 29 February in a leap year and 1 March in any other, so from March on every day-of-year
+mixes two calendar dates; the docstring says something the code doesn't do. On a series whose
+temperature depends only on the calendar day (true anomaly: zero), it is wrong on 1,824 of 2,192 days,
+by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zero everywhere. So:
+
+1. A docstring is a description, not a contract.
+2. Recording a step doesn't make it right: the record would have been complete.
+3. Views and summary statistics miss errors of meaning. A test with a known answer caught it.
+4. Someone who can't read the code can't confirm the docstring; their review is of behaviour.
+
+### Checks and tests
+
+- **A check** is a condition on every run's output: nothing became missing, the units are as stated,
+  every date found its climatology day, no row was duplicated by a join. A failed check stops the
+  step's output being used without a person's say.
+- **A test** is the Test stage applied to a step ([MODEL_TESTING.md](MODEL_TESTING.md)): what to
+  give the step, what to read from its output, and a criterion that holds or doesn't. The same kinds
+  apply, because a step, like a model, turns inputs into outputs: `direction` and `monotonic` (more
+  rainfall never lowers the catchment total), `magnitude` (a share stays between 0 and 1),
+  `extreme-condition` and `limiting-case` (a temperature that depends only on the calendar day has an
+  anomaly of zero: the test above). The same rules hold: a test is a target with its own provenance;
+  a run stands only while the test and the step are as they were; a changed criterion is a different
+  test; a failure a person accepts is a decision about it. The report says which steps have tests and
+  which have none.
+
+## The recipe
+
+A recipe is a committed file that names each step, the function it runs, where each of its data
+inputs comes from, and its settings. The CLI, the chat and an app write it; nobody has to by hand.
+
+```yaml
+datasets:
+  temperature: era5_t2m_daily          # a registered dataset, by its name
+  basins: basin_outlines
+steps:
+  climatology:
+    run: steps/climatology.py:daily_climatology
+    inputs: {temperature: temperature}
+    params: {baseline: [1991, 2020], feb29: own-day}
+  anomaly:
+    run: steps/anomaly.py:anomaly
+    inputs: {temperature: temperature, climatology: climatology}
+  regional:
+    run: steps/zonal.py:area_weighted_mean
+    inputs: {field: anomaly, zones: basins}
+    key: [basin, time]
+  regional_lag3:
+    run: steps/lag.py:lag
+    inputs: {table: regional}
+    params: {column: anomaly, by: basin, order: time, periods: 3, gap: refuse}
+    key: [basin, time]
+outputs: [regional, regional_lag3]
+```
+
+- **A step has a name, unique in its recipe**: what other steps, bindings, tests and reviews refer
+  to. One function can serve several steps.
+- **`inputs` are data and `params` are settings.** Every argument of the function is one or the
+  other, or has a default; a recipe whose wiring doesn't fit the function is refused.
+- **`key`** says what identifies a row (`id`, a feature). A view of what changed needs it.
+- **`outputs`** are the steps whose results a full run keeps, and the ones that can be bound.
+- A recipe is a graph: steps branch and join. A list is how one output's lineage is shown.
+
+**A hand edit is a step.** Correcting a cell, adding a row: a step with the correction and its
+reason, so it survives a refreshed dataset and the report can say what was changed by hand, and why.
+
+## Running a recipe
+
+The runner is Latris's own. It runs the steps an output needs, in order, and
+writes a record for each. Ordering steps is the easy part; these are the hard ones.
+
+### What ran: four identities
+
+| Identity | Covers | Doesn't cover |
+|---|---|---|
+| **Data** | every input and output, by a fingerprint defined for its type | types Latris doesn't know |
+| **Settings** | the step's `params`, exactly | |
+| **Code** | the step's file and every project file it imports, directly or through others; the project's commit, and whether anything was uncommitted | code loaded dynamically; compiled libraries |
+| **Environment** | the Python version, the platform, every installed package and its version | how those packages were built |
+
+A step's **fingerprint** is the four together, with the version of the runner's own rules. A stored
+result is reused only when the whole fingerprint matches.
+
+### The identity of data
+
+A fingerprint needs one defined way of turning data into bytes, for each type: a table's columns,
+types and values, in row and column order; a grid's variables with their dimensions, coordinates and
+attributes; shapes' geometries and attributes, in feature order. Anything else gets a weak fingerprint
+only: it can pass between steps, but can't be a recipe's output, be bound to a factor, or have a view
+beyond a summary.
+
+Two results are compared at two levels, and a report says which was reached: **identical** (the
+fingerprints match) or **equivalent** (the same structure, values within a stated tolerance). A replay
+on another machine is expected to reach equivalent; identical is reported when it happens, never
+promised.
+
+A lazy grid (dask) isn't computed until asked for. In a full run, a step whose output is never
+computed for its own sake has no fingerprint or statistics, and its record says so; `keep` on the step
+forces it.
+
+### What a step read: observed, not guaranteed
+
+Python's audit hook sees some reads and not others. Measured:
+
+| How a step reads | Seen |
+|---|---|
+| `open()`, `pandas.read_csv`, `numpy.loadtxt`; starting a subprocess; a network connection | yes |
+| `pandas.read_parquet` (pyarrow); NetCDF through `h5netcdf` and `h5py`; a file read inside a child process | no |
+
+(Not measured yet: dask's distributed workers, Zarr, shapefiles through `pyogrio`.) So a record
+states one of two things, and which:
+
+- **Observed.** On a person's own machine the record lists the undeclared reads the runner saw, and
+  says it cannot see them all. Evidence, not a guarantee, and not a security boundary.
+- **Isolated.** Where the step runs with only its declared inputs present and no network, it could
+  not have read anything else.
+
+The design makes the declared route the easy one: a step is handed loaded data and has no reason to
+open a file.
+
+### The record
+
+One per step, per run: the four identities; the output's fingerprint, type, shape and statistics; the
+checks; what the runner observed and whether the run was isolated; who ran it, where, when, for how
+long. The record doesn't depend on Latris's runner having written it: another writer (an import from
+a notebook or a pipeline) writes the same record, saying what it could and couldn't establish. It
+follows OpenLineage where that fits.
+
+### Where it runs
+
+Running a recipe is the command line's: no server route runs a project's step code, so a server that
+hosts Latris for other people runs none unless whoever hosts it adds a way to, isolated.
+
+Wherever the CLI does: a laptop over a small working extent, a cluster over everything (dask inside
+the steps). Same recipe, same record. A **working run** computes, keeps and shows every step; a
+**full run** computes and stores the outputs and the steps marked `keep`.
+
+## Seeing each step
+
+Views go by data type, not by operation.
+
+| Type | The output | What changed, where rows, cells or features can be matched |
+|---|---|---|
+| Table | rows, columns, each column's statistics | rows added and removed, cells changed, statistics before and after |
+| Grid | a map at a chosen time, a time series at a chosen cell, statistics (weighted by cell area on a latitude–longitude grid) | before, after and difference maps |
+| Shapes | a map with the attribute table | features added, removed or changed |
+
+- **A view of change needs something to match on**: a table's `key`, two grids' equal dimensions and
+  coordinates, shapes' `id`. A sorted table has the same shape and every row has moved. Without a
+  match, input and output are shown side by side and it isn't called a change.
+- **Exact and sampled are kept apart.** Over the whole output: statistics, checks, how many rows or
+  cells changed, the largest changes and where they are. Sampled, and labelled so: the maps and tables
+  on a screen. A rare, local change a sampled map would miss is in the list of largest changes, and
+  the view opens there.
+- **A draft step**, a new or edited one, is run on the working extent and shown before it joins the
+  recipe: kept or discarded. A step an AI writes arrives as a draft.
+- **The same numbers reach the CLI and the chat**, so an AI that adds a step reads what it did.
+- A step can declare its own view where the default isn't the one that makes it reviewable.
+
+The library computes what a view shows and writes it as a file anyone can open; an app draws it its
+own way.
+
+## Trust
+
+Evidence about a step, in separate dimensions, because they are separate claims:
+
+| | Says | Doesn't say |
+|---|---|---|
+| **Integrity** | the inputs matched their fingerprints | that the inputs are right |
+| **Execution** | recorded by the runner (observed or isolated); replayed elsewhere to identical or equivalent; or only claimed | that the code is correct |
+| **Implementation** | an unmodified template with its tests; or the step's own tests and checks pass | that the tests cover every case |
+| **Review** | a named person reviewed this step, by reading its code or by its behaviour | that it suits this model |
+| **Acceptance** | a named person accepted this output for this purpose: bound to this factor, in this model, and why | that no better choice exists |
+| **Origin** | who wrote it: a person, an AI, a template | anything about quality |
+
+A review is of a step's definition: its code, settings, docstring, checks and key. Changing any of
+them clears it. A different environment doesn't (or every upgrade would clear everything): the step is
+shown as reviewed under one set of versions and run under another, and a replay settles whether it
+mattered. Acceptance is cleared when the step, anything upstream of it, or the binding changes.
+
+**This is the provenance rule Latris has** ([PROVENANCE.md](PROVENANCE.md)), not a second one. A
+step, a recipe's output and a binding become targets. A step's origin and `checked` are the fields
+every target carries; a change clears the check, as a change to a dataset does today. Acceptance is a
+sign-off about a binding. "We took 1991–2020 as the baseline because…" is a decision about a step; a
+reviewer's objection is a challenge. Integrity and execution are facts of a run, and live on its
+record.
+
+## Binding outputs to factors
+
+Each analysis is told its columns separately today: effect estimation matches columns to factors each
+time, a test against data keeps its own map from factor to column, SD calibration another. A
+**binding** says it once: this factor is measured by this column of this recipe output, in these
+units. Analyses and tests read it; the units are checked against the factor's; it is what acceptance
+is about; and the report traces it, **factor → output → steps and their review → datasets**, and says
+which factors rest on data and which on judgement alone.
+
+## Templates
+
+Latris ships a few starter steps, each with its tests, its checks and its choices written down. Using
+one copies it into the project, so a project holds every line it runs and a later Latris can't change
+it underneath. A record says "from template X, version N, unmodified" by comparing code, or "edited
+from", with the edit. A template claims a tested behaviour over the inputs it says it supports, and
+nothing wider.
+
+The set stays small and grows when someone needs one. It starts with today's data operations (below)
+and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
+over regions, a lag by place and time.
+
+## What this replaces
+
+Today's data system (`schema/datasets.py`, `data_actions.py`, `data_versions.py`,
+`operations/datasets.py`, `_data_engine.py`, `server/routes/datasets.py`) holds CSV and TSV files
+committed to git, a set of operations that rewrite the file in place, an action log that describes
+itself as "informational, not a replay mechanism", and versions that are git commits. All data
+handling moves to the one system above, and this goes:
+
+- **Datasets** keep their name and move into the store. Data leaves git.
+- **The operations** become template steps. Those that depend on order (`lag_lead`, `difference`,
+  `rolling_window`, `pct_change`, `cumulative_sum`) work on row order today, neither sorting by time
+  nor grouping by place, so in a table of stations by date one station's first lag is the previous
+  station's last value. As templates they take the column to order by and the column to group by, and
+  say what they do at a gap.
+- **Edits in place, the action log, and restore by checkout** go: a recipe is the definition, undo is
+  removing a step, a version is a fingerprint.
+- **The operations become commands.** Today only `data add`, `list`, `show` and `remove` are; the
+  rest are routes an app calls, so an agent or the CLI can't prepare data at all.
+
+This is a breaking change to stored projects, accepted: the schema migration removes the old data
+files and says so. No attempt is made to turn an old action log into a recipe.
+
+## Stages
+
+Each piece of work is an issue; [#373](https://github.com/Shannon-Bengtson/latris/issues/373) holds the order and what waits on what. A stage's commands go
+into the worked example and its help topic with it.
+
+| | Stage | Done looks like | Issues |
+|---|---|---|---|
+| 1 | **A store, and steps to run** | An object is named by its content's hash and kept outside git; every operation kept is a template with a test against an independently worked answer, and the order-dependent ones are right on a two-station table | [#355](https://github.com/Shannon-Bengtson/latris/issues/355), [#356](https://github.com/Shannon-Bengtson/latris/issues/356), [#357](https://github.com/Shannon-Bengtson/latris/issues/357) |
+| 2 | **Recipes and the runner, for tables** | A recipe of several steps runs; changing a setting, a line of step code, or a package version each changes a step's fingerprint; an unchanged rerun is served from the store; a recipe whose wiring doesn't fit its functions is refused; each step has its record; a recipe is built by command; objects round-trip to a remote | [#358](https://github.com/Shannon-Bengtson/latris/issues/358), [#359](https://github.com/Shannon-Bengtson/latris/issues/359), [#360](https://github.com/Shannon-Bengtson/latris/issues/360), [#362](https://github.com/Shannon-Bengtson/latris/issues/362), [#361](https://github.com/Shannon-Bengtson/latris/issues/361) |
+| 3 | **One system** | Registering a file puts its bytes in the store and a registration in git; no data file is tracked; every analysis reads through one loader and records the fingerprints it read; the old engine, action log, versions and their routes are gone (`cross-repo`) | [#363](https://github.com/Shannon-Bengtson/latris/issues/363) |
+| 4 | **Seeing and reviewing each step** | For a table: the output view, the change view with a key, exact statistics and the largest changes; a draft step shown, then kept or discarded; a step is a provenance target; a step test of each kind that applies runs, and the calendar test above fails on the day-of-year anomaly | [#364](https://github.com/Shannon-Bengtson/latris/issues/364), [#365](https://github.com/Shannon-Bengtson/latris/issues/365), [#366](https://github.com/Shannon-Bengtson/latris/issues/366), [#367](https://github.com/Shannon-Bengtson/latris/issues/367) |
+| 5 | **Bindings and the trace** | A model with bound factors; estimation, calibration and tests against data read the binding; the report shows factor → output → steps and their review → datasets | [#368](https://github.com/Shannon-Bengtson/latris/issues/368), [#369](https://github.com/Shannon-Bengtson/latris/issues/369) |
+| 6 | **Grids and shapes** | Fingerprints and views for both | [#370](https://github.com/Shannon-Bengtson/latris/issues/370), [#371](https://github.com/Shannon-Bengtson/latris/issues/371) |
+| 7 | **The first whole case** | The spatial templates; one worked example from gridded fields and polygons to a bound table; the table of what the runner observes, completed | [#372](https://github.com/Shannon-Bengtson/latris/issues/372) |
+
+## Decided since
+
+- **The store is Latris's own**: small, content-addressed, over the filesystem, with remotes through
+  a filesystem library. The on-disk format stays ours (SCHEMA_NOTES.md → "On-disk format is ours, by
+  design").
+- **Dependencies are optional extras**: `pyarrow` with the data extra; a filesystem library for
+  remotes; `xarray` with its readers for grids; `geopandas` with its readers for shapes.
+- **The stored formats and command names** are written into each issue and confirmed, or changed, at
+  its pull request.
+- **Which operations become templates**: all of today's except the derived-column expression, which
+  is a step someone writes.
+
+## Considered and not taken
+
+- **A fixed vocabulary of tested operations** that an AI composes but never writes. Every list of
+  operations invites the next one, and mature tools already cover them.
+- **A workflow library (Hamilton) as the runner.** It orders functions into a graph well; that is the
+  easy part, and its harder features aren't needed yet. Steps stay plain functions, so this can be
+  looked at again.
+- **Small data committed, large data referenced.** Two rules where one will do.

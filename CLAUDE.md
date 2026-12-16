@@ -244,6 +244,18 @@ writes them; `scripts/issue_gate.py` checks them):
 - `## Out of scope`
 - `## Rests on`: the decisions and docs it follows, linked, or "none".
 
+A task that needs another task's work first also has `## Waits on`: the
+issues it builds on, by number (`#12`, or `latris#12` from a sibling), and
+nothing else under that heading. **`agent-ready` means the founder is no
+longer needed, not that the task can start tonight**: a waiting task is
+approved like any other, and `issue_gate.py candidates` offers it only once
+every issue it names is closed. So a series is written and approved in one
+go, and builds in order as each batch is merged: merging a stage is all the
+next one needs. An approval made with `/ready` or in a session records a
+fingerprint of the task's text, so comments, mentions and labels on a task
+while it waits don't undo it; only a change to its text does. The queue
+line and `/ready`'s reply say what can start now and what waits its turn.
+
 It fits one night and one piece of the nightly batch; bigger work is split
 into several. A correction goes into the body, not only into a comment. The
 issues a workflow opens (`ci-red`, `flaky`, `release-failed`) keep their
