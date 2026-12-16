@@ -143,8 +143,10 @@ reads in the batch's pull request, so write them for a person, not a reviewer:
 Then:
 
 - Besides a `decision` issue for a significant choice (above), file an issue only for a bug you
-  reproduced or a follow-up this work needs: labelled `proposed` and `agent:found`, written as a
-  task, after searching open and recently closed issues (add to a match instead), at most three in
+  reproduced or a follow-up this work needs: written from the template and opened with
+  `python scripts/issue_gate.py propose … --label bug --label agent:found` (or `enhancement`),
+  which opens it `proposed` or refuses and says what is missing; never with a bare API call. First
+  search open and recently closed issues (add to a match instead), at most three in
   a run. Never label anything `agent-ready`. Everything else you noticed goes under `## Noticed`.
 - Don't open a pull request, merge, ask for a review, start a workflow, bump the version or
   release.

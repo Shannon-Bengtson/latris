@@ -309,3 +309,35 @@ def test_the_queue_line_tells_what_can_start_from_what_waits(monkeypatch):
     monkeypatch.setattr(issue_gate, "_issue", lambda _repo, n: {"state": "closed" if n == 7 else "open"})
     line = issue_gate.queue_line(repo)
     assert line.startswith("2 `agent-ready` issues can start now") and "1 more is approved" in line
+
+
+def test_the_template_is_not_a_task_until_it_is_filled_in():
+    """The template holds every heading the gate asks for, and counts as empty until each hint is replaced."""
+    blank = issue_gate.template()
+    assert issue_gate.missing(blank, []) == list(issue_gate.SECTIONS)
+    filled = blank
+    for name, hint in issue_gate.HINTS.items():
+        filled = filled.replace(hint, f"Something real about {name.lower()}.")
+    assert issue_gate.missing(filled, []) == []
+    ok = lambda _repo, _n: True  # noqa: E731
+    left = issue_gate.unfit("A task", filled, ["enhancement"], "o/latris", ok)
+    assert len(left) == 1 and "Waits on" in left[0]  # the hint under Waits on: name issues or delete it
+    done = filled.replace(issue_gate.WAITS_HINT, "#12.")
+    assert issue_gate.unfit("A task", done, ["enhancement"], "o/latris", ok) == []
+    assert issue_gate.unfit("A task", filled.split("## Waits on")[0], ["bug"], "o/latris", ok) == []
+
+
+def test_a_task_that_is_not_fit_is_not_opened(monkeypatch, capsys):
+    sent = []
+    monkeypatch.setattr(issue_gate.release_report, "_gh", lambda *a, **k: sent.append((a, k)) or "{}")
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, n: {"number": n} if n == 12 else {})
+    short = TASK.replace("## Out of scope\nThe GUI.\n", "")
+    assert issue_gate.propose("o/latris", "A task", short, ["enhancement"], check=False) == 1
+    assert "`## Out of scope`" in capsys.readouterr().err
+    assert issue_gate.propose("o/latris", "A task", TASK, [], check=False) == 1  # no kind
+    assert issue_gate.propose("o/latris", "A task", TASK, ["bug", "agent-ready"], check=False) == 1
+    assert issue_gate.propose("o/latris", "A task", TASK + "\n## Waits on\n\n#99.\n", ["bug"], check=False) == 1
+    assert issue_gate.propose("o/latris", " ", TASK, ["bug"], check=False) == 1
+    assert sent == []  # nothing was opened, whatever was wrong
+    assert issue_gate.propose("o/latris", "A task", TASK + "\n## Waits on\n\n#12.\n", ["bug"], check=True) == 0
+    assert sent == []  # --check opens nothing either
