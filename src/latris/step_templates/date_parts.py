@@ -10,6 +10,7 @@ TEMPLATE = "date_parts"
 VERSION = 1
 
 _PARTS = ("year", "quarter", "month", "day", "dayofweek", "dayofyear", "hour", "minute")
+_ACCESSORS = {"dayofweek": "day_of_week", "dayofyear": "day_of_year"}
 
 
 def date_parts(
@@ -29,8 +30,8 @@ def date_parts(
 
     - The dates are read value by value (pandas' ``format="mixed"``, month before day when it can't
       tell) unless ``date_format`` gives one format for all. A column of plain numbers is refused
-      unless ``date_format`` says how to read them (such as '%Y%m%d'): pandas would read them as
-      nanoseconds since 1970. Dates in different time zones are refused.
+      unless ``date_format`` says how to read them (such as '%Y%m%d'; each number is then read
+      as its digits): pandas would read them as nanoseconds since 1970. Dates in different time zones are refused.
     - A value that can't be read as a date is refused, naming it, unless ``invalid="missing"``; a
       missing value gives missing parts. The parts are whole numbers.
     - A part's column that already exists is refused unless ``overwrite=True``. The date column
@@ -50,7 +51,10 @@ def date_parts(
             f"{column!r} holds plain numbers, not dates. Give date_format (such as '%Y%m%d') to read them."
         )
     try:
-        dates = pd.to_datetime(series, errors="coerce", format=date_format or "mixed")
+        readable = series
+        if date_format is not None and pd.api.types.is_numeric_dtype(series):
+            readable = series.map(lambda v: v if pd.isna(v) else str(int(v)) if float(v).is_integer() else str(v))
+        dates = pd.to_datetime(readable, errors="coerce", format=date_format or "mixed")
     except (ValueError, TypeError) as exc:
         raise ValueError(f"{column!r} can't be read as dates: {exc}") from exc
     if not pd.api.types.is_datetime64_any_dtype(dates):
@@ -65,5 +69,5 @@ def date_parts(
         raise ValueError(f"Columns {clashes} exist. Pass overwrite=True to replace them.")
     result = table.copy()
     for part, name in zip(wanted, names, strict=True):
-        result[name] = getattr(dates.dt, part).astype("Int64")
+        result[name] = getattr(dates.dt, _ACCESSORS.get(part, part)).astype("Int64")
     return result

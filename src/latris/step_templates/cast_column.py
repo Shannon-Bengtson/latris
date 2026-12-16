@@ -42,8 +42,11 @@ def _convert(series: pd.Series, to: str, date_format: str | None) -> pd.Series:
             raise ValueError(
                 "The column holds plain numbers, not dates. Give date_format (such as '%Y%m%d') to read them."
             )
+        readable = series
+        if date_format is not None and pd.api.types.is_numeric_dtype(series):
+            readable = series.map(lambda v: v if pd.isna(v) else str(int(v)) if float(v).is_integer() else str(v))
         try:
-            dates = pd.to_datetime(series, errors="coerce", format=date_format or "mixed")
+            dates = pd.to_datetime(readable, errors="coerce", format=date_format or "mixed")
         except (ValueError, TypeError) as exc:  # values in different time zones
             raise ValueError(f"The column can't be read as dates: {exc}") from exc
         if not pd.api.types.is_datetime64_any_dtype(dates):
@@ -76,8 +79,8 @@ def cast_column(
       true and false values and the numbers 0 and 1.
     - ``date`` reads each value on its own (pandas' ``format="mixed"``, month before day when it
       can't tell) unless ``date_format`` gives one format for all. A column of plain numbers is
-      refused unless ``date_format`` says how to read them, since pandas would read them as
-      nanoseconds since 1970.
+      refused unless ``date_format`` says how to read them (each number is then read as its
+      digits), since pandas would read them as nanoseconds since 1970.
     """
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")

@@ -298,6 +298,13 @@ The set stays small and grows when someone needs one. It starts with today's dat
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
 over regions, a lag by place and time.
 
+The templates are in `src/latris/step_templates/`, one file each. The package's docstring states the
+convention every one follows (one function, `TEMPLATE` and `VERSION`, no import of `latris`, settings
+keyword-only, the input never changed, every choice in the docstring), and `tests/step_templates/`
+holds it. Hand edits are templates too, and find a row by its key, never by its position, so an edit
+still finds its row after rows before it are added, removed or sorted. A derived column has no
+template: it is a step someone writes.
+
 ## What this replaces
 
 Today's data system (`schema/datasets.py`, `data_actions.py`, `data_versions.py`,

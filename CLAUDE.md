@@ -35,6 +35,10 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md):
   the record of each one's source and how it was checked, the errors found in
   the sources, and the gaps found in Latris.
+- [`src/latris/step_templates/`](./src/latris/step_templates/) — the starter
+  steps Latris ships for preparing data, one file each, copied into a project
+  when used, so each imports nothing of `latris` (docs/engineering/DATA.md →
+  "Templates"; the package's docstring has the convention).
 - [`tests/`](./tests/) — pytest suite mirroring the package layout.
   Hermetic — env-var git identity, commit signing off, and
   `LATRIS_AI_MOCK=1`; no network or real keys required.

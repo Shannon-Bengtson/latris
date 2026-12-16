@@ -48,7 +48,7 @@ def rank(
 
     Tied values are ranked by ``method``: ``average`` (the default; two tied for 2nd and 3rd both
     get 2.5), ``min`` (both 2), ``max`` (both 3), ``first`` (in the table's row order: 2 then 3) or
-    ``dense`` (both 2, and the next value 3). Other choices: a missing value has no rank and stays
+    ``dense`` (both 2, and the next value 3). Choices made: a missing value has no rank and stays
     missing; ``average`` gives decimals, the others whole numbers. The result replaces the column
     unless ``target`` names a new one (writing over another existing column is refused unless
     ``overwrite=True``). The column must hold numbers (rank text after encoding it).

@@ -52,7 +52,7 @@ def remove_outliers(
       mean. The standard deviation divides by n - ``ddof``; ``ddof=1``, the default, is the sample
       standard deviation. A column with no spread, or too few values to measure one, has no outliers.
 
-    Other choices: the mean, percentiles and standard deviation are of the values that aren't
+    Choices made: the mean, percentiles and standard deviation are of the values that aren't
     missing; a row whose value is missing is kept. The column must hold numbers. The rows kept are
     numbered from 0 again.
     """
