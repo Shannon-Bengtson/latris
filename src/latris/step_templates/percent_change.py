@@ -1,0 +1,212 @@
+"""Step template ``percent_change``: each row's change from an earlier row of its group, as a fraction.
+
+Shipped by Latris (``latris.step_templates``); it imports nothing from Latris, so a copy in a project
+runs with pandas alone.
+"""
+
+from __future__ import annotations
+
+import numbers
+
+import pandas as pd
+
+TEMPLATE = "percent_change"
+VERSION = 1
+
+
+def percent_change(
+    table,
+    *,
+    column=None,
+    order=None,
+    by=None,
+    periods=1,
+    every=None,
+    gaps="refuse",
+    target=None,
+):
+    """Add a column holding each row's change from ``periods`` steps earlier, as a fraction of the earlier value.
+
+    - The result is ``(value - earlier) / earlier``: 0.25 means a quarter more, -0.5 half as much. It is
+      a fraction, not multiplied by 100.
+    - Where the earlier value is 0 the change is undefined, and the result is missing (not infinite).
+      A missing value on either side gives a missing result.
+    - ``column`` must hold numbers; it is not converted, and text in it is refused.
+    - Rows are put in sequence by ``order`` (required) within each group of ``by`` (optional: one
+      column or a list). The earlier value never comes from another group: the first rows of a group
+      have none, and their result is missing.
+    - With ``every`` (the spacing of ``order``: a number, or a pandas offset such as ``"1D"`` for
+      dates), a step is ``every``, and the result is missing when the group has no row
+      ``periods × every`` earlier (a gap).
+    - Without ``every``, a step is one row of the group. A group whose ``order`` isn't evenly spaced
+      is refused; ``gaps="by-position"`` says counting rows is intended and accepts it.
+    - ``periods`` is a whole number, 1 or more.
+    - The new column is ``target``, by default ``<column>_pct<periods>``; a column of that name already
+      in the table is refused rather than overwritten.
+    - Two rows with the same group and ``order``, or a row with no value there, are refused.
+    - The input is not changed; the output has its rows in the same order, with its index.
+    """
+    name = TEMPLATE
+    if column is None:
+        raise ValueError(f"{name}: give column=, the column of numbers whose change to take")
+    if isinstance(periods, bool) or not isinstance(periods, numbers.Integral) or periods < 1:
+        raise ValueError(f"{name}: periods= must be a whole number of steps, 1 or more (got {periods!r})")
+    groups = _check(table, [column], order, by, every, gaps, name)
+    _numeric(table, column, name)
+    if target is None:
+        target = f"{column}_pct{periods}"
+    _refuse_existing(table, target, name)
+    earlier = _back(table, column, order, groups, every, int(periods)).astype("float64")
+    current = table[column].astype("float64")
+    result = table.copy()
+    result[target] = ((current - earlier) / earlier).where(earlier != 0)
+    return result
+
+
+# --- shared: the same in every order-dependent template (tests/step_templates check it) ---
+
+_GAPS = ("refuse", "by-position")
+
+
+def _as_list(by):
+    """``by`` as a list of column names: none, one, or several."""
+    if by is None:
+        return []
+    if isinstance(by, str):
+        return [by]
+    return list(by)
+
+
+def _check(table, columns, order, by, every, gaps, name):
+    """Refuse a table or settings the template can't answer correctly; return the group columns."""
+    if not isinstance(table, pd.DataFrame):
+        raise ValueError(f"{name}: the data must be a pandas DataFrame, got {type(table).__name__}")
+    if order is None:
+        raise ValueError(f"{name}: give order=, the column that puts the rows in sequence (a date or a number)")
+    groups = _as_list(by)
+    for col in [*columns, order, *groups]:
+        if col not in table.columns:
+            raise ValueError(f"{name}: there is no column {col!r}; the columns are {list(table.columns)}")
+    keys = [*groups, order]
+    for col in columns:
+        if col in keys:
+            raise ValueError(f"{name}: {col!r} is the order or a group column; give another column")
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"{name}: order= and by= name the same column twice: {keys}")
+    if gaps not in _GAPS:
+        raise ValueError(f"{name}: gaps= must be one of {list(_GAPS)} (got {gaps!r})")
+    if every is not None and gaps != "refuse":
+        raise ValueError(f"{name}: gaps= applies only without every=: with every=, a missing step is always a gap")
+    blank = table[keys].isna().any(axis=1)
+    if blank.any():
+        raise ValueError(f"{name}: {int(blank.sum())} row(s) have no value in {keys}; every row needs one")
+    twice = table.duplicated(subset=keys, keep=False)
+    if twice.any():
+        example = table.loc[twice, keys].iloc[0].to_dict()
+        raise ValueError(f"{name}: {int(twice.sum())} rows share their {keys} (one is {example}); each must be one row")
+    if every is not None:
+        _step(table[order], every, 1, order, name)
+    elif gaps == "refuse":
+        _check_even(table, order, groups, name)
+    return groups
+
+
+def _step(values, every, count, order, name):
+    """``count × every`` in the units of the ``order`` column, refusing an ``every`` that doesn't fit it."""
+    if pd.api.types.is_datetime64_any_dtype(values):
+        try:
+            offset = pd.tseries.frequencies.to_offset(every)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"{name}: every= must be a pandas offset for the date column {order!r}, such as '1D' "
+                f"or '1MS' (got {every!r})"
+            ) from exc
+        if offset.n <= 0:
+            raise ValueError(f"{name}: every= must be a positive spacing (got {every!r})")
+        return offset * count
+    if pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values):
+        if isinstance(every, bool) or not isinstance(every, numbers.Real) or not every > 0:
+            raise ValueError(
+                f"{name}: every= must be a positive number for the number column {order!r} (got {every!r})"
+            )
+        return every * count
+    raise ValueError(f"{name}: every= needs an order column of dates or numbers; {order!r} holds {values.dtype}")
+
+
+def _check_even(table, order, groups, name):
+    """Refuse a group whose ``order`` isn't evenly spaced (only asked when ``every`` isn't given)."""
+    values = table[order]
+    numeric = pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values)
+    if not (numeric or pd.api.types.is_datetime64_any_dtype(values)):
+        raise ValueError(
+            f"{name}: {order!r} holds {values.dtype}, so its spacing can't be checked; give "
+            "gaps='by-position' to count rows"
+        )
+    ordered = table.sort_values([*groups, order], kind="mergesort")
+    if groups:
+        steps = ordered.groupby(groups, sort=False)[order].diff()
+        kinds = steps.groupby([ordered[g] for g in groups], sort=False).nunique()
+    else:
+        steps = ordered[order].diff()
+        kinds = pd.Series([steps.nunique()])
+    uneven = kinds[kinds > 1]
+    if len(uneven):
+        where = f" in group {uneven.index[0]!r}" if groups else ""
+        raise ValueError(
+            f"{name}: the rows{where} aren't evenly spaced in {order!r}, so a step of one row would span "
+            "different lengths; give every= (the spacing, such as every='1D' or every=1) so that a "
+            "missing one is a gap, or gaps='by-position' to count rows whatever their spacing"
+        )
+
+
+def _back(table, column, order, groups, every, count):
+    """``column``'s value ``count`` steps earlier in each row's group (later when negative), in the
+    table's row order and with its index; missing where the group has no such row."""
+    keys = [*groups, order]
+    work = table[[*keys, column]].reset_index(drop=True)
+    if every is None:
+        ordered = work.sort_values(keys, kind="mergesort")
+        values = _by_group(ordered, groups, column).shift(count).sort_index()
+    else:
+        earlier = work.copy()
+        earlier[order] = earlier[order] + _step(work[order], every, count, order, "")
+        values = work[keys].merge(earlier, on=keys, how="left", validate="one_to_one")[column]
+    return values.set_axis(table.index)
+
+
+def _by_group(frame, groups, column):
+    """``frame[column]`` grouped by the group columns, as one group when there are none."""
+    keys = groups if groups else [pd.Series(0, index=frame.index)]
+    return frame.groupby(keys, sort=False)[column]
+
+
+def _gap_before(table, order, groups, every):
+    """For each row (in the table's order), whether the step before it in its group is missing.
+
+    Without ``every`` there are no gaps (a step is a row). A group's first row has none before it.
+    """
+    if every is None:
+        return pd.Series(False, index=table.index)
+    keys = [*groups, order]
+    work = table[keys].reset_index(drop=True)
+    ordered = work.sort_values(keys, kind="mergesort")
+    previous = _by_group(ordered, groups, order).shift(1)
+    expected = previous + _step(work[order], every, 1, order, "")
+    gap = previous.notna() & (expected != ordered[order])
+    return gap.sort_index().set_axis(table.index)
+
+
+def _numeric(table, column, name):
+    """Refuse a column that doesn't hold numbers."""
+    values = table[column]
+    if not pd.api.types.is_numeric_dtype(values) or pd.api.types.is_bool_dtype(values):
+        raise ValueError(f"{name}: {column!r} holds {values.dtype}, not numbers; convert it to numbers first")
+
+
+def _refuse_existing(table, target, name):
+    """Refuse to overwrite a column already in the table."""
+    if target in table.columns:
+        raise ValueError(f"{name}: the table already has a column {target!r}; give another target=")
+
+
+# --- end shared ---

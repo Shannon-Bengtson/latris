@@ -294,6 +294,16 @@ it underneath. A record says "from template X, version N, unmodified" by compari
 from", with the edit. A template claims a tested behaviour over the inputs it says it supports, and
 nothing wider.
 
+They live in `src/latris/step_templates/`, one file per template, and follow one convention, written
+at the top of that package: one public function and its `TEMPLATE` name and `VERSION`; nothing imported
+from Latris; data as ordinary arguments and settings keyword-only; the input never changed and the
+output in the input's row order; a docstring that says every choice; a wrong or missing setting
+refused with a `ValueError` that says what to give. The order-dependent ones (`lag`, `difference`,
+`percent_change`, `cumulative_sum`, `rolling`, `fill_missing`) take `order` (required), `by` and
+`every`: a value never comes from another group, two rows for one place and time are refused, and
+without `every` a group whose spacing isn't constant is refused unless `gaps="by-position"` says
+counting rows is meant.
+
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
 over regions, a lag by place and time.
