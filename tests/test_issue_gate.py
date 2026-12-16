@@ -274,3 +274,38 @@ def test_an_approved_task_is_offered_only_once_what_it_waits_on_is_closed():
     still[(repo, 12)] = False
     assert issue_gate.still_waiting(issue, repo, lambda r, n: still[(r, n)]) == ""
     assert issue_gate.still_waiting({"number": 21, "body": TASK}, repo, lambda r, n: True) == ""
+
+
+def test_an_approval_that_recorded_the_text_survives_comments_and_mentions():
+    """A task that waits its turn is commented on and mentioned for days; only a change to its text undoes
+    its approval, where the approval recorded what the text was."""
+    stamp = f"<!-- approved-text {issue_gate.text_print(TASK)} -->"
+    said = issue_gate.APPROVAL_MARK + "\n" + issue_gate.APPROVAL_TEXT + "yes”\n" + stamp + issue_gate.SIGNATURE
+    by_session = [commented(OWNER, "2026-12-11T09:00:00Z", said, app="claude"),
+                  labelled(OWNER, "2026-12-11T09:01:00Z", app="claude")]
+    issue = {"number": 5, "labels": [{"name": "agent-ready"}], "body": TASK}
+    days_later = "2026-12-14T20:00:00Z"
+    assert issue_gate.judge(issue, by_session, OWNER, set(), touched=days_later) == ""
+    assert issue_gate.judge({**issue, "body": TASK + "\r\n"}, by_session, OWNER, set(), touched=days_later) == ""
+    changed = {**issue, "body": TASK.replace("passes", "is skipped")}
+    assert "approving again" in issue_gate.judge(changed, by_session, OWNER, set(), touched="2026-12-11T09:01:10Z")
+    # the /ready workflow's own note does the same; the same words from anyone else count for nothing
+    note = issue_gate.READY_MARK + "\nApproved by the founder's `/ready` on #5.\n" + stamp
+    by_ready = [commented(issue_gate.BOT, "2026-12-11T09:00:00Z", note), labelled(issue_gate.BOT, "2026-12-11T09:00:02Z")]
+    assert issue_gate.judge(issue, by_ready, OWNER, set(), touched=days_later) == ""
+    forged = [commented(OWNER, "2026-12-11T09:00:00Z", note, app="claude"), labelled(issue_gate.BOT, "2026-12-11T09:00:02Z")]
+    assert "approving again" in issue_gate.judge(issue, forged, OWNER, set(), touched=days_later)
+    # the founder's own hand records no text: the older, cautious rule still holds
+    by_hand = [labelled(OWNER, "2026-12-11T09:00:00Z")]
+    assert issue_gate.approved_text(by_hand, OWNER) == ""
+    assert "approving again" in issue_gate.judge(issue, by_hand, OWNER, set(), touched=days_later)
+
+
+def test_the_queue_line_tells_what_can_start_from_what_waits(monkeypatch):
+    repo = "Shannon-Bengtson/latris"
+    ready = [{"number": 20, "body": TASK}, {"number": 21, "body": TASK + "\n## Waits on\n\n#20.\n"},
+             {"number": 22, "body": TASK + "\n## Waits on\n\n#7.\n"}]
+    monkeypatch.setattr(issue_gate, "_open_ready", lambda _repo: ready)
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, n: {"state": "closed" if n == 7 else "open"})
+    line = issue_gate.queue_line(repo)
+    assert line.startswith("2 `agent-ready` issues can start now") and "1 more is approved" in line

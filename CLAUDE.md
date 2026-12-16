@@ -250,7 +250,11 @@ nothing else under that heading. **`agent-ready` means the founder is no
 longer needed, not that the task can start tonight**: a waiting task is
 approved like any other, and `issue_gate.py candidates` offers it only once
 every issue it names is closed. So a series is written and approved in one
-go, and builds in order as each part merges.
+go, and builds in order as each batch is merged: merging a stage is all the
+next one needs. An approval made with `/ready` or in a session records a
+fingerprint of the task's text, so comments, mentions and labels on a task
+while it waits don't undo it; only a change to its text does. The queue
+line and `/ready`'s reply say what can start now and what waits its turn.
 
 It fits one night and one piece of the nightly batch; bigger work is split
 into several. A correction goes into the body, not only into a comment. The

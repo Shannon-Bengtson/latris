@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import subprocess
@@ -55,6 +56,8 @@ BOT = "github-actions[bot]"
 FOUNDER_MARK = "<!-- the-founder-said -->"  # a session passing on the founder's answer (relay)
 APPROVAL_MARK = "<!-- approved-by-the-founder -->"  # a session's approval (approve), and only that
 APPROVAL_TEXT = "Approved by the founder in a Claude session: “"
+READY_MARK = "<!-- approved-by-ready -->"  # the /ready workflow's note on each task it approves
+TEXT_MARK = re.compile(r"<!-- approved-text (sha256:[0-9a-f]{64}) -->")  # what the approved text hashed to
 APPROVAL_WINDOW = dt.timedelta(minutes=15)  # an approval comment this close to the label is its approval
 TOUCH_SLACK = dt.timedelta(minutes=1)  # the label itself moves ``updated_at``
 QUEUE = 6  # about two nights of work for the three builders
@@ -125,6 +128,32 @@ def approved_at(timeline: list[dict], owner: str) -> str:
                 and abs(_when(e["created_at"]) - _when(at)) <= APPROVAL_WINDOW]
         at = min([at, *near], key=_when)
     return at
+
+
+def text_print(body: str | None) -> str:
+    """The fingerprint of a task's text, written into its approval: line endings and outer blank space aside."""
+    text = (body or "").replace("\r\n", "\n").strip()
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def approved_text(timeline: list[dict], owner: str) -> str:
+    """The fingerprint of the text the newest approval was of, or "" when that approval recorded none (the
+    founder's own hand on the label, or an approval made before fingerprints). Read only from the comment
+    that is the approval: a session's (``approve``), or the ``/ready`` workflow's own, beside the label."""
+    how = approval(timeline, owner)
+    if how not in ("session", "workflow"):
+        return ""
+    at = _label_at(timeline)
+    for event in reversed(timeline):
+        if event.get("event") != "commented" or abs(_when(event["created_at"]) - at) > APPROVAL_WINDOW:
+            continue
+        body = (event.get("body") or "").replace("\r\n", "\n")
+        ours = (_approval_comment(event, owner) if how == "session"
+                else _who(event) == BOT and body.startswith(READY_MARK))
+        found = TEXT_MARK.search(body) if ours else None
+        if found:
+            return found.group(1)
+    return ""
 
 
 def approval(timeline: list[dict], owner: str) -> str:
@@ -198,12 +227,21 @@ def judge(issue: dict, timeline: list[dict], owner: str, busy: set[int], last_ed
     ``touched`` stands in for ``last_edited`` where that can't be read (GraphQL is refused in a Claude
     Code session): the issue's ``updated_at``. It moves with a comment or a label as well as an edit, and
     those can't be told apart over REST, so anything after the newest ``agent-ready`` label (with a minute
-    for the label itself) counts as a change, and the founder approves again (the cautious reading)."""
+    for the label itself) counts as a change, and the founder approves again (the cautious reading).
+
+    Neither is needed when the approval recorded the fingerprint of the text (``approved_text``): the text
+    is compared itself, so a comment, a mention or a label on a task that waits its turn for days doesn't
+    undo its approval."""
     labels = [label["name"] for label in issue.get("labels", [])]
     if issue["number"] in busy:
         return "an open pull request or an agent's branch already has it"
     if not approval(timeline, owner):
         return "agent-ready wasn't applied by the founder (see CLAUDE.md, \"Who may do what\")"
+    stamp = approved_text(timeline, owner)
+    if stamp and stamp != text_print(issue.get("body")):
+        return "its text changed after the founder approved it; it needs approving again"
+    if stamp:
+        last_edited = touched = None  # the text is what was approved, whatever was said or labelled since
     if last_edited and _when(last_edited) > _when(approved_at(timeline, owner)):
         return "its text changed after the founder approved it; it needs approving again"
     if touched and not last_edited and _when(touched) > _label_at(timeline) + TOUCH_SLACK:
@@ -332,10 +370,35 @@ def _comment(repo: str, number: int, body: str) -> None:
     release_report._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "-F", "body=@-", stdin=body)
 
 
+def _is_open(states: dict[tuple[str, int], bool], where: str, number: int) -> bool:
+    """Whether an issue is still open; one that can't be read from here counts as open (it waits)."""
+    if (where, number) not in states:
+        try:
+            states[(where, number)] = _issue(where, number).get("state") != "closed"
+        except Exception:  # noqa: BLE001
+            states[(where, number)] = True
+    return states[(where, number)]
+
+
+def _held_note(issue: dict, repo: str) -> str:
+    refs = waits_on(issue.get("body"), repo)
+    if not refs:
+        return ""
+    names = ", ".join(f"#{n}" if r == repo else f"{r.split('/')[1]}#{n}" for r, n in refs)
+    return f" (starts by itself once {names} {'is' if len(refs) == 1 else 'are'} closed)"
+
+
 def queue_line(repo: str) -> str:
-    size = len(_open_ready(repo))
-    return (f"{size} `agent-ready` issue{'s' if size != 1 else ''} open here; about {QUEUE} is two nights of work "
-            "for the three builders.")
+    """How much approved work there is: what can start now, and what waits its turn behind other tasks."""
+    states: dict[tuple[str, int], bool] = {}
+    issues = _open_ready(repo)
+    held = sum(1 for i in issues if still_waiting(i, repo, lambda r, n: _is_open(states, r, n)))
+    now = len(issues) - held
+    line = (f"{now} `agent-ready` issue{'s' if now != 1 else ''} can start now; about {QUEUE} is two nights of "
+            "work for the three builders.")
+    if held:
+        line += f" {held} more {'is' if held == 1 else 'are'} approved and start as what they wait on is merged."
+    return line
 
 
 def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
@@ -350,12 +413,7 @@ def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
     states: dict[tuple[str, int], bool] = {}
 
     def is_open(where: str, number: int) -> bool:
-        if (where, number) not in states:
-            try:
-                states[(where, number)] = _issue(where, number).get("state") != "closed"
-            except Exception:  # noqa: BLE001  (unreadable from here: wait)
-                states[(where, number)] = True
-        return states[(where, number)]
+        return _is_open(states, where, number)
 
     graphql = True
     for issue in best_first(_open_ready(repo)):
@@ -397,9 +455,10 @@ def approve(repo: str, numbers: list[int], words: str) -> int:
             failed += 1
         else:
             quoted = " ".join(words.split())
-            _comment(repo, number, f"{APPROVAL_MARK}\n{APPROVAL_TEXT}{quoted}”" + SIGNATURE)
+            stamp = f"<!-- approved-text {text_print(issue.get('body'))} -->"
+            _comment(repo, number, f"{APPROVAL_MARK}\n{APPROVAL_TEXT}{quoted}”\n{stamp}" + SIGNATURE)
             _relabel(repo, number, labels)
-            print(f"#{number}: agent-ready.")
+            print(f"#{number}: agent-ready." + _held_note(issue, repo))
     print(queue_line(repo))
     return 1 if failed else 0
 
@@ -434,8 +493,10 @@ def ready(repo: str, number: int, comment_id: int) -> int:
         elif gaps:
             refused.append(f"#{target}: lacks " + ", ".join(f"`## {g}`" for g in gaps))
         else:
+            _comment(repo, target, f"{READY_MARK}\nApproved by the founder's `/ready` on #{number}.\n"
+                                   f"<!-- approved-text {text_print(other.get('body'))} -->")
             _relabel(repo, target, labels)
-            done.append(f"#{target}")
+            done.append(f"#{target}" + _held_note(other, repo))
     lines = [f"Approved: {', '.join(done)}." if done else "Nothing approved."]
     lines += [f"- {line}" for line in refused]
     lines += [f"- {ref}: another repository; approve it with `/ready` there or in a session." for ref in elsewhere]
