@@ -184,7 +184,7 @@ agents: read these before changing code.
     [`EQUATION_MODEL.md`](engineering/EQUATION_MODEL.md),
     [`ARGUMENT_MAP.md`](engineering/ARGUMENT_MAP.md), and
     [`DATA.md`](engineering/DATA.md) (where data is prepared for a model:
-    sources in a store outside git, recipes of steps that are Python
+    datasets in a store outside git, recipes of steps that are Python
     functions, the record of each run, a view and tests for every step,
     outputs bound to factors; the direction and its stages).
 14. [`MODEL_TESTING.md`](engineering/MODEL_TESTING.md) — the Test stage
