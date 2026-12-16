@@ -1,0 +1,69 @@
+"""Step template: take parts of a date into columns of their own."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+import pandas as pd
+
+TEMPLATE = "date_parts"
+VERSION = 1
+
+_PARTS = ("year", "quarter", "month", "day", "dayofweek", "dayofyear", "hour", "minute")
+
+
+def date_parts(
+    table: pd.DataFrame,
+    *,
+    column: str,
+    parts: list[str] | None = None,
+    date_format: str | None = None,
+    invalid: Literal["refuse", "missing"] = "refuse",
+    overwrite: bool = False,
+) -> pd.DataFrame:
+    """Add a column for each part of the dates in ``column``: ``<column>_<part>``.
+
+    The parts: ``year``, ``quarter`` (1-4), ``month`` (1-12), ``day`` (of the month), ``dayofweek``
+    (Monday 0 to Sunday 6), ``dayofyear`` (1-366), ``hour``, ``minute``; year, month and day when
+    ``parts`` isn't given. Choices made:
+
+    - The dates are read value by value (pandas' ``format="mixed"``, month before day when it can't
+      tell) unless ``date_format`` gives one format for all. A column of plain numbers is refused
+      unless ``date_format`` says how to read them (such as '%Y%m%d'): pandas would read them as
+      nanoseconds since 1970. Dates in different time zones are refused.
+    - A value that can't be read as a date is refused, naming it, unless ``invalid="missing"``; a
+      missing value gives missing parts. The parts are whole numbers.
+    - A part's column that already exists is refused unless ``overwrite=True``. The date column
+      itself is kept.
+    """
+    if column not in table.columns:
+        raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
+    wanted = ["year", "month", "day"] if parts is None else list(parts)
+    unknown = [p for p in wanted if p not in _PARTS]
+    if not wanted or unknown or isinstance(parts, str):
+        raise ValueError(f"parts must be a list drawn from {list(_PARTS)}.")
+    if invalid not in ("refuse", "missing"):
+        raise ValueError(f"invalid must be 'refuse' or 'missing', not {invalid!r}.")
+    series = table[column]
+    if date_format is None and pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
+        raise ValueError(
+            f"{column!r} holds plain numbers, not dates. Give date_format (such as '%Y%m%d') to read them."
+        )
+    try:
+        dates = pd.to_datetime(series, errors="coerce", format=date_format or "mixed")
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"{column!r} can't be read as dates: {exc}") from exc
+    if not pd.api.types.is_datetime64_any_dtype(dates):
+        raise ValueError(f"{column!r} can't be read as dates: its values are in different time zones.")
+    failed = series.notna() & dates.isna()
+    if failed.any() and invalid == "refuse":
+        values = list(series[failed].head(5))
+        raise ValueError(f"{column!r} holds values that aren't dates: {values}. Pass invalid='missing' to allow them.")
+    names = [f"{column}_{p}" for p in wanted]
+    clashes = [n for n in names if n in table.columns]
+    if clashes and not overwrite:
+        raise ValueError(f"Columns {clashes} exist. Pass overwrite=True to replace them.")
+    result = table.copy()
+    for part, name in zip(wanted, names, strict=True):
+        result[name] = getattr(dates.dt, part).astype("Int64")
+    return result

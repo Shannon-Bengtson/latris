@@ -1,0 +1,54 @@
+"""Step template: keep the rows that meet a condition."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import pandas as pd
+
+TEMPLATE = "filter_rows"
+VERSION = 1
+
+_TESTS = ("eq", "ne", "gt", "lt", "ge", "le", "contains", "isin")
+
+
+def filter_rows(
+    table: pd.DataFrame,
+    *,
+    column: str,
+    test: Literal["eq", "ne", "gt", "lt", "ge", "le", "contains", "isin"],
+    value: Any,
+) -> pd.DataFrame:
+    """Keep the rows whose ``column`` passes ``test`` against ``value``; drop the rest.
+
+    The tests: ``eq`` equal, ``ne`` not equal, ``gt`` / ``lt`` greater / less than, ``ge`` / ``le``
+    greater / less than or equal, ``contains`` (the value, written as text, contains ``value`` as
+    text, case-sensitive, no patterns), ``isin`` (equal to one of the list ``value``).
+
+    Choices made:
+
+    - A row whose ``column`` is missing is never kept, under any test, ``ne`` included.
+    - Comparisons are pandas', so a number column compared with text is refused by pandas (or, for
+      ``eq``, matches nothing).
+    - The rows kept stay in their order and are numbered from 0 again.
+    """
+    if column not in table.columns:
+        raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
+    if test not in _TESTS:
+        raise ValueError(f"test must be one of {list(_TESTS)}, not {test!r}.")
+    if test == "isin" and (isinstance(value, str) or not isinstance(value, (list, tuple, set))):
+        raise ValueError("For isin, give value as a list of the values to keep.")
+    series = table[column]
+    present = series.notna()
+    try:
+        if test == "contains":
+            mask = series.map(lambda v: str(value) in str(v))
+        elif test == "isin":
+            mask = series.isin(list(value))
+        else:
+            compare = {"eq": "__eq__", "ne": "__ne__", "gt": "__gt__", "lt": "__lt__", "ge": "__ge__", "le": "__le__"}
+            mask = getattr(series, compare[test])(value)
+    except TypeError as exc:
+        raise ValueError(f"{column!r} can't be compared with {value!r}: {exc}") from exc
+    keep = (mask.fillna(False).astype(bool)) & present
+    return table[keep].reset_index(drop=True)

@@ -1,0 +1,69 @@
+"""Step template: turn rows into columns (long to wide)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+import pandas as pd
+
+TEMPLATE = "pivot"
+VERSION = 1
+
+
+_AGGREGATES = ("mean", "sum", "min", "max", "first", "last", "count")
+
+
+def pivot(
+    table: pd.DataFrame,
+    *,
+    index: str | list[str],
+    columns: str,
+    values: str | list[str],
+    aggregate: Literal["mean", "sum", "min", "max", "first", "last", "count"] | None = None,
+) -> pd.DataFrame:
+    """Turn rows into columns: one row per value of ``index``, and one column per value of
+    ``columns`` holding ``values`` from the row that had it.
+
+    Choices made:
+
+    - Two rows with the same ``index`` and ``columns`` values are refused, unless ``aggregate`` says
+      how to combine them (pandas' ``pivot_table`` takes the mean without saying so, and today's
+      engine took the first).
+    - A combination no row had is missing.
+    - The rows come in the order their ``index`` value first appears, and the new columns in the
+      order their ``columns`` value first appears, rather than sorted.
+    - A new column is named by its ``columns`` value, as text; with several ``values`` columns,
+      ``<value>_<columns value>``. A name that clashes with an ``index`` column is refused.
+    - A missing value in ``index`` or ``columns`` is refused: it names no row or column.
+    """
+    keys = [index] if isinstance(index, str) else list(index)
+    measured = [values] if isinstance(values, str) else list(values)
+    unknown = [c for c in [*keys, columns, *measured] if c not in table.columns]
+    if not keys or not measured or unknown:
+        raise ValueError(f"index, columns and values must name columns; not columns: {unknown}.")
+    if aggregate is not None and aggregate not in _AGGREGATES:
+        raise ValueError(f"aggregate must be one of {list(_AGGREGATES)}, or left out.")
+    if table[[*keys, columns]].isna().any().any():
+        raise ValueError(f"{[*keys, columns]} hold missing values; fill or drop those rows first.")
+    repeated = table.duplicated(subset=[*keys, columns], keep=False)
+    if repeated.any() and aggregate is None:
+        rows = [int(i) for i in repeated.to_numpy().nonzero()[0][:5]]
+        raise ValueError(
+            f"Rows {rows} share their index and columns values. Pass aggregate to say how to combine them."
+        )
+    grouped = table.groupby([*keys, columns], sort=False, dropna=False)[measured]
+    combined = getattr(grouped, aggregate or "first")()
+    wide = combined.unstack(columns)
+    row_order = table[keys].drop_duplicates()
+    wide = wide.reindex(pd.MultiIndex.from_frame(row_order) if len(keys) > 1 else row_order[keys[0]])
+    col_values = list(table[columns].drop_duplicates())
+    names = []
+    for measure in measured:
+        for value in col_values:
+            names.append(str(value) if len(measured) == 1 else f"{measure}_{value}")
+    wide = wide.reindex(columns=pd.MultiIndex.from_product([measured, col_values]))
+    clashes = sorted({n for n in names if n in keys or names.count(n) > 1})
+    if clashes:
+        raise ValueError(f"New columns {clashes} would clash with the index columns or each other.")
+    wide.columns = names
+    return wide.reset_index()
