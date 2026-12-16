@@ -21,6 +21,7 @@ from latris.step_templates.date_parts import date_parts
 from latris.step_templates.deduplicate import deduplicate
 from latris.step_templates.drop_columns import drop_columns
 from latris.step_templates.drop_missing import drop_missing
+from latris.step_templates.fill_value import fill_value
 from latris.step_templates.filter_rows import filter_rows
 from latris.step_templates.label_encode import label_encode
 from latris.step_templates.log import log
@@ -383,3 +384,10 @@ def test_rows_removed_or_sorted_keep_their_index():
     assert run(sort_rows, t, by="v").index.tolist() == [30, 40, 10, 20]
     assert run(deduplicate, t.assign(v=1.0)).index.tolist() == [10]
     assert run(remove_outliers, t, column="v", factor=0).index.tolist() == [20, 40]
+
+
+def test_fill_value():
+    t = pd.DataFrame({"n": [1.0, NAN, 3.0], "s": ["a", None, ""]}, index=[7, 8, 9])
+    out = run(fill_value, t, column="n", value=0)
+    assert out["n"].tolist() == [1.0, 0.0, 3.0] and out.index.tolist() == [7, 8, 9]
+    assert run(fill_value, t, column="s", value="none")["s"].tolist() == ["a", "none", ""]  # "" isn't missing

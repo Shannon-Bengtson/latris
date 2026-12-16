@@ -299,9 +299,9 @@ and the four the first spatial example needs: a daily climatology, an anomaly, a
 over regions, a lag by place and time.
 
 Today's operations that don't depend on row order are templates in `src/latris/step_templates/` too
-(renaming, casting, filtering, sorting, rescaling, encoding, reshaping and the rest), with a stated
-default for each choice the old engine left unsaid (which row `deduplicate` keeps, the quantile method
-of `remove_outliers`, the `ddof` of `standardise`). Those that remove rows keep the rest in their order,
+(renaming, casting, filtering, sorting, filling with one value, rescaling, encoding, reshaping and the
+rest), with a stated default for each choice the old engine left unsaid (which row `deduplicate`
+keeps, the quantile method of `remove_outliers`, the `ddof` of `standardise`). Those that remove rows keep the rest in their order,
 with their index. Hand edits (`set_cells`, `add_rows`, `remove_rows`) find a row by its key, never by
 its position, so an edit still finds its row after rows before it are added, removed or sorted, and
 each carries its reason. A derived column has no template: it is a step someone writes.
