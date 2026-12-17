@@ -57,3 +57,17 @@ def test_shuffling_the_rows_never_changes_a_rows_result(tables, run, spacing):
     reshuffled = run(shuffled, **settings)
     assert list(reshuffled.index) == list(shuffled.index)
     pd.testing.assert_frame_equal(reshuffled.sort_index(), as_given)
+
+
+@PROPERTY
+@given(tables=_tables(), run=st.sampled_from(_RUNS), offset=st.sampled_from([0, 7, 10_000]))
+def test_times_in_tenths_give_the_answer_whole_times_do(tables, run, offset):
+    """The same times written as tenths (1.3 for 13) with ``every=0.1`` give every row the answer the
+    whole numbers give with ``every=1``, though 0.1 steps don't add up exactly (the batch's review, #376)."""
+    table, _ = tables
+    table = table.assign(t=table["t"] + offset)
+    tenths = table.assign(t=table["t"] * 0.1)
+    whole = run(table, order="t", by="place", every=1)
+    fractional = run(tenths, order="t", by="place", every=0.1)
+    out = [c for c in whole.columns if c not in table.columns]
+    pd.testing.assert_frame_equal(fractional[out], whole[out])

@@ -143,13 +143,12 @@ def _check_even(table, order, groups, name):
             "gaps='by-position' to count rows"
         )
     ordered = table.sort_values([*groups, order], kind="mergesort")
-    if groups:
-        steps = ordered.groupby(groups, sort=False)[order].diff()
-        kinds = steps.groupby([ordered[g] for g in groups], sort=False).nunique()
-    else:
-        steps = ordered[order].diff()
-        kinds = pd.Series([steps.nunique()])
-    uneven = kinds[kinds > 1]
+    steps = _by_group(ordered, groups, order).diff()
+    keys = [ordered[g] for g in groups] if groups else [pd.Series(0, index=ordered.index)]
+    spread = steps.groupby(keys, sort=False).agg(lambda s: s.max() - s.min())
+    tolerance = _tolerance(values, steps.abs().max() if numeric else None)
+    wide = spread.notna() & (spread != spread * 0) if tolerance is None else spread > tolerance
+    uneven = spread[wide]
     if len(uneven):
         where = f" in group {uneven.index[0]!r}" if groups else ""
         raise ValueError(
@@ -168,10 +167,47 @@ def _back(table, column, order, groups, every, count):
         ordered = work.sort_values(keys, kind="mergesort")
         values = _by_group(ordered, groups, column).shift(count).sort_index()
     else:
+        step = _step(work[order], every, count, order, "")
         earlier = work.copy()
-        earlier[order] = earlier[order] + _step(work[order], every, count, order, "")
-        values = work[keys].merge(earlier, on=keys, how="left", validate="one_to_one")[column]
+        earlier[order] = earlier[order] + step
+        tolerance = _tolerance(work[order], step)
+        if tolerance is None:
+            values = work[keys].merge(earlier, on=keys, how="left", validate="one_to_one")[column]
+        else:
+            # Numbers with fractions: 0.2 + 0.1 isn't exactly 0.3, so match the nearest row within
+            # the tolerance instead of exactly.
+            row = "__latris_row__"
+            left = work[keys].astype({order: "float64"}).assign(**{row: range(len(work))})
+            earlier = earlier.astype({order: "float64"})
+            matched = pd.merge_asof(
+                left.sort_values(order, kind="mergesort"),
+                earlier.sort_values(order, kind="mergesort"),
+                on=order,
+                by=groups or None,
+                tolerance=tolerance,
+                direction="nearest",
+            )
+            values = matched.set_index(row)[column].sort_index().reset_index(drop=True)
     return values.set_axis(table.index)
+
+
+def _tolerance(values, step):
+    """How far apart two values of the ``order`` column may be and still count as the same step:
+    ``None`` (they must be equal) for dates and whole numbers, and for numbers with fractions a
+    billionth of the larger of the step and the largest value, so that rounding (0.2 + 0.1 is
+    0.30000000000000004) doesn't make a gap."""
+    if pd.api.types.is_datetime64_any_dtype(values) or step is None or pd.isna(step):
+        return None
+    if pd.api.types.is_integer_dtype(values) and float(step).is_integer():
+        return None
+    return max(abs(float(step)), float(values.abs().max())) * 1e-9
+
+
+def _same_step(expected, actual, tolerance):
+    """Whether each ``expected`` value of ``order`` is ``actual`` (within ``tolerance``, when there is one)."""
+    if tolerance is None:
+        return expected == actual
+    return (expected - actual).abs() <= tolerance
 
 
 def _by_group(frame, groups, column):
@@ -191,8 +227,9 @@ def _gap_before(table, order, groups, every):
     work = table[keys].reset_index(drop=True)
     ordered = work.sort_values(keys, kind="mergesort")
     previous = _by_group(ordered, groups, order).shift(1)
-    expected = previous + _step(work[order], every, 1, order, "")
-    gap = previous.notna() & (expected != ordered[order])
+    step = _step(work[order], every, 1, order, "")
+    expected = previous + step
+    gap = previous.notna() & ~_same_step(expected, ordered[order], _tolerance(work[order], step))
     return gap.sort_index().set_axis(table.index)
 
 

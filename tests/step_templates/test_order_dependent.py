@@ -284,6 +284,67 @@ def test_a_numeric_order_with_no_groups():
     assert _same(list(result["v_diff1"]), [2, NAN, 1, 4])
 
 
+# Fractional steps (the batch's review, #376): 0.2 + 0.1 is 0.30000000000000004, not 0.3, so a step
+# matched exactly would make a gap of every row. The answer must be the one the same table gives with
+# its times as whole numbers (tenths), where nothing is rounded.
+FRACTIONAL = [  # (place, tenths, v): stored out of order, with a gap at 0.4 for "a"
+    ("b", 3, 5.0),
+    ("a", 1, 1.0),
+    ("a", 5, 9.0),
+    ("b", 1, 2.0),
+    ("a", 2, 2.0),
+    ("b", 2, NAN),
+    ("a", 3, 4.0),
+    ("b", 4, 7.0),
+]
+FRACTIONAL_RUNS = {
+    "lag": {"column": "v"},
+    "lead": {"column": "v", "periods": -1},
+    "difference": {"column": "v"},
+    "percent_change": {"column": "v"},
+    "cumulative_sum": {"column": "v"},
+    "rolling": {"column": "v", "window": 2, "statistic": "mean", "min_periods": 1},
+    "fill_missing": {"column": "v", "method": "forward", "limit": 1},
+}
+
+
+def _fractional(offset: float = 0.0, scale: float = 0.1) -> pd.DataFrame:
+    place, tenths, v = zip(*FRACTIONAL, strict=True)
+    return pd.DataFrame({"place": place, "t": [offset + n * scale for n in tenths], "v": v}, index=range(10, 18))
+
+
+def _run(name, table, **settings):
+    template = lag if name == "lead" else TEMPLATES[name]
+    return template(table, **FRACTIONAL_RUNS[name], **settings)
+
+
+@pytest.mark.parametrize("name", list(FRACTIONAL_RUNS))
+@pytest.mark.parametrize("offset", [0.0, 1000.0])
+def test_fractional_steps_give_the_answer_whole_ones_do(name, offset):
+    tenths = _fractional(offset=offset * 10, scale=1.0).astype({"t": "int64"})
+    want = _run(name, tenths, order="t", by="place", every=1)
+    got = _run(name, _fractional(offset=offset), order="t", by="place", every=0.1)
+    out = [c for c in got.columns if c not in ("place", "t")]
+    pd.testing.assert_frame_equal(got[out], want[out])
+    assert not got[out[-1]].isna().all(), "every row a gap: the steps weren't matched"
+
+
+def test_a_fractional_step_finds_the_row_before_it():
+    table = pd.DataFrame({"t": [0.1, 0.2, 0.3], "x": [1.0, 2.0, 3.0]})
+    assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, 2])
+    assert _same(list(lag(table, column="x", order="t")["x_lag1"]), [NAN, 1, 2])
+
+
+def test_a_missing_fractional_step_is_still_a_gap():
+    table = pd.DataFrame({"t": [0.1, 0.2, 0.4], "x": [1.0, 2.0, 4.0]})
+    assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, NAN])
+    assert _same(list(cumulative_sum(table, column="x", order="t", every=0.1)["x_cumsum"]), [1, 3, NAN])
+    with pytest.raises(ValueError, match="evenly spaced"):
+        lag(table, column="x", order="t")
+    with pytest.raises(ValueError, match="evenly spaced"):
+        lag(_fractional(), column="v", order="t", by="place")
+
+
 def test_a_missing_value_makes_the_running_total_unknown_from_there():
     table = pd.DataFrame({"t": [1, 2, 3, 4], "v": [1.0, NAN, 2.0, 3.0]})
     assert _same(list(cumulative_sum(table, column="v", order="t")["v_cumsum"]), [1, NAN, NAN, NAN])
