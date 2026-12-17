@@ -219,4 +219,6 @@ def test_the_store_folder_is_touched_by_the_store_alone() -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Attribute) and node.attr in names:
                 found.append(f"{rel}:{node.lineno} .{node.attr}")
+            elif isinstance(node, ast.ImportFrom):
+                found += [f"{rel}:{node.lineno} import {a.name}" for a in node.names if a.name in names]
     assert found == [], "read and write the store through repo/store.py:\n" + "\n".join(found)
