@@ -1,0 +1,92 @@
+"""Hand edits (#357): rows are found by their key, never by their position."""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from latris.step_templates.add_rows import add_rows
+from latris.step_templates.remove_rows import remove_rows
+from latris.step_templates.set_cells import set_cells
+from latris.step_templates.sort_rows import sort_rows
+
+from .test_table_templates import run
+
+
+@pytest.fixture
+def table() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "site": ["A", "B", "C"],
+            "year": [2020, 2020, 2021],
+            "count": [1, 2, 3],
+            "depth": [1.5, 2.5, 3.5],
+            "ok": [True, False, True],
+            "when": pd.to_datetime(["2020-01-01", "2020-06-01", "2021-01-01"]),
+            "note": ["x", "y", "z"],
+        }
+    )
+
+
+def test_set_cells_finds_rows_by_key(table):
+    edits = [
+        {"key": "B", "column": "count", "value": 20, "reason": "recount"},
+        {"key": "C", "column": "note", "value": "fixed", "reason": "typo"},
+        {"key": "A", "column": "when", "value": "2020-02-01", "reason": "wrong month"},
+        {"key": "A", "column": "depth", "value": 4, "reason": "a whole number fits a decimal column"},
+    ]
+    out = run(set_cells, table, key="site", edits=edits)
+    assert out["count"].tolist() == [1, 20, 3]
+    assert out["note"].tolist() == ["x", "y", "fixed"]
+    assert out.loc[0, "when"] == pd.Timestamp("2020-02-01") and out.loc[0, "depth"] == 4.0
+    # The same edit finds the same row after the rows are put in another order.
+    shuffled = run(set_cells, sort_rows(table, by="site", descending=True), key="site", edits=edits[:1])
+    assert shuffled.set_index("site").loc["B", "count"] == 20
+
+
+def test_set_cells_by_a_two_column_key_and_to_missing(table):
+    out = run(
+        set_cells,
+        table,
+        key=["site", "year"],
+        edits=[
+            {"key": ["A", 2020], "column": "count", "value": None, "reason": "unreadable"},
+            {"key": ("C", 2021), "column": "ok", "value": None, "reason": "unknown"},
+        ],
+    )
+    assert out["count"].isna().tolist() == [True, False, False]
+    assert str(out["count"].dtype) == "Int64" and out["count"].tolist()[1:] == [2, 3]
+    assert out["ok"].isna().tolist() == [False, False, True] and str(out["ok"].dtype) == "boolean"
+
+
+def test_add_rows(table):
+    out = run(add_rows, table, key="site", rows=[{"site": "D", "count": 4, "note": "new"}], reason="late return")
+    assert out["site"].tolist() == ["A", "B", "C", "D"]
+    assert out.loc[3, "count"] == 4 and out.loc[3, "note"] == "new"
+    assert pd.isna(out.loc[3, "depth"]) and pd.isna(out.loc[3, "ok"]) and pd.isna(out.loc[3, "when"])
+    assert out["count"].tolist()[:3] == [1, 2, 3]
+    two = run(
+        add_rows,
+        table,
+        key=["site", "year"],
+        rows=[{"site": "A", "year": 2021}, {"site": "A", "year": 2022}],
+        reason="new years",
+    )
+    assert two[["site", "year"]].values.tolist()[3:] == [["A", 2021], ["A", 2022]]
+
+
+def test_remove_rows(table):
+    out = run(remove_rows, table, key="site", keys=["C", "A"], reason="duplicates of another survey")
+    assert out["site"].tolist() == ["B"] and out.index.tolist() == [1]  # it keeps its index
+    pairs = run(remove_rows, table, key=["site", "year"], keys=[["B", 2020]], reason="test")
+    assert pairs["site"].tolist() == ["A", "C"]
+
+
+def test_add_rows_continues_a_whole_number_index(table):
+    numbered = table.set_axis([5, 9, 12])
+    out = run(add_rows, numbered, key="site", rows=[{"site": "D"}, {"site": "E"}], reason="new sites")
+    assert out.index.tolist() == [5, 9, 12, 13, 14] and out["count"].dtype == "Int64"
+    labelled = table.set_index("site", drop=False)
+    assert run(add_rows, labelled, key="site", rows=[{"site": "D"}], reason="r").index.tolist() == [0, 1, 2, 3]
+    whole = run(add_rows, table, key="site", rows=[{**table.iloc[0].to_dict(), "site": "D"}], reason="a copy of A")
+    assert whole["count"].dtype == "int64" and whole["ok"].dtype == "bool"

@@ -34,4 +34,14 @@ The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cu
 
 Their helpers are written out the same in each of those files, between the ``# --- shared`` markers;
 ``tests/step_templates/test_order_dependent.py`` checks they stay the same.
+
+The table templates (renaming, casting, filtering, sorting, rescaling, encoding, reshaping and the
+rest of what a table needs that doesn't depend on row order) follow the same convention, with these
+exceptions to "the output keeps the input's rows": a template whose job is to remove rows keeps the
+rest in their order with their index; ``sort_rows`` puts them in a new order, each keeping its index;
+``add_rows`` adds rows after them; and a reshaped table (``melt``, ``pivot``, ``aggregate`` with
+``shape="groups"``) has rows of its own, numbered from 0. Hand edits (``set_cells``, ``add_rows``,
+``remove_rows``) find a row by its key, never by its position. A derived column has no template: it
+is a step someone writes. ``tests/step_templates/test_convention.py`` checks every template against
+the convention.
 """
