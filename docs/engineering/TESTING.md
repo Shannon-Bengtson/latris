@@ -102,7 +102,8 @@ smallest that does. They cover what examples and replications can't reach: the i
   to 1 and average back to the prior; options compared on the same draws meet a threshold in the share a
   count gives, and their paired difference is the difference of the shares.
 - `tests/step_templates/test_order_properties.py` — the order-dependent step templates give every row
-  the same result whatever order the table's rows are in.
+  the same result whatever order the table's rows are in, and times written as tenths the result whole
+  times give.
 - `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
   uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
   quotes, line breaks, other scripts) and whatever floats.

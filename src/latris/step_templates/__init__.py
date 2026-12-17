@@ -29,6 +29,8 @@ The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cu
   the same group, and is missing where there is no such row. Not given, it means three rows back in
   the group, and the template refuses a group whose spacing isn't constant, unless
   ``gaps="by-position"`` says counting rows is intended.
+- Dates and whole numbers in ``order`` match a step exactly; numbers with fractions match within a
+  billionth of the larger of the step and the largest value, since ``0.2 + 0.1`` isn't exactly ``0.3``.
 
 Their helpers are written out the same in each of those files, between the ``# --- shared`` markers;
 ``tests/step_templates/test_order_dependent.py`` checks they stay the same.
