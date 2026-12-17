@@ -25,6 +25,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   module plus the central entries (ARCHITECTURE.md → "Adding a
   formalism"; `tests/test_new_formalism.py` holds it). What comes next is in
   [`docs/engineering/ROADMAP.md`](./docs/engineering/ROADMAP.md).
+- [`src/latris/step_templates/`](./src/latris/step_templates/) — starter data steps, one
+  plain function per file, copied into a project when used: they import nothing of Latris
+  (docs/engineering/DATA.md → "Templates"; the convention is at the top of the package).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
   (the list, with each one's source, is [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md)) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library

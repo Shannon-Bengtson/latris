@@ -418,6 +418,10 @@ rules, no module imports another package's private name (with a per-file list of
 shrinks, `tests/layering_exceptions.txt`), and nothing outside `repo/` calls `run_git`. It also
 keeps the `.graph-tooling` path in `repo/layout.py` alone.
 
+`step_templates/` sits outside the layers: each file is a starter step copied into people's projects
+(DATA.md → "Templates"), so it imports nothing of Latris, which
+`tests/step_templates/test_order_dependent.py` checks, and nothing of Latris imports it yet.
+
 Inside `operations/`, the modules and subpackages import each other without cycles: a third contract
 (`acyclic_siblings`) holds it, with the imports that cut today's cycles as its exceptions. That list only
 shrinks (its length is in `tests/layering_exceptions.txt`); an entry that no longer matches an import

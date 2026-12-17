@@ -1,0 +1,521 @@
+"""The order-dependent step templates, against answers worked by hand (issue #356).
+
+The table: two stations by date. Station A has no row for 4 January; B has every day. Its rows are
+stored out of order, and its index isn't 0..n-1, so a template that relied on either would show it.
+
+    date     A: x   y      B: x    y
+    1 Jan       1   1         10   -
+    2 Jan       2   -         30   5
+    3 Jan       4   -         60   -
+    4 Jan       (no row)     100   -
+    5 Jan       8   -        150   7
+"""
+
+from __future__ import annotations
+
+import ast
+import inspect
+import math
+import pkgutil
+import re
+import subprocess
+import sys
+from importlib import import_module
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from latris import step_templates
+from latris.step_templates.cumulative_sum import cumulative_sum
+from latris.step_templates.difference import difference
+from latris.step_templates.fill_missing import fill_missing
+from latris.step_templates.lag import lag
+from latris.step_templates.percent_change import percent_change
+from latris.step_templates.rolling import rolling
+
+NAN = float("nan")
+PACKAGE = Path(step_templates.__file__).parent
+ORDER_DEPENDENT = ["lag", "difference", "percent_change", "cumulative_sum", "rolling", "fill_missing"]
+TEMPLATES = {
+    "lag": lag,
+    "difference": difference,
+    "percent_change": percent_change,
+    "cumulative_sum": cumulative_sum,
+    "rolling": rolling,
+    "fill_missing": fill_missing,
+}
+# The least each template needs besides order, by and every.
+NEEDS = {
+    "lag": {"column": "x"},
+    "difference": {"column": "x"},
+    "percent_change": {"column": "x"},
+    "cumulative_sum": {"column": "x"},
+    "rolling": {"column": "x", "window": 2, "statistic": "mean"},
+    "fill_missing": {"column": "y", "method": "forward"},
+}
+OUT = {
+    "lag": "x_lag1",
+    "difference": "x_diff1",
+    "percent_change": "x_pct1",
+    "cumulative_sum": "x_cumsum",
+    "rolling": "x_rolling2_mean",
+    "fill_missing": "y",
+}
+
+ROWS = [  # (station, day, x, y): stored out of order
+    ("B", 3, 60.0, NAN),
+    ("A", 5, 8.0, NAN),
+    ("A", 1, 1.0, 1.0),
+    ("B", 1, 10.0, NAN),
+    ("B", 5, 150.0, 7.0),
+    ("A", 3, 4.0, NAN),
+    ("B", 2, 30.0, 5.0),
+    ("B", 4, 100.0, NAN),
+    ("A", 2, 2.0, NAN),
+]
+# Read every answer below in this order.
+READ = [("A", 1), ("A", 2), ("A", 3), ("A", 5), ("B", 1), ("B", 2), ("B", 3), ("B", 4), ("B", 5)]
+
+
+def _table() -> pd.DataFrame:
+    station, day, x, y = zip(*ROWS, strict=True)
+    return pd.DataFrame(
+        {
+            "station": station,
+            "date": pd.to_datetime([f"2024-01-0{d}" for d in day]),
+            "x": x,
+            "y": y,
+        },
+        index=[70 + i * 3 for i in range(len(ROWS))],
+    )
+
+
+def _read(result: pd.DataFrame, column: str) -> list[float]:
+    """``column`` in the order of READ."""
+    by_key = {(s, d.day): v for s, d, v in zip(result["station"], result["date"], result[column], strict=True)}
+    return [by_key[key] for key in READ]
+
+
+def _same(got: list[float], want: list[float]) -> bool:
+    return len(got) == len(want) and all(
+        (math.isnan(g) and math.isnan(w)) if (isinstance(w, float) and math.isnan(w)) else g == pytest.approx(w)
+        for g, w in zip(got, want, strict=True)
+    )
+
+
+DAILY = {"order": "date", "by": "station", "every": "1D"}
+ROWWISE = {"order": "date", "by": "station", "gaps": "by-position"}
+
+#                                                              A: 1    2    3    5    B: 1     2     3     4      5
+CASES = [
+    ("lag, daily", lag, {"column": "x", **DAILY}, "x_lag1", [NAN, 1, 2, NAN, NAN, 10, 30, 60, 100]),
+    ("lag, by row", lag, {"column": "x", **ROWWISE}, "x_lag1", [NAN, 1, 2, 4, NAN, 10, 30, 60, 100]),
+    ("lag of 2", lag, {"column": "x", "periods": 2, **DAILY}, "x_lag2", [NAN, NAN, 1, 4, NAN, NAN, 10, 30, 60]),
+    ("lead", lag, {"column": "x", "periods": -1, **DAILY}, "x_lead1", [2, 4, NAN, NAN, 30, 60, 100, 150, NAN]),
+    ("difference", difference, {"column": "x", **DAILY}, "x_diff1", [NAN, 1, 2, NAN, NAN, 20, 30, 40, 50]),
+    (
+        "difference, by row",
+        difference,
+        {"column": "x", **ROWWISE},
+        "x_diff1",
+        [NAN, 1, 2, 4, NAN, 20, 30, 40, 50],
+    ),
+    (
+        "percent change",
+        percent_change,
+        {"column": "x", **DAILY},
+        "x_pct1",
+        [NAN, 1, 1, NAN, NAN, 2, 1, 40 / 60, 0.5],
+    ),
+    (
+        "cumulative sum",
+        cumulative_sum,
+        {"column": "x", **DAILY},
+        "x_cumsum",
+        [1, 3, 7, NAN, 10, 40, 100, 200, 350],
+    ),
+    (
+        "cumulative sum, by row",
+        cumulative_sum,
+        {"column": "x", **ROWWISE},
+        "x_cumsum",
+        [1, 3, 7, 15, 10, 40, 100, 200, 350],
+    ),
+    (
+        "rolling mean of 2",
+        rolling,
+        {"column": "x", "window": 2, "statistic": "mean", **DAILY},
+        "x_rolling2_mean",
+        [NAN, 1.5, 3, NAN, NAN, 20, 45, 80, 125],
+    ),
+    (
+        "rolling mean of 2, partial windows",
+        rolling,
+        {"column": "x", "window": 2, "statistic": "mean", "min_periods": 1, **DAILY},
+        "x_rolling2_mean",
+        [1, 1.5, 3, 8, 10, 20, 45, 80, 125],
+    ),
+    (
+        "rolling sum of 3, by row",
+        rolling,
+        {"column": "x", "window": 3, "statistic": "sum", **ROWWISE},
+        "x_rolling3_sum",
+        [NAN, NAN, 7, 14, NAN, NAN, 100, 190, 310],
+    ),
+    (
+        "rolling sample std of 3",
+        rolling,
+        {"column": "x", "window": 3, "statistic": "std", **DAILY},
+        "x_rolling3_std",
+        # Sample variances: A 1,2,4 -> 7/3; B 10,30,60 -> 1900/3; 30,60,100 -> 3700/3; 60,100,150 -> 6100/3.
+        [NAN, NAN, math.sqrt(7 / 3), NAN, NAN, NAN, math.sqrt(1900 / 3), math.sqrt(3700 / 3), math.sqrt(6100 / 3)],
+    ),
+    (
+        "rolling count of 3, partial windows",
+        rolling,
+        {"column": "x", "window": 3, "statistic": "count", "min_periods": 1, **DAILY},
+        "x_rolling3_count",
+        [1, 2, 3, 2, 1, 2, 3, 3, 3],
+    ),
+    (
+        "rolling median of 3, by row",
+        rolling,
+        {"column": "x", "window": 3, "statistic": "median", **ROWWISE},
+        "x_rolling3_median",
+        [NAN, NAN, 2, 4, NAN, NAN, 30, 60, 100],
+    ),
+    (
+        "fill forward",
+        fill_missing,
+        {"column": "y", "method": "forward", **DAILY},
+        "y",
+        [1, 1, 1, 1, NAN, 5, 5, 5, 7],
+    ),
+    (
+        "fill forward, at most a day",
+        fill_missing,
+        {"column": "y", "method": "forward", "limit": 1, **DAILY},
+        "y",
+        [1, 1, NAN, NAN, NAN, 5, 5, NAN, 7],
+    ),
+    (
+        "fill forward, at most two days",
+        fill_missing,
+        {"column": "y", "method": "forward", "limit": 2, **DAILY},
+        "y",
+        [1, 1, 1, NAN, NAN, 5, 5, 5, 7],
+    ),
+    (
+        "fill forward, at most two rows",
+        fill_missing,
+        {"column": "y", "method": "forward", "limit": 2, **ROWWISE},
+        "y",
+        [1, 1, 1, NAN, NAN, 5, 5, 5, 7],
+    ),
+    (
+        "fill backward",
+        fill_missing,
+        {"column": "y", "method": "backward", **DAILY},
+        "y",
+        [1, NAN, NAN, NAN, 5, 5, 7, 7, 7],
+    ),
+    (
+        "fill backward into a new column, at most a day",
+        fill_missing,
+        {"column": "y", "method": "backward", "limit": 1, "target": "y_filled", **DAILY},
+        "y_filled",
+        [1, NAN, NAN, NAN, 5, 5, NAN, 7, 7],
+    ),
+]
+
+
+@pytest.mark.parametrize(("what", "template", "settings", "out", "want"), CASES, ids=[c[0] for c in CASES])
+def test_the_answer_worked_by_hand(what, template, settings, out, want):
+    got = _read(template(_table(), **settings), out)
+    assert _same(got, want), f"{what}: got {got}, want {want}"
+
+
+@pytest.mark.parametrize(("what", "template", "settings", "out", "want"), CASES, ids=[c[0] for c in CASES])
+def test_sorted_or_not_the_answer_is_the_same(what, template, settings, out, want):
+    table = _table()
+    ordered = table.sort_values(["station", "date"])
+    reverse = table.iloc[::-1]
+    for other in (ordered, reverse):
+        assert _same(_read(template(other, **settings), out), want), what
+
+
+@pytest.mark.parametrize(("what", "template", "settings", "out", "want"), CASES, ids=[c[0] for c in CASES])
+def test_the_input_is_unchanged_and_the_rows_keep_their_order(what, template, settings, out, want):
+    table = _table()
+    before = table.copy(deep=True)
+    result = template(table, **settings)
+    pd.testing.assert_frame_equal(table, before)
+    assert list(result.index) == list(table.index)
+    kept = [c for c in table.columns if c != out]  # every column but the one it fills
+    pd.testing.assert_frame_equal(result[kept], before[kept])
+
+
+def test_no_value_crosses_from_one_station_to_the_other():
+    # Row-wise without groups, B's first lag would be A's last value (the bug the issue names).
+    result = lag(_table(), column="x", **ROWWISE)
+    first_b = result[(result["station"] == "B") & (result["date"] == "2024-01-01")]["x_lag1"]
+    assert first_b.isna().all()
+    result = fill_missing(_table(), column="y", method="forward", **ROWWISE)
+    first_b = result[(result["station"] == "B") & (result["date"] == "2024-01-01")]["y"]
+    assert first_b.isna().all()
+
+
+def test_a_duplicated_index_is_kept():
+    table = _table().set_axis([1, 1, 2, 2, 3, 3, 4, 4, 5])
+    for name, template in TEMPLATES.items():
+        result = template(table, **NEEDS[name], **DAILY)
+        assert list(result.index) == list(table.index), name
+        assert _same(_read(result, OUT[name]), _read(template(_table(), **NEEDS[name], **DAILY), OUT[name])), name
+
+
+def test_a_numeric_order_with_no_groups():
+    table = pd.DataFrame({"t": [30, 0, 10, 40], "v": [4.0, 1.0, 2.0, 8.0]})
+    result = lag(table, column="v", order="t", every=10)
+    assert _same(list(result["v_lag1"]), [NAN, NAN, 1, 4])
+    result = cumulative_sum(table, column="v", order="t", every=10)
+    assert _same(list(result["v_cumsum"]), [NAN, 1, 3, NAN])
+    result = difference(table, column="v", order="t", gaps="by-position")
+    assert _same(list(result["v_diff1"]), [2, NAN, 1, 4])
+
+
+# Fractional steps (the batch's review, #376): 0.2 + 0.1 is 0.30000000000000004, not 0.3, so a step
+# matched exactly would make a gap of every row. The answer must be the one the same table gives with
+# its times as whole numbers (tenths), where nothing is rounded.
+FRACTIONAL = [  # (place, tenths, v): stored out of order, with a gap at 0.4 for "a"
+    ("b", 3, 5.0),
+    ("a", 1, 1.0),
+    ("a", 5, 9.0),
+    ("b", 1, 2.0),
+    ("a", 2, 2.0),
+    ("b", 2, NAN),
+    ("a", 3, 4.0),
+    ("b", 4, 7.0),
+]
+FRACTIONAL_RUNS = {
+    "lag": {"column": "v"},
+    "lead": {"column": "v", "periods": -1},
+    "difference": {"column": "v"},
+    "percent_change": {"column": "v"},
+    "cumulative_sum": {"column": "v"},
+    "rolling": {"column": "v", "window": 2, "statistic": "mean", "min_periods": 1},
+    "fill_missing": {"column": "v", "method": "forward", "limit": 1},
+}
+
+
+def _fractional(offset: float = 0.0, scale: float = 0.1) -> pd.DataFrame:
+    place, tenths, v = zip(*FRACTIONAL, strict=True)
+    return pd.DataFrame({"place": place, "t": [offset + n * scale for n in tenths], "v": v}, index=range(10, 18))
+
+
+def _run(name, table, **settings):
+    template = lag if name == "lead" else TEMPLATES[name]
+    return template(table, **FRACTIONAL_RUNS[name], **settings)
+
+
+@pytest.mark.parametrize("name", list(FRACTIONAL_RUNS))
+@pytest.mark.parametrize("offset", [0.0, 1000.0])
+def test_fractional_steps_give_the_answer_whole_ones_do(name, offset):
+    tenths = _fractional(offset=offset * 10, scale=1.0).astype({"t": "int64"})
+    want = _run(name, tenths, order="t", by="place", every=1)
+    got = _run(name, _fractional(offset=offset), order="t", by="place", every=0.1)
+    out = [c for c in got.columns if c not in ("place", "t")]
+    pd.testing.assert_frame_equal(got[out], want[out])
+    assert not got[out[-1]].isna().all(), "every row a gap: the steps weren't matched"
+
+
+def test_a_fractional_step_finds_the_row_before_it():
+    table = pd.DataFrame({"t": [0.1, 0.2, 0.3], "x": [1.0, 2.0, 3.0]})
+    assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, 2])
+    assert _same(list(lag(table, column="x", order="t")["x_lag1"]), [NAN, 1, 2])
+
+
+def test_a_missing_fractional_step_is_still_a_gap():
+    table = pd.DataFrame({"t": [0.1, 0.2, 0.4], "x": [1.0, 2.0, 4.0]})
+    assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, NAN])
+    assert _same(list(cumulative_sum(table, column="x", order="t", every=0.1)["x_cumsum"]), [1, 3, NAN])
+    with pytest.raises(ValueError, match="evenly spaced"):
+        lag(table, column="x", order="t")
+    with pytest.raises(ValueError, match="evenly spaced"):
+        lag(_fractional(), column="v", order="t", by="place")
+
+
+def test_a_missing_value_makes_the_running_total_unknown_from_there():
+    table = pd.DataFrame({"t": [1, 2, 3, 4], "v": [1.0, NAN, 2.0, 3.0]})
+    assert _same(list(cumulative_sum(table, column="v", order="t")["v_cumsum"]), [1, NAN, NAN, NAN])
+
+
+def test_a_change_from_zero_is_missing_not_infinite():
+    table = pd.DataFrame({"t": [1, 2, 3], "v": [0.0, 5.0, 10.0]})
+    assert _same(list(percent_change(table, column="v", order="t")["v_pct1"]), [NAN, NAN, 1])
+
+
+def test_a_monthly_series_needs_every_or_by_position():
+    table = pd.DataFrame({"m": pd.to_datetime(["2024-01-01", "2024-02-01", "2024-03-01"]), "v": [1.0, 2.0, 3.0]})
+    with pytest.raises(ValueError, match="evenly spaced"):
+        lag(table, column="v", order="m")
+    assert _same(list(lag(table, column="v", order="m", every="1MS")["v_lag1"]), [NAN, 1, 2])
+
+
+# --- Refusals: each says what to give ---------------------------------------------------------------
+
+REFUSALS = [
+    ("no column", {"order": "date", "by": "station", "every": "1D"}, "give column="),
+    ("no order", {"column": "x", "by": "station", "every": "1D"}, "give order="),
+    ("an unknown column", {"column": "z", **DAILY}, "no column 'z'"),
+    ("an unknown group", {"column": "x", "order": "date", "by": "place", "every": "1D"}, "no column 'place'"),
+    ("the column is the order", {"column": "date", "order": "date", "every": "1D"}, "is the order or a group"),
+    ("uneven spacing", {"column": "x", "order": "date", "by": "station"}, "evenly spaced"),
+    ("a bad gaps", {"column": "x", "order": "date", "by": "station", "gaps": "skip"}, "gaps= must be one of"),
+    ("gaps with every", {"column": "x", **DAILY, "gaps": "by-position"}, "applies only without every"),
+    (
+        "a bad every for dates",
+        {"column": "x", "order": "date", "by": "station", "every": "fortnightly"},
+        "pandas offset",
+    ),
+    ("a negative every", {"column": "x", "order": "date", "by": "station", "every": "-1D"}, "positive"),
+]
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+@pytest.mark.parametrize(("what", "settings", "message"), REFUSALS, ids=[r[0] for r in REFUSALS])
+def test_a_wrong_or_missing_setting_is_refused(name, what, settings, message):
+    settings = {**{k: v for k, v in NEEDS[name].items() if k != "column"}, **settings}
+    if name == "fill_missing" and settings.get("column") == "x":
+        settings["column"] = "y"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        TEMPLATES[name](_table(), **settings)
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_two_rows_for_one_place_and_time_are_refused(name):
+    table = pd.concat([_table(), _table().iloc[:1]])
+    with pytest.raises(ValueError, match="share their"):
+        TEMPLATES[name](table, **NEEDS[name], **DAILY)
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_a_row_with_no_time_is_refused(name):
+    table = _table()
+    table.loc[table.index[0], "date"] = pd.NaT
+    with pytest.raises(ValueError, match="have no value"):
+        TEMPLATES[name](table, **NEEDS[name], **DAILY)
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_a_target_already_there_is_refused(name):
+    with pytest.raises(ValueError, match="already has a column 'station'"):
+        TEMPLATES[name](_table(), **NEEDS[name], **DAILY, target="station")
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_the_data_must_be_a_table(name):
+    with pytest.raises(ValueError, match="must be a pandas DataFrame"):
+        TEMPLATES[name](_table().to_dict(), **NEEDS[name], **DAILY)
+
+
+@pytest.mark.parametrize("name", ["difference", "percent_change", "cumulative_sum", "rolling"])
+def test_text_is_refused_where_numbers_are_needed(name):
+    table = _table().assign(x=lambda t: t["x"].astype(str))
+    with pytest.raises(ValueError, match="not numbers"):
+        TEMPLATES[name](table, **NEEDS[name], **DAILY)
+
+
+@pytest.mark.parametrize(
+    ("template", "settings", "message"),
+    [
+        (lag, {"column": "x", "periods": 0}, "other than 0"),
+        (lag, {"column": "x", "periods": 1.5}, "whole number"),
+        (difference, {"column": "x", "periods": -1}, "1 or more"),
+        (percent_change, {"column": "x", "periods": True}, "1 or more"),
+        (rolling, {"column": "x", "statistic": "mean"}, "give window="),
+        (rolling, {"column": "x", "window": 3}, "give statistic="),
+        (rolling, {"column": "x", "window": 3, "statistic": "mode"}, "give statistic="),
+        (rolling, {"column": "x", "window": 3, "statistic": "mean", "min_periods": 4}, "from 1 to the window"),
+        (fill_missing, {"column": "y"}, "give method="),
+        (fill_missing, {"column": "y", "method": "nearest"}, "give method="),
+        (fill_missing, {"column": "y", "method": "forward", "limit": 0}, "1 or more"),
+    ],
+)
+def test_a_wrong_template_setting_is_refused(template, settings, message):
+    with pytest.raises(ValueError, match=re.escape(message)):
+        template(_table(), **settings, **DAILY)
+
+
+# --- The convention ----------------------------------------------------------------------------------
+
+
+def _template_modules() -> list[str]:
+    return sorted(m.name for m in pkgutil.iter_modules([str(PACKAGE)]) if not m.name.startswith("_"))
+
+
+def test_the_order_dependent_templates_are_all_there():
+    assert set(ORDER_DEPENDENT) <= set(_template_modules())
+
+
+@pytest.mark.parametrize("name", _template_modules())
+def test_a_template_imports_nothing_of_latris(name):
+    tree = ast.parse((PACKAGE / f"{name}.py").read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            assert node.level == 0, f"{name}: a relative import won't run once the file is copied"
+    imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {
+        a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names
+    }
+    assert imported <= {"__future__", "numbers", "pandas"}, f"{name} imports {imported}"
+
+
+@pytest.mark.parametrize("name", _template_modules())
+def test_a_template_has_one_function_its_name_and_version(name):
+    module = import_module(f"latris.step_templates.{name}")
+    assert name == module.TEMPLATE
+    assert isinstance(module.VERSION, int) and module.VERSION >= 1
+    public = [
+        n
+        for n, v in vars(module).items()
+        if inspect.isfunction(v) and not n.startswith("_") and v.__module__ == module.__name__
+    ]
+    assert public == [name]
+    function = getattr(module, name)
+    assert function.__doc__ and len(function.__doc__) > 200, f"{name}: the docstring says every choice"
+    parameters = list(inspect.signature(function).parameters.values())
+    assert parameters[0].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters[1:]), f"{name}: settings are keyword-only"
+
+
+def _shared(name: str) -> str:
+    text = (PACKAGE / f"{name}.py").read_text(encoding="utf-8")
+    found = re.search(r"# --- shared:.*?# --- end shared ---", text, re.S)
+    assert found, f"{name}: no shared block"
+    return found.group(0)
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT[1:])
+def test_the_shared_helpers_are_the_same_in_every_order_dependent_template(name):
+    assert _shared(name) == _shared(ORDER_DEPENDENT[0]), f"copy the shared block of lag.py into {name}.py"
+
+
+def test_a_template_runs_as_a_copied_file(tmp_path):
+    """Using a template copies its file into a project: it must run there with nothing of Latris."""
+    for name in ORDER_DEPENDENT:
+        (tmp_path / f"{name}.py").write_text((PACKAGE / f"{name}.py").read_text(encoding="utf-8"), encoding="utf-8")
+    script = (
+        "import sys; sys.modules['latris'] = None\n"
+        "import pandas as pd\n"
+        "from rolling import rolling\n"
+        "t = pd.DataFrame({'t': [1, 2, 3], 'v': [1.0, 2.0, 3.0]})\n"
+        "print(rolling(t, column='v', order='t', window=2, statistic='sum')['v_rolling2_sum'].tolist())\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {str(tmp_path)!r})\n" + script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert done.stdout.strip() == "[nan, 3.0, 5.0]"
