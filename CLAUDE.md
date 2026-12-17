@@ -259,6 +259,17 @@ fingerprint of the task's text, so comments, mentions and labels on a task
 while it waits don't undo it; only a change to its text does. The queue
 line and `/ready`'s reply say what can start now and what waits its turn.
 
+**A task is opened with `issue_gate.py propose`, never with a bare API
+call.** An agent or a session writes it from the one template (`python
+scripts/issue_gate.py template > task.md`, filled in) and opens it with
+`python scripts/issue_gate.py propose --repo OWNER/REPO --title "…"
+--body-file task.md --label enhancement`. That opens the issue as `proposed`
+only when every heading has something real under it, it has one kind, and
+every issue under `## Waits on` can be read; otherwise it opens nothing and
+says what to fix (`--check` says so without opening anything). A person
+uses the Task form, which asks for the same headings. After editing a
+task's text, run `issue_gate.py missing` on it.
+
 It fits one night and one piece of the nightly batch; bigger work is split
 into several. A correction goes into the body, not only into a comment. The
 issues a workflow opens (`ci-red`, `flaky`, `release-failed`) keep their
@@ -281,13 +292,15 @@ own shape.
   does "via claude", so the morning digest lists every `agent-ready` a
   session applied with the words it quotes.
 - **A session with the founder** writes `shape`, `proposed`, `decision` and
-  `chore` issues and closes ideas. It applies `agent-ready` only to the
+  `chore` issues and closes ideas. It opens each task with `issue_gate.py
+  propose` ("What an issue says"), and tells the founder a task meets the
+  standard only on that command's word or `issue_gate.py missing`'s. It applies `agent-ready` only to the
   issues the founder approved in that session, never on its own judgement.
 - **A scheduled agent never applies `agent-ready`.** It may take it off to
   ask a question ("What an agent decides alone"). Besides a `decision` issue
   for a significant choice (that section), it files only a bug it
-  reproduced, or a follow-up that the work it was given needs: labelled
-  `proposed` and `agent:found`, after searching open and recently closed
+  reproduced, or a follow-up that the work it was given needs: opened with
+  `issue_gate.py propose` (so `proposed`) and labelled `agent:found`, after searching open and recently closed
   issues (it adds to a match instead), at most three in a run. Anything
   else it notices goes in its hand-over under `## Noticed`, which the
   batch's pull request carries and the digest collects. The weekly health triage files `proposed`, `chore` or
@@ -541,8 +554,12 @@ twice there. The project folder has a fixed name (the example deletes it only
 when it carries the example's own mark), and while it runs Latris's clock, its ids,
 git's commit dates and the stopwatches that time a run are on a fixed clock
 (`deterministic` in `worked_example.py`). So a regeneration changes only what
-your change changed, from your command on in its section, plus the commit ids
-after it in that project (each commit's id includes the one before it). If a
+your change changed, from your command on in its section. The commit ids it
+prints are stand-ins made from the command that made each commit, not git's
+own (each of which includes the one before it), so a commit added in one
+section changes no commit id printed after it (unless it is the same command
+as a later one in that section, or its section repeats a later heading: those
+are told apart by their place; TESTING.md says more). If a
 regeneration rewrites lines your change has nothing to do with, something
 reads the clock or the order of a set another way: find it and fix it (sort
 what is written; route the time through `schema.common.now_utc`), don't
