@@ -366,6 +366,19 @@ def test_pivot_by_first_appearance():
     same(run(pivot, keys, index=["s", "y"], columns="m", values="v"), {"s": ["A", "A"], "y": [1, 2], "j": [1.0, 2.0]})
 
 
+def test_pivot_sum_of_no_values_is_missing_and_a_true_zero_stays_zero():
+    t = pd.DataFrame({"r": ["a", "a", "b", "b"], "c": ["x", "x", "x", "x"], "v": [NAN, NAN, 1.0, -1.0]})
+    summed = run(pivot, t, index="r", columns="c", values="v", aggregate="sum")
+    assert math.isnan(summed["x"][0])  # two missing values sum to missing
+    assert summed["x"][1] == 0.0  # 1 + -1 is a true zero
+    partly = pd.DataFrame({"r": ["a", "a"], "c": ["x", "x"], "v": [NAN, 2.0]})
+    assert run(pivot, partly, index="r", columns="c", values="v", aggregate="sum")["x"][0] == 2.0
+    counted = run(pivot, t, index="r", columns="c", values="v", aggregate="count")
+    assert counted["x"].tolist() == [0, 2]
+    for how in ("mean", "min", "max", "first", "last"):
+        assert math.isnan(run(pivot, t, index="r", columns="c", values="v", aggregate=how)["x"][0]), how
+
+
 def test_numeric_templates_keep_integers_where_they_can():
     assert run(clip, pd.DataFrame({"v": [1, 5]}), column="v", upper=3)["v"].tolist() == [1, 3]
     assert np.issubdtype(run(clip, pd.DataFrame({"v": [1, 5]}), column="v", upper=3)["v"].dtype, np.integer)

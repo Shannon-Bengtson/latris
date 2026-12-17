@@ -28,6 +28,10 @@ def pivot(
       how to combine them (pandas' ``pivot_table`` takes the mean without saying so, and today's
       engine took the first).
     - A combination no row had is missing.
+    - With ``aggregate``, missing values are left out of each cell's combination, and a cell whose
+      values are all missing stays missing: ``sum`` of no values is missing, not 0 (a cell that sums
+      to 0 had values that did), ``first`` and ``last`` are the first and last values present, and
+      ``count`` counts the values present, so all missing counts 0.
     - The rows come in the order their ``index`` value first appears, and the new columns in the
       order their ``columns`` value first appears, rather than sorted.
     - A new column is named by its ``columns`` value, as text; with several ``values`` columns,
@@ -56,7 +60,7 @@ def pivot(
             f"Rows {rows} share their index and columns values. Pass aggregate to say how to combine them."
         )
     grouped = table.groupby([*keys, columns], sort=False, dropna=False)[measured]
-    combined = getattr(grouped, aggregate or "first")()
+    combined = grouped.sum(min_count=1) if aggregate == "sum" else getattr(grouped, aggregate or "first")()
     wide = combined.unstack(columns)
     row_order = table[keys].drop_duplicates()
     wide = wide.reindex(pd.MultiIndex.from_frame(row_order) if len(keys) > 1 else row_order[keys[0]])
