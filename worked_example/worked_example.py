@@ -16,11 +16,13 @@ script. After adding, rerun to regenerate the transcript and commit both.
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import os
 import re
 import stat
+import subprocess
 import tempfile
 import textwrap
 import time
@@ -328,6 +330,107 @@ def deterministic(clock: DemoClock) -> Iterator[None]:
                     os.environ[k] = v
 
 
+# ── Stand-in commit ids ──────────────────────────────────────────────────
+# A commit's id hashes the id of the commit before it, so a command added to a project would
+# change every commit id printed after it in that project, across sections, and two drafts that
+# each add a command there would conflict (#331). So the transcript prints a stand-in for each
+# commit: the hash of the section and the command that made it (and which of that command's
+# commits it is), 40 hex characters like a real id and cut to the length printed. Latris still
+# writes and reads the real ids; only the written transcript is changed. The harness finds the
+# commits a command made by listing every commit in the example's folder after it runs.
+
+_COMMIT_TOKEN = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+
+
+def _git_dirs(folder: Path) -> list[Path]:
+    """The git folders of every repository in *folder*, one or two levels down, bare ones too."""
+    found = []
+    for pattern in ("*", "*/*"):
+        for path in folder.glob(pattern):
+            if path.name == ".git" and path.is_dir():
+                found.append(path)
+            elif path.is_dir() and (path / "HEAD").is_file() and (path / "objects").is_dir():
+                found.append(path)  # a bare repository
+    return sorted(set(found))
+
+
+def _refs_fingerprint(git_dir: Path) -> tuple:
+    """What changes whenever a commit lands in the repository: its refs and its reflogs."""
+    out = []
+    for sub in ("HEAD", "packed-refs", "refs", "logs"):
+        top = git_dir / sub
+        paths = [top] if top.is_file() else sorted(q for q in top.rglob("*") if q.is_file()) if top.is_dir() else []
+        for q in paths:
+            try:
+                st = q.stat()
+            except OSError:
+                continue
+            out.append((q.relative_to(git_dir).as_posix(), st.st_mtime_ns, st.st_size))
+    return tuple(out)
+
+
+def _all_commits(git_dir: Path) -> list[str]:
+    """Every commit the repository can reach, its reflogs included, oldest first."""
+    done = subprocess.run(
+        ["git", "--git-dir", str(git_dir), "rev-list", "--all", "--reflog", "--topo-order", "--reverse"],
+        capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    return done.stdout.split() if done.returncode == 0 else []
+
+
+@dataclass
+class StandIns:
+    """Real commit id → stand-in, keyed by the command that made each commit, never by git."""
+
+    folder: Path | None = None
+    ids: dict[str, str] = field(default_factory=dict)
+    _seen: dict[Path, tuple] = field(default_factory=dict)
+    _sections: dict[str, int] = field(default_factory=dict)
+    _section: str = ""
+    _made_by: dict[str, int] = field(default_factory=dict)
+
+    def start_section(self, heading: str) -> None:
+        n = self._sections.get(heading, 0)  # a heading used twice is two sections
+        self._sections[heading] = n + 1
+        self._section = f"{heading}\0{n}"
+        self._made_by = {}
+
+    def record(self, made_by: str) -> None:
+        """Give each commit that appeared since the last call a stand-in, made from *made_by*."""
+        if self.folder is None or not self.folder.is_dir():
+            return
+        new: list[str] = []
+        for git_dir in _git_dirs(self.folder):
+            mark = _refs_fingerprint(git_dir)
+            if self._seen.get(git_dir) == mark:
+                continue
+            self._seen[git_dir] = mark
+            new += [c for c in _all_commits(git_dir) if c not in self.ids and c not in new]
+        if not new:
+            return
+        n = self._made_by.get(made_by, 0)  # the same command run twice in a section
+        self._made_by[made_by] = n + 1
+        for k, sha in enumerate(new):
+            self.ids[sha] = hashlib.sha1(f"{self._section}\0{made_by}\0{n}\0{k}".encode()).hexdigest()
+
+    def apply(self, text: str) -> str:
+        """*text* with every commit id it prints, whole or shortened, replaced by its stand-in."""
+        if not self.ids:
+            return text
+        ordered = sorted(self.ids)
+
+        def swap(m: re.Match[str]) -> str:
+            token = m.group(0)
+            if token in self.ids:
+                return self.ids[token]
+            i = bisect.bisect_left(ordered, token)
+            if i < len(ordered) and ordered[i].startswith(token):
+                return self.ids[ordered[i]][: len(token)]
+            return token
+
+        return _COMMIT_TOKEN.sub(swap, text)
+
+
 @dataclass
 class WorkedExample:
     """Runs CLI commands and builds a markdown transcript."""
@@ -337,10 +440,17 @@ class WorkedExample:
     transcript: list[str] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
     clock: DemoClock = field(default_factory=DemoClock)
+    commits: StandIns = field(default_factory=StandIns)
+
+    def __post_init__(self) -> None:
+        if self.commits.folder is None:
+            self.commits.folder = self.root.parent
 
     def section(self, heading: str, narrative: str = "") -> None:
         """Add a section heading + optional narrative."""
         self.clock.start_section()
+        self.commits.record("(before the next section)")
+        self.commits.start_section(heading)
         self.transcript.append(f"\n## {heading}\n")
         if narrative:
             self.transcript.append(f"{narrative}\n")
@@ -350,7 +460,9 @@ class WorkedExample:
     ) -> str:
         """Run a CLI command, record it, return the output."""
         cmd_str = "latris " + " ".join(args)
+        self.commits.record(f"(before) {self.commits.apply(cmd_str)}")
         result = self.runner.invoke(app, args, input=input)
+        self.commits.record(self.commits.apply(cmd_str))
         output = _strip_markup(result.output).strip()
 
         self.transcript.append(f"### `{cmd_str}`\n")
@@ -377,9 +489,10 @@ class WorkedExample:
             "This transcript demonstrates every CLI command in the current "
             "version of `latris`, exercised against a sample project.\n"
         )
+        self.commits.record("(at the end)")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            header + "\n".join(self.transcript) + "\n",
+            self.commits.apply(header + "\n".join(self.transcript) + "\n"),
             encoding="utf-8",
             newline="",
         )
