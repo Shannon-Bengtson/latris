@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.specs._formalism import AnalysePayload, analyse_op
@@ -174,6 +174,8 @@ class ArgumentObjection(BaseModel):
     """An attack on a claim: whether it stands, whether its link is challenged, and whether it is answered
     (defeated by a claim that stands, or its inference under challenge) or only dismissed (out because a
     person rejected it, with nothing in the map defeating it; ``rationale`` is what they gave)."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     objection: str
     against: str

@@ -6,7 +6,7 @@ A scenario is set and removed with its model type's own operations (``sd set-sce
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, operation
 from latris.schema.bn import BNScenario
@@ -18,6 +18,8 @@ STEP = "formalise.scenarios"
 
 class ScenarioRow(BaseModel):
     """A saved scenario: the model type that holds it (and how that reads) and where it stands (``rung``)."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     id: str
     name: str

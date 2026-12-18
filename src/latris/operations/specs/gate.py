@@ -5,13 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, fields
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, with_config
 
 from latris.operations.checkpoints import Checkpoint
 from latris.operations.gates import Gate
 from latris.operations.spec import Arg, OpContext, Opt, operation
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class AskedGate(Gate):
     """A gate named on its own while an AI agent runs the CLI, with the checkpoint the person may still have a

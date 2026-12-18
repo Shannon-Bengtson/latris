@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from pydantic import ConfigDict, with_config
+
 from latris.diff.semantic import SemanticEvent
 from latris.operations import formalisms
 from latris.operations.batch import batch
@@ -44,6 +46,7 @@ if TYPE_CHECKING:
     from latris.schema.imports import ImportKind
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class BuildResult:
     factors: int = 0

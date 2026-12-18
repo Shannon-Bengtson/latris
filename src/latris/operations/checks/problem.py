@@ -5,9 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from pydantic import ConfigDict, with_config
+
 Severity = Literal["gap", "advisory"]
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class Problem:
     """One thing wrong: what it is about, what kind it is, what is wrong and, where known, how to fix it.

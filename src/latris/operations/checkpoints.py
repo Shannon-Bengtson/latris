@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from pydantic import ConfigDict, with_config
+
 from latris.operations._actor import author as _author
 from latris.operations.commit import RECORDED_BY_AGENT_ENV, auto_commit
 from latris.repo.project import require_project
@@ -86,6 +88,7 @@ WHY: dict[str, str] = {
 State = Literal["open", "answered", "skipped", "not_reached", "not_needed", "not_asked"]
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass(frozen=True)
 class Checkpoint:
     """An open checkpoint: what to ask the person now."""
@@ -104,6 +107,7 @@ class Checkpoint:
     )
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass(frozen=True)
 class CheckpointStatus:
     """Where one checkpoint stands."""

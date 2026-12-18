@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from latris.operations.checks.coherence import CoherenceFinding
 from latris.operations.checks.integrity import IntegrityProblem
@@ -98,6 +98,8 @@ class CheckIntegrityInput(BaseModel):
 class CheckIntegrity(BaseModel):
     """Whether every reference resolves (``ok``: no errors), the problems, and how many notes about history
     on removed elements were left out (``hidden``; ``--all`` lists them)."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     ok: bool
     problems: list[IntegrityProblem]

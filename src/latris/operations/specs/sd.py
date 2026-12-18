@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from latris.operations.sd_inference import SDSimulationResult
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
@@ -586,6 +586,8 @@ class Calibration(BaseModel):
     """A least-squares fit of the model to data: the values fitted, each series' fit, the residuals' count and
     sum of squares, warnings and assumptions; ``run_id`` once recorded, and with --apply the commits that wrote
     the estimates (``applied``)."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     dataset: DatasetUsed
     time: str

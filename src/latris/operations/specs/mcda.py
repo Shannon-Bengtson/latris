@@ -3,7 +3,7 @@ matrix and its analysis (``latris mcda …``, ``/api/mcda``)."""
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.specs._formalism import AnalysePayload, analyse_op
@@ -148,6 +148,8 @@ class McdaRank(BaseModel):
 
 class McdaDominated(BaseModel):
     """An option another is at least as good as on every criterion, and better on one."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     option: str
     by: str  # the first of them

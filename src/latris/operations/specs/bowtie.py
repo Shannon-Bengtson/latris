@@ -207,6 +207,8 @@ class BtFrequency(BaseModel):
     """The top event's frequency, each consequence's and each threat's, per year; each threat's own
     contribution; the frequencies without the prevention barriers; and each target against its result."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     top: float
     consequences: dict[str, float]
     threats: dict[str, float]
@@ -237,6 +239,8 @@ class BtAnalysis(AnalysePayload):
 class BowtieView(BaseModel):
     """What the bow-tie is made of (``elements``; ``barriers``, ``frequencies`` and ``targets`` as stored, by
     ID), and the bow-tie line by line as the analysis reads it (``lines``), unrecorded."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     elements: dict[str, BTElement]
     barriers: list[BTBarrierEntry]
