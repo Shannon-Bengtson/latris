@@ -68,6 +68,7 @@ from latris.schema.findings import (
     FindingLog,
     FindingSourceType,
 )
+from latris.schema.fingerprint import Fingerprint, fingerprint_of, validate_fingerprint
 from latris.schema.ids import IDKind, id_timestamp, new_id, parse_id, validate_id
 from latris.schema.interpretation import (
     INTERPRET_SECTION_IDS,
@@ -158,6 +159,9 @@ from latris.schema.substrate import (
 from latris.schema.views import View
 
 __all__ = [
+    "Fingerprint",
+    "fingerprint_of",
+    "validate_fingerprint",
     "AIActor",
     "AIInteraction",
     "TelemetryEvent",

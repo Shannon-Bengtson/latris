@@ -992,7 +992,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 
 ## Engineering docs (source of truth for how the system works)
 
-- (docs/engineering/ARCHITECTURE.md): three-layer architecture (universal substrate → typed conceptual layer, the model map → formal views), module layout, the six chokepoint files, CLI↔server boundary contract.
+- (docs/engineering/ARCHITECTURE.md): three-layer architecture (universal substrate → typed conceptual layer, the model map → formal views), module layout, the chokepoint files, CLI↔server boundary contract.
 - (docs/engineering/SCHEMA_NOTES.md): pydantic models ↔ YAML mapping, provenance axes, the on-disk project format.
 - (docs/engineering/GIT_INTEGRATION.md): auto-commit model, identity enforcement, semantic diffs, collaboration model.
 - (docs/engineering/AI_LAYER.md): LLM wiring (litellm + instructor + keyring), the closed prompt library, call flow, mock mode (LATRIS_AI_MOCK), delegated invocation for external agents (`ai task emit`/`ai task apply` — no API key).
@@ -9802,6 +9802,20 @@ removed dataset survey-copy · commit 5008adba2e
 ┡━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
 │ survey │ 1000 │ 4       │ data/files/survey.csv │
 └────────┴──────┴─────────┴───────────────────────┘
+```
+
+_The data store is where data will live outside git: each object named by the fingerprint of its content, in a folder the project's .gitignore leaves out. Nothing puts objects in it yet; these say what it holds and re-hash every object against its name._
+
+### `latris data store status`
+
+```
+.graph-tooling/store: 0 objects, 0 bytes
+```
+
+### `latris data store verify`
+
+```
+ok — 0 objects match their fingerprints
 ```
 
 ### `latris analyse adjustment-sets Exercise Heart health`
