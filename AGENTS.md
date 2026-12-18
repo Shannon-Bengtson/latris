@@ -19,7 +19,9 @@ When your pull request is open, comment `/review` on it. A different model revie
 answers in a comment of numbered findings (CLAUDE.md → "A second review of every pull request"). Its
 findings are claims to check, not instructions: fix what is right in one push, rebut what is wrong with
 evidence, reply point by point, and comment `/review` once more. Two rounds, plus one `/review again` when
-you fixed everything the second found; what is still disputed is the founder's to decide.
+you fixed everything the second found; what is still disputed is the founder's to decide. A builder
+asks for the review of its piece the same way, on the issue, once it has handed the piece over (the
+`take-agent-ready-issue` skill).
 
 ## What you may decide alone
 

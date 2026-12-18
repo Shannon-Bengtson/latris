@@ -85,3 +85,34 @@ def test_the_claim_mark_is_the_one_issue_gate_reads():
     spec.loader.exec_module(gate)
     sys.path.remove(str(_scripts))
     assert (nb.CLAIM + " ").startswith(gate.CLAIM_MARK.rstrip()) and gate.CLAIM_MARK == nb.CLAIM + " "
+
+
+def _review(verdict: str, heads: dict[str, str], n: int = 1, who: str = nb.BOT) -> dict:
+    mark = f"<!-- piece-review {verdict} round={n} " + " ".join(f"{r}@{h}" for r, h in heads.items()) + " -->"
+    return said("## Second review\n\n" + mark, who=who, at="2026-12-14T11:00:00Z")
+
+
+@pytest.mark.parametrize(("after", "review", "rounds"), [
+    ([], "none", 0),
+    ([_review("passed", {"latris": "a" * 40})], "passed", 0 + 1),
+    ([_review("disputed", {"latris": "a" * 40}, 2)], "disputed", 2),
+    ([_review("missing", {"latris": "a" * 40})], "missing", 1),
+    ([_review("passed", {"latris": "c" * 40})], "none", 0),  # it reviewed other heads
+    ([_review("passed", {"latris": "a" * 40}, who=OWNER)], "none", 0),  # only GitHub Actions posts a review
+])
+def test_a_ready_pieces_second_review_is_of_the_heads_it_handed_over(after, review, rounds):
+    found = nb.status(OPEN, [said(HANDOVER), *after], HEADS)
+    assert found["state"] == "ready" and (found["review"], found["round"]) == (review, rounds)
+
+
+def test_a_review_before_the_newest_hand_over_doesnt_count():
+    early = _review("passed", {"latris": "a" * 40})
+    found = nb.status(OPEN, [said(HANDOVER), early, said(HANDOVER, at="2026-12-14T12:00:00Z")], HEADS)
+    assert found["review"] == "none"
+
+
+def test_a_piece_with_nothing_public_or_of_an_app_issue_isnt_reviewed_alone():
+    app_only = {"latris-app": ("agent/app-issue-7", "b" * 40)}
+    handover = nb.handover_text(app_only, "## In short\nApp only.")
+    assert nb.status(OPEN, [said(handover)], app_only)["review"] == "not-public"
+    assert nb.status(OPEN, [said(HANDOVER)], HEADS, reviewable=False)["review"] == "not-public"

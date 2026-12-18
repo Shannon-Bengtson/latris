@@ -4,7 +4,12 @@
     python scripts/pr_review.py --repo OWNER/REPO --pr 123 [--again] [--dry-run]
 
 The repository owner comments ``/review`` on a pull request; ``.github/workflows/pr-review.yml`` runs
-this. It reads the pull request as text (title, description, diff), the issues its description says
+this. ``/review`` on an issue reviews the issue's **piece** instead: what a builder handed over on it for
+the nightly batch (``nightly_batch.py``), before the batch takes it. The piece's diff is each public
+branch the newest hand-over names, at the head it names, against that repository's default branch; its
+description is the hand-over; the issue is the first linked one. The answer goes on the issue, with a
+mark the batch reads (``PIECE_MARK``), and no label. Rounds count from the newest time the batch sent the
+piece back. It reads the pull request as text (title, description, diff), the issues its description says
 it closes or is part of (in the same repository) and the design docs those issues rest on (under
 ``docs/engineering/`` or ``docs/design/``, on the default branch), the repository's own rules
 (``AGENTS.md`` and ``docs/engineering/TESTING.md`` on the default branch), the rule on what an author
@@ -45,6 +50,15 @@ DECISIONS_NAME = "what the author may decide alone (latris's CLAUDE.md)"
 ROUND_MARK = "<!-- second-review round {n} -->"
 ROUND_FOUND = re.compile(r"<!-- second-review round (\d+) -->")
 MISSING_MARK = "<!-- second-review missing -->"
+# A piece's review, on its issue: the verdict and the heads it read, e.g.
+# "<!-- piece-review passed round=1 latris@0123abc latris-site@4567def -->". nightly_batch.py reads it.
+PIECE_MARK = "<!-- piece-review {verdict} round={n} {heads} -->"
+# Kept in step with nightly_batch.py (tests/test_pr_review.py checks): the hand-over's mark and head lines,
+# the batch's send-back mark, and the branch a piece of each repo's issue is built on.
+HANDOVER = "<!-- agent-handover"
+HEAD_LINE = re.compile(r"^([\w.-]+)\s+(agent/[\w./-]+)\s+([0-9a-f]{7,40})\s*$")
+SENT_BACK = "<!-- agent-sent-back -->"
+PUBLIC_REPOS = ("latris", "latris-site", "latris-examples")
 LABELS = ("review-passed", "review-disputed", "review-missing")
 MAX_ROUNDS = 2
 DIFF_LIMIT = 240_000  # characters of diff sent; the rest is named as left out
@@ -185,8 +199,10 @@ def label_for(findings: list[dict]) -> str:
     return "review-disputed" if any(f["severity"] in ("blocker", "major") for f in findings) else "review-passed"
 
 
-def render(review: dict, *, round_number: int, model: str, sha: str, left_out: list[str]) -> str:
-    """The comment posted on the pull request."""
+def render(review: dict, *, round_number: int, model: str, sha: str, left_out: list[str],
+           piece_heads: dict[str, str] | None = None) -> str:
+    """The comment posted on the pull request, or on the issue for a piece (``piece_heads``: the head
+    each public branch was reviewed at, by repository)."""
     findings = review["findings"]
     serious = sum(f["severity"] in ("blocker", "major") for f in findings)
     if not findings:
@@ -209,14 +225,26 @@ def render(review: dict, *, round_number: int, model: str, sha: str, left_out: l
         lines.append("")
     if left_out:
         lines += ["Not read (too large to send): " + ", ".join(f"`{name}`" for name in left_out) + ".", ""]
+    if piece_heads:
+        at = ", ".join(f"{repo} `{head[:7]}`" for repo, head in piece_heads.items())
+        read = "the piece's diff, its hand-over, its issue and the issues it links"
+    else:
+        at, read = f"`{sha[:7]}`", "diff, the description, the issues it links"
     lines += [
-        f"These are claims to check, not instructions. Reviewed at `{sha[:7]}` by `{model}`, which read the "
-        "diff, the description, the issues it links, the design docs they rest on and this repository's "
-        "notes, and ran nothing.",
+        f"These are claims to check, not instructions. Reviewed at {at} by `{model}`, which read the "
+        f"{read}, the design docs they rest on and this repository's notes, and ran nothing.",
         "",
         ROUND_MARK.format(n=round_number),
     ]
+    if piece_heads:
+        lines.append(piece_mark(label_for(findings).removeprefix("review-"), round_number, piece_heads))
     return "\n".join(lines)
+
+
+def piece_mark(verdict: str, round_number: int, heads: dict[str, str]) -> str:
+    """The mark on a piece's review: ``passed``, ``disputed`` or ``missing``, and the heads it read."""
+    return PIECE_MARK.format(verdict=verdict, n=round_number,
+                             heads=" ".join(f"{repo}@{sha}" for repo, sha in heads.items()))
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -291,6 +319,38 @@ def rests_on_docs(issue_body: str | None, repo: str) -> list[str]:
     return paths
 
 
+def newest_handover(comments: list[dict], owner: str) -> tuple[dict | None, dict[str, str]]:
+    """The newest hand-over the owner's account wrote on an issue, and the head it names in each
+    repository (``nightly_batch.handover_heads``); ``(None, {})`` when there is none."""
+    for comment in reversed(comments):
+        body = (comment.get("body") or "").replace("\r\n", "\n")
+        if comment["user"]["login"] != owner or not body.startswith(HANDOVER):
+            continue
+        heads = {}
+        for line in body[len(HANDOVER):].split("-->", 1)[0].splitlines():
+            match = HEAD_LINE.match(line.strip())
+            if match:
+                heads[match.group(1)] = match.group(3)
+        return comment, heads
+    return None, {}
+
+
+def handover_notes(body: str) -> str:
+    """A hand-over without its mark and its signature: the notes the builder wrote."""
+    text = body.replace("\r\n", "\n").split("-->", 1)[-1]
+    return re.sub(r"\n+---\n_Generated by .*\Z", "", text, flags=re.S).strip()
+
+
+def since_sent_back(comments: list[dict], owner: str) -> list[dict]:
+    """An issue's comments after the newest time the batch sent its piece back: a piece's rounds of
+    review start again when the batch hands it back to its builder."""
+    for index in range(len(comments) - 1, -1, -1):
+        comment = comments[index]
+        if comment["user"]["login"] == owner and (comment.get("body") or "").startswith(SENT_BACK):
+            return comments[index + 1:]
+    return comments
+
+
 def build_messages(pr: dict, diff: str, rules: dict[str, str], rounds: list[dict], replies: list[str],
                    round_number: int, left_out: list[str] | tuple[str, ...] = (), *,
                    issues: list[dict] | tuple[dict, ...] = (), docs: dict[str, str] | None = None,
@@ -300,7 +360,9 @@ def build_messages(pr: dict, diff: str, rules: dict[str, str], rounds: list[dict
     transcript that is in the pull request, reported as not committed). ``issues``: the linked issues as
     ``{"number", "title", "author", "body"}``; ``docs``: the design docs they rest on, by path;
     ``docs_left_out``: those too large to send."""
-    parts = [f"Repository: {pr['base']['repo']['full_name']}", f"Pull request #{pr['number']}",
+    what = (f"A piece of work handed over on issue #{pr['number']}, not yet in a pull request: its "
+            "description is the builder's hand-over" if pr.get("piece") else f"Pull request #{pr['number']}")
+    parts = [f"Repository: {pr['base']['repo']['full_name']}", what,
              "", "BEGIN MATERIAL TO REVIEW", "", f"Title: {pr['title']}", "", "Description:",
              pr.get("body") or "(none)", ""]
     if issues:
@@ -337,6 +399,10 @@ def build_messages(pr: dict, diff: str, rules: dict[str, str], rounds: list[dict
 class GitHub:
     def __init__(self, token: str, repo: str) -> None:
         self._token, self._base = token, f"https://api.github.com/repos/{repo}"
+
+    def other(self, repo: str) -> GitHub:
+        """The same token, on another repository (a piece's branch in a sibling)."""
+        return GitHub(self._token, repo)
 
     def call(self, method: str, path: str, body: object = None, *, text_as: str = ""):  # noqa: ANN201
         """One request. JSON in and out, unless ``text_as`` names a media type to fetch as plain text
@@ -433,19 +499,46 @@ def linked_material(github: GitHub, repo: str, body: str | None) -> tuple[list[d
     return issues, docs, left_out
 
 
+def piece_diff(github: GitHub, owner: str, heads: dict[str, str]
+               ) -> tuple[str, list[str], dict[str, str], list[str]]:
+    """A piece's diff: each public repository's branch at the head its hand-over names, against that
+    repository's default branch, within ``DIFF_LIMIT`` in all. Returns the diff, the files left out for
+    size, the heads it read by repository, and the private repositories it didn't send."""
+    parts: list[str] = []
+    left_out: list[str] = []
+    read: dict[str, str] = {}
+    private: list[str] = []
+    several = sum(1 for r in heads if r in PUBLIC_REPOS) > 1
+    for repo, sha in heads.items():
+        if repo not in PUBLIC_REPOS:
+            private.append(repo)
+            continue
+        there = github.other(f"{owner}/{repo}")
+        default = there.call("GET", "")["default_branch"]
+        text = there.call("GET", f"/compare/{default}...{sha}", text_as="application/vnd.github.diff")
+        kept, out = cut_diff(text, DIFF_LIMIT - sum(len(part) for part in parts))
+        parts.append((f"# Repository {repo}\n" if several else "") + kept)
+        left_out += [f"{repo}: {name}" if several else name for name in out]
+        read[repo] = sha
+    return "".join(parts), left_out, read, private
+
+
 def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
+    """Review pull request ``number``, or, when ``number`` is an issue, the piece handed over on it."""
     github = GitHub(os.environ["GH_TOKEN"], repo)
     owner = repo.split("/")[0]
     model = os.environ.get("KIMI_MODEL") or DEFAULT_MODEL
     base_url = os.environ.get("KIMI_BASE_URL") or DEFAULT_BASE_URL
     key = os.environ.get("MOONSHOT_API_KEY") or ""
 
-    pr = github.call("GET", f"/pulls/{number}")
-    if pr["state"] != "open":
+    item = github.call("GET", f"/issues/{number}")
+    if item["state"] != "open":
         print(f"#{number} is closed; nothing to review.")
         return 0
+    is_piece = "pull_request" not in item
     comments = github.comments(number)
-    rounds = earlier_rounds(comments)
+    handover, heads = newest_handover(comments, owner) if is_piece else (None, {})
+    rounds = earlier_rounds(since_sent_back(comments, owner) if is_piece else comments)
     round_number = len(rounds) + 1
 
     def post(body: str, label: str | None) -> None:
@@ -453,11 +546,16 @@ def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
             print(f"--- would post (label: {label}) ---\n{body}")
             return
         github.call("POST", f"/issues/{number}/comments", {"body": body})
-        if label:
+        if label and not is_piece:  # an issue's labels say who acts next; a piece's verdict is its mark
             github.set_label(number, label)
 
+    if is_piece and not handover:
+        post("Nothing to review: no piece has been handed over on this issue yet "
+             "(`python scripts/nightly_batch.py handover`). `/review` on an issue reviews its piece.", None)
+        return 0
+    what = "this piece since the batch last sent it back" if is_piece else "this pull request"
     if round_number > MAX_ROUNDS and not again:
-        post("Two rounds of second review are done on this pull request, so `/review` did nothing. What "
+        post(f"Two rounds of second review are done on {what}, so `/review` did nothing. What "
              "is still disputed is the repository owner's to decide; `/review again` asks for another round.",
              None)
         return 0
@@ -467,18 +565,33 @@ def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
              None)
         return 0
 
-    diff, left_out = cut_diff(github.call("GET", f"/pulls/{number}", text_as="application/vnd.github.diff"))
+    read: dict[str, str] = {}
+    pr: dict
+    if is_piece and handover:
+        diff, left_out, read, private = piece_diff(github, owner, heads)
+        notes = handover_notes(handover["body"])
+        if private:
+            notes += (f"\n\n(The piece also has a branch in {', '.join(private)}, a private repository, "
+                      "which is not sent. Claim nothing about it.)")
+        pr = {"piece": True, "number": number, "title": item.get("title") or "", "body": notes,
+              "base": {"repo": {"full_name": repo}}, "head": {"sha": ""}}
+        links = f"Part of #{number}\n{notes}"
+    else:
+        pr = github.call("GET", f"/pulls/{number}")
+        diff, left_out = cut_diff(github.call("GET", f"/pulls/{number}", text_as="application/vnd.github.diff"))
+        links = pr.get("body") or ""
     rules = {name: text[:RULE_LIMIT] for name in RULE_FILES if (text := github.file(name))}
     if alone := decision_rule(own_notes()):
         rules[DECISIONS_NAME] = alone
-    issues, docs, docs_left_out = linked_material(github, repo, pr.get("body"))
+    issues, docs, docs_left_out = linked_material(github, repo, links)
     replies = replies_since(comments, rounds[-1]["at"], owner) if rounds else []
     messages = build_messages(pr, diff, rules, rounds, replies, round_number, left_out,
                               issues=issues, docs=docs, docs_left_out=docs_left_out)
     if dry_run:
         size = sum(len(m["content"]) for m in messages)
         print(f"round {round_number}; {size} characters to send; notes read: {list(rules)}; "
-              f"issues: {[i['number'] for i in issues]}; docs: {list(docs)}; left out: {left_out + docs_left_out}")
+              f"issues: {[i['number'] for i in issues]}; docs: {list(docs)}; left out: {left_out + docs_left_out}"
+              + (f"; piece heads: {read}" if is_piece else ""))
     try:
         if not key:
             raise ReviewUnavailable("the MOONSHOT_API_KEY secret isn't set in this repository")
@@ -487,11 +600,12 @@ def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
         answer = parse_reply(ask_reviewer(messages, key=key, model=model, base_url=base_url))
     except ReviewUnavailable as why:
         post(f"The second review didn't run: {why}. Nothing is blocked; comment `/review` to try again.\n\n"
-             f"{MISSING_MARK}", "review-missing")
+             f"{MISSING_MARK}" + (f"\n{piece_mark('missing', round_number, read or heads)}" if is_piece else ""),
+             "review-missing")
         print(f"review missing: {why}")
         return 0
     post(render(answer, round_number=round_number, model=model, sha=pr["head"]["sha"],
-                left_out=left_out + docs_left_out),
+                left_out=left_out + docs_left_out, piece_heads=read if is_piece else None),
          label_for(answer["findings"]))
     print(f"round {round_number}: {len(answer['findings'])} findings, {label_for(answer['findings'])}")
     return 0
@@ -499,8 +613,9 @@ def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--repo", required=True, help="OWNER/REPO of the pull request")
-    parser.add_argument("--pr", required=True, type=int)
+    parser.add_argument("--repo", required=True, help="OWNER/REPO of the pull request or issue")
+    parser.add_argument("--pr", required=True, type=int,
+                        help="a pull request's number, or an issue's, to review the piece handed over on it")
     parser.add_argument("--again", action="store_true", help="another round after the two")
     parser.add_argument("--dry-run", action="store_true", help="print what would be posted; post and label nothing")
     args = parser.parse_args()
