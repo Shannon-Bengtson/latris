@@ -26,7 +26,8 @@ def fill_missing(
     limit=None,
     every=None,
     gaps="refuse",
-    target=None,
+    into=None,
+    overwrite=False,
 ):
     """Fill each missing value of ``column`` with the nearest value present before it (or after it) in its group.
 
@@ -43,8 +44,8 @@ def fill_missing(
     - Without ``every``, a step is one row of the group. A group whose ``order`` isn't evenly spaced
       is refused; ``gaps="by-position"`` says counting rows is intended and accepts it.
     - Only missing values are filled; values present are never changed.
-    - The filled values go into ``target``, a new column; without it, ``column`` itself is filled in
-      the output. A ``target`` already in the table is refused rather than overwritten.
+    - The filled values go in the column ``into``; without it, ``column`` itself is filled in the
+      output. Another column already in the table is refused as ``into`` unless ``overwrite=True``.
     - Two rows with the same group and ``order``, or a row with no value there, are refused.
     - The input is not changed; the output has its rows in the same order, with its index.
     """
@@ -56,8 +57,7 @@ def fill_missing(
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, numbers.Integral) or limit < 1):
         raise ValueError(f"{name}: limit= must be a whole number of steps, 1 or more, or not given (got {limit!r})")
     groups = _check(table, [column], order, by, every, gaps, name)
-    if target is not None:
-        _refuse_existing(table, target, name)
+    _refuse_existing(table, column if into is None else into, column, overwrite, name)
     sign = 1 if method == "forward" else -1
     if limit is None:
         keys = [*groups, order]
@@ -74,7 +74,7 @@ def fill_missing(
             filled = filled.where(filled.notna(), nearer)
         filled = filled.set_axis(table.index)
     result = table.copy()
-    result[target if target is not None else column] = filled
+    result[into if into is not None else column] = filled
     return result
 
 
@@ -255,10 +255,14 @@ def _numeric(table, column, name):
         raise ValueError(f"{name}: {column!r} holds {values.dtype}, not numbers; convert it to numbers first")
 
 
-def _refuse_existing(table, target, name):
-    """Refuse to overwrite a column already in the table."""
-    if target in table.columns:
-        raise ValueError(f"{name}: the table already has a column {target!r}; give another target=")
+def _refuse_existing(table, into, column, overwrite, name):
+    """Refuse to replace a column already in the table, other than ``column`` itself, unless ``overwrite``."""
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"{name}: overwrite= must be True or False (got {overwrite!r})")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(
+            f"{name}: the table already has a column {into!r}; give another into=, or overwrite=True to replace it"
+        )
 
 
 # --- end shared ---

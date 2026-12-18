@@ -23,7 +23,8 @@ def percent_change(
     periods=1,
     every=None,
     gaps="refuse",
-    target=None,
+    into=None,
+    overwrite=False,
 ):
     """Add a column holding each row's change from ``periods`` steps earlier, as a fraction of the earlier value.
 
@@ -41,8 +42,9 @@ def percent_change(
     - Without ``every``, a step is one row of the group. A group whose ``order`` isn't evenly spaced
       is refused; ``gaps="by-position"`` says counting rows is intended and accepts it.
     - ``periods`` is a whole number, 1 or more.
-    - The new column is ``target``, by default ``<column>_pct<periods>``; a column of that name already
-      in the table is refused rather than overwritten.
+    - The result goes in the column ``into``, by default ``<column>_pct<periods>``;
+      another column already in the table is refused unless ``overwrite=True``; ``into=column``
+      replaces ``column`` itself.
     - Two rows with the same group and ``order``, or a row with no value there, are refused.
     - The input is not changed; the output has its rows in the same order, with its index.
     """
@@ -53,13 +55,13 @@ def percent_change(
         raise ValueError(f"{name}: periods= must be a whole number of steps, 1 or more (got {periods!r})")
     groups = _check(table, [column], order, by, every, gaps, name)
     _numeric(table, column, name)
-    if target is None:
-        target = f"{column}_pct{periods}"
-    _refuse_existing(table, target, name)
+    if into is None:
+        into = f"{column}_pct{periods}"
+    _refuse_existing(table, into, column, overwrite, name)
     earlier = _back(table, column, order, groups, every, int(periods)).astype("float64")
     current = table[column].astype("float64")
     result = table.copy()
-    result[target] = ((current - earlier) / earlier).where(earlier != 0)
+    result[into] = ((current - earlier) / earlier).where(earlier != 0)
     return result
 
 
@@ -240,10 +242,14 @@ def _numeric(table, column, name):
         raise ValueError(f"{name}: {column!r} holds {values.dtype}, not numbers; convert it to numbers first")
 
 
-def _refuse_existing(table, target, name):
-    """Refuse to overwrite a column already in the table."""
-    if target in table.columns:
-        raise ValueError(f"{name}: the table already has a column {target!r}; give another target=")
+def _refuse_existing(table, into, column, overwrite, name):
+    """Refuse to replace a column already in the table, other than ``column`` itself, unless ``overwrite``."""
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"{name}: overwrite= must be True or False (got {overwrite!r})")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(
+            f"{name}: the table already has a column {into!r}; give another into=, or overwrite=True to replace it"
+        )
 
 
 # --- end shared ---

@@ -69,5 +69,6 @@ def test_times_in_tenths_give_the_answer_whole_times_do(tables, run, offset):
     tenths = table.assign(t=table["t"] * 0.1)
     whole = run(table, order="t", by="place", every=1)
     fractional = run(tenths, order="t", by="place", every=0.1)
-    out = [c for c in whole.columns if c not in table.columns]
-    pd.testing.assert_frame_equal(fractional[out], whole[out])
+    # Every column but the order itself, which differs by design: a column the template fills in place
+    # (fill_missing without into=) is compared too.
+    pd.testing.assert_frame_equal(fractional.drop(columns="t"), whole.drop(columns="t"))

@@ -23,7 +23,8 @@ def lag(
     periods=1,
     every=None,
     gaps="refuse",
-    target=None,
+    into=None,
+    overwrite=False,
 ):
     """Add a column holding, for each row, ``column``'s value ``periods`` steps earlier in its group.
 
@@ -37,8 +38,9 @@ def lag(
       is refused, because a step would then span different lengths of time; ``gaps="by-position"``
       says counting rows is intended and accepts it.
     - A negative ``periods`` takes the value from later rows instead (a lead); zero is refused.
-    - The new column is ``target``, by default ``<column>_lag<periods>`` (``<column>_lead<n>`` for a
-      lead); a column of that name already in the table is refused rather than overwritten.
+    - The result goes in the column ``into``, by default ``<column>_lag<periods>``
+      (``<column>_lead<n>`` for a lead); another column already in the table is refused
+      unless ``overwrite=True``; ``into=column`` replaces ``column`` itself.
     - Two rows with the same group and ``order``, or a row with no value there, are refused.
     - The input is not changed; the output has its rows in the same order, with its index.
     """
@@ -51,11 +53,11 @@ def lag(
             f"rows, -1 or less for later ones (got {periods!r})"
         )
     groups = _check(table, [column], order, by, every, gaps, name)
-    if target is None:
-        target = f"{column}_lag{periods}" if periods > 0 else f"{column}_lead{-periods}"
-    _refuse_existing(table, target, name)
+    if into is None:
+        into = f"{column}_lag{periods}" if periods > 0 else f"{column}_lead{-periods}"
+    _refuse_existing(table, into, column, overwrite, name)
     result = table.copy()
-    result[target] = _back(table, column, order, groups, every, int(periods))
+    result[into] = _back(table, column, order, groups, every, int(periods))
     return result
 
 
@@ -236,10 +238,14 @@ def _numeric(table, column, name):
         raise ValueError(f"{name}: {column!r} holds {values.dtype}, not numbers; convert it to numbers first")
 
 
-def _refuse_existing(table, target, name):
-    """Refuse to overwrite a column already in the table."""
-    if target in table.columns:
-        raise ValueError(f"{name}: the table already has a column {target!r}; give another target=")
+def _refuse_existing(table, into, column, overwrite, name):
+    """Refuse to replace a column already in the table, other than ``column`` itself, unless ``overwrite``."""
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"{name}: overwrite= must be True or False (got {overwrite!r})")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(
+            f"{name}: the table already has a column {into!r}; give another into=, or overwrite=True to replace it"
+        )
 
 
 # --- end shared ---

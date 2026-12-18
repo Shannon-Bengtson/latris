@@ -29,6 +29,9 @@ The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cu
   the same group, and is missing where there is no such row. Not given, it means three rows back in
   the group, and the template refuses a group whose spacing isn't constant, unless
   ``gaps="by-position"`` says counting rows is intended.
+- The result goes in the column ``into`` (each template has a default name for it; ``fill_missing``
+  fills ``column`` itself). Another column already in the table is refused as ``into`` unless
+  ``overwrite=True``; ``into`` naming ``column`` replaces it.
 - Dates and whole numbers in ``order`` match a step exactly; numbers with fractions match within a
   billionth of the larger of the step and the largest value, since ``0.2 + 0.1`` isn't exactly ``0.3``.
 

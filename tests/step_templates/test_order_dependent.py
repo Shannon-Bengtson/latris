@@ -223,7 +223,7 @@ CASES = [
     (
         "fill backward into a new column, at most a day",
         fill_missing,
-        {"column": "y", "method": "backward", "limit": 1, "target": "y_filled", **DAILY},
+        {"column": "y", "method": "backward", "limit": 1, "into": "y_filled", **DAILY},
         "y_filled",
         [1, NAN, NAN, NAN, 5, 5, NAN, 7, 7],
     ),
@@ -408,9 +408,41 @@ def test_a_row_with_no_time_is_refused(name):
 
 
 @pytest.mark.parametrize("name", ORDER_DEPENDENT)
-def test_a_target_already_there_is_refused(name):
-    with pytest.raises(ValueError, match="already has a column 'station'"):
-        TEMPLATES[name](_table(), **NEEDS[name], **DAILY, target="station")
+def test_another_column_already_there_is_refused_as_into(name):
+    with pytest.raises(ValueError, match="already has a column 'station'.*overwrite=True"):
+        TEMPLATES[name](_table(), **NEEDS[name], **DAILY, into="station")
+
+
+def _another(name: str) -> str:
+    """A column of the table that isn't the template's column, its order or its group."""
+    return "x" if NEEDS[name]["column"] == "y" else "y"
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_overwrite_replaces_another_column_with_the_answer(name):
+    table = _table()
+    into = _another(name)
+    as_new = TEMPLATES[name](table, **NEEDS[name], **DAILY, into="fresh")
+    replaced = TEMPLATES[name](table, **NEEDS[name], **DAILY, into=into, overwrite=True)
+    assert list(replaced.columns) == list(table.columns)
+    pd.testing.assert_series_equal(replaced[into], as_new["fresh"], check_names=False)
+    pd.testing.assert_frame_equal(replaced.drop(columns=into), table.drop(columns=into))
+    assert table.equals(_table())
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_into_the_column_itself_replaces_it_without_overwrite(name):
+    column = NEEDS[name]["column"]
+    as_new = TEMPLATES[name](_table(), **NEEDS[name], **DAILY, into="fresh")
+    replaced = TEMPLATES[name](_table(), **NEEDS[name], **DAILY, into=column)
+    pd.testing.assert_series_equal(replaced[column], as_new["fresh"], check_names=False)
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+@pytest.mark.parametrize("overwrite", ["yes", 1, None])
+def test_overwrite_must_be_true_or_false(name, overwrite):
+    with pytest.raises(ValueError, match="overwrite= must be True or False"):
+        TEMPLATES[name](_table(), **NEEDS[name], **DAILY, overwrite=overwrite)
 
 
 @pytest.mark.parametrize("name", ORDER_DEPENDENT)

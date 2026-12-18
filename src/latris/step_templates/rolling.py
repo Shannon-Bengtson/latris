@@ -27,7 +27,8 @@ def rolling(
     min_periods=None,
     every=None,
     gaps="refuse",
-    target=None,
+    into=None,
+    overwrite=False,
 ):
     """Add a column holding a statistic of ``column`` over each row and the ``window - 1`` steps before it.
 
@@ -48,8 +49,9 @@ def rolling(
     - Without ``every``, the window is the row and the ``window - 1`` rows before it in its group. A
       group whose ``order`` isn't evenly spaced is refused; ``gaps="by-position"`` says counting rows
       is intended and accepts it.
-    - The new column is ``target``, by default ``<column>_rolling<window>_<statistic>``; a column of
-      that name already in the table is refused rather than overwritten.
+    - The result goes in the column ``into``, by default ``<column>_rolling<window>_<statistic>``;
+      another column already in the table is refused unless ``overwrite=True``; ``into=column``
+      replaces ``column`` itself.
     - Two rows with the same group and ``order``, or a row with no value there, are refused.
     - The input is not changed; the output has its rows in the same order, with its index.
     """
@@ -68,9 +70,9 @@ def rolling(
         )
     groups = _check(table, [column], order, by, every, gaps, name)
     _numeric(table, column, name)
-    if target is None:
-        target = f"{column}_rolling{window}_{statistic}"
-    _refuse_existing(table, target, name)
+    if into is None:
+        into = f"{column}_rolling{window}_{statistic}"
+    _refuse_existing(table, into, column, overwrite, name)
     steps = pd.DataFrame(
         {
             k: _back(table, column, order, groups, every, k).astype("float64").reset_index(drop=True)
@@ -80,7 +82,7 @@ def rolling(
     present = steps.count(axis=1)
     value = present.astype("float64") if statistic == "count" else getattr(steps, statistic)(axis=1)
     result = table.copy()
-    result[target] = value.where(present >= min_periods).set_axis(table.index)
+    result[into] = value.where(present >= min_periods).set_axis(table.index)
     return result
 
 
@@ -261,10 +263,14 @@ def _numeric(table, column, name):
         raise ValueError(f"{name}: {column!r} holds {values.dtype}, not numbers; convert it to numbers first")
 
 
-def _refuse_existing(table, target, name):
-    """Refuse to overwrite a column already in the table."""
-    if target in table.columns:
-        raise ValueError(f"{name}: the table already has a column {target!r}; give another target=")
+def _refuse_existing(table, into, column, overwrite, name):
+    """Refuse to replace a column already in the table, other than ``column`` itself, unless ``overwrite``."""
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"{name}: overwrite= must be True or False (got {overwrite!r})")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(
+            f"{name}: the table already has a column {into!r}; give another into=, or overwrite=True to replace it"
+        )
 
 
 # --- end shared ---

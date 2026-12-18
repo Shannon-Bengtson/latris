@@ -302,7 +302,9 @@ refused with a `ValueError` that says what to give. The order-dependent ones (`l
 `percent_change`, `cumulative_sum`, `rolling`, `fill_missing`) take `order` (required), `by` and
 `every`: a value never comes from another group, two rows for one place and time are refused, and
 without `every` a group whose spacing isn't constant is refused unless `gaps="by-position"` says
-counting rows is meant. Dates and whole numbers in `order` match a step exactly; numbers with
+counting rows is meant. The result goes in the column `into` (each has a default name); another
+column already in the table is refused there unless `overwrite=True`, and `into` naming the column read
+replaces it. Dates and whole numbers in `order` match a step exactly; numbers with
 fractions match within a billionth of the larger of the step and the largest value, since 0.2 + 0.1
 isn't exactly 0.3.
 
