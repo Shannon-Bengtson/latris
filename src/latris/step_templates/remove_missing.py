@@ -1,18 +1,18 @@
-"""Step template: drop rows with missing values."""
+"""Step template: remove rows with missing values."""
 
 from __future__ import annotations
 
 import pandas as pd
 
-TEMPLATE = "drop_missing"
+TEMPLATE = "remove_missing"
 VERSION = 1
 
 
-def drop_missing(table: pd.DataFrame, *, columns: list[str] | None = None, how: str = "any") -> pd.DataFrame:
+def remove_missing(table: pd.DataFrame, *, columns: list[str] | None = None, how: str = "any") -> pd.DataFrame:
     """Remove the rows that have missing values, keeping the others in their order.
 
     ``columns`` limits which columns are looked at (all of them when not given). ``how="any"`` (the
-    default) drops a row missing a value in any of those columns; ``how="all"`` only a row missing
+    default) removes a row missing a value in any of those columns; ``how="all"`` only a row missing
     every one. Choices made: a missing value is an empty cell or NaN (pandas' ``isna``); an empty
     text value "" is a value, not missing. The rows kept stay in their order, with their
     index.

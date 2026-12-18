@@ -304,7 +304,9 @@ rest), with a stated default for each choice the old engine left unsaid (which r
 keeps, the quantile method of `remove_outliers`, the `ddof` of `standardise`). Those that remove rows keep the rest in their order,
 with their index. Hand edits (`set_cells`, `add_rows`, `remove_rows`) find a row by its key, never by
 its position, so an edit still finds its row after rows before it are added, removed or sorted, and
-each carries its reason. A derived column has no template: it is a step someone writes.
+each carries its rationale. Their settings use the library's words (`into` with `overwrite`,
+`rationale`, `statistic`, `remove_`; the package's docstring lists them). A derived column has no
+template: it is a step someone writes.
 
 ## What this replaces
 

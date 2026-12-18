@@ -71,3 +71,19 @@ def test_a_missing_setting_is_answered_with_what_to_give(name: str):
         assert "give" in str(exc).lower(), exc
     else:
         assert isinstance(out, pd.DataFrame)  # every setting has a default
+
+
+# The words the founder settled for the templates' settings (latris#357, 2026-12-18): the library's
+# one vocabulary, so a template never brings in a second word for something the library already names.
+RETIRED = {"target": "into", "reason": "rationale", "func": "statistic", "aggregate": "statistic"}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_template_uses_the_library_words(name: str):
+    assert not name.startswith("drop_"), f"{name}: the library says remove_, never drop_"
+    function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
+    params = inspect.signature(function).parameters
+    for old, new in RETIRED.items():
+        assert old not in params, f"{name}: the setting {old!r} is {new!r}"
+    if "into" in params:
+        assert "overwrite" in params, f"{name}: a template that adds a column takes into and overwrite together"

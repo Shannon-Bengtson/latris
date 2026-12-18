@@ -40,9 +40,12 @@ def melt(
         raise ValueError(f"Columns {both} are in both keep and columns.")
     if name_column == value_column or name_column in keep or value_column in keep:
         raise ValueError("name_column and value_column must differ from each other and from the keep columns.")
+    # No helper columns: the row each value came from is carried in the index, so a column of any
+    # name (even "__row__") is kept as itself.
     frame = table[[*keep, *melted]].reset_index(drop=True)
-    frame["__row__"] = range(len(frame))
-    long = frame.melt(id_vars=[*keep, "__row__"], value_vars=melted, var_name=name_column, value_name=value_column)
-    long["__col__"] = long[name_column].map({c: i for i, c in enumerate(melted)})
-    long = long.sort_values(["__row__", "__col__"], kind="stable")
-    return long.drop(columns=["__row__", "__col__"]).reset_index(drop=True)
+    long = frame.melt(
+        id_vars=keep, value_vars=melted, var_name=name_column, value_name=value_column, ignore_index=False
+    )
+    # pandas gives every row's value of the first column, then of the next; a stable sort on the
+    # row keeps each row's values together in the order of ``columns``.
+    return long.sort_index(kind="stable").reset_index(drop=True)

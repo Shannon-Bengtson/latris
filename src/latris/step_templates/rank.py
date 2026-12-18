@@ -23,10 +23,10 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
     return numbers
 
 
-def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> None:
+def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) -> None:
     """Refuse to write over a column other than the one read, unless asked to."""
-    if target != column and target in table.columns and not overwrite:
-        raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(f"A column named {into!r} exists. Give another name as into, or pass overwrite=True.")
 
 
 _METHODS = ("average", "min", "max", "first", "dense")
@@ -38,7 +38,7 @@ def rank(
     column: str | None = None,
     method: str = "average",
     descending: bool = False,
-    target: str | None = None,
+    into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Replace each value of ``column`` with its rank, 1 for the lowest (the highest when
@@ -48,7 +48,7 @@ def rank(
     get 2.5), ``min`` (both 2), ``max`` (both 3), ``first`` (in the table's row order: 2 then 3) or
     ``dense`` (both 2, and the next value 3). Choices made: a missing value has no rank and stays
     missing; ``average`` gives decimals, the others whole numbers. The result replaces the column
-    unless ``target`` names a new one (writing over another existing column is refused unless
+    unless ``into`` names a new one (writing over another existing column is refused unless
     ``overwrite=True``). The column must hold numbers (rank text after encoding it).
     """
     if column is None:
@@ -58,8 +58,8 @@ def rank(
     if not isinstance(descending, bool):
         raise ValueError("descending must be true or false.")
     numbers = _numbers(table, column).astype("float64")
-    name = target or column
-    _target(table, name, column, overwrite)
+    name = into or column
+    _check_into(table, name, column, overwrite)
     ranks = numbers.rank(method=method, ascending=not descending, na_option="keep")
     result = table.copy()
     result[name] = ranks if method == "average" else ranks.astype("Int64")

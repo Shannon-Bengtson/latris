@@ -42,4 +42,9 @@ rest in their order with their index; ``sort_rows`` puts them in a new order, ea
 ``remove_rows``) find a row by its key, never by its position. A derived column has no template: it
 is a step someone writes. ``tests/step_templates/test_convention.py`` checks every template against
 the convention.
+
+Settings use the library's words: the column a template writes is ``into``, always with
+``overwrite`` (writing over another existing column is refused unless it is true); why a hand edit
+was made is ``rationale``; the summary to compute is ``statistic``; and a template that takes
+something away is named ``remove_``, never ``drop_``.
 """

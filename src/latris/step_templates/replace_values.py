@@ -35,6 +35,8 @@ def replace_values(
     keys = list(replacements)
 
     def swap(value: object) -> object:
+        if pd.api.types.is_scalar(value) and pd.isna(value):
+            return value  # a missing value (None, NaN, NaT, pd.NA) matches no key, not even None
         for key in keys:
             if isinstance(key, str) != isinstance(value, str):
                 continue

@@ -30,10 +30,10 @@ def table() -> pd.DataFrame:
 
 def test_set_cells_finds_rows_by_key(table):
     edits = [
-        {"key": "B", "column": "count", "value": 20, "reason": "recount"},
-        {"key": "C", "column": "note", "value": "fixed", "reason": "typo"},
-        {"key": "A", "column": "when", "value": "2020-02-01", "reason": "wrong month"},
-        {"key": "A", "column": "depth", "value": 4, "reason": "a whole number fits a decimal column"},
+        {"key": "B", "column": "count", "value": 20, "rationale": "recount"},
+        {"key": "C", "column": "note", "value": "fixed", "rationale": "typo"},
+        {"key": "A", "column": "when", "value": "2020-02-01", "rationale": "wrong month"},
+        {"key": "A", "column": "depth", "value": 4, "rationale": "a whole number fits a decimal column"},
     ]
     out = run(set_cells, table, key="site", edits=edits)
     assert out["count"].tolist() == [1, 20, 3]
@@ -50,8 +50,8 @@ def test_set_cells_by_a_two_column_key_and_to_missing(table):
         table,
         key=["site", "year"],
         edits=[
-            {"key": ["A", 2020], "column": "count", "value": None, "reason": "unreadable"},
-            {"key": ("C", 2021), "column": "ok", "value": None, "reason": "unknown"},
+            {"key": ["A", 2020], "column": "count", "value": None, "rationale": "unreadable"},
+            {"key": ("C", 2021), "column": "ok", "value": None, "rationale": "unknown"},
         ],
     )
     assert out["count"].isna().tolist() == [True, False, False]
@@ -60,7 +60,7 @@ def test_set_cells_by_a_two_column_key_and_to_missing(table):
 
 
 def test_add_rows(table):
-    out = run(add_rows, table, key="site", rows=[{"site": "D", "count": 4, "note": "new"}], reason="late return")
+    out = run(add_rows, table, key="site", rows=[{"site": "D", "count": 4, "note": "new"}], rationale="late return")
     assert out["site"].tolist() == ["A", "B", "C", "D"]
     assert out.loc[3, "count"] == 4 and out.loc[3, "note"] == "new"
     assert pd.isna(out.loc[3, "depth"]) and pd.isna(out.loc[3, "ok"]) and pd.isna(out.loc[3, "when"])
@@ -70,23 +70,41 @@ def test_add_rows(table):
         table,
         key=["site", "year"],
         rows=[{"site": "A", "year": 2021}, {"site": "A", "year": 2022}],
-        reason="new years",
+        rationale="new years",
     )
     assert two[["site", "year"]].values.tolist()[3:] == [["A", 2021], ["A", 2022]]
 
 
 def test_remove_rows(table):
-    out = run(remove_rows, table, key="site", keys=["C", "A"], reason="duplicates of another survey")
+    out = run(remove_rows, table, key="site", keys=["C", "A"], rationale="duplicates of another survey")
     assert out["site"].tolist() == ["B"] and out.index.tolist() == [1]  # it keeps its index
-    pairs = run(remove_rows, table, key=["site", "year"], keys=[["B", 2020]], reason="test")
+    pairs = run(remove_rows, table, key=["site", "year"], keys=[["B", 2020]], rationale="test")
     assert pairs["site"].tolist() == ["A", "C"]
 
 
 def test_add_rows_continues_a_whole_number_index(table):
     numbered = table.set_axis([5, 9, 12])
-    out = run(add_rows, numbered, key="site", rows=[{"site": "D"}, {"site": "E"}], reason="new sites")
+    out = run(add_rows, numbered, key="site", rows=[{"site": "D"}, {"site": "E"}], rationale="new sites")
     assert out.index.tolist() == [5, 9, 12, 13, 14] and out["count"].dtype == "Int64"
     labelled = table.set_index("site", drop=False)
-    assert run(add_rows, labelled, key="site", rows=[{"site": "D"}], reason="r").index.tolist() == [0, 1, 2, 3]
-    whole = run(add_rows, table, key="site", rows=[{**table.iloc[0].to_dict(), "site": "D"}], reason="a copy of A")
+    assert run(add_rows, labelled, key="site", rows=[{"site": "D"}], rationale="r").index.tolist() == [0, 1, 2, 3]
+    whole = run(add_rows, table, key="site", rows=[{**table.iloc[0].to_dict(), "site": "D"}], rationale="a copy of A")
     assert whole["count"].dtype == "int64" and whole["ok"].dtype == "bool"
+
+
+def test_set_cells_takes_one_rationale_for_all_its_edits(table):
+    out = run(
+        set_cells,
+        table,
+        key="site",
+        rationale="recounted on the second visit",
+        edits=[
+            {"key": "A", "column": "count", "value": 10},
+            {"key": "B", "column": "count", "value": 20, "rationale": "its own reason"},
+        ],
+    )
+    assert out["count"].tolist() == [10, 20, 3]
+    with pytest.raises(ValueError, match="needs a rationale"):
+        set_cells(table, key="site", edits=[{"key": "A", "column": "count", "value": 10}])
+    with pytest.raises(ValueError, match="rationale, when given"):
+        set_cells(table, key="site", rationale=" ", edits=[{"key": "A", "column": "count", "value": 10}])

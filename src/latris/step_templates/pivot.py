@@ -8,7 +8,7 @@ TEMPLATE = "pivot"
 VERSION = 1
 
 
-_AGGREGATES = ("mean", "sum", "min", "max", "first", "last", "count")
+_STATISTICS = ("mean", "sum", "min", "max", "first", "last", "count")
 
 
 def pivot(
@@ -17,18 +17,18 @@ def pivot(
     index: str | list[str] | None = None,
     columns: str | None = None,
     values: str | list[str] | None = None,
-    aggregate: str | None = None,
+    statistic: str | None = None,
 ) -> pd.DataFrame:
     """Turn rows into columns: one row per value of ``index``, and one column per value of
     ``columns`` holding ``values`` from the row that had it.
 
     Choices made:
 
-    - Two rows with the same ``index`` and ``columns`` values are refused, unless ``aggregate`` says
+    - Two rows with the same ``index`` and ``columns`` values are refused, unless ``statistic`` says
       how to combine them (pandas' ``pivot_table`` takes the mean without saying so, and today's
       engine took the first).
     - A combination no row had is missing.
-    - With ``aggregate``, missing values are left out of each cell's combination, and a cell whose
+    - With ``statistic``, missing values are left out of each cell's combination, and a cell whose
       values are all missing stays missing: ``sum`` of no values is missing, not 0 (a cell that sums
       to 0 had values that did), ``first`` and ``last`` are the first and last values present, and
       ``count`` counts the values present, so all missing counts 0.
@@ -49,18 +49,18 @@ def pivot(
     unknown = [c for c in [*keys, columns, *measured] if c not in table.columns]
     if not keys or not measured or unknown:
         raise ValueError(f"index, columns and values must name columns; not columns: {unknown}.")
-    if aggregate is not None and aggregate not in _AGGREGATES:
-        raise ValueError(f"aggregate must be one of {list(_AGGREGATES)}, or left out.")
+    if statistic is not None and statistic not in _STATISTICS:
+        raise ValueError(f"statistic must be one of {list(_STATISTICS)}, or left out.")
     if table[[*keys, columns]].isna().any().any():
-        raise ValueError(f"{[*keys, columns]} hold missing values; fill or drop those rows first.")
+        raise ValueError(f"{[*keys, columns]} hold missing values; fill or remove those rows first.")
     repeated = table.duplicated(subset=[*keys, columns], keep=False)
-    if repeated.any() and aggregate is None:
+    if repeated.any() and statistic is None:
         rows = [int(i) for i in repeated.to_numpy().nonzero()[0][:5]]
         raise ValueError(
-            f"Rows {rows} share their index and columns values. Pass aggregate to say how to combine them."
+            f"Rows {rows} share their index and columns values. Pass statistic to say how to combine them."
         )
     grouped = table.groupby([*keys, columns], sort=False, dropna=False)[measured]
-    combined = grouped.sum(min_count=1) if aggregate == "sum" else getattr(grouped, aggregate or "first")()
+    combined = grouped.sum(min_count=1) if statistic == "sum" else getattr(grouped, statistic or "first")()
     wide = combined.unstack(columns)
     row_order = table[keys].drop_duplicates()
     wide = wide.reindex(pd.MultiIndex.from_frame(row_order) if len(keys) > 1 else row_order[keys[0]])

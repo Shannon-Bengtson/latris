@@ -25,8 +25,8 @@ KEYED = pd.DataFrame(
 )
 
 
-def edit(key="A", column="n", value=5, reason="why"):
-    return {"key": key, "column": column, "value": value, "reason": reason}
+def edit(key="A", column="n", value=5, rationale="why"):
+    return {"key": key, "column": column, "value": value, "rationale": rationale}
 
 
 # (template, table, settings, a phrase the message must hold)
@@ -34,13 +34,13 @@ CASES = [
     ("rename_columns", T, {"names": {}}, "Give names"),
     ("rename_columns", T, {"names": {"zz": "q"}}, "No column named"),
     ("rename_columns", T, {"names": {"a": "b"}}, "more than one column"),
-    ("drop_columns", T, {"columns": "a"}, "Give columns"),
-    ("drop_columns", T, {"columns": ["zz"]}, "No column named"),
+    ("remove_columns", T, {"columns": "a"}, "Give columns"),
+    ("remove_columns", T, {"columns": ["zz"]}, "No column named"),
     ("reorder_columns", T, {"columns": []}, "Give columns"),
     ("reorder_columns", T, {"columns": ["a", "a", "b", "zz"]}, "left out"),
-    ("drop_missing", T, {"how": "some"}, "how must be"),
-    ("drop_missing", T, {"columns": []}, "Give columns"),
-    ("drop_missing", T, {"columns": ["zz"]}, "No column named"),
+    ("remove_missing", T, {"how": "some"}, "how must be"),
+    ("remove_missing", T, {"columns": []}, "Give columns"),
+    ("remove_missing", T, {"columns": ["zz"]}, "No column named"),
     ("cast_column", T, {"column": "zz", "to": "text"}, "No column named"),
     ("cast_column", T, {"column": "a", "to": "number"}, "to must be"),
     ("cast_column", T, {"column": "a", "to": "text", "invalid": "skip"}, "invalid must be"),
@@ -91,8 +91,8 @@ CASES = [
     ("log", T, {"column": "a", "base": 1}, "base must be"),
     ("log", T, {"column": "a", "nonpositive": "skip"}, "nonpositive must be"),
     ("log", T, {"column": "b"}, "no logarithm"),
-    ("log", T, {"column": "a", "target": "b"}, "exists"),
-    ("normalise", T, {"column": "a", "target": "b"}, "exists"),
+    ("log", T, {"column": "a", "into": "b"}, "exists"),
+    ("normalise", T, {"column": "a", "into": "b"}, "exists"),
     ("standardise", T, {"column": "a", "ddof": -1}, "ddof must be"),
     ("standardise", pd.DataFrame({"v": [2.0, 2.0]}), {"column": "v"}, "no spread"),
     ("standardise", pd.DataFrame({"v": [2.0]}), {"column": "v"}, "no spread"),
@@ -111,7 +111,7 @@ CASES = [
     ("rank", T, {"column": "a", "descending": "yes"}, "descending must be"),
     ("ratio", T, {"numerator": "a", "denominator": "b", "zero": "skip"}, "zero must be"),
     ("ratio", T, {"numerator": "a", "denominator": "b"}, "is 0 in rows [0]"),
-    ("ratio", T, {"numerator": "a", "denominator": "a", "target": "b"}, "exists"),
+    ("ratio", T, {"numerator": "a", "denominator": "a", "into": "b"}, "exists"),
     ("date_parts", T, {"column": "zz"}, "No column named"),
     ("date_parts", T, {"column": "s", "parts": ["week"]}, "parts must be"),
     ("date_parts", T, {"column": "s", "parts": "year"}, "parts must be"),
@@ -126,7 +126,7 @@ CASES = [
     ),
     ("date_parts", pd.DataFrame({"d": ["2024-01-01"], "d_year": [1]}), {"column": "d"}, "overwrite"),
     ("label_encode", T, {"column": "zz"}, "No column named"),
-    ("label_encode", T, {"column": "s", "target": "a"}, "exists"),
+    ("label_encode", T, {"column": "s", "into": "a"}, "exists"),
     ("label_encode", pd.DataFrame({"m": [1, "x"]}), {"column": "m"}, "Give order"),
     ("label_encode", T, {"column": "s", "order": ["x", "x"]}, "each once"),
     ("label_encode", T, {"column": "s", "order": ["x", "y"]}, "not in order"),
@@ -138,20 +138,20 @@ CASES = [
     ("split_string", T, {"column": "a"}, "aren't text"),
     ("split_string", pd.DataFrame({"s": ["a,b"], "s_1": [1]}), {"column": "s"}, "overwrite"),
     ("aggregate", T, {"by": "zz", "column": "a"}, "by must name"),
-    ("aggregate", T, {"by": "s", "column": "a", "func": "mode"}, "func must be"),
+    ("aggregate", T, {"by": "s", "column": "a", "statistic": "mode"}, "statistic must be"),
     ("aggregate", T, {"by": "s", "column": "a", "shape": "wide"}, "shape must be"),
     ("aggregate", T, {"by": "s", "column": "a", "ddof": -1}, "ddof must be"),
     ("aggregate", T, {"by": "s", "column": "zz"}, "No column named"),
     ("aggregate", T, {"by": "a", "column": "s"}, "aren't numbers"),
-    ("aggregate", T, {"by": "s", "column": "a", "shape": "groups", "target": "s"}, "by columns"),
-    ("aggregate", T, {"by": "s", "column": "a", "target": "b"}, "exists"),
+    ("aggregate", T, {"by": "s", "column": "a", "shape": "groups", "into": "s"}, "by columns"),
+    ("aggregate", T, {"by": "s", "column": "a", "into": "b"}, "exists"),
     ("melt", T, {"keep": "s"}, "keep must be"),
     ("melt", T, {"keep": ["s"], "columns": []}, "at least one column"),
     ("melt", T, {"keep": ["zz"]}, "No column named"),
     ("melt", T, {"keep": ["s"], "columns": ["s", "a"]}, "in both"),
     ("melt", T, {"keep": ["s"], "name_column": "s"}, "must differ"),
     ("pivot", DUP, {"index": "k", "columns": "c", "values": "zz"}, "not columns"),
-    ("pivot", DUP, {"index": "k", "columns": "c", "values": "v", "aggregate": "mode"}, "aggregate must be"),
+    ("pivot", DUP, {"index": "k", "columns": "c", "values": "v", "statistic": "mode"}, "statistic must be"),
     ("pivot", DUP.assign(c=["j", None, "j"]), {"index": "k", "columns": "c", "values": "v"}, "missing values"),
     ("pivot", DUP, {"index": "k", "columns": "c", "values": "v"}, "Rows [0, 1] share"),
     (
@@ -162,8 +162,8 @@ CASES = [
     ),
     ("set_cells", KEYED, {"key": "zz", "edits": [edit()]}, "key must name"),
     ("set_cells", KEYED, {"key": "id", "edits": []}, "Give edits"),
-    ("set_cells", KEYED, {"key": "id", "edits": [{"key": "A"}]}, "exactly key, column, value and reason"),
-    ("set_cells", KEYED, {"key": "id", "edits": [edit(reason=" ")]}, "needs a reason"),
+    ("set_cells", KEYED, {"key": "id", "edits": [{"key": "A"}]}, "may have rationale; nothing else"),
+    ("set_cells", KEYED, {"key": "id", "edits": [edit(rationale=" ")]}, "needs a rationale"),
     ("set_cells", KEYED, {"key": "id", "edits": [edit(column="zz")]}, "no column named"),
     ("set_cells", KEYED, {"key": "id", "edits": [edit(column="id")]}, "key column"),
     ("set_cells", KEYED, {"key": "id", "edits": [edit(key="Z")]}, "matches 0 rows"),
@@ -179,20 +179,20 @@ CASES = [
     ("set_cells", KEYED, {"key": "id", "edits": [edit(column="d", value=3)]}, "doesn't fit"),
     ("set_cells", KEYED, {"key": "id", "edits": [edit(column="s", value=3)]}, "doesn't fit"),
     ("set_cells", KEYED, {"key": "id", "edits": [edit(column="c", value="w")]}, "doesn't fit"),
-    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z"}], "reason": ""}, "Give a reason"),
-    ("add_rows", KEYED, {"key": "id", "rows": [], "reason": "r"}, "Give rows"),
-    ("add_rows", KEYED, {"key": "id", "rows": ["Z"], "reason": "r"}, "must be a mapping"),
-    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z", "zz": 1}], "reason": "r"}, "no column named"),
-    ("add_rows", KEYED, {"key": "id", "rows": [{"n": 1}], "reason": "r"}, "must give its key"),
-    ("add_rows", KEYED, {"key": "id", "rows": [{"id": None}], "reason": "r"}, "can't be missing"),
-    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "A"}], "reason": "r"}, "already there"),
-    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z"}, {"id": "Z"}], "reason": "r"}, "already there"),
-    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z", "n": "1"}], "reason": "r"}, "doesn't fit"),
-    ("remove_rows", KEYED, {"key": "id", "keys": ["A"], "reason": ""}, "Give a reason"),
-    ("remove_rows", KEYED, {"key": "id", "keys": [], "reason": "r"}, "Give keys"),
-    ("remove_rows", KEYED, {"key": "id", "keys": ["B"], "reason": "r"}, "matches 2 rows"),
-    ("remove_rows", KEYED, {"key": "id", "keys": ["Z"], "reason": "r"}, "matches 0 rows"),
-    ("remove_rows", KEYED, {"key": "id", "keys": ["A", "A"], "reason": "r"}, "given twice"),
+    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z"}], "rationale": ""}, "Give a rationale"),
+    ("add_rows", KEYED, {"key": "id", "rows": [], "rationale": "r"}, "Give rows"),
+    ("add_rows", KEYED, {"key": "id", "rows": ["Z"], "rationale": "r"}, "must be a mapping"),
+    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z", "zz": 1}], "rationale": "r"}, "no column named"),
+    ("add_rows", KEYED, {"key": "id", "rows": [{"n": 1}], "rationale": "r"}, "must give its key"),
+    ("add_rows", KEYED, {"key": "id", "rows": [{"id": None}], "rationale": "r"}, "can't be missing"),
+    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "A"}], "rationale": "r"}, "already there"),
+    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z"}, {"id": "Z"}], "rationale": "r"}, "already there"),
+    ("add_rows", KEYED, {"key": "id", "rows": [{"id": "Z", "n": "1"}], "rationale": "r"}, "doesn't fit"),
+    ("remove_rows", KEYED, {"key": "id", "keys": ["A"], "rationale": ""}, "Give a rationale"),
+    ("remove_rows", KEYED, {"key": "id", "keys": [], "rationale": "r"}, "Give keys"),
+    ("remove_rows", KEYED, {"key": "id", "keys": ["B"], "rationale": "r"}, "matches 2 rows"),
+    ("remove_rows", KEYED, {"key": "id", "keys": ["Z"], "rationale": "r"}, "matches 0 rows"),
+    ("remove_rows", KEYED, {"key": "id", "keys": ["A", "A"], "rationale": "r"}, "given twice"),
 ]
 
 
@@ -240,13 +240,13 @@ def test_each_copy_of_numbers(module):
             module._numbers(T, column)
 
 
-@pytest.mark.parametrize("module", _modules_with("_target"))
-def test_each_copy_of_target(module):
-    module._target(T, "a", "a", False)  # the column itself
-    module._target(T, "new", "a", False)
-    module._target(T, "b", "a", True)
+@pytest.mark.parametrize("module", _modules_with("_check_into"))
+def test_each_copy_of_check_into(module):
+    module._check_into(T, "a", "a", False)  # the column itself
+    module._check_into(T, "new", "a", False)
+    module._check_into(T, "b", "a", True)
     with pytest.raises(ValueError, match="overwrite=True"):
-        module._target(T, "b", "a", False)
+        module._check_into(T, "b", "a", False)
 
 
 @pytest.mark.parametrize("module", _modules_with("_fits"))

@@ -9,7 +9,12 @@ VERSION = 1
 
 
 def one_hot(
-    table: pd.DataFrame, *, column: str | None = None, prefix: str | None = None, keep_column: bool = False
+    table: pd.DataFrame,
+    *,
+    column: str | None = None,
+    prefix: str | None = None,
+    keep_column: bool = False,
+    overwrite: bool = False,
 ) -> pd.DataFrame:
     """Replace ``column`` with one column per value it holds, 1 in the rows holding that value and 0
     elsewhere: ``<prefix>_<value>``, the prefix being the column's name when not given.
@@ -17,7 +22,8 @@ def one_hot(
     Choices made: the new columns go at the end of the table, in sorted order of the values (sorted
     as text when the values are of mixed types). A row whose value is missing has 0 in every new
     column. ``column`` itself is removed unless ``keep_column=True``. A new column whose name already
-    exists is refused.
+    exists is refused unless ``overwrite=True``, which replaces it where it stands; two new columns
+    with one name are always refused.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")
@@ -32,9 +38,15 @@ def one_hot(
     stem = column if prefix is None else prefix
     names = [f"{stem}_{v}" for v in values]
     kept = [c for c in table.columns if keep_column or c != column]
-    clashes = sorted({n for n in names if n in kept or names.count(n) > 1})
-    if clashes:
-        raise ValueError(f"The new columns {clashes} would clash with columns that exist. Give another prefix.")
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise ValueError(f"The new columns {repeated} would have one name. Give another prefix.")
+    clashes = sorted({n for n in names if n in kept})
+    if clashes and not overwrite:
+        raise ValueError(
+            f"The new columns {clashes} would clash with columns that exist. "
+            "Give another prefix, or pass overwrite=True."
+        )
     result = table[kept].copy()
     for value, name in zip(values, names, strict=True):
         result[name] = (series == value).fillna(False).astype(int)

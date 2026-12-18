@@ -23,10 +23,10 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
     return numbers
 
 
-def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> None:
+def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) -> None:
     """Refuse to write over a column other than the one read, unless asked to."""
-    if target != column and target in table.columns and not overwrite:
-        raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(f"A column named {into!r} exists. Give another name as into, or pass overwrite=True.")
 
 
 def _as_written(value: float) -> tuple[int, int, int]:
@@ -60,7 +60,7 @@ def round_values(
     column: str | None = None,
     decimals: int = 2,
     halves: str = "even",
-    target: str | None = None,
+    into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Round each value of ``column`` to ``decimals`` places (a negative number rounds to tens,
@@ -74,7 +74,7 @@ def round_values(
     - The value rounded is the number as Python writes it (``repr``), not its binary approximation,
       so 2.675 is half-way and rounds to 2.68 under "even" (NumPy's own rounding gives 2.67).
     - The result is a decimal column; a missing value stays missing, and infinity stays infinity.
-    - The result replaces the column unless ``target`` names a new one (writing over another
+    - The result replaces the column unless ``into`` names a new one (writing over another
       existing column is refused unless ``overwrite=True``). The column must hold numbers.
     """
     if column is None:
@@ -84,8 +84,8 @@ def round_values(
     if halves not in ("even", "away"):
         raise ValueError(f"halves must be 'even' or 'away', not {halves!r}.")
     numbers = _numbers(table, column).astype("float64")
-    name = target or column
-    _target(table, name, column, overwrite)
+    name = into or column
+    _check_into(table, name, column, overwrite)
     result = table.copy()
     result[name] = numbers.map(lambda v: _round(v, decimals, halves))
     return result

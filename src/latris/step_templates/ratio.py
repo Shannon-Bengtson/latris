@@ -28,7 +28,7 @@ def ratio(
     *,
     numerator: str | None = None,
     denominator: str | None = None,
-    target: str | None = None,
+    into: str | None = None,
     zero: str = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
@@ -40,7 +40,7 @@ def ratio(
       makes the result missing, ``"infinite"`` gives plus or minus infinity (and 0 / 0 missing), as
       floating point does.
     - A row missing either value has a missing result.
-    - The new column is ``target``, ``<numerator>_over_<denominator>`` when not given; writing over
+    - The new column is ``into``, ``<numerator>_over_<denominator>`` when not given; writing over
       an existing column is refused unless ``overwrite=True``. Both columns must hold numbers.
     """
     if numerator is None:
@@ -51,9 +51,9 @@ def ratio(
         raise ValueError(f"zero must be 'refuse', 'missing' or 'infinite', not {zero!r}.")
     top = _numbers(table, numerator).astype("float64")
     bottom = _numbers(table, denominator).astype("float64")
-    name = target or f"{numerator}_over_{denominator}"
+    name = into or f"{numerator}_over_{denominator}"
     if name in table.columns and not overwrite:
-        raise ValueError(f"A column named {name!r} exists. Choose another target, or pass overwrite=True.")
+        raise ValueError(f"A column named {name!r} exists. Give another name as into, or pass overwrite=True.")
     by_zero = bottom == 0
     if by_zero.any() and zero == "refuse":
         rows = [int(i) for i in by_zero.to_numpy().nonzero()[0][:5]]

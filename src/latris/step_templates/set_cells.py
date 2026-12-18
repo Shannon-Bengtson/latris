@@ -90,11 +90,18 @@ def _as_stored(series: pd.Series, value: object) -> object:
     return value
 
 
+_REQUIRED = {"key", "column", "value"}
+
+
 def set_cells(
-    table: pd.DataFrame, *, key: str | list[str] | None = None, edits: list[dict[str, object]] | None = None
+    table: pd.DataFrame,
+    *,
+    key: str | list[str] | None = None,
+    edits: list[dict[str, object]] | None = None,
+    rationale: str | None = None,
 ) -> pd.DataFrame:
-    """Change cells by hand. Each edit is ``{"key": ..., "column": ..., "value": ..., "reason": ...}``:
-    in the row whose ``key`` columns hold ``key``, set ``column`` to ``value``, for ``reason``.
+    """Change cells by hand. Each edit is ``{"key": ..., "column": ..., "value": ..., "rationale": ...}``:
+    in the row whose ``key`` columns hold ``key``, set ``column`` to ``value``, for ``rationale``.
 
     ``key`` names the column that tells rows apart (or a list of them; then an edit's key is a list
     of values, one per column). A row is found by its key, never by its position, so an edit still
@@ -106,25 +113,31 @@ def set_cells(
       reads as one) for a date one, one of the categories for a category one, and text for a column
       of text. ``None`` makes the cell missing; a whole-number or true/false column then becomes one
       that can hold missing values.
-    - Every edit needs a reason, a text that isn't empty: the recipe keeps it with the edit.
+    - Every edit needs a rationale, a text that isn't empty: the recipe keeps it with the edit. An
+      edit may leave its own out when ``rationale`` gives one for all the edits; an edit's own
+      rationale is kept in place of that one.
     - A key column can't be edited (its value is how the edit finds the row), and two edits of one
       cell are refused. An unknown column is refused.
     """
     if key is None:
         raise ValueError("Give key: the column (or list of columns) that tells rows apart.")
     if edits is None:
-        raise ValueError("Give edits: a list of {key, column, value, reason}.")
+        raise ValueError("Give edits: a list of {key, column, value, rationale}.")
+    if rationale is not None and (not isinstance(rationale, str) or not rationale.strip()):
+        raise ValueError("rationale, when given, must be a text that isn't empty.")
     columns = _key_columns(table, key)
     if not isinstance(edits, list) or not edits:
-        raise ValueError("Give edits: a list of {key, column, value, reason}.")
+        raise ValueError("Give edits: a list of {key, column, value, rationale}.")
     result = table.copy()
     seen: set[tuple[int, object]] = set()
     for n, edit in enumerate(edits):
-        if not isinstance(edit, dict) or set(edit) != {"key", "column", "value", "reason"}:
-            raise ValueError(f"Edit {n} must have exactly key, column, value and reason.")
-        column, value, reason = edit["column"], edit["value"], edit["reason"]
-        if not isinstance(reason, str) or not reason.strip():
-            raise ValueError(f"Edit {n} needs a reason.")
+        fields = set(edit) if isinstance(edit, dict) else set()
+        if not isinstance(edit, dict) or not _REQUIRED <= fields <= {*_REQUIRED, "rationale"}:
+            raise ValueError(f"Edit {n} must have key, column and value, and may have rationale; nothing else.")
+        column, value = edit["column"], edit["value"]
+        why = edit.get("rationale", rationale)
+        if not isinstance(why, str) or not why.strip():
+            raise ValueError(f"Edit {n} needs a rationale: give it on the edit, or give rationale for all the edits.")
         if column not in table.columns:
             raise ValueError(f"Edit {n}: no column named {column!r}. The columns are {list(table.columns)}.")
         if column in columns:

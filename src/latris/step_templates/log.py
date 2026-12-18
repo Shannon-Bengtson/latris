@@ -23,10 +23,10 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
     return numbers
 
 
-def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> None:
+def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) -> None:
     """Refuse to write over a column other than the one read, unless asked to."""
-    if target != column and target in table.columns and not overwrite:
-        raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(f"A column named {into!r} exists. Give another name as into, or pass overwrite=True.")
 
 
 def log(
@@ -34,7 +34,7 @@ def log(
     *,
     column: str | None = None,
     base: str | float = "e",
-    target: str | None = None,
+    into: str | None = None,
     nonpositive: str = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
@@ -44,8 +44,8 @@ def log(
 
     - ``base`` is ``"e"`` (the natural logarithm, the default) or a number above 0 other than 1,
       such as 10 or 2.
-    - The new column is ``target``, ``<column>_log`` when not given; writing over another existing
-      column is refused unless ``overwrite=True``. ``target=column`` replaces the column.
+    - The new column is ``into``, ``<column>_log`` when not given; writing over another existing
+      column is refused unless ``overwrite=True``. ``into=column`` replaces the column.
     - A value of 0 or below has no logarithm: it is refused, naming the values, unless
       ``nonpositive="missing"``, which makes its result missing. A missing value stays missing.
     - The column must hold numbers.
@@ -57,8 +57,8 @@ def log(
     if nonpositive not in ("refuse", "missing"):
         raise ValueError(f"nonpositive must be 'refuse' or 'missing', not {nonpositive!r}.")
     numbers = _numbers(table, column).astype("float64")
-    name = target or f"{column}_log"
-    _target(table, name, column, overwrite)
+    name = into or f"{column}_log"
+    _check_into(table, name, column, overwrite)
     bad = numbers <= 0
     if bad.any() and nonpositive == "refuse":
         values = list(numbers[bad].head(5))

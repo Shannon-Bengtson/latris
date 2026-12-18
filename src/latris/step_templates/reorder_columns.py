@@ -12,7 +12,7 @@ def reorder_columns(table: pd.DataFrame, *, columns: list[str] | None = None) ->
     """Return the table with its columns in the order ``columns`` gives.
 
     Choices made: ``columns`` must name every column exactly once. A column left out is refused rather
-    than dropped (dropping is ``drop_columns``), and a name that isn't a column, or named twice, is
+    than removed (removing is ``remove_columns``), and a name that isn't a column, or named twice, is
     refused. The rows and their values are unchanged.
     """
     if columns is None:

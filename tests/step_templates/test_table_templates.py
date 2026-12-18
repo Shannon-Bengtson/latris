@@ -19,8 +19,6 @@ from latris.step_templates.change_case import change_case
 from latris.step_templates.clip import clip
 from latris.step_templates.date_parts import date_parts
 from latris.step_templates.deduplicate import deduplicate
-from latris.step_templates.drop_columns import drop_columns
-from latris.step_templates.drop_missing import drop_missing
 from latris.step_templates.fill_value import fill_value
 from latris.step_templates.filter_rows import filter_rows
 from latris.step_templates.label_encode import label_encode
@@ -31,6 +29,8 @@ from latris.step_templates.one_hot import one_hot
 from latris.step_templates.pivot import pivot
 from latris.step_templates.rank import rank
 from latris.step_templates.ratio import ratio
+from latris.step_templates.remove_columns import remove_columns
+from latris.step_templates.remove_missing import remove_missing
 from latris.step_templates.remove_outliers import remove_outliers
 from latris.step_templates.rename_columns import rename_columns
 from latris.step_templates.reorder_columns import reorder_columns
@@ -69,9 +69,9 @@ def test_rename_columns():
     assert list(run(rename_columns, t, names={"c": "c"}).columns) == ["a", "b", "c"]
 
 
-def test_drop_and_reorder_columns():
+def test_remove_and_reorder_columns():
     t = pd.DataFrame({"a": [1], "b": [2], "c": [3]})
-    same(run(drop_columns, t, columns=["b"]), {"a": [1], "c": [3]})
+    same(run(remove_columns, t, columns=["b"]), {"a": [1], "c": [3]})
     same(run(reorder_columns, t, columns=["c", "a", "b"]), {"c": [3], "a": [1], "b": [2]})
 
 
@@ -101,11 +101,11 @@ def test_cast_column_to_date():
 # ── Rows ────────────────────────────────────────────────────────────────
 
 
-def test_drop_missing():
+def test_remove_missing():
     t = pd.DataFrame({"a": [1, NAN, NAN, 4], "b": ["x", "y", None, ""]})
-    same(run(drop_missing, t), {"a": [1.0, 4.0], "b": ["x", ""]})  # "" is a value
-    same(run(drop_missing, t, how="all"), {"a": [1.0, NAN, 4.0], "b": ["x", "y", ""]})
-    same(run(drop_missing, t, columns=["b"]), {"a": [1.0, NAN, 4.0], "b": ["x", "y", ""]})
+    same(run(remove_missing, t), {"a": [1.0, 4.0], "b": ["x", ""]})  # "" is a value
+    same(run(remove_missing, t, how="all"), {"a": [1.0, NAN, 4.0], "b": ["x", "y", ""]})
+    same(run(remove_missing, t, columns=["b"]), {"a": [1.0, NAN, 4.0], "b": ["x", "y", ""]})
 
 
 @pytest.mark.parametrize(
@@ -208,16 +208,16 @@ def test_log():
     out = run(log, t, column="v", nonpositive="missing")["v_log"]
     assert out[:3].tolist() == pytest.approx([0.0, 1.0, math.log(100)])
     assert pd.isna(out[3]) and pd.isna(out[4])
-    ten = run(log, t.iloc[:3], column="v", base=10, target="v10")["v10"]
+    ten = run(log, t.iloc[:3], column="v", base=10, into="v10")["v10"]
     assert ten.tolist() == pytest.approx([0.0, math.log10(math.e), 2.0])
-    two = run(log, pd.DataFrame({"v": [8.0]}), column="v", base=2, target="v")["v"]
+    two = run(log, pd.DataFrame({"v": [8.0]}), column="v", base=2, into="v")["v"]
     assert two.tolist() == pytest.approx([3.0])
 
 
 def test_normalise():
     t = pd.DataFrame({"v": [2.0, 4.0, 10.0, NAN]})
     assert run(normalise, t, column="v")["v"][:3].tolist() == [0.0, 0.25, 1.0]
-    flat = run(normalise, pd.DataFrame({"v": [3.0, 3.0, NAN]}), column="v", target="w")
+    flat = run(normalise, pd.DataFrame({"v": [3.0, 3.0, NAN]}), column="v", into="w")
     assert flat["w"][:2].tolist() == [0.0, 0.0] and pd.isna(flat["w"][2]) and flat["v"][0] == 3.0
 
 
@@ -248,7 +248,7 @@ def test_bin_values_equal_width_and_edges():
     assert out[:4].tolist() == [0, 0, 1, 4] and out[4] is NA
     left = run(bin_values, t, column="v", closed="left")["v_bin"]
     assert left[:4].tolist() == [0, 1, 1, 4]  # 2 starts the second bin; 10 is in the last
-    named = run(bin_values, t, column="v", bins=[0, 5, 10], labels=["low", "high"], target="band")["band"]
+    named = run(bin_values, t, column="v", bins=[0, 5, 10], labels=["low", "high"], into="band")["band"]
     assert named[:4].tolist() == ["low", "low", "low", "high"] and pd.isna(named[4])
 
 
@@ -258,7 +258,7 @@ def test_rank_methods():
     assert run(rank, t, column="v", method="min")["v"][:4].tolist() == [1, 2, 2, 4]
     assert run(rank, t, column="v", method="max")["v"][:4].tolist() == [1, 3, 3, 4]
     assert run(rank, t, column="v", method="first")["v"][:4].tolist() == [1, 2, 3, 4]
-    dense = run(rank, t, column="v", method="dense", descending=True, target="r")
+    dense = run(rank, t, column="v", method="dense", descending=True, into="r")
     assert dense["r"][:4].tolist() == [3, 2, 2, 1] and dense["r"][4] is NA
 
 
@@ -268,7 +268,7 @@ def test_ratio_and_division_by_zero():
     assert ok["a_over_b"].tolist() == [2.0]
     missing = run(ratio, t, numerator="a", denominator="b", zero="missing")["a_over_b"]
     assert missing[0] == 2.0 and missing[1:].isna().all()
-    inf = run(ratio, t, numerator="a", denominator="b", zero="infinite", target="r")["r"].tolist()
+    inf = run(ratio, t, numerator="a", denominator="b", zero="infinite", into="r")["r"].tolist()
     assert inf[0] == 2.0 and inf[1] == math.inf and math.isnan(inf[2]) and inf[3] == -math.inf
     assert math.isnan(inf[4])
 
@@ -298,7 +298,7 @@ def test_label_encode():
     t = pd.DataFrame({"s": ["b", "a", None, "c", "a"]})
     out = run(label_encode, t, column="s")["s"]
     assert out.tolist()[:2] == [1, 0] and out[2] is NA and out.tolist()[3:] == [2, 0]
-    ordered = run(label_encode, t, column="s", order=["c", "b", "a"], target="code")
+    ordered = run(label_encode, t, column="s", order=["c", "b", "a"], into="code")
     assert ordered["code"].tolist()[:2] == [1, 2] and ordered["s"][0] == "b"
 
 
@@ -331,15 +331,18 @@ def test_aggregate_rows_and_groups():
     t = pd.DataFrame({"g": ["x", "y", "x", None, "y"], "v": [1.0, 10.0, 3.0, 5.0, NAN]})
     rows = run(aggregate, t, by="g", column="v")["v_mean_by_g"].tolist()
     assert rows[:3] == [2.0, 10.0, 2.0] and math.isnan(rows[3]) and rows[4] == 10.0
-    groups = run(aggregate, t, by="g", column="v", func="sum", shape="groups")
+    groups = run(aggregate, t, by="g", column="v", statistic="sum", shape="groups")
     same(groups, {"g": ["x", "y"], "v_sum": [4.0, 10.0]})
-    counts = run(aggregate, t, by=["g"], column="v", func="count", shape="groups", target="n")
+    counts = run(aggregate, t, by=["g"], column="v", statistic="count", shape="groups", into="n")
     assert counts["n"].tolist() == [2, 1]
     # Sample variance of 1 and 3 is 2; population variance is 1. y's one value has no sample variance.
-    var = run(aggregate, t, by="g", column="v", func="var", shape="groups")["v_var"].tolist()
+    var = run(aggregate, t, by="g", column="v", statistic="var", shape="groups")["v_var"].tolist()
     assert var[0] == 2.0 and math.isnan(var[1])
-    assert run(aggregate, t, by="g", column="v", func="var", ddof=0, shape="groups")["v_var"].tolist() == [1.0, 0.0]
-    none = run(aggregate, pd.DataFrame({"g": ["x"], "v": [NAN]}), by="g", column="v", func="sum", shape="groups")
+    assert run(aggregate, t, by="g", column="v", statistic="var", ddof=0, shape="groups")["v_var"].tolist() == [
+        1.0,
+        0.0,
+    ]
+    none = run(aggregate, pd.DataFrame({"g": ["x"], "v": [NAN]}), by="g", column="v", statistic="sum", shape="groups")
     assert math.isnan(none["v_sum"][0])  # a group with no values sums to missing, not 0
 
 
@@ -360,23 +363,23 @@ def test_pivot_by_first_appearance():
     two = run(pivot, t.assign(snow=[0.0, 1.0, 0.0, 2.0]), index=["site"], columns="month", values=["rain", "snow"])
     assert list(two.columns) == ["site", "rain_jan", "rain_feb", "rain_mar", "snow_jan", "snow_feb", "snow_mar"]
     repeated = pd.concat([t, t.iloc[[0]].assign(rain=5.0)], ignore_index=True)
-    assert run(pivot, repeated, index="site", columns="month", values="rain", aggregate="mean")["jan"][0] == 3.0
-    assert run(pivot, repeated, index="site", columns="month", values="rain", aggregate="last")["jan"][0] == 5.0
+    assert run(pivot, repeated, index="site", columns="month", values="rain", statistic="mean")["jan"][0] == 3.0
+    assert run(pivot, repeated, index="site", columns="month", values="rain", statistic="last")["jan"][0] == 5.0
     keys = pd.DataFrame({"s": ["A", "A"], "y": [1, 2], "m": ["j", "j"], "v": [1.0, 2.0]})
     same(run(pivot, keys, index=["s", "y"], columns="m", values="v"), {"s": ["A", "A"], "y": [1, 2], "j": [1.0, 2.0]})
 
 
 def test_pivot_sum_of_no_values_is_missing_and_a_true_zero_stays_zero():
     t = pd.DataFrame({"r": ["a", "a", "b", "b"], "c": ["x", "x", "x", "x"], "v": [NAN, NAN, 1.0, -1.0]})
-    summed = run(pivot, t, index="r", columns="c", values="v", aggregate="sum")
+    summed = run(pivot, t, index="r", columns="c", values="v", statistic="sum")
     assert math.isnan(summed["x"][0])  # two missing values sum to missing
     assert summed["x"][1] == 0.0  # 1 + -1 is a true zero
     partly = pd.DataFrame({"r": ["a", "a"], "c": ["x", "x"], "v": [NAN, 2.0]})
-    assert run(pivot, partly, index="r", columns="c", values="v", aggregate="sum")["x"][0] == 2.0
-    counted = run(pivot, t, index="r", columns="c", values="v", aggregate="count")
+    assert run(pivot, partly, index="r", columns="c", values="v", statistic="sum")["x"][0] == 2.0
+    counted = run(pivot, t, index="r", columns="c", values="v", statistic="count")
     assert counted["x"].tolist() == [0, 2]
     for how in ("mean", "min", "max", "first", "last"):
-        assert math.isnan(run(pivot, t, index="r", columns="c", values="v", aggregate=how)["x"][0]), how
+        assert math.isnan(run(pivot, t, index="r", columns="c", values="v", statistic=how)["x"][0]), how
 
 
 def test_numeric_templates_keep_integers_where_they_can():
@@ -392,7 +395,7 @@ def test_cast_column_reads_numbers_as_booleans_and_one_hot_sorts_mixed_values_as
 
 def test_rows_removed_or_sorted_keep_their_index():
     t = pd.DataFrame({"v": [3.0, NAN, 1.0, 2.0]}, index=[10, 20, 30, 40])
-    assert run(drop_missing, t).index.tolist() == [10, 30, 40]
+    assert run(remove_missing, t).index.tolist() == [10, 30, 40]
     assert run(filter_rows, t, column="v", test="gt", value=1)["v"].index.tolist() == [10, 40]
     assert run(sort_rows, t, by="v").index.tolist() == [30, 40, 10, 20]
     assert run(deduplicate, t.assign(v=1.0)).index.tolist() == [10]
@@ -404,3 +407,55 @@ def test_fill_value():
     out = run(fill_value, t, column="n", value=0)
     assert out["n"].tolist() == [1.0, 0.0, 3.0] and out.index.tolist() == [7, 8, 9]
     assert run(fill_value, t, column="s", value="none")["s"].tolist() == ["a", "none", ""]  # "" isn't missing
+
+
+# ── Columns named like a helper (second review of #378) ─────────────────
+
+
+def test_aggregate_groups_by_a_column_named_like_a_helper():
+    t = pd.DataFrame({"__value__": ["a", "a", "b"], "__stat__": ["p", "q", "p"], "v": [1.0, 2.0, 5.0]})
+    groups = run(aggregate, t, by="__value__", column="v", statistic="sum", shape="groups")
+    same(groups, {"__value__": ["a", "b"], "v_sum": [3.0, 5.0]})
+    rows = run(aggregate, t, by=["__value__", "__stat__"], column="v", statistic="sum")
+    assert rows["v_sum_by___value_____stat__"].tolist() == [1.0, 2.0, 5.0]
+    assert run(aggregate, t, by="__value__", column="v", statistic="mean")["v_mean_by___value__"].tolist() == [
+        1.5,
+        1.5,
+        5.0,
+    ]
+
+
+def test_aggregate_rows_with_a_missing_key_in_one_of_several_by_columns():
+    t = pd.DataFrame({"g": ["a", None, "a", "a"], "h": [1, 1, None, 1], "v": [1.0, 2.0, 3.0, 5.0]})
+    out = run(aggregate, t, by=["g", "h"], column="v", statistic="mean")["v_mean_by_g_h"].tolist()
+    assert out[0] == 3.0 and out[3] == 3.0
+    assert math.isnan(out[1]) and math.isnan(out[2])
+
+
+def test_melt_keeps_a_column_named_like_a_helper():
+    t = pd.DataFrame({"__row__": [10, 20], "__col__": ["p", "q"], "x": [1, 2], "y": [3, 4]})
+    same(
+        run(melt, t, keep=["__row__", "__col__"]),
+        {
+            "__row__": [10, 10, 20, 20],
+            "__col__": ["p", "p", "q", "q"],
+            "variable": ["x", "y", "x", "y"],
+            "value": [1, 3, 2, 4],
+        },
+    )
+
+
+def test_replace_values_a_missing_value_matches_no_key_not_even_none():
+    t = pd.DataFrame({"c": ["a", None, NAN, "b"]}, dtype=object)
+    out = run(replace_values, t, column="c", replacements={None: "filled", NAN: "filled", "a": "z"})["c"].tolist()
+    assert out[0] == "z" and out[3] == "b"
+    assert pd.isna(out[1]) and pd.isna(out[2])
+
+
+def test_one_hot_overwrite_replaces_a_column_where_it_stands():
+    t = pd.DataFrame({"s": ["x", "y"], "s_x": [9, 9], "n": [1, 2]})
+    with pytest.raises(ValueError, match="overwrite=True"):
+        one_hot(t, column="s")
+    out = run(one_hot, t, column="s", overwrite=True)
+    assert list(out.columns) == ["s_x", "n", "s_y"]
+    assert out["s_x"].tolist() == [1, 0] and out["s_y"].tolist() == [0, 1]

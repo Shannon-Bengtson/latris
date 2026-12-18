@@ -13,7 +13,7 @@ def label_encode(
     *,
     column: str | None = None,
     order: list | None = None,
-    target: str | None = None,
+    into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Replace each value of ``column`` with a whole number standing for it: 0 for the first value,
@@ -22,16 +22,16 @@ def label_encode(
     Choices made: the values are numbered in the order ``order`` lists them, or else in sorted order
     (values of mixed types are refused then: give ``order``). A value not in ``order`` is refused. A
     missing value stays missing (it is not given -1). The result replaces the column unless
-    ``target`` names a new one (writing over another existing column is refused unless
+    ``into`` names a new one (writing over another existing column is refused unless
     ``overwrite=True``).
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
-    name = target or column
+    name = into or column
     if name != column and name in table.columns and not overwrite:
-        raise ValueError(f"A column named {name!r} exists. Choose another target, or pass overwrite=True.")
+        raise ValueError(f"A column named {name!r} exists. Give another name as into, or pass overwrite=True.")
     series = table[column]
     present = list(series.dropna().unique())
     if order is None:

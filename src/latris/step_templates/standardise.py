@@ -23,14 +23,14 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
     return numbers
 
 
-def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> None:
+def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) -> None:
     """Refuse to write over a column other than the one read, unless asked to."""
-    if target != column and target in table.columns and not overwrite:
-        raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(f"A column named {into!r} exists. Give another name as into, or pass overwrite=True.")
 
 
 def standardise(
-    table: pd.DataFrame, *, column: str | None = None, ddof: int = 1, target: str | None = None, overwrite: bool = False
+    table: pd.DataFrame, *, column: str | None = None, ddof: int = 1, into: str | None = None, overwrite: bool = False
 ) -> pd.DataFrame:
     """Replace each value of ``column`` with its z-score: (x - mean) / standard deviation.
 
@@ -42,7 +42,7 @@ def standardise(
       missing.
     - A column with no spread (every value the same), or too few values to measure one (n ≤
       ``ddof``), is refused: its z-scores don't exist.
-    - The result replaces the column unless ``target`` names a new one (writing over another
+    - The result replaces the column unless ``into`` names a new one (writing over another
       existing column is refused unless ``overwrite=True``). The column must hold numbers.
     """
     if column is None:
@@ -50,8 +50,8 @@ def standardise(
     if isinstance(ddof, bool) or not isinstance(ddof, int) or ddof < 0:
         raise ValueError("ddof must be a whole number, 0 or more.")
     numbers = _numbers(table, column).astype("float64")
-    name = target or column
-    _target(table, name, column, overwrite)
+    name = into or column
+    _check_into(table, name, column, overwrite)
     sd = numbers.std(ddof=ddof)
     if pd.isna(sd) or sd == 0:
         raise ValueError(f"{column!r} has no spread to standardise by (its standard deviation is {sd}).")

@@ -23,18 +23,18 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
     return numbers
 
 
-def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> None:
+def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) -> None:
     """Refuse to write over a column other than the one read, unless asked to."""
-    if target != column and target in table.columns and not overwrite:
-        raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(f"A column named {into!r} exists. Give another name as into, or pass overwrite=True.")
 
 
 def normalise(
-    table: pd.DataFrame, *, column: str | None = None, target: str | None = None, overwrite: bool = False
+    table: pd.DataFrame, *, column: str | None = None, into: str | None = None, overwrite: bool = False
 ) -> pd.DataFrame:
     """Scale ``column`` so its lowest value is 0 and its highest is 1: (x - min) / (max - min).
 
-    Choices made: the result replaces the column unless ``target`` names a new one (writing over
+    Choices made: the result replaces the column unless ``into`` names a new one (writing over
     another existing column is refused unless ``overwrite=True``). The lowest and highest are of the
     values that aren't missing, and a missing value stays missing. A column whose values are all the
     same has no range: every value becomes 0. The column must hold numbers.
@@ -42,8 +42,8 @@ def normalise(
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")
     numbers = _numbers(table, column).astype("float64")
-    name = target or column
-    _target(table, name, column, overwrite)
+    name = into or column
+    _check_into(table, name, column, overwrite)
     low, high = numbers.min(), numbers.max()
     scaled = (numbers - low) / (high - low) if high != low else numbers.where(numbers.isna(), 0.0)
     result = table.copy()

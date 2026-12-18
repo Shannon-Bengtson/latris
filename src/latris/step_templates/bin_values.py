@@ -23,10 +23,10 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
     return numbers
 
 
-def _target(table: pd.DataFrame, target: str, column: str, overwrite: bool) -> None:
+def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) -> None:
     """Refuse to write over a column other than the one read, unless asked to."""
-    if target != column and target in table.columns and not overwrite:
-        raise ValueError(f"A column named {target!r} exists. Choose another target, or pass overwrite=True.")
+    if into != column and into in table.columns and not overwrite:
+        raise ValueError(f"A column named {into!r} exists. Give another name as into, or pass overwrite=True.")
 
 
 def bin_values(
@@ -36,7 +36,7 @@ def bin_values(
     bins: int | list[float] = 5,
     labels: list[str] | None = None,
     closed: str = "right",
-    target: str | None = None,
+    into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column saying which bin each value of ``column`` falls in.
@@ -54,7 +54,7 @@ def bin_values(
     - With edges given, a value outside them is refused rather than left out silently.
     - The bin is named by ``labels`` (one per bin) or else numbered from 0. A missing value stays
       missing.
-    - The new column is ``target``, ``<column>_bin`` when not given; writing over another existing
+    - The new column is ``into``, ``<column>_bin`` when not given; writing over another existing
       column is refused unless ``overwrite=True``. The column must hold numbers.
     """
     if column is None:
@@ -62,8 +62,8 @@ def bin_values(
     if closed not in ("right", "left"):
         raise ValueError(f"closed must be 'right' or 'left', not {closed!r}.")
     numbers = _numbers(table, column).astype("float64")
-    name = target or f"{column}_bin"
-    _target(table, name, column, overwrite)
+    name = into or f"{column}_bin"
+    _check_into(table, name, column, overwrite)
     if isinstance(bins, bool) or not isinstance(bins, (int, list)):
         raise ValueError("bins must be a number of bins, or a list of edges.")
     if isinstance(bins, int):

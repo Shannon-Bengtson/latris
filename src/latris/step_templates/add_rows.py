@@ -95,7 +95,7 @@ def add_rows(
     *,
     key: str | list[str] | None = None,
     rows: list[dict[str, object]] | None = None,
-    reason: str | None = None,
+    rationale: str | None = None,
 ) -> pd.DataFrame:
     """Add ``rows`` at the end of the table, in the order given. Each row is a mapping of column name
     to value, and must give its ``key`` (the column, or list of columns, that tells rows apart).
@@ -107,7 +107,7 @@ def add_rows(
     - A column not given is missing in that row (a whole-number or true/false column then becomes
       one that can hold missing values). An unknown column is refused.
     - A value that doesn't fit its column's type is refused (the same test as ``set_cells``).
-    - ``reason``, a text that isn't empty, says why the rows were added; the recipe keeps it.
+    - ``rationale``, a text that isn't empty, says why the rows were added; the recipe keeps it.
     - The rows already there keep their index. When it is whole numbers, the new rows continue it
       from its highest; otherwise the whole table is numbered from 0 again.
     """
@@ -115,11 +115,11 @@ def add_rows(
         raise ValueError("Give key: the column (or list of columns) that tells rows apart.")
     if rows is None:
         raise ValueError("Give rows: a list of mappings of column name to value.")
-    if reason is None:
-        raise ValueError("Give reason: why, as text.")
+    if rationale is None:
+        raise ValueError("Give rationale: why, as text.")
     columns = _key_columns(table, key)
-    if not isinstance(reason, str) or not reason.strip():
-        raise ValueError("Give a reason for adding the rows.")
+    if not isinstance(rationale, str) or not rationale.strip():
+        raise ValueError("Give a rationale for adding the rows.")
     if not isinstance(rows, list) or not rows:
         raise ValueError("Give rows: a list of mappings of column name to value.")
     new_keys: list[list[object]] = []

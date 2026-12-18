@@ -23,7 +23,7 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
     return numbers
 
 
-_FUNCS = ("mean", "sum", "min", "max", "median", "count", "std", "var")
+_STATISTICS = ("mean", "sum", "min", "max", "median", "count", "std", "var")
 
 
 def aggregate(
@@ -31,13 +31,13 @@ def aggregate(
     *,
     by: str | list[str] | None = None,
     column: str | None = None,
-    func: str = "mean",
+    statistic: str = "mean",
     shape: str = "rows",
     ddof: int = 1,
-    target: str | None = None,
+    into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
-    """Work out ``func`` of ``column`` within each group of rows sharing the values of ``by``.
+    """Work out ``statistic`` of ``column`` within each group of rows sharing the values of ``by``.
 
     ``shape="rows"`` (the default) adds the group's result to every row of the group, keeping every
     row; ``shape="groups"`` returns one row per group: the ``by`` columns and the result, the groups
@@ -49,8 +49,8 @@ def aggregate(
     - A row whose group is missing (a missing value in ``by``) belongs to no group: its result is
       missing under "rows", and it is left out under "groups".
     - ``column`` must hold numbers, except for ``count``.
-    - The result's column is ``target``, ``<column>_<func>_by_<by>`` (by joined with _) under "rows"
-      and ``<column>_<func>`` under "groups" when not given; under "rows", writing over an existing
+    - The result's column is ``into``, ``<column>_<statistic>_by_<by>`` (by joined with _) under "rows"
+      and ``<column>_<statistic>`` under "groups" when not given; under "rows", writing over an existing
       column is refused unless ``overwrite=True``.
     """
     if by is None:
@@ -61,33 +61,33 @@ def aggregate(
     unknown = [c for c in keys if c not in table.columns]
     if not keys or unknown:
         raise ValueError(f"by must name columns of the table; not columns: {unknown}.")
-    if func not in _FUNCS:
-        raise ValueError(f"func must be one of {list(_FUNCS)}, not {func!r}.")
+    if statistic not in _STATISTICS:
+        raise ValueError(f"statistic must be one of {list(_STATISTICS)}, not {statistic!r}.")
     if shape not in ("rows", "groups"):
         raise ValueError(f"shape must be 'rows' or 'groups', not {shape!r}.")
     if isinstance(ddof, bool) or not isinstance(ddof, int) or ddof < 0:
         raise ValueError("ddof must be a whole number, 0 or more.")
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
-    values = table[column] if func == "count" else _numbers(table, column).astype("float64")
-    frame = table[keys].copy()
-    frame["__value__"] = values
-    grouped = frame.groupby(keys, dropna=True, sort=True)["__value__"]
-    if func in ("std", "var"):
-        stat = getattr(grouped, func)(ddof=ddof)
-    elif func in ("sum",):
+    values = table[column] if statistic == "count" else _numbers(table, column).astype("float64")
+    # Grouped by the key columns themselves, with no helper column added to the table, so a column
+    # of any name (even one a helper would have used) is grouped as itself.
+    grouped = values.groupby([table[k] for k in keys], dropna=True, sort=True)
+    if statistic in ("std", "var"):
+        stat = getattr(grouped, statistic)(ddof=ddof)
+    elif statistic == "sum":
         stat = grouped.sum(min_count=1)
     else:
-        stat = getattr(grouped, func)()
+        stat = getattr(grouped, statistic)()
     if shape == "groups":
-        name = target or f"{column}_{func}"
+        name = into or f"{column}_{statistic}"
         if name in keys:
-            raise ValueError(f"target {name!r} is one of the by columns. Choose another.")
+            raise ValueError(f"into {name!r} is one of the by columns. Give another name.")
         return stat.rename(name).reset_index()
-    name = target or f"{column}_{func}_by_{'_'.join(keys)}"
+    name = into or f"{column}_{statistic}_by_{'_'.join(keys)}"
     if name in table.columns and not overwrite:
-        raise ValueError(f"A column named {name!r} exists. Choose another target, or pass overwrite=True.")
-    looked_up = frame[keys].merge(stat.rename("__stat__").reset_index(), on=keys, how="left")["__stat__"]
+        raise ValueError(f"A column named {name!r} exists. Give another name as into, or pass overwrite=True.")
+    rows = pd.MultiIndex.from_frame(table[keys]) if len(keys) > 1 else pd.Index(table[keys[0]])
     result = table.copy()
-    result[name] = looked_up.to_numpy()
+    result[name] = stat.reindex(rows).to_numpy()
     return result
