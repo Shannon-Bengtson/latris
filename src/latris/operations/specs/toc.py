@@ -141,6 +141,8 @@ class TocPathways(BaseModel):
     level, every link and pathway with what holds it up, dead ends, impacts no activity reaches, and problems;
     ``run_id`` once recorded."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     levels: dict[str, Level]
     level_of: dict[str, Level]
     counts: dict[Level, int]
@@ -333,6 +335,8 @@ class ProcessTrace(BaseModel):
     links on a pathway with no test done, the most informative next test, the tests resting on unverified
     judgements, and whether the theory of change is complete; ``run_id`` once recorded."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     links: list[TraceLink]
     pathways: list[TracePathway]
     untested: list[str]
@@ -396,6 +400,8 @@ class ImpactCoefficient(BaseModel):
 class ImpactFit(BaseModel):
     """How well the model fits: R² (a linear model), or the dispersion and deviance (a count model)."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     r2: float | None = None
     dispersion: float | None = None
     deviance: float | None = None
@@ -404,6 +410,8 @@ class ImpactFit(BaseModel):
 class _Impact(BaseModel):
     """What every impact estimate gives: the outcome and its level, the data read and how, warnings and
     assumptions; ``run_id`` once recorded."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     outcome: str
     outcome_id: str
@@ -470,6 +478,8 @@ class DidMeans(BaseModel):
 
 class PreTrendDifference(BaseModel):
     """How far the groups' trends differed before the start (``testable`` false with one period before)."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     testable: bool
     estimate: float | None = None

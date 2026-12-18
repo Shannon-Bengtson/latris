@@ -14,13 +14,15 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from latris.operations.ai_calls import Called
 from latris.repo.yaml_io import atomic_replace
 
 
 class ChainStepRecord(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     prompt_name: str
     interaction_id: str
     adoption: str  # pending | approved | rejected | skipped (nothing earlier gave it a target)
