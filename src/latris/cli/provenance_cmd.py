@@ -93,7 +93,7 @@ def _claim_line(d: dict) -> str:
 
 def _listed(register: Any) -> None:
     for d in register.predictions:
-        console.print(_claim_line(d))
+        console.print(_claim_line(d.model_dump(mode="json")))
     console.print(register.summary)
 
 
