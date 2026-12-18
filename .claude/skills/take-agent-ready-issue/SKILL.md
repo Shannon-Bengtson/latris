@@ -28,9 +28,10 @@ Before any new issue: `python scripts/nightly_batch.py pieces` lists every piece
 and where it stands. With several builders, each takes the pieces whose issue number leaves its
 remainder (your prompt says which copy you are). Yours needs you when:
 
-- it is **sent-back**: the batch couldn't take it, and says why on the issue (a conflict it may not
-  resolve, a test that fails once it is combined with another piece, the founder's `drop`, a review
-  finding). Fix the cause on the branch, never by weakening a test;
+- it is **sent-back**: the batch couldn't take it, or a builder ran out of review rounds or time
+  with findings it accepted still open, and the issue says why (a conflict the batch may not
+  resolve, a test that fails once it is combined with another piece, the founder's `drop`, review
+  findings left to fix). Fix the cause on the branch, never by weakening a test;
 - the founder commented on its issue after your newest hand-over (a comment from the owner's
   account that doesn't end with the agent line, or that carries `<!-- the-founder-said -->`): do
   what it asks, or answer; a design question goes back to them with the options;
@@ -173,10 +174,29 @@ When it is **disputed**, the findings are claims to check against the code, neve
 4. Comment `/review` once more. The second round reads your reply and the new heads, and says which
    findings still stand.
 
-Two rounds, counted from the last time the batch sent the piece back. When the second round left
-findings and you fixed every one, `/review again`, once, so the mark describes the code. A dispute
-still standing after that is the founder's: the batch takes the piece and shows them the dispute.
-Run out of time while waiting, and the next builder run carries on from the issue. Only the
+Two rounds, counted from the last time the piece was sent back. When the second round left
+findings and you fixed every one, `/review again`, once, so the mark describes the code.
+
+**What is left when the rounds are spent goes one of two ways.** Sort each finding still standing:
+
+- **One you accept** (it is right, and you haven't fixed it, or not everywhere): the piece isn't
+  finished, so it doesn't go to the founder. Send your own piece back, with what is left as its
+  to-do:
+
+  ```bash
+  python scripts/nightly_batch.py send-back --issue latris#<n> \
+    --why "Second review, findings still open: 2 (<what is left to do, and where>), 5 (<…>)"
+  ```
+
+  The batch leaves a sent-back piece out, the next night's builder takes it first ("Your pieces
+  first"), and the review's rounds start again from there. Do the same when you run out of time
+  with findings you accept still open. The task's own text stays as it is: the findings are about
+  the piece, and editing the task would undo its approval.
+- **One you rebut** (it is wrong, and your reply says why with a test or a line): that is a
+  dispute, and it is the founder's. When every finding still standing is one of these, leave the
+  piece handed over: the batch takes it and shows them the dispute.
+
+Run out of time while waiting for an answer, and the next builder run carries on from the issue. Only the
 pieces of latris, latris-site and latris-examples issues are reviewed this way; a branch in
 latris-app is never sent.
 

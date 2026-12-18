@@ -64,8 +64,12 @@ take it: its builder asks on the issue once it hands over (the `take-agent-ready
   take it.
 - **disputed** in round 1: leave it out, without sending it back. Its builder has the findings to
   answer; it comes in on a later night.
-- **disputed** in round 2 or later: the builder has answered and the dispute stands. Take it, and
-  name it under `## For you`: the findings still standing, linked, are the founder's to decide.
+- **disputed** in round 2 or later: read the builder's newest reply against the findings the review
+  says still stand. When the reply rebuts every one of them with evidence, the dispute is the
+  founder's: take the piece, and name it under `## For you` with those findings linked. When any
+  of them is accepted, half fixed or not answered, the piece isn't finished: send it back with
+  those findings as its to-do (`send-back --why "Second review, findings still open: …"`) and
+  leave it out. Its builder takes it first tomorrow, and the rounds start again.
 - **none** (not asked, or asked before the newest hand-over): leave it out tonight and comment
   `/review` on its issue (ending with the agent line) so it is reviewed for tomorrow's batch. List
   it under `## Sent back tonight` as "waiting for its second review".
