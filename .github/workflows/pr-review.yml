@@ -3,7 +3,10 @@ name: Second review (called)
 # A second, adversarial review of a pull request by a different model (Kimi,
 # through Moonshot's API): scripts/pr_review.py. Each of the four repos has a
 # small review.yml that calls this when the repository owner comments
-# `/review` on a pull request; this file holds the job once.
+# `/review` on a pull request; this file holds the job once. `/review` on an
+# issue reviews the piece handed over on it for the nightly batch instead: its
+# public branches at the heads the hand-over names, answered on the issue with
+# no label (latris, latris-site and latris-examples; never a private branch).
 #
 # The job never checks out or runs the pull request's code. It checks out
 # this repository's main for the script, and reads the pull request (title,
@@ -20,7 +23,7 @@ on:
   workflow_call:
     inputs:
       pr:
-        description: "The pull request's number, in the calling repository"
+        description: "The pull request's number, or an issue's (to review its piece), in the calling repository"
         required: true
         type: number
       again:

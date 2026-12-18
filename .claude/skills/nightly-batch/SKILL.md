@@ -39,10 +39,38 @@ For each repo, find the open pull request from a branch `agent/batch-<date>`.
   that is wrong: say why, with evidence, in your reply. Reply on the old pull request point by
   point, by number, before you close it.
 
+## The review of your own pull request, the same night
+
+When the review of the batch you just opened comes back disputed while you are still at work (the
+founder or you asked for it), answer it the same way: send back each piece a right finding is
+about, fix what is yours, and rebuild and push the batch without the pieces sent back. Then reply
+on the pull request point by point, and **comment `/review` once more**: the second round reads
+the rebuilt branch and your reply, and its label then says what the pull request now holds. Never
+leave a pull request labelled `review-disputed` for findings about pieces it no longer carries.
+Two rounds is the limit; `/review again` once if the second round left findings and you fixed every
+one.
+
 ## 2. What goes in tonight
 
-From `nightly_batch.py pieces`: the **ready** pieces, plus the ones in last night's open batch
-that are still ready and weren't sent back. Order: `priority` first, then the oldest issue.
+From `nightly_batch.py pieces`: the **ready** pieces whose second review allows it, plus the ones
+in last night's open batch that are still ready and weren't sent back. Order: `priority` first,
+then the oldest issue.
+
+Each piece of a latris, latris-site or latris-examples issue has its own second review before you
+take it: its builder asks on the issue once it hands over (the `take-agent-ready-issue` skill), and
+`pieces` shows where it stands as `second review: …`:
+
+- **passed** or **missing** (the reviewer couldn't be reached; a missing review blocks nothing):
+  take it.
+- **disputed** in round 1: leave it out, without sending it back. Its builder has the findings to
+  answer; it comes in on a later night.
+- **disputed** in round 2 or later: the builder has answered and the dispute stands. Take it, and
+  name it under `## For you`: the findings still standing, linked, are the founder's to decide.
+- **none** (not asked, or asked before the newest hand-over): leave it out tonight and comment
+  `/review` on its issue (ending with the agent line) so it is reviewed for tomorrow's batch. List
+  it under `## Sent back tonight` as "waiting for its second review".
+- **not-public** (a latris-app issue's piece, or nothing in a public repository): take it; the
+  batch's own review covers its public part.
 
 A piece with an app part that needs a latris change first (its hand-over's `## Sibling repos` says
 so, or the app part fails against the pinned latris) can't land in the app until that latris
@@ -132,7 +160,10 @@ Open it **ready for review, not as a draft**, so its CI runs once, on the whole 
 Label it `enhancement` when any piece's issue is (a release with it is then a minor). Then close
 last night's batch pull request, if still open, with a comment linking tonight's. Ask for the second
 review on a public repo's batch (a comment starting `/review`), not on latris-app's: its reviews
-run on that repo's Actions minutes, and the founder asks there when they want one.
+run on that repo's Actions minutes, and the founder asks there when they want one. Each piece was
+reviewed alone already, so this review is of the combination: how the pieces meet, and your
+conflict resolutions. If it comes back while you are still at work, answer it as in "The review of
+your own pull request, the same night".
 
 ## 5. Finish
 
