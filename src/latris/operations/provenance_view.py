@@ -18,7 +18,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations import provenance as _entries
 from latris.operations.maturity import Ladder, thing_at
@@ -45,6 +45,8 @@ _VERDICT_WORDS = {
 class EntryView(BaseModel):
     """One entry as a reader is shown it. ``entry`` is the stored entry; the rest is worked out."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     id: str
     kind: str  # "assumption"
     about: str  # the name of what it is about: a factor's label, a link as "A → B", "the model"
@@ -66,6 +68,8 @@ class EntryView(BaseModel):
 
 class Block(BaseModel):
     """Everything recorded about one thing: its own provenance, then the entries about it by kind."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     target_id: str | None = None
     kind: str  # the kind of thing: "factor", "link", "project"

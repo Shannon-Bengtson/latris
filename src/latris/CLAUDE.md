@@ -13,7 +13,7 @@ plugins in `operations/formalisms/` render their report sections with
 it, never with an exporter's private helpers. `server/` is at the same
 layer as `cli/` (both consume `operations/`).
 
-## Six chokepoints
+## Seven chokepoints
 
 All access to these concerns goes through exactly one file:
 
@@ -31,6 +31,9 @@ All access to these concerns goes through exactly one file:
   `new_entry` constructs one, `append` / `save_entries` write its file in
   `provenance/`. Nothing else does either
   (`tests/operations/test_one_writer.py`)
+- `repo/store.py` — the data store, `.graph-tooling/store/`: content-addressed
+  objects outside git (docs/engineering/DATA.md → "No data in git"); nothing
+  else reads or writes its folder (`tests/repo/test_store.py`)
 
 ## Adding a new feature (end-to-end trace)
 
@@ -184,7 +187,10 @@ injects an explicit path via `Depends(get_project_root)`.
   response has a model, so the API description says what it is
   (`tests/server/test_responses_are_typed.py`): a hand-written route's
   model subclasses `routes/_envelope.py::Response` (extra fields
-  forbidden), an operation's is its `output`.
+  forbidden), an operation's is its `output`. A model only responses
+  use marks its defaulted fields required
+  (`json_schema_serialization_defaults_required`; `with_config` on a
+  dataclass), since they are always sent.
 - **State loader** in `server/state.py` — single dict of all
   project YAML/JSONL, served at `GET /api/state`.
 - **File watcher** in `server/watch.py` — `watchfiles.awatch`,

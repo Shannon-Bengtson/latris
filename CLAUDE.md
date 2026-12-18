@@ -108,12 +108,13 @@ written in prose is still yours to keep out.
   (ARCHITECTURE.md → "Operations, described once"); the CLI and the route
   give the same JSON (`tests/test_operation_parity.py`). The server also
   imports `operations/` directly.
-- **Single chokepoints.** Six files own their concern: `repo/git.py`
+- **Single chokepoints.** Seven files own their concern: `repo/git.py`
   (subprocess, and the git commands themselves: nothing outside `repo/`
   calls `run_git`; add a function there), `repo/yaml_io.py` (YAML), `repo/layout.py` (paths),
   `operations/commit.py` (commits), `schema/ids.py` (IDs),
   `operations/provenance.py` (provenance entries: constructing one and
-  writing its file).
+  writing its file), `repo/store.py` (the data store's folder: every read
+  and write of its objects).
 - **No AI-authored commits.** Even AI-proposed mutations commit as the
   responsible human; AI involvement records to `ai/interactions.jsonl`
   and the commit's `Provenance:` trailer.

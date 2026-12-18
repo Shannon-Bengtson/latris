@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
+from pydantic import ConfigDict, with_config
+
 # Where each item is put right, for a surface to take the reader there: the question (Frame), the links'
 # sources, the source library, the findings, the interpretation, the recorded results, the tests, a model
 # type's own structure, the choice of model types (approach), or the files.
@@ -14,6 +16,7 @@ Area = Literal[
 Light = Literal["red", "yellow", "green"]
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class GateItem:
     """One thing left before the model moves on: what, how to fix it, and where it is.
@@ -40,6 +43,7 @@ class GateItem:
     blocks: bool = False
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class Gate:
     """Can the model move from ``from_stage`` to ``to_stage``? Green: nothing left. Yellow: items left, none

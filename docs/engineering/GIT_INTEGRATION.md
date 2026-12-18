@@ -123,6 +123,9 @@ reports/exports/
 # the local telemetry mirror — never committed
 .graph-tooling/telemetry.jsonl
 
+# the data store's objects — never committed
+.graph-tooling/store/
+
 # layout (coordinates, colours) — excluded from semantic diffs by default
 layout/*.layout.yaml
 ```
@@ -130,6 +133,11 @@ layout/*.layout.yaml
 Layout files being git-ignored is a design commitment (see
 [`ARCHITECTURE.md`](ARCHITECTURE.md) → "Repository layout"):
 semantic work is versioned, visual work is not, to reduce merge friction.
+
+The data store's line is a commitment too: data never goes into git
+([`DATA.md`](DATA.md) → "No data in git"). A project made before the store
+existed gets the line from the store's first write (`repo/store.py`), before
+any object is written, so no commit can pick an object up.
 
 ## Semantic diff / log / status
 

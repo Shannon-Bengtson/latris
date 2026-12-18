@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
 from latris.operations.specs._formalism import AnalysePayload, DatasetUsed, analyse_op
@@ -111,6 +111,8 @@ class MarkovRemoveTransitionInput(MarkovCycles):
 
 class MarkovRemoved(BaseModel):
     """What was taken away: of which link or state, under which strategy, in which cycles."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     of: str
     strategy: str | None = None
@@ -431,6 +433,8 @@ class SurvivalFit(BaseModel):
     parameters on the scale fitted (estimates, standard errors, covariance), and how well it fits (log-likelihood,
     AIC, BIC, and its AIC above the best's)."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     distribution: Distribution
     rate: float
     shape: float | None  # none for the exponential
@@ -491,6 +495,8 @@ class SurvivalFits(BaseModel):
     """Survival distributions fitted to time-to-event data: the data, each fit (best by AIC first), each group
     against them, warnings and assumptions; with ``--link``, what was asked to be written (``apply``) and the
     commits that wrote it (``applied``); ``run_id`` once recorded."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     dataset: DatasetUsed
     time: str

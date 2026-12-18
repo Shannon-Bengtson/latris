@@ -82,6 +82,8 @@ class Loop(BaseModel):
 
 
 class Loops(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     loops: list[Loop]
     count: int  # how many are listed
     complete: bool = True  # false when there are more than the cap and the list stopped there
@@ -117,6 +119,8 @@ class Effect(BaseModel):
 
 
 class Propagation(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     source_id: str
     source: str
     effects: list[Effect]
@@ -291,6 +295,8 @@ class Coefficient(BaseModel):
     """A regression coefficient: its estimate, standard error, 95% interval and p-value; for a logistic model
     also as an odds ratio (and, for the effect, the average marginal effect where it can be worked out)."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     estimate: float
     se: float
     ci_low: float
@@ -305,6 +311,8 @@ class Coefficient(BaseModel):
 class EstimateFit(BaseModel):
     """How well the adjusted model fits: R² (linear) or McFadden's pseudo-R² (logistic)."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     r2: float | None = None
     pseudo_r2: float | None = None
 
@@ -314,6 +322,8 @@ class EffectEstimate(BaseModel):
     text was coded as 0/1), the adjustment set and how it was chosen, the effect beside the unadjusted
     association and the covariates' coefficients, the fit, warnings and assumptions; ``run_id`` once
     recorded."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     treatment: str
     outcome: str
@@ -444,6 +454,8 @@ class BriefSource(BaseModel):
     """A source cited on a link: whether it is offered for or against it, whether a person found it supports
     it, and the passage quoted (when there is one)."""
 
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     source: str
     stance: Literal["for", "against"]
     support: SupportVerdict
@@ -454,7 +466,8 @@ class BriefLink(BaseModel):
     """A link the answer rests on, whether a person has checked it, the rationale given for it (when there
     is one), and its sources."""
 
-    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True,
+                              json_schema_serialization_defaults_required=True)  # every field is sent
 
     from_: str = Field(alias="from")
     to: str
@@ -484,7 +497,8 @@ class EstimationBrief(BaseModel):
     the data, the links it rests on, the assumptions, the model it was written from and how to return the
     estimate."""
 
-    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True,
+                              json_schema_serialization_defaults_required=True)  # every field is sent
 
     brief_version: int
     question: str
