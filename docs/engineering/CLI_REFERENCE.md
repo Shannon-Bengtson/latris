@@ -510,7 +510,10 @@ goes back to unchecked. Prose about the evidence shows as out of date where
 the copy's claims differ from those it was written against. A link too large
 for its source texts leaves them out and says so (`left_out` in the JSON).
 Closed entries (a resolved challenge, a withdrawn assumption) and sign-offs
-travel as they were; finding approvals don't. See
+travel as they were. A finding a person checked travels with its check: a
+person's build of the link keeps it as checked by them, in the original model,
+never as checked in the copy; an AI agent's build keeps none, so its findings
+arrive proposed. See
 [`SHARE_LINK.md`](SHARE_LINK.md).
 
 The library exports Markdown and DOT. Word reports, self-contained

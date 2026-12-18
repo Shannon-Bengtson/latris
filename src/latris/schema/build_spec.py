@@ -191,7 +191,9 @@ class SpecQuestion(_Spec):
 
 
 class SpecFinding(_Spec):
-    """Recorded as proposed: approving a finding is a person's act, done in the tool."""
+    """A finding. Recorded as proposed unless it carries a check from the model the spec was written from:
+    then it is kept as checked by that person, on that date, in that model, never as checked by whoever
+    builds (docs/engineering/PROVENANCE.md → "Taken from somewhere else")."""
 
     statement: str
     category: Literal["structure", "dynamics", "sensitivity", "inference", "diagnostics", "recommendations"] = (
@@ -199,6 +201,8 @@ class SpecFinding(_Spec):
     )
     detail: str = ""
     targets: list[str] = Field(default_factory=list)  # factor labels or "From -> To"
+    origin: ProvenanceOrigin | None = None  # default: the build's
+    checked: SpecChecked | None = None  # carried from the model the spec was written from
 
 
 class SpecTestOutput(_Spec):
