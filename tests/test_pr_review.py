@@ -437,3 +437,9 @@ def test_the_piece_marks_are_the_ones_nightly_batch_writes():
     heads = {"latris": "1111111aaaa", "latris-site": "3333333cccc"}
     mark = pr_review.piece_mark("passed", 2, heads)
     assert nightly_batch.piece_review(mark) == {"verdict": "passed", "round": 2, "heads": heads}
+
+
+def test_the_reviewer_is_asked_for_every_place_a_fault_occurs():
+    # A fault fixed where the review pointed and left elsewhere came back night after night (#356, #357).
+    assert "naming in \"evidence\" every place it occurs" in pr_review.SYSTEM
+    assert "every place it occurs is fixed" in pr_review.SECOND_ROUND
