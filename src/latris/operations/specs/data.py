@@ -7,6 +7,8 @@ workspace's cleaning and reshaping routes are there too.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, operation
@@ -60,18 +62,21 @@ class StoreStatus(BaseModel):
     total_bytes: int
 
 
-class StoreFailure(BaseModel):
+class StoreProblem(BaseModel):
+    """An object that failed verification. A stray file's path in the store stands in for its fingerprint."""
+
     fingerprint: str  # the object, as its place in the store names it
-    problem: str
+    kind: Literal["hash_mismatch", "stray_file"]
+    message: str
 
 
 class StoreVerification(BaseModel):
-    """Every object re-hashed against its fingerprint. ``failed`` names each one that doesn't match, never its
-    bytes."""
+    """Every object re-hashed against its fingerprint, shaped as ``check integrity`` is: ``ok`` when every
+    object is sound, how many were ``checked``, and the ``problems``, never an object's bytes."""
 
+    ok: bool
     checked: int
-    ok: int
-    failed: list[StoreFailure]
+    problems: list[StoreProblem]
 
 
 @operation("data.store.status", cli="data store status", route=("GET", STORE), step=STEP, output=StoreStatus,
@@ -87,7 +92,7 @@ def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
 
 
 @operation("data.store.verify", cli="data store verify", route=("GET", f"{STORE}/verify"), step=STEP,
-           output=StoreVerification, fails_when=lambda r: 1 if r.failed else 0, examples=[{}])
+           output=StoreVerification, fails_when=lambda r: 0 if r.ok else 1, examples=[{}])
 def store_verify(inp: NoInput, ctx: OpContext) -> StoreVerification:
     """Re-hash every object in the data store against its fingerprint; name each that doesn't match.
 
@@ -97,5 +102,5 @@ def store_verify(inp: NoInput, ctx: OpContext) -> StoreVerification:
 
     root = require_project(ctx.root).root
     v = store.verify_all(root)
-    failed = [StoreFailure(fingerprint=f.fingerprint, problem=f.problem) for f in v.failed]
-    return StoreVerification(checked=v.checked, ok=v.checked - len(failed), failed=failed)
+    problems = [StoreProblem(fingerprint=p.fingerprint, kind=p.kind, message=p.message) for p in v.problems]
+    return StoreVerification(ok=v.ok, checked=v.checked, problems=problems)

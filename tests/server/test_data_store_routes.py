@@ -38,15 +38,17 @@ def test_status_and_verify_with_objects(client: TestClient, empty_project_root: 
     store.put_bytes(empty_project_root, b"defg")
     assert client.get("/api/data/store").json()["objects"] == 2
     assert client.get("/api/data/store").json()["total_bytes"] == 7
-    assert client.get("/api/data/store/verify").json() == {"checked": 2, "ok": 2, "failed": []}
+    assert client.get("/api/data/store/verify").json() == {"ok": True, "checked": 2, "problems": []}
 
 
 def test_verify_names_a_corrupted_object(client: TestClient, empty_project_root: Path) -> None:
     fp = store.put_bytes(empty_project_root, b"original")
     _corrupt(empty_project_root, fp)
     body = client.get("/api/data/store/verify").json()
-    assert body["checked"] == 1 and body["ok"] == 0
-    assert [f["fingerprint"] for f in body["failed"]] == [fp]
+    assert body["ok"] is False and body["checked"] == 1
+    assert body["problems"] == [
+        {"fingerprint": fp, "kind": "hash_mismatch", "message": "its content no longer matches its fingerprint"}
+    ]
 
 
 def test_the_commands_and_their_exit_codes(empty_project_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,10 +62,10 @@ def test_the_commands_and_their_exit_codes(empty_project_root: Path, monkeypatch
 
     ok = runner.invoke(cli, ["--json", "data", "store", "verify"])
     assert ok.exit_code == 0, ok.output
-    assert json.loads(ok.output)["result"] == {"checked": 1, "ok": 1, "failed": []}
+    assert json.loads(ok.output)["result"] == {"ok": True, "checked": 1, "problems": []}
 
     _corrupt(empty_project_root, fp)
     bad = runner.invoke(cli, ["data", "store", "verify"])
     assert bad.exit_code == 1
-    assert fp in bad.output.replace("\n", "")
+    assert fp in bad.output.replace("\n", "") and "hash_mismatch" in bad.output
     assert "changed" not in bad.output

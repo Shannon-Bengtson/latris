@@ -679,7 +679,9 @@ The data store keeps bytes beside the project and outside git, each object named
 fingerprint (`sha256:` and the hash of its content), in `.graph-tooling/store/`, which the project's
 `.gitignore` leaves out ([DATA.md](DATA.md) → "No data in git"). Nothing puts objects in it yet:
 recipes and datasets will. `--json` prints what the routes answer: `GET /api/data/store` and
-`GET /api/data/store/verify`.
+`GET /api/data/store/verify`. `verify` answers as `check integrity` does: `ok` (every object
+sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kind` (`hash_mismatch`, or
+`stray_file` for a file whose place isn't a fingerprint, its path standing in) and a `message`.
 
 ## FCM (Fuzzy Cognitive Maps)
 

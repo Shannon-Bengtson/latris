@@ -97,7 +97,8 @@ def test_a_corrupted_object_fails_verify_and_is_named_without_its_bytes(project:
 
     v = store.verify_all(project)
     assert v.checked == 2
-    assert [f.fingerprint for f in v.failed] == [fp]
+    assert [(p.fingerprint, p.kind) for p in v.problems] == [(fp, "hash_mismatch")]
+    assert not v.ok
     assert "tampered" not in repr(v) and "confidential" not in repr(v)
     store.verify(project, good)
 
@@ -109,7 +110,7 @@ def test_a_stray_file_in_the_objects_folder_fails_verify(project: Path) -> None:
     stray.write_bytes(b"?")
     v = store.verify_all(project)
     assert v.checked == 2
-    assert [f.fingerprint for f in v.failed] == ["zz/not-an-object"]
+    assert [(p.fingerprint, p.kind) for p in v.problems] == [("zz/not-an-object", "stray_file")]
 
 
 def test_an_interrupted_write_leaves_no_object(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -149,7 +150,7 @@ def test_a_leftover_partial_write_is_not_an_object(project: Path) -> None:
     store.put_bytes(project, b"real")
     (ProjectPaths(project).store_tmp_dir / "put-killed.part").write_bytes(b"partial")
     assert store.status(project).objects == 1
-    assert store.verify_all(project).failed == []
+    assert store.verify_all(project).problems == []
 
 
 def test_status_counts_objects_and_bytes(project: Path) -> None:
@@ -222,3 +223,11 @@ def test_the_store_folder_is_touched_by_the_store_alone() -> None:
             elif isinstance(node, ast.ImportFrom):
                 found += [f"{rel}:{node.lineno} import {a.name}" for a in node.names if a.name in names]
     assert found == [], "read and write the store through repo/store.py:\n" + "\n".join(found)
+
+
+def test_the_problem_kinds_are_the_ones_the_response_allows() -> None:
+    from typing import get_args
+
+    from latris.operations.specs.data import StoreProblem
+
+    assert set(get_args(StoreProblem.model_fields["kind"].annotation)) == set(store.PROBLEM_KINDS)

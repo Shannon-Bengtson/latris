@@ -103,13 +103,13 @@ def _store_status(s: Any) -> None:
 
 
 def _store_verify(v: Any) -> None:
-    if not v.failed:
+    if v.ok:
         console.print(f"[green]ok[/green] — {v.checked} object{'' if v.checked == 1 else 's'} match "
                       "their fingerprints")
         return
-    console.print(f"[red]{len(v.failed)} of {v.checked} objects failed[/red]")
-    for f in v.failed:
-        console.print(f"  {escape(f.fingerprint)}: {escape(f.problem)}")
+    console.print(f"[red]{len(v.problems)} of {v.checked} objects failed[/red]")
+    for p in v.problems:
+        console.print(f"  {escape(p.fingerprint)} ({p.kind}): {escape(p.message)}")
 
 
 command(store_app, "data.store.status", human=_store_status)

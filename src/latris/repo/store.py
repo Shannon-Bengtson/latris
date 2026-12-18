@@ -63,18 +63,27 @@ class StoreStatus:
     total_bytes: int
 
 
+PROBLEM_KINDS = ("hash_mismatch", "stray_file")
+
+
 @dataclass(frozen=True)
-class Failure:
-    """An object that failed verification: which one (as found on disk) and why."""
+class Problem:
+    """An object that failed verification: which one (as found on disk), its kind (one of
+    ``PROBLEM_KINDS``) and what is wrong, in words."""
 
     fingerprint: str
-    problem: str
+    kind: str
+    message: str
 
 
 @dataclass(frozen=True)
 class Verification:
     checked: int
-    failed: list[Failure]
+    problems: list[Problem]
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
 
 
 def location() -> str:
@@ -233,14 +242,14 @@ def status(root: Path) -> StoreStatus:
 def verify_all(root: Path) -> Verification:
     """Re-hash every object. Each one that fails is named with why; no object's bytes are returned."""
     checked = 0
-    failed: list[Failure] = []
+    problems: list[Problem] = []
     for name, file in _entries(root):
         checked += 1
         try:
             validate_fingerprint(name)
         except ValueError:
-            failed.append(Failure(name, "its place in the store isn't a fingerprint"))
+            problems.append(Problem(name, "stray_file", "its place in the store isn't a fingerprint"))
             continue
         if _hash_file(file) != fingerprint_hex(name):
-            failed.append(Failure(name, "its content no longer matches its fingerprint"))
-    return Verification(checked=checked, failed=failed)
+            problems.append(Problem(name, "hash_mismatch", "its content no longer matches its fingerprint"))
+    return Verification(checked=checked, problems=problems)
