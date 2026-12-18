@@ -491,13 +491,18 @@ A pull request gets a second, adversarial review from a different model
 pull request: `.github/workflows/review.yml` hears it from the repository
 owner's account only (agents post from that account), and
 `pr-review.yml` runs `scripts/pr_review.py`. The reviewer reads the title,
-the description, the diff, this repository's `AGENTS.md` and
-`docs/engineering/TESTING.md`, and "What an agent decides alone" above as it
-is on latris's `main` (so a pull request can't loosen the rule it is held
-to), all as text; nothing from the pull request is run. It is asked to find
-what is wrong (bugs, weakened tests, a sibling repo affected and not
-declared, a broken rule, a choice that wasn't the author's to make, docs
-left wrong) and answers in one
+the description, the diff, the issues of the same repository the description
+says it closes or is part of (so it checks the change against their "Done
+when" and "Out of scope"), the design docs under `docs/engineering/` or
+`docs/design/` those issues name under "Rests on", this repository's
+`AGENTS.md` and `docs/engineering/TESTING.md`, and "What an agent decides
+alone" above as it is on latris's `main` (so a pull request can't loosen
+the rule it is held to), all as text; nothing from the pull request is run.
+Product direction isn't sent: it is settled when work is shaped. It is asked
+to find what is wrong (bugs, weakened tests, a sibling repo affected and not
+declared, a broken rule, a design doc gone against, work the issue asked for
+and left out, a choice that wasn't the author's to make, docs left wrong) and
+answers in one
 comment of numbered findings, each with a severity and its evidence. The
 pull request then carries one label: `review-passed` (nothing serious
 open), `review-disputed` (a blocker or major finding stands) or
