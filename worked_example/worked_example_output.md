@@ -9852,9 +9852,10 @@ _The remote is a place, never a credential: a URL that carries a key is refused,
 ### `latris data remote set s3://access-key:secret-key@clean-air/data`
 
 ```
-error: a remote is a place, never a credential: give the URL without a user 
-name, password, query or fragment, and keep keys in the environment or the 
-filesystem library's own configuration
+error: a remote is a place, never a credential: give a URL of the form 
+scheme://place (such as s3://bucket/project) without a user name, password, 
+query or fragment, and keep keys in the environment or the filesystem library's 
+own configuration
 ```
 
 ### `latris analyse adjustment-sets Exercise Heart health`
