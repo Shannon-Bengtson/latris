@@ -857,3 +857,28 @@ def test_an_infinite_time_is_refused_unless_rows_are_counted(name, times):
         with pytest.raises(ValueError, match="'t' holds an infinite value"):
             TEMPLATES[name](table, **NEEDS[name], order="t", **spacing)
     assert len(TEMPLATES[name](table, **NEEDS[name], order="t", gaps="by-position")) == 3
+
+
+def test_a_step_past_the_end_of_whole_numbers_matches_no_row():
+    # The review, round 3: 2**62 + 2**62 wraps round to -2**63, which was a row of the table, so the
+    # row at 2**62 was taken for the one a step before -2**63.
+    big = 2**62
+    table = pd.DataFrame({"t": pd.Series([-(2**63), big], dtype="int64"), "x": [1.0, 2.0], "y": [1.0, NAN]})
+    step = {"order": "t", "every": big}
+    assert _same(list(lag(table, column="x", **step)["x_lag1"]), [NAN, NAN])  # neither has a row a step before
+    assert _same(list(lag(table, column="x", periods=-1, **step)["x_lead1"]), [NAN, NAN])
+    assert _same(list(difference(table, column="x", **step)["x_diff1"]), [NAN, NAN])
+    assert _same(list(percent_change(table, column="x", **step)["x_pct1"]), [NAN, NAN])
+    mean = rolling(table, column="x", window=2, statistic="sum", min_periods=1, **step)
+    assert _same(list(mean["x_rolling2_sum"]), [1, 2])  # each row alone in its window
+    assert _same(list(fill_missing(table, column="y", method="forward", limit=1, **step)["y"]), [1, NAN])
+    assert _same(list(cumulative_sum(table, column="x", **step)["x_cumsum"]), [1, NAN])  # the second follows a gap
+    # Unsigned: 2**63 + 2**63 wraps round to 0.
+    unsigned = pd.DataFrame({"t": pd.Series([0, 2**63], dtype="uint64"), "x": [1.0, 2.0]})
+    assert _same(list(lag(unsigned, column="x", order="t", every=2**63)["x_lag1"]), [NAN, 1])  # 0 is a step before
+    assert _same(list(lag(unsigned, column="x", order="t", every=2**63, periods=-1)["x_lead1"]), [2, NAN])
+    assert _same(list(lag(unsigned, column="x", order="t", every=2**63, periods=2)["x_lag2"]), [NAN, NAN])
+    # A step of 1 at the end of the range is refused before any stepping: too fine for numbers that size.
+    ends = pd.DataFrame({"t": pd.Series([2**63 - 3, 2**63 - 2, 2**63 - 1], dtype="int64"), "x": [1.0, 2.0, 3.0]})
+    with pytest.raises(ValueError, match="too large for steps of 1"):
+        lag(ends, column="x", order="t", every=1, periods=-1)

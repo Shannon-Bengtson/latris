@@ -220,6 +220,21 @@ def _back(table, column, order, groups, every, count):
     else:
         step = _step(work[order], every, count, order, "")
         earlier = work.copy()
+        if pd.api.types.is_integer_dtype(earlier[order]) and isinstance(step, numbers.Integral):
+            # A time whose step on is past what whole numbers hold is no row's earlier step. Adding
+            # would wrap round (2**62 + 2**62 is -2**63) onto another row's time, so those rows are
+            # left out before the step is added.
+            low, high = (0, 2**64 - 1) if earlier[order].dtype == "uint64" else (-(2**63), 2**63 - 1)
+            step = int(step)
+            bound = high - step if step > 0 else low - step  # the last time a step from which still fits
+            if not low <= bound <= high:
+                earlier = earlier.iloc[:0]  # no time is within a step of the end
+            else:
+                bound = earlier[order].dtype.type(bound)  # compared in the column's own type
+                earlier = earlier[earlier[order] <= bound if step > 0 else earlier[order] >= bound]
+            # An unsigned column can't have a negative number added to it, so the size is taken away.
+            size = earlier[order].dtype.type(abs(step)) if len(earlier) else 0
+            earlier[order], step = (earlier[order] + size if step > 0 else earlier[order] - size), 0
         earlier[order] = earlier[order] + step
         tolerance = _tolerance(work[order], _step(work[order], every, 1, order, ""), "")
         if tolerance is None:
