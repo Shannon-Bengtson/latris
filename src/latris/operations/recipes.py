@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from latris.operations import _actor
-from latris.operations._table_identity import as_table, column_type, table_fingerprint
+from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
 from latris.repo import git, store
@@ -358,11 +358,40 @@ def problems_of(recipe: Recipe, paths: ProjectPaths, contracts: Mapping[str, Con
         if step.name in twice and step is not next(s for s in recipe.steps if s.name == step.name):
             continue  # said once, on the name
         out.extend(_step_problems(recipe, step, paths, contracts))
+    out.extend(_shadowing(paths))
     if not twice:
         stuck = _cycle(recipe) if ordered(recipe) is None else []
         if stuck:
             out.append(Problem(None, "cycle", f"steps {_listed(stuck)} form a cycle: each reads, directly or "
                                               "through the others, its own output; change one's inputs"))
+    return out
+
+
+def _shadowing(paths: ProjectPaths) -> list[Problem]:
+    """Files under ``data/steps/`` named like a module Python already has here.
+
+    While a recipe runs, ``data/steps/`` is importable so that a step's file can import a helper beside it.
+    A helper named like a module that is installed or already loaded can't be told from it: the step would
+    get the other module, or other code would get the helper. Neither is run; the file is renamed."""
+    steps_dir = paths.data_steps_dir.resolve()
+    if not steps_dir.is_dir():
+        return []
+    out: list[Problem] = []
+    names = sorted({p.stem for p in steps_dir.glob("*.py")} | {p.parent.name for p in steps_dir.glob("*/__init__.py")})
+    for name in names:
+        if not name.isidentifier():
+            continue  # nothing can import it by name
+        loaded = sys.modules.get(name)
+        try:
+            origin = getattr(loaded, "__file__", None) if loaded is not None else getattr(
+                importlib.util.find_spec(name), "origin", None)
+            known = loaded is not None or importlib.util.find_spec(name) is not None
+        except (ImportError, ValueError):
+            continue
+        if known and not (origin and Path(origin).resolve().is_relative_to(steps_dir)):
+            out.append(Problem(None, "step_file", f"data/steps/ has a file named {name}, the name of a module "
+                                                  "Python already has here: an import of it couldn't tell the two "
+                                                  "apart; rename the file (and what imports it)"))
     return out
 
 
@@ -491,10 +520,29 @@ def _to_store(root: Path, table: pd.DataFrame, fingerprint: str) -> str:
     buffer = io.BytesIO()
     table.to_parquet(buffer, engine="pyarrow", index=False)
     stored_as = store.put_bytes(root, buffer.getvalue())
-    if table_fingerprint(_from_store(root, stored_as)) != fingerprint:
-        raise ValueError("its table doesn't read back from the store as it was written (a column's type "
-                         "doesn't survive Parquet); give each column a plain type in the step")
+    back = _from_store(root, stored_as)
+    if _fingerprint_or_none(back) != fingerprint:
+        kinds = [(name, column_type(table[name]), _type_or_dtype(back[name])) for name in table.columns
+                 if name in back.columns]
+        changed = [f"{name} ({was} comes back as {now})" for name, was, now in kinds if was != now]
+        raise ValueError("its table doesn't read back from the store as it was written: "
+                         f"{', '.join(changed) or 'its values change'}. Give each such column a plain type in "
+                         "the step (a category of numbers or of true and false isn't kept by Parquet)")
     return stored_as
+
+
+def _fingerprint_or_none(table: pd.DataFrame) -> str | None:
+    try:
+        return table_fingerprint(table)
+    except TableTypeError:
+        return None
+
+
+def _type_or_dtype(column: pd.Series) -> str:
+    try:
+        return column_type(column)
+    except TableTypeError:
+        return f"Python objects ({column.dtype})"
 
 
 def _from_store(root: Path, stored_as: str) -> pd.DataFrame:

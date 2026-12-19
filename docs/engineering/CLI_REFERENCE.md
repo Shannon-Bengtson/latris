@@ -707,14 +707,16 @@ with the `step` it is about, a `kind` and a `message` that says what to change: 
 that names no parameter (`unknown_parameter`), a setting wired as data or the reverse (`wrong_kind`), a
 required parameter given nothing (`missing_parameter`), a name that refers to nothing (`unknown_name`), a
 step name used twice (`duplicate_step`), a step named like a dataset (`ambiguous_name`), steps that form
-a cycle (`cycle`), a recipe with no outputs (`no_outputs`), a file or function that isn't there
-(`step_file`).
+a cycle (`cycle`), a recipe with no outputs (`no_outputs`), a file or function that isn't there, or a
+file under `data/steps/` named like a module Python already has, such as `json.py` (`step_file`: a
+step's file can import a helper beside it, and an import couldn't tell the two apart).
 
 `data run` refuses a recipe that doesn't pass that check before anything runs (exit 2). Otherwise it
 runs the steps the outputs need (or the one `--output`, which must be one of the recipe's outputs) in
 dependency order. Each step is handed its inputs as pandas tables, its own copies. What it returns must
-be a table (a pandas `DataFrame`; a named index becomes columns, an unnamed one is dropped); it is
-stored in the data store as Parquet, and a record is appended to `data/runs.jsonl` and committed: the
+be a table (a pandas `DataFrame`; a named index becomes columns, an unnamed one is dropped) that
+reads back from Parquet as it was written (a category of numbers doesn't; the step fails, naming the
+column); it is stored in the data store as Parquet, and a record is appended to `data/runs.jsonl` and committed: the
 step, the project's commit, the fingerprint of each input and of the output, the settings, the rows,
 each column's type and statistics, who ran it and how long it took. A step that raises stops the run
 (exit 1): its record holds the error, and the steps before it keep theirs. A table's fingerprint is

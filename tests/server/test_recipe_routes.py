@@ -22,7 +22,7 @@ runner = CliRunner()
 CODE = '''
 import pathlib
 
-pathlib.Path(__file__).with_name("imported.txt").write_text("this file was imported")
+pathlib.Path(__file__).with_name("imported.txt").write_text("this file was imported", encoding="utf-8")
 
 
 def keep(table, *, above=0):

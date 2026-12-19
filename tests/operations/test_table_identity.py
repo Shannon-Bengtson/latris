@@ -120,6 +120,51 @@ def test_a_category_is_its_value() -> None:
     assert table_fingerprint(one) == table_fingerprint(other)
 
 
+def test_a_category_with_missing_values() -> None:
+    """A category of whole numbers or of true and false with a row that has none: the same fingerprint as
+    a category made from the nullable column, and another from the plain column (a category is a type)."""
+    cases = {
+        "int64": (pd.Categorical([1, None, 3]), pd.array([1, None, 3], dtype="Int64")),
+        "bool": (pd.Categorical([True, None, False]), pd.array([True, None, False], dtype="boolean")),
+        "float64": (pd.Categorical([1.5, None, 2.5]), pd.array([1.5, None, 2.5], dtype="Float64")),
+        "string": (pd.Categorical(["a", None, "c"]), pd.array(["a", None, "c"], dtype="string")),
+        "uint8": (pd.Categorical(np.array([1, 2, 1], dtype="uint8")), np.array([1, 2, 1], dtype="uint8")),
+        "datetime": (pd.Categorical(pd.to_datetime(["2020-01-01", None, "2020-01-03"])),
+                     pd.to_datetime(["2020-01-01", None, "2020-01-03"])),
+    }
+    for inner, (category, plain) in cases.items():
+        as_category, as_plain = pd.DataFrame({"c": category}), pd.DataFrame({"c": plain})
+        assert column_type(as_category["c"]) == f"category[{inner}]", inner
+        assert table_fingerprint(as_category) == table_fingerprint(as_plain.astype("category")), inner
+        assert table_fingerprint(as_category) != table_fingerprint(as_plain), inner
+    # Worked by hand for the whole numbers: the mask, then each row at the type's width, the missing one as zero.
+    expected = (b"latris-table/1\n" + struct.pack("<QQ", 1, 3) + _text("c") + _text("category[int64]")
+                + bytes([0, 1, 0]) + struct.pack("<qqq", 1, 0, 3))
+    assert table_fingerprint(pd.DataFrame({"c": pd.Categorical([1, None, 3])})) == \
+        "sha256:" + hashlib.sha256(expected).hexdigest()
+    nothing = pd.DataFrame({"c": pd.Categorical([None, None])})
+    assert table_fingerprint(nothing) == table_fingerprint(nothing.copy())
+
+
+def test_which_categories_parquet_keeps() -> None:
+    """A category of text comes back from Parquet as it went in. One of numbers or of true and false comes
+    back as another type, so its fingerprint changes: the runner reads every table back and refuses the
+    step that made one (``tests/operations/test_recipes.py``)."""
+    def back(table: pd.DataFrame) -> pd.DataFrame:
+        buffer = io.BytesIO()
+        table.to_parquet(buffer, index=False)
+        return pd.read_parquet(io.BytesIO(buffer.getvalue()))
+
+    text = pd.DataFrame({"c": pd.Categorical(["a", None, "c"])})
+    assert table_fingerprint(back(text)) == table_fingerprint(text)
+    numbers = pd.DataFrame({"c": pd.Categorical([1, None, 3])})
+    assert column_type(back(numbers)["c"]) == "float64" != column_type(numbers["c"])
+    assert table_fingerprint(back(numbers)) != table_fingerprint(numbers)
+    flags = pd.DataFrame({"c": pd.Categorical([True, None, False])})
+    with pytest.raises(TableTypeError, match="column 'c' holds a bool"):  # it comes back as Python objects
+        table_fingerprint(back(flags))
+
+
 def test_as_table_keeps_a_named_index_and_drops_an_unnamed_one() -> None:
     table = pd.DataFrame({"station": ["a", "a", "b"], "rain": [1.0, 2.0, 5.0]})
     totals = as_table(table.groupby("station")["rain"].sum().to_frame("total"))

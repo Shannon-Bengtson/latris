@@ -31,7 +31,7 @@ steps:
 outputs: [filled]
 ```
 
-A step has a name of its own in the recipe, so one function can serve several steps. The file needs nothing from Latris and runs without it.
+A step has a name of its own in the recipe, so one function can serve several steps. The file needs nothing from Latris and runs without it. It can import another file beside it in `data/steps/`; don't give a file there the name of a module Python already has (`json.py`, `statistics.py`), or the recipe is refused until it is renamed.
 
 ## Checking a recipe
 
@@ -41,7 +41,7 @@ A step has a name of its own in the recipe, so one function can serve several st
 
 `latris data run <recipe>` runs the steps the recipe's outputs need, each after the steps it reads. `--output NAME` runs only what one output needs. A recipe that doesn't pass the check is refused before anything runs.
 
-Each step is handed its inputs as pandas tables. They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped.
+Each step is handed its inputs as pandas tables. They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped. A category column of text is kept as it is; a category of numbers isn't kept by the store's file format, so the step fails and names the column: return it as plain numbers.
 
 For each step Latris stores the output in the data store, outside git, and adds a record to `data/runs.jsonl`, which is committed: the step, the fingerprint of each input and of the output, the settings, how many rows, each column's type and statistics (missing and distinct values, smallest, largest, mean and spread), who ran it and how long it took. If a step fails, the run stops there; the record holds the error, and the steps before it keep their records.
 

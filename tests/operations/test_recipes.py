@@ -93,7 +93,7 @@ def _stored(root: Path, run: StepRun) -> pd.DataFrame:
 
 
 def _git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
 
 # ── Recipes as files ───────────────────────────────────────────────────────────────────────────────────
@@ -265,14 +265,14 @@ def test_every_problem_is_said_at_once(root: Path) -> None:
 
 def test_check_reads_a_step_file_and_never_runs_it(root: Path) -> None:
     marker = root.parent / "ran.txt"
-    code = f"open({str(marker)!r}, 'w').write('ran')\n\n\ndef fill(table, *, value=0.0):\n    return table\n"
+    code = f"open({str(marker)!r}, 'w', encoding='utf-8').write('ran')\n\n\ndef fill(table, *, value=0.0):\n    return table\n"
     (ProjectPaths(root).data_steps_dir / "loud.py").write_text(code, encoding="utf-8")
     recipes.create_recipe("loud", datasets={"rain": "rain"}, outputs=["filled"], steps=[_fill(run="steps/loud.py:fill")],
                           root=root)
     assert recipes.check("loud", root)[1] == []
     assert not marker.exists()
     recipes.run("loud", root=root)
-    assert marker.read_text() == "ran"
+    assert marker.read_text(encoding="utf-8") == "ran"
 
 
 def test_a_loaded_function_is_held_to_the_same_wiring(root: Path) -> None:
@@ -429,6 +429,57 @@ def test_a_step_that_returns_no_table_fails(root: Path) -> None:
     outcome, _ = recipes.run("sum", root=root)
     assert not outcome.succeeded
     assert outcome.runs[0].error == "TableTypeError: it returned a float64, not a table (a pandas DataFrame)"
+
+
+def test_a_table_that_does_not_survive_the_store_fails_its_step(root: Path) -> None:
+    """Parquet doesn't keep a category of numbers with a missing value: the step fails, naming the column."""
+    code = ("import pandas as pd\n\n\ndef grade(table):\n"
+            "    table['grade'] = pd.Categorical([1, None, 3, 1])\n    return table\n")
+    (ProjectPaths(root).data_steps_dir / "grades.py").write_text(code, encoding="utf-8")
+    recipes.create_recipe("graded", datasets={"rain": "rain"}, outputs=["graded"], root=root, steps=[
+        {"name": "graded", "run": "steps/grades.py:grade", "inputs": {"table": "rain"}}])
+    outcome, _ = recipes.run("graded", root=root)
+    assert not outcome.succeeded and outcome.runs[0].output is None
+    assert outcome.runs[0].error is not None
+    assert "doesn't read back from the store as it was written: grade (category[int64] comes back as float64)" \
+        in outcome.runs[0].error
+    (ProjectPaths(root).data_steps_dir / "grades.py").write_text(
+        code.replace("[1, None, 3, 1]", "[True, None, False, True]"), encoding="utf-8")
+    outcome, _ = recipes.run("graded", root=root)
+    assert "grade (category[bool] comes back as Python objects (object))" in (outcome.runs[0].error or "")
+
+
+def test_a_step_file_named_like_a_module_python_already_has_is_refused(root: Path, monkeypatch) -> None:
+    """``data/steps/`` is importable while a recipe runs. A helper there named like a module that is
+    installed, or already loaded, can't be told from it: nothing runs until the file is renamed."""
+    import types
+
+    steps = ProjectPaths(root).data_steps_dir
+    (steps / "amounts.py").write_text("FACTOR = 2.0\n", encoding="utf-8")
+    (steps / "uses.py").write_text(
+        "from amounts import FACTOR\n\n\ndef grow(table):\n    table['rain'] = table['rain'] * FACTOR\n    return table\n",
+        encoding="utf-8")
+    recipes.create_recipe("grown", datasets={"rain": "rain"}, outputs=["grown"], root=root, steps=[
+        {"name": "grown", "run": "steps/uses.py:grow", "inputs": {"table": "rain"}}])
+    assert recipes.check("grown", root)[1] == []
+
+    other = types.ModuleType("amounts")
+    other.FACTOR = 1000.0  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "amounts", other)  # loaded from somewhere else, before the run
+    _, problems = recipes.check("grown", root)
+    assert [(p.step, p.kind) for p in problems] == [(None, "step_file")]
+    assert "data/steps/ has a file named amounts, the name of a module Python already has here" in problems[0].message
+    with pytest.raises(recipes.RecipeError, match="a file named amounts"):
+        recipes.run("grown", root=root)
+    assert not ProjectPaths(root).data_runs_jsonl.exists() and sys.modules["amounts"] is other
+
+    monkeypatch.delitem(sys.modules, "amounts")
+    (steps / "json.py").write_text("WRONG = True\n", encoding="utf-8")  # an installed module's name
+    _, problems = recipes.check("grown", root)
+    assert [p.kind for p in problems] == ["step_file"] and "a file named json" in problems[0].message
+    (steps / "json.py").unlink()
+    outcome, _ = recipes.run("grown", root=root)
+    assert outcome.succeeded and _stored(root, outcome.runs[0])["rain"].tolist()[0] == 4.0
 
 
 def test_the_same_recipe_run_twice_gives_the_same_fingerprints(root: Path) -> None:

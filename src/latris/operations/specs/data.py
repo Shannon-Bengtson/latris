@@ -7,13 +7,14 @@ workspace's cleaning and reshaping routes are there too.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.schema import Dataset, StepRun
 from latris.schema._base import SchemaModel
+from latris.schema.recipes import Setting
 
 BASE = "/api/datasets"
 STEP = "data"
@@ -146,7 +147,7 @@ class StepShown(_Shown):
     name: str
     run: str
     reads: list[Reads]
-    params: dict[str, Any]  # the step's settings: whatever its function takes, as the recipe writes them
+    params: dict[str, Setting]
     key: list[str]
     keep: bool
     output: bool  # whether the recipe keeps its result

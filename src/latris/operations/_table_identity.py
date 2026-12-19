@@ -109,7 +109,7 @@ def _typed(column: pd.Series) -> tuple[str, Any, list[bytes]]:
 
     dtype = column.dtype
     if isinstance(dtype, pd.CategoricalDtype):
-        kind, missing, parts = _typed(column.astype(dtype.categories.dtype))
+        kind, missing, parts = _typed(_category_values(column))
         return f"category[{kind}]", missing, parts
     missing = column.isna().to_numpy(dtype=bool)
     if t.is_bool_dtype(dtype):
@@ -130,6 +130,31 @@ def _typed(column: pd.Series) -> tuple[str, Any, list[bytes]]:
     if t.is_string_dtype(dtype) or t.is_object_dtype(dtype):
         return "string", missing, _strings(column, missing)
     raise TableTypeError(f"column {column.name!r} has type {dtype}, which a table's fingerprint doesn't cover")
+
+
+def _category_values(column: pd.Series) -> pd.Series:
+    """A categorical column as a column of its values' own type, a row with no category missing.
+
+    A plain integer or true/false type can't hold a missing value, so those are taken as their nullable
+    kind; the type's name is the same either way."""
+    import pandas as pd
+    from pandas.api import types as t
+
+    categories = column.cat.categories
+    values: Any = categories.array
+    if isinstance(categories.dtype, pd.api.extensions.ExtensionDtype):
+        pass  # already holds a missing value of its own
+    elif t.is_bool_dtype(categories.dtype):
+        values = pd.array(categories, dtype="boolean")
+    elif t.is_integer_dtype(categories.dtype) or t.is_float_dtype(categories.dtype):
+        values = pd.array(categories, dtype=categories.dtype.name.replace("uint", "UInt").replace("int", "Int")
+                          .replace("float", "Float"))
+    elif t.is_object_dtype(categories.dtype):
+        inferred = pd.api.types.infer_dtype(categories, skipna=True)
+        if inferred in ("boolean", "integer"):  # Python values in an object index: [True, False], [1, 2]
+            values = pd.array(list(categories), dtype="boolean" if inferred == "boolean" else "Int64")
+    taken = pd.api.extensions.take(values, column.cat.codes.to_numpy(), allow_fill=True)
+    return pd.Series(taken, name=column.name)
 
 
 def _number_type(dtype: Any) -> str:
