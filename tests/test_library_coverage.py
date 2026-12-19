@@ -194,7 +194,7 @@ def test_a_recorded_result_is_placed_under_its_method(tmp_path: Path, monkeypatc
     from latris.operations import analysis_results, formalisms
 
     (tmp_path / "m" / "project.yaml").parent.mkdir()
-    (tmp_path / "m" / "project.yaml").write_text("x: 1\n")
+    (tmp_path / "m" / "project.yaml").write_text("x: 1\n", encoding="utf-8")
     several = NS(analysis="tree_gsa", methods=("sobol", "morris"))
     one = NS(analysis="tree_analyse", methods=())
     runs = [NS(result_kind="gsa", payload={"method": "sobol", "outputs": [0.5]}),
