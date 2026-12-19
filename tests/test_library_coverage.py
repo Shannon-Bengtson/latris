@@ -64,11 +64,12 @@ ANALYSES = {
     "out-of-range": [{"kind": "tree_analyse"}],
 }
 RECORDED = {"tree_analyse": {"best", "options", "evpi", "units"}, "tree_gsa": {"outputs", "n"}, "web_measures": {"x"}}
+FIGURES = {"tree_analyse": {"best", "options", "evpi"}, "tree_gsa": {"outputs"}, "web_measures": {"x"}}
 
 
 @pytest.fixture
 def found():
-    return lc.capability_map(lc.analysis_capabilities(OWNED), MEASURES, MODELS, ANALYSES.__getitem__, RECORDED)
+    return lc.capability_map(lc.analysis_capabilities(OWNED), MEASURES, MODELS, ANALYSES.__getitem__, RECORDED, FIGURES)
 
 
 def _row(found, key: str, model_type: str | None = None):
@@ -114,6 +115,31 @@ def test_the_parts_of_a_result_read_and_unread(found):
     assert _row(found, "tree_gsa:sobol").read == ["outputs"] and _row(found, "tree_gsa:sobol").unread == ["n"]
     unchecked = _row(found, "web_measures")
     assert unchecked.read == [] and unchecked.unread == []  # nothing ran it, so there is no result to read
+    assert unchecked.unread_figures == []
+
+
+def test_an_analysis_checked_only_in_part_is_a_gap_sentence(found):
+    """The issue's own example: a decision tree is checked, and nothing reads its value of information."""
+    row = _row(found, "tree_analyse")
+    assert row.models and row.unread_figures == ["evpi"]  # ``units`` is unread too, and holds no figure
+    assert _row(found, "tree_gsa:sobol").unread_figures == []
+    assert lc.part_sentences(found) == [
+        "**tree**: best choice (`tree_analyse`) is checked, but no check reads `evpi` of its result."
+    ]
+    rep = health_report.Report()
+    lc.write_map(rep, found)
+    text = "\n".join(rep.lines)
+    assert "**1 more are checked only in part**" in text
+    assert text.index("are never checked.") < text.index("no check reads `evpi`") < text.index("The whole map")
+    # without a run there are no results to look in, and nothing is said about parts
+    bare = lc.capability_map(lc.analysis_capabilities(OWNED), MEASURES, MODELS, ANALYSES.__getitem__)
+    assert lc.part_sentences(bare) == []
+
+
+def test_a_part_holds_figures_when_a_decimal_number_is_in_it():
+    assert lc._holds_figures(0.5) and lc._holds_figures({"a": [{"b": 1.5}]}) and lc._holds_figures([1, 2.0])
+    for no in ("text", 7, True, None, {"seed": 1234, "names": ["a"]}, [], {}):
+        assert not lc._holds_figures(no)
 
 
 def test_the_gaps_are_plain_sentences(found):
@@ -190,6 +216,16 @@ def test_the_modules_measured_are_the_formalisms_and_what_they_import(tmp_path: 
     own, called = lc.formalism_modules(ops)
     assert own == ["formalisms/__init__.py", "formalisms/tree.py"]
     assert called == ["engine.py", "other.py", "pkg/deep.py"]
+    # relative imports are followed too: a sibling formalism isn't "called", a module a package up is
+    for name in ("rel_a.py", "rel_b.py", "pkg/rel_c.py"):
+        (ops / name).write_text("x = 1\n", encoding="utf-8")
+    (ops / "formalisms" / "web.py").write_text(
+        "from . import tree\nfrom .tree import run\nfrom .. import rel_a\nfrom ..rel_b import x\n"
+        "from ..pkg import rel_c\nfrom ...schema import y\n",
+        encoding="utf-8")  # fmt: skip
+    own, called = lc.formalism_modules(ops)
+    assert own == ["formalisms/__init__.py", "formalisms/tree.py", "formalisms/web.py"]
+    assert called == ["engine.py", "other.py", "pkg/__init__.py", "pkg/deep.py", "pkg/rel_c.py", "rel_a.py", "rel_b.py"]
 
 
 def test_module_coverage_is_least_covered_first():
@@ -231,8 +267,9 @@ def test_one_library_model_run_under_coverage(tmp_path: Path):
     kept, cov_json = tmp_path / "projects", tmp_path / "coverage.json"
     out = lc.run_library(kept, cov_json, root=ROOT, ids=["dung-grounded"])
     assert out.returncode == 0, out.stdout + out.stderr
-    parts = lc.recorded_parts(kept, ["dung-grounded", "not-built"])
+    parts, figures = lc.recorded_parts(kept, ["dung-grounded", "not-built"])
     assert {"status", "claims"} <= parts["argument_analyse"]
+    assert figures["argument_analyse"] <= parts["argument_analyse"]
     own, called = lc.formalism_modules(ROOT / "src" / "latris" / "operations")
     modules = lc.module_coverage(json.loads(cov_json.read_text(encoding="utf-8"))["files"], own, called)
     by_name = {m.module: m for m in modules}

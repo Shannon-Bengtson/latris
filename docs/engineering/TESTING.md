@@ -328,10 +328,12 @@ Three scheduled runs look at what a push doesn't:
   registries (every analysis a formalism records, one per method where it offers several, and the measures
   a replication can read from the map itself) and says which library models check each against a published
   result, opening with the gaps as sentences ("never checked"); a model checks an analysis when one of its
-  checks reads a result of that kind. The *library's own coverage* runs `latris replicate check` under
-  coverage and gives, per module of `operations/formalisms/` and of the `operations` modules those import,
-  the share of statements the library alone runs, least covered first. With the projects that run keeps,
-  the map also lists the parts of each recorded result that no check reads. It is reported only: no limit
+  checks reads a result of that kind. With the projects that run keeps, it then names the analyses that
+  are checked only in part: a library model checks them, and their recorded result holds figures (a part
+  with a decimal number in it) that no check reads, such as a decision tree's value of information. The
+  *library's own coverage* runs `latris replicate check` under coverage and gives the share of statements
+  the library alone runs for every module of `operations/formalisms/`, least covered first, and for the
+  fifteen least covered of the `operations` modules those import. It is reported only: no limit
   and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
   building the library), and `--skip-library` leaves it out of the health report.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS

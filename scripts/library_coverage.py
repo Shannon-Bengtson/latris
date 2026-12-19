@@ -15,7 +15,8 @@ results. This measures how far that reaches, two ways:
    ``operations/formalisms/`` and of the ``operations`` modules those import.
 
 With the projects the run kept, the map also says which parts of each result the checks read and which
-none does (the top-level keys of the recorded result), so an analysis checked only in part shows as such.
+none does (the top-level keys of the recorded result), and the section names the analyses that are
+checked only in part: a library model checks them, and their result holds figures no check reads.
 Coverage is of statements: the share of a module's statements the library runs.
 
 Reported only: nothing here is a limit or a ratchet. ``scripts/health_report.py`` calls ``section``;
@@ -68,6 +69,7 @@ class Row:
     models: list[str] = field(default_factory=list)  # the library models that check it; empty: never checked
     read: list[str] = field(default_factory=list)  # parts of its result the checks read
     unread: list[str] = field(default_factory=list)  # parts of its result no check reads
+    unread_figures: list[str] = field(default_factory=list)  # those of them that hold figures
 
 
 @dataclass
@@ -118,6 +120,7 @@ def capability_map(
     models: Iterable[Any],
     analyses_of: Callable[[str], list[Mapping[str, Any]]],
     recorded: Mapping[str, set[str]] | None = None,
+    figures: Mapping[str, set[str]] | None = None,
 ) -> CapabilityMap:
     """Each capability with the library models that check it.
 
@@ -127,6 +130,7 @@ def capability_map(
       ``measure`` that has ``kind`` and, when it reads an analysis, ``analysis``: its index).
     - ``analyses_of(id)``: the model's analyses in order, each a mapping with ``kind`` (and ``method``).
     - ``recorded``: analysis kind → the parts its recorded results hold, when the library was run.
+    - ``figures``: analysis kind → those of the parts that hold figures (``recorded_parts``).
 
     A map measure belongs to no model type by registry, so it is listed under each model type whose
     library models use it, and under "any model map" when none does. An analysis that offers several
@@ -173,7 +177,10 @@ def capability_map(
             models_ = sorted(checked.get((model_type, cap.key), ()))
             parts = read.get(kind, set()) if models_ else set()
             held = (recorded or {}).get(kind, set()) if models_ else set()
-            rows.append(Row(cap, models_, sorted(parts), sorted(held - parts)))
+            unread = held - parts
+            rows.append(
+                Row(cap, models_, sorted(parts), sorted(unread), sorted(unread & (figures or {}).get(kind, set())))
+            )
         rows += [
             Row(Capability(model_type, f"map:{m}", _measure_words(m)), sorted(checked[(model_type, f"map:{m}")]))
             for m in measures
@@ -210,8 +217,18 @@ def gap_sentences(found: CapabilityMap) -> list[str]:
     return out
 
 
-def _listed(items: list[str]) -> str:
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+def part_sentences(found: CapabilityMap) -> list[str]:
+    """The analyses a library model checks whose result holds figures no check reads, as plain sentences."""
+    return [
+        f"**{r.capability.model_type}**: {r.capability.name} (`{r.capability.key}`) is checked, but no check reads "
+        f"{_listed([f'`{p}`' for p in r.unread_figures], 'or')} of its result."
+        for r in found.rows
+        if r.models and r.unread_figures
+    ]
+
+
+def _listed(items: list[str], last: str = "and") -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" {last} " + items[-1]
 
 
 # ── The real registries ───────────────────────────────────────────────────────
@@ -241,12 +258,26 @@ def analysis_measure_kinds() -> list[str]:
     return kinds
 
 
-def recorded_parts(kept: Path, model_ids: Iterable[str]) -> dict[str, set[str]]:
-    """Analysis kind → the top-level keys of the results the kept projects recorded for it."""
+def _holds_figures(value: Any) -> bool:
+    """Whether a part of a result holds a figure: a decimal number, anywhere inside it. Text, true/false and
+    whole numbers alone (a seed, a count of runs) are settings and notes more often than results."""
+    if isinstance(value, float):
+        return True
+    if isinstance(value, Mapping):
+        return any(_holds_figures(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_holds_figures(v) for v in value)
+    return False
+
+
+def recorded_parts(kept: Path, model_ids: Iterable[str]) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """(analysis kind → the top-level keys of the results the kept projects recorded for it,
+    analysis kind → those of them that hold figures)."""
     from latris.operations import formalisms
     from latris.operations.analysis_results import list_results, load_payload
 
     parts: dict[str, set[str]] = {}
+    figures: dict[str, set[str]] = {}
     for model_id in model_ids:
         root = kept / model_id
         if not (root / "project.yaml").exists():
@@ -256,7 +287,8 @@ def recorded_parts(kept: Path, model_ids: Iterable[str]) -> dict[str, set[str]]:
             payload = load_payload(run, root=root)
             if owner and isinstance(payload, dict):
                 parts.setdefault(owner[1].analysis, set()).update(payload)
-    return parts
+                figures.setdefault(owner[1].analysis, set()).update(k for k, v in payload.items() if _holds_figures(v))
+    return parts, figures
 
 
 def library_map(kept: Path | None = None) -> CapabilityMap:
@@ -271,13 +303,8 @@ def library_map(kept: Path | None = None) -> CapabilityMap:
 
     owned = [(f.model_type, r) for f in formalisms.all_formalisms() for r in formalisms.results_of(f.model_type)]
     owned = list(dict.fromkeys(owned))
-    found = capability_map(
-        analysis_capabilities(owned),
-        map_measure_kinds(),
-        models,
-        analyses_of,
-        recorded_parts(kept, [m.id for m in models]) if kept else None,
-    )
+    parts, figures = recorded_parts(kept, [m.id for m in models]) if kept else (None, None)
+    found = capability_map(analysis_capabilities(owned), map_measure_kinds(), models, analyses_of, parts, figures)
     have = {m.model_type for m in models}
     found.notes += [
         f"{f.model_type}: no library model of this type."
@@ -296,20 +323,32 @@ def formalism_modules(operations: Path) -> tuple[list[str], list[str]]:
     called: set[Path] = set()
     for path in own:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            names: list[str] = []
-            if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-                names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+            targets: list[Path] = []
+            if isinstance(node, ast.ImportFrom):
+                if node.level:  # relative: from the importing module's package, one package up per extra dot
+                    base = path.parent
+                    for _ in range(node.level - 1):
+                        base = base.parent
+                else:
+                    base = _absolute(operations, node.module or "")
+                if base is not None:
+                    base = base.joinpath(*(node.module or "").split(".")) if node.level and node.module else base
+                    targets = [base, *(base / a.name for a in node.names)]
             elif isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            for name in names:
-                if not name.startswith("latris.operations."):
-                    continue
-                target = operations.joinpath(*name.split(".")[2:])
+                targets = [t for t in (_absolute(operations, a.name) for a in node.names) if t is not None]
+            for target in (t for t in targets if t != operations):  # the package itself isn't a module called
                 for found in (target.with_suffix(".py"), target / "__init__.py"):
-                    if found.exists() and operations / "formalisms" not in found.parents:
+                    inside = operations in found.parents and operations / "formalisms" not in found.parents
+                    if inside and found.exists():
                         called.add(found)
     rel = lambda p: p.relative_to(operations).as_posix()  # noqa: E731
     return [rel(p) for p in own], sorted(rel(p) for p in called)
+
+
+def _absolute(operations: Path, module: str) -> Path | None:
+    """Where ``latris.operations.<…>`` is under ``operations``; None for any other module."""
+    parts = module.split(".")
+    return operations.joinpath(*parts[2:]) if parts[:2] == ["latris", "operations"] else None
 
 
 def _run_env() -> dict[str, str]:
@@ -385,6 +424,12 @@ def write_map(rep: Any, found: CapabilityMap) -> None:
     gaps = gap_sentences(found)
     if gaps:
         rep.add("", *(f"- {g}" for g in gaps))
+    parts = part_sentences(found)
+    if parts:
+        rep.add("", f"**{len(parts)} more are checked only in part**: a library model checks the analysis, and its "
+                "result holds figures no check reads (a part of a result counts as holding figures when there "
+                "is a decimal number in it, so a few of these are settings, such as a time step):",
+                "", *(f"- {p}" for p in parts))  # fmt: skip
     if found.notes:
         rep.add("", *(f"- {n}" for n in found.notes))
     rep.add("", "<details><summary>The whole map</summary>", "",
@@ -452,6 +497,9 @@ def section(rep: Any, *, root: Path, run: bool = True) -> None:
         elif run:
             rep.add("", "_No coverage was measured for the library this time._")
     never = f"{len(found.never_checked)} of {len(found.rows)} capabilities never checked"
+    in_part = len(part_sentences(found))
+    if in_part:
+        never += f", {in_part} checked only in part"
     own_cover = overall([m for m in modules if m.formalism])
     rep.note("Library coverage", never + (f"; the library alone covers {_pct(own_cover)} of the formalism modules"
                                           if modules else ""))  # fmt: skip
