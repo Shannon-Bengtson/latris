@@ -51,6 +51,7 @@ IDKind = Literal[
     "import",
     "test",
     "test-run",
+    "threshold",
 ]
 
 # Derived from the Literal so a new IDKind can never be added to the type

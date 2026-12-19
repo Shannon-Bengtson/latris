@@ -147,6 +147,12 @@ def _test_ids(paths: ProjectPaths) -> dict[str, str]:
     return {t.id: t.statement for t in load_model(ModelTestRegister, paths.tests_yaml).tests}
 
 
+def _threshold_ids(paths: ProjectPaths) -> dict[str, str]:
+    from latris.operations.thresholds import names_of
+
+    return names_of(paths)
+
+
 # Kind name → {id: name for a reader}, for the kinds found by ID. Tried in this order.
 _STORES = {
     "mapping": _mapping_ids,
@@ -158,6 +164,7 @@ _STORES = {
     "result": _result_ids,
     "scenario": _scenario_ids,
     "test": _test_ids,
+    "threshold": _threshold_ids,
 }
 
 

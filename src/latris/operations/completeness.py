@@ -308,8 +308,8 @@ def run_completeness_gate(
 
 
 def gate_items(model_types: list[str], *, root: Path | None = None) -> list[GateItem]:
-    """The required variables still open, one item per model type, for the gate into Interpret
-    (``operations/gates``). They block where the project's ``ai_config`` sets
+    """The required variables still open, one item per model type, and the decision thresholds nothing on
+    record supports (``unsupported_thresholds``), for the gate into Interpret (``operations/gates``). They block where the project's ``ai_config`` sets
     ``completeness_gate_blocking`` (off by default: worth doing, never refused, until the check is
     calibrated); prose generation refuses while one blocks."""
     from latris.ai import config as ai_config
@@ -333,4 +333,27 @@ def gate_items(model_types: list[str], *, root: Path | None = None) -> list[Gate
             area="model", count=n, examples=[mv.name for mv in open_rows[:5]],
             model_type=model_type, blocks=blocking,
         ))
+    out += unsupported_thresholds(paths)
     return out
+
+
+def unsupported_thresholds(paths: ProjectPaths) -> list[GateItem]:
+    """The decision thresholds nothing on record supports: no source, assumption or decision about them.
+    Never blocking: a threshold with nothing attached is accepted, and shown for what it is."""
+    from latris.operations import thresholds
+    from latris.operations.gates import GateItem
+
+    bare = thresholds.unsupported(paths)
+    if not bare:
+        return []
+    n = len(bare)
+    names = thresholds.names_of(paths)
+    return [GateItem(
+        "unsourced_thresholds",
+        f"{n} decision threshold{'s have' if n != 1 else ' has'} no source or reasoning recorded: nothing says "
+        "where the number comes from.",
+        fix="Cite a source for each, or record the assumption or the decision behind it.",
+        command="latris evidence add <threshold> value <key>; latris assumption add \"...\" --target <threshold>; "
+                "latris decision add \"...\" --target <threshold>",
+        area="frame", count=n, examples=[names[t.id] for t in bare[:5]], target_ids=[t.id for t in bare],
+    )]
