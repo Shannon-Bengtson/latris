@@ -276,6 +276,51 @@ def test_an_approved_task_is_offered_only_once_what_it_waits_on_is_closed():
     assert issue_gate.still_waiting({"number": 21, "body": TASK}, repo, lambda r, n: True) == ""
 
 
+def test_a_task_is_offered_early_when_the_piece_it_waits_on_can_carry_it():
+    """A series is built a stage ahead of the founder's merge: an open issue stops waiting once its
+    piece is handed over and reviewed (``nightly_batch.can_carry``), and the task is built on it."""
+    repo = "Shannon-Bengtson/latris"
+    issue = {"number": 20, "body": TASK + "\n## Waits on\n\n#12, #14, latris-app#291.\n"}
+    still = {(repo, 12): True, (repo, 14): True, ("Shannon-Bengtson/latris-app", 291): False}
+    carry = {(repo, 12)}
+    why = issue_gate.still_waiting(issue, repo, lambda r, n: still[(r, n)], lambda r, n: (r, n) in carry)
+    assert "#14" in why and "#12" not in why and "second review" in why
+    carry.add((repo, 14))
+    assert issue_gate.still_waiting(issue, repo, lambda r, n: still[(r, n)], lambda r, n: (r, n) in carry) == ""
+    assert issue_gate.builds_on(issue, repo, lambda r, n: still[(r, n)]) == ["latris#12", "latris#14"]
+
+
+def test_candidates_offer_a_task_on_a_reviewed_piece_and_say_what_to_build_it_on(monkeypatch):
+    repo = "Shannon-Bengtson/latris"
+    stamp = f"<!-- approved-text {issue_gate.text_print(TASK + WAITS)} -->"
+    note = issue_gate.READY_MARK + "\nApproved by the founder's `/ready`.\n" + stamp
+    timeline = [commented(issue_gate.BOT, "2026-12-11T09:00:00Z", note), labelled(issue_gate.BOT, "2026-12-11T09:00:02Z")]
+    waiting = {"number": 20, "title": "Second stage", "labels": [{"name": "agent-ready"}], "body": TASK + WAITS}
+    monkeypatch.setattr(issue_gate, "_owner", lambda _repo: OWNER)
+    monkeypatch.setattr(issue_gate, "_pages", lambda _path: [])
+    monkeypatch.setattr(issue_gate, "_open_ready", lambda _repo: [dict(waiting)])
+    monkeypatch.setattr(issue_gate, "_timeline", lambda _repo, _n: timeline)
+    monkeypatch.setattr(issue_gate, "_last_edited", lambda _repo, _n: None)
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: {"state": "open"})
+    monkeypatch.setattr(issue_gate.nightly_batch, "pieces", lambda _owner: [])
+    monkeypatch.setattr(issue_gate.nightly_batch, "can_carry", lambda _found: {})
+    take, skip = issue_gate.candidates(repo)
+    assert not take and "#12" in skip[0][1]
+    monkeypatch.setattr(issue_gate.nightly_batch, "can_carry", lambda _found: {"latris#12": {"latris": "a" * 40}})
+    take, skip = issue_gate.candidates(repo)
+    assert [(i["number"], i["on"]) for i in take] == [(20, ["latris#12"])] and not skip
+
+    def broken(_owner):
+        raise RuntimeError("GitHub is down")
+
+    monkeypatch.setattr(issue_gate.nightly_batch, "pieces", broken)  # can't tell: it waits for the merge
+    take, skip = issue_gate.candidates(repo)
+    assert not take and "#12" in skip[0][1]
+
+
+WAITS = "\n## Waits on\n\n#12.\n"
+
+
 def test_an_approval_that_recorded_the_text_survives_comments_and_mentions():
     """A task that waits its turn is commented on and mentioned for days; only a change to its text undoes
     its approval, where the approval recorded what the text was."""
