@@ -989,3 +989,17 @@ def test_pandas_own_unsigned_type_is_matched_within_groups():
     )
     assert _same(list(lag(table, column="x", order="t", by="g", every=5)["x_lag1"]), [NAN, 1, NAN])
     assert _same(list(cumulative_sum(table, column="x", order="t", by="g", every=5)["x_cumsum"]), [1, 3, 3])
+    # Either side of 2**63 with a group column. (Built from uint64: pandas rounds a list that mixes
+    # numbers below and above 2**63 when it makes a UInt64 column from it directly.)
+    middle = pd.DataFrame(
+        {
+            "g": ["a", "a", "b", "b", "a"],
+            "t": pd.Series([2**63 + 1, 2**63 - 2, 2**63 - 1, 2**63 + 3, 2**63 + 3], dtype="uint64").astype("UInt64"),
+            "x": [1.0, 2.0, 3.0, 4.0, 5.0],
+        }
+    )
+    # a: 2**63-2 → 2, +1 → 1, +3 → 5.  b: -1 → 3, +3 → 4.  Three steps of 1 back:
+    assert _same(list(lag(middle, column="x", order="t", by="g", every=1, periods=3)["x_lag3"]), [2, NAN] + [NAN] * 3)
+    twice = middle.assign(g="a")  # now the last two rows are one group's same time
+    with pytest.raises(ValueError, match="share their"):
+        lag(twice, column="x", order="t", by="g", every=1)
