@@ -14,8 +14,9 @@ results. This measures how far that reaches, two ways:
 2. **Code coverage of the library alone.** ``latris replicate check`` run under coverage, per module of
    ``operations/formalisms/`` and of the ``operations`` modules those import.
 
-With the projects the run kept, the map also says which parts of each result the checks read (the
-top-level keys of the recorded result), so an analysis that is checked only in part shows as such.
+With the projects the run kept, the map also says which parts of each result the checks read and which
+none does (the top-level keys of the recorded result), so an analysis checked only in part shows as such.
+Coverage is of statements: the share of a module's statements the library runs.
 
 Reported only: nothing here is a limit or a ratchet. ``scripts/health_report.py`` calls ``section``;
 by hand: ``python scripts/library_coverage.py`` (add ``--no-run`` for the map alone, which is quick).
@@ -209,15 +210,6 @@ def gap_sentences(found: CapabilityMap) -> list[str]:
     return out
 
 
-def partial_sentences(found: CapabilityMap) -> list[str]:
-    return [
-        f"**{r.capability.model_type}**: {r.capability.name} (`{r.capability.key}`) is checked, but no check "
-        f"reads these parts of its result: {', '.join(f'`{p}`' for p in r.unread)}."
-        for r in found.rows
-        if r.models and r.unread
-    ]
-
-
 def _listed(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
@@ -288,7 +280,8 @@ def library_map(kept: Path | None = None) -> CapabilityMap:
     )
     have = {m.model_type for m in models}
     found.notes += [
-        f"{f.model_type}: no library model of this type." for f in formalisms.all_formalisms()
+        f"{f.model_type}: no library model of this type."
+        for f in formalisms.all_formalisms()
         if f.model_type not in have
     ]
     return found
@@ -332,13 +325,16 @@ def _run_env() -> dict[str, str]:
     return env
 
 
-def run_library(kept: Path, cov_json: Path, *, root: Path, timeout: int = RUN_TIMEOUT) -> subprocess.CompletedProcess:
-    """``latris replicate check --keep`` under coverage; the per-file figures go to ``cov_json``."""
+def run_library(
+    kept: Path, cov_json: Path, *, root: Path, ids: Iterable[str] = (), timeout: int = RUN_TIMEOUT
+) -> subprocess.CompletedProcess:
+    """``latris replicate check --keep`` under coverage (every model, or ``ids``); the per-file figures go
+    to ``cov_json``."""
     data = kept.parent / ".coverage-library"
     base = [sys.executable, "-m", "coverage"]
     out = subprocess.run(
         [*base, "run", f"--data-file={data}", "--source=src/latris", "-m", "latris", "replicate", "check",
-         "--keep", str(kept)],
+         "--keep", str(kept), *ids],
         cwd=root, env=_run_env(), capture_output=True, text=True, timeout=timeout, encoding="utf-8",
     )  # fmt: skip
     if data.exists():
@@ -366,8 +362,8 @@ def module_coverage(files: Mapping[str, Any], own: list[str], called: list[str])
     for module, formalism in [*((m, True) for m in own), *((m, False) for m in called)]:
         summary = next((s for name, s in by_tail.items() if name.endswith("operations/" + module)), None)
         if summary and summary["num_statements"]:
-            out.append(ModuleCoverage(module, formalism, summary["num_statements"], summary["missing_lines"],
-                                      summary["percent_covered"]))  # fmt: skip
+            n, missing = summary["num_statements"], summary["missing_lines"]
+            out.append(ModuleCoverage(module, formalism, n, missing, 100 * (n - missing) / n))
     return sorted(out, key=lambda m: (m.percent, m.module))
 
 
@@ -389,17 +385,17 @@ def write_map(rep: Any, found: CapabilityMap) -> None:
     gaps = gap_sentences(found)
     if gaps:
         rep.add("", *(f"- {g}" for g in gaps))
-    partial = partial_sentences(found)
-    if partial:
-        rep.add("", "Checked in part (a result also holds settings and notes, so not every part is a number "
-                "to check):", "", *(f"- {p}" for p in partial))  # fmt: skip
     if found.notes:
         rep.add("", *(f"- {n}" for n in found.notes))
-    rep.add("", "<details><summary>The whole map</summary>", "")
+    rep.add("", "<details><summary>The whole map</summary>", "",
+            "The last two columns are the parts of each recorded result (its top-level keys) that the checks "
+            "read, and that none reads. A result also holds settings and notes, so an unread part isn't always "
+            "a figure to check; it is where to look for one (a decision tree's `evpi`, say).", "")  # fmt: skip
     rep.table(
-        ["Model type", "Capability", "Checked by", "Parts of the result read"],
+        ["Model type", "Capability", "Checked by", "Parts read", "Parts no check reads"],
         [[r.capability.model_type, f"{r.capability.name} (`{r.capability.key}`)",
-          ", ".join(r.models) or "**never checked**", ", ".join(f"`{p}`" for p in r.read)]
+          ", ".join(r.models) or "**never checked**", ", ".join(f"`{p}`" for p in r.read),
+          ", ".join(f"`{p}`" for p in r.unread)]
          for r in found.rows],
     )  # fmt: skip
     rep.add("", "</details>")
@@ -411,13 +407,17 @@ def write_coverage(rep: Any, modules: list[ModuleCoverage], *, called_shown: int
     rep.add("", f"Run alone, the library (`latris replicate check`) covers **{_pct(overall(own))}** of the "
             f"formalism modules, and {_pct(overall(modules))} of those together with the `operations` modules "
             "they import. Least covered first:", "")  # fmt: skip
-    rep.table(["Coverage", "Statements", "Missing", "Module"],
-              [[f"{m.percent:.0f}%", m.statements, m.missing, f"`operations/{m.module}`"] for m in own])
+    rep.table(
+        ["Coverage", "Statements", "Missing", "Module"],
+        [[f"{m.percent:.0f}%", m.statements, m.missing, f"`operations/{m.module}`"] for m in own],
+    )
     if called:
         shown = called[:called_shown]
         rep.add("", f"The {len(shown)} least covered of the {len(called)} modules they import:", "")
-        rep.table(["Coverage", "Statements", "Missing", "Module"],
-                  [[f"{m.percent:.0f}%", m.statements, m.missing, f"`operations/{m.module}`"] for m in shown])
+        rep.table(
+            ["Coverage", "Statements", "Missing", "Module"],
+            [[f"{m.percent:.0f}%", m.statements, m.missing, f"`operations/{m.module}`"] for m in shown],
+        )
 
 
 def _pct(value: float | None) -> str:
