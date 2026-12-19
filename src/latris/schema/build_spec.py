@@ -65,13 +65,16 @@ class SpecChecked(_Spec):
 class SpecCheck(_Spec):
     """A check of a citation made in the model a share link was copied from (``latris link``).
 
-    Building records it as carried over, not as checked by whoever builds: a ``supports`` verdict is kept
+    Building keeps it as it was made, never as checked by whoever builds: a ``supports`` verdict is kept
     only when its quote is found in the text the build holds for the source (the carried extract), and
-    any check whose quote isn't found goes back to unchecked.
+    any check whose quote isn't found goes back to unchecked. ``checked`` is the person who made it, when
+    one did (an AI's verdict has none): a build that keeps checks keeps theirs, as made in the original
+    model, like the check of a factor or a link.
     """
 
     verdict: Literal["supports", "contradicts", "orthogonal", "insufficient_extract"]
     quote: str | None = None
+    checked: SpecChecked | None = None  # the person's check behind the verdict, carried like any other
 
 
 class SpecCitation(_Spec):

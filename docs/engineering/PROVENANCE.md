@@ -224,7 +224,11 @@ closed.
   are named in the spec's `origins` (`operations/spec_carried.py`). A build
   stores a carried check as that person's, on that date, with `given_in`
   set: "checked by R. Haddad on 2026-11-02, in Asia (library)"
-  (`operations/_actor.carry`, `formalisms.spec_checked`).
+  (`operations/_actor.carry`, `formalisms.spec_checked`). A citation's
+  check is one of them: a person's check of a source travels in
+  `check.checked` beside the verdict and quote, and is kept the same way
+  once the quote is found again in the text the copy holds
+  (SHARE_LINK.md → "What's built").
 - **Sign-offs travel** in `signoffs`: one that still covered its thing when
   the spec was written covers the thing as built; one that didn't, or was
   withdrawn, is on record and doesn't stand.

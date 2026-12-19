@@ -80,10 +80,8 @@ class BuildResult:
     commit_sha: str = ""
 
 
-CARRIED_CHECK_NOTE = (
-    "carried over from the original model by a share link; its quote was found in the source text this copy "
-    "holds, but no one has checked it here"
-)
+CARRIED_CHECK_NOTE = "carried over from the original model by a share link"
+CARRIED_QUOTE_NOTE = "; its quote was found in the source text this copy holds"
 
 
 def load_spec(text: str) -> BuildSpec:
@@ -379,9 +377,10 @@ def build_from_spec(
                           format=import_format)
         build.carried()  # last: a sign-off covers the model as it now is
     if result.carried_checks:
+        people = (f"{build.inherited_checks} of them a person's check, kept as made there"
+                  if build.inherited_checks else "none of them a person's check")
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
-                           "each with its quote found in the source text carried with it; no one has checked "
-                           "them here")
+                           f"each with its quote found in the source text carried with it ({people})")
     if result.dropped_checks:
         result.notes.append(f"{result.dropped_checks} source check(s) from the original model left unchecked: "
                             "the quote each rests on isn't in the source text this copy holds")
@@ -448,6 +447,7 @@ class _Build:
         # person's build, no for an AI agent's own, which could name anyone.
         self.keeps_people = False
         self.left_closed = 0  # closed entries an AI agent's own build didn't write
+        self.inherited_checks = 0  # carried citation checks a person made in the original, kept as theirs
         self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
@@ -512,8 +512,13 @@ class _Build:
 
         Anyone can hand-craft a link, so the quote is looked up again in what this build holds for the
         source (the extract the link carried). A ``supports`` needs a quote found there; any check whose
-        quote isn't found is dropped. What's kept is labelled as carried over, not as checked here.
+        quote isn't found is dropped. What's kept is kept as it was made: the verdict, and the person's
+        check behind it when there was one (``SpecCheck.checked``), as made in the original model
+        (``Check.given_in``), like the check of a factor or a link. It is never a check by whoever builds,
+        and an AI agent's build keeps the verdict without the check. Changing the verdict afterwards clears
+        the check, as in any model.
         """
+        from latris.operations._actor import carry
         from latris.operations._quotes import locate_quote
         from latris.operations.evidence import set_evidence_support_verdict
 
@@ -524,11 +529,18 @@ class _Build:
         if (check.verdict == "supports" and not quote) or (quote and not found):
             self.result.dropped_checks += 1
             return
-        set_evidence_support_verdict(
-            target, attribute, key, new_verdict=check.verdict, quote=quote, root=self.root,
-            rationale=CARRIED_CHECK_NOTE,
-        )
+        person = formalisms.carried_check(check)
+        carry(person)
+        try:
+            set_evidence_support_verdict(
+                target, attribute, key, new_verdict=check.verdict, quote=quote, root=self.root,
+                rationale=CARRIED_CHECK_NOTE + (CARRIED_QUOTE_NOTE if quote else ""),
+                checked_by="human" if person is not None else None,
+            )
+        finally:
+            carry(None)
         self.result.carried_checks += 1
+        self.inherited_checks += person is not None
 
     def context(self) -> None:
         context = self.spec.context

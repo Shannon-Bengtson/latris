@@ -325,9 +325,68 @@ def test_a_check_travels_with_its_quote_and_is_labelled_carried(checked: Path, t
     e = _smith(tmp_path / "copy")
     assert e.support_verdict == "supports" and e.quote == QUOTE and e.quote_verified is True
     assert "carried over from the original model" in (e.notes or "")
+    # The person's check behind the verdict is inherited (#384): theirs, on its date, made in the original
+    # model, like the check of a factor or a link. Never a check made by whoever opened the link.
+    made = _smith(checked).checked
+    assert made is not None and e.checked is not None
+    assert (e.checked.author.name, e.checked.at) == (made.author.name, made.at)
+    assert e.checked.given_in and made.given_in is None
+    assert any("1 of them a person's check" in i for i in result.info)
+    # A reader of the record is told where it was checked, from the stored check and not from the note.
+    from latris.operations.provenance_view import view
+
+    assert view(e, root=tmp_path / "copy").checked.endswith(f", in {e.checked.given_in}")
+    assert ", in " not in view(_smith(checked), root=checked).checked
     # The prose was written against the same record the copy now holds: not out of date.
     assert _section(checked, "evidence_coverage").is_stale() is False
     assert _section(tmp_path / "copy", "evidence_coverage").is_stale() is False
+
+
+def test_a_carried_check_goes_when_its_verdict_is_changed_in_the_copy(checked: Path, tmp_path: Path) -> None:
+    """An inherited check is a check like any other: changing what it was a check of clears it (#384)."""
+    from latris.operations.evidence import set_evidence_support_verdict
+
+    copy = tmp_path / "copy"
+    _open(share_link.make_link(root=checked), copy)
+    e = _smith(copy)
+    assert e.checked is not None
+    set_evidence_support_verdict(e.target_id, e.attribute, "smith2021", new_verdict="unverified",
+                                 rationale="reopened", root=copy)
+    assert _smith(copy).checked is None
+
+
+def test_an_ai_verdict_is_carried_without_a_check(checked: Path, tmp_path: Path) -> None:
+    """Only a person's check is inherited: a verdict an AI recorded arrives as that, with no check (#384)."""
+    from latris.operations.evidence import set_evidence_support_verdict
+
+    e = _smith(checked)
+    set_evidence_support_verdict(e.target_id, e.attribute, "smith2021", new_verdict="orthogonal",
+                                 rationale="about something else", checked_by="ai", root=checked)
+    assert _smith(checked).checked is None
+    result = _open(share_link.make_link(root=checked), tmp_path / "copy")
+    assert result.carried_checks == 1
+    got = _smith(tmp_path / "copy")
+    assert got.support_verdict == "orthogonal" and got.checked is None
+    assert any("none of them a person's check" in i for i in result.info)
+
+
+def test_an_ai_agents_build_keeps_the_verdict_and_not_the_check(checked: Path, tmp_path: Path) -> None:
+    """An agent can write any name into a spec, so its build inherits no check, here as everywhere (#384)."""
+    payload = share_link.decode_payload(share_link.make_link(root=checked).url.split("#")[1])
+    result = build_from_spec(payload.spec, verified_by="ai", root=_project(tmp_path / "copy"))
+    assert result.carried_checks == 1
+    got = _smith(tmp_path / "copy")
+    assert got.support_verdict == "supports" and got.checked is None
+
+
+def test_a_link_made_before_checks_named_their_person_still_opens(checked: Path, tmp_path: Path) -> None:
+    payload = share_link.decode_payload(share_link.make_link(root=checked).url.split("#")[1])
+    data = payload.model_dump(mode="json", by_alias=True, exclude_none=True)
+    link = next(k for k in data["spec"]["links"] if k["from"] == "Workload")
+    assert link["sources"][0]["check"].pop("checked")["by"]
+    result = _open(share_link.LinkPayload.model_validate(data), tmp_path / "copy")
+    got = _smith(tmp_path / "copy")
+    assert result.carried_checks == 1 and got.support_verdict == "supports" and got.checked is None
 
 
 def test_a_hand_crafted_check_is_not_taken_on_trust(checked: Path, tmp_path: Path) -> None:
