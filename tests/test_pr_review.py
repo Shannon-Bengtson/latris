@@ -401,6 +401,24 @@ def test_review_on_an_issue_reviews_its_handed_over_piece_and_labels_nothing(run
     assert "<!-- piece-review disputed round=1 latris@1111111aaaa -->" in github.posted[0]
 
 
+def test_a_piece_built_on_another_is_read_from_where_its_own_work_starts(run, monkeypatch):
+    """The piece underneath has its own review: this one's diff starts at the commit its hand-over names."""
+    stacked = {**HANDOVER, "body": HANDOVER["body"].replace(
+        "-->", "on latris#5 latris@2222222bbbb\nfrom latris 2222222bbbb\n-->", 1)}
+    assert pr_review.handover_bases(stacked["body"]) == (["latris#5"], {"latris": "2222222bbbb"})
+    assert pr_review.handover_bases(HANDOVER["body"]) == ([], {})
+    github = FakeGitHub([stacked], issues={7: ISSUE})
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setenv("MOONSHOT_API_KEY", "k")
+    monkeypatch.setattr(pr_review, "GitHub", lambda token, repo: github)
+    sent = _capture(monkeypatch)
+    assert pr_review.review("owner/latris", 7, again=False, dry_run=False) == 0
+    assert "/compare/2222222bbbb...1111111aaaa" in github.paths
+    assert "/compare/main...1111111aaaa" not in github.paths
+    assert "built on the work of latris#5" in sent[0][1]["content"]
+    assert "<!-- piece-review disputed round=1 latris@1111111aaaa -->" in github.posted[0]  # the mark is unchanged
+
+
 def test_review_on_an_issue_with_no_hand_over_reviews_nothing(run):
     github = FakeGitHub([], issues={7: ISSUE})
     assert run(github, AssertionError("the reviewer was asked")) == 0

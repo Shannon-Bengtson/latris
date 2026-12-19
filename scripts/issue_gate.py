@@ -49,6 +49,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nightly_batch  # noqa: E402  (beside this file: where each piece stands)
 import release_report  # noqa: E402  (beside this file; scripts/ is not a package)
 
 READY = "agent-ready"
@@ -320,14 +321,30 @@ def waits_on(body: str | None, repo: str) -> list[tuple[str, int]]:
     return found
 
 
-def still_waiting(issue: dict, repo: str, is_open) -> str:
+def still_waiting(issue: dict, repo: str, is_open, carries=None) -> str:
     """Why an approved task can't be started yet, or "": an issue it waits on is still open. ``is_open``
-    answers for one ``(repo, number)``; one that can't be read counts as open (the cautious reading)."""
+    answers for one ``(repo, number)``; one that can't be read counts as open (the cautious reading).
+
+    ``carries`` answers whether an open issue's piece can be built on as it stands (handed over, its
+    second review passed, not too far from what is merged: ``nightly_batch.can_carry``). With it, a task
+    waits only on the issues that are neither closed nor such a piece, so a series is built a stage
+    ahead of the founder's merge."""
     held = [(r, n) for r, n in waits_on(issue.get("body"), repo) if is_open(r, n)]
+    if carries is not None:
+        held = [(r, n) for r, n in held if not carries(r, n)]
     if not held:
         return ""
     names = ", ".join(f"#{n}" if r == repo else f"{r.split('/')[1]}#{n}" for r, n in held)
+    if carries is not None:
+        return (f"it waits on {names}; it is offered once that work has been handed over and passed its "
+                "second review (it is then built on that piece), or is merged")
     return f"it waits on {names}, still open; it is offered once that work is merged and the issue closed"
+
+
+def builds_on(issue: dict, repo: str, is_open) -> list[str]:
+    """The issues a task that can start is to be built on: the ones it waits on that are still open
+    (their pieces carry it; ``still_waiting`` said so). Short names: ``latris#358``."""
+    return [f"{r.split('/')[1]}#{n}" for r, n in waits_on(issue.get("body"), repo) if is_open(r, n)]
 
 
 def _label_at(timeline: list[dict]) -> dt.datetime:
@@ -448,11 +465,14 @@ def queue_line(repo: str) -> str:
     line = (f"{now} `agent-ready` issue{'s' if now != 1 else ''} can start now; about {QUEUE} is two nights of "
             "work for the three builders.")
     if held:
-        line += f" {held} more {'is' if held == 1 else 'are'} approved and start as what they wait on is merged."
+        line += (f" {held} more {'is' if held == 1 else 'are'} approved and start as what they wait on is "
+                 "reviewed or merged.")
     return line
 
 
 def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
+    """The ``agent-ready`` issues a builder may take, best first, and the rest with why not. A taken
+    issue carries ``on``: the open pieces it is to be built on (empty for most)."""
     owner = _owner(repo)
     prs = [{"branch": p["head"]["ref"], "title": p["title"], "body": p.get("body") or "",
             "author": (p.get("user") or {}).get("login", ""),
@@ -465,6 +485,17 @@ def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
 
     def is_open(where: str, number: int) -> bool:
         return _is_open(states, where, number)
+
+    carry: dict | None = None
+
+    def carries(where: str, number: int) -> bool:
+        nonlocal carry
+        if carry is None:  # read once, and only when some task waits on an open issue
+            try:
+                carry = nightly_batch.can_carry(nightly_batch.pieces(owner))
+            except Exception:  # noqa: BLE001  (pieces can't be read: wait for the merge, as before)
+                carry = {}
+        return where.startswith(f"{owner}/") and f"{where.split('/')[1]}#{number}" in carry
 
     graphql = True
     for issue in best_first(_open_ready(repo)):
@@ -480,10 +511,12 @@ def candidates(repo: str) -> tuple[list[dict], list[tuple[dict, str]]]:
                 touched = issue.get("updated_at")
         why = judge(issue, timeline, owner, busy, edited, touched)
         if not why:
-            why = still_waiting(issue, repo, is_open)
+            why = still_waiting(issue, repo, is_open, carries)
         claim = claimed_by(timeline, owner, branches, dt.datetime.now(dt.UTC))
         if claim and not why:
             why = f"a builder took it into the piece on `{claim}`"
+        if not why:
+            issue["on"] = builds_on(issue, repo, is_open)
         (skip.append((issue, why)) if why else take.append(issue))
     return take, skip
 
@@ -691,12 +724,14 @@ def main() -> int:
         return 0
     take, skip = candidates(args.repo)
     if args.json:
-        print(json.dumps({"take": [{"number": i["number"], "title": i["title"]} for i in take],
+        print(json.dumps({"take": [{"number": i["number"], "title": i["title"], "on": i.get("on", [])}
+                                   for i in take],
                           "skip": [{"number": i["number"], "title": i["title"], "why": why} for i, why in skip]},
                          indent=1))
         return 0
     for issue in take:
-        print(f"take #{issue['number']}: {issue['title']}")
+        on = f" (build it on {', '.join(issue['on'])}: not merged yet)" if issue.get("on") else ""
+        print(f"take #{issue['number']}: {issue['title']}{on}")
     for issue, why in skip:
         print(f"skip #{issue['number']}: {why}")
     if not take:

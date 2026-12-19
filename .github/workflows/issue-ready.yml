@@ -45,6 +45,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/issue_gate.py
+            scripts/nightly_batch.py
             scripts/release_report.py
           sparse-checkout-cone-mode: false
 

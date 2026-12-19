@@ -341,6 +341,15 @@ def newest_handover(comments: list[dict], owner: str) -> tuple[dict | None, dict
     return None, {}
 
 
+def handover_bases(body: str) -> tuple[list[str], dict[str, str]]:
+    """What a hand-over says its piece is built on (``nightly_batch.handover_bases``): the issues of the
+    pieces under it, and in each repository the commit its own work starts from."""
+    block = body.replace("\r\n", "\n")[len(HANDOVER):].split("-->", 1)[0]
+    on = re.findall(r"(?m)^\s*on\s+([\w.-]+#\d+)\s", block)
+    start = dict(re.findall(r"(?m)^\s*from\s+([\w.-]+)\s+([0-9a-f]{7,40})\s*$", block))
+    return on, start
+
+
 def handover_notes(body: str) -> str:
     """A hand-over without its mark and its signature: the notes the builder wrote."""
     text = body.replace("\r\n", "\n").split("-->", 1)[-1]
@@ -505,11 +514,14 @@ def linked_material(github: GitHub, repo: str, body: str | None) -> tuple[list[d
     return issues, docs, left_out
 
 
-def piece_diff(github: GitHub, owner: str, heads: dict[str, str]
+def piece_diff(github: GitHub, owner: str, heads: dict[str, str], start: dict[str, str] | None = None
                ) -> tuple[str, list[str], dict[str, str], list[str]]:
     """A piece's diff: each public repository's branch at the head its hand-over names, against that
-    repository's default branch, within ``DIFF_LIMIT`` in all. Returns the diff, the files left out for
-    size, the heads it read by repository, and the private repositories it didn't send."""
+    repository's default branch, within ``DIFF_LIMIT`` in all. A piece built on another that isn't
+    merged yet is read against the commit its own work starts from (``start``, the hand-over's ``from``
+    lines), so the piece underneath, which has its own review, isn't read again. Returns the diff, the
+    files left out for size, the heads it read by repository, and the private repositories it didn't
+    send."""
     parts: list[str] = []
     left_out: list[str] = []
     read: dict[str, str] = {}
@@ -520,8 +532,8 @@ def piece_diff(github: GitHub, owner: str, heads: dict[str, str]
             private.append(repo)
             continue
         there = github.other(f"{owner}/{repo}")
-        default = there.call("GET", "")["default_branch"]
-        text = there.call("GET", f"/compare/{default}...{sha}", text_as="application/vnd.github.diff")
+        base = (start or {}).get(repo) or there.call("GET", "")["default_branch"]
+        text = there.call("GET", f"/compare/{base}...{sha}", text_as="application/vnd.github.diff")
         kept, out = cut_diff(text, DIFF_LIMIT - sum(len(part) for part in parts))
         parts.append((f"# Repository {repo}\n" if several else "") + kept)
         left_out += [f"{repo}: {name}" if several else name for name in out]
@@ -574,8 +586,13 @@ def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
     read: dict[str, str] = {}
     pr: dict
     if is_piece and handover:
-        diff, left_out, read, private = piece_diff(github, owner, heads)
+        under, start = handover_bases(handover["body"])
+        diff, left_out, read, private = piece_diff(github, owner, heads, start)
         notes = handover_notes(handover["body"])
+        if under:
+            notes += (f"\n\n(This piece is built on the work of {', '.join(under)}, not merged yet and "
+                      "reviewed on its own. The diff is this piece's own work on top of it: what it "
+                      "relies on from that work is not shown, so don't report it as missing.)")
         if private:
             notes += (f"\n\n(The piece also has a branch in {', '.join(private)}, a private repository, "
                       "which is not sent. Claim nothing about it.)")

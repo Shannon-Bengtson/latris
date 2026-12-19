@@ -26,7 +26,11 @@ still break a sibling, and then the batch or the next release stops on it.
 
 Before any new issue: `python scripts/nightly_batch.py pieces` lists every piece with a branch,
 and where it stands. With several builders, each takes the pieces whose issue number leaves its
-remainder (your prompt says which copy you are). Yours needs you when:
+remainder (your prompt says which copy you are). The builders run several times a day, so an
+earlier run may still be at a piece: leave any that `pieces` shows as **a builder is working on it
+now**, and before you touch one of yours, say so, so the next run leaves it to you:
+`python scripts/nightly_batch.py working --issue latris#<n>` (it holds for four hours, and a
+hand-over or a send-back ends it). Yours needs you when:
 
 - it is **sent-back**: the batch couldn't take it, or a builder ran out of review rounds or time
   with findings it accepted still open, and the issue says why (a conflict the batch may not
@@ -37,7 +41,13 @@ remainder (your prompt says which copy you are). Yours needs you when:
   what it asks, or answer; a design question goes back to them with the options;
 - its **second review is disputed** (`second review: disputed` in `pieces`) and you haven't
   answered it: answer it (below, "The second review");
+- it is **base-moved**: it is built on a piece that was handed over anew. Bring that piece's new
+  head in (below, "Building on a piece that isn't merged yet"), run the tests, and hand over
+  again. Redo only what the change underneath breaks;
 - it is **changed** with no one at it for a day (an earlier run stopped part-way): finish it.
+
+A piece that is **held** needs nothing from you: the piece it is built on was sent back or the
+founder commented on it, and it stands again once that piece is handed over anew.
 
 Then write a new hand-over (below). Servicing doesn't count against the limit.
 
@@ -56,18 +66,25 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
 
 ## Choose one
 
-1. If `nightly_batch.py pieces` says eight or more pieces are open, stop: they are waiting for the
-   founder.
+1. If `nightly_batch.py pieces` says as many pieces are open as the limit its last line names,
+   stop: they are waiting for the founder.
 2. List what you may take: `python scripts/issue_gate.py candidates --repo Shannon-Bengtson/latris`.
    It offers only issues the founder approved, written as tasks and not taken by an open pull
    request or an `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips
-   each other `agent-ready` issue (one whose `## Waits on` names an issue still open is held until
-   that work is merged). Take only what it offers. Also skip one with a comment from the
+   each other `agent-ready` issue. One whose `## Waits on` names an issue still open is held until
+   that work is merged, or until its piece is handed over and has passed its second review: then
+   it is offered with `(build it on latris#<m>: not merged yet)`, and you build it on that piece
+   (below). Take only what it offers. Also skip one with a comment from the
    last fortnight saying someone is on it.
 3. One piece per run. It may carry **as many related issues as you judge belong together**
    (the same area, the same files, one fix for several reports, a feature and its follow-ups),
    from what `candidates` offers, provided you can build and test them all in this run: a piece
-   that can't be finished tonight is too big, so leave the rest for another night. Name the branch
+   that can't be finished tonight is too big, so leave the rest for another night. Before you
+   settle on one, compare its `## Where to look` with the files the open pieces change
+   (`gh api repos/Shannon-Bengtson/latris/compare/main...agent/issue-<m> --jq '.files[].filename'`).
+   When it would edit the same code as a piece that isn't merged, don't build beside that piece:
+   build on it if `pieces --json` lists it under `can_carry` (hand over with `--on latris#<m>`),
+   otherwise take another issue this run. Name the branch
    after the first issue (`agent/issue-<n>`; an app issue's `agent/app-issue-<n>`). If none is
    free, say so and stop.
 4. Claim it before reading in depth, since other builders choose at the same moment:
@@ -121,6 +138,38 @@ take the first part. Stopping with a clear question is a good outcome, not a fai
   installed editable. A sibling change that can land now goes on the same branch name there, as
   part of the same piece; one that has to wait for a release (a pin) is described in the
   hand-over. The batch runs latris's `siblings` check on the combined branch; you don't start it.
+
+## Building on a piece that isn't merged yet
+
+A series doesn't wait a day between stages: a task is offered once the pieces it waits on are
+handed over and reviewed, and you build it on top of them. Nothing is built more than two layers
+from what is merged (`candidates` and `can_carry` already hold to that), so when a piece
+underneath changes, little has to be looked at again.
+
+- **Start from the pieces, not from `main` alone.** Claim the branch from `main` as usual. Then,
+  in each repo, merge in the head each piece underneath handed over (`pieces --json` →
+  `can_carry` gives it; `git fetch origin <sha> && git merge --no-edit <sha>`), one after another,
+  before any work of your own. Note the commit you are on when they are all in
+  (`git rev-parse HEAD`): that is where your own work starts.
+- **Build only on what was handed over.** Use the piece underneath as its hand-over and its issue
+  describe it. If it lacks something you need, that is a note on its issue, not a change to its
+  code from your branch.
+- **Hand over saying what you built on.** `handover` reads the task's `## Waits on` and names each
+  of those pieces that is still open; add `--on latris#<m>` for any other piece you built on. With
+  one piece underneath in a repo, nothing more is needed. With several in one repo, add
+  `--from latris=<the commit where your own work starts>`. The script refuses the hand-over when
+  the branch doesn't hold what it says it is built on, and says what to merge in.
+- **The second review reads only your own work**, from that commit on, so it stays small and the
+  piece underneath isn't reviewed twice.
+- **When a piece underneath is handed over anew** (`base-moved`): check out the commit where your
+  own work started, merge the new head into it, then merge that into your branch
+  (`git checkout --detach <from>; git merge --no-edit <new head>; git checkout agent/issue-<n>;
+  git merge --no-edit <the commit just made>`). No rebase, no force-push. Run the tests and hand
+  over again, with `--from` naming the new merge. If it conflicts or a test fails, fix what the
+  change underneath broke; if your piece can't stand on it any more, say so on your issue and
+  send your own piece back.
+- **Once a piece underneath is merged**, nothing changes for you: merge the latest `main` in as
+  always before a hand-over.
 
 ## Hand over
 
