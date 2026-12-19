@@ -32,6 +32,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from pydantic import ConfigDict, with_config
+
 from latris.operations._words import a_or_an
 from latris.operations.provenance import load_entries, save_entries
 from latris.repo.layout import ProjectPaths
@@ -47,6 +49,7 @@ Severity = Literal["error", "warning", "info"]
 
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class IntegrityProblem:
     severity: Severity

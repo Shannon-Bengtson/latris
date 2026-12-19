@@ -85,3 +85,151 @@ def test_the_claim_mark_is_the_one_issue_gate_reads():
     spec.loader.exec_module(gate)
     sys.path.remove(str(_scripts))
     assert (nb.CLAIM + " ").startswith(gate.CLAIM_MARK.rstrip()) and gate.CLAIM_MARK == nb.CLAIM + " "
+
+
+def _review(verdict: str, heads: dict[str, str], n: int = 1, who: str = nb.BOT) -> dict:
+    mark = f"<!-- piece-review {verdict} round={n} " + " ".join(f"{r}@{h}" for r, h in heads.items()) + " -->"
+    return said("## Second review\n\n" + mark, who=who, at="2026-12-14T11:00:00Z")
+
+
+@pytest.mark.parametrize(("after", "review", "rounds"), [
+    ([], "none", 0),
+    ([_review("passed", {"latris": "a" * 40})], "passed", 0 + 1),
+    ([_review("disputed", {"latris": "a" * 40}, 2)], "disputed", 2),
+    ([_review("missing", {"latris": "a" * 40})], "missing", 1),
+    ([_review("passed", {"latris": "c" * 40})], "none", 0),  # it reviewed other heads
+    ([_review("passed", {"latris": "a" * 40}, who=OWNER)], "none", 0),  # only GitHub Actions posts a review
+])
+def test_a_ready_pieces_second_review_is_of_the_heads_it_handed_over(after, review, rounds):
+    found = nb.status(OPEN, [said(HANDOVER), *after], HEADS)
+    assert found["state"] == "ready" and (found["review"], found["round"]) == (review, rounds)
+
+
+def test_a_review_before_the_newest_hand_over_doesnt_count():
+    early = _review("passed", {"latris": "a" * 40})
+    found = nb.status(OPEN, [said(HANDOVER), early, said(HANDOVER, at="2026-12-14T12:00:00Z")], HEADS)
+    assert found["review"] == "none"
+
+
+def test_a_piece_with_nothing_public_or_of_an_app_issue_isnt_reviewed_alone():
+    app_only = {"latris-app": ("agent/app-issue-7", "b" * 40)}
+    handover = nb.handover_text(app_only, "## In short\nApp only.")
+    assert nb.status(OPEN, [said(handover)], app_only)["review"] == "not-public"
+    assert nb.status(OPEN, [said(HANDOVER)], HEADS, reviewable=False)["review"] == "not-public"
+
+
+# --- pieces built on pieces that aren't merged yet --------------------------------------------------
+
+A, B, C = "a" * 40, "b" * 40, "c" * 40
+NOW = nb.dt.datetime(2026, 12, 14, 12, 0, tzinfo=nb.dt.UTC)
+
+
+def _piece(ref: str, sha: str, *, on: dict | None = None, after: tuple = (), state: str = "open") -> dict:
+    """A piece of a latris issue with one branch, handed over at ``sha``, as ``pieces`` builds it."""
+    heads = {"latris": (f"agent/issue-{ref.split('#')[1]}", sha)}
+    handover = nb.handover_text(heads, "## In short\nDone.", on, {"latris": next(iter(on.values()))["latris"]}
+                                if on else None)
+    piece = nb.status({"state": state}, [said(handover), *after], heads, now=NOW)
+    piece["issue"] = ref
+    return piece
+
+
+def _passed(sha: str) -> dict:
+    return _review("passed", {"latris": sha})
+
+
+def test_a_handover_says_what_the_piece_is_built_on_and_where_its_own_work_starts():
+    text = nb.handover_text(HEADS, "## In short\nDone.", {"latris#358": {"latris": C}}, {"latris": C})
+    assert nb.handover_heads(text) == HEADS  # the heads read as before
+    assert nb.handover_bases(text) == {"on": {"latris#358": {"latris": C}}, "from": {"latris": C}}
+    assert nb.handover_bases(HANDOVER) == {"on": {}, "from": {}}
+
+
+def test_a_piece_stands_only_while_what_it_is_built_on_stands():
+    def judged(base: dict) -> dict:
+        top = _piece("latris#360", B, on={"latris#358": {"latris": A}})
+        nb.stack([top, base])  # in any order: the piece underneath is judged first
+        return top
+
+    top = judged(_piece("latris#358", A, after=(_passed(A),)))
+    assert (top["state"], top["layer"]) == ("ready", 2)
+    moved = judged(_piece("latris#358", C))  # handed over anew, at another head
+    assert moved["state"] == "base-moved" and "latris#358" in moved["why"]
+    back = judged(_piece("latris#358", A, after=(said(nb.SENT_BACK + "\nconflicts"),)))
+    assert back["state"] == "held" and "sent-back" in back["why"]
+    asked = judged(_piece("latris#358", A, after=(said("Please use the other name."),)))
+    assert asked["state"] == "held" and "founder" in asked["why"]
+    merged = judged(_piece("latris#358", C, state="closed"))  # merged: nothing left to wait for
+    assert (merged["state"], merged["layer"]) == ("ready", 1)
+    alone = _piece("latris#360", B, on={"latris#358": {"latris": A}})
+    assert nb.stack([alone])[0]["state"] == "ready"  # its branch is gone: merged and cleaned up
+
+
+def test_a_held_piece_holds_what_is_built_on_it():
+    bottom = _piece("latris#358", A, after=(said(nb.SENT_BACK + "\nconflicts"),))
+    middle = _piece("latris#360", B, on={"latris#358": {"latris": A}})
+    top = _piece("latris#363", C, on={"latris#360": {"latris": B}})
+    nb.stack([top, middle, bottom])
+    assert (middle["state"], top["state"]) == ("held", "held")
+
+
+def test_pieces_that_name_each_other_dont_loop():
+    one = _piece("latris#1", A, on={"latris#2": {"latris": B}})
+    two = _piece("latris#2", B, on={"latris#1": {"latris": A}})
+    assert len(nb.stack([one, two])) == 2
+
+
+def test_only_a_reviewed_piece_near_what_is_merged_carries_another():
+    bottom = _piece("latris#358", A, after=(_passed(A),))
+    top = _piece("latris#360", B, on={"latris#358": {"latris": A}}, after=(_passed(B),))
+    unreviewed = _piece("latris#361", C)
+    asked = _piece("latris#362", C, after=(_passed(C), said("Hold on, I want to look at this.")))
+    carry = nb.can_carry(nb.stack([bottom, top, unreviewed, asked]))
+    assert carry == {"latris#358": {"latris": A}}  # the top one is already LAYERS from what is merged
+    assert nb.LAYERS == 2
+
+
+@pytest.mark.parametrize(("body", "founders"), [
+    ("Please rename it.", True),
+    (nb.FOUNDER_MARK + "\nThe founder said: rename it." + nb.SIGNATURE, True),
+    ("Fixed finding 2." + nb.SIGNATURE, False),  # an agent's reply
+    ("/review again", False),  # a command asks nothing of the piece
+])
+def test_which_comments_after_a_hand_over_are_the_founders(body, founders):
+    assert nb.status(OPEN, [said(HANDOVER), said(body)], HEADS)["founder"] is founders
+    assert nb.status(OPEN, [said(HANDOVER), said("Please rename it.", who="stranger")], HEADS)["founder"] is False
+
+
+def test_a_working_mark_keeps_other_runs_off_until_it_ends_or_lapses():
+    mark = said(nb.WORKING + "\nA builder is working on this piece now.", at="2026-12-14T10:00:00Z")
+    back = said(nb.SENT_BACK + "\nfindings 2 and 3")
+    assert nb.status(OPEN, [said(HANDOVER), back, mark], HEADS, now=NOW)["busy"] is True
+    assert nb.status(OPEN, [mark], HEADS, now=NOW)["busy"] is True  # before any hand-over, too
+    assert nb.status(OPEN, [said(HANDOVER), back, mark], HEADS, now=NOW + nb.LOCK)["busy"] is False
+    assert nb.status(OPEN, [mark, said(HANDOVER)], HEADS, now=NOW)["busy"] is False  # handed over: done
+    stranger = said(nb.WORKING, who="stranger", at="2026-12-14T10:00:00Z")
+    assert nb.status(OPEN, [stranger], HEADS, now=NOW)["busy"] is False
+
+
+def test_a_handover_is_refused_unless_the_branch_holds_what_it_is_built_on():
+    heads = {"latris": ("agent/issue-360", B)}
+    found = [_piece("latris#358", A), _piece("latris#356", C), _piece("latris#12", A, state="closed")]
+    holds = {(A, B), (C, B), (A, "f" * 40), (C, "f" * 40), ("f" * 40, B)}
+
+    def contains(_owner, _repo, old, new):
+        return old == new or (old, new) in holds
+
+    # one piece underneath: its own work starts at that piece's head, with nothing to say
+    on, start, problems = nb.built_on(OWNER, ["latris#358", "latris#12", "latris#99"], heads, [], {}, found, contains)
+    assert (on, start, problems) == ({"latris#358": {"latris": A}}, {"latris": A}, [])
+    # two in one repository: the commit that merges them must be named, and must hold both
+    _, _, problems = nb.built_on(OWNER, ["latris#358"], heads, ["latris#356"], {}, found, contains)
+    assert len(problems) == 1 and "--from latris=" in problems[0]
+    on, start, problems = nb.built_on(OWNER, ["latris#358"], heads, ["latris#356"], {"latris": "f" * 40}, found, contains)
+    assert (sorted(on), start, problems) == (["latris#356", "latris#358"], {"latris": "f" * 40}, [])
+    # a branch that was never brought onto the piece it claims
+    _, _, problems = nb.built_on(OWNER, ["latris#358"], heads, [], {}, found, lambda *_: False)
+    assert problems and "doesn't hold" in problems[0]
+    # a piece named with --on that has no hand-over
+    _, _, problems = nb.built_on(OWNER, [], heads, ["latris#77"], {}, found, contains)
+    assert problems == ["latris#77 has no hand-over to build on"]

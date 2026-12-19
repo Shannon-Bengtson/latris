@@ -1,7 +1,7 @@
 # Data — design
 
-*Status: agreed direction (2026-12-16), built in the stages at the end of this page; none is built
-yet. What exists today is in "What this replaces". The order of work is
+*Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
+issues. What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -48,7 +48,9 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
 
 - **Content-addressed.** An object is named by the fingerprint of its content, so the same bytes are
   stored once, and a name can't point at changed bytes.
-- **Local, with an optional remote.** The local store sits beside the project, outside git. A remote
+- **Local, with an optional remote.** The local store sits beside the project, outside git:
+  `.graph-tooling/store/objects/<first 2 hex>/<remaining 62 hex>`, written and read by `repo/store.py`
+  alone, its folder in the project's `.gitignore`. A fingerprint is written `sha256:<64 hex>`. A remote
   is a folder, a bucket or any place a filesystem library can reach; `push` and `pull` copy the
   objects a project's commit refers to. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.

@@ -361,6 +361,8 @@ or leaves out one it can.
 | Milestones | `MilestoneLog` | `.graph-tooling/milestones.yaml` |
 | The version a shared project opens on | *(an ID, one line)* | `.graph-tooling/preferred-version` |
 | Telemetry mirror (gitignored, never shared) | *(one event per line; see TELEMETRY.md)* | `.graph-tooling/telemetry.jsonl` |
+| The data store (gitignored; read and written by `repo/store.py` alone) | *(content-addressed objects, each named by its fingerprint; see DATA.md → "No data in git")* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
+| What git leaves out (written by `init`; see GIT_INTEGRATION.md) | *(text)* | `.gitignore` |
 
 **Parameterized views and the analysis layer.** The `views/parameters/*`
 files hold the quantification of a structure the modeller already drew.

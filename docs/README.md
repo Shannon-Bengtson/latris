@@ -147,7 +147,7 @@ agents: read these before changing code.
 
 1. [`ARCHITECTURE.md`](engineering/ARCHITECTURE.md) — three-layer
    architecture, module layout, repository layout, CLI ↔ GUI boundary,
-   the six chokepoint files.
+   the chokepoint files.
 2. [`SCHEMA_NOTES.md`](engineering/SCHEMA_NOTES.md) — pydantic models
    to YAML mapping; provenance origin and the check; source-id
    reference pattern.

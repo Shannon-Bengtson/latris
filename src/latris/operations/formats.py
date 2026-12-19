@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from pydantic import ConfigDict, with_config
+
 from latris.operations.build import BuildPreview, BuildResult
 from latris.operations.errors import NotFoundError
 from latris.schema.build_spec import BuildSpec
@@ -81,6 +83,7 @@ class Imported:
     preview: BuildPreview | None = None
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class Exported:
     """A model in a format's text."""

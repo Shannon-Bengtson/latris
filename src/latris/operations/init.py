@@ -37,6 +37,9 @@ reports/exports/
 # content. It must never be committed to shared project history.
 .graph-tooling/telemetry.jsonl
 
+# latris: the data store keeps its objects outside git.
+.graph-tooling/store/
+
 # latris: layout files (coordinates, colours) are excluded from
 # semantic diffs. They can be committed if you want visual continuity
 # across collaborators; delete the following two lines to do so.

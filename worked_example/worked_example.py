@@ -2874,6 +2874,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Registered twice by mistake: the copy is removed (the file stays in the project's history).")
     ex.run(["data", "remove", "survey-copy"])
     ex.run(["data", "list"])
+    ex.note("The data store is where data will live outside git: each object named by the fingerprint of its "
+            "content, in a folder the project's .gitignore leaves out. Nothing puts objects in it yet; these "
+            "say what it holds and re-hash every object against its name.")
+    ex.run(["data", "store", "status"])
+    ex.run(["data", "store", "verify"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")
