@@ -1036,7 +1036,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - With the Latris connector available (mcp.latris.app chat tools: `create_model`, `get_report`, ...), use it instead of the CLI: its `report_url` is a short link to share. `latris link` is for when there is no connector.
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
-- Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four: `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
+- Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
 - Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
@@ -16592,6 +16592,8 @@ Vehicle emissions are the main lever: policy reaches air quality, and through it
 
 _How sure the answer is has not been written for this model yet._
 
+3 of 23 links were proposed by an AI and have not been reviewed by a person.
+
 ### What would change it
 
 _What would change the answer has not been written for this model yet._
@@ -16794,6 +16796,8 @@ The latest run of each analysis on this model, by the kind of analysis. Every va
 
 #### Structural analysis
 
+The shortest routes from one factor to another most often pass through PM2.5 Load, Emission and Dispersal, in that order.
+
 ##### Fuzzy Cognitive Map: influence and dependence
 
 _Run 2026-01-05 13:30 UTC._
@@ -16836,52 +16840,6 @@ Influence and dependence of 25 factors: 7 influential, 2 relay, 6 dependent, 10 
 | Clinic Visits | 0 | 2 | dependent | 0.0% | 19.1% | dependent |
 
 Acts on and acted on by count a factor's own links. Influence and dependence are its share of what leaves it and what reaches it, counting every chain of links, of any length (the longest has 5). A factor is high on either when it is above the mean of the factors. Every link counts the same: its sign, weight or strength is not read.
-
-##### Fuzzy Cognitive Map: network measures
-
-_Run 2026-01-05 13:30 UTC._
-
-Network measures of 25 factors and 22 links: 7 connected part(s), 8 communities (modularity 0.65); most paths run through PM2.5 Load, Emission, Dispersal.
-
-| Factor | In | Out | Weight in | Weight out | Betweenness | Closeness | Eigenvector | Reaches | Reached by | Part | Community |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| PM2.5 Load | 1 | 3 | 0 | 0 | 0.022 | 0.133 | 1.000 | 4 | 3 | 1 | 1 |
-| Emission | 2 | 1 | 0 | 0 | 0.018 | 0.104 | 0.510 | 5 | 2 | 1 | 3 |
-| Dispersal | 3 | 1 | 0 | 0 | 0.013 | 0.042 | 0.933 | 1 | 7 | 1 | 1 |
-| Air Quality Index | 2 | 2 | 0.5 | 0.6 | 0.006 | 0.083 | 1.000 | 2 | 3 | 2 | 2 |
-| Green Infrastructure | 1 | 2 | 0 | 0.5 | 0.004 | 0.094 | 0.818 | 3 | 1 | 2 | 2 |
-| Stagnation Effect | 2 | 1 | 0 | 0 | 0.004 | 0.056 | 0.829 | 2 | 5 | 1 | 1 |
-| Atmospheric Dispersion | 1 | 1 | 0 | 0 | 0.002 | 0.042 | 1.000 | 1 | 1 | 3 | 4 |
-| Respiratory Health | 2 | 1 | 0.6 | 0 | 0.002 | 0.042 | 0.867 | 1 | 4 | 2 | 2 |
-| Vehicle Emissions | 1 | 1 | 0.8 | 0 | 0.002 | 0.075 | 0.514 | 3 | 1 | 2 | 2 |
-| Clinic Visits | 2 | 0 | 0 | 0 | 0.000 | 0.000 | 0.654 | 0 | 5 | 2 | 2 |
-| Perceived Load | 2 | 0 | 0 | 0 | 0.000 | 0.000 | 0.429 | 0 | 5 | 1 | 1 |
-| Transport Policy | 0 | 2 | 0 | 0.8 | 0.000 | 0.116 | 0.467 | 5 | 0 | 2 | 2 |
-| Dispersal Rate | 0 | 1 | 0 | 0 | 0.000 | 0.056 | 0.345 | 2 | 0 | 1 | 1 |
-| Emission Rate | 0 | 1 | 0 | 0 | 0.000 | 0.094 | 0.189 | 6 | 0 | 1 | 3 |
-| Industrial Emissions | 0 | 1 | 0 | 0 | 0.000 | 0.056 | 0.707 | 2 | 0 | 3 | 4 |
-| One Year | 0 | 1 | 0 | 0 | 0.000 | 0.042 | 1.000 | 1 | 0 | 4 | 5 |
-| Perception Delay | 0 | 1 | 0 | 0 | 0.000 | 0.042 | 0.159 | 1 | 0 | 1 | 1 |
-| Receptor Exposure | 1 | 0 | 0 | 0 | 0.000 | 0.000 | 0.707 | 0 | 2 | 3 | 4 |
-| Reference Load | 0 | 1 | 0 | 0 | 0.000 | 0.062 | 0.307 | 3 | 0 | 1 | 1 |
-| Regional Air | 1 | 0 | 0 | 0 | 0.000 | 0.000 | 0.345 | 0 | 8 | 1 | 1 |
-| Urban Sources | 0 | 1 | 0 | 0 | 0.000 | 0.094 | 0.189 | 6 | 0 | 1 | 3 |
-| Winter Inversion | 1 | 0 | 0 | 0 | 0.000 | 0.000 | 1.000 | 0 | 1 | 4 | 5 |
-| Cyber Attack | 0 | 0 | 0 | 0 | 0.000 | 0.000 | 0.000 | 0 | 0 | 7 | 8 |
-| Grid Failure | 0 | 0 | 0 | 0 | 0.000 | 0.000 | 0.000 | 0 | 0 | 6 | 7 |
-| Service Outage | 0 | 0 | 0 | 0 | 0.000 | 0.000 | 0.000 | 0 | 0 | 5 | 6 |
-
-19 link(s) have no weight and add nothing to a weighted degree (Vehicle Emissions -> Air Quality Index, Green Infrastructure -> Respiratory Health, Air Quality Index -> Clinic Visits, Respiratory Health -> Clinic Visits, Urban Sources -> Emission…).
-
-How each measure is computed here:
-
-- **Degree.** In-degree: the factors that act on it. Out-degree: the factors it acts on. Direction followed; a link counts once whatever its sign.
-- **Weighted degree.** The summed sizes of the weights on the links in and out (a weight of −0.6 adds 0.6); a link with no weight adds nothing. Only where the links carry numbers.
-- **Betweenness.** The share of shortest directed paths between other pairs of factors that pass through it (Brandes' algorithm), divided by (N − 1)(N − 2). A pair with no directed path adds nothing. Sign and weight not read.
-- **Closeness.** Outward, along directed links: with r factors reachable and S the summed steps to them, (r / (N − 1)) × (r / S) (Wasserman & Faust), so reaching little of the map scores low; 0 when it reaches nothing.
-- **Eigenvector.** Direction, sign and weight ignored: a factor scores high when its neighbours do. Worked out inside each connected part and scaled so the part's highest is 1: compare within a part, not across parts. 0 for a factor with no link.
-- **Reach.** Reach: the factors a chain of directed links leads to from it. Reached by: the factors with a chain to it. Outcomes reached: how many of the model's outcomes are in its reach.
-- **Community.** Groups with more links inside than expected by chance: greedy modularity (Clauset, Newman & Moore), direction, sign and weight ignored. A community never spans unconnected parts; a factor with no link is its own.
 
 #### Base-case analysis
 
@@ -16985,7 +16943,7 @@ Fuzzy cognitive map structure: 25 factors, 23 links, density 0.038; 2 transmitte
 
 Outdegree and indegree are the summed sizes of the weights a factor sends and receives; centrality is their sum. A transmitter only sends, a receiver only receives.
 
-19 link(s) have no weight: each is counted as a link and adds nothing to a degree (Green Infrastructure -> Respiratory Health, Vehicle Emissions -> Air Quality Index, Air Quality Index -> Clinic Visits, Respiratory Health -> Clinic Visits, Urban Sources -> Emission…).
+19 link(s) have no weight: each is counted as a link and adds nothing to a degree (the link from Green Infrastructure to Respiratory Health, the link from Vehicle Emissions to Air Quality Index, the link from Air Quality Index to Clinic Visits, the link from Respiratory Health to Clinic Visits, the link from Urban Sources to Emission…).
 
 20 factor(s) have no weighted link and are none of the three roles.
 
@@ -17233,6 +17191,54 @@ _Where sources disagree, or someone has challenged the link and it isn't resolve
 **Atmospheric Dispersion** (proposed by an AI)
 
 - Assumptions: Atmospheric dispersion follows Gaussian plume behaviour.: Standard assumption in regulatory air quality modelling.
+
+### Results for the modeller
+
+#### Fuzzy Cognitive Map: network measures
+
+_Run 2026-01-05 13:30 UTC._
+
+Network measures of 25 factors and 22 links: 7 connected part(s), 8 communities (modularity 0.65); most paths run through PM2.5 Load, Emission, Dispersal.
+
+| Factor | In | Out | Weight in | Weight out | Betweenness | Closeness | Eigenvector | Reaches | Reached by | Part | Community |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| PM2.5 Load | 1 | 3 | 0 | 0 | 0.022 | 0.133 | 1.000 | 4 | 3 | 1 | 1 |
+| Emission | 2 | 1 | 0 | 0 | 0.018 | 0.104 | 0.510 | 5 | 2 | 1 | 3 |
+| Dispersal | 3 | 1 | 0 | 0 | 0.013 | 0.042 | 0.933 | 1 | 7 | 1 | 1 |
+| Air Quality Index | 2 | 2 | 0.5 | 0.6 | 0.006 | 0.083 | 1.000 | 2 | 3 | 2 | 2 |
+| Green Infrastructure | 1 | 2 | 0 | 0.5 | 0.004 | 0.094 | 0.818 | 3 | 1 | 2 | 2 |
+| Stagnation Effect | 2 | 1 | 0 | 0 | 0.004 | 0.056 | 0.829 | 2 | 5 | 1 | 1 |
+| Atmospheric Dispersion | 1 | 1 | 0 | 0 | 0.002 | 0.042 | 1.000 | 1 | 1 | 3 | 4 |
+| Respiratory Health | 2 | 1 | 0.6 | 0 | 0.002 | 0.042 | 0.867 | 1 | 4 | 2 | 2 |
+| Vehicle Emissions | 1 | 1 | 0.8 | 0 | 0.002 | 0.075 | 0.514 | 3 | 1 | 2 | 2 |
+| Clinic Visits | 2 | 0 | 0 | 0 | 0.000 | 0.000 | 0.654 | 0 | 5 | 2 | 2 |
+| Perceived Load | 2 | 0 | 0 | 0 | 0.000 | 0.000 | 0.429 | 0 | 5 | 1 | 1 |
+| Transport Policy | 0 | 2 | 0 | 0.8 | 0.000 | 0.116 | 0.467 | 5 | 0 | 2 | 2 |
+| Dispersal Rate | 0 | 1 | 0 | 0 | 0.000 | 0.056 | 0.345 | 2 | 0 | 1 | 1 |
+| Emission Rate | 0 | 1 | 0 | 0 | 0.000 | 0.094 | 0.189 | 6 | 0 | 1 | 3 |
+| Industrial Emissions | 0 | 1 | 0 | 0 | 0.000 | 0.056 | 0.707 | 2 | 0 | 3 | 4 |
+| One Year | 0 | 1 | 0 | 0 | 0.000 | 0.042 | 1.000 | 1 | 0 | 4 | 5 |
+| Perception Delay | 0 | 1 | 0 | 0 | 0.000 | 0.042 | 0.159 | 1 | 0 | 1 | 1 |
+| Receptor Exposure | 1 | 0 | 0 | 0 | 0.000 | 0.000 | 0.707 | 0 | 2 | 3 | 4 |
+| Reference Load | 0 | 1 | 0 | 0 | 0.000 | 0.062 | 0.307 | 3 | 0 | 1 | 1 |
+| Regional Air | 1 | 0 | 0 | 0 | 0.000 | 0.000 | 0.345 | 0 | 8 | 1 | 1 |
+| Urban Sources | 0 | 1 | 0 | 0 | 0.000 | 0.094 | 0.189 | 6 | 0 | 1 | 3 |
+| Winter Inversion | 1 | 0 | 0 | 0 | 0.000 | 0.000 | 1.000 | 0 | 1 | 4 | 5 |
+| Cyber Attack | 0 | 0 | 0 | 0 | 0.000 | 0.000 | 0.000 | 0 | 0 | 7 | 8 |
+| Grid Failure | 0 | 0 | 0 | 0 | 0.000 | 0.000 | 0.000 | 0 | 0 | 6 | 7 |
+| Service Outage | 0 | 0 | 0 | 0 | 0.000 | 0.000 | 0.000 | 0 | 0 | 5 | 6 |
+
+19 link(s) have no weight and add nothing to a weighted degree (the link from Vehicle Emissions to Air Quality Index, the link from Green Infrastructure to Respiratory Health, the link from Air Quality Index to Clinic Visits, the link from Respiratory Health to Clinic Visits, the link from Urban Sources to Emission…).
+
+How each measure is computed here:
+
+- **Degree.** In-degree: the factors that act on it. Out-degree: the factors it acts on. Direction followed; a link counts once whatever its sign.
+- **Weighted degree.** The summed sizes of the weights on the links in and out (a weight of −0.6 adds 0.6); a link with no weight adds nothing. Only where the links carry numbers.
+- **Betweenness.** The share of shortest directed paths between other pairs of factors that pass through it (Brandes' algorithm), divided by (N − 1)(N − 2). A pair with no directed path adds nothing. Sign and weight not read.
+- **Closeness.** Outward, along directed links: with r factors reachable and S the summed steps to them, (r / (N − 1)) × (r / S) (Wasserman & Faust), so reaching little of the map scores low; 0 when it reaches nothing.
+- **Eigenvector.** Direction, sign and weight ignored: a factor scores high when its neighbours do. Worked out inside each connected part and scaled so the part's highest is 1: compare within a part, not across parts. 0 for a factor with no link.
+- **Reach.** Reach: the factors a chain of directed links leads to from it. Reached by: the factors with a chain to it. Outcomes reached: how many of the model's outcomes are in its reach.
+- **Community.** Groups with more links inside than expected by chance: greedy modularity (Clauset, Newman & Moore), direction, sign and weight ignored. A community never spans unconnected parts; a factor with no link is its own.
 
 ### Evidence
 

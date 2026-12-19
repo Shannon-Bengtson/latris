@@ -23,11 +23,21 @@ class PackConfig:
     # These sections make up the "interpretation" chunk and are shown nowhere else in the report. Empty:
     # the "interpretation" chunk is the answer alone, and the other sections sit in the later parts.
     opening: tuple[tuple[str, str, str], ...] = ()
+    # A parted pack whose reader is not a modeller keeps the modeller's material for its last part: the
+    # ``DETAIL_CHUNKS`` hold what would otherwise sit above it (how many routes a loop takes, the network
+    # measures, the checkpoints one by one), the opening counts the links an AI proposed that nobody has
+    # reviewed, and a link written "From -> To" is put in words. The pack's parts place the chunks.
+    modeller_detail_last: bool = False
 
 
 # Pieces of a section a part can place on its own (see ``PackConfig.parts``): the person's own expectation
 # (from "foundation"), and the interpretation after its answer, split into what it found and how sure it is.
-PART_CHUNKS = ("intuition", "interpretation_analysis", "interpretation_confidence")
+# What ``PackConfig.modeller_detail_last`` moves out of a section into a chunk of its own: the loops with
+# their route counts (from "diagram"), the results a modeller reads (from "results"), and what was said
+# at every checkpoint (from "person_input").
+DETAIL_CHUNKS = ("diagram_detail", "results_detail", "person_input_detail")
+
+PART_CHUNKS = ("intuition", "interpretation_analysis", "interpretation_confidence", *DETAIL_CHUNKS)
 
 SUMMARY, THE_MODEL, ANALYSIS, CONFIDENCE, APPENDIX = (
     "Summary",
@@ -99,9 +109,11 @@ PACKS: dict[str, PackConfig] = {
             (ANALYSIS, ("results", "interpretation_analysis")),
             (CONFIDENCE, ("testing", "interpretation_confidence", "contested", "person_input", "assumptions",
                           "exclusions")),
-            (APPENDIX, ("edges", "nodes", "evidence", "decisions", "modelling_approach", "methods", "references")),
+            (APPENDIX, ("edges", "nodes", "diagram_detail", "results_detail", "evidence", "decisions",
+                        "person_input_detail", "modelling_approach", "methods", "references")),
         ),
         opening=DECISION_OPENING,
+        modeller_detail_last=True,
     ),
     "audit": PackConfig(
         name="audit",

@@ -15,18 +15,24 @@ from latris.schema.maturity import RUNG_WORDS
 def section_results(rep: ReportContext) -> None:
     # ---------- Results (recorded simulations, uncertainty runs, queries) ----------
     if rep.include("results"):
-        from latris.exporters.results import render_results
+        from latris.exporters.results import render_results, render_results_for_reader
 
         model_types = [rep.model_type] if rep.model_type else None
-        lines = render_results(
-            rep.paths,
-            model_types=model_types,
-            chart_markers=rep.chart_markers,
-            show_ids=rep.show_ids,
-            current_only=rep.reader,
-        )
+        detail: list[str] = []
+        if rep.detail_last:
+            lines, detail = render_results_for_reader(
+                rep.paths, model_types=model_types, chart_markers=rep.chart_markers, show_ids=rep.show_ids
+            )
+        else:
+            lines = render_results(
+                rep.paths,
+                model_types=model_types,
+                chart_markers=rep.chart_markers,
+                show_ids=rep.show_ids,
+                current_only=rep.reader,
+            )
         rep.out.extend(lines)
-        if lines:
+        if lines or detail:
             from latris.operations.analysis_results import report_results
 
             shown = [r.run for r in report_results(model_types=model_types, root=rep.paths.root)
@@ -45,6 +51,10 @@ def section_results(rep: ReportContext) -> None:
         recorded_about(rep, scenarios, "scenario", "What is recorded about each scenario")
         if len(rep.out) > at and not lines:
             rep.out[at:at] = ["## Scenarios", ""]
+        if rep.detail_last:
+            # The results only a modeller reads: the pack's parts place them in its appendix.
+            rep.begin("results_detail")
+            rep.out.extend(detail)
 
 
 def section_testing(rep: ReportContext) -> None:
@@ -138,13 +148,30 @@ def section_findings(rep: ReportContext) -> None:
         recorded_about(rep, visible, "finding", "What is recorded about each finding")
 
 
+def _unreviewed_links(rep: ReportContext) -> str:
+    """One sentence counting the links an AI proposed that no person has reviewed, or "" when there are
+    none. A reader's report says it once, where it says how sure the answer is; the appendix marks each
+    link."""
+    links = rep.substrate.edges
+    waiting = sum(1 for e in links if e.origin == "ai-proposed" and rep.ladder.rung(e) == "proposed")
+    if not waiting:
+        return ""
+    if len(links) == 1:
+        return "The model's one link was proposed by an AI and has not been reviewed by a person."
+    was = "was proposed by an AI and has" if waiting == 1 else "were proposed by an AI and have"
+    return f"{waiting} of {len(links)} links {was} not been reviewed by a person."
+
+
 def section_interpretation(rep: ReportContext) -> None:
     if rep.include("interpretation"):
         if rep.parted:
             from latris.exporters.packs import get_pack
 
             opening = get_pack(rep.pack).opening if rep.pack else ()
-            chunks = render_reader_interpretation(rep.paths, model_type=rep.model_type, opening=opening)
+            chunks = render_reader_interpretation(
+                rep.paths, model_type=rep.model_type, opening=opening,
+                how_sure=_unreviewed_links(rep) if rep.detail_last else "",
+            )
             for i, name in enumerate(("interpretation", "interpretation_analysis", "interpretation_confidence")):
                 if i:
                     rep.begin(name)

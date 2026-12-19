@@ -83,16 +83,19 @@ def section_diagram(rep: ReportContext) -> None:
     # ---------- Diagram (Mermaid sketch) ----------
     if rep.include("diagram"):
 
+        def _emit_legend(legend: list[str]) -> None:
+            rep.out.append("Feedback loops:")
+            rep.out.append("")
+            rep.out.extend(f"- {line}" for line in legend)
+            rep.out.append("")
+
         def _emit_diagram(source: str, legend: list[str]) -> None:
             rep.out.append("```mermaid")
             rep.out.append(source.rstrip("\n"))
             rep.out.append("```")
             rep.out.append("")
             if legend:
-                rep.out.append("Feedback loops:")
-                rep.out.append("")
-                rep.out.extend(f"- {line}" for line in legend)
-                rep.out.append("")
+                _emit_legend(legend)
 
         blocks = diagram_blocks(rep.paths, rep.model_type)
         if blocks:
@@ -102,7 +105,7 @@ def section_diagram(rep: ReportContext) -> None:
                 if block.heading:
                     rep.out.append(f"### {block.heading}")
                     rep.out.append("")
-                _emit_diagram(block.source, block.legend)
+                _emit_diagram(block.source, block.plain_legend if rep.detail_last else block.legend)
         drew = bool(blocks)
         if drew:
             link = app_url(rep.paths, rep.model_type) if rep.app_link and not rep.report_url else None
@@ -113,6 +116,16 @@ def section_diagram(rep: ReportContext) -> None:
                     "inside it."
                 )
                 rep.out.append("")
+        if rep.detail_last:
+            # How many routes each loop takes is a modeller's count: the pack's parts place it in its appendix.
+            rep.begin("diagram_detail")
+            counted = [b for b in blocks if b.legend != b.plain_legend]
+            if counted:
+                rep.out += ["## Feedback loops and their routes", ""]
+            for block in counted:
+                if block.heading:
+                    rep.out += [f"### {block.heading}", ""]
+                rep.out += [*(f"- {line}" for line in block.legend), ""]
 
 
 def section_modelling_approach(rep: ReportContext) -> None:

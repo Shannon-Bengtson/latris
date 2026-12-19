@@ -535,7 +535,15 @@ What would change it (`sensitivity`) and What to do (`implications`). None
 of the four is printed again further down. Once any interpretation section
 is written up, one of the four that hasn't been keeps its heading with a
 line saying so; while none is, the report has no opening and says once that
-the interpretation hasn't been written up. They show only findings a person has checked or signed off,
+the interpretation hasn't been written up. The `client` report also keeps
+what only a modeller reads for its Technical appendix: how many routes each
+feedback loop takes, the network measures, and what happened at every
+checkpoint of an AI-built model. Above the appendix it says a loop also runs
+by other routes, names the factors the shortest routes most often pass
+through, names the checkpoints the person answered or had skipped and counts
+the rest, and counts once, under How sure we are, the links an AI proposed
+that no person has reviewed; a link written `From -> To` in a decision or a
+result reads "the link from From to To". They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
 earlier ones. `--report-url` adds a link to the
