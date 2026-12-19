@@ -14,8 +14,12 @@ hashed there, and moved to its name only when it is whole and is the object it c
 never holds a partial object under a fingerprint, and one that arrived changed is refused, never kept.
 A folder's move is one step. A filesystem library's may be a copy and a delete; when that fails, what is
 under the object's name is hashed: bytes that are the object stay (another copy of the project may have
-pushed it at the same moment), and anything else is removed. If even that can't be done (the place is
-unreachable) the move's error is raised, and a pull of what was left refuses it by its hash.
+pushed it at the same moment); otherwise the whole object is written over the name from the checked
+temporary copy, and only if that fails too is what is there removed. No filesystem library offers "remove
+this only if it is still what I read", so in that last case an object another writer publishes in the
+same instant can be removed with it; the next push sends it again, and a pull meanwhile reports it missing,
+never wrong. If the place can't be reached at all the move's error is raised, and a pull of what was left
+refuses it by its hash.
 An object read *from* a remote is checked by the local store as it arrives (``store.receive``).
 
 This module reads and writes the remote's place only. The local store's folder is ``repo/store.py``'s.
@@ -173,25 +177,45 @@ class _FilesystemRemote:
     def has(self, fingerprint: str) -> bool:
         return bool(self._do("read", self._fs.isfile, self._object(fingerprint)))
 
-    def _settle_failed_move(self, fingerprint: str, target: str) -> bool:
-        """After a move into *target* failed: whether the object is there, whole, all the same.
+    def _settle_failed_move(self, fingerprint: str, target: str, tmp: str) -> bool:
+        """After a move into *target* failed: put the object right there, and say whether it now is.
 
         Not every filesystem moves in one step: one that copies and then deletes can stop with part of
-        the object under its name, and that part is removed. But the remote is shared, so another copy
-        of the project may have published the same object in the meantime: whatever is under the name
-        is hashed first, and bytes that are the object are kept, whoever put them there."""
+        the object under its name. And the remote is shared: another copy of the project may publish the
+        same object at any moment. So nothing is removed while it can be helped. What is under the name
+        is hashed, and bytes that are the object are kept, whoever put them there. Otherwise the whole
+        object is written over the name from the temporary copy, which was checked: writing an object's
+        own bytes can't harm one another writer publishes meanwhile. Only when that fails too, and what
+        is under the name still isn't the object, is it removed, since a partial object left under a
+        fingerprint would be taken as there by every later push."""
+        expected = fingerprint_hex(fingerprint)
         try:
-            if not self._fs.exists(target):
-                return False
-            there = hashlib.sha256()
-            for chunk in self._blocks(target):
-                there.update(chunk)
-            if there.hexdigest() == fingerprint_hex(fingerprint):
+            if self._hash_at(target) == expected:
                 return True
-            self._fs.rm(target)
-        except Exception:  # noqa: BLE001 - the place can't be reached to look or to clean up: the move's error stands
+            with contextlib.suppress(Exception):
+                if self._fs.exists(tmp):
+                    out = self._fs.open(target, "wb")
+                    try:
+                        for chunk in self._blocks(tmp):
+                            out.write(chunk)
+                    finally:
+                        out.close()
+            if self._hash_at(target) == expected:
+                return True
+            if self._fs.exists(target):
+                self._fs.rm(target)
+        except Exception:  # noqa: BLE001 - the place can't be reached to look or to mend: the move's error stands
             return False
         return False
+
+    def _hash_at(self, path: str) -> str | None:
+        """The SHA-256 of the file at *path* on the remote, or ``None`` when there is none."""
+        if not self._fs.exists(path):
+            return None
+        digest = hashlib.sha256()
+        for chunk in self._blocks(path):
+            digest.update(chunk)
+        return digest.hexdigest()
 
     def read(self, fingerprint: str) -> Iterator[bytes]:
         if not self.has(fingerprint):
@@ -228,7 +252,7 @@ class _FilesystemRemote:
                 try:
                     self._do("write to", self._fs.mv, tmp, target)
                 except BaseException:
-                    if not self._settle_failed_move(fingerprint, target):
+                    if not self._settle_failed_move(fingerprint, target, tmp):
                         raise
         finally:
             with contextlib.suppress(Exception):

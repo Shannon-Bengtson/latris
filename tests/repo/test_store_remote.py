@@ -169,22 +169,53 @@ def test_a_refused_object_leaves_no_file_of_any_kind(remote: store_remote.Remote
     assert _everything_at(remote, tmp_path) == []
 
 
-def test_a_move_that_fails_part_way_leaves_no_object_under_its_name(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Not every filesystem moves in one step. One that copies, then deletes, can stop with part of the
-    object already under its fingerprint; that part must not stay, or a later push would take it as there."""
-    pytest.importorskip("fsspec")
-    remote = store_remote.open_remote("memory://remote-move-fails", tmp_path)
-    data = b"whole object"
-    fp = _sha(data)
-
+def _half_a_move(remote: store_remote.Remote, data: bytes):
     def half_a_move(source: str, target: str, **_kw: object) -> None:
         with remote._fs.open(target, "wb") as out:
             out.write(data[:5])
         raise OSError("the copy stopped")
 
-    monkeypatch.setattr(remote._fs, "mv", half_a_move)
+    return half_a_move
+
+
+def test_a_move_that_fails_part_way_leaves_no_partial_object_under_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not every filesystem moves in one step. One that copies, then deletes, can stop with part of the
+    object already under its fingerprint; that part must not stay, or a later push would take it as there.
+    The whole object is written over it from the checked temporary copy."""
+    pytest.importorskip("fsspec")
+    remote = store_remote.open_remote("memory://remote-move-fails", tmp_path)
+    data = b"whole object"
+    fp = _sha(data)
+    monkeypatch.setattr(remote._fs, "mv", _half_a_move(remote, data))
+    remote.write(fp, iter([data]))
+    monkeypatch.undo()
+    assert b"".join(remote.read(fp)) == data
+    assert _everything_at(remote, tmp_path) == [remote._object(fp)]
+    remote._fs.rm(remote._base, recursive=True)
+
+
+def test_a_move_and_its_mending_both_failing_leave_no_object_and_say_why(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("fsspec")
+    remote = store_remote.open_remote("memory://remote-mend-fails", tmp_path)
+    data = b"whole object"
+    fp = _sha(data)
+    monkeypatch.setattr(remote._fs, "mv", _half_a_move(remote, data))
+    real_open = remote._fs.open
+    moved = []
+
+    def no_room(path: str, mode: str = "rb", **kw: object):
+        # The first write under the object's name is the failing move's own; the next is the mending.
+        if mode == "wb" and "/objects/" in path:
+            moved.append(path)
+            if len(moved) > 1:
+                raise OSError("no room left")
+        return real_open(path, mode, **kw)
+
+    monkeypatch.setattr(remote._fs, "open", no_room)
     with pytest.raises(store_remote.RemoteError, match="the copy stopped"):
         remote.write(fp, iter([data]))
     monkeypatch.undo()
@@ -192,6 +223,41 @@ def test_a_move_that_fails_part_way_leaves_no_object_under_its_name(
     assert _everything_at(remote, tmp_path) == []
     remote.write(fp, iter([data]))  # and it can be sent again, whole
     assert b"".join(remote.read(fp)) == data
+    remote._fs.rm(remote._base, recursive=True)
+
+
+def test_an_object_published_while_a_failed_move_is_being_mended_stays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The review's window: the failed move left part of the object, it was hashed and found wrong, and
+    only then did another writer publish the whole object. Mending writes the object's own bytes over the
+    name, so the other writer's object is never taken away."""
+    pytest.importorskip("fsspec")
+    remote = store_remote.open_remote("memory://remote-published-meanwhile", tmp_path)
+    data = b"published while the first writer was mending"
+    fp = _sha(data)
+    monkeypatch.setattr(remote._fs, "mv", _half_a_move(remote, data))
+    real_hash = remote._hash_at
+    seen: list[str | None] = []
+    removed: list[str] = []
+
+    def hashed_then_published(path: str) -> str | None:
+        found = real_hash(path)
+        if not seen:  # right after the first look finds a partial object, the other writer's lands
+            with remote._fs.open(path, "wb") as out:
+                out.write(data)
+        seen.append(found)
+        return found
+
+    real_rm = remote._fs.rm
+    monkeypatch.setattr(remote, "_hash_at", hashed_then_published)
+    monkeypatch.setattr(remote._fs, "rm", lambda path, **kw: (removed.append(path), real_rm(path, **kw))[1])
+    remote.write(fp, iter([data]))
+    monkeypatch.undo()
+    assert seen[0] != fp.removeprefix("sha256:")  # the first look did see a partial object
+    assert not [path for path in removed if "/objects/" in path]  # nothing under an object's name was removed
+    assert b"".join(remote.read(fp)) == data
+    assert _everything_at(remote, tmp_path) == [remote._object(fp)]
     remote._fs.rm(remote._base, recursive=True)
 
 
