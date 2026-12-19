@@ -143,9 +143,8 @@ def section_interpretation(rep: ReportContext) -> None:
         if rep.parted:
             from latris.exporters.packs import get_pack
 
-            chunks = render_reader_interpretation(
-                rep.paths, model_type=rep.model_type, opening=get_pack(rep.pack).opening
-            )
+            opening = get_pack(rep.pack).opening if rep.pack else ()
+            chunks = render_reader_interpretation(rep.paths, model_type=rep.model_type, opening=opening)
             for i, name in enumerate(("interpretation", "interpretation_analysis", "interpretation_confidence")):
                 if i:
                     rep.begin(name)
