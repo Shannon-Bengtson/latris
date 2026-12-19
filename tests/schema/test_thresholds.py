@@ -67,6 +67,17 @@ def test_a_threshold_has_its_own_id_kind_and_the_provenance_fields() -> None:
     assert (t.origin, t.checked, t.source_id) == ("human-direct", None, None)
 
 
+def test_when_it_was_recorded_is_read_from_its_id_and_never_stored() -> None:
+    """SCHEMA_NOTES.md → "What the schema deliberately does NOT carry": no creation time beside a ULID."""
+    from latris.schema.ids import id_timestamp
+
+    t = _threshold()
+    assert not {"at", "created_at"} & set(t.model_dump())
+    assert id_timestamp(t.id).tzinfo is not None
+    with pytest.raises(ValidationError):
+        _threshold(at="2026-01-01T00:00:00Z")
+
+
 @pytest.mark.parametrize("bad", [
     {"direction": "over"}, {"value": float("nan")}, {"value": float("inf")}, {"time": float("inf")},
     {"reason": "The council said so."},  # no free-text reason of its own: that is an entry about it

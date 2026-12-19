@@ -2465,13 +2465,13 @@ reasoning recorded)
 ### `latris decision add Hold the model to the city's published target --rationale It is the line the health team reports against. --target threshold_01KE6S0GAGA4X3V222WV477Z83`
 
 ```
-logged decision decision_01KE6S0GAJV5B52JX38H8G5PR1 · commit 7e49160307
+logged decision decision_01KE6S0GAHA0FSHZKJXJF147HY · commit 7e49160307
 ```
 
 ### `latris question add Is the target an annual mean or a daily peak? --target threshold_01KE6S0GAGA4X3V222WV477Z83`
 
 ```
-logged question question_01KE6S0GAKRZ7H10VWHTTFD6YT · commit c7d39a86f1
+logged question question_01KE6S0GAJV5B52JX38H8G5PR1 · commit c7d39a86f1
 ```
 
 ### `latris threshold show threshold_01KE6S0GAGA4X3V222WV477Z83`
@@ -2506,17 +2506,17 @@ levels' isn't one: no node matches 'Congestion levels'
 
 ```
 added decision threshold Respiratory Health above -1 
-(threshold_01KE6S0GAMRWF59D8Q18BTWEWC) · commit 44d444fe51
+(threshold_01KE6S0GAKRZ7H10VWHTTFD6YT) · commit 44d444fe51
   Say where the number comes from, naming it by that ID: `latris evidence add 
 <id> value <key>`, `latris assumption add "…" --target <id>` or `latris decision
 add "…" --target <id>`.
 ```
 
-### `latris threshold remove threshold_01KE6S0GAMRWF59D8Q18BTWEWC`
+### `latris threshold remove threshold_01KE6S0GAKRZ7H10VWHTTFD6YT`
 
 ```
-removed decision threshold threshold_01KE6S0GAMRWF59D8Q18BTWEWC · commit 
-7181181e1b
+removed decision threshold threshold_01KE6S0GAKRZ7H10VWHTTFD6YT · commit 
+44d4e4cd7f
 ```
 
 

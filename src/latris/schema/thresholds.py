@@ -7,6 +7,8 @@ person has checked it) and entries can be about it (``schema/targets.py``), so t
 an assumption behind it or the decision that set it are evidence, an assumption and a decision about
 the threshold, never fields of its own.
 
+When one was recorded is read from its ID (``schema.ids.id_timestamp``), never stored.
+
 Thresholds are stored with the project (``ProjectFoundation.decision_thresholds``). Design:
 ``docs/engineering/SCHEMA_NOTES.md`` → "Decision thresholds".
 """
@@ -14,12 +16,11 @@ Thresholds are stored with the project (``ProjectFoundation.decision_thresholds`
 from __future__ import annotations
 
 import math
-from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import field_validator
 
-from latris.schema.common import HumanActor, Provenanced, now_utc
+from latris.schema.common import HumanActor, Provenanced
 
 ThresholdDirection = Literal["above", "below"]
 
@@ -37,7 +38,6 @@ class DecisionThreshold(Provenanced):
     description: str = ""  # what the threshold is, in the person's words
     author: HumanActor
     agent: str | None = None  # the AI that wrote it, when one did
-    at: datetime = Field(default_factory=now_utc)
 
     @field_validator("value", "time")
     @classmethod
