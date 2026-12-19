@@ -107,6 +107,7 @@ def _check(table, columns, order, by, every, gaps, name):
     if every is not None:
         wide = _wide(table[order])
         _tolerance(wide, _step(wide, every, 1, order, name), name)
+        _check_anchored(table[order], every, order, name)
     elif gaps == "refuse":
         _check_even(table, order, groups, name)
     return groups
@@ -134,6 +135,21 @@ def _step(values, every, count, order, name):
     raise ValueError(f"{name}: every= needs an order column of dates or numbers; {order!r} holds {values.dtype}")
 
 
+def _check_anchored(values, every, order, name):
+    """Refuse dates that don't sit where ``every`` steps to: with every='1MS' (month starts), a step
+    back from 15 February is 1 February, never 15 January, so every row would follow a gap."""
+    if not pd.api.types.is_datetime64_any_dtype(values):
+        return
+    offset = pd.tseries.frequencies.to_offset(every)
+    off = values[~values.map(offset.is_on_offset)]
+    if len(off):
+        raise ValueError(
+            f"{name}: {len(off)} date(s) in {order!r} don't fall on every={every!r} (the first is "
+            f"{off.iloc[0]}), so no row would be a step from another; give a spacing the dates sit on, "
+            "or gaps='by-position' to count rows"
+        )
+
+
 def _check_even(table, order, groups, name):
     """Refuse a group whose ``order`` isn't evenly spaced (only asked when ``every`` isn't given)."""
     values = table[order]
@@ -143,6 +159,16 @@ def _check_even(table, order, groups, name):
             f"{name}: {order!r} holds {values.dtype}, so its spacing can't be checked; give "
             "gaps='by-position' to count rows"
         )
+    if pd.api.types.is_integer_dtype(values) and len(values):
+        # Whole numbers so far apart that subtracting them wraps round can't have their spacing
+        # checked: -2**63, -1 and 2**63 - 2 would pass for evenly spaced.
+        low, high = int(values.min()), int(values.max())
+        if high >= 2**62 or low <= -(2**62):
+            raise ValueError(
+                f"{name}: the numbers in {order!r} reach {high if high >= 2**62 else low}, too large for their "
+                "spacing to be checked; subtract a starting value from the column, give every= (the spacing), "
+                "or gaps='by-position' to count rows"
+            )
     ordered = table[[*groups, order]].copy()
     ordered[order] = values = _wide(values)
     ordered = ordered.sort_values([*groups, order], kind="mergesort")
@@ -164,6 +190,10 @@ def _check_even(table, order, groups, name):
 def _back(table, column, order, groups, every, count):
     """``column``'s value ``count`` steps earlier in each row's group (later when negative), in the
     table's row order and with its index; missing where the group has no such row."""
+    if count == 0:
+        # The row itself. Not looked up: adding nothing isn't always nothing (15 January plus no
+        # month-starts is 1 February), and a row is always its own.
+        return table[column].copy()
     keys = [*groups, order]
     work = table[[*keys, column]].reset_index(drop=True)
     work[order] = _wide(work[order])

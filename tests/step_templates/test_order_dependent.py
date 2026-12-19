@@ -769,3 +769,66 @@ def test_a_template_runs_as_a_copied_file(tmp_path):
         check=True,
     )
     assert done.stdout.strip() == "[nan, 3.0, 5.0]"
+
+
+# The review of the piece as handed over after round 3 (three findings).
+
+
+def test_a_row_is_always_in_its_own_window_whatever_the_spacing_adds_up_to():
+    # Month ends, stepped by month ends. The row itself was looked up as "no steps back", and with some
+    # offsets adding none isn't nothing; a row's own value is now never looked up.
+    table = pd.DataFrame({"t": pd.to_datetime(["2024-01-31", "2024-02-29", "2024-04-30"]), "x": [5.0, 7.0, 9.0]})
+    own = rolling(table, column="x", order="t", every="1ME", window=1, statistic="mean")
+    assert _same(list(own["x_rolling1_mean"]), [5, 7, 9])
+    two = rolling(table, column="x", order="t", every="1ME", window=2, statistic="sum", min_periods=1)
+    assert _same(list(two["x_rolling2_sum"]), [5, 12, 9])  # March has no row, so April stands alone
+    one_row = pd.DataFrame({"t": [pd.Timestamp("2024-01-01")], "x": [5.0]})
+    alone = rolling(one_row, column="x", order="t", every="1MS", window=1, statistic="mean")
+    assert _same(list(alone["x_rolling1_mean"]), [5])
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_dates_that_do_not_sit_on_the_spacing_are_refused(name):
+    # The review's table: 15 January with every='1MS'. Adding no month-starts to 15 January gives
+    # 1 February, so the window lost the row itself; and a step back from 15 February is 1 February,
+    # so a lag was missing on every row with nothing said. Both are refused, in words.
+    table = pd.DataFrame({"t": pd.to_datetime(["2024-01-15", "2024-02-15", "2024-03-15"]), "x": [1.0, 2.0, 3.0]})
+    with pytest.raises(ValueError, match=r"3 date\(s\) in 't' don't fall on every='1MS' \(the first is 2024-01-15"):
+        TEMPLATES[name](table, **{**NEEDS[name], "column": "x"}, order="t", every="1MS")
+    one_row = table.iloc[:1]
+    with pytest.raises(ValueError, match="don't fall on every='1MS'"):
+        rolling(one_row, column="x", order="t", every="1MS", window=1, statistic="mean")
+    # By position nothing is stepped, so the same dates are answered.
+    by_row = lag(table, column="x", order="t", gaps="by-position")
+    assert _same(list(by_row["x_lag1"]), [NAN, 1, 2])
+    # And dates with a time of day sit on a spacing of days.
+    timed = pd.DataFrame({"t": pd.to_datetime(["2024-01-15 06:30", "2024-01-16 06:30"]), "x": [1.0, 2.0]})
+    assert _same(list(lag(timed, column="x", order="t", every="1D")["x_lag1"]), [NAN, 1])
+
+
+@pytest.mark.parametrize(
+    "values, dtype",
+    [
+        ([-(2**63), -1, 2**63 - 2], "int64"),  # steps of 2**63 - 1 twice: even, but the subtraction wraps
+        ([-(2**63), 0, 2**63 - 1], "int64"),  # steps of 2**63 and 2**63 - 1: uneven, and passed for even
+        ([-(2**63), 0, 1], "int64"),  # the review's
+        ([0, 2**63, 2**64 - 2], "uint64"),
+        ([0, 1, 2**62], "int64"),
+    ],
+)
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_whole_numbers_too_far_apart_to_subtract_are_refused_when_spacing_is_checked(name, values, dtype):
+    table = pd.DataFrame({"t": pd.Series(values, dtype=dtype), "x": [1.0, 2.0, 3.0]})
+    with pytest.raises(ValueError, match="too large for their spacing to be checked|aren't evenly spaced"):
+        TEMPLATES[name](table, **{**NEEDS[name], "column": "x"}, order="t")
+    by_row = TEMPLATES[name](table, **{**NEEDS[name], "column": "x"}, order="t", gaps="by-position")
+    assert len(by_row) == 3
+
+
+def test_large_whole_numbers_within_reach_are_still_checked_for_spacing():
+    base = 10**15  # below 2**53, where whole numbers are still exact as the spacing is worked out
+    even = pd.DataFrame({"t": pd.Series([base, base + 5, base + 10], dtype="int64"), "x": [1.0, 2.0, 3.0]})
+    assert _same(list(lag(even, column="x", order="t")["x_lag1"]), [NAN, 1, 2])
+    uneven = pd.DataFrame({"t": pd.Series([base, base + 5, base + 11], dtype="int64"), "x": [1.0, 2.0, 3.0]})
+    with pytest.raises(ValueError, match="aren't evenly spaced"):
+        lag(uneven, column="x", order="t")
