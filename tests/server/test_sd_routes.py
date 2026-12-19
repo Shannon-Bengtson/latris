@@ -278,3 +278,16 @@ def test_a_failed_run_is_sent_as_it_was_computed(client, sd_bathtub_root):
     failed = result["comparison"]["scenarios"][1]
     assert failed["success"] is False and "non-finite" in failed["message"]
 
+    # What was sent, nulls included, is what the response's type says can be sent.
+    from latris.operations.specs.sd import SimulationComparison
+
+    assert any(x is None for v in failed["series"].values() for x in v)
+    assert any(c["end"] is None for c in failed["change_vs_baseline"].values())
+    assert any(s["end"] is None for s in failed["summary"].values())
+    SimulationComparison.model_validate(result["comparison"], strict=True)
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    nullable_number = {"anyOf": [{"type": "number"}, {"type": "null"}]}
+    assert schemas["ComparedRun"]["properties"]["series"]["additionalProperties"]["items"] == nullable_number
+    assert schemas["EndChange"]["properties"]["end"]["anyOf"] == nullable_number["anyOf"]
+    assert {"type": "null"} in schemas["SeriesSummary"]["properties"]["end"]["anyOf"]
+

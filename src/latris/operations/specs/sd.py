@@ -412,7 +412,8 @@ class SimulateInput(RunClock):
 
 
 class SeriesSummary(AsGiven):
-    """One variable's trajectory in one run. Nothing is given for a variable the run has no values for."""
+    """One variable's trajectory in one run. Nothing is given for a variable the run has no values for; a
+    value that isn't finite (a run that overflowed) is sent as null."""
 
     start: float | None = None
     end: float | None = None
@@ -434,10 +435,11 @@ class ScenarioChange(BaseModel):
 
 
 class EndChange(BaseModel):
-    """A variable's end value in a scenario, less its end value in the baseline."""
+    """A variable's end value in a scenario, less its end value in the baseline. A value that isn't finite
+    (a run that overflowed) is sent as null."""
 
-    end: float
-    end_pct: float | None  # null when the baseline ends at 0
+    end: float | None
+    end_pct: float | None  # also null when the baseline ends at 0
 
 
 class ComparedRun(AsGiven):
@@ -449,7 +451,7 @@ class ComparedRun(AsGiven):
     success: bool
     message: str
     warnings: list[str]
-    series: dict[str, list[float]]  # by variable ID, at the comparison's ``times``
+    series: dict[str, list[float | None]]  # by variable ID, at the comparison's ``times``; null where not finite
     summary: dict[str, SeriesSummary]
     description: str = ""
     rationale: str = ""

@@ -135,6 +135,8 @@ def _settings_set(r, sha) -> None:
 def _change(c) -> str:
     if c is None:
         return ""
+    if c.end is None:  # only in a comparison read back from JSON: computed here, a non-finite end is a float
+        return "—"
     pct = f" ({c.end_pct:+.3g}%)" if c.end_pct is not None else ""
     return f"{c.end:+.6g}{pct}"
 
