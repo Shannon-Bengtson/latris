@@ -53,7 +53,7 @@ def reads_csv_with_pandas(table):
 
 
 def loads_with_numpy(table):
-    np.loadtxt(HERE.parent / "numbers.txt")
+    np.loadtxt(HERE.parent / "numbers.txt", encoding="utf-8")
     return table
 
 
@@ -247,14 +247,14 @@ def test_coverage_can_stop_after_a_step_was_observed(tmp_path: Path) -> None:
         "outer = coverage.Coverage(data_file=None, include=['*_observe.py']); outer.start()\n"
         "inner = coverage.Coverage(data_file=None, include=['*_observe.py']); inner.start()\n"
         "with _observe.listening(pathlib.Path(sys.argv[1])) as seen:\n"
-        "    (pathlib.Path(sys.argv[1]) / 'x.txt').write_text('x')\n"
+        "    (pathlib.Path(sys.argv[1]) / 'x.txt').write_text('x', encoding='utf-8')\n"
         "inner.stop(); outer.stop()\n"
         "print([s.what for s in seen().seen])\n"
     )
     env = {**os.environ, "COVERAGE_CORE": "sysmon"}
     env.pop("COVERAGE_PROCESS_START", None)
     done = subprocess.run([sys.executable, "-c", script, str(tmp_path)], env=env, capture_output=True, text=True,
-                          timeout=60, check=False)
+                          encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "['x.txt']"
 

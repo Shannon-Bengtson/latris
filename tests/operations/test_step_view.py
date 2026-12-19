@@ -482,7 +482,7 @@ def test_a_view_runs_no_step_and_changes_nothing(root: Path) -> None:
     view = view_step("r", "s", root=root)
     assert view.comparison == "change"
     assert (len(recipes.list_runs(root=root)), store.status(root).objects) == before
-    status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True)
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, encoding="utf-8", check=True)
     assert status.stdout == ""
 
 
