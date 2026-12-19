@@ -163,3 +163,93 @@ def test_a_failed_step_exits_non_zero(root: Path, monkeypatch: pytest.MonkeyPatc
     assert "failed long: KeyError: 'minutes'" in ran.output and "stopped long-hours" in ran.output
     as_json = json.loads(runner.invoke(cli, ["--json", "data", "run", "long-hours"]).output)
     assert as_json["result"]["succeeded"] is False and as_json["result"]["steps"][0]["error"] == "KeyError: 'minutes'"
+
+
+# ── Checks, and what the runner saw a step read (#362) ─────────────────────────────────────────────────
+
+CHECKED = CODE + '''
+
+def keep_and_peek(table, *, above=0):
+    """Reads a file it was never handed."""
+    pathlib.Path(__file__).with_name("imported.txt").read_text(encoding="utf-8")
+    return table[table["hours"] > above]
+
+
+def few_teams(output, *, at_most):
+    teams = output["team"].nunique()
+    return [f"{teams} teams, more than {at_most}"] if teams > at_most else []
+'''
+
+
+def _checked(root: Path, *, at_most: int, function: str = "keep") -> None:
+    (ProjectPaths(root).data_steps_dir / "roster.py").write_text(CHECKED, encoding="utf-8")
+    recipes.create_recipe("watched", datasets={"roster": "roster"}, outputs=["per_team"], root=root, steps=[
+        {"name": "long", "run": f"steps/roster.py:{function}", "inputs": {"table": "roster"}, "params": {"above": 50},
+         "checks": [{"check": "columns-present", "params": {"columns": ["team", "hours"]}},
+                    {"run": "steps/roster.py:few_teams", "params": {"at_most": at_most}}]},
+        {"name": "per_team", "run": "steps/roster.py:count", "inputs": {"table": "long"}},
+    ])
+
+
+def test_show_lists_a_steps_checks(client: TestClient, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _checked(root, at_most=5)
+    steps = client.get("/api/data/recipes/watched").json()["steps"]
+    assert steps[0]["checks"] == [
+        {"check": "columns-present", "built_in": True, "params": {"columns": ["team", "hours"]}},
+        {"check": "steps/roster.py:few_teams", "built_in": False, "params": {"at_most": 5}},
+    ]
+    assert steps[1]["checks"] == []
+    monkeypatch.chdir(root)
+    shown = runner.invoke(cli, ["data", "recipe", "show", "watched"]).output
+    assert "check: columns-present (columns=['team', 'hours'])" in shown
+    assert "check: steps/roster.py:few_teams (at_most=5)" in shown
+
+
+def test_a_check_that_cannot_run_is_a_problem_of_its_own_kind(client: TestClient, root: Path) -> None:
+    (ProjectPaths(root).data_steps_dir / "roster.py").write_text(CHECKED, encoding="utf-8")
+    recipes.create_recipe("unset", datasets={"roster": "roster"}, outputs=["long"], root=root, steps=[
+        {"name": "long", "run": "steps/roster.py:keep", "inputs": {"table": "roster"},
+         "checks": [{"run": "steps/roster.py:few_teams"}, {"check": "in-range", "params": {"column": "hours"}}]}])
+    body = client.get("/api/data/recipes/unset/check").json()
+    assert body["ok"] is False and [p["kind"] for p in body["problems"]] == ["check", "check"]
+    assert "needs the setting 'at_most'" in body["problems"][0]["message"]
+    assert "needs minimum, maximum or both" in body["problems"][1]["message"]
+
+
+def test_data_run_says_which_checks_held(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _checked(root, at_most=5)
+    monkeypatch.chdir(root)
+    ran = runner.invoke(cli, ["data", "run", "watched"])
+    assert ran.exit_code == 0, ran.output
+    assert "2 checks held" in ran.output and "observed" not in ran.output
+    steps = json.loads(runner.invoke(cli, ["--json", "data", "run", "watched"]).output)["result"]["steps"]
+    assert [(c["check"], c["passed"], c["problems"]) for c in steps[0]["checks"]] == [
+        ("columns-present", True, []), ("steps/roster.py:few_teams", True, [])]
+    assert steps[0]["observed"]["seen"] == [] and steps[0]["isolated"] is False
+
+
+def test_a_failed_check_exits_non_zero_and_says_why(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _checked(root, at_most=1)
+    monkeypatch.chdir(root)
+    ran = runner.invoke(cli, ["data", "run", "watched"])
+    assert ran.exit_code == 1
+    flat = " ".join(ran.output.split())
+    assert "failed long: 1 check failed on the output: steps/roster.py:few_teams" in flat
+    assert "steps/roster.py:few_teams: 2 teams, more than 1" in flat
+    assert "the steps after it didn't run" in flat and "per_team" not in flat
+    result = json.loads(runner.invoke(cli, ["--json", "data", "run", "watched"]).output)["result"]
+    assert result["succeeded"] is False and result["outputs"] == {} and len(result["steps"]) == 1
+    assert result["steps"][0]["output"] and result["steps"][0]["succeeded"] is False
+
+
+def test_data_run_prints_what_a_step_was_seen_to_read(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _checked(root, at_most=5, function="keep_and_peek")
+    monkeypatch.chdir(root)
+    ran = runner.invoke(cli, ["data", "run", "watched"])
+    assert ran.exit_code == 0, ran.output
+    flat = " ".join(ran.output.split())
+    assert "observed beyond what it was handed: file data/steps/imported.txt (read)" in flat
+    assert "not everything the step read" in flat
+    steps = json.loads(runner.invoke(cli, ["--json", "data", "run", "watched"]).output)["result"]["steps"]
+    assert steps[0]["observed"]["seen"] == [{"kind": "file", "what": "data/steps/imported.txt", "mode": "read"}]
+    assert steps[1]["observed"]["seen"] == []

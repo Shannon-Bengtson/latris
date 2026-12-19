@@ -271,3 +271,46 @@ def test_a_hook_that_cannot_read_an_event_drops_it(tmp_path: Path) -> None:
         sys.audit("socket.connect", None)
         sys.audit("subprocess.Popen")
     assert [s.kind for s in observed().seen] == ["network", "process"]
+
+
+def test_events_are_read_as_what_they_say(tmp_path: Path) -> None:
+    """The events themselves, raised by hand: nothing is opened, started or connected to."""
+    with _observe.listening(tmp_path) as observed:
+        sys.audit("open", str(tmp_path / "a.txt").encode(), "r", None)  # a path in bytes, a mode and no flags
+        sys.audit("open", tmp_path / "b.txt", "a+", None)
+        sys.audit("open", 7, "r", 0)  # a file descriptor is no path
+        sys.audit("os.system", "curl --user me:secret https://example.org")
+        sys.audit("os.fork")
+        sys.audit("os.spawn", 0, "/usr/bin/convert", ["convert", "a.png"], None)
+        sys.audit("socket.getaddrinfo", "example.org", 443, 0, 0, 0)
+        sys.audit("socket.connect", None, "/run/some.sock")
+        sys.audit("import", "json", None, None, None, None)  # not something a record lists
+    assert [(s.kind, s.what, s.mode) for s in observed().seen] == [
+        ("file", "a.txt", "read"),
+        ("file", "b.txt", "write"),
+        ("process", "curl", None),
+        ("process", "(a copy of this process)", None),
+        ("process", "/usr/bin/convert", None),
+        ("network", "example.org:443", None),
+        ("network", "/run/some.sock", None),
+    ]
+
+
+def test_pythons_own_files_and_devices_are_not_reads(tmp_path: Path) -> None:
+    import os
+
+    with _observe.listening(tmp_path) as observed:
+        sys.audit("open", os.__file__, "r", os.O_RDONLY)
+        sys.audit("open", str(Path(os.__file__).parent / "encodings" / "aliases.txt"), "r", os.O_RDONLY)
+        sys.audit("open", str(tmp_path / "__pycache__" / "x.bin"), "r", os.O_RDONLY)
+        sys.audit("open", str(tmp_path / "helper.py"), "r", os.O_RDONLY)
+        if os.name == "posix":
+            sys.audit("open", "/dev/null", "w", os.O_WRONLY)
+            sys.audit("open", "/proc/cpuinfo", "r", os.O_RDONLY)
+    assert observed().seen == []
+
+
+def test_two_steps_are_never_observed_at_once(tmp_path: Path) -> None:
+    with _observe.listening(tmp_path), pytest.raises(RuntimeError), _observe.listening(tmp_path):
+        pass
+    assert not _observe.is_listening()

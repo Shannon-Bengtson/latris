@@ -102,7 +102,10 @@ def _pythons_own_folders() -> tuple[str, ...]:
 
 
 def _under(path: str, folders: tuple[str, ...]) -> bool:
-    return any(path == folder or path.startswith(folder.rstrip(os.sep) + os.sep) for folder in folders)
+    """Whether *path* is one of *folders* or inside one (compared as the platform compares file names)."""
+    path = os.path.normcase(path)
+    return any(path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+               for folder in map(os.path.normcase, folders))
 
 
 def _text(value: Any) -> str | None:
