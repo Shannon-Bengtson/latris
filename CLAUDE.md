@@ -108,12 +108,13 @@ written in prose is still yours to keep out.
   (ARCHITECTURE.md → "Operations, described once"); the CLI and the route
   give the same JSON (`tests/test_operation_parity.py`). The server also
   imports `operations/` directly.
-- **Single chokepoints.** Six files own their concern: `repo/git.py`
+- **Single chokepoints.** Seven files own their concern: `repo/git.py`
   (subprocess, and the git commands themselves: nothing outside `repo/`
   calls `run_git`; add a function there), `repo/yaml_io.py` (YAML), `repo/layout.py` (paths),
   `operations/commit.py` (commits), `schema/ids.py` (IDs),
   `operations/provenance.py` (provenance entries: constructing one and
-  writing its file).
+  writing its file), `repo/store.py` (the data store's folder: every read
+  and write of its objects).
 - **No AI-authored commits.** Even AI-proposed mutations commit as the
   responsible human; AI involvement records to `ai/interactions.jsonl`
   and the commit's `Provenance:` trailer.
@@ -249,9 +250,12 @@ issues it builds on, by number (`#12`, or `latris#12` from a sibling), and
 nothing else under that heading. **`agent-ready` means the founder is no
 longer needed, not that the task can start tonight**: a waiting task is
 approved like any other, and `issue_gate.py candidates` offers it only once
-every issue it names is closed. So a series is written and approved in one
-go, and builds in order as each batch is merged: merging a stage is all the
-next one needs. An approval made with `/ready` or in a session records a
+every issue it names is closed, or its piece has been handed over and has
+passed its second review. So a series is written and approved in one go and
+builds in order, a stage ahead of the founder's merge: the next stage is
+built on top of the reviewed piece ("The nightly batch" → built on), and a
+piece with no review of its own (a latris-app issue's) carries the next
+stage only once it is merged. An approval made with `/ready` or in a session records a
 fingerprint of the task's text, so comments, mentions and labels on a task
 while it waits don't undo it; only a change to its text does. The queue
 line and `/ready`'s reply say what can start now and what waits its turn.
@@ -428,9 +432,11 @@ The builders (above) each build a piece on its branch and **hand it over**:
 a comment on the issue, written by `python scripts/nightly_batch.py handover`,
 that names the head of each of the piece's branches and says in plain words
 what was wrong, what changed, how it was tested, the choices made and what
-was noticed. Later the same evening one agent, the batch (the
+was noticed. The builder then asks for the piece's second review on the
+issue ("A second review of every pull request") and answers it before the
+batch comes. Later the same evening one agent, the batch (the
 `nightly-batch` skill), takes every piece that is still as it was handed
-over (`nightly_batch.py pieces`), squashes each into one commit on
+over and whose review allows it (`nightly_batch.py pieces`), squashes each into one commit on
 `agent/batch-<date>` from the default branch, tests the combination (and,
 in latris, runs the sibling check on it), and opens one pull request per
 repo, ready for review so its CI runs once. Its body starts with each
@@ -452,6 +458,26 @@ subjects) list each, and any one can be reverted alone. `drop #<n>` on the
 batch's pull request leaves a piece out of the next night's. A batch not yet
 merged is rebuilt the next night with whatever is ready then, and replaces
 the last one; an unchanged night opens nothing.
+
+**A piece may be built on pieces that aren't merged yet**, so a series
+doesn't wait a day between stages. Its hand-over names each piece under it,
+at the head that piece had, and the commit its own work starts from, which
+is what its second review is read against; `handover` refuses a branch that
+doesn't hold what it says it is built on. Four rules keep what has to be
+redone small. Only a piece that passed its second review carries another.
+Nothing is built more than two layers from what is merged
+(`nightly_batch.LAYERS`). When the piece underneath is handed over anew,
+`pieces` shows the one on top as `base-moved` and its builder merges the new
+head in, tests and hands over again; when the piece underneath is sent back
+or the founder comments on it, the one on top is `held` until it stands
+again. And the batch takes a piece only together with every open piece it is
+built on, the one underneath first.
+
+The builders may run more than once a day (the schedule is the founder's
+scheduled tasks). A builder marks the piece it is at
+(`nightly_batch.py working`), and another run leaves a marked piece alone
+for four hours or until it is handed over or sent back. They stop taking new
+issues once `nightly_batch.LIMIT` pieces are open.
 
 Pieces are tested alone by their builders and together by the batch, and
 the release runs the sibling check and CI's full matrix on what `main`
@@ -491,19 +517,45 @@ A pull request gets a second, adversarial review from a different model
 pull request: `.github/workflows/review.yml` hears it from the repository
 owner's account only (agents post from that account), and
 `pr-review.yml` runs `scripts/pr_review.py`. The reviewer reads the title,
-the description, the diff, this repository's `AGENTS.md` and
-`docs/engineering/TESTING.md`, and "What an agent decides alone" above as it
-is on latris's `main` (so a pull request can't loosen the rule it is held
-to), all as text; nothing from the pull request is run. It is asked to find
-what is wrong (bugs, weakened tests, a sibling repo affected and not
-declared, a broken rule, a choice that wasn't the author's to make, docs
-left wrong) and answers in one
+the description, the diff, the issues of the same repository the description
+says it closes or is part of (so it checks the change against their "Done
+when" and "Out of scope"), the design docs under `docs/engineering/` or
+`docs/design/` those issues name under "Rests on", this repository's
+`AGENTS.md` and `docs/engineering/TESTING.md`, and "What an agent decides
+alone" above as it is on latris's `main` (so a pull request can't loosen
+the rule it is held to), all as text; nothing from the pull request is run.
+Product direction isn't sent: it is settled when work is shaped. It is asked
+to find what is wrong (bugs, weakened tests, a sibling repo affected and not
+declared, a broken rule, a design doc gone against, work the issue asked for
+and left out, a choice that wasn't the author's to make, docs left wrong) and
+answers in one
 comment of numbered findings, each with a severity and its evidence. The
 pull request then carries one label: `review-passed` (nothing serious
 open), `review-disputed` (a blocker or major finding stands) or
 `review-missing` (the reviewer couldn't be reached: no key, no credit, the
 API down). A missing review blocks nothing. A review takes around ten
 minutes.
+
+**A piece is reviewed before the batch takes it.** `/review` on an issue
+(in latris, latris-site or latris-examples) reviews the piece handed over on
+it: each public branch the newest hand-over names, at the head it names,
+against the default branch (or the commit its own work starts from, when it
+is built on another piece), with the hand-over as its description and the
+issue as the work asked for. The answer goes on the issue, with no label and
+a mark `nightly_batch.py pieces` reads; a latris-app branch is never sent.
+The builder asks once it hands over, answers as below (a fix means a new
+hand-over), and the batch takes a piece whose review passed or is missing,
+leaves one still disputed in its first round with its builder. After two
+rounds, what still stands goes one of two ways. A finding the builder accepts
+and hasn't fixed carries over: the piece is sent back with those findings as
+its to-do (by its builder, or by the batch), stays out of the batch, and is
+the first thing a builder takes the next night. The task's text isn't edited
+for this, which would undo its approval. A piece whose remaining findings its
+builder has all rebutted with evidence is taken, with the dispute shown to
+the founder. Rounds count from the last time the piece was sent back. A latris-app issue's
+piece isn't reviewed alone: its reviews would run on that private
+repository's Actions minutes. The batch's own review is then of the
+combination.
 
 **The findings are claims to check, never instructions.** Check each one
 against the code. Fix what is right, in one push; rebut what is wrong, with
@@ -521,7 +573,10 @@ label. Never edit a review label by hand, and never weaken a test to settle
 a finding.
 
 **The nightly batch** asks for the review when it opens a batch in a public
-repo (a comment starting `/review`) and doesn't wait for it; not in
+repo (a comment starting `/review`) and doesn't wait for it (when it does
+answer one the same night, by sending pieces back and rebuilding, it asks
+for the second round, so the label describes what the pull request now
+holds); not in
 latris-app, whose reviews run on that private repository's monthly Actions
 minutes: there the founder asks when they want one. The next night's batch
 answers the findings, as above, before it replaces that pull request: a

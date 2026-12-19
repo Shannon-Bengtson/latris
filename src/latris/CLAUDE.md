@@ -13,7 +13,7 @@ plugins in `operations/formalisms/` render their report sections with
 it, never with an exporter's private helpers. `server/` is at the same
 layer as `cli/` (both consume `operations/`).
 
-## Six chokepoints
+## Seven chokepoints
 
 All access to these concerns goes through exactly one file:
 
@@ -31,6 +31,9 @@ All access to these concerns goes through exactly one file:
   `new_entry` constructs one, `append` / `save_entries` write its file in
   `provenance/`. Nothing else does either
   (`tests/operations/test_one_writer.py`)
+- `repo/store.py` — the data store, `.graph-tooling/store/`: content-addressed
+  objects outside git (docs/engineering/DATA.md → "No data in git"); nothing
+  else reads or writes its folder (`tests/repo/test_store.py`)
 
 ## Adding a new feature (end-to-end trace)
 

@@ -659,10 +659,12 @@ class _Build:
         spec, result, target_id = self.spec, self.result, self._target_id
         # Findings first: an assumption, a challenge or a decision can be about one.
         for i, f in enumerate(spec.findings if self.model_type else (), 1):  # refused by the check with no type
-            finding, _ = record_new_finding(
-                f.statement, f.category, self.model_type, detail=f.detail,
-                target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,
-            )
+            with stamped_as(f.origin):
+                finding, _ = record_new_finding(
+                    f.statement, f.category, self.model_type, detail=f.detail,
+                    target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,
+                )
+            formalisms.keep_check(f, finding.id, self.root)  # checked in the original, never here
             self.placed[("findings", i)] = finding.id
             result.findings += 1
         for a in _assumptions(spec.assumptions):
