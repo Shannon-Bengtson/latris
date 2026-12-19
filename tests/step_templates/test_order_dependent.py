@@ -931,8 +931,8 @@ def test_whole_numbers_are_stepped_exactly_at_any_size(name, kind, start):
 
 
 def test_whole_numbers_one_apart_past_2_to_the_53_are_not_the_same_step():
-    # 2**60 and 2**60 + 1025 are 1025 apart, not 1024: as floating-point numbers they would be within
-    # rounding of a step of 1024, and the second was taken for the step after the first.
+    # 2**60 and 2**60 + 1025 are 1025 apart, not 1024. As floating-point numbers the two can't be told
+    # from a step of 1024, so whole numbers this large were refused; they are matched as whole numbers.
     table = pd.DataFrame({"t": pd.Series([2**60, 2**60 + 1025], dtype="int64"), "x": [1.0, 2.0]})
     assert _same(list(lag(table, column="x", order="t", every=1024)["x_lag1"]), [NAN, NAN])
     exact = pd.DataFrame({"t": pd.Series([2**60, 2**60 + 1024], dtype="int64"), "x": [1.0, 2.0]})
@@ -940,11 +940,20 @@ def test_whole_numbers_one_apart_past_2_to_the_53_are_not_the_same_step():
     # A whole step written with a decimal point (1024.0) is the same whole step.
     assert _same(list(lag(exact, column="x", order="t", every=1024.0)["x_lag1"]), [NAN, 1])
     assert _same(list(lag(table, column="x", order="t", every=1024.0)["x_lag1"]), [NAN, NAN])
+    # With a step large enough the floating-point match was not refused, and took a near row for the
+    # step: -2**63 and -2**62 - 1 are 2**62 - 1 apart, and passed for 2**62.
+    near = pd.DataFrame({"t": pd.Series([-(2**63), -(2**62) - 1], dtype="int64"), "x": [1.0, 2.0]})
+    assert _same(list(lag(near, column="x", order="t", every=2**62)["x_lag1"]), [NAN, NAN])
+    assert _same(list(cumulative_sum(near, column="x", order="t", every=2**62)["x_cumsum"]), [1, NAN])
+    on = pd.DataFrame({"t": pd.Series([-(2**63), -(2**62)], dtype="int64"), "x": [1.0, 2.0]})
+    assert _same(list(lag(on, column="x", order="t", every=2**62)["x_lag1"]), [NAN, 1])
+    assert _same(list(cumulative_sum(on, column="x", order="t", every=2**62)["x_cumsum"]), [1, 3])
 
 
 @pytest.mark.parametrize("name", ORDER_DEPENDENT)
 def test_uneven_whole_numbers_past_2_to_the_53_are_seen_as_uneven(name):
-    # Steps of 1 and then 2: as floating-point numbers both differences round to the same.
+    # Steps of 1 and then 2: as floating-point numbers both differences round to the same, so whole
+    # numbers this large were refused whether even or not. They are subtracted as whole numbers.
     uneven = pd.DataFrame({"t": pd.Series([2**60, 2**60 + 1, 2**60 + 3], dtype="int64"), "x": [1.0, 2.0, 4.0]})
     uneven["y"] = [1.0, NAN, NAN]
     with pytest.raises(ValueError, match="aren't evenly spaced"):
