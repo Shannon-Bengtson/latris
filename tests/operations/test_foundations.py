@@ -81,3 +81,28 @@ def test_a_report_cites_a_scale_only_when_it_shows_a_result_worded_with_it(empty
     pt.set_test("Mentoring -> Attainment", "grades rise", p_if_true=0.9, p_if_false=0.3, found=True, root=root)
     pt.trace(root=root)
     assert scales() == ["probability-words-icd203"]
+
+
+def test_a_trace_recorded_with_the_old_words_brings_no_citation_for_them(empty_project_root, monkeypatch):
+    """A report shows a recorded trace with the words it was recorded with. One from before the scale
+    ("uncertain") is not worded by ICD 203, so the Methods section doesn't say it is; recorded again, it is."""
+    from latris.operations import edges, nodes, toc
+    from latris.operations import process_tracing as pt
+    from latris.operations.foundations import render_methods_section
+
+    root = empty_project_root
+    for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
+        nodes.add_node(label, kind="variable", root=root)
+        toc.set_level(label, level, root=root)
+    edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
+    pt.set_test("Mentoring -> Attainment", "grades rise", p_if_true=0.9, p_if_false=0.3, found=True, root=root)
+    with monkeypatch.context() as before:
+        before.setattr(pt, "verdict", lambda p: "uncertain")
+        pt.trace(root=root)
+    ids = lambda: [f.id for f in foundations_for_report(require_project(root))]  # noqa: E731
+    assert "toc-process-tracing" in ids()  # the method is cited
+    assert not [i for i in ids() if i.startswith("probability-words-")]  # the scale is not
+    assert "Directive 203" not in "\n".join(render_methods_section(require_project(root)))
+    pt.trace(root=root)
+    assert "probability-words-icd203" in ids()
+    assert "Directive 203" in "\n".join(render_methods_section(require_project(root)))

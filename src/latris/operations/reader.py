@@ -401,9 +401,10 @@ def spread(central: float, low: float, high: float, *, level: float = 0.95, unit
            draws: str = "runs") -> str:
     """A range in words: "most likely about 41 kt; 95 in 100 runs fall between 28 and 55".
 
-    ``level`` is the share of ``draws`` the interval holds (0.95 for a 95% interval), given as a count.
-    The three numbers are rounded alike (:func:`rounded`), so the central one stays between the ends;
-    "about" marks a central value that was rounded.
+    ``level`` is the share of ``draws`` the interval holds (0.95 for a 95% interval), given as a count
+    (:func:`count`'s, so 95.1% is "about 95 in 100"). The three numbers are rounded alike
+    (:func:`rounded`), so the central one stays between the ends; "about" marks a central value, or a
+    level, that was rounded.
     """
     lo, hi = _interval(low, high)
     mid = _decimal(central, "the central value")
@@ -415,6 +416,6 @@ def spread(central: float, low: float, high: float, *, level: float = 0.95, unit
     figures = _figures_for(lo, hi)
     shown = _to_figures(mid, figures)
     middle = f"{'' if shown == mid else 'about '}{_text(shown)}"
-    held = _count_text(share, _denominator(share)).removeprefix("about ")
+    held = _count_text(share, _denominator(share))
     return (f"most likely {unit_text.with_units(middle, units) if units else middle}; {held} {draws} fall between "
             f"{_text(_to_figures(lo, figures))} and {_text(_to_figures(hi, figures))}")

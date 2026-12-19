@@ -152,11 +152,14 @@ The rules, each a constant or a few lines in the module:
   `counts` (no word: the count and the percentage). **Adding a scale is one
   entry there**: the methods registry lists each scale from it
   (`probability-words-<id>` in `latris foundations`), and a report's Methods
-  section cites a scale only when it shows a result worded with it. The band
+  section cites a scale only when it shows a result whose words are all that
+  scale's: a trace recorded before the scale keeps the words it was recorded
+  with, and brings no citation for them. The band
   edges are tested against the published tables, written out in the test.
 
 **What uses it.** Process tracing's `verdict` (the word beside a link's
-posterior) takes the default scale's word. Nothing else calls the module yet:
+posterior) takes the default scale's word; the API lists those seven words
+as the values the field can hold. Nothing else calls the module yet:
 the results, the reports and the prompts still show the checker's form, and a
 project can't yet choose its scale. FOUNDATIONS.md → "Numbers worded for a
 reader" has the sources.

@@ -56,6 +56,18 @@ def test_the_verdict_is_the_default_scales_word(p, word):
     assert pt.verdict(p) == word
 
 
+def test_the_api_names_exactly_the_default_scales_words():
+    """The response model lists the words a verdict can be; they are the default scale's, no more or fewer."""
+    from typing import get_args
+
+    from latris.operations import reader
+    from latris.operations.specs.toc import Verdict
+
+    words = [band.word for band in reader.scale(reader.DEFAULT_SCALE).bands]
+    assert sorted(get_args(Verdict)) == sorted(words)
+    assert {pt.verdict(i / 1000) for i in range(1, 1000)} == set(words)
+
+
 def test_the_verdict_words_that_changed():
     """Before, five bands of Latris's own: very unlikely to 5%, unlikely to 25%, uncertain to 75%, likely to
     95%, very likely above. The number is the same; these are the words beside it now."""

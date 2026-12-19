@@ -14,8 +14,10 @@ describes win where the two disagree.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from functools import cache
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -735,9 +737,11 @@ def _tornado_types() -> list[str]:
 
 SCALE_PREFIX = "probability-words-"
 
-# The result kinds whose words come from a scale: a report cites a scale only when it shows one of them.
-# Every one uses the reader's form's default scale until a project can choose its own.
-_KINDS_WORDED_BY_SCALE = ("toc-process-trace",)
+# The result kinds whose words come from a scale, each with how to read the words out of its recorded
+# payload. Every one uses the reader's form's default scale until a project can choose its own.
+_WORDS_OF_KIND: dict[str, Callable[[dict[str, Any]], list[str]]] = {
+    "toc-process-trace": lambda payload: [lk.get("verdict") for lk in payload.get("links") or []],
+}
 
 
 def _scale_entries() -> tuple[Foundation, ...]:
@@ -752,11 +756,20 @@ def _scale_entries() -> tuple[Foundation, ...]:
                  for s in reader.SCALES.values())
 
 
-def _scales_shown(present_kinds: set[str]) -> set[str]:
-    """The ids of the scale entries a report with these result kinds relies on."""
+def _scales_shown(results: Iterable[Any]) -> set[str]:
+    """The ids of the scale entries a report showing these results relies on: a scale is cited only when
+    every word a shown result carries is one of its own. A result recorded before its kind took its words
+    from a scale still shows the words it was recorded with, and brings no citation for them."""
     from latris.operations import reader
 
-    return {f"{SCALE_PREFIX}{reader.DEFAULT_SCALE}"} if present_kinds & set(_KINDS_WORDED_BY_SCALE) else set()
+    scale = reader.scale(reader.DEFAULT_SCALE)
+    own = {band.word for band in scale.bands}
+    for res in results:
+        read = _WORDS_OF_KIND.get(res.run.result_kind)
+        words = read(res.payload) if read and isinstance(res.payload, dict) else []
+        if words and set(words) <= own:
+            return {f"{SCALE_PREFIX}{scale.id}"}
+    return set()
 
 
 @cache
@@ -862,7 +875,7 @@ def foundations_for_report(paths: ProjectPaths, *, model_type: str | None = None
 
     out: list[Foundation] = []
     seen: set[str] = set()
-    scales = _scales_shown(present_kinds)
+    scales = _scales_shown(results)
     for f in _resolved():
         if f.id.startswith(SCALE_PREFIX):
             include = f.id in scales

@@ -215,6 +215,10 @@ def test_a_range_in_words():
             == "most likely 0.50; 50 in 100 draws fall between 0.25 and 0.75")
     assert (reader.spread(41.27, 41.1, 41.4, level=0.995)
             == "most likely about 41.3; 995 in 1,000 runs fall between 41.1 and 41.4")
+    # a level that isn't a whole count is "about", like any other count
+    assert reader.spread(41.0, 28.0, 55.0, level=0.951) == "most likely 41; about 95 in 100 runs fall between 28 and 55"
+    assert (reader.spread(41.0, 28.0, 55.0, level=2 / 3, draws="draws")
+            == "most likely 41; about 67 in 100 draws fall between 28 and 55")
 
 
 def test_a_range_refuses_what_it_cannot_say():
@@ -293,6 +297,23 @@ def test_property_icd203_words_a_probability_and_its_complement_alike(p):
     mirror |= {v: k for k, v in mirror.items()}
     shown = reader.whole_percent(p)
     assert reader.word((100 - shown) / 100) == mirror[reader.word(shown / 100)]
+
+
+@PROPERTY
+@given(st.floats(min_value=0.0, max_value=1.0, exclude_min=True, exclude_max=True))
+@example(0.95)
+@example(0.951)
+@example(0.9999999)
+def test_property_a_ranges_level_is_said_as_its_count_is(level):
+    """The share of runs an interval holds is a count like any other: "about" when it was rounded, and
+    the same words :func:`count` gives, so a 95.1% interval is never passed off as 95 in 100 exactly."""
+    said = reader.spread(41.0, 28.0, 55.0, level=level)
+    held = said.removeprefix("most likely 41; ").removesuffix(" runs fall between 28 and 55")
+    assert reader.count(level).startswith(f"{held} (")
+    exact = Decimal(repr(level))
+    if "than" not in held:
+        counted, out_of = (_number(x) for x in re.fullmatch(r"(?:about )?([\d,]+) in ([\d,]+)", held).groups())
+        assert ("about" in held) == (counted != exact * out_of)
 
 
 @PROPERTY

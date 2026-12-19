@@ -278,6 +278,12 @@ def tests(inp: NoInput, ctx: OpContext) -> TocJudgements:
 
 
 
+# The word beside a link's posterior: the seven of the reader's form's default scale, ICD 203
+# (operations/reader.py; tests/operations/test_process_tracing.py holds the two lists together).
+Verdict = Literal["almost no chance", "very unlikely", "unlikely", "roughly even chance", "likely", "very likely",
+                  "almost certain"]
+
+
 class TraceTest(BaseModel):
     """A test on a link: how telling it is, whether it was found, and the likelihood ratio it applied."""
 
@@ -310,7 +316,7 @@ class TraceLink(BaseModel):
     prior_source: str | None
     tests: list[TraceTest]
     posterior: float
-    verdict: str  # the word for the posterior, from a scale of probability words (operations/reader.py)
+    verdict: Verdict
     pending: list[TracePending]
 
 
