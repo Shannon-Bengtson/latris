@@ -12,9 +12,10 @@ its place, so a folder remote can be read by eye and copied with any tool. Two k
 Both keep the store's promises on arrival: an object is written under a temporary name, read back and
 hashed there, and moved to its name only when it is whole and is the object it claims to be. So a remote
 never holds a partial object under a fingerprint, and one that arrived changed is refused, never kept.
-A folder's move is one step. A filesystem library's may be a copy and a delete; when that fails part-way
-the part under the object's name is removed, and if even that can't be done (the place is unreachable) the
-error says so and ``data store verify`` on a clone that pulls it refuses the object.
+A folder's move is one step. A filesystem library's may be a copy and a delete; when that fails, what is
+under the object's name is hashed: bytes that are the object stay (another copy of the project may have
+pushed it at the same moment), and anything else is removed. If even that can't be done (the place is
+unreachable) the move's error is raised, and a pull of what was left refuses it by its hash.
 An object read *from* a remote is checked by the local store as it arrives (``store.receive``).
 
 This module reads and writes the remote's place only. The local store's folder is ``repo/store.py``'s.
@@ -172,6 +173,26 @@ class _FilesystemRemote:
     def has(self, fingerprint: str) -> bool:
         return bool(self._do("read", self._fs.isfile, self._object(fingerprint)))
 
+    def _settle_failed_move(self, fingerprint: str, target: str) -> bool:
+        """After a move into *target* failed: whether the object is there, whole, all the same.
+
+        Not every filesystem moves in one step: one that copies and then deletes can stop with part of
+        the object under its name, and that part is removed. But the remote is shared, so another copy
+        of the project may have published the same object in the meantime: whatever is under the name
+        is hashed first, and bytes that are the object are kept, whoever put them there."""
+        try:
+            if not self._fs.exists(target):
+                return False
+            there = hashlib.sha256()
+            for chunk in self._blocks(target):
+                there.update(chunk)
+            if there.hexdigest() == fingerprint_hex(fingerprint):
+                return True
+            self._fs.rm(target)
+        except Exception:  # noqa: BLE001 - the place can't be reached to look or to clean up: the move's error stands
+            return False
+        return False
+
     def read(self, fingerprint: str) -> Iterator[bytes]:
         if not self.has(fingerprint):
             raise MissingObjectError(fingerprint)
@@ -207,12 +228,8 @@ class _FilesystemRemote:
                 try:
                     self._do("write to", self._fs.mv, tmp, target)
                 except BaseException:
-                    # Not every filesystem moves in one step: one that copies and then deletes can stop
-                    # with part of the object under its name. It wasn't there before, so take it away.
-                    with contextlib.suppress(Exception):
-                        if self._fs.exists(target):
-                            self._fs.rm(target)
-                    raise
+                    if not self._settle_failed_move(fingerprint, target):
+                        raise
         finally:
             with contextlib.suppress(Exception):
                 if self._fs.exists(tmp):

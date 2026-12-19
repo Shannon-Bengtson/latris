@@ -193,3 +193,45 @@ def test_a_move_that_fails_part_way_leaves_no_object_under_its_name(
     remote.write(fp, iter([data]))  # and it can be sent again, whole
     assert b"".join(remote.read(fp)) == data
     remote._fs.rm(remote._base, recursive=True)
+
+
+def test_a_failed_move_never_removes_an_object_another_writer_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A remote is shared. Two pushes can both find an object absent; when one's move then fails after the
+    other's has put the whole object in place, that object is the one asked for and must stay."""
+    pytest.importorskip("fsspec")
+    remote = store_remote.open_remote("memory://remote-two-writers", tmp_path)
+    data = b"published by the other writer first"
+    fp = _sha(data)
+
+    def beaten_to_it(source: str, target: str, **_kw: object) -> None:
+        with remote._fs.open(target, "wb") as out:  # the other writer's move lands, whole
+            out.write(data)
+        raise FileExistsError("the target is already there")
+
+    monkeypatch.setattr(remote._fs, "mv", beaten_to_it)
+    remote.write(fp, iter([data]))  # the object is there and is the one asked for: nothing to refuse
+    monkeypatch.undo()
+    assert remote.has(fp) and b"".join(remote.read(fp)) == data
+    assert _everything_at(remote, tmp_path) == [remote._object(fp)]  # and no temporary file of ours
+    remote._fs.rm(remote._base, recursive=True)
+
+
+def test_a_failed_move_that_cannot_be_looked_into_raises_the_moves_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("fsspec")
+    remote = store_remote.open_remote("memory://remote-unreachable", tmp_path)
+    data = b"whole object"
+
+    def gone(*_a: object, **_kw: object) -> None:
+        raise OSError("the place stopped answering")
+
+    monkeypatch.setattr(remote._fs, "mv", gone)
+    real_exists = remote._fs.exists
+    monkeypatch.setattr(remote._fs, "exists", lambda path, **kw: gone() if "/objects/" in path else real_exists(path))
+    with pytest.raises(store_remote.RemoteError, match="the place stopped answering"):
+        remote.write(_sha(data), iter([data]))
+    monkeypatch.undo()
+    remote._fs.rm(remote._base, recursive=True)
