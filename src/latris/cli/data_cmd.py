@@ -101,9 +101,9 @@ def _store_status(s: Any) -> None:
     console.print(f"[bold]{escape(s.location)}[/bold]: {s.objects} object{'' if s.objects == 1 else 's'}, "
                   f"{_size(s.total_bytes)}")
     if not s.needed:
-        console.print("[dim]the project refers to no stored objects[/dim]")
+        console.print("[dim]the current commit refers to no stored objects[/dim]")
         return
-    console.print(f"the project refers to {s.needed} object{'' if s.needed == 1 else 's'}; "
+    console.print(f"the current commit refers to {s.needed} object{'' if s.needed == 1 else 's'}; "
                   + (f"[yellow]{len(s.missing)} missing here[/yellow] (`latris data pull`)" if s.missing
                      else "all are here"))
     for fp in s.missing:
@@ -147,7 +147,7 @@ def _transferred(verb: str, there: str, source: str) -> Any:
     def show(t: Any) -> None:
         n = len(t.copied)
         console.print(f"[green]{verb}[/green] {n} object{'' if n == 1 else 's'} · {t.already_there} already "
-                      f"{there} · the project refers to {t.needed} · remote {escape(t.remote)}")
+                      f"{there} · the commit refers to {t.needed} · remote {escape(t.remote)}")
         for fp in t.missing:
             console.print(f"  [yellow]missing[/yellow] {escape(fp)}: not {source} either")
         for r in t.refused:

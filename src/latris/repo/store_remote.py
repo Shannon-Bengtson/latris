@@ -12,6 +12,9 @@ its place, so a folder remote can be read by eye and copied with any tool. Two k
 Both keep the store's promises on arrival: an object is written under a temporary name, read back and
 hashed there, and moved to its name only when it is whole and is the object it claims to be. So a remote
 never holds a partial object under a fingerprint, and one that arrived changed is refused, never kept.
+A folder's move is one step. A filesystem library's may be a copy and a delete; when that fails part-way
+the part under the object's name is removed, and if even that can't be done (the place is unreachable) the
+error says so and ``data store verify`` on a clone that pulls it refuses the object.
 An object read *from* a remote is checked by the local store as it arrives (``store.receive``).
 
 This module reads and writes the remote's place only. The local store's folder is ``repo/store.py``'s.
@@ -201,7 +204,15 @@ class _FilesystemRemote:
             _arrived(fingerprint, sent.hexdigest(), landed.hexdigest())
             if not self.has(fingerprint):
                 self._do("write to", self._fs.makedirs, target.rsplit("/", 1)[0], exist_ok=True)
-                self._do("write to", self._fs.mv, tmp, target)
+                try:
+                    self._do("write to", self._fs.mv, tmp, target)
+                except BaseException:
+                    # Not every filesystem moves in one step: one that copies and then deletes can stop
+                    # with part of the object under its name. It wasn't there before, so take it away.
+                    with contextlib.suppress(Exception):
+                        if self._fs.exists(target):
+                            self._fs.rm(target)
+                    raise
         finally:
             with contextlib.suppress(Exception):
                 if self._fs.exists(tmp):

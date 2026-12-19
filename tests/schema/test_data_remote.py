@@ -19,7 +19,7 @@ def test_a_place_round_trips(tmp_path: Path, location: str) -> None:
     path = tmp_path / "remote.yaml"
     dump_model(DataRemote(location=location), path)
     assert load_model(DataRemote, path) == DataRemote(location=location)
-    assert path.read_text(encoding="utf-8").strip() == f"location: {location}".strip() or location in path.read_text()
+    assert path.read_text(encoding="utf-8") == f"location: {location}\n"
 
 
 def test_the_place_is_trimmed() -> None:

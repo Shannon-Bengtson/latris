@@ -1,8 +1,9 @@
 """Pushing and pulling the objects a project needs (``operations/data_remote.py``; #361).
 
 Nothing refers to a stored object until recipes and datasets do (#358, #363), so these tests give the
-project a referrer of their own: a committed file ``data/needs.txt`` with one fingerprint per line. That
-is the extension point the real ones use (``data_remote.REFERRERS``).
+project a referrer of their own: a committed file ``data/needs.txt`` with one fingerprint per line, read
+from the current commit as the real ones will be. That is the extension point they use
+(``data_remote.REFERRERS``).
 """
 
 from __future__ import annotations
@@ -32,9 +33,18 @@ def _sha(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def _needs(root: Path) -> list[str]:
-    listed = root / "data" / "needs.txt"
-    return listed.read_text(encoding="utf-8").split() if listed.exists() else []
+NEEDS = "data/needs.txt"
+
+
+def _needs(commit: data_remote.Committed) -> list[str]:
+    return (commit.read_text(NEEDS) or "").split()
+
+
+def _refer_to(root: Path, fingerprints: list[str], *, commit: bool = True) -> None:
+    """Make ``data/needs.txt`` name *fingerprints*, and commit it (unless told to leave it uncommitted)."""
+    (root / NEEDS).write_text("".join(f"{fp}\n" for fp in fingerprints), encoding="utf-8")
+    if commit:
+        auto_commit(root, subject="Refer to stored objects", paths=[root / NEEDS])
 
 
 @pytest.fixture(autouse=True)
@@ -47,8 +57,7 @@ def project(empty_project_root: Path) -> Path:
     """A project that refers to three objects, holds all three, and names a folder remote beside it."""
     root = empty_project_root
     fingerprints = [store.put_bytes(root, data) for data in OBJECTS]
-    (root / "data" / "needs.txt").write_text("\n".join(fingerprints) + "\n", encoding="utf-8")
-    auto_commit(root, subject="Refer to three objects", paths=[root / "data" / "needs.txt"])
+    _refer_to(root, fingerprints)
     data_remote.set_remote("../remote", root=root)
     return root
 
@@ -78,12 +87,12 @@ def test_a_project_that_refers_to_nothing_needs_nothing(empty_project_root: Path
 
 
 def test_needed_objects_are_each_named_once_in_order(project: Path) -> None:
-    (project / "data" / "needs.txt").write_text("\n".join([_sha(b"b"), _sha(b"a"), _sha(b"b")]), encoding="utf-8")
+    _refer_to(project, [_sha(b"b"), _sha(b"a"), _sha(b"b")])
     assert data_remote.needed_objects(project) == sorted({_sha(b"a"), _sha(b"b")})
 
 
 def test_a_referrer_that_names_no_fingerprint_is_refused(project: Path) -> None:
-    (project / "data" / "needs.txt").write_text("not-a-fingerprint\n", encoding="utf-8")
+    _refer_to(project, ["not-a-fingerprint"])
     with pytest.raises(ValueError, match="not a fingerprint"):
         data_remote.needed_objects(project)
 
@@ -101,6 +110,36 @@ def test_the_remote_is_committed_configuration(empty_project_root: Path) -> None
     assert data_remote.get_remote(root=root) == remote
     again, sha = data_remote.set_remote("s3://bucket/volunteers", root=root)
     assert sha is None and again == remote  # naming it again commits nothing
+
+
+def test_setting_the_remote_always_leaves_it_committed(empty_project_root: Path) -> None:
+    """``remote set`` says "unchanged" only when the commit already names this remote: a file written by
+    hand, edited, or unreadable is written again and committed."""
+    root = empty_project_root
+    file = root / "data" / "remote.yaml"
+
+    file.write_text("location: ../by-hand\n", encoding="utf-8")  # never committed
+    remote, sha = data_remote.set_remote("../by-hand", root=root)
+    assert sha and not git.is_dirty(root) and git.show_file(root, "HEAD", "data/remote.yaml") == "location: ../by-hand\n"
+
+    file.write_text("location: ../edited\n", encoding="utf-8")  # committed as one thing, edited to another
+    remote, sha = data_remote.set_remote("../edited", root=root)
+    assert sha and not git.is_dirty(root) and data_remote.get_remote(root=root) == remote
+
+    file.write_text("location: ../drifted\n", encoding="utf-8")  # setting it back to what the commit says
+    remote, sha = data_remote.set_remote("../edited", root=root)
+    assert sha is None and not git.is_dirty(root) and file.read_text(encoding="utf-8") == "location: ../edited\n"
+
+    for broken in ("location: [not, a, place\n", "password: hunter2\n", ""):
+        file.write_text(broken, encoding="utf-8")
+        remote, _ = data_remote.set_remote("../mended", root=root)
+        assert not git.is_dirty(root) and data_remote.get_remote(root=root) == remote
+        assert git.show_file(root, "HEAD", "data/remote.yaml") == "location: ../mended\n"
+        data_remote.set_remote("../edited", root=root)
+
+    file.unlink()  # deleted and not committed
+    remote, sha = data_remote.set_remote("../edited", root=root)
+    assert sha is None and not git.is_dirty(root) and data_remote.get_remote(root=root) == remote
 
 
 def test_a_credential_is_never_written(empty_project_root: Path) -> None:
@@ -153,10 +192,27 @@ def test_a_second_push_and_a_second_pull_copy_nothing(project: Path, tmp_path: P
 def test_push_sends_only_what_the_remote_lacks(project: Path) -> None:
     data_remote.push(root=project)
     new = store.put_bytes(project, b"a fourth object")
-    with open(project / "data" / "needs.txt", "a", encoding="utf-8") as fh:
-        fh.write(new + "\n")
+    _refer_to(project, [*data_remote.needed_objects(project), new])
     pushed = data_remote.push(root=project)
     assert pushed.copied == [new] and pushed.already_there == 3
+
+
+def test_what_is_needed_is_read_from_the_commit_not_the_working_files(project: Path, tmp_path: Path) -> None:
+    """An edit nobody has committed sends no data anywhere, and asks for none."""
+    committed = data_remote.needed_objects(project)
+    uncommitted = store.put_bytes(project, b"named only in an edit that isn't committed")
+    _refer_to(project, [*committed, uncommitted], commit=False)
+    assert data_remote.needed_objects(project) == committed
+    pushed = data_remote.push(root=project)
+    assert sorted(pushed.copied) == committed and pushed.needed == 3
+    assert not _remote_object(project, uncommitted).exists()
+
+    # The other way: a reference deleted in the working files, still in the commit, is still needed.
+    (project / NEEDS).unlink()
+    assert data_remote.needed_objects(project) == committed
+    # And a file the commit never had gives nothing.
+    assert data_remote.Committed(project).read_text("data/absent.txt") is None
+    assert {"data/needs.txt", "data/remote.yaml"} <= set(data_remote.Committed(project).files("data"))
 
 
 def test_push_leaves_alone_what_the_project_does_not_refer_to(project: Path) -> None:
@@ -196,9 +252,7 @@ def test_an_object_corrupted_here_is_refused_on_push(project: Path) -> None:
 
 def test_an_object_neither_side_holds_is_missing(project: Path, tmp_path: Path) -> None:
     gone = _sha(b"referred to, held nowhere")
-    with open(project / "data" / "needs.txt", "a", encoding="utf-8") as fh:
-        fh.write(gone + "\n")
-    auto_commit(project, subject="Refer to a fourth", paths=[project / "data" / "needs.txt"])
+    _refer_to(project, [*data_remote.needed_objects(project), gone])
     pushed = data_remote.push(root=project)
     assert not pushed.ok and pushed.missing == [gone] and len(pushed.copied) == 3
 
@@ -232,32 +286,24 @@ def test_status_says_what_the_project_needs_and_what_is_missing(project: Path, t
     there = client.get("/api/data/store").json()
     assert there["needed"] == 3 and there["missing"] == data_remote.needed_objects(project) and there["objects"] == 0
 
-    pulled = client.post("/api/data/pull", json={})
-    assert pulled.status_code == 200, pulled.text
-    assert pulled.json()["ok"] is True and len(pulled.json()["copied"]) == 3
+    assert data_remote.pull(root=clone).ok
     assert client.get("/api/data/store").json()["missing"] == []
 
 
-def test_the_remote_routes(empty_project_root: Path) -> None:
+def test_the_remote_can_be_read_through_the_api_and_changed_only_by_command(empty_project_root: Path) -> None:
+    """Showing the remote reaches nowhere, so it has a route. Setting it, pushing and pulling make the
+    machine reach a place the caller names: commands only, until #403 is answered."""
     client = TestClient(create_app(project_root=empty_project_root))
     assert client.get("/api/data/remote").json() == {"location": None, "kind": None}
-    none_yet = client.post("/api/data/push", json={})
-    assert none_yet.status_code == 422 and "data remote set" in none_yet.json()["detail"]
-
-    made = client.put("/api/data/remote", json={"location": "../remote"})
-    assert made.status_code == 200, made.text
-    assert made.json()["result"] == {"location": "../remote", "kind": "folder"} and made.json()["commit_sha"]
+    data_remote.set_remote("../remote", root=empty_project_root)
     assert client.get("/api/data/remote").json() == {"location": "../remote", "kind": "folder"}
 
-    refused = client.put("/api/data/remote", json={"location": "https://user:pw@example.org/store"})
-    assert refused.status_code == 422 and "never a credential" in refused.json()["detail"]
-    assert "pw" not in refused.text  # what was refused isn't repeated
-    assert client.get("/api/data/remote").json()["location"] == "../remote"
-
-    pushed = client.post("/api/data/push", json={})
-    assert pushed.status_code == 200
-    assert pushed.json() == {"ok": True, "remote": "../remote", "needed": 0, "copied": [], "already_there": 0,
-                             "missing": [], "refused": []}
+    for method, path in (("PUT", "/api/data/remote"), ("POST", "/api/data/remote"), ("POST", "/api/data/push"),
+                         ("POST", "/api/data/pull")):
+        refused = client.request(method, path, json={"location": "../elsewhere"})
+        assert refused.status_code in (404, 405), (method, path, refused.status_code)
+    assert data_remote.get_remote(root=empty_project_root).location == "../remote"
+    assert not (empty_project_root.parent / "elsewhere").exists()
 
 
 def test_the_commands_and_their_exit_codes(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -281,6 +327,10 @@ def test_the_commands_and_their_exit_codes(project: Path, tmp_path: Path, monkey
     assert "pulled 2 objects" in flat and "refused" in flat and bad in flat
     assert "changed on the remote" not in pulled.output
 
+    made = runner.invoke(cli, ["--json", "data", "remote", "set", "../other"])
+    assert made.exit_code == 0, made.output
+    assert json.loads(made.output)["result"] == {"location": "../other", "kind": "folder"}
+    assert json.loads(made.output)["commit_sha"]
     set_ = runner.invoke(cli, ["data", "remote", "set", "s3://key:secret@bucket/x"])
     assert set_.exit_code != 0 and "never a credential" in set_.output.replace("\n", " ")
     assert "secret" not in set_.output  # what was refused isn't repeated

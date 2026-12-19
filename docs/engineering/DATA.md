@@ -57,7 +57,8 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   is laid out as the local store is, `objects/<first 2 hex>/<remaining 62 hex>` under its place. An
   object is checked against its fingerprint as it arrives on either side, and a partial or changed
   one is never kept (`repo/store_remote.py`). "The objects a commit refers to" is one function,
-  `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends. This is the pattern DVC and Git LFS use: a pointer in git,
+  `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends;
+  it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
   keeps the history. A derived output's version is the fingerprint of the step run that made it. A

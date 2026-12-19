@@ -5,10 +5,12 @@ A project cloned elsewhere has its files and none of its data. ``pull`` fetches 
 object the project refers to and doesn't hold; ``push`` sends every one the remote lacks. Both check an
 object's fingerprint as it arrives and keep nothing that fails (``repo/store.py``, ``repo/store_remote.py``).
 
-**Which objects a project needs** is ``needed_objects``: every fingerprint the project's files, as checked
-out, refer to. Each kind of file that refers to stored objects adds one function to ``REFERRERS``; nothing
-else has to change for ``push``, ``pull`` and ``data store status`` to cover it. Nothing refers to an object
-yet: recipes' run records (#358) and datasets' registrations (#363) will.
+**Which objects a project needs** is ``needed_objects``: every fingerprint the current commit refers to.
+It is read from the commit, never from the working files, so an edit nobody has committed sends no data
+anywhere. Each kind of file that refers to stored objects adds one function to ``REFERRERS``, which reads
+the commit through a ``Committed``; nothing else has to change for ``push``, ``pull`` and ``data store
+status`` to cover it. Nothing refers to an object yet: recipes' run records (#358) and datasets'
+registrations (#363) will.
 """
 
 from __future__ import annotations
@@ -19,27 +21,47 @@ from pathlib import Path
 from typing import Literal
 
 from latris.operations.commit import auto_commit
-from latris.repo import store, store_remote
+from latris.repo import git, store, store_remote
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema.data_remote import DataRemote, is_url, validate_location
 from latris.schema.fingerprint import validate_fingerprint
 
-# What refers to stored objects: each function takes the project's root and gives the fingerprints its
+
+@dataclass(frozen=True)
+class Committed:
+    """The project's files as the current commit holds them: what a referrer reads."""
+
+    root: Path
+
+    def read_text(self, path: str) -> str | None:
+        """The text of the file at *path* (from the project's root, with forward slashes) in the current
+        commit, or ``None`` when the commit has no such file."""
+        if not git.list_files(self.root, "HEAD", [path]):
+            return None
+        return git.show_file(self.root, "HEAD", path)
+
+    def files(self, *paths: str) -> list[str]:
+        """The files the current commit holds under *paths* (folders or files), from the project's root."""
+        return git.list_files(self.root, "HEAD", list(paths))
+
+
+# What refers to stored objects: each function reads the current commit and gives the fingerprints its
 # kind of file names. Recipes and datasets add theirs here.
-REFERRERS: list[Callable[[Path], Iterable[str]]] = []
+REFERRERS: list[Callable[[Committed], Iterable[str]]] = []
 
 
 def needed_objects(root: Path) -> list[str]:
-    """Every object the project, as checked out, refers to: fingerprints, each once, in order."""
+    """Every object the current commit refers to: fingerprints, each once, in order."""
+    commit = Committed(root)
     found: set[str] = set()
     for referrer in REFERRERS:
-        found.update(validate_fingerprint(fp) for fp in referrer(root))
+        found.update(validate_fingerprint(fp) for fp in referrer(commit))
     return sorted(found)
 
 
 def missing_objects(root: Path) -> list[str]:
-    """The objects the project refers to that the local store doesn't hold."""
+    """The objects the current commit refers to that the local store doesn't hold."""
     return [fp for fp in needed_objects(root) if not store.has(root, fp)]
 
 
@@ -58,15 +80,20 @@ def kind_of(location: str) -> Literal["folder", "url"]:
 
 
 def set_remote(location: str, *, root: Path | None = None) -> tuple[DataRemote, str | None]:
-    """Name the project's remote and commit it. Returns the remote and the commit (``None`` when it was
-    already this one). The place is not opened here: ``push`` and ``pull`` say when it can't be reached."""
+    """Name the project's remote and commit it. Returns the remote and the commit (``None`` only when the
+    current commit already names this one and the file on disk is that commit's). A file that was edited by
+    hand, never committed, or can't be read is written again and committed. The place is not opened here:
+    ``push`` and ``pull`` say when it can't be reached."""
     paths = require_project(root)
     # Checked here first so that a refusal is in words and doesn't repeat what was typed: a URL refused
     # for carrying a credential mustn't be echoed into a terminal or a log.
     remote = DataRemote(location=validate_location(location))
-    if get_remote(root=paths.root) == remote:
-        return remote, None
     dump_model(remote, paths.data_remote_yaml)
+    rel = paths.data_remote_yaml.relative_to(paths.root).as_posix()
+    committed = Committed(paths.root).read_text(rel)
+    written = paths.data_remote_yaml.read_text(encoding="utf-8")
+    if committed is not None and committed.replace("\r\n", "\n") == written.replace("\r\n", "\n"):
+        return remote, None
     sha = auto_commit(paths.root, subject=f"Set the data store's remote ({kind_of(remote.location)})",
                       paths=[paths.data_remote_yaml])
     return remote, sha
@@ -109,7 +136,7 @@ class Transfer:
 
 
 def push(*, root: Path | None = None) -> Transfer:
-    """Copy to the remote every object the project refers to that the remote lacks.
+    """Copy to the remote every object the current commit refers to that the remote lacks.
 
     An object the local store lacks too is ``missing``; one whose bytes here no longer match its
     fingerprint, or that arrived changed, is ``refused`` and not kept on the remote."""
@@ -133,7 +160,7 @@ def push(*, root: Path | None = None) -> Transfer:
 
 
 def pull(*, root: Path | None = None) -> Transfer:
-    """Copy from the remote every object the project refers to that the local store lacks.
+    """Copy from the remote every object the current commit refers to that the local store lacks.
 
     An object the remote lacks too is ``missing``; one whose bytes on the remote don't match its
     fingerprint is ``refused``, and nothing of it is kept here."""

@@ -2881,7 +2881,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "store", "verify"])
     ex.note("With data outside git, a project cloned elsewhere has its files and none of its data, so the store "
             "has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the "
-            "project. Push copies to it every object the project refers to that it lacks; pull fetches the ones "
+            "project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones "
             "missing here. Each object is checked against its fingerprint as it arrives, and one that fails is "
             "refused and never kept. Nothing refers to a stored object yet, so there is nothing to copy.")
     ex.run(["data", "remote", "set", "../clean-air-data"])

@@ -678,7 +678,7 @@ latris data store status    # the data store: how many objects and their size; w
 latris data store verify    # re-hash every object; exits 1 and names each that doesn't match
 latris data remote set <url-or-path>   # name the store's remote, in a committed file: a place, never a credential
 latris data remote show
-latris data push            # copy to the remote every object the project refers to that the remote lacks
+latris data push            # copy to the remote every object the current commit refers to that the remote lacks
 latris data pull            # copy from the remote every such object that is missing here
 ```
 
@@ -698,16 +698,19 @@ needs nothing more; a URL needs the `remote` extra (`pip install "latris[remote]
 file holds a place and never a credential: a URL with a user name, a password, a query or a fragment
 is refused, and keys come from the environment or the filesystem library's own configuration.
 
-`data push` and `data pull` copy the objects the project, as checked out, refers to: `push` the ones
-the remote lacks, `pull` the ones missing here. Each object is checked against its fingerprint as it
+`data push` and `data pull` copy the objects the current commit refers to: `push` the ones
+the remote lacks, `pull` the ones missing here. What is needed is read from the commit, never from the
+working files, so an edit that isn't committed sends no data anywhere. Each object is checked against its fingerprint as it
 arrives, written under a temporary name first, and kept only when it is whole and matches, so neither
 side ever holds a partial object or one that isn't what its name says. Both answer `ok`, `remote`,
-`needed` (how many objects the project refers to), `copied` (the fingerprints that arrived now),
+`needed` (how many objects the current commit refers to), `copied` (the fingerprints that arrived now),
 `already_there` (how many the destination held), `missing` (the ones the side they were to come from
 doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
 anything is missing or refused. A second push or pull copies nothing. `data store status` adds `needed`
-and `missing` (the fingerprints the project refers to that aren't here). The routes are
-`GET`/`PUT /api/data/remote`, `POST /api/data/push` and `POST /api/data/pull`. Nothing refers to a
+and `missing` (the fingerprints the commit refers to that aren't here). `data remote show` is also
+`GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
+the machine it runs on reach a place the caller names, and whether a server should do that for whoever
+calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). Nothing refers to a
 stored object yet (recipes and datasets will), so until then there is nothing to copy.
 
 ## FCM (Fuzzy Cognitive Maps)

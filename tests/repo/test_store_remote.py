@@ -116,3 +116,80 @@ def test_a_url_with_a_pattern_character_is_refused(tmp_path: Path) -> None:
     pytest.importorskip("fsspec")
     with pytest.raises(store_remote.RemoteError, match="pattern"):
         store_remote.open_remote("memory://data[2024]/x", tmp_path)
+
+
+# ── Arrival, checked: what landed is read back, and a publication that fails leaves nothing ───────────────
+
+
+def _landed_changed(monkeypatch: pytest.MonkeyPatch, remote: store_remote.Remote) -> None:
+    """Make what is read back from the remote's temporary file differ from what was sent, as a place that
+    damaged the bytes on the way in would."""
+    if isinstance(remote, store_remote._FolderRemote):
+        real = store_remote._blocks
+        monkeypatch.setattr(store_remote, "_blocks", lambda path: (chunk[::-1] for chunk in real(path)))
+    else:
+        real_blocks = remote._blocks
+        monkeypatch.setattr(remote, "_blocks", lambda path: (chunk[::-1] for chunk in real_blocks(path)))
+
+
+def _everything_at(remote: store_remote.Remote, tmp_path: Path) -> list[str]:
+    """Every file the remote's place holds, objects and temporary files alike."""
+    if isinstance(remote, store_remote._FolderRemote):
+        return _files(tmp_path / "remote") if (tmp_path / "remote").exists() else []
+    return sorted(remote._fs.find(remote._base)) if remote._fs.exists(remote._base) else []
+
+
+def test_bytes_damaged_on_the_way_in_are_refused_and_nothing_is_kept(
+    remote: store_remote.Remote, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = b"sent whole, landed changed"
+    fp = _sha(data)
+    _landed_changed(monkeypatch, remote)
+    with pytest.raises(store.CorruptObjectError, match="arrived on the remote changed") as refused:
+        remote.write(fp, iter([data]))
+    assert refused.value.fingerprint == fp
+    monkeypatch.undo()
+    assert not remote.has(fp)
+    assert _everything_at(remote, tmp_path) == []
+
+
+def test_a_write_cut_short_leaves_no_file_of_any_kind(remote: store_remote.Remote, tmp_path: Path) -> None:
+    def cut() -> Iterator[bytes]:
+        yield b"half"
+        raise ConnectionError("the line dropped")
+
+    with pytest.raises(ConnectionError):
+        remote.write(_sha(b"half and half"), cut())
+    assert _everything_at(remote, tmp_path) == []
+
+
+def test_a_refused_object_leaves_no_file_of_any_kind(remote: store_remote.Remote, tmp_path: Path) -> None:
+    with pytest.raises(store.CorruptObjectError):
+        remote.write(_sha(b"what it should be"), iter([b"something else"]))
+    assert _everything_at(remote, tmp_path) == []
+
+
+def test_a_move_that_fails_part_way_leaves_no_object_under_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not every filesystem moves in one step. One that copies, then deletes, can stop with part of the
+    object already under its fingerprint; that part must not stay, or a later push would take it as there."""
+    pytest.importorskip("fsspec")
+    remote = store_remote.open_remote("memory://remote-move-fails", tmp_path)
+    data = b"whole object"
+    fp = _sha(data)
+
+    def half_a_move(source: str, target: str, **_kw: object) -> None:
+        with remote._fs.open(target, "wb") as out:
+            out.write(data[:5])
+        raise OSError("the copy stopped")
+
+    monkeypatch.setattr(remote._fs, "mv", half_a_move)
+    with pytest.raises(store_remote.RemoteError, match="the copy stopped"):
+        remote.write(fp, iter([data]))
+    monkeypatch.undo()
+    assert not remote.has(fp)
+    assert _everything_at(remote, tmp_path) == []
+    remote.write(fp, iter([data]))  # and it can be sent again, whole
+    assert b"".join(remote.read(fp)) == data
+    remote._fs.rm(remote._base, recursive=True)

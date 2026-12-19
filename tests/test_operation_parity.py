@@ -505,7 +505,18 @@ def _sd(root: Path) -> None:
     upload_dataset(csv, name="levels", root=root)
 
 
-CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) for i in range(len(op.example_inputs()))]
+# The operations that are commands only, and why: everything else has a route too. It only grows by a
+# decision (CLAUDE.md → "What an agent decides alone"), and an entry leaves when its route is added.
+NO_ROUTE = {
+    "data.remote.set": "it names a folder or URL the machine will reach; whether a server does that for its callers is #403",
+    "data.push": "the machine writes objects to a place the remote names; over the API that is #403's question",
+    "data.pull": "the machine reads objects from a place the remote names; over the API that is #403's question",
+}
+
+CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) if op.route is not None
+         for i in range(len(op.example_inputs()))]
+COMMAND_ONLY_CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) if op.route is None
+                      for i in range(len(op.example_inputs()))]
 
 
 @pytest.fixture
@@ -631,9 +642,27 @@ def _differences(a: Any, b: Any, at: str = "") -> list[str]:
 
 
 def test_every_operation_has_a_command_a_route_and_an_example() -> None:
-    """The parity above covers every operation: none is on one surface only, and each has an example."""
-    assert [n for n, op in OPERATIONS.items() if op.route is None] == []
+    """The parity above covers every operation: none is on one surface only but the ones ``NO_ROUTE``
+    lists with why, and each has an example."""
+    assert sorted(n for n, op in OPERATIONS.items() if op.route is None) == sorted(NO_ROUTE)
     assert [n for n, op in OPERATIONS.items() if not op.example_inputs()] == []
+
+
+@pytest.mark.parametrize(("name", "i"), COMMAND_ONLY_CASES, ids=[f"{n}[{i}]" for n, i in COMMAND_ONLY_CASES])
+def test_a_command_with_no_route_runs_its_example_and_has_no_route(name: str, i: int, two_copies, monkeypatch) -> None:
+    """A command-only operation still gives its declared output as JSON, and the server offers no route
+    built from it."""
+    op = OPERATIONS[name]
+    cli_root, route_root = two_copies
+    monkeypatch.chdir(cli_root)
+    result = runner.invoke(cli_app, ["--json", *argv(op, dict(op.example_inputs()[i]))])
+    assert result.output.strip(), (result.exception, result.output)
+    cli = json.loads(result.output)
+    assert "error" not in cli, cli
+    assert _as_declared(op, cli if op.mutates else cli["result"]) == []
+    described = TestClient(create_app(project_root=route_root)).get("/openapi.json").json()
+    command = "/".join(op.cli[1:])
+    assert not [path for path in described["paths"] if path.rstrip("/").endswith(f"/data/{command}")], name
 
 
 def test_every_operation_has_a_place() -> None:

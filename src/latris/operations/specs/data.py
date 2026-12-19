@@ -59,7 +59,8 @@ STORE = "/api/data/store"
 
 class StoreStatus(BaseModel):
     """The project's local store: how many objects it holds and their total size, how many objects the
-    project refers to (``needed``), and which of those aren't here (``missing``; `data pull` fetches them)."""
+    current commit refers to (``needed``), and which of those aren't here (``missing``; `data pull` fetches
+    them)."""
 
     location: str  # the store's folder, from the project's root
     objects: int
@@ -88,8 +89,8 @@ class StoreVerification(BaseModel):
 @operation("data.store.status", cli="data store status", route=("GET", STORE), step=STEP, output=StoreStatus,
            examples=[{}])
 def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
-    """How many objects the data store holds and their total size; how many the project refers to, and
-    which of those are missing here."""
+    """How many objects the data store holds and their total size; how many the current commit refers to,
+    and which of those are missing here."""
     from latris.operations import data_remote
     from latris.repo import store
     from latris.repo.project import require_project
@@ -143,7 +144,7 @@ class TransferRefusal(BaseModel):
 
 
 class Transfer(BaseModel):
-    """What a push or a pull did: how many objects the project refers to (``needed``), the ones that
+    """What a push or a pull did: how many objects the current commit refers to (``needed``), the ones that
     arrived now (``copied``), how many the destination already held (``already_there``), the ones the side
     they were to come from doesn't hold (``missing``), and the ones that failed their check (``refused``).
     ``ok`` when nothing is missing or refused."""
@@ -175,7 +176,11 @@ def remote_show(inp: NoInput, ctx: OpContext) -> StoreRemote:
     return StoreRemote(location=remote.location, kind=data_remote.kind_of(remote.location))
 
 
-@operation("data.remote.set", cli="data remote set", route=("PUT", REMOTE), step=STEP, mutates=True,
+# The three below are commands only (``route=None``): each makes the machine it runs on read or write a
+# folder or a URL the caller names. On the command line that is the person's own machine. Whether a
+# server should do it for whoever calls its API is a decision (#403); ``tests/test_operation_parity.py``
+# lists them with that reason.
+@operation("data.remote.set", cli="data remote set", route=None, step=STEP, mutates=True,
            output=StoreRemote, examples=[{"location": "../volunteers-data"}])
 def remote_set(inp: StoreRemoteInput, ctx: OpContext) -> Done[StoreRemote]:
     """Name the data store's remote, in a committed file: a folder, or a URL a filesystem library reaches.
@@ -188,10 +193,10 @@ def remote_set(inp: StoreRemoteInput, ctx: OpContext) -> Done[StoreRemote]:
     return Done(StoreRemote(location=remote.location, kind=data_remote.kind_of(remote.location)), sha)
 
 
-@operation("data.push", cli="data push", route=("POST", "/api/data/push"), step=STEP, output=Transfer,
+@operation("data.push", cli="data push", route=None, step=STEP, output=Transfer,
            fails_when=lambda r: 0 if r.ok else 1, examples=[{}])
 def push(inp: NoInput, ctx: OpContext) -> Transfer:
-    """Copy to the remote every object the project refers to that the remote lacks.
+    """Copy to the remote every object the current commit refers to that the remote lacks.
 
     Each object is checked against its fingerprint on arrival, and one that fails isn't kept. Exits
     non-zero when an object is missing here too, or one was refused."""
@@ -200,10 +205,10 @@ def push(inp: NoInput, ctx: OpContext) -> Transfer:
     return _transfer(data_remote.push(root=ctx.root))
 
 
-@operation("data.pull", cli="data pull", route=("POST", "/api/data/pull"), step=STEP, output=Transfer,
+@operation("data.pull", cli="data pull", route=None, step=STEP, output=Transfer,
            fails_when=lambda r: 0 if r.ok else 1, examples=[{}])
 def pull(inp: NoInput, ctx: OpContext) -> Transfer:
-    """Copy from the remote every object the project refers to that the local store lacks.
+    """Copy from the remote every object the current commit refers to that the local store lacks.
 
     Each object is checked against its fingerprint on arrival, and one that fails isn't kept. Exits
     non-zero when the remote lacks an object, or one was refused."""
