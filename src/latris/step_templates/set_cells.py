@@ -53,16 +53,16 @@ def _fits(series: pd.Series, value: object) -> bool:
     if _missing(value):
         return True
     dtype = series.dtype
+    # pandas' own tests of a single value, so that NumPy's numbers and true/false count as Python's do.
+    whole, decimal = pd.api.types.is_integer(value), pd.api.types.is_float(value)
     if pd.api.types.is_bool_dtype(dtype):
-        return isinstance(value, bool)
+        return pd.api.types.is_bool(value)
     if pd.api.types.is_integer_dtype(dtype):
-        return (isinstance(value, int) and not isinstance(value, bool)) or (
-            isinstance(value, float) and value.is_integer()
-        )
+        return whole or (decimal and float(value).is_integer())
     if pd.api.types.is_float_dtype(dtype):
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
+        return whole or decimal
     if pd.api.types.is_datetime64_any_dtype(dtype):
-        if isinstance(value, (bool, int, float)):
+        if whole or decimal or pd.api.types.is_bool(value):
             return False
         try:
             pd.Timestamp(value)

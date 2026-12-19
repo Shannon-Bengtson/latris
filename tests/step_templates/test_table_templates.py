@@ -409,6 +409,38 @@ def test_fill_value():
     assert run(fill_value, t, column="s", value="none")["s"].tolist() == ["a", "none", ""]  # "" isn't missing
 
 
+def test_fill_value_on_dates_and_categories():
+    """The second review of the piece, round 1, finding 2: a date column took any text (and became a
+    column of mixed values), and a value outside the categories failed inside pandas."""
+    t = pd.DataFrame(
+        {
+            "d": pd.to_datetime(["2020-01-01", None, "2020-03-01"]),
+            "c": pd.Categorical(["u", None, "v"], categories=["u", "v"]),
+        }
+    )
+    for value in ("2021-05-06", pd.Timestamp("2021-05-06")):
+        out = run(fill_value, t, column="d", value=value)
+        assert out["d"].tolist() == [pd.Timestamp("2020-01-01"), pd.Timestamp("2021-05-06"), pd.Timestamp("2020-03-01")]
+        assert out["d"].dtype == t["d"].dtype
+    out = run(fill_value, t, column="c", value="v")
+    assert out["c"].tolist() == ["u", "v", "v"] and out["c"].dtype == t["c"].dtype
+    for column, wrong in (("d", "soon"), ("d", 3), ("d", True), ("c", "w"), ("c", 1)):
+        with pytest.raises(ValueError, match="doesn't fit"):
+            fill_value(t, column=column, value=wrong)
+
+
+def test_fill_value_takes_numpy_numbers():
+    t = pd.DataFrame({"n": pd.array([1, None, 3], dtype="Int64"), "x": [1.5, NAN, 3.5], "ok": [True, None, False]})
+    t["ok"] = t["ok"].astype("boolean")
+    assert run(fill_value, t, column="n", value=np.int64(7))["n"].tolist() == [1, 7, 3]
+    assert run(fill_value, t, column="n", value=np.float64(7.0))["n"].tolist() == [1, 7, 3]
+    assert run(fill_value, t, column="x", value=np.float32(0.5))["x"].tolist() == [1.5, 0.5, 3.5]
+    assert run(fill_value, t, column="ok", value=np.bool_(True))["ok"].tolist() == [True, True, False]
+    for column, wrong in (("n", np.float64(7.5)), ("n", np.bool_(True)), ("ok", np.int64(1)), ("x", np.bool_(True))):
+        with pytest.raises(ValueError, match="doesn't fit"):
+            fill_value(t, column=column, value=wrong)
+
+
 # ── Columns named like a helper (second review of #378) ─────────────────
 
 

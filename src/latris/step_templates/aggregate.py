@@ -63,6 +63,8 @@ def aggregate(
         raise ValueError(f"by must name columns of the table; not columns: {unknown}.")
     if statistic not in _STATISTICS:
         raise ValueError(f"statistic must be one of {list(_STATISTICS)}, not {statistic!r}.")
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if shape not in ("rows", "groups"):
         raise ValueError(f"shape must be 'rows' or 'groups', not {shape!r}.")
     if isinstance(ddof, bool) or not isinstance(ddof, int) or ddof < 0:
@@ -85,8 +87,6 @@ def aggregate(
             raise ValueError(f"into {name!r} is one of the by columns. Give another name.")
         return stat.rename(name).reset_index()
     name = into or f"{column}_{statistic}_by_{'_'.join(keys)}"
-    if not isinstance(overwrite, bool):
-        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if name in table.columns and not overwrite:
         raise ValueError(f"A column named {name!r} exists. Give another name as into, or pass overwrite=True.")
     rows = pd.MultiIndex.from_frame(table[keys]) if len(keys) > 1 else pd.Index(table[keys[0]])

@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import inspect
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -63,6 +64,12 @@ CASES = [
     ("fill_value", T, {"column": "t", "value": 1}, "doesn't fit"),
     ("fill_value", T, {"column": "s", "value": 1}, "doesn't fit"),
     ("fill_value", pd.DataFrame({"n": [1, 2]}), {"column": "n", "value": 1.5}, "doesn't fit"),
+    ("fill_value", KEYED, {"column": "d", "value": "soon"}, "doesn't fit"),
+    ("fill_value", KEYED, {"column": "d", "value": 3}, "doesn't fit"),
+    ("fill_value", KEYED, {"column": "c", "value": "w"}, "doesn't fit"),
+    ("fill_value", KEYED, {"column": "ok", "value": 1}, "doesn't fit"),
+    ("fill_value", T, {"column": "a", "value": NAN}, "Give value"),
+    ("fill_value", T, {"column": "a", "value": pd.NA}, "Give value"),
     ("filter_rows", T, {"column": "zz", "test": "eq", "value": 1}, "No column named"),
     ("filter_rows", T, {"column": "a", "test": "like", "value": 1}, "test must be"),
     ("filter_rows", T, {"column": "a", "test": "isin", "value": 1}, "list of the values"),
@@ -272,6 +279,13 @@ def test_each_copy_of_fits(module):
         for missing in (None, NAN, pd.NA, pd.NaT):
             assert fits(KEYED[column], missing), (column, missing)
     assert not fits(KEYED["n"], [NAN])  # a list isn't a missing value
+    # NumPy's numbers and true/false fit as Python's do (pandas hands them out of every table)
+    assert fits(KEYED["n"], np.int64(4)) and fits(KEYED["n"], np.float64(4.0)) and fits(KEYED["x"], np.int32(4))
+    assert fits(KEYED["x"], np.float32(4.5)) and fits(KEYED["ok"], np.bool_(True))
+    assert not fits(KEYED["n"], np.float64(4.5)) and not fits(KEYED["n"], np.bool_(True))
+    assert not fits(KEYED["x"], np.bool_(False)) and not fits(KEYED["ok"], np.int64(1))
+    assert not fits(KEYED["d"], np.int64(3)) and not fits(KEYED["d"], np.bool_(True))
+    assert not fits(KEYED["n"], 1 + 0j) and not fits(KEYED["x"], 1 + 0j)
 
 
 @pytest.mark.parametrize("module", _modules_with("_matches"))
@@ -343,3 +357,13 @@ def test_one_hot_keep_column_must_be_true_or_false():
             one_hot(T, column="s", keep_column=wrong)
     assert "s" in one_hot(T, column="s", keep_column=True).columns
     assert "s" not in one_hot(T, column="s", keep_column=False).columns
+
+
+def test_aggregate_checks_overwrite_whatever_the_shape():
+    """The second review of the piece, round 1, finding 1: ``shape="groups"`` returned before the check."""
+    aggregate = importlib.import_module("latris.step_templates.aggregate").aggregate
+    for shape in ("rows", "groups"):
+        for wrong in ("no", 1, None):
+            with pytest.raises(ValueError, match="overwrite must be True or False"):
+                aggregate(T, by="s", column="a", statistic="sum", shape=shape, overwrite=wrong)
+        assert len(aggregate(T, by="s", column="a", statistic="sum", shape=shape, overwrite=False)) == 3

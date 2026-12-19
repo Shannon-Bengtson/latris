@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -145,3 +146,29 @@ def test_a_key_is_never_a_missing_value(table, missing):
         add_rows(table, key="site", rows=[{"site": missing}], rationale="w")
     with pytest.raises(ValueError, match="key can't be missing"):
         set_cells(table, key="site", edits=[{"key": missing, "column": "count", "value": 1}], rationale="w")
+
+
+def test_hand_edits_take_numpy_numbers(table):
+    """The second review of the piece, round 1, finding 3: a value read out of another table is NumPy's."""
+    row = {"site": "D", "year": np.int64(2022), "count": np.int64(4), "depth": np.float64(2.5), "ok": np.bool_(True)}
+    out = run(add_rows, table, key="site", rows=[row], rationale="found later")
+    assert out.iloc[3][["year", "count", "depth", "ok"]].tolist() == [2022, 4, 2.5, True]
+    assert [str(out[c].dtype) for c in ("year", "count", "depth", "ok")] == ["int64", "int64", "float64", "bool"]
+    edits = [
+        {"key": "B", "column": "count", "value": np.int64(20)},
+        {"key": "B", "column": "depth", "value": np.int64(3)},
+        {"key": "B", "column": "ok", "value": np.bool_(True)},
+    ]
+    out = run(set_cells, table, key="site", edits=edits, rationale="recount")
+    assert out.loc[1, ["count", "depth", "ok"]].tolist() == [20, 3.0, True]
+    assert [str(out[c].dtype) for c in ("count", "depth", "ok")] == ["int64", "float64", "bool"]
+    for column, wrong in (("count", np.float64(2.5)), ("count", np.bool_(True)), ("ok", np.int64(1))):
+        with pytest.raises(ValueError, match="doesn't fit"):
+            set_cells(table, key="site", edits=[{"key": "B", "column": column, "value": wrong}], rationale="w")
+        with pytest.raises(ValueError, match="doesn't fit"):
+            add_rows(table, key="site", rows=[{"site": "E", column: wrong}], rationale="w")
+    # a key given as NumPy's number finds the row a Python number does
+    out = run(
+        set_cells, table, key="year", edits=[{"key": np.int64(2021), "column": "count", "value": 9}], rationale="w"
+    )
+    assert out["count"].tolist() == [1, 2, 9]
