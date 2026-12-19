@@ -375,8 +375,7 @@ def _check_wiring(step: Step, check: StepCheck, contract: Contract) -> list[str]
     parameter and its settings as keyword-only ones."""
     where = f"{check.function}() in data/{check.file}"
     out: list[str] = []
-    needs = [name for name, required in contract.data.items() if required]
-    if not contract.data or len(needs) > 1:
+    if len(contract.data) != 1:
         out.append(f"{where} must take the step's output as its one ordinary parameter (it takes: "
                    f"{_listed(contract.data)}); settings are keyword-only, after a *")
     for name in check.params:
@@ -425,12 +424,13 @@ def _run_checks(
             except Exception as exc:  # noqa: BLE001 - whatever a project's check raises is its failure
                 problems = [f"the check raised {type(exc).__name__}: {exc}"]
             else:
-                if isinstance(found, list | tuple) and all(isinstance(item, str) for item in found):
+                if isinstance(found, list) and all(isinstance(item, str) for item in found):
                     problems = list(found)
                 else:
-                    problems = ["the check returned "
-                                f"{'nothing' if found is None else type(found).__name__}, not a list of problems "
-                                "in words (an empty list when it holds)"]
+                    what = ("nothing" if found is None else "a list that isn't all text" if isinstance(found, list)
+                            else f"a {type(found).__name__}")
+                    problems = [f"the check returned {what}, not a list of problems in words (an empty list "
+                                "when it holds)"]
         results.append(CheckResult(check=check.name, params=dict(check.params), passed=not problems,
                                    problems=problems))
     return results

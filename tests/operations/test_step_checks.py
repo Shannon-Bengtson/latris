@@ -147,6 +147,8 @@ def test_a_check_is_a_built_in_one_or_a_function_and_not_both() -> None:
     ({"check": "in-range", "params": {"column": "x"}}, "needs minimum, maximum or both"),
     ({"check": "in-range", "params": {"column": "x", "minimum": "low"}}, "needs minimum as a number"),
     ({"check": "in-range", "params": {"column": "x", "minimum": True}}, "needs minimum as a number"),
+    ({"check": "in-range", "params": {"column": "x", "maximum": 10 ** 400}}, "needs maximum as a number"),
+    ({"check": "in-range", "params": {"column": "x", "maximum": float("inf")}}, "needs maximum as a number"),
     ({"check": "in-range", "params": {"column": "x", "minimum": 2, "maximum": 1}}, "above maximum"),
 ])
 def test_settings_that_cannot_run_are_named(check: dict, says: str) -> None:
@@ -214,6 +216,22 @@ def spoils(output):
 
 def two_tables(output, other):
     return []
+
+
+def a_spare_table(output, other=None):
+    return []
+
+
+def no_table():
+    return []
+
+
+def returns_a_tuple(output):
+    return ()
+
+
+def returns_numbers(output):
+    return [3]
 
 
 async def waits(output):
@@ -325,6 +343,10 @@ def test_a_check_compares_with_the_input_as_it_was_handed_over(root: Path) -> No
     ({"run": "steps/rain.py:at_most", "params": {"column": "rain", "limit": 1}}, ["2 values of rain are over 1"]),
     ({"run": "steps/rain.py:raises"}, ["the check raised KeyError: 'snow'"]),
     ({"run": "steps/rain.py:forgets_to_return"}, None),
+    ({"run": "steps/rain.py:returns_a_tuple"},
+     ["the check returned a tuple, not a list of problems in words (an empty list when it holds)"]),
+    ({"run": "steps/rain.py:returns_numbers"},
+     ["the check returned a list that isn't all text, not a list of problems in words (an empty list when it holds)"]),
 ])
 def test_a_check_of_the_projects_own_fails_with_what_it_says(root: Path, check: dict, says: list[str] | None) -> None:
     _recipe(root, [check])
@@ -352,6 +374,9 @@ def test_a_check_cannot_change_what_is_stored(root: Path) -> None:
     ({"run": "steps/missing.py:f"}, "there is no file data/steps/missing.py"),
     ({"run": "steps/rain.py:waits"}, "is async"),
     ({"run": "steps/rain.py:two_tables"}, "must take the step's output as its one ordinary parameter"),
+    ({"run": "steps/rain.py:a_spare_table"}, "must take the step's output as its one ordinary parameter"),
+    ({"run": "steps/rain.py:no_table"}, "must take the step's output as its one ordinary parameter"),
+    ({"check": "in-range", "params": {"column": "rain", "maximum": 10 ** 400}}, "needs maximum as a number"),
     ({"run": "steps/rain.py:at_most", "params": {"column": "rain"}}, "needs the setting 'limit'"),
     ({"run": "steps/rain.py:no_negative_rain", "params": {"limit": 1}}, "setting 'limit' names no keyword-only parameter"),
     ({"run": "elsewhere/outside.py:f"}, "isn't under data/steps/"),

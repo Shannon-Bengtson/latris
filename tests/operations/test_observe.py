@@ -264,6 +264,20 @@ def test_beyond_the_limit_things_are_counted_not_listed(tmp_path: Path, monkeypa
     assert len(seen.seen) == 3 and seen.more == 2
 
 
+def test_beyond_the_limit_each_thing_is_still_counted_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_observe, "LIMIT", 1)
+    for name in ("first", "again", "other"):
+        (tmp_path / f"{name}.txt").write_text("x", encoding="utf-8")
+    with _observe.listening(tmp_path) as observed:
+        (tmp_path / "first.txt").read_text(encoding="utf-8")
+        for _ in range(10):
+            (tmp_path / "again.txt").read_text(encoding="utf-8")
+        (tmp_path / "other.txt").read_text(encoding="utf-8")
+        (tmp_path / "first.txt").read_text(encoding="utf-8")  # listed already: not one more
+    seen = observed()
+    assert [s.what for s in seen.seen] == ["first.txt"] and seen.more == 2
+
+
 def test_a_hook_that_cannot_read_an_event_drops_it(tmp_path: Path) -> None:
     """Raising inside an audit hook would stop the call it was told about."""
     with _observe.listening(tmp_path) as observed:

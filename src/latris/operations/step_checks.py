@@ -68,7 +68,14 @@ def _names(value: Any) -> list[str] | None:
 
 
 def _number(value: Any) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+    """Whether *value* is a number a column's values can be compared with: not true or false, not infinite or
+    NaN, and not a whole number too large to be a float (a YAML file can hold one)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
 
 
 def _against(check: StepCheck, step: Step) -> tuple[str | None, str | None]:

@@ -155,14 +155,14 @@ class _Listener:
         self._root = os.path.realpath(root)
         self._own = _pythons_own_folders()
         self.seen: dict[tuple[str, str, str | None], Seen] = {}
-        self.more = 0
+        self._beyond: set[tuple[str, str, str | None]] = set()  # seen past the limit: counted, once each
 
     def _note(self, kind: str, what: str, mode: str | None = None) -> None:
         key = (kind, what, mode)
         if key in self.seen:
             return
         if len(self.seen) >= LIMIT:
-            self.more += 1
+            self._beyond.add(key)
             return
         self.seen[key] = Seen(kind=kind, what=what, mode=mode)  # type: ignore[arg-type]
 
@@ -199,7 +199,7 @@ class _Listener:
             self._note("network", address or "(an address)")
 
     def observation(self) -> Observation:
-        return Observation(seen=list(self.seen.values()), more=self.more)
+        return Observation(seen=list(self.seen.values()), more=len(self._beyond))
 
 
 @contextlib.contextmanager
