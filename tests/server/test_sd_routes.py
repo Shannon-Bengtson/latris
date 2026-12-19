@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -247,3 +249,32 @@ def test_simulate_comparison_is_typed_and_sends_what_was_computed(client, sd_bat
     schemas = client.get("/openapi.json").json()["components"]["schemas"]
     assert schemas["Simulation"]["properties"]["comparison"] == {"$ref": "#/components/schemas/SimulationComparison"}
     assert "rationale" in schemas["ComparedRun"]["properties"] and "reason" not in schemas["ComparedRun"]["properties"]
+
+
+def _sent(x):
+    """A computed payload as JSON carries it: a non-finite number goes out as null."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if isinstance(x, dict):
+        return {k: _sent(v) for k, v in x.items()}
+    return [_sent(v) for v in x] if isinstance(x, list) else x
+
+
+def test_a_failed_run_is_sent_as_it_was_computed(client, sd_bathtub_root):
+    """A run that blows up (its series ends in infinities) still fits the typed comparison: every key the
+    payload holds is sent, the non-finite values as null, as before the comparison had a type."""
+    from latris.operations import sd as sd_ops
+
+    blow_up = {"final_time": 400, "dt": 1, "method": "euler"}
+    sent = client.post("/api/sd/simulate", json={**blow_up, "assignments": ["Drain Rate=-1000"], "record": False})
+    assert sent.status_code == 200
+    result = sent.json()["result"]
+    assert result["success"] is False
+
+    computed, runs = sd_ops.simulate_scenarios([], ["Drain Rate=-1000"], **blow_up, root=sd_bathtub_root)
+    assert [r.result.success for r in runs] == [True, False]
+    assert any(not math.isfinite(x) for v in computed["scenarios"][1]["series"].values() for x in v)
+    assert result["comparison"] == _sent(computed)
+    failed = result["comparison"]["scenarios"][1]
+    assert failed["success"] is False and "non-finite" in failed["message"]
+
