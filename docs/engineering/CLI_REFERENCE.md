@@ -708,7 +708,7 @@ that names no parameter (`unknown_parameter`), a setting wired as data or the re
 required parameter given nothing (`missing_parameter`), a name that refers to nothing (`unknown_name`), a
 step name used twice (`duplicate_step`), a step named like a dataset (`ambiguous_name`), steps that form
 a cycle (`cycle`), a recipe with no outputs (`no_outputs`), a file or function that isn't there, or a
-file under `data/steps/` named like a module Python already has, such as `json.py` (`step_file`: a
+file or folder under `data/steps/` named like a module Python already has, such as `json.py` (`step_file`: a
 step's file can import a helper beside it, and an import couldn't tell the two apart).
 
 `data run` refuses a recipe that doesn't pass that check before anything runs (exit 2). Otherwise it

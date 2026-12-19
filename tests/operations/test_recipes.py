@@ -468,18 +468,85 @@ def test_a_step_file_named_like_a_module_python_already_has_is_refused(root: Pat
     monkeypatch.setitem(sys.modules, "amounts", other)  # loaded from somewhere else, before the run
     _, problems = recipes.check("grown", root)
     assert [(p.step, p.kind) for p in problems] == [(None, "step_file")]
-    assert "data/steps/ has a file named amounts, the name of a module Python already has here" in problems[0].message
-    with pytest.raises(recipes.RecipeError, match="a file named amounts"):
+    assert "data/steps/ has a file or folder named amounts, the name of a module Python already has here" \
+        in problems[0].message
+    with pytest.raises(recipes.RecipeError, match="a file or folder named amounts"):
         recipes.run("grown", root=root)
     assert not ProjectPaths(root).data_runs_jsonl.exists() and sys.modules["amounts"] is other
 
     monkeypatch.delitem(sys.modules, "amounts")
     (steps / "json.py").write_text("WRONG = True\n", encoding="utf-8")  # an installed module's name
     _, problems = recipes.check("grown", root)
-    assert [p.kind for p in problems] == ["step_file"] and "a file named json" in problems[0].message
+    assert [p.kind for p in problems] == ["step_file"] and "a file or folder named json" in problems[0].message
     (steps / "json.py").unlink()
     outcome, _ = recipes.run("grown", root=root)
     assert outcome.succeeded and _stored(root, outcome.runs[0])["rain"].tolist()[0] == 4.0
+
+
+@pytest.mark.parametrize("with_init", [False, True])
+def test_a_helper_folder_named_like_a_package_python_already_has_is_refused(
+    root: Path, monkeypatch, tmp_path: Path, with_init: bool,
+) -> None:
+    """The same for a folder of helpers, with or without an ``__init__.py`` (a folder needs none to be
+    imported): ``from helpers.amounts import FACTOR`` would get a ``helpers`` that is loaded already, or
+    installed, and not the one beside the step."""
+    import types
+
+    steps = ProjectPaths(root).data_steps_dir
+    (steps / "helpers").mkdir()
+    (steps / "helpers" / "amounts.py").write_text("FACTOR = 2.0\n", encoding="utf-8")
+    if with_init:
+        (steps / "helpers" / "__init__.py").write_text("", encoding="utf-8")
+    marker = root.parent / "ran.txt"
+    (steps / "uses.py").write_text(
+        "from helpers.amounts import FACTOR\n\n\ndef grow(table):\n"
+        f"    open({str(marker)!r}, 'w', encoding='utf-8').write('ran')\n"
+        "    table['rain'] = table['rain'] * FACTOR\n    return table\n", encoding="utf-8")
+    recipes.create_recipe("grown", datasets={"rain": "rain"}, outputs=["grown"], root=root, steps=[
+        {"name": "grown", "run": "steps/uses.py:grow", "inputs": {"table": "rain"}}])
+    assert recipes.check("grown", root)[1] == []
+
+    def refused() -> None:
+        _, problems = recipes.check("grown", root)
+        assert [(p.step, p.kind) for p in problems] == [(None, "step_file")]
+        assert "a file or folder named helpers" in problems[0].message
+        with pytest.raises(recipes.RecipeError, match="a file or folder named helpers"):
+            recipes.run("grown", root=root)
+        assert not marker.exists() and not ProjectPaths(root).data_runs_jsonl.exists()
+
+    # Loaded already, from somewhere else: the package, and then only a module inside it.
+    other = types.ModuleType("helpers")
+    other.__path__ = [str(tmp_path / "elsewhere")]  # type: ignore[attr-defined]
+    inner = types.ModuleType("helpers.amounts")
+    inner.FACTOR = 1000.0  # type: ignore[attr-defined]
+    with monkeypatch.context() as loaded:
+        loaded.setitem(sys.modules, "helpers", other)
+        loaded.setitem(sys.modules, "helpers.amounts", inner)
+        refused()
+        assert sys.modules["helpers"] is other and sys.modules["helpers.amounts"] is inner
+    with monkeypatch.context() as loaded:
+        loaded.setitem(sys.modules, "helpers.amounts", inner)
+        refused()
+
+    # Installed, and not loaded: a regular package, and a folder with no __init__.py, on Python's path.
+    for kind in ("regular", "namespace"):
+        site = tmp_path / kind
+        (site / "helpers").mkdir(parents=True)
+        (site / "helpers" / "amounts.py").write_text("FACTOR = 1000.0\n", encoding="utf-8")
+        if kind == "regular":
+            (site / "helpers" / "__init__.py").write_text("", encoding="utf-8")
+        with monkeypatch.context() as installed:
+            installed.syspath_prepend(str(site))
+            refused()
+        for name in [m for m in sys.modules if m == "helpers" or m.startswith("helpers.")]:
+            del sys.modules[name]
+
+    # With nothing else called helpers, the folder beside the step is the one imported, and forgotten after.
+    outcome, _ = recipes.run("grown", root=root)
+    assert outcome.succeeded and _stored(root, outcome.runs[0])["rain"].tolist()[0] == 4.0
+    assert marker.exists() and not [m for m in sys.modules if m == "helpers" or m.startswith("helpers.")]
+    second, _ = recipes.run("grown", root=root)
+    assert second.runs[0].output == outcome.runs[0].output
 
 
 def test_the_same_recipe_run_twice_gives_the_same_fingerprints(root: Path) -> None:

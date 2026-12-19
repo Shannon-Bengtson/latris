@@ -376,23 +376,36 @@ def _shadowing(paths: ProjectPaths) -> list[Problem]:
     steps_dir = paths.data_steps_dir.resolve()
     if not steps_dir.is_dir():
         return []
-    out: list[Problem] = []
-    names = sorted({p.stem for p in steps_dir.glob("*.py")} | {p.parent.name for p in steps_dir.glob("*/__init__.py")})
-    for name in names:
-        if not name.isidentifier():
-            continue  # nothing can import it by name
-        loaded = sys.modules.get(name)
-        try:
-            origin = getattr(loaded, "__file__", None) if loaded is not None else getattr(
-                importlib.util.find_spec(name), "origin", None)
-            known = loaded is not None or importlib.util.find_spec(name) is not None
-        except (ImportError, ValueError):
-            continue
-        if known and not (origin and Path(origin).resolve().is_relative_to(steps_dir)):
-            out.append(Problem(None, "step_file", f"data/steps/ has a file named {name}, the name of a module "
-                                                  "Python already has here: an import of it couldn't tell the two "
-                                                  "apart; rename the file (and what imports it)"))
-    return out
+    # What an import could name there: a file, or a folder holding Python files at any depth (a folder
+    # needs no __init__.py to be imported).
+    names = {p.stem for p in steps_dir.glob("*.py")}
+    names |= {p.relative_to(steps_dir).parts[0] for p in steps_dir.glob("*/**/*.py")}
+    return [
+        Problem(None, "step_file", f"data/steps/ has a file or folder named {name}, the name of a module Python "
+                                   "already has here: an import of it couldn't tell the two apart; rename it "
+                                   "(and what imports it)")
+        for name in sorted(names) if name.isidentifier() and _known_elsewhere(name, steps_dir)
+    ]
+
+
+def _known_elsewhere(name: str, steps_dir: Path) -> bool:
+    """Whether Python already has a module called *name*, or one inside it, that isn't under *steps_dir*:
+    loaded already, or findable where modules are installed."""
+    def elsewhere(module: Any) -> bool:
+        places = [getattr(module, "__file__", None), *(getattr(module, "__path__", None) or [])]
+        return not any(place and Path(place).resolve().is_relative_to(steps_dir) for place in places)
+
+    loaded = [module for key, module in list(sys.modules.items()) if key == name or key.startswith(f"{name}.")]
+    if loaded:
+        return any(elsewhere(module) for module in loaded)
+    try:
+        spec = importlib.util.find_spec(name)
+    except (ImportError, ValueError):
+        return False
+    if spec is None:
+        return False
+    places = [spec.origin, *(spec.submodule_search_locations or [])]
+    return not any(place and Path(place).resolve().is_relative_to(steps_dir) for place in places)
 
 
 def _name_problems(recipe: Recipe, paths: ProjectPaths) -> list[Problem]:
@@ -482,8 +495,10 @@ def _step_code(paths: ProjectPaths) -> Iterator[Callable[[Step], Callable[..., A
             sys.path.remove(steps_dir)
         sys.dont_write_bytecode = wrote_bytecode
         for name in set(sys.modules) - before:
-            module_file = getattr(sys.modules[name], "__file__", None) or ""
-            if name.startswith("latris_step_") or module_file.startswith(steps_dir):
+            module = sys.modules[name]
+            # A folder with no __init__.py has no file of its own: its place is its path.
+            places = [getattr(module, "__file__", None), *(getattr(module, "__path__", None) or [])]
+            if name.startswith("latris_step_") or any(p and str(p).startswith(steps_dir) for p in places):
                 del sys.modules[name]
 
 

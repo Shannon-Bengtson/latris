@@ -31,7 +31,7 @@ steps:
 outputs: [filled]
 ```
 
-A step has a name of its own in the recipe, so one function can serve several steps. The file needs nothing from Latris and runs without it. It can import another file beside it in `data/steps/`; don't give a file there the name of a module Python already has (`json.py`, `statistics.py`), or the recipe is refused until it is renamed.
+A step has a name of its own in the recipe, so one function can serve several steps. The file needs nothing from Latris and runs without it. It can import another file beside it in `data/steps/`; don't give a file or folder there the name of a module Python already has (`json.py`, `statistics.py`), or the recipe is refused until it is renamed.
 
 ## Checking a recipe
 
