@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import numbers
+
 import pandas as pd
 
 TEMPLATE = "set_cells"
@@ -58,7 +60,7 @@ def _fits(series: pd.Series, value: object) -> bool:
     if pd.api.types.is_bool_dtype(dtype):
         return pd.api.types.is_bool(value)
     if pd.api.types.is_integer_dtype(dtype):
-        return whole or (decimal and float(value).is_integer())
+        return whole or (decimal and isinstance(value, numbers.Real) and float(value).is_integer())
     if pd.api.types.is_float_dtype(dtype):
         return whole or decimal
     if pd.api.types.is_datetime64_any_dtype(dtype):
