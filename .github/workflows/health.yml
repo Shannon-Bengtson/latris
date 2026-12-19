@@ -7,10 +7,19 @@ name: Weekly health check
 # dependencies, a suite that didn't finish in its time limit or a section that crashed, and is cancelled
 # if it outruns the job's; then it opens an issue labelled `health-check` (or comments on the open one),
 # and closes it once a run passes. Scheduled runs start from the default branch only.
+#
+# Its other job tidies the branches of the four repositories (scripts/tidy_branches.py): it deletes a
+# branch whose work is on the default branch or was closed, and lists the old ones no rule covers. What
+# it did is the report's "Branches" section, each deleted branch with the commit to restore it from.
 on:
   schedule:
     - cron: "23 19 * * 0"  # Sunday 19:23 UTC: Monday morning in Australia, ready for the week
   workflow_dispatch:
+    inputs:
+      keep_branches:
+        description: "Delete no branch: only say which would be deleted"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,8 +30,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Apart from the report's job, so the job that installs today's release of every dependency and runs
+  # the suite never holds a token that can write: this one runs two scripts of the default branch and
+  # installs nothing.
+  branches:
+    name: tidy branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write  # deletes this repository's finished branches
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # The three siblings with the token that already has Contents read and write there (CLAUDE.md →
+      # "The four repos and a release"); without it they are left alone, and the section says so.
+      # The last report is read so a second run the same week repeats what the first deleted.
+      - name: Delete finished branches, list the old ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIBLING_TOKEN: ${{ secrets.SIBLING_DISPATCH_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          KEEP: ${{ inputs.keep_branches && '--dry-run' || '' }}
+        run: |
+          gh issue list --label health-report --state open --json body --jq '.[0].body // ""' > last-report.md || true
+          python scripts/tidy_branches.py $KEEP --previous last-report.md --out branches.md \
+            --repo "$GITHUB_REPOSITORY" \
+            --repo "$OWNER/latris-app=SIBLING_TOKEN" \
+            --repo "$OWNER/latris-site=SIBLING_TOKEN" \
+            --repo "$OWNER/latris-examples=SIBLING_TOKEN" > /dev/null
+          cat branches.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the section for the report
+        if: always() && hashFiles('branches.md') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: branches-report
+          path: branches.md
+          retention-days: 90
+
   report:
     name: health report
+    needs: branches
+    if: ${{ !cancelled() }}  # the report is written whatever became of the branches
     runs-on: ubuntu-latest
     timeout-minutes: 75  # the suite stops at 40 (scripts/health_report.py), leaving time to publish
     steps:
@@ -68,6 +125,28 @@ jobs:
             --ratchet tests/wording_exceptions.txt \
             --suite-minutes tests/suite_minutes.txt \
             --out health-report.md
+
+      - name: Fetch the branches section
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: branches-report
+          path: branches-report
+
+      - name: Add the branches to the report
+        if: always() && hashFiles('health-report.md') != ''
+        run: |
+          {
+            echo
+            if [ -f branches-report/branches.md ]; then
+              cat branches-report/branches.md
+            else
+              echo "## Branches"
+              echo
+              echo "The branch tidy-up left no report this week: see the \"tidy branches\" job of the run."
+            fi
+          } >> health-report.md
 
       - name: Keep the report
         if: always()

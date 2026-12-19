@@ -322,6 +322,25 @@ Three scheduled runs look at what a push doesn't:
   `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
   what needs doing. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
+
+  The same workflow's other job tidies the branches of the four repositories
+  (`scripts/tidy_branches.py`, tested in `tests/test_tidy_branches.py`), latris with the run's own
+  token and the three others with `SIBLING_DISPATCH_TOKEN`. It **deletes** a branch only when its
+  work is provably on the default branch or was deliberately closed: it has nothing the default
+  branch lacks; or it is a piece's branch (`agent/issue-<n>` and the like) whose issue is closed,
+  the default branch has the commit carrying `Piece-branch: <the branch>`, and nothing was
+  committed to it since; or its newest pull request was merged or closed more than a week ago and
+  the branch is still at the commit that pull request ended on. It **never deletes** the default
+  branch, a protected branch, a branch with an open pull request, a piece's branch whose issue is
+  open or can't be read, or anything committed to in the last fortnight. Whatever no rule covers
+  is kept, and **listed** for a person once it is older than thirty days. The report's "Branches"
+  section says what was deleted, each with the commit it was at
+  (`git push origin <sha>:refs/heads/<name>` restores it), and what is listed; a second run the
+  same week repeats what the first deleted. The report is public, so a private repository's
+  branches are written without their commit subjects, and by name only when a machine named them
+  (a piece, a batch, a release follow-up). To see what it would do, deleting nothing:
+  `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
+  with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest, five machines, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't

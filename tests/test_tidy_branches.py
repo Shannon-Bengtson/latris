@@ -1,0 +1,308 @@
+"""The weekly branch tidy-up (``scripts/tidy_branches.py``): which branches it deletes, which it never
+does, which it lists for a person, what it writes, and that a dry run deletes nothing."""
+
+from __future__ import annotations
+
+import datetime as dt
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+_scripts = Path(__file__).resolve().parents[1] / "scripts"
+_spec = importlib.util.spec_from_file_location("tidy_branches", _scripts / "tidy_branches.py")
+assert _spec and _spec.loader
+tidy = importlib.util.module_from_spec(_spec)
+sys.modules["tidy_branches"] = tidy  # dataclasses look their module up while it is being made
+_spec.loader.exec_module(tidy)
+sys.path.remove(str(_scripts))  # the script put its own folder on the path to find its neighbours
+
+NOW = dt.datetime(2026, 12, 20, 19, 30, tzinfo=dt.UTC)
+SHA = "a" * 40
+
+
+def ago(days: float) -> dt.datetime:
+    return NOW - dt.timedelta(days=days)
+
+
+def branch(name: str = "claude/old-work", *, days: float = 20, **more) -> tidy.Branch:  # noqa: ANN003
+    return tidy.Branch(**{"repo": "latris", "name": name, "sha": SHA, "date": ago(days), "ahead": 3, **more})
+
+
+def pull(number: int = 7, *, days: float | None = 10, merged: bool = True, sha: str = SHA) -> tidy.Pull:
+    return tidy.Pull(number=number, open=days is None, ended=None if days is None else ago(days),
+                     merged=merged and days is not None, head_sha=sha)
+
+
+# --- Deleted: one per rule ------------------------------------------------------------------------
+
+def test_a_branch_with_nothing_the_default_branch_lacks_is_deleted():
+    assert tidy.decide(branch(ahead=0), NOW) == tidy.Decision("delete", "it has nothing the default branch lacks")
+
+
+def test_a_merged_pieces_branch_is_deleted_once_its_issue_is_closed():
+    piece = branch("agent/issue-93", issue="latris#93", issue_state="closed", piece_merged=ago(15))
+    assert tidy.decide(piece, NOW) == tidy.Decision(
+        "delete", "its piece is on the default branch and its issue is closed")
+
+
+@pytest.mark.parametrize(("merged", "how"), [(True, "merged"), (False, "closed")])
+def test_a_branch_whose_pull_request_ended_over_a_week_ago_is_deleted(merged, how):
+    decision = tidy.decide(branch(pulls=(pull(4, days=90, merged=False, sha="b" * 40), pull(7, merged=merged))), NOW)
+    assert decision == tidy.Decision(
+        "delete", f"its pull request #7 was {how} on 2026-12-10 and nothing was pushed since")
+
+
+# --- Never deleted: one per case, each on a branch a rule would otherwise delete -------------------
+
+DONE = {"ahead": 0, "pulls": (pull(),)}  # nothing the default branch lacks, and a pull request long merged
+
+
+def test_the_default_branch_is_never_deleted():
+    assert tidy.decide(branch("main", default=True, **DONE), NOW) == tidy.Decision("keep", "the default branch")
+
+
+def test_a_protected_branch_is_never_deleted():
+    assert tidy.decide(branch(protected=True, **DONE), NOW).action == "keep"
+
+
+def test_a_branch_with_an_open_pull_request_is_never_deleted():
+    decision = tidy.decide(branch(ahead=0, pulls=(pull(), pull(8, days=None))), NOW)
+    assert decision == tidy.Decision("keep", "it has an open pull request")
+
+
+@pytest.mark.parametrize(("state", "why"), [("open", "its issue is open"), (None, "its issue couldn't be read")])
+def test_a_pieces_branch_is_never_deleted_while_its_issue_is_open_or_unread(state, why):
+    piece = branch("agent/app-issue-12", issue="latris-app#12", issue_state=state, piece_merged=ago(15), **DONE)
+    assert tidy.decide(piece, NOW) == tidy.Decision("keep", why)
+
+
+@pytest.mark.parametrize("more", [
+    DONE,
+    {"issue": "latris#93", "issue_state": "closed", "piece_merged": ago(1)},
+])
+def test_a_branch_committed_to_in_the_last_fortnight_is_never_deleted(more):
+    assert tidy.decide(branch(days=13.9, **more), NOW) == tidy.Decision("keep", "committed to in the last 14 days")
+    assert tidy.decide(branch(days=14.1, **more), NOW).action == "delete"
+
+
+# --- What no rule covers is kept, and listed once it is old ----------------------------------------
+
+def test_a_piece_committed_to_after_it_was_merged_is_not_deleted():
+    piece = branch("agent/issue-93", days=20, issue="latris#93", issue_state="closed", piece_merged=ago(25))
+    assert tidy.decide(piece, NOW) == tidy.Decision("keep", "no rule covers it yet")
+
+
+def test_a_pieces_branch_the_default_branch_never_took_is_not_deleted():
+    piece = branch("agent/issue-93", days=40, issue="latris#93", issue_state="closed")  # closed as given up
+    assert tidy.decide(piece, NOW).action == "list"
+
+
+def test_a_branch_pushed_to_after_its_pull_request_closed_is_not_deleted():
+    assert tidy.decide(branch(pulls=(pull(sha="c" * 40),)), NOW).action == "keep"
+
+
+def test_a_pull_request_closed_this_week_deletes_nothing_yet():
+    assert tidy.decide(branch(days=20, pulls=(pull(days=6.9),)), NOW).action == "keep"
+    assert tidy.decide(branch(days=20, pulls=(pull(days=7.1),)), NOW).action == "delete"
+
+
+def test_an_older_merged_pull_request_does_not_stand_for_a_newer_one():
+    """The newest pull request decides: an old merged one says nothing about work reopened since."""
+    assert tidy.decide(branch(pulls=(pull(7), pull(9, days=2, merged=False))), NOW).action == "keep"
+
+
+def test_a_branch_whose_comparison_couldnt_be_read_is_not_taken_for_merged():
+    assert tidy.decide(branch(ahead=None), NOW).action == "keep"
+
+
+def test_an_old_branch_no_rule_covers_is_listed_not_deleted():
+    assert tidy.decide(branch(days=29), NOW) == tidy.Decision("keep", "no rule covers it yet")
+    assert tidy.decide(branch(days=31), NOW) == tidy.Decision("list", "older than 30 days and no rule covers it")
+
+
+# --- A run, against a made-up GitHub ---------------------------------------------------------------
+
+class FakeGitHub:
+    """Answers ``gh api`` for two repositories, and records what was deleted."""
+
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+        self.calls: list[tuple[str, ...]] = []
+        iso = lambda days: ago(days).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+        self.repos = {
+            "o/latris": {
+                "private": False,
+                "branches": {
+                    "main": (0, 0, "Merge"),
+                    "agent/issue-93": (20, 2, "Share links: findings keep their check"),
+                    "agent/issue-400": (20, 2, "Work on an open issue"),
+                    "claude/merged-long-ago": (40, 1, "A fix"),
+                    "claude/forgotten": (50, 4, "Half an idea | with a bar"),
+                    "claude/same-as-main": (25, 0, "Merge"),
+                },
+                "pulls": [{"number": 5, "state": "closed", "merged_at": iso(30), "closed_at": iso(30),
+                           "head": {"ref": "claude/merged-long-ago", "sha": self.sha("claude/merged-long-ago"),
+                                    "repo": {"full_name": "o/latris"}}},
+                          {"number": 6, "state": "closed", "merged_at": None, "closed_at": iso(30),
+                           "head": {"ref": "claude/forgotten", "sha": self.sha("claude/forgotten"),
+                                    "repo": {"full_name": "someone/latris"}}}],  # a fork's branch of that name
+                "commits": [{"commit": {"committer": {"date": iso(15)},
+                                        "message": "Nightly batch\n\n* One\n\nPiece-branch: agent/issue-93\n"}}],
+                "issues": {"93": "closed", "400": "open"},
+            },
+            "o/latris-app": {
+                "private": True,
+                "branches": {
+                    "master": (0, 0, "Merge"),
+                    "agent/app-issue-12": (20, 0, "A private subject"),
+                    "claude/secret-plan": (25, 0, "Another private subject"),
+                    "claude/older-secret": (60, 3, "A third private subject"),
+                },
+                "pulls": [], "commits": [], "issues": {},
+            },
+        }
+
+    @staticmethod
+    def sha(name: str) -> str:
+        return f"{abs(hash(name)):040x}"[:40]
+
+    def __call__(self, *argv: str, token: str | None = None, stdin: str | None = None) -> str:
+        import json
+        import subprocess
+        from urllib.parse import unquote
+
+        self.calls.append(argv)
+        path = argv[-1].removeprefix("repos/")
+        full = "/".join(path.split("/")[:2])
+        rest, _, query = path[len(full):].partition("?")
+        repo = self.repos[full]
+        default = next(iter(repo["branches"]))
+        page = int(dict(part.split("=") for part in query.split("&") if "=" in part).get("page", 1))
+        if "DELETE" in argv:
+            self.deleted.append(f"{full}:{unquote(rest.removeprefix('/git/refs/heads/'))}")
+            return ""
+        if rest == "":
+            return json.dumps({"private": repo["private"], "default_branch": default})
+        if rest == "/pulls":
+            return json.dumps([p for p in repo["pulls"] if p["state"] in query] if page == 1 else [])
+        if rest == "/commits":
+            return json.dumps(repo["commits"] if page == 1 else [])
+        if rest == "/branches":
+            return json.dumps([{"name": name, "protected": False, "commit": {"sha": self.sha(name)}}
+                               for name in repo["branches"]] if page == 1 else [])
+        if rest.startswith("/branches/"):
+            days, _, subject = repo["branches"][unquote(rest.removeprefix("/branches/"))]
+            return json.dumps({"commit": {"commit": {"message": subject, "committer": {
+                "date": ago(days).strftime("%Y-%m-%dT%H:%M:%SZ")}}}})
+        if rest.startswith("/compare/"):
+            return json.dumps({"ahead_by": repo["branches"][unquote(rest.split("...", 1)[1])][1]})
+        if rest.startswith("/git/refs/heads/"):
+            return json.dumps({"object": {"sha": self.sha(unquote(rest.removeprefix("/git/refs/heads/")))}})
+        if rest.startswith("/issues/"):
+            state = repo["issues"].get(rest.removeprefix("/issues/"))
+            if state is None:
+                raise subprocess.CalledProcessError(1, "gh", stderr="gh: Not Found (HTTP 404)")
+            return json.dumps({"state": state})
+        raise AssertionError(f"unexpected call: {argv}")
+
+
+@pytest.fixture
+def github(monkeypatch) -> FakeGitHub:
+    fake = FakeGitHub()
+    monkeypatch.setattr(tidy.release_report, "_gh", fake)
+    return fake
+
+
+def _repos() -> list:
+    return [tidy.Repo("o/latris"), tidy.Repo("o/latris-app", token="t")]  # noqa: S106
+
+
+def test_a_run_deletes_what_the_rules_allow_and_nothing_else(github):
+    outcome, decided = tidy.run(_repos(), NOW, dry_run=False)
+    assert sorted(github.deleted) == [
+        "o/latris-app:claude/secret-plan", "o/latris:agent/issue-93", "o/latris:claude/merged-long-ago",
+        "o/latris:claude/same-as-main",
+    ]
+    assert len(decided) == 10
+    assert [b.name for b, _ in outcome.listed] == ["claude/forgotten", "claude/older-secret"]
+    kept = {b.name: d.why for b, d in outcome.kept}
+    assert kept == {"main": "the default branch", "master": "the default branch",
+                    "agent/issue-400": "its issue is open", "agent/app-issue-12": "its issue couldn't be read"}
+    assert any("latris-app" in item and "can read issues" in item for item in outcome.unread)
+
+
+def test_a_dry_run_decides_the_same_and_deletes_nothing(github):
+    outcome, decided = tidy.run(_repos(), NOW, dry_run=True)
+    assert github.deleted == [] and not any("DELETE" in call for call in github.calls)
+    assert len(outcome.deleted) == 4
+    lines = tidy.every_decision(decided, outcome.private).splitlines()
+    assert len(lines) == 10 and sum(line.startswith("delete") for line in lines) == 4
+    assert tidy.section(outcome, NOW, dry_run=True).splitlines()[2].startswith("Would delete 4 branch(es)")
+
+
+def test_a_branch_that_moved_while_the_run_read_it_is_left(github, monkeypatch):
+    monkeypatch.setattr(FakeGitHub, "sha", staticmethod(lambda name, seen=[]: (seen.append(name), f"{len(seen):040x}")[1]))
+    outcome, _ = tidy.run([tidy.Repo("o/latris")], NOW, dry_run=False)
+    assert github.deleted == [] and outcome.deleted == []
+    assert any("it moved while this ran" in item for item in outcome.unread)
+
+
+def test_a_repository_that_cant_be_read_is_left_alone_and_said(github):
+    github.repos["o/latris"] = {}  # every question about it fails
+    outcome, _ = tidy.run(_repos(), NOW, dry_run=False)
+    assert github.deleted == ["o/latris-app:claude/secret-plan"]
+    assert any(item.startswith("latris: the repository couldn't be read") for item in outcome.unread)
+
+
+# --- What is written -------------------------------------------------------------------------------
+
+def test_the_report_says_what_was_deleted_with_the_commit_to_restore_it_from(github):
+    outcome, _ = tidy.run(_repos(), NOW, dry_run=False)
+    text = tidy.section(outcome, NOW)
+    assert text.startswith("## Branches\n\nDeleted 4 branch(es)")
+    assert "git push origin <sha>:refs/heads/<name>" in text
+    row = (f"| latris | `agent/issue-93` | `{github.sha('agent/issue-93')}` | its piece is on the default branch "
+           "and its issue is closed | 2026-12-20 |")
+    assert row in text.splitlines()
+    assert "**For a person to look at**: 2 branch(es) older than 30 days" in text
+    assert "| latris | `claude/forgotten` |" in text and "Half an idea \\| with a bar" in text
+    assert "Kept 4: 2 (the default branch); " in text
+
+
+def test_a_private_repositorys_names_and_subjects_are_not_written(github):
+    """The report is public: a private repository's branch is named only when a machine named it."""
+    outcome, decided = tidy.run(_repos(), NOW, dry_run=False)
+    for text in (tidy.section(outcome, NOW), tidy.every_decision(decided, outcome.private),
+                 "\n".join(outcome.unread)):
+        assert "secret" not in text and "private subject" not in text
+    text = tidy.section(outcome, NOW)
+    assert f"| latris-app | (name not written: a private repository) | `{github.sha('claude/secret-plan')}` |" in text
+    assert "`agent/app-issue-12`" in tidy.every_decision(decided, outcome.private)  # a machine's name
+    assert "latris-app: a private repository's branches are written without" in text
+
+
+def test_a_repository_is_private_until_it_says_otherwise():
+    assert tidy.Repo("o/anything").private is True
+
+
+def test_a_second_run_the_same_week_keeps_what_the_first_deleted(github):
+    first = tidy.section(tidy.run(_repos(), NOW, dry_run=False)[0], NOW)
+    report = f"# latris health report\n\n## Tests\n\nfine\n\n{first}"
+    later = NOW + dt.timedelta(days=1)
+    again = tidy.section(tidy.Outcome(), later, previous=report)
+    assert again.splitlines()[2].startswith("Deleted 0 branch(es) whose work is on the default branch or was "
+                                            "closed, and 4 earlier this week.")
+    assert all(row in again for row in first.splitlines() if row.endswith("| 2026-12-20 |"))
+    # A week on, they are no longer repeated; and a report with no such section carries nothing.
+    assert "No branch to delete." in tidy.section(tidy.Outcome(), NOW + dt.timedelta(days=7), previous=report)
+    assert tidy.earlier("# a report\n\n| latris | `x` | `abc1234` | why | 2026-12-20 |", NOW) == []
+
+
+def test_every_machine_name_is_one_the_batch_or_a_release_gives():
+    for name in ("agent/issue-9", "agent/app-issue-12", "agent/site-issue-3", "agent/examples-issue-4",
+                 "agent/batch-2026-12-17", "latris-0.27.0"):
+        assert tidy.MACHINE_NAME.fullmatch(name), name
+    for name in ("claude/pricing", "agent/issue-9-notes", "agent/plan", "latris-next"):
+        assert not tidy.MACHINE_NAME.fullmatch(name), name
