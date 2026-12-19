@@ -64,6 +64,11 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
         return
 
 
+# Python doesn't trace an audit hook unless the hook says it may: said, so that a coverage run or a debugger
+# sees the listener's own lines like any others.
+_hook.__cantrace__ = True  # type: ignore[attr-defined]
+
+
 def _install() -> None:
     global _installed
     with _install_lock:
