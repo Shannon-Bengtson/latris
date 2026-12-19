@@ -16253,9 +16253,21 @@ _Last updated 5 Jan 2026, 16:00 UTC_
 
 ## Summary
 
-### Answer to Modelling Question
+### The answer
 
 Vehicle emissions are the main lever: policy reaches air quality, and through it respiratory health, mainly by changing emissions.
+
+### How sure we are
+
+_How sure the answer is has not been written for this model yet._
+
+### What would change it
+
+_What would change the answer has not been written for this model yet._
+
+### What to do
+
+_No recommendation has been written for this model yet._
 
 _The interpretation in this report was drafted with AI and hasn't yet been edited by a person. Last updated 5 Jan 2026, 15:50 UTC._
 

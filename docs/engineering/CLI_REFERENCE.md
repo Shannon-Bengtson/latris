@@ -526,7 +526,12 @@ alternative step count as one loop). Sections appear in the pack's own
 order: `client` and `publication` are grouped into parts (`##` Summary,
 The model, What the analysis shows, How confident we are, Technical
 appendix, with each section a `###` beneath), lead with the answer and
-leave out the change log (`history`). They show only findings a person has checked or signed off,
+leave out the change log (`history`). The `client` report's Summary opens
+with four interpretation sections under plain headings, in this order: The
+answer (`answer_to_question`), How sure we are (`confidence_assessment`),
+What would change it (`sensitivity`) and What to do (`implications`). None
+of the four is printed again further down, and one that hasn't been written
+keeps its heading with a line saying so. They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
 earlier ones. `--report-url` adds a link to the
