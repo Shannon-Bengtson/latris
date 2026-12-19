@@ -336,7 +336,9 @@ Three scheduled runs look at what a push doesn't:
   is kept, and **listed** for a person once it is older than thirty days. The report's "Branches"
   section says what was deleted, each with the commit it was at
   (`git push origin <sha>:refs/heads/<name>` restores it), and what is listed; a second run the
-  same week repeats what the first deleted. The report is public, so a private repository's
+  same week repeats what the first deleted, and the section is written after every delete, so a
+  run that stops part-way has still said what it deleted. What a dry run would delete is a table
+  of its own, never read back as deleted. The report is public, so a private repository's
   branches are written without their commit subjects, and by name only when a machine named them
   (a piece, a batch, a release follow-up). To see what it would do, deleting nothing:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow

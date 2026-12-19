@@ -32,7 +32,8 @@ on that repository's Activity page.
 ``--repo OWNER/NAME=VAR`` reads and deletes in that repository with the token in the environment
 variable ``VAR`` (the default is ``gh``'s own). ``--dry-run`` prints the decision for every branch and
 deletes nothing. ``--previous`` is the last report: what it says was deleted in the last week is said
-again, so a second run the same week doesn't lose the commits to restore from.
+again, so a second run the same week (a dry run too) doesn't lose the commits to restore from. ``--out``
+is rewritten after every delete, so a run that stops part-way has still said what it deleted.
 """
 
 from __future__ import annotations
@@ -267,21 +268,36 @@ def earlier(previous: str, now: dt.datetime) -> list[str]:
     return rows
 
 
-def section(outcome: Outcome, now: dt.datetime, *, dry_run: bool = False, previous: str = "") -> str:
-    """The health report's "Branches" section."""
+def section(outcome: Outcome, now: dt.datetime, *, dry_run: bool = False, previous: str = "",
+            unfinished: bool = False) -> str:
+    """The health report's "Branches" section.
+
+    What was deleted is one table, whose rows ``earlier`` reads back the next time: this run's, and the
+    last report's from the last week. What a dry run would delete is another table, of another shape, so
+    it is never taken for a deletion; a dry run still repeats what was really deleted earlier.
+    ``unfinished`` says the run is still going (or stopped part-way): the section as it stands so far.
+    """
     today = now.date().isoformat()
     lines = [HEADING, ""]
-    rows = [f"| {b.repo} | {shown(b, b.repo in outcome.private)} | `{b.sha}` | {d.why} | {today} |"
-            for b, d in outcome.deleted]
-    old = [] if dry_run else [row for row in earlier(previous, now) if row not in rows]
+    if unfinished:
+        lines += ["**This run didn't finish.** What it had deleted when it stopped is below; the rest of "
+                  "this section is missing.", ""]
+    found = [(b, d, shown(b, b.repo in outcome.private)) for b, d in outcome.deleted]
+    rows = [] if dry_run else [f"| {b.repo} | {name} | `{b.sha}` | {d.why} | {today} |" for b, d, name in found]
+    old = [row for row in earlier(previous, now) if row not in rows]
     if rows or old:
-        lines += [f"{'Would delete' if dry_run else 'Deleted'} {len(rows)} branch(es) whose work is on the "
-                  "default branch or was closed"
+        lines += [f"Deleted {len(rows)} branch(es) whose work is on the default branch or was closed"
                   + (f", and {len(old)} earlier this week" if old else "") + ". To restore one: "
                   "`git push origin <sha>:refs/heads/<name>`.", "",
                   "| Repository | Branch | Was at | Why | Deleted |", "|---|---|---|---|---|", *rows, *old, ""]
-    else:
+    elif not dry_run:
         lines += ["No branch to delete.", ""]
+    if dry_run:
+        lines += [f"**A dry run: nothing was deleted.** It would delete {len(found)} branch(es) whose work is on "
+                  "the default branch or was closed.", ""]
+        if found:
+            lines += ["| Repository | Branch | Is at | Why it would go |", "|---|---|---|---|",
+                      *[f"| {b.repo} | {name} | `{b.sha}` | {d.why} |" for b, d, name in found], ""]
     if outcome.listed:
         lines += [f"**For a person to look at**: {len(outcome.listed)} branch(es) older than {OLD_DAYS} days "
                   "that no rule covers. Delete the ones that are done; the rest can stay.", "",
@@ -316,7 +332,11 @@ def every_decision(decided: list[tuple[Branch, Decision]], private: set[str]) ->
 
 # --- The run --------------------------------------------------------------------------------------
 
-def run(repos: list[Repo], now: dt.datetime, *, dry_run: bool) -> tuple[Outcome, list[tuple[Branch, Decision]]]:
+def run(repos: list[Repo], now: dt.datetime, *, dry_run: bool,
+        deleted=None) -> tuple[Outcome, list[tuple[Branch, Decision]]]:  # noqa: ANN001
+    """Decide for every branch of ``repos``, and delete what is to go unless ``dry_run``.
+    ``deleted(outcome)`` is called straight after each delete, so the caller can write the record down
+    before anything else can go wrong: a branch is never deleted and then lost from the report."""
     outcome, decided = Outcome(), []
     by_name = {repo.name: repo for repo in repos}
     states: dict[str, str | None] = {}
@@ -353,6 +373,8 @@ def run(repos: list[Repo], now: dt.datetime, *, dry_run: bool) -> tuple[Outcome,
                     continue
             {"delete": outcome.deleted, "list": outcome.listed, "keep": outcome.kept}[decision.action].append(
                 (branch, decision))
+            if decision.action == "delete" and not dry_run and deleted is not None:
+                deleted(outcome)
     unreadable = sorted({b.issue.split("#")[0] for b, d in decided if d.why == "its issue couldn't be read"})
     if unreadable:
         outcome.unread.append(f"the issues of {', '.join(unreadable)}: their pieces' branches are kept until "
@@ -360,7 +382,7 @@ def run(repos: list[Repo], now: dt.datetime, *, dry_run: bool) -> tuple[Outcome,
     return outcome, decided
 
 
-def main() -> int:
+def main(now: dt.datetime | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--repo", action="append", required=True, metavar="OWNER/NAME[=VAR]",
                     help="a repository to tidy, and the environment variable holding its token (repeat)")
@@ -375,12 +397,19 @@ def main() -> int:
             print(f"{full}: no token in ${var}, so it is left alone", file=sys.stderr)
             continue
         repos.append(Repo(full=full, token=os.environ[var] if var else None))
-    now = dt.datetime.now(dt.UTC)
-    outcome, decided = run(repos, now, dry_run=args.dry_run)
+    now = now or dt.datetime.now(dt.UTC)
+    previous = Path(args.previous).read_text(encoding="utf-8") if args.previous and Path(args.previous).exists() else ""
+
+    def so_far(outcome: Outcome) -> None:
+        """The section as it stands, written after each delete: if the run stops here (an error, the
+        job's time limit), what it deleted is still on record with the commits to restore from."""
+        if args.out:
+            Path(args.out).write_text(section(outcome, now, previous=previous, unfinished=True), encoding="utf-8")
+
+    outcome, decided = run(repos, now, dry_run=args.dry_run, deleted=so_far)
     named = {spec.partition("=")[0] for spec in args.repo}
     outcome.unread += [f"{full.split('/', 1)[1]}: no token for it, so it was left alone"
                        for full in sorted(named - {repo.full for repo in repos})]
-    previous = Path(args.previous).read_text(encoding="utf-8") if args.previous and Path(args.previous).exists() else ""
     text = section(outcome, now, dry_run=args.dry_run, previous=previous)
     if args.dry_run:
         print(every_decision(decided, outcome.private), end="\n\n")

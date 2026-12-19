@@ -239,7 +239,11 @@ def test_a_dry_run_decides_the_same_and_deletes_nothing(github):
     assert len(outcome.deleted) == 4
     lines = tidy.every_decision(decided, outcome.private).splitlines()
     assert len(lines) == 10 and sum(line.startswith("delete") for line in lines) == 4
-    assert tidy.section(outcome, NOW, dry_run=True).splitlines()[2].startswith("Would delete 4 branch(es)")
+    text = tidy.section(outcome, NOW, dry_run=True)
+    assert text.splitlines()[2] == ("**A dry run: nothing was deleted.** It would delete 4 branch(es) whose work "
+                                    "is on the default branch or was closed.")
+    assert f"| latris | `agent/issue-93` | `{github.sha('agent/issue-93')}` | its piece is on" in text
+    assert "Deleted" not in text and "No branch to delete" not in text
 
 
 def test_a_branch_that_moved_while_the_run_read_it_is_left(github, monkeypatch):
@@ -298,6 +302,63 @@ def test_a_second_run_the_same_week_keeps_what_the_first_deleted(github):
     # A week on, they are no longer repeated; and a report with no such section carries nothing.
     assert "No branch to delete." in tidy.section(tidy.Outcome(), NOW + dt.timedelta(days=7), previous=report)
     assert tidy.earlier("# a report\n\n| latris | `x` | `abc1234` | why | 2026-12-20 |", NOW) == []
+
+
+def test_what_a_dry_run_would_delete_is_never_read_back_as_deleted(github):
+    """A dry run, then the real run the same week: the report says once what was deleted, on its day."""
+    outcome, _ = tidy.run(_repos(), NOW, dry_run=True)
+    tried = tidy.section(outcome, NOW, dry_run=True)
+    assert tidy.earlier(tried, NOW + dt.timedelta(days=1)) == []
+    real = tidy.section(tidy.run(_repos(), NOW, dry_run=False)[0], NOW + dt.timedelta(days=1), previous=tried)
+    assert real.splitlines()[2].startswith("Deleted 4 branch(es) whose work is on the default branch or was "
+                                           "closed. To restore")
+    assert real.count("`agent/issue-93`") == 1 and "2026-12-20 |" not in real and "earlier this week" not in real
+
+
+def test_a_dry_run_after_a_real_run_keeps_what_was_deleted(github):
+    first = tidy.section(tidy.run(_repos(), NOW, dry_run=False)[0], NOW)
+    rows = [row for row in first.splitlines() if row.endswith("| 2026-12-20 |")]
+    github.repos["o/latris"]["branches"]["claude/another-done"] = (25, 0, "Merge")
+    outcome, _ = tidy.run([tidy.Repo("o/latris")], NOW + dt.timedelta(days=2), dry_run=True)
+    text = tidy.section(outcome, NOW + dt.timedelta(days=2), dry_run=True, previous=first)
+    assert len(rows) == 4 and all(row in text.splitlines() for row in rows)
+    assert "Deleted 0 branch(es) whose work is on the default branch or was closed, and 4 earlier this week." in text
+    assert "It would delete " in text and "`claude/another-done`" in text
+    # And the run after that still finds them: a dry run's report passes them on.
+    assert tidy.earlier(text, NOW + dt.timedelta(days=3)) == rows
+
+
+def test_a_run_that_stops_part_way_has_already_said_what_it_deleted(github, tmp_path, monkeypatch):
+    """Each delete is written down before the next thing can go wrong (an error, the job's time limit)."""
+    out = tmp_path / "branches.md"
+    real = github.__call__
+    state = {"deleted": 0}
+
+    def breaks_after_two(*argv, **more):  # noqa: ANN002, ANN003, ANN202
+        if state["deleted"] == 2 and "DELETE" not in argv:
+            raise RuntimeError("the runner went away")
+        state["deleted"] += "DELETE" in argv
+        return real(*argv, **more)
+
+    monkeypatch.setattr(tidy.release_report, "_gh", breaks_after_two)
+    monkeypatch.setattr(sys, "argv", ["tidy_branches.py", "--repo", "o/latris", "--out", str(out)])
+    with pytest.raises(RuntimeError):
+        tidy.main(NOW)
+    text = out.read_text(encoding="utf-8")
+    assert len(github.deleted) == 2 and "**This run didn't finish.**" in text
+    for gone in github.deleted:
+        name = gone.split(":", 1)[1]
+        assert f"| latris | `{name}` | `{github.sha(name)}` |" in text
+    assert len(tidy.earlier(text, NOW + dt.timedelta(days=1))) == 2  # and the next run passes them on
+
+
+def test_a_finished_run_overwrites_what_it_wrote_on_the_way(github, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "branches.md"
+    monkeypatch.setattr(sys, "argv", ["tidy_branches.py", "--repo", "o/latris", "--out", str(out)])
+    assert tidy.main(NOW) == 0
+    text = out.read_text(encoding="utf-8")
+    assert "This run didn't finish" not in text and text.startswith("## Branches\n\nDeleted 3 branch(es)")
+    assert capsys.readouterr().out.strip() == text.strip()
 
 
 def test_every_machine_name_is_one_the_batch_or_a_release_gives():
