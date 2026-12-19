@@ -705,7 +705,9 @@ arrives, written under a temporary name first, and given its name only when it i
 under an object's name on a remote is ever removed or written in place, since another copy of the project
 may have just put it there. On a URL remote whose move fails where it can't be put right, part of an object can be left under its
 name: `push` compares lengths, so it isn't counted as there and the next `push` moves the whole object
-onto it, and `pull` refuses it. Both answer `ok`, `remote`,
+onto it, and `pull` refuses it. A `push` from a copy of the project that doesn't hold an object has no
+length to compare, so it reads what the remote holds under that name and counts it as there only when
+it is the object; otherwise the object is `missing`. Both answer `ok`, `remote`,
 `needed` (how many objects the current commit refers to), `copied` (the fingerprints that arrived now),
 `already_there` (how many the destination held), `missing` (the ones the side they were to come from
 doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when

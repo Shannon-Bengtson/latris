@@ -15,6 +15,7 @@ registrations (#363) will.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,7 +28,7 @@ from latris.repo import git, store, store_remote
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema.data_remote import DataRemote, is_url, validate_location
-from latris.schema.fingerprint import validate_fingerprint
+from latris.schema.fingerprint import fingerprint_hex, validate_fingerprint
 
 
 @dataclass(frozen=True)
@@ -158,19 +159,26 @@ def push(*, root: Path | None = None) -> Transfer:
     """Copy to the remote every object the current commit refers to that the remote lacks.
 
     An object the local store lacks too is ``missing``; one whose bytes here no longer match its
-    fingerprint, or that arrived changed, is ``refused`` and not kept on the remote."""
+    fingerprint, or that arrived changed, is ``refused`` and not kept on the remote. An object that
+    isn't here counts as already there only when what the remote holds under its name is read and is
+    the object."""
     base = require_project(root).root
     remote = _open(base)
     needed = needed_objects(base)
     done = Transfer(remote=remote.location, needed=len(needed))
     for fp in needed:
-        here = store.has(base, fp)
-        # The remote is told the object's length: a file of another length under the object's name is part
-        # of the object, left by a move that failed, and is sent again (repo/store_remote.py).
-        if remote.has(fp, store.size(base, fp) if here else None):
+        if not store.has(base, fp):
+            # Nothing here to send, and no length to tell the remote: a file under the object's name
+            # may be part of it, left by a move that failed. So it is read and hashed (nothing is
+            # kept), and the push says the object is there only when it is.
+            if remote.has(fp) and _is_the_object(remote, fp):
+                done.already_there += 1
+            else:
+                done.missing.append(fp)
+        elif remote.has(fp, store.size(base, fp)):
+            # The remote was told the object's length: a file of another length under the object's name
+            # is part of the object, left by a move that failed, and is sent again (repo/store_remote.py).
             done.already_there += 1
-        elif not here:
-            done.missing.append(fp)
         else:
             try:
                 remote.write(fp, store.chunks(base, fp))
@@ -179,6 +187,14 @@ def push(*, root: Path | None = None) -> Transfer:
             else:
                 done.copied.append(fp)
     return done
+
+
+def _is_the_object(remote: store_remote.Remote, fingerprint: str) -> bool:
+    """Whether the bytes the remote holds under the object's name are the object: read and hashed, none kept."""
+    digest = hashlib.sha256()
+    for chunk in remote.read(fingerprint):
+        digest.update(chunk)
+    return digest.hexdigest() == fingerprint_hex(fingerprint)
 
 
 def pull(*, root: Path | None = None) -> Transfer:

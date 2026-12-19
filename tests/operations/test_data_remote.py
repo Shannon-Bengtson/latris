@@ -336,6 +336,59 @@ def test_an_object_neither_side_holds_is_missing(project: Path, tmp_path: Path) 
     assert not pulled.ok and pulled.missing == [gone] and len(pulled.copied) == 3
 
 
+def test_a_push_from_a_copy_without_the_object_checks_what_the_remote_holds(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second review, round 2. A copy of the project that doesn't hold an object can't tell the
+    remote its length, and a file under the object's name used to count as the object whatever it was:
+    with part of an object left on the remote, a push from such a copy said all was well while neither
+    side held the object. What the remote holds is now read and hashed first."""
+    assert data_remote.push(root=project).ok
+    clone = _clone(project, tmp_path / "clone")  # the project's files, none of its data
+    whole = data_remote.push(root=clone)
+    assert whole.ok and whole.already_there == 3 and whole.copied == [] and whole.missing == []
+    assert _objects(clone) == {}  # reading the remote to check it keeps nothing here
+
+    cut = _sha(OBJECTS[1])
+    _remote_object(project, cut).write_bytes(OBJECTS[1][:1000])  # part of it, as a failed move leaves
+    pushed = data_remote.push(root=clone)
+    assert not pushed.ok and pushed.missing == [cut] and pushed.already_there == 2 and pushed.refused == []
+    _remote_object(project, cut).write_bytes(b"x" * len(OBJECTS[1]))  # the right length, other bytes
+    assert data_remote.push(root=clone).missing == [cut]
+
+    monkeypatch.chdir(clone)
+    said = CliRunner().invoke(cli, ["--json", "data", "push"])
+    assert said.exit_code == 1, said.output
+    answer = json.loads(said.output)["result"]
+    assert answer["ok"] is False and answer["missing"] == [cut] and answer["already_there"] == 2
+    plain = CliRunner().invoke(cli, ["data", "push"])
+    assert plain.exit_code == 1 and cut in plain.output.replace("\n", "")
+
+    # The copy that holds the object puts a part right (it tells a part by its length), and then the
+    # other's push is well again.
+    _remote_object(project, cut).write_bytes(OBJECTS[1][:1000])
+    assert data_remote.push(root=project).copied == [cut]
+    assert data_remote.push(root=clone).ok
+
+
+def test_a_push_without_the_object_checks_a_url_remote_too(project: Path, tmp_path: Path) -> None:
+    fsspec = pytest.importorskip("fsspec")
+    data_remote.set_remote("memory://latris-test-unheld/volunteers", root=project)
+    try:
+        assert data_remote.push(root=project).ok
+        clone = _clone(project, tmp_path / "clone")
+        assert data_remote.push(root=clone).already_there == 3
+        cut = _sha(OBJECTS[1])
+        hexdigest = fingerprint_hex(cut)
+        memory = fsspec.filesystem("memory")
+        with memory.open(f"/latris-test-unheld/volunteers/objects/{hexdigest[:2]}/{hexdigest[2:]}", "wb") as out:
+            out.write(OBJECTS[1][:1000])
+        pushed = data_remote.push(root=clone)
+        assert not pushed.ok and pushed.missing == [cut] and pushed.already_there == 2
+    finally:
+        fsspec.filesystem("memory").rm("memory://latris-test-unheld", recursive=True)
+
+
 def test_a_url_remote_round_trips_through_the_filesystem_library(project: Path, tmp_path: Path) -> None:
     fsspec = pytest.importorskip("fsspec")
     data_remote.set_remote("memory://latris-test-remote/volunteers", root=project)
