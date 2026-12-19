@@ -550,7 +550,9 @@ rounds, what still stands goes one of two ways. A finding the builder accepts
 and hasn't fixed carries over: the piece is sent back with those findings as
 its to-do (by its builder, or by the batch), stays out of the batch, and is
 the first thing a builder takes the next night. The task's text isn't edited
-for this, which would undo its approval. A piece whose remaining findings its
+for this, which would undo its approval. A piece whose every finding is fixed, with the last fix unreviewed and no
+round left, is sent back by its builder the same way, so the next run hands it
+over and its fix is reviewed; never to get more rounds on a disputed finding. A piece whose remaining findings its
 builder has all rebutted with evidence is taken, with the dispute shown to
 the founder. Rounds count from the last time the piece was sent back. A latris-app issue's
 piece isn't reviewed alone: its reviews would run on that private
