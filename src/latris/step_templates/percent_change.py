@@ -109,6 +109,7 @@ def _check(table, columns, order, by, every, gaps, name):
         example = table.loc[twice, keys].iloc[0].to_dict()
         raise ValueError(f"{name}: {int(twice.sum())} rows share their {keys} (one is {example}); each must be one row")
     if every is not None:
+        _check_finite(table[order], order, name)
         wide = _wide(table[order])
         _tolerance(wide, _step(wide, every, 1, order, name), name)
         _check_anchored(table[order], every, order, name)
@@ -131,12 +132,22 @@ def _step(values, every, count, order, name):
             raise ValueError(f"{name}: every= must be a positive spacing (got {every!r})")
         return offset * count
     if pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values):
-        if isinstance(every, bool) or not isinstance(every, numbers.Real) or not every > 0:
+        if isinstance(every, bool) or not isinstance(every, numbers.Real) or not 0 < every < float("inf"):
             raise ValueError(
-                f"{name}: every= must be a positive number for the number column {order!r} (got {every!r})"
+                f"{name}: every= must be a positive, finite number for the number column {order!r} (got {every!r})"
             )
         return every * count
     raise ValueError(f"{name}: every= needs an order column of dates or numbers; {order!r} holds {values.dtype}")
+
+
+def _check_finite(values, order, name):
+    """Refuse an ``order`` column holding infinity: nothing is a step from it, and beside it every
+    other spacing looks like none."""
+    if pd.api.types.is_float_dtype(values) and values.isin([float("inf"), float("-inf")]).any():
+        raise ValueError(
+            f"{name}: {order!r} holds an infinite value, which nothing can be a step from; remove those "
+            "rows, or give gaps='by-position' to count rows"
+        )
 
 
 def _check_anchored(values, every, order, name):
@@ -163,6 +174,7 @@ def _check_even(table, order, groups, name):
             f"{name}: {order!r} holds {values.dtype}, so its spacing can't be checked; give "
             "gaps='by-position' to count rows"
         )
+    _check_finite(values, order, name)
     if pd.api.types.is_integer_dtype(values) and len(values):
         # Whole numbers so far apart that subtracting them wraps round can't have their spacing
         # checked: -2**63, -1 and 2**63 - 2 would pass for evenly spaced.

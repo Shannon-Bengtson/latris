@@ -832,3 +832,28 @@ def test_large_whole_numbers_within_reach_are_still_checked_for_spacing():
     uneven = pd.DataFrame({"t": pd.Series([base, base + 5, base + 11], dtype="int64"), "x": [1.0, 2.0, 3.0]})
     with pytest.raises(ValueError, match="aren't evenly spaced"):
         lag(uneven, column="x", order="t")
+
+
+@pytest.mark.parametrize("every", [float("inf"), float("-inf"), float("nan"), 0, -1, 0.0, True])
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_a_spacing_that_is_not_a_positive_finite_number_is_refused(name, every):
+    # The review, round 2: every=inf passed "positive", made the tolerance infinite, and every row then
+    # counted as one step from every other: a running total over [0, 1] ran on where it had a gap.
+    for dtype in ("float64", "int64"):
+        table = pd.DataFrame({"t": pd.Series([0, 1], dtype=dtype), "x": [1.0, 2.0], "y": [1.0, NAN]})
+        with pytest.raises(ValueError, match="every= must be a positive, finite number"):
+            TEMPLATES[name](table, **NEEDS[name], order="t", every=every)
+
+
+@pytest.mark.parametrize(
+    "times", [[0.0, 1.0, float("inf")], [0.0, float("-inf"), float("inf")], [float("-inf"), 0.0, 1.0]]
+)
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_an_infinite_time_is_refused_unless_rows_are_counted(name, times):
+    # The same fault from the other side: an infinite value in the order column made the tolerance
+    # infinite when spacing was checked, and [-inf, 0, inf] passed for evenly spaced.
+    table = pd.DataFrame({"t": times, "x": [1.0, 2.0, 3.0], "y": [1.0, NAN, 3.0]})
+    for spacing in ({}, {"every": 1}):
+        with pytest.raises(ValueError, match="'t' holds an infinite value"):
+            TEMPLATES[name](table, **NEEDS[name], order="t", **spacing)
+    assert len(TEMPLATES[name](table, **NEEDS[name], order="t", gaps="by-position")) == 3
