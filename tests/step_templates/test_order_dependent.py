@@ -369,6 +369,83 @@ def test_a_running_total_ordered_by_a_column_named_value():
     assert list(cumulative_sum(table, column="x", order="t", by="value")["x_cumsum"]) == [110, 1, 100]
 
 
+# Two group columns (the review of #356, round 1): a sensor at a station. Stations A and B both have a
+# sensor 1, and station A has sensors 1 and 2, so grouping by either column alone would mix two series.
+#                (station, sensor, day, x, y)
+PAIRED_ROWS = [
+    ("A", 2, 2, 20.0, NAN),
+    ("B", 1, 1, 100.0, 7.0),
+    ("A", 1, 1, 1.0, 5.0),
+    ("A", 2, 1, 10.0, NAN),
+    ("B", 1, 3, 400.0, 8.0),
+    ("A", 1, 3, 4.0, NAN),
+    ("A", 1, 2, 2.0, NAN),
+    ("A", 2, 3, 40.0, 6.0),
+    ("B", 1, 2, 200.0, NAN),
+]
+PAIRED_READ = [(s, n, d) for s, n in (("A", 1), ("A", 2), ("B", 1)) for d in (1, 2, 3)]
+#                                                                    A1: 1    2    3  A2: 1    2    3  B1: 1     2     3
+PAIRED_CASES = [
+    ("lag", lag, {"column": "x"}, "x_lag1", [NAN, 1, 2, NAN, 10, 20, NAN, 100, 200]),
+    ("lead", lag, {"column": "x", "periods": -1}, "x_lead1", [2, 4, NAN, 20, 40, NAN, 200, 400, NAN]),
+    ("difference", difference, {"column": "x"}, "x_diff1", [NAN, 1, 2, NAN, 10, 20, NAN, 100, 200]),
+    ("percent change", percent_change, {"column": "x"}, "x_pct1", [NAN, 1, 1, NAN, 1, 1, NAN, 1, 1]),
+    ("running total", cumulative_sum, {"column": "x"}, "x_cumsum", [1, 3, 7, 10, 30, 70, 100, 300, 700]),
+    (
+        "rolling mean of 2",
+        rolling,
+        {"column": "x", "window": 2, "statistic": "mean"},
+        "x_rolling2_mean",
+        [NAN, 1.5, 3, NAN, 15, 30, NAN, 150, 300],
+    ),
+    ("fill forward", fill_missing, {"column": "y", "method": "forward"}, "y", [5, 5, 5, NAN, NAN, 6, 7, 7, 8]),
+    (
+        "fill forward one step",
+        fill_missing,
+        {"column": "y", "method": "forward", "limit": 1},
+        "y",
+        [5, 5, NAN, NAN, NAN, 6, 7, 7, 8],
+    ),
+    ("fill backward", fill_missing, {"column": "y", "method": "backward"}, "y", [5, NAN, NAN, 6, 6, 6, 7, 8, 8]),
+]
+PAIRED_SPACINGS = {
+    "dates": (lambda d: pd.Timestamp(f"2024-01-0{d}"), {"every": "1D"}),
+    "whole steps": (lambda d: d, {"every": 1}),
+    "fractional steps": (lambda d: d * 0.1, {"every": 0.1}),
+    "by position": (lambda d: d, {"gaps": "by-position"}),
+}
+
+
+@pytest.mark.parametrize(
+    ("what", "template", "settings", "out", "want"), PAIRED_CASES, ids=[c[0] for c in PAIRED_CASES]
+)
+@pytest.mark.parametrize("spacing", list(PAIRED_SPACINGS))
+@pytest.mark.parametrize("by", [["station", "sensor"], ("sensor", "station")], ids=["list", "tuple"])
+def test_two_group_columns_keep_each_pair_apart(what, template, settings, out, want, spacing, by):
+    when, spaced = PAIRED_SPACINGS[spacing]
+    station, sensor, day, x, y = zip(*PAIRED_ROWS, strict=True)
+    table = pd.DataFrame({"station": station, "sensor": sensor, "t": [when(d) for d in day], "x": x, "y": y})
+    result = template(table, **settings, order="t", by=by, **spaced)
+    found = dict(zip(zip(station, sensor, day, strict=True), result[out], strict=True))
+    got = [found[key] for key in PAIRED_READ]
+    assert _same(got, want), f"{what}, {spacing}: got {got}, want {want}"
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+@pytest.mark.parametrize("by", [{"station"}, {"station": 1}, pd.Series(["station"]), iter(["station"])])
+def test_a_by_that_is_no_column_or_list_of_columns_is_refused(name, by):
+    with pytest.raises(ValueError, match=f"{name}: by= must be a column's name or a list of them"):
+        TEMPLATES[name](_table(), **NEEDS[name], order="date", by=by, every="1D")
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_a_by_naming_no_column_is_refused_whatever_its_type(name):
+    with pytest.raises(ValueError, match=f"{name}: there is no column 1"):
+        TEMPLATES[name](_table(), **NEEDS[name], order="date", by=1, every="1D")
+    with pytest.raises(ValueError, match=f"{name}: there is no column 'sensor'"):
+        TEMPLATES[name](_table(), **NEEDS[name], order="date", by=["station", "sensor"], every="1D")
+
+
 def test_a_fractional_step_finds_the_row_before_it():
     table = pd.DataFrame({"t": [0.1, 0.2, 0.3], "x": [1.0, 2.0, 3.0]})
     assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, 2])
@@ -553,6 +630,12 @@ def test_a_template_has_one_function_its_name_and_version(name):
         if inspect.isfunction(v) and not n.startswith("_") and v.__module__ == module.__name__
     ]
     assert public == [name]
+    # Nothing else is public: a copied file offers its function, its name and its version, and what
+    # it uses inside (the choices a setting allows, the helpers) starts with an underscore.
+    others = sorted(
+        n for n, v in vars(module).items() if not n.startswith("_") and not inspect.ismodule(v) and n != "annotations"
+    )
+    assert others == sorted([name, "TEMPLATE", "VERSION"])
     function = getattr(module, name)
     assert function.__doc__ and len(function.__doc__) > 200, f"{name}: the docstring says every choice"
     parameters = list(inspect.signature(function).parameters.values())

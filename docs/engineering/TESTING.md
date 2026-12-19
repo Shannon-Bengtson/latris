@@ -18,7 +18,7 @@ latris's OpenAPI, so a schema change here shows up there as a type error.
 | **CLI** | typer CliRunner | Parsing, flags, error paths | `tests/cli/` |
 | **Acceptance** | the worked example | The whole CLI, end to end, as a person would use it | `worked_example/`, `tests/test_worked_example.py --slow` |
 | **Replications** | pytest + `latris replicate` | The engines reproduce textbook models' known results (published, closed form or exact), each expected value recomputed without Latris; sources and findings in [REPLICATIONS.md](REPLICATIONS.md) | `src/latris/replications/`, `tests/operations/test_replications.py` |
-| **Properties** | pytest + Hypothesis | The numeric kernels and the YAML round trip keep their rules for any input, not only the examples someone thought of (see [Property tests](#property-tests)) | `tests/operations/test_numeric_properties.py`, `tests/schema/test_round_trip_properties.py` |
+| **Properties** | pytest + Hypothesis | The numeric kernels, the YAML round trip and the order-dependent step templates keep their rules for any input, not only the examples someone thought of (see [Property tests](#property-tests)) | `tests/operations/test_numeric_properties.py`, `tests/schema/test_round_trip_properties.py`, `tests/step_templates/test_order_properties.py` |
 | **Guards** | pytest | The rules below hold across the codebase | named `*guard*`, `test_routes_are_tested.py`, `test_worked_example_coverage.py`, `test_formalisms.py`, `test_no_type_branches.py`, `test_help_covers_model_types.py` |
 
 ## Hermetic
@@ -102,8 +102,8 @@ smallest that does. They cover what examples and replications can't reach: the i
   to 1 and average back to the prior; options compared on the same draws meet a threshold in the share a
   count gives, and their paired difference is the difference of the shares.
 - `tests/step_templates/test_order_properties.py` — the order-dependent step templates give every row
-  the same result whatever order the table's rows are in, and times written as tenths the result whole
-  times give.
+  the same result whatever order the table's rows are in, times written as tenths the result whole
+  times give, and two group columns what one column holding the pair gives.
 - `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
   uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
   quotes, line breaks, other scripts) and whatever floats.

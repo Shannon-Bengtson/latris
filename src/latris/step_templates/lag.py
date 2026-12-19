@@ -66,13 +66,15 @@ def lag(
 _GAPS = ("refuse", "by-position")
 
 
-def _as_list(by):
-    """``by`` as a list of column names: none, one, or several."""
+def _as_list(by, name):
+    """``by`` as a list of column names: none, one, or several (a list or a tuple of them)."""
     if by is None:
         return []
-    if isinstance(by, str):
+    if isinstance(by, (list, tuple)):
+        return list(by)
+    if pd.api.types.is_scalar(by):
         return [by]
-    return list(by)
+    raise ValueError(f"{name}: by= must be a column's name or a list of them (got {by!r})")
 
 
 def _check(table, columns, order, by, every, gaps, name):
@@ -81,7 +83,7 @@ def _check(table, columns, order, by, every, gaps, name):
         raise ValueError(f"{name}: the data must be a pandas DataFrame, got {type(table).__name__}")
     if order is None:
         raise ValueError(f"{name}: give order=, the column that puts the rows in sequence (a date or a number)")
-    groups = _as_list(by)
+    groups = _as_list(by, name)
     for col in [*columns, order, *groups]:
         if col not in table.columns:
             raise ValueError(f"{name}: there is no column {col!r}; the columns are {list(table.columns)}")

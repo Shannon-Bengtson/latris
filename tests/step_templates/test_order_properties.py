@@ -1,4 +1,5 @@
-"""Property: shuffling a table's rows never changes any row's result (issue #356).
+"""Properties: shuffling a table's rows never changes any row's result, and two group columns give
+what one column holding the pair gives (issue #356).
 
 The order-dependent step templates read order from a column, never from where a row sits, so the same
 rows in any order give each row the same answer. Hypothesis generates tables of a few places, each with
@@ -72,3 +73,35 @@ def test_times_in_tenths_give_the_answer_whole_times_do(tables, run, offset):
     # Every column but the order itself, which differs by design: a column the template fills in place
     # (fill_missing without into=) is compared too.
     pd.testing.assert_frame_equal(fractional.drop(columns="t"), whole.drop(columns="t"))
+
+
+@st.composite
+def _paired_tables(draw):
+    """Series named by two columns (a place and a sensor), with the pair also written as one column."""
+    pairs = st.tuples(st.sampled_from("AB"), st.sampled_from([1, 2]))
+    rows = []
+    for place, sensor in draw(st.lists(pairs, min_size=1, max_size=4, unique=True)):
+        times = draw(st.lists(st.integers(0, 12), min_size=1, max_size=6, unique=True))
+        rows += [(place, sensor, f"{place}{sensor}", t, draw(_VALUE)) for t in times]
+    table = pd.DataFrame(rows, columns=["place", "sensor", "pair", "t", "v"]).astype({"v": "float64"})
+    order = draw(st.permutations(range(len(table))))
+    return table, table.iloc[list(order)]
+
+
+@PROPERTY
+@given(
+    tables=_paired_tables(),
+    run=st.sampled_from(_RUNS),
+    spacing=st.sampled_from([*_SPACING, {"every": 0.1}]),
+    by=st.sampled_from([["place", "sensor"], ["sensor", "place"]]),
+)
+def test_two_group_columns_give_what_one_column_of_the_pair_gives(tables, run, spacing, by):
+    """Grouping by a place and a sensor is grouping by the pair: no value crosses between two series that
+    share a place or share a sensor number, whatever order the rows are in (the review of #356)."""
+    table, shuffled = tables
+    if spacing.get("every") == 0.1:
+        table, shuffled = (frame.assign(t=frame["t"] * 0.1) for frame in (table, shuffled))
+    by_pair = run(table, order="t", by="pair", **spacing)
+    by_both = run(shuffled, order="t", by=by, **spacing)
+    assert list(by_both.index) == list(shuffled.index)
+    pd.testing.assert_frame_equal(by_both.sort_index(), by_pair)
