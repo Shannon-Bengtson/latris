@@ -236,7 +236,10 @@ hosts Latris for other people runs none unless whoever hosts it adds a way to, i
 a **runner the host supplies** through a server plugin: it is given a recipe run and its inputs, runs it
 in a sandbox of its own (only the recipe's declared data, no network), and returns the records and
 outputs, which the server checks (types, fingerprints, only the declared outputs) before storing. Only
-when one is supplied do the routes to run a recipe and try a draft step exist. One sandbox serves a
+when one is supplied do the routes to run a recipe and try a draft step exist. A run is handed to the
+runner as a self-contained request (the recipe, its code, its inputs by fingerprint) and answered with
+a run id, so where it runs is the host's business: the same machine now, other machines or many
+workers later, with the same records. One sandbox serves a
 whole run, so `isolated` in its records means the run, not each step, could see nothing but the recipe's
 data; the read rule still stops a step reaching for anything it wasn't handed
 ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
