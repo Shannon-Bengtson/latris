@@ -189,6 +189,8 @@ class ReportContext:
     reader: bool = False
     # The pack groups its sections into parts (``PackConfig.parts``).
     parted: bool = False
+    # The pack keeps the modeller's material for its last part (``PackConfig.modeller_detail_last``).
+    detail_last: bool = False
 
 
 def recorded_about(rep: ReportContext, things: list[Any], kind: str, heading: str) -> None:
@@ -286,6 +288,33 @@ def demote(lines: list[str]) -> list[str]:
             fenced = not fenced
         elif not fenced and _HEADING.match(line):
             line = "#" + line
+        out.append(line)
+    return out
+
+
+def links_in_words(lines: list[str], links: list[tuple[str, str]]) -> list[str]:
+    """A link named the way a command takes it ("From -> To", as a person or an AI typed it into a
+    decision, or as a result lists it) put in words: "the link from From to To". Only the model's own links
+    are reworded, by their factors' names; any other arrow in someone's prose is theirs. Fenced blocks (a
+    diagram's source, a chart's marker) are left alone."""
+    named = sorted({(a, b) for a, b in links if a and b}, key=lambda ab: -len(ab[0]) - len(ab[1]))
+    if not named:
+        return lines
+    words = {f"{a} -> {b}": f"he link from {a} to {b}" for a, b in named}
+    raw = re.compile("|".join(re.escape(label) for label in words))
+
+    def said(match: re.Match[str]) -> str:
+        before = match.string[: match.start()].rstrip("*_ ")
+        # A capital where the label opens a line, a list item, a table cell or a sentence.
+        opens = before.lstrip() in ("", "-") or before.endswith((".", "|", "“"))
+        return ("T" if opens else "t") + words[match.group(0)]
+
+    out, fenced = [], False
+    for line in lines:
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced and " -> " in line:
+            line = raw.sub(said, line)
         out.append(line)
     return out
 
