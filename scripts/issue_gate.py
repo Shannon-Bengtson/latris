@@ -427,9 +427,13 @@ def _open_ready(repo: str) -> list[dict]:
 
 
 def _relabel(repo: str, number: int, labels: list[str]) -> None:
-    """``agent-ready`` in place of whichever "who acts next" label the issue had."""
+    """``agent-ready`` in place of whichever "who acts next" label the issue had.
+
+    A label the issue already carries is taken off and put on again: adding one that is there records
+    nothing, and the approval is read from the newest time the label was applied, so a task edited and
+    approved a second time would still read as approved at the first."""
     for name in labels:
-        if name in OWNER_LABELS and name != READY:
+        if name in OWNER_LABELS:
             release_report._gh("api", "-X", "DELETE", f"repos/{repo}/issues/{number}/labels/{name}")
     release_report._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/labels", "-f", f"labels[]={READY}")
 
