@@ -333,9 +333,17 @@ Three scheduled runs look at what a push doesn't:
   with a decimal number in it) that no check reads, such as a decision tree's value of information. The
   *library's own coverage* runs `latris replicate check` under coverage and gives the share of statements
   the library alone runs for every module of `operations/formalisms/`, least covered first, and for the
-  fifteen least covered of the `operations` modules those import. It is reported only: no limit
-  and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
+  fifteen least covered of the `operations` modules those import. It ends with who has compared the
+  library's expected values with their sources, per model type (`checked`: a person, an AI, nobody). It
+  is reported only: no limit and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
   building the library), and `--skip-library` leaves it out of the health report.
+
+  The same workflow then opens the week's **spot-check** (`scripts/library_spot_check.py open`): one issue
+  labelled `decision` asking a person to compare two of the library's published values with their sources,
+  chosen from the model types with the fewest person-checked values and never one an open spot-check
+  names. The person answers in a comment; a builder records the answer (REPLICATIONS.md → "Spot-checks by
+  a person"). It opens at most one a week however often the workflow runs, and a failure to open it fails
+  the run. `tests/test_library_spot_check.py` holds the choosing on a made-up library.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest, five machines, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't

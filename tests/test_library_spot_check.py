@@ -1,0 +1,354 @@
+"""The weekly spot-check of the library's values (``scripts/library_spot_check.py``): which values it
+chooses on a made-up library, the issue it writes, and the record in REPLICATIONS.md."""
+
+from __future__ import annotations
+
+import datetime as dt
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+sc = _load("library_spot_check")
+lc = _load("library_coverage")
+health_report = _load("health_report")
+
+
+# ── A made-up library ─────────────────────────────────────────────────────────
+
+
+def _check(id_: str, checked: str = "ai", basis: str = "published", expected=0.5, **more):
+    fields = {"claim": f"the {id_} figure", "abs_tol": 0.0, "rel_tol": 0.0, "where": f"Table of {id_}, p. 3"}
+    return NS(id=id_, checked=checked, basis=basis, expected=expected, **{**fields, **more})
+
+
+def _model(id_: str, model_type: str, checks: list, **source):
+    return NS(id=id_, title=f"The {id_} model", model_type=model_type, checks=checks,
+              source=NS(citation=f"Author ({id_}).\n  A   book.", doi=source.get("doi"), url=source.get("url")))  # fmt: skip
+
+
+def _library() -> list:
+    """Three model types. "net": one value a person checked and three published ones to go. "tree": two
+    published values, one nobody has read, and one calculated. "web": nothing published."""
+    return [
+        _model("alpha", "net", [_check("a1", "person"), _check("a2"), _check("a3")], doi="10.1/alpha"),
+        _model("beta", "net", [_check("b1")]),
+        _model("gamma", "tree", [_check("g1"), _check("g2", "no"), _check("g3", "no", basis="exact")],
+               url="https://example.org/gamma"),
+        _model("delta", "web", [_check("d1", "no", basis="closed_form"), _check("d2", "no", basis="exact")]),
+    ]  # fmt: skip
+
+
+def _ids(values) -> list[tuple[str, str]]:
+    return [(m.id, c.id) for m, c in values]
+
+
+# ── The choosing ──────────────────────────────────────────────────────────────
+
+
+def test_the_model_type_with_the_fewest_person_checked_values_goes_first():
+    # "tree" has none checked by a person and "net" has one, so both of the week's values are tree's
+    # before net is level with it: tree, then (one each) net by name
+    assert _ids(sc.choose(_library(), count=1)) == [("gamma", "g2")]
+    assert _ids(sc.choose(_library())) == [("gamma", "g2"), ("alpha", "a2")]
+
+
+def test_a_value_nobody_has_read_comes_before_one_an_ai_has():
+    assert _ids(sc.choose(_library(), count=1)) == [("gamma", "g2")]  # g1 is `ai` and comes first in the file
+
+
+def test_only_published_values_no_person_has_checked_are_chosen():
+    every = _ids(sc.choose(_library(), count=99))
+    assert sorted(every) == [("alpha", "a2"), ("alpha", "a3"), ("beta", "b1"), ("gamma", "g1"), ("gamma", "g2")]
+    assert ("alpha", "a1") not in every  # a person has checked it
+    assert ("gamma", "g3") not in every and not [v for v in every if v[0] == "delta"]  # calculated, not published
+
+
+def test_a_value_named_in_an_open_spot_check_is_never_chosen_again():
+    first = _ids(sc.choose(_library()))
+    second = _ids(sc.choose(_library(), named=first))
+    assert not set(first) & set(second)
+    assert second == [("gamma", "g1"), ("alpha", "a3")]
+
+
+def test_the_model_types_take_turns_from_week_to_week():
+    """With last week's spot-check still open, its values count for their model types as though checked,
+    so a type isn't asked about twice while another waits."""
+    library = [
+        _model("one", "net", [_check("n1"), _check("n2"), _check("n3")]),
+        _model("two", "tree", [_check("t1"), _check("t2")]),
+        _model("three", "web", [_check("w1")]),
+    ]
+    week1 = _ids(sc.choose(library))
+    assert week1 == [("one", "n1"), ("two", "t1")]
+    week2 = _ids(sc.choose(library, named=week1))
+    assert week2 == [("three", "w1"), ("one", "n2")]
+    week3 = _ids(sc.choose(library, named=week1 + week2))
+    assert week3 == [("two", "t2"), ("one", "n3")]
+    assert sc.choose(library, named=week1 + week2 + week3) == []
+
+
+def test_once_the_answers_are_recorded_the_rotation_moves_on():
+    library = _library()
+    for _, check in sc.choose(library):
+        check.checked = "person"  # the builder's part, once the person has answered
+    assert _ids(sc.choose(library)) == [("gamma", "g1"), ("alpha", "a3")]
+
+
+def test_fewer_than_two_left_gives_what_there_is():
+    library = [_model("one", "net", [_check("n1"), _check("n2", "person")])]
+    assert _ids(sc.choose(library)) == [("one", "n1")]
+    assert sc.choose(library, named=[("one", "n1")]) == []
+
+
+# ── The issue ─────────────────────────────────────────────────────────────────
+
+
+def test_the_marker_names_the_values_and_reads_back():
+    values = sc.choose(_library())
+    body = sc.issue_body(values)
+    assert body.startswith("<!-- library-spot-check\ngamma g2\nalpha a2\n-->\n## In short\n")
+    assert sc.named_in(body) == {("gamma", "g2"), ("alpha", "a2")}
+    assert sc.named_in("An issue about something else") == set()
+    assert sc.named_in(None) == set()
+
+
+def test_the_issue_gives_a_person_all_they_need_for_each_value():
+    library = _library()
+    library[2].checks[1] = _check("g2", "no", expected=0.2, abs_tol=0.001)
+    body = sc.issue_body(sc.choose(library))
+    in_short = body.split("## In short")[1].split("##")[0]
+    assert "For each of the 2 values below" in in_short and '"matches", or what the source says' in in_short
+    first = body.split("## 1. ")[1].split("## 2. ")[0]
+    assert first.startswith("The gamma model: the g2 figure\n")
+    assert "(`gamma`); `latris init --from gamma` starts a project from it." in first
+    assert "- **Check:** `g2`: the g2 figure" in first
+    assert "- **Expected value:** `0.2`, which Latris must reproduce to within 0.001." in first
+    assert "- **Source:** Author (gamma). A book." in first  # a folded citation on one line
+    assert "- **Link:** https://example.org/gamma" in first
+    assert "- **Where in the source:** Table of g2, p. 3" in first
+    assert '- **Reply:** "1 matches", or "1:" and what the source says there.' in first
+    second = body.split("## 2. ")[1]
+    assert "- **Link:** https://doi.org/10.1/alpha" in second and '"2 matches"' in second
+    assert "## What happens next" in second
+
+
+@pytest.mark.parametrize(
+    ("check", "words"),
+    [
+        (_check("x", expected=0.01, abs_tol=0.001), "`0.01`, which Latris must reproduce to within 0.001"),
+        (_check("x", expected=1250.0, rel_tol=0.02), "`1250`, which Latris must reproduce to within 2% of it"),
+        (_check("x", expected=3, abs_tol=0.5, rel_tol=0.01),
+         "`3`, which Latris must reproduce to within 0.5 or 1% of it, whichever is more"),
+        (_check("x", expected=7), "`7`, which Latris must reproduce exactly"),
+        (_check("x", expected=True), "`true`"),
+        (_check("x", expected="+"), '`"+"`'),
+        (_check("x", expected=[["A", "B"]]), '`[["A", "B"]]`'),
+    ],
+)  # fmt: skip
+def test_the_expected_value_in_words(check, words):
+    assert sc.expected_words(check) == words
+
+
+def test_a_source_with_no_link_says_so():
+    assert sc.source_link(NS(doi=None, url=None)) == "none recorded: find it from the citation"
+    assert sc.source_link(NS(doi="10.1/x", url="https://e.org")) == "https://doi.org/10.1/x or https://e.org"
+
+
+def test_one_value_reads_as_one():
+    body = sc.issue_body(sc.choose(_library(), count=1))
+    assert "For the value below, open the source" in body and "## 2." not in body
+
+
+# ── GitHub ────────────────────────────────────────────────────────────────────
+
+NOW = dt.datetime(2026, 12, 20, 19, 30, tzinfo=dt.UTC)
+
+
+def _issue(number: int, body: str, *, login: str = sc.OPENER, created: str = "2026-12-13T19:30:00Z", **more):
+    return {"number": number, "body": body, "user": {"login": login}, "created_at": created, **more}
+
+
+def test_only_the_workflows_or_the_owners_issue_is_a_spot_check():
+    body = sc.marker([(NS(id="gamma"), NS(id="g2"))])
+    issues = [
+        _issue(1, body),
+        _issue(2, body, login="Owner"),
+        _issue(3, body, login="a-stranger"),  # anyone can open an issue here: its marker holds nothing back
+        _issue(4, "Should X be Y?"),
+        _issue(5, body, pull_request={}),
+        _issue(6, None),
+    ]
+    assert [i["number"] for i in sc.spot_checks(issues, "Owner")] == [1, 2]
+
+
+def test_one_opened_in_the_last_days_is_recent():
+    body = sc.marker([(NS(id="gamma"), NS(id="g2"))])
+    old, new = _issue(1, body), _issue(2, body, created="2026-12-20T19:25:00Z")
+    assert sc.opened_recently([old], NOW) is None  # a week ago
+    assert sc.opened_recently([old, new], NOW)["number"] == 2
+
+
+class _Gh:
+    """Stands in for `gh`: lists ``open_`` and ``closed`` issues, and keeps what is posted."""
+
+    def __init__(self, open_: list | None = None, closed: list | None = None):
+        self.open, self.closed, self.posted = open_ or [], closed or [], []
+
+    def __call__(self, args: list[str], stdin: str | None = None) -> str:
+        if "POST" in args:
+            self.posted.append(json.loads(stdin or ""))
+            return json.dumps({"number": 77})
+        assert "labels=decision" in args[1]
+        return json.dumps(self.open if "state=open" in args[1] else self.open + self.closed)
+
+
+@pytest.fixture
+def library(monkeypatch):
+    import latris.operations.replications as replications
+
+    models = _library()
+    monkeypatch.setattr(replications, "list_replications", lambda: models)
+    return models
+
+
+def test_the_weeks_issue_is_opened_as_a_decision(monkeypatch, library):
+    gh = _Gh()
+    monkeypatch.setattr(sc, "_gh", gh)
+    said = sc.open_issue("Owner/repo", now=NOW)
+    assert said == "Opened #77: gamma g2, alpha a2"
+    (posted,) = gh.posted
+    assert posted["labels"] == ["decision"]
+    assert posted["title"] == "Spot-check: do these library values match their sources? (2026-12-20)"
+    assert sc.named_in(posted["body"]) == {("gamma", "g2"), ("alpha", "a2")}
+
+
+def test_a_second_run_in_the_week_opens_nothing(monkeypatch, library):
+    body = sc.marker([(NS(id="gamma"), NS(id="g2"))])
+    gh = _Gh(closed=[_issue(9, body, created="2026-12-20T19:21:00Z")])  # even one already answered and closed
+    monkeypatch.setattr(sc, "_gh", gh)
+    assert sc.open_issue("Owner/repo", now=NOW).startswith("Nothing opened: #9 was opened within the last")
+    assert not gh.posted
+
+
+def test_values_in_an_open_spot_check_are_left_out_and_a_closed_ones_come_back(monkeypatch, library):
+    last_week = sc.marker([(NS(id="gamma"), NS(id="g2")), (NS(id="alpha"), NS(id="a2"))])
+    gh = _Gh(open_=[_issue(9, last_week)])
+    monkeypatch.setattr(sc, "_gh", gh)
+    assert sc.open_issue("Owner/repo", now=NOW) == "Opened #77: gamma g1, alpha a3"
+    gh = _Gh(closed=[_issue(9, last_week)])  # closed unanswered: nothing was recorded, so they are offered again
+    monkeypatch.setattr(sc, "_gh", gh)
+    assert sc.open_issue("Owner/repo", now=NOW) == "Opened #77: gamma g2, alpha a2"
+
+
+def test_nothing_left_opens_nothing(monkeypatch, library):
+    for model in library:
+        for check in model.checks:
+            check.checked = "person"
+    gh = _Gh()
+    monkeypatch.setattr(sc, "_gh", gh)
+    assert sc.open_issue("Owner/repo", now=NOW).startswith("Nothing opened: every published value")
+    assert not gh.posted
+
+
+def test_a_dry_run_prints_the_issue_and_posts_nothing(monkeypatch, library):
+    gh = _Gh()
+    monkeypatch.setattr(sc, "_gh", gh)
+    text = sc.open_issue("Owner/repo", dry_run=True, now=NOW)
+    assert text.startswith("Spot-check: do these library values") and "## 2. " in text
+    assert not gh.posted
+
+
+# ── The real library ──────────────────────────────────────────────────────────
+
+
+def test_the_real_library_offers_two_published_values_no_person_has_checked():
+    from latris.operations.replications import list_replications
+
+    models = list_replications()
+    values = sc.choose(models)
+    assert len(values) == sc.COUNT
+    assert all(c.basis == "published" and c.checked != "person" for _, c in values)
+    body = sc.issue_body(values)
+    assert sc.named_in(body) == set(_ids(values))
+    assert len(body) < 60000  # GitHub's limit on an issue's text is 65536 characters
+    # and next week's are others
+    assert not set(_ids(sc.choose(models, named=_ids(values)))) & set(_ids(values))
+
+
+def test_the_person_checked_table_in_the_docs_is_current():
+    """REPLICATIONS.md's table of person-checked values is generated; regenerate it when one is recorded."""
+    from latris.operations.replications import list_replications
+
+    text = sc.DOC.read_text(encoding="utf-8")
+    assert sc.TABLE_START in text and sc.TABLE_END in text
+    assert sc.render(text, list_replications()) == text, (
+        "REPLICATIONS.md's person-checked table is stale: run python scripts/library_spot_check.py table"
+    )
+
+
+def test_the_table_lists_each_value_a_person_checked():
+    assert sc.person_checked_markdown(_library()).splitlines()[2:] == [
+        "| `alpha` | `a1` | the a1 figure | Table of a1, p. 3 |"
+    ]
+    nobody = [_model("one", "net", [_check("n1")])]
+    assert sc.person_checked_markdown(nobody) == "No value has been checked by a person yet."
+    text = f"before\n{sc.TABLE_START}\nold\n{sc.TABLE_END}\nafter\n"
+    again = sc.render(text, _library())
+    assert again.startswith("before\n") and again.endswith(f"{sc.TABLE_END}\nafter\n") and "`alpha` | `a1`" in again
+    assert sc.render(again, _library()) == again
+
+
+# ── The health report's counts ────────────────────────────────────────────────
+
+
+def test_who_checked_is_what_the_schema_allows():
+    from typing import get_args
+
+    from latris.schema.replication import ReplicationChecked
+
+    assert set(lc.WHO) == set(get_args(ReplicationChecked))
+
+
+def test_the_report_counts_who_checked_each_value_per_model_type():
+    counts = lc.checked_counts(_library())
+    assert counts == {
+        "net": {"person": 1, "ai": 3, "no": 0},
+        "tree": {"person": 0, "ai": 1, "no": 2},
+        "web": {"person": 0, "ai": 0, "no": 2},
+    }
+    rep = health_report.Report()
+    assert lc.write_checked(rep, counts) == (1, 9)
+    text = "\n".join(rep.lines)
+    assert "**1 of 9 expected values have been compared with their source by a person**" in text
+    assert "| net | 4 | 1 | 3 | 0 |" in text and "| tree | 3 | 0 | 1 | 2 |" in text
+    assert "| **All** | 9 | 1 | 4 | 4 |" in text
+
+
+def test_the_section_reports_who_checked_the_real_library():
+    from latris.operations.replications import list_replications
+
+    rep = health_report.Report()
+    lc.section(rep, root=ROOT, run=False)
+    values = sum(len(m.checks) for m in list_replications())
+    by_person = sum(c.checked == "person" for m in list_replications() for c in m.checks)
+    assert f"**{by_person} of {values} expected values have been compared with their source by a person**" in "\n".join(
+        rep.lines
+    )
+    assert rep.headline[0].endswith(f"; {by_person} of {values} expected values checked by a person |")
+    assert not rep.failed

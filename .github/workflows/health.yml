@@ -6,7 +6,9 @@ name: Weekly health check
 # run's summary page. A run fails on a known vulnerability, a test that fails with today's
 # dependencies, a suite that didn't finish in its time limit or a section that crashed, and is cancelled
 # if it outruns the job's; then it opens an issue labelled `health-check` (or comments on the open one),
-# and closes it once a run passes. Scheduled runs start from the default branch only.
+# and closes it once a run passes. Scheduled runs start from the default branch only. Each week it also
+# opens one issue asking a person to compare two of the library's published values with their sources
+# (scripts/library_spot_check.py).
 on:
   schedule:
     - cron: "23 19 * * 0"  # Sunday 19:23 UTC: Monday morning in Australia, ready for the week
@@ -99,6 +101,15 @@ jobs:
             gh issue create --title "Weekly health report" --label health-report --body-file health-issue.md
           fi
 
+      # Two of the library's published values for a person to compare with their sources: one issue
+      # labelled `decision` a week (scripts/library_spot_check.py; REPLICATIONS.md -> "Spot-checks by a
+      # person"). A second run in the same week opens nothing.
+      - name: Open the week's spot-check of the library's values
+        if: always() && hashFiles('health-report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/library_spot_check.py open --repo "$GITHUB_REPOSITORY"
+
       - name: Open or update the health-check issue
         # cancelled() too: a run stopped by the job's time limit publishes no report, so it must not pass silently
         if: (failure() || cancelled()) && github.event_name == 'schedule'
@@ -110,7 +121,7 @@ jobs:
           if [ "${{ job.status }}" = "cancelled" ]; then
             body="The weekly health check was cancelled before it finished (most likely the job's time limit), so no report was published this week. Run: $RUN_URL"
           else
-            body="The weekly health check failed: a known vulnerability in a dependency, a test that fails with today's releases, a suite that didn't finish in time, or a section that crashed. Report: $RUN_URL"
+            body="The weekly health check failed: a known vulnerability in a dependency, a test that fails with today's releases, a suite that didn't finish in time, a section that crashed, or a spot-check that couldn't be opened. Report: $RUN_URL"
           fi
           number=$(gh issue list --label health-check --state open --json number --jq '.[0].number')
           if [ -n "$number" ]; then

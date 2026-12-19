@@ -46,7 +46,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   process lifecycle for dev), `bump-version.sh` (version + tag),
   `health_report.py` (the weekly health check; see TESTING.md → "Weekly"),
   `library_coverage.py` (its "Library coverage" section: what the textbook
-  models check of what Latris can do),
+  models check of what Latris can do), `library_spot_check.py` (the week's
+  issue asking a person to compare two of the library's published values
+  with their sources; REPLICATIONS.md → "Spot-checks by a person"),
   `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
   track" index; the places guard checks it), `gen_link_sourcing.py`
   (regenerates REPLICATIONS.md's link-sourcing table; a test checks it),
