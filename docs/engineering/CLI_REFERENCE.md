@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data remove`, `data show`, `data store status`, `data store verify` |
+| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data remote set`, `data remote show`, `data remove`, `data show`, `data store status`, `data store verify` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -674,8 +674,12 @@ The app's data workspace has the full set of cleaning and reshaping
 operations (`/api/datasets/*`).
 
 ```bash
-latris data store status    # the data store: how many objects, their total size
+latris data store status    # the data store: how many objects and their size; what the project needs, what is missing here
 latris data store verify    # re-hash every object; exits 1 and names each that doesn't match
+latris data remote set <url-or-path>   # name the store's remote, in a committed file: a place, never a credential
+latris data remote show
+latris data push            # copy to the remote every object the project refers to that the remote lacks
+latris data pull            # copy from the remote every such object that is missing here
 ```
 
 The data store keeps bytes beside the project and outside git, each object named by its
@@ -685,6 +689,26 @@ recipes and datasets will. `--json` prints what the routes answer: `GET /api/dat
 `GET /api/data/store/verify`. `verify` answers as `check integrity` does: `ok` (every object
 sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kind` (`hash_mismatch`, or
 `stray_file` for a file whose place isn't a fingerprint, its path standing in) and a `message`.
+
+A project cloned elsewhere has its files and none of its data, so the store has a **remote**. `data
+remote set` names it in `data/remote.yaml`, which is committed: a folder (a path, read from the
+project's root when relative) or a URL a filesystem library reaches (`s3://bucket/project`). A folder
+needs nothing more; a URL needs the `remote` extra (`pip install "latris[remote]"`, which brings
+`fsspec`, and the fsspec package for that kind of place), and is refused without it, saying so. The
+file holds a place and never a credential: a URL with a user name, a password, a query or a fragment
+is refused, and keys come from the environment or the filesystem library's own configuration.
+
+`data push` and `data pull` copy the objects the project, as checked out, refers to: `push` the ones
+the remote lacks, `pull` the ones missing here. Each object is checked against its fingerprint as it
+arrives, written under a temporary name first, and kept only when it is whole and matches, so neither
+side ever holds a partial object or one that isn't what its name says. Both answer `ok`, `remote`,
+`needed` (how many objects the project refers to), `copied` (the fingerprints that arrived now),
+`already_there` (how many the destination held), `missing` (the ones the side they were to come from
+doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
+anything is missing or refused. A second push or pull copies nothing. `data store status` adds `needed`
+and `missing` (the fingerprints the project refers to that aren't here). The routes are
+`GET`/`PUT /api/data/remote`, `POST /api/data/push` and `POST /api/data/pull`. Nothing refers to a
+stored object yet (recipes and datasets will), so until then there is nothing to copy.
 
 ## FCM (Fuzzy Cognitive Maps)
 

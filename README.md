@@ -96,6 +96,7 @@ Optional extras:
 | `server` | FastAPI, uvicorn, pandas, scipy, pgmpy | The API server (`python -m latris.server`) |
 | `data` | pandas, scipy | Dataset wrangling and statistics |
 | `quant` | pgmpy | Quantitative inference (also in `server`) |
+| `remote` | fsspec | A data store remote that is a URL (object storage, HTTP); a folder remote needs nothing |
 | `dev` | pytest, xdist, ruff, build | Running the test suite |
 
 ## Quickstart

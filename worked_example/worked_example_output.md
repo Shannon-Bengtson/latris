@@ -9810,12 +9810,51 @@ _The data store is where data will live outside git: each object named by the fi
 
 ```
 .graph-tooling/store: 0 objects, 0 bytes
+the project refers to no stored objects
 ```
 
 ### `latris data store verify`
 
 ```
 ok — 0 objects match their fingerprints
+```
+
+_With data outside git, a project cloned elsewhere has its files and none of its data, so the store has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the project. Push copies to it every object the project refers to that it lacks; pull fetches the ones missing here. Each object is checked against its fingerprint as it arrives, and one that fails is refused and never kept. Nothing refers to a stored object yet, so there is nothing to copy._
+
+### `latris data remote set ../clean-air-data`
+
+```
+remote ../clean-air-data (folder) · commit af210873b2
+```
+
+### `latris data remote show`
+
+```
+../clean-air-data (folder)
+```
+
+### `latris data push`
+
+```
+pushed 0 objects · 0 already on the remote · the project refers to 0 · remote 
+../clean-air-data
+```
+
+### `latris data pull`
+
+```
+pulled 0 objects · 0 already here · the project refers to 0 · remote 
+../clean-air-data
+```
+
+_The remote is a place, never a credential: a URL that carries a key is refused, and what was typed isn't repeated._
+
+### `latris data remote set s3://access-key:secret-key@clean-air/data`
+
+```
+error: a remote is a place, never a credential: give the URL without a user 
+name, password, query or fragment, and keep keys in the environment or the 
+filesystem library's own configuration
 ```
 
 ### `latris analyse adjustment-sets Exercise Heart health`

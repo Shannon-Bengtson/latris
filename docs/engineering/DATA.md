@@ -52,7 +52,12 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   `.graph-tooling/store/objects/<first 2 hex>/<remaining 62 hex>`, written and read by `repo/store.py`
   alone, its folder in the project's `.gitignore`. A fingerprint is written `sha256:<64 hex>`. A remote
   is a folder, a bucket or any place a filesystem library can reach; `push` and `pull` copy the
-  objects a project's commit refers to. This is the pattern DVC and Git LFS use: a pointer in git,
+  objects a project's commit refers to. It is named in `data/remote.yaml`, committed: a place, never
+  a credential (a URL carrying a user name, a password, a query or a fragment is refused). A remote
+  is laid out as the local store is, `objects/<first 2 hex>/<remaining 62 hex>` under its place. An
+  object is checked against its fingerprint as it arrives on either side, and a partial or changed
+  one is never kept (`repo/store_remote.py`). "The objects a commit refers to" is one function,
+  `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
   keeps the history. A derived output's version is the fingerprint of the step run that made it. A

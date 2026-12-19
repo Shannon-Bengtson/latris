@@ -50,6 +50,7 @@ from latris.schema.completeness import (
     MissingVariableSeverity,
 )
 from latris.schema.data_actions import DataAction, DataActionKind, DataActionLog
+from latris.schema.data_remote import DataRemote
 from latris.schema.data_versions import DatasetVersion, DatasetVersionLibrary
 from latris.schema.datasets import ColumnSpec, Dataset, DatasetLibrary
 from latris.schema.elicitation import (
@@ -159,6 +160,7 @@ from latris.schema.substrate import (
 from latris.schema.views import View
 
 __all__ = [
+    "DataRemote",
     "Fingerprint",
     "fingerprint_of",
     "validate_fingerprint",

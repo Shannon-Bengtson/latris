@@ -231,3 +231,25 @@ def test_the_problem_kinds_are_the_ones_the_response_allows() -> None:
     from latris.operations.specs.data import StoreProblem
 
     assert set(get_args(StoreProblem.model_fields["kind"].annotation)) == set(store.PROBLEM_KINDS)
+
+
+def test_receive_keeps_only_the_object_asked_for(project: Path) -> None:
+    data = b"sent from elsewhere"
+    store.receive(project, _sha(data), iter([data[:4], data[4:]]))
+    assert store.path(project, _sha(data)).read_bytes() == data
+
+    wanted = _sha(b"what was asked for")
+    with pytest.raises(store.CorruptObjectError) as refused:
+        store.receive(project, wanted, iter([b"something else"]))
+    assert refused.value.fingerprint == wanted and "something else" not in str(refused.value)
+    assert not store.has(project, wanted) and not store.has(project, _sha(b"something else"))
+    assert list(ProjectPaths(project).store_tmp_dir.iterdir()) == []
+
+
+def test_chunks_stream_an_object_out(project: Path) -> None:
+    data = b"y" * (3 * 1024 * 1024 + 17)
+    fp = store.put_bytes(project, data)
+    parts = list(store.chunks(project, fp))
+    assert len(parts) == 4 and b"".join(parts) == data
+    with pytest.raises(store.MissingObjectError):
+        store.chunks(project, _sha(b"absent"))

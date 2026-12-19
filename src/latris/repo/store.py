@@ -13,7 +13,11 @@ Changed bytes are never served quietly: ``verify`` re-hashes an object, and a fa
 never returns its bytes. The store's folder is in the project's ``.gitignore`` (``latris init`` writes the
 line; the first write here adds it to a project that lacks it), so nothing in it reaches a commit.
 
-Nothing uses the store yet: recipes (#358) and datasets (#363) will. Remotes are #361.
+Objects travel to and from a remote through ``repo/store_remote.py``, which reads and writes the remote's
+folder and comes here for this one's: ``chunks`` streams an object out, and ``receive`` takes one in only
+when what arrived has the fingerprint it was asked for.
+
+Nothing puts objects in the store yet: recipes (#358) and datasets (#363) will.
 """
 
 from __future__ import annotations
@@ -117,7 +121,15 @@ def _chunks_from(fh: BinaryIO) -> Iterator[bytes]:
         yield chunk
 
 
-def _put(root: Path, chunks: Iterator[bytes]) -> str:
+def receive(root: Path, fingerprint: str, chunks: Iterator[bytes]) -> None:
+    """Store the object *fingerprint* from *chunks* (its bytes, as they arrive from elsewhere).
+
+    What arrived is hashed as it is written; when it isn't the object asked for, nothing is kept and
+    ``CorruptObjectError`` names the object."""
+    _put(root, chunks, expected=fingerprint_hex(fingerprint))
+
+
+def _put(root: Path, chunks: Iterator[bytes], *, expected: str | None = None) -> str:
     paths = ProjectPaths(root)
     _ensure_ignored(paths)
     paths.store_tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -132,6 +144,8 @@ def _put(root: Path, chunks: Iterator[bytes]) -> str:
             out.flush()
             os.fsync(out.fileno())
         hexdigest = digest.hexdigest()
+        if expected is not None and hexdigest != expected:
+            raise CorruptObjectError(fingerprint_from_hex(expected), "what arrived doesn't match its fingerprint")
         target = paths.store_object(hexdigest)
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -194,6 +208,19 @@ def path(root: Path, fingerprint: str) -> Path:
     if not target.is_file():
         raise MissingObjectError(fingerprint)
     return target
+
+
+def chunks(root: Path, fingerprint: str) -> Iterator[bytes]:
+    """The object's bytes, a block at a time (to send it elsewhere without holding it in memory).
+
+    This doesn't re-hash the bytes; whoever receives them does."""
+    target = path(root, fingerprint)
+
+    def read() -> Iterator[bytes]:
+        with open(target, "rb") as fh:
+            yield from _chunks_from(fh)
+
+    return read()
 
 
 # ── Checking ───────────────────────────────────────────────────────────────────────────────────────────

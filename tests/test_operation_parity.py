@@ -79,6 +79,7 @@ def _fixture(base: Path) -> Path:
     edge_ops.remove_edge("Burnout -> Workload", root=root)
     _elicitation(root, b.id)
     _provenance(root)
+    _data_remote(root)
     _sd(root)
     _bn(root)
     _formalisms(root)
@@ -87,6 +88,13 @@ def _fixture(base: Path) -> Path:
     _interpret(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
+
+
+def _data_remote(root: Path) -> None:
+    """A folder remote for the data store, beside the project: what ``data push`` and ``data pull`` need."""
+    from latris.operations import data_remote
+
+    data_remote.set_remote("../parity-data-remote", root=root)
 
 
 def _elicitation(root: Path, burnout: str) -> None:

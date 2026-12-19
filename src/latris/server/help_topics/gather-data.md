@@ -32,4 +32,16 @@ Operations that add a column (a ratio, a percentage change, a derived column, sp
 
 Latris is moving data out of git. Its new home is the data store: a folder beside the project, outside git, where each object is named by the fingerprint of its content (`sha256:` followed by its hash). The same bytes are kept once, and a name can never point at changed bytes. The store is in the project's `.gitignore`, so nothing in it reaches a commit.
 
-Nothing puts data in the store yet. `latris data store status` says how many objects it holds and their total size; `latris data store verify` re-hashes every object and names each one whose bytes no longer match its fingerprint (it exits non-zero when one fails).
+Nothing puts data in the store yet. `latris data store status` says how many objects it holds and their total size, how many the project refers to, and which of those are missing here; `latris data store verify` re-hashes every object and names each one whose bytes no longer match its fingerprint (it exits non-zero when one fails).
+
+## Moving data between machines
+
+Because data isn't in git, a project cloned on another machine has its files and none of its data. The store has a remote for that: a place every copy of the project can reach.
+
+- `latris data remote set <url-or-path>` names it: a folder (a shared drive, a path beside the project) or a URL such as `s3://bucket/project`. `latris data remote show` says what it is. The name is committed with the project, so everyone who clones it has it.
+- `latris data push` copies to the remote every object the project refers to that the remote lacks.
+- `latris data pull` copies from the remote every object the project refers to that is missing here.
+
+The remote is a place, never a credential. A URL with a user name, a password or a signed query is refused: keys stay in your environment, or in the configuration of the library that reaches that kind of place. A folder needs nothing extra. A URL needs `pip install "latris[remote]"`, plus the fsspec package for that kind of place.
+
+Every object is checked against its fingerprint as it arrives. One that doesn't match is refused and named, and nothing of it is kept, so a damaged copy on the remote can't quietly become your data. A transfer that is cut off leaves no partial object: run the command again. A second push or pull copies nothing.

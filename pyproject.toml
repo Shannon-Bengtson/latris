@@ -75,6 +75,12 @@ data = [
 quant = [
     "pgmpy>=1.1",
 ]
+# A remote for the data store that isn't a folder (object storage, HTTP): docs/engineering/DATA.md →
+# "No data in git". fsspec alone reaches local, memory and HTTP places; each object store has its own
+# fsspec package (s3fs, gcsfs, adlfs), installed beside it.
+remote = [
+    "fsspec>=2023.1",
+]
 server = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
@@ -99,6 +105,8 @@ dev = [
     "mypy==2.4.1",
     # The layer contracts below ([tool.importlinter]); tests/test_layering.py runs them.
     "import-linter>=2.0",
+    # A URL remote for the data store, tested against fsspec's in-memory filesystem (no network).
+    "fsspec>=2023.1",
 ]
 
 [project.scripts]
