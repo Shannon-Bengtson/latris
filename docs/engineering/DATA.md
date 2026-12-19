@@ -4,7 +4,7 @@
 issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
 (`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read; a
 step's fingerprint doesn't cover its code or environment yet, nothing is reused from the store, a failed
-check can't yet be accepted, and a read the runner sees is recorded, not yet refused. What it replaces is in "What this replaces". The order of work is
+check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a read the runner sees is recorded, not yet refused. What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
