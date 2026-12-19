@@ -214,7 +214,7 @@ def render(
         out = _in_parts(out, starts, config.parts)
         if rep.detail_last:
             out = links_in_words(out, [(rep.labels.get(e.from_id, e.from_id), rep.labels.get(e.to_id, e.to_id))
-                                       for e in substrate.edges])
+                                       for e in substrate.edges], tuple(n.label for n in substrate.entities))
     else:
         out = _in_pack_order(out, starts, pack=pack, sections=sections)
 

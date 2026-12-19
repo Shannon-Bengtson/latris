@@ -8,6 +8,7 @@ once, where the report says how sure the answer is. The other packs print what t
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -17,9 +18,9 @@ from latris.exporters.packs import APPENDIX, DETAIL_CHUNKS, PACKS
 from latris.exporters.report.context import links_in_words
 from latris.operations import checkpoints as cp
 from latris.operations import edges as edge_ops
+from latris.operations import influence, provenance
 from latris.operations import network_measures as nm
 from latris.operations import nodes as node_ops
-from latris.operations import provenance
 from latris.operations.evidence import add_evidence
 from latris.operations.formalisms import network_measures as nm_layer
 from latris.operations.init import init_project
@@ -208,6 +209,40 @@ def test_the_other_packs_keep_everything_where_it_was(project, pack: str) -> Non
         assert report.count("not asked — the person asked the AI to just build.") >= 2
 
 
+# The audit report's sections this piece's code writes, as they were before it: written out by the code at
+# the commit the piece starts from, for ``_build_project``'s model with a checkpoint answered, one skipped
+# and a second structural result recorded. Dates are ``<when>``.
+HELD = Path(__file__).with_name("audit_report_held.md")
+HELD_SECTIONS = ("Diagram", "Results", "Decisions", "What the person reviewed")
+
+
+def _sections(report: str, headings: tuple[str, ...]) -> str:
+    by_heading = {part.split("\n", 1)[0]: "## " + part for part in re.split(r"(?m)^## ", report)[1:]}
+    return re.sub(r"\d{4}-\d{2}-\d{2}( \d{2}:\d{2} UTC)?", "<when>", "".join(by_heading[h] for h in headings))
+
+
+def _answered_and_analysed(root: Path) -> None:
+    cp.record_input("framing", "We are deciding whether to shorten shifts.", root=root)
+    cp.skip_checkpoint("audience", "The committee knows the context.", root=root)
+    influence.record(influence.analyse("cld", root=root), root=root)
+
+
+def test_the_audit_report_is_word_for_word_what_it_was(project) -> None:
+    """The diagram and its loops, every result, the decisions and the checkpoints, in full: a change to
+    any line of them in a pack that isn't the client's fails here."""
+    root, _ = project
+    _answered_and_analysed(root)
+    assert _sections(_render(root, "audit"), HELD_SECTIONS) == HELD.read_text(encoding="utf-8")
+
+
+def test_the_review_report_has_the_same_sections_as_the_audit_report(project) -> None:
+    """The review pack shows three of the held sections (it has no Decisions); each is the audit pack's."""
+    root, _ = project
+    _answered_and_analysed(root)
+    shared = tuple(h for h in HELD_SECTIONS if h != "Decisions")
+    assert _sections(_render(root, "review"), shared) == _sections(_render(root, "audit"), shared)
+
+
 def test_only_the_client_pack_keeps_the_detail_last_and_places_every_chunk() -> None:
     assert [name for name, pack in PACKS.items() if pack.modeller_detail_last] == ["client"]
     appendix = dict(PACKS["client"].parts)[APPENDIX]
@@ -247,6 +282,27 @@ def test_only_the_models_own_links_are_put_in_words() -> None:
         "Shift length → Burnout",
     ]
     assert links_in_words(["A -> B"], []) == ["A -> B"]
+
+
+def test_an_arrow_that_only_contains_a_links_name_is_left_as_typed() -> None:
+    """The name of a link inside a longer word, or inside the names of other factors, is someone else's
+    arrow: rewording it would put "the link from" in the middle of a word or a name."""
+    links = [("A", "B"), ("Burnout", "Volunteers"), ("Long Burnout", "Recognition")]
+    factors = ("A", "B", "Burnout", "Volunteers", "Long Burnout", "Recognition", "Volunteers leaving")
+    as_typed = [
+        "XA -> B",  # the end of a longer word
+        "A -> Bee",  # the start of one
+        "DNA -> B12 uptake",
+        "Long Burnout -> Volunteers",  # two factors of the model with no link between them
+        "Burnout -> Volunteers leaving",
+    ]
+    assert links_in_words(as_typed, links, factors) == as_typed
+    assert links_in_words(["(A -> B)", "A -> B, then Burnout -> Volunteers.", "Long Burnout -> Recognition"],
+                          links, factors) == [
+        "(the link from A to B)",
+        "The link from A to B, then the link from Burnout to Volunteers.",
+        "The link from Long Burnout to Recognition",
+    ]
 
 
 def test_a_result_with_nothing_to_say_in_words_is_in_the_appendix_alone() -> None:
