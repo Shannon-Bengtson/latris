@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
@@ -30,4 +32,8 @@ class ProjectFoundation(SchemaModel):
     selected_model_types: list[str] = Field(default_factory=list)
     # The numbers the decision turns on (``schema/thresholds.py``); none for a project that records none.
     decision_thresholds: list[DecisionThreshold] = Field(default_factory=list)
+
+    # Left out of ``project.yaml`` while empty (``repo/yaml_io.dump_model``): a project that records no
+    # threshold is written exactly as before the field existed, so an earlier Latris still opens it.
+    OMIT_WHEN_EMPTY: ClassVar[tuple[str, ...]] = ("decision_thresholds",)
     schema_version: int = SCHEMA_VERSION

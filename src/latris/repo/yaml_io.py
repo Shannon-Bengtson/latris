@@ -210,8 +210,15 @@ def rewrite_jsonl(records: Sequence[BaseModel], path: Path) -> None:
 
 
 def dump_model(model: BaseModel, path: Path) -> None:
-    """Serialise a pydantic model to ``path`` atomically (see :func:`atomic_write_text`)."""
-    atomic_write_text(path, _dump_text(_normalise_for_yaml(model.model_dump(mode="json"))))
+    """Serialise a pydantic model to ``path`` atomically (see :func:`atomic_write_text`).
+
+    A model may name fields its file leaves out while they are empty (``OMIT_WHEN_EMPTY``): a field added
+    to a file that earlier versions also read, which then stays as it was until the field is used."""
+    data = model.model_dump(mode="json")
+    for name in getattr(type(model), "OMIT_WHEN_EMPTY", ()):
+        if not data.get(name):
+            data.pop(name, None)
+    atomic_write_text(path, _dump_text(_normalise_for_yaml(data)))
 
 
 def load_raw_text(text: str):

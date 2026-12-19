@@ -44,6 +44,22 @@ def test_a_project_saved_without_thresholds_still_loads(tmp_path: Path) -> None:
     assert SCHEMA_VERSION == 8
 
 
+def test_the_key_is_in_the_file_only_while_there_is_a_threshold(tmp_path: Path) -> None:
+    """A project that records no threshold is written exactly as before the field existed, so an earlier
+    Latris (which refuses a key it doesn't know) still opens it."""
+    path = tmp_path / "project.yaml"
+    bare = ProjectFoundation(statement="Why?")
+    dump_model(bare, path)
+    assert "decision_thresholds" not in path.read_text(encoding="utf-8")
+    assert load_model(ProjectFoundation, path) == bare
+
+    dump_model(bare.model_copy(update={"decision_thresholds": [_threshold()]}), path)
+    assert "decision_thresholds:" in path.read_text(encoding="utf-8")
+    dump_model(bare, path)  # the last one removed
+    assert "decision_thresholds" not in path.read_text(encoding="utf-8")
+    assert "decision_thresholds" in bare.model_dump(mode="json")  # a response still always sends it
+
+
 def test_a_threshold_has_its_own_id_kind_and_the_provenance_fields() -> None:
     t = _threshold()
     assert parse_id(t.id)[0] == "threshold"

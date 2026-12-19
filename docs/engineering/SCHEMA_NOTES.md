@@ -164,9 +164,12 @@ Interpret (`operations/completeness.unsupported_thresholds`, never
 blocking), and one line in the report.
 
 `latris threshold add` refuses a factor the model doesn't have, and units
-that don't convert to the factor's own in any model type that gives it
+that convert to the factor's own in none of the model types that give it
 units (`operations/thresholds.factor_units` asks every type with a
-predictor; a factor no type gives units takes the threshold's as written).
+predictor). A threshold is about the factor, not about one model type's
+reading of it: where two types hold the factor in units that don't convert
+to each other, units that convert to either are accepted. A factor no type
+gives units takes the threshold's as written.
 Removing a threshold follows the rule for every target: its evidence goes
 with it and what was argued about it stays. Removing the *factor* keeps the
 threshold (it is what the person said the decision turns on), and `check
@@ -178,8 +181,14 @@ one names it by its place, `thresholds[1]`. A threshold whose factor is gone
 stays out of a spec.
 
 The field is an addition to `project.yaml`, and the schema version is
-unchanged: a project saved before it existed reads as having none. An
-earlier Latris doesn't read a `project.yaml` this one has written.
+unchanged: a project saved before it existed reads as having none, and the
+key is written only while the project has a threshold
+(`ProjectFoundation.OMIT_WHEN_EMPTY`, applied by `repo/yaml_io.dump_model`),
+so a project that records none is written exactly as before and an earlier
+Latris still opens it. A project that does record one is not read by an
+earlier Latris, which refuses the key it doesn't know. Whether that case
+should raise the schema version instead is an open decision
+([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
 A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
 `id`. Saving a scenario again under its name keeps the ID; `latris

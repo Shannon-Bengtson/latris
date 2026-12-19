@@ -175,8 +175,8 @@ latris import links.csv --format links-csv [--name NAME] [--reuse] [--dry-run]  
 
 A **decision threshold** is the number the decision turns on: a factor, above or below, a value with
 units, optionally a time on the model's clock ("Fish stock above 30 kt at time 10"). `threshold add`
-refuses a factor the model doesn't have, and units that don't convert to the factor's own where a model
-type gives it units (put `--` before a negative value). It is stored with the project and has the routes
+refuses a factor the model doesn't have, and units that convert to the factor's own in none of the model
+types that give it units (put `--` before a negative value). It is stored with the project and has the routes
 `GET` and `POST /api/thresholds`, and `GET` and `DELETE /api/thresholds/{threshold}`. A threshold has no reason field of its own: it is a target like a
 factor's value, so where the number comes from is said with the ordinary commands, naming it by its ID:
 `latris evidence add <id> value <key>` (or `description`), `latris assumption add "..." --target <id>`,

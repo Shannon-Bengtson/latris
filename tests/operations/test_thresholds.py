@@ -108,6 +108,30 @@ def test_add_refuses_units_that_do_not_match_the_factors(sd_bathtub_root: Path) 
     assert len(thresholds.list_thresholds(root=root)) == 3
 
 
+def test_units_that_fit_one_model_types_reading_of_the_factor_are_accepted(
+        sd_bathtub_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A threshold is about the factor, not one model type's reading of it. Where two types hold it in
+    units that don't convert to each other, units that convert to either are accepted (requiring both
+    would refuse every threshold on such a factor), and units that convert to neither are refused."""
+    root = sd_bathtub_root
+    monkeypatch.setattr(thresholds, "factor_units", lambda paths, factor_id: {"sd": "liter", "other": "meter"})
+    for units in ("m**3", "km"):
+        thresholds.add_threshold("Water", "below", 80, units=units, root=root)
+    with pytest.raises(ValueError, match="Water is in liter and meter, and a threshold in year can't be read"):
+        thresholds.add_threshold("Water", "below", 80, units="year", root=root)
+    assert len(thresholds.list_thresholds(root=root)) == 2
+
+
+def test_removing_the_last_threshold_leaves_the_project_file_as_it_was(root: Path) -> None:
+    file = ProjectPaths(root).project_yaml
+    before = file.read_text(encoding="utf-8")
+    assert "decision_thresholds" not in before  # a project with none is written as it always was
+    made = _add(root)
+    assert "decision_thresholds:" in file.read_text(encoding="utf-8")
+    thresholds.remove_threshold(made.id, root=root)
+    assert file.read_text(encoding="utf-8") == before
+
+
 def _id(root: Path, label: str) -> str:
     from latris.schema import Substrate
 
@@ -256,6 +280,35 @@ def test_a_spec_carries_thresholds_both_ways(root: Path, tmp_path: Path) -> None
     # … and out again, the same.
     assert export_spec(root=copy)[1].thresholds[0].model_dump(exclude={"checked"}) == carried.model_dump(
         exclude={"checked"})
+
+
+def test_evidence_from_a_dataset_about_a_threshold_stays_out_of_its_sources(root: Path, tmp_path: Path) -> None:
+    """A spec's ``sources`` are sources in the library. Evidence that cites a dataset has no citation key
+    and is left out of them, as it is for a factor or a link; the export still succeeds."""
+    from latris.operations.datasets import upload_dataset
+
+    csv = tmp_path / "survey.csv"
+    csv.write_text("year,stock\n2019,41\n2020,36\n", encoding="utf-8")
+    upload_dataset(csv, name="Survey", description="Stock survey.", root=root)
+    made = _add(root)
+    evidence.add_evidence(made.id, "value", "council2020", root=root)
+    evidence.add_data_evidence(made.id, "Survey", attribute="value", column_names=["stock"], statistic="minimum",
+                               value="36", root=root)
+    assert thresholds.get_threshold(made.id, root=root)["evidence"] == 2
+    _, spec = export_spec(root=root)
+    assert spec.thresholds[0].sources == ["council2020"]
+    BuildSpec.model_validate(spec_data(spec))  # what was exported is a spec a build reads
+
+
+def test_what_was_argued_about_a_removed_factor_is_exported_the_same_way(root: Path) -> None:
+    """The rule a threshold follows when its factor is gone is the one every target follows: a spec can't
+    name what it doesn't carry, so what was argued about it is kept, about the model (``_Build._target_id``
+    says the same of a test the build couldn't record)."""
+    add_node("Catch", root=root)
+    provenance.add_entry("decision", "Count landed catch only.", rationale="R", target="Catch", root=root)
+    remove_node("Catch", root=root)
+    _, spec = export_spec(root=root)
+    assert [(d.statement, d.target) for d in spec.decisions] == [("Count landed catch only.", None)]
 
 
 def test_a_spec_naming_an_unknown_factor_or_source_changes_nothing(root: Path) -> None:
