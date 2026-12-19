@@ -52,6 +52,8 @@ def ratio(
     top = _numbers(table, numerator).astype("float64")
     bottom = _numbers(table, denominator).astype("float64")
     name = into or f"{numerator}_over_{denominator}"
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if name in table.columns and not overwrite:
         raise ValueError(f"A column named {name!r} exists. Give another name as into, or pass overwrite=True.")
     by_zero = bottom == 0

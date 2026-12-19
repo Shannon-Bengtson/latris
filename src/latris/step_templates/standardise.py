@@ -25,6 +25,8 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
 
 def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) -> None:
     """Refuse to write over a column other than the one read, unless asked to."""
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if into != column and into in table.columns and not overwrite:
         raise ValueError(f"A column named {into!r} exists. Give another name as into, or pass overwrite=True.")
 

@@ -108,3 +108,40 @@ def test_set_cells_takes_one_rationale_for_all_its_edits(table):
         set_cells(table, key="site", edits=[{"key": "A", "column": "count", "value": 10}])
     with pytest.raises(ValueError, match="rationale, when given"):
         set_cells(table, key="site", rationale=" ", edits=[{"key": "A", "column": "count", "value": 10}])
+
+
+MISSING = [None, float("nan"), pd.NA, pd.NaT]
+
+
+@pytest.mark.parametrize("missing", MISSING, ids=["None", "nan", "NA", "NaT"])
+def test_add_rows_takes_a_missing_value_however_it_is_written(table, missing):
+    """The second review of batch #389, finding 3: ``nan`` and ``pd.NA`` were refused on a
+    whole-number column though ``None`` was taken. Each gives the row ``None`` gives."""
+    row = {"site": "D", "year": 2022, "count": missing, "depth": missing, "ok": missing, "when": missing}
+    out = run(add_rows, table, key="site", rows=[row | {"note": missing}], rationale="found later")
+    expected = run(add_rows, table, key="site", rows=[{"site": "D", "year": 2022}], rationale="found later")
+    pd.testing.assert_frame_equal(out, expected)
+    assert out["count"].tolist()[:3] == [1, 2, 3] and str(out["count"].dtype) == "Int64"
+    assert str(out["ok"].dtype) == "boolean" and str(out["depth"].dtype) == "float64"
+    assert out.iloc[3][["count", "depth", "ok", "when", "note"]].isna().all()
+    assert out.iloc[3]["site"] == "D" and out.iloc[3]["year"] == 2022
+
+
+@pytest.mark.parametrize("missing", MISSING, ids=["None", "nan", "NA", "NaT"])
+def test_set_cells_takes_a_missing_value_however_it_is_written(table, missing):
+    columns = ["count", "depth", "ok", "when", "note"]
+    edits = [{"key": "B", "column": c, "value": missing} for c in columns]
+    out = run(set_cells, table, key="site", edits=edits, rationale="unreadable")
+    expected = run(set_cells, table, key="site", edits=[e | {"value": None} for e in edits], rationale="unreadable")
+    pd.testing.assert_frame_equal(out, expected)
+    assert out.loc[1, columns].isna().all()
+    assert out["count"].tolist()[::2] == [1, 3] and str(out["count"].dtype) == "Int64"
+    assert not out.loc[[0, 2], columns].isna().any().any()
+
+
+@pytest.mark.parametrize("missing", MISSING[1:], ids=["nan", "NA", "NaT"])
+def test_a_key_is_never_a_missing_value(table, missing):
+    with pytest.raises(ValueError, match="key can't be missing"):
+        add_rows(table, key="site", rows=[{"site": missing}], rationale="w")
+    with pytest.raises(ValueError, match="key can't be missing"):
+        set_cells(table, key="site", edits=[{"key": missing, "column": "count", "value": 1}], rationale="w")

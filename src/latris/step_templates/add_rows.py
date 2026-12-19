@@ -43,9 +43,14 @@ def _same(a: object, b: object) -> bool:
         return False
 
 
+def _missing(value: object) -> bool:
+    """Whether *value* is a missing one: ``None``, NaN, ``pd.NA`` or ``pd.NaT``."""
+    return value is None or (pd.api.types.is_scalar(value) and bool(pd.isna(value)))
+
+
 def _fits(series: pd.Series, value: object) -> bool:
     """Whether *value* can go in *series* without changing its type (missing fits anything)."""
-    if value is None:
+    if _missing(value):
         return True
     dtype = series.dtype
     if pd.api.types.is_bool_dtype(dtype):
@@ -83,7 +88,7 @@ def _holding_missing(table: pd.DataFrame, column: object) -> pd.DataFrame:
 
 
 def _as_stored(series: pd.Series, value: object) -> object:
-    if value is None:
+    if _missing(value):
         return pd.NA if not pd.api.types.is_float_dtype(series.dtype) else float("nan")
     if pd.api.types.is_datetime64_any_dtype(series.dtype):
         return pd.Timestamp(value)
@@ -104,8 +109,9 @@ def add_rows(
 
     - A row whose key is missing, matches a row already in the table, or repeats another new row's
       is refused, so every key still finds one row.
-    - A column not given is missing in that row (a whole-number or true/false column then becomes
-      one that can hold missing values). An unknown column is refused.
+    - A column not given, or given a missing value (``None``, NaN, ``pd.NA`` or ``pd.NaT``), is
+      missing in that row (a whole-number or true/false column then becomes one that can hold
+      missing values). An unknown column is refused.
     - A value that doesn't fit its column's type is refused (the same test as ``set_cells``).
     - ``rationale``, a text that isn't empty, says why the rows were added; the recipe keeps it.
     - The rows already there keep their index. When it is whole numbers, the new rows continue it

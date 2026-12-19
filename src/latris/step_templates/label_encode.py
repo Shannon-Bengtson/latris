@@ -30,6 +30,8 @@ def label_encode(
     if column not in table.columns:
         raise ValueError(f"No column named {column!r}. The columns are {list(table.columns)}.")
     name = into or column
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if name != column and name in table.columns and not overwrite:
         raise ValueError(f"A column named {name!r} exists. Give another name as into, or pass overwrite=True.")
     series = table[column]

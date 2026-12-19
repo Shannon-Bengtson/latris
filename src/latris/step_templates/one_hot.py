@@ -37,11 +37,15 @@ def one_hot(
         values = sorted(values, key=str)
     stem = column if prefix is None else prefix
     names = [f"{stem}_{v}" for v in values]
+    if not isinstance(keep_column, bool):
+        raise ValueError(f"keep_column must be True or False, not {keep_column!r}.")
     kept = [c for c in table.columns if keep_column or c != column]
     repeated = sorted({n for n in names if names.count(n) > 1})
     if repeated:
         raise ValueError(f"The new columns {repeated} would have one name. Give another prefix.")
     clashes = sorted({n for n in names if n in kept})
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if clashes and not overwrite:
         raise ValueError(
             f"The new columns {clashes} would clash with columns that exist. "

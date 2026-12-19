@@ -4,11 +4,15 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 
 import pandas as pd
 import pytest
 
 NAN = float("nan")
+
+# The order-dependent templates are #356's, tested with the rest of that piece.
+ORDER_DEPENDENT = {"lag", "difference", "percent_change", "cumulative_sum", "fill_missing", "rolling"}
 
 T = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [0.0, 1.0, 2.0], "s": ["x", "y", "z"], "t": [True, False, True]})
 DUP = pd.DataFrame({"k": ["A", "A", "B"], "c": ["j", "j", "j"], "v": [1.0, 2.0, 3.0]})
@@ -247,6 +251,9 @@ def test_each_copy_of_check_into(module):
     module._check_into(T, "b", "a", True)
     with pytest.raises(ValueError, match="overwrite=True"):
         module._check_into(T, "b", "a", False)
+    for wrong in ("no", "yes", 1, 0, None):
+        with pytest.raises(ValueError, match="overwrite must be True or False"):
+            module._check_into(T, "b", "a", wrong)
 
 
 @pytest.mark.parametrize("module", _modules_with("_fits"))
@@ -261,6 +268,10 @@ def test_each_copy_of_fits(module):
     assert fits(KEYED["c"], "v") and not fits(KEYED["c"], "w")
     assert fits(KEYED["s"], "t") and not fits(KEYED["s"], 1)
     assert fits(pd.Series([1, "a"], dtype=object), 2.5)  # a column of mixed values takes any value
+    for column in KEYED.columns:  # a missing value fits any column, however it is written
+        for missing in (None, NAN, pd.NA, pd.NaT):
+            assert fits(KEYED[column], missing), (column, missing)
+    assert not fits(KEYED["n"], [NAN])  # a list isn't a missing value
 
 
 @pytest.mark.parametrize("module", _modules_with("_matches"))
@@ -271,3 +282,64 @@ def test_each_copy_of_matches(module):
     assert module._matches(pd.DataFrame({"k": [[1], 2]}), ["k"], 2) == [1]
     with pytest.raises(ValueError, match="key must name"):
         module._key_columns(KEYED, [])
+
+
+# Every template that takes ``overwrite``, with a table that already holds the column it would write
+# and the settings that write it (the second review of batch #389, finding 2: ``overwrite="no"`` is
+# truthy, and replaced the column it was told to leave).
+_DATES = pd.DataFrame({"d": pd.to_datetime(["2024-01-01", "2024-02-01"]), "d_year": [1, 2]})
+OVERWRITES = [
+    ("aggregate", {"by": "s", "column": "a", "statistic": "sum", "shape": "rows", "into": "b"}, T, "b"),
+    ("bin_values", {"column": "a", "bins": 2, "into": "b"}, T, "b"),
+    ("date_parts", {"column": "d", "parts": ["year"]}, _DATES, "d_year"),
+    ("label_encode", {"column": "s", "into": "b"}, T, "b"),
+    ("log", {"column": "a", "into": "b"}, T, "b"),
+    ("normalise", {"column": "a", "into": "b"}, T, "b"),
+    ("one_hot", {"column": "s"}, T.assign(s_x=[9, 9, 9]), "s_x"),
+    ("rank", {"column": "a", "into": "b"}, T, "b"),
+    ("ratio", {"numerator": "a", "denominator": "a", "into": "b"}, T, "b"),
+    ("round_values", {"column": "a", "into": "b"}, T, "b"),
+    ("split_string", {"column": "s"}, T.assign(s_0=[9, 9, 9]), "s_0"),
+    ("standardise", {"column": "a", "into": "b"}, T, "b"),
+]
+
+
+def test_every_template_with_overwrite_is_tried():
+    from .test_convention import NAMES
+
+    takes = set()
+    for name in NAMES:
+        function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
+        if "overwrite" in inspect.signature(function).parameters and name not in ORDER_DEPENDENT:
+            takes.add(name)
+    assert takes == {name for name, *_ in OVERWRITES}
+
+
+@pytest.mark.parametrize(("name", "settings", "table", "written"), OVERWRITES, ids=[c[0] for c in OVERWRITES])
+def test_overwrite_must_be_true_or_false(name, settings, table, written):
+    function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
+    before = table.copy(deep=True)
+    with pytest.raises(ValueError, match="overwrite=True"):  # the column is there, so the default refuses
+        function(table, **settings)
+    for wrong in ("no", "yes", "false", 1, 0, None, [True]):
+        with pytest.raises(ValueError, match="overwrite must be True or False"):
+            function(table, **settings, overwrite=wrong)
+        # ... and whether or not a column is in the way
+        clear = table.drop(columns=[written])
+        with pytest.raises(ValueError, match="overwrite must be True or False"):
+            function(clear, **settings, overwrite=wrong)
+    pd.testing.assert_frame_equal(table, before)
+    replaced = function(table, **settings, overwrite=True)
+    assert written in replaced.columns
+    assert not replaced[written].equals(table[written])
+    unchanged = function(table.drop(columns=[written]), **settings, overwrite=False)
+    assert written in unchanged.columns
+
+
+def test_one_hot_keep_column_must_be_true_or_false():
+    one_hot = importlib.import_module("latris.step_templates.one_hot").one_hot
+    for wrong in ("no", 1, None):
+        with pytest.raises(ValueError, match="keep_column must be True or False"):
+            one_hot(T, column="s", keep_column=wrong)
+    assert "s" in one_hot(T, column="s", keep_column=True).columns
+    assert "s" not in one_hot(T, column="s", keep_column=False).columns

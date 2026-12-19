@@ -44,7 +44,8 @@ is a step someone writes. ``tests/step_templates/test_convention.py`` checks eve
 the convention.
 
 Settings use the library's words: the column a template writes is ``into``, always with
-``overwrite`` (writing over another existing column is refused unless it is true); why a hand edit
+``overwrite`` (writing over another existing column is refused unless it is ``True``; a true/false
+setting given anything but ``True`` or ``False`` is refused, never read as one); why a hand edit
 was made is ``rationale``; the summary to compute is ``statistic``; and a template that takes
 something away is named ``remove_``, never ``drop_``.
 """

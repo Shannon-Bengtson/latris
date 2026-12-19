@@ -85,6 +85,8 @@ def aggregate(
             raise ValueError(f"into {name!r} is one of the by columns. Give another name.")
         return stat.rename(name).reset_index()
     name = into or f"{column}_{statistic}_by_{'_'.join(keys)}"
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if name in table.columns and not overwrite:
         raise ValueError(f"A column named {name!r} exists. Give another name as into, or pass overwrite=True.")
     rows = pd.MultiIndex.from_frame(table[keys]) if len(keys) > 1 else pd.Index(table[keys[0]])

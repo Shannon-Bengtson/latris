@@ -43,9 +43,14 @@ def _same(a: object, b: object) -> bool:
         return False
 
 
+def _missing(value: object) -> bool:
+    """Whether *value* is a missing one: ``None``, NaN, ``pd.NA`` or ``pd.NaT``."""
+    return value is None or (pd.api.types.is_scalar(value) and bool(pd.isna(value)))
+
+
 def _fits(series: pd.Series, value: object) -> bool:
     """Whether *value* can go in *series* without changing its type (missing fits anything)."""
-    if value is None:
+    if _missing(value):
         return True
     dtype = series.dtype
     if pd.api.types.is_bool_dtype(dtype):
@@ -83,7 +88,7 @@ def _holding_missing(table: pd.DataFrame, column: object) -> pd.DataFrame:
 
 
 def _as_stored(series: pd.Series, value: object) -> object:
-    if value is None:
+    if _missing(value):
         return pd.NA if not pd.api.types.is_float_dtype(series.dtype) else float("nan")
     if pd.api.types.is_datetime64_any_dtype(series.dtype):
         return pd.Timestamp(value)
@@ -111,8 +116,9 @@ def set_cells(
     - A value that doesn't fit the column's type is refused: a whole number for a whole-number
       column, a number for a decimal one, true or false for a true/false one, a date (or text that
       reads as one) for a date one, one of the categories for a category one, and text for a column
-      of text. ``None`` makes the cell missing; a whole-number or true/false column then becomes one
-      that can hold missing values.
+      of text. A missing value (``None``, NaN, ``pd.NA`` or ``pd.NaT``) fits any column and makes the
+      cell missing; a whole-number or true/false column then becomes one that can hold missing
+      values.
     - Every edit needs a rationale, a text that isn't empty: the recipe keeps it with the edit. An
       edit may leave its own out when ``rationale`` gives one for all the edits; an edit's own
       rationale is kept in place of that one.
@@ -150,7 +156,7 @@ def set_cells(
         seen.add((rows[0], column))
         if not _fits(table[column], value):
             raise ValueError(f"Edit {n}: {value!r} doesn't fit {column!r}, a column of {table[column].dtype}.")
-        if value is None:
+        if _missing(value):
             result = _holding_missing(result, column)
         result.iat[rows[0], result.columns.get_loc(column)] = _as_stored(result[column], value)
     return result

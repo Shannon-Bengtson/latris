@@ -46,6 +46,8 @@ def split_string(
     width = max((len(p) for p in pieces), default=0)
     names = [f"{column}_{i}" for i in range(width)]
     clashes = [n for n in names if n in table.columns]
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if clashes and not overwrite:
         raise ValueError(f"Columns {clashes} exist. Pass overwrite=True to replace them.")
     result = table.copy()

@@ -65,6 +65,8 @@ def date_parts(
         raise ValueError(f"{column!r} holds values that aren't dates: {values}. Pass invalid='missing' to allow them.")
     names = [f"{column}_{p}" for p in wanted]
     clashes = [n for n in names if n in table.columns]
+    if not isinstance(overwrite, bool):
+        raise ValueError(f"overwrite must be True or False, not {overwrite!r}.")
     if clashes and not overwrite:
         raise ValueError(f"Columns {clashes} exist. Pass overwrite=True to replace them.")
     result = table.copy()

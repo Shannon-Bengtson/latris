@@ -87,3 +87,14 @@ def test_a_template_uses_the_library_words(name: str):
         assert old not in params, f"{name}: the setting {old!r} is {new!r}"
     if "into" in params:
         assert "overwrite" in params, f"{name}: a template that adds a column takes into and overwrite together"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_true_or_false_setting_is_checked(name: str):
+    """A setting whose default is true or false is refused unless it is one of the two: ``"no"`` and
+    ``1`` are truthy, and a template that read them as true would overwrite a column it was told not to."""
+    module = importlib.import_module(f"latris.step_templates.{name}")
+    source = inspect.getsource(module)
+    for setting, param in inspect.signature(getattr(module, name)).parameters.items():
+        if isinstance(param.default, bool):
+            assert f"isinstance({setting}, bool)" in source, f"{name}: {setting} is never checked to be True or False"
