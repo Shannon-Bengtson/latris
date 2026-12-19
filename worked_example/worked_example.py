@@ -1250,25 +1250,6 @@ def build_example(ex: WorkedExample) -> None:
             "--attendee", "Alice", "--attendee", "Bob",
             "--notes", "Kickoff workshop: identified core causal pathways."])
 
-    ex.note("A decision threshold is the number the decision turns on: a factor, above or below, a value. "
-            "It is a target like any other, so where the number comes from is said with the same commands "
-            "as for a factor's value, naming the threshold by its ID. One with nothing attached is accepted, "
-            "and listed as having no source or reasoning.")
-    ex.run(["threshold", "add", "Air Quality Index", "below", "50", "--time", "5",
-            "--description", "The city's own target for the index, five years on."])
-    from latris.operations.thresholds import list_thresholds
-    threshold_id = list_thresholds(root=ex.root)[0]["id"]
-    ex.run(["threshold", "list"])
-    ex.run(["decision", "add", "Hold the model to the city's published target",
-            "--rationale", "It is the line the health team reports against.", "--target", threshold_id])
-    ex.run(["question", "add", "Is the target an annual mean or a daily peak?", "--target", threshold_id])
-    ex.run(["threshold", "show", threshold_id])
-    ex.run(["provenance", threshold_id])
-    ex.note("A threshold names a factor of the model, and one added by mistake is removed.")
-    ex.run(["threshold", "add", "Congestion levels", "above", "10"], expect_fail=True)
-    ex.run(["threshold", "add", "Respiratory Health", "above", "--", "-1"])
-    ex.run(["threshold", "remove", list_thresholds(root=ex.root)[1]["id"]])
-
     # ── 5b. Build from a spec ─────────────────────────────────────────
     ex.section(
         "Building from a Spec",
@@ -1515,6 +1496,25 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["evidence", "show", _first("evidence")])
     ex.run(["evidence", "edit", _first("evidence"), "--statement",
             "WHO identifies transport as the primary urban PM2.5 source (section 3)."])
+
+    ex.note("A decision threshold is the number the decision turns on: a factor, above or below, a value. "
+            "It is a target like any other, so where the number comes from is said with the same commands "
+            "as for a factor's value, naming the threshold by its ID. One with nothing attached is accepted, "
+            "and listed as having no source or reasoning.")
+    ex.run(["threshold", "add", "Air Quality Index", "below", "50", "--time", "5",
+            "--description", "The city's own target for the index, five years on."])
+    from latris.operations.thresholds import list_thresholds
+    threshold_id = list_thresholds(root=ex.root)[0]["id"]
+    ex.run(["threshold", "list"])
+    ex.run(["decision", "add", "Hold the model to the city's published target",
+            "--rationale", "It is the line the health team reports against.", "--target", threshold_id])
+    ex.run(["question", "add", "Is the target an annual mean or a daily peak?", "--target", threshold_id])
+    ex.run(["threshold", "show", threshold_id])
+    ex.run(["provenance", threshold_id])
+    ex.note("A threshold names a factor of the model, and one added by mistake is removed.")
+    ex.run(["threshold", "add", "Congestion levels", "above", "10"], expect_fail=True)
+    ex.run(["threshold", "add", "Respiratory Health", "above", "--", "-1"])
+    ex.run(["threshold", "remove", list_thresholds(root=ex.root)[1]["id"]])
 
     # ── 7.5 Bayesian Network ──────────────────────────────────────────
     ex.section(

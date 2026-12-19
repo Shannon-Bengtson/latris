@@ -19,6 +19,7 @@ from typing import Any
 from latris.operations import _actor
 from latris.operations import provenance as _entries
 from latris.operations._resolve import ResolveError, resolve_entity
+from latris.operations._thresholds import _foundation, _labels, load, names_of, words
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
 from latris.repo.layout import ProjectPaths
@@ -30,45 +31,9 @@ from latris.schema.provenance import Assumption, Decision, Evidence
 from latris.schema.thresholds import DecisionThreshold
 
 _MIN_PREFIX = 4
-REMOVED_FACTOR = "a factor since removed"
 
 
 # ── reading ──────────────────────────────────────────────────────────
-
-
-def _foundation(paths: ProjectPaths) -> ProjectFoundation:
-    return load_model(ProjectFoundation, paths.project_yaml)
-
-
-def load(paths: ProjectPaths) -> list[DecisionThreshold]:
-    """The project's thresholds, in the order they were added."""
-    return list(_foundation(paths).decision_thresholds)
-
-
-def _labels(paths: ProjectPaths) -> dict[str, str]:
-    return {e.id: e.label for e in load_model(Substrate, paths.conceptual_yaml).entities}
-
-
-def number(value: float) -> str:
-    """A threshold's number as a reader sees it: ``2,000,000``, ``0.0001``, ``30``."""
-    return f"{value:,.10g}"
-
-
-def words(threshold: DecisionThreshold, label: str | None) -> str:
-    """A threshold in a few words: "Fish stock above 30 kt at time 10"."""
-    from latris.operations.units import with_units
-
-    said = f"{label or REMOVED_FACTOR} {threshold.direction} {with_units(number(threshold.value), threshold.units)}"
-    return said if threshold.time is None else f"{said} at time {number(threshold.time)}"
-
-
-def names_of(paths: ProjectPaths) -> dict[str, str]:
-    """Each threshold's ID → what to call it for a reader."""
-    found = load(paths)
-    if not found:
-        return {}
-    labels = _labels(paths)
-    return {t.id: words(t, labels.get(t.factor_id)) for t in found}
 
 
 def _find(ref: str, thresholds: list[DecisionThreshold]) -> DecisionThreshold:
@@ -153,16 +118,15 @@ def factor_units(paths: ProjectPaths, factor_id: str, model_types: list[str] | N
     outputs from inputs is asked (or ``model_types`` alone), whether or not the project has selected it:
     a factor has units as soon as a type's values give it some. Empty when none does (a model map alone,
     a type without units, a model not yet able to run)."""
-    from latris.operations import contract, formalisms
+    from latris.operations import contract
 
-    asked = model_types if model_types is not None else [
-        f.model_type for f in formalisms.all_formalisms() if f.predictor]
+    asked = model_types if model_types is not None else contract.predictor_types()
     found: dict[str, str] = {}
     for model_type in asked:
         try:
             predictor = contract.predictor_for(model_type, paths)
             candidates = [*predictor.outputs(), *predictor.inputs()]
-        except Exception:  # noqa: S112: a half-built model has no units to hold a threshold to yet
+        except Exception:  # a half-built model has no units to hold a threshold to yet
             continue
         for c in candidates:
             if c.target_id == factor_id and c.units and model_type not in found:

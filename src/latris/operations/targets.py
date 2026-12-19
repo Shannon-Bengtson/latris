@@ -148,7 +148,7 @@ def _test_ids(paths: ProjectPaths) -> dict[str, str]:
 
 
 def _threshold_ids(paths: ProjectPaths) -> dict[str, str]:
-    from latris.operations.thresholds import names_of
+    from latris.operations._thresholds import names_of
 
     return names_of(paths)
 

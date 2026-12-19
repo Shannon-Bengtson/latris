@@ -291,6 +291,12 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
         node = load_model(LineageNode, paths.lineage_node_yaml)
         return [node] if node.id == tid else [], paths.lineage_node_yaml, lambda: dump_model(
             node, paths.lineage_node_yaml)
+    return _open_kept_apart(kind, tid, paths)
+
+
+def _open_kept_apart(kind: str, tid: str, paths: ProjectPaths) -> tuple[list[Any], Path, Callable[[], None]]:
+    """``_open`` for the kinds kept outside the model map's own files: a source, a dataset, a result, a
+    saved scenario, a test, a decision threshold."""
     if kind == "source":
         from latris.schema.references import ReferenceLibrary
 

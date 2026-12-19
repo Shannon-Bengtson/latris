@@ -52,6 +52,13 @@ def predictor_for(model_type: str, paths: ProjectPaths) -> Predictor:
     return importlib.import_module(plugin.predictor).build(paths)
 
 
+def predictor_types() -> list[str]:
+    """Every model type that computes outputs from inputs (it declares a predictor), in registry order."""
+    from latris.operations import formalisms
+
+    return [f.model_type for f in formalisms.all_formalisms() if f.predictor]
+
+
 def model_types(paths: ProjectPaths) -> list[str]:
     """The model types with a contract in this project."""
     d = paths.contracts_dir
