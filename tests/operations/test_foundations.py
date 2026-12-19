@@ -49,3 +49,35 @@ def test_evidence_entry_included_when_references_exist(empty_project_root):
                           authors=["Sterman, John"], year=2000, root=empty_project_root)
     selected = foundations_for_report(require_project(empty_project_root))
     assert [f.id for f in selected] == ["evidence-source-check"]
+
+
+def test_every_scale_of_probability_words_is_listed_with_its_reference():
+    from latris.operations import reader
+
+    by_id = {f.id: f for f in FOUNDATIONS}
+    for scale in reader.SCALES.values():
+        entry = by_id[f"probability-words-{scale.id}"]
+        assert entry.citation == scale.reference and scale.name in entry.method
+        assert scale.definition in entry.used_for and entry.limits == scale.edges
+        assert entry.applies_to == ("*",)
+    assert "Directive 203" in by_id["probability-words-icd203"].citation
+    assert "Mastrandrea" in by_id["probability-words-ipcc"].citation
+
+
+def test_a_report_cites_a_scale_only_when_it_shows_a_result_worded_with_it(empty_project_root):
+    from latris.operations import edges, nodes, references, toc
+    from latris.operations import process_tracing as pt
+
+    root = empty_project_root
+    references.add_reference("ster2000", "Business Dynamics", authors=["Sterman, John"], year=2000, root=root)
+    scales = lambda: [f.id for f in foundations_for_report(require_project(root))  # noqa: E731
+                      if f.id.startswith("probability-words-")]
+    assert scales() == []  # references alone bring the evidence entry, and no scale
+    for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
+        nodes.add_node(label, kind="variable", root=root)
+        toc.set_level(label, level, root=root)
+    edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
+    assert scales() == []  # a theory of change with no trace recorded
+    pt.set_test("Mentoring -> Attainment", "grades rise", p_if_true=0.9, p_if_false=0.3, found=True, root=root)
+    pt.trace(root=root)
+    assert scales() == ["probability-words-icd203"]

@@ -163,6 +163,16 @@ in a caller. The shared words are `target`, `attribute`, `rationale` and
 like fail `tests/cli/test_entry_verbs.py` and
 `tests/server/test_one_vocabulary.py`.
 
+## Numbers worded for a reader
+
+`operations/reader.py` is the one module that words a number for a reader:
+rounding to what the spread supports, a probability as a count beside its
+percentage, a range and a change in words, and a word beside a probability
+from a published scale (`SCALES`; a new scale is one entry, and the methods
+registry lists it from there). Don't round for a reader or pick a
+probability word anywhere else, and never in a prompt. Design:
+`docs/engineering/REPORT-SURFACE.md` → "The reader's form".
+
 ## Root parameter convention
 
 Operations accept `root: Path | None = None`. CLI passes `None`

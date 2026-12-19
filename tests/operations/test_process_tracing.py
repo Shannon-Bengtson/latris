@@ -42,6 +42,44 @@ def test_posterior_is_order_independent_and_matches_bayes():
     assert p == pytest.approx(num / den)
 
 
+@pytest.mark.parametrize(("p", "word"), [
+    # ICD 203's seven bands (Analytic Standards, 2015, D.6.a(2)), written out here from the source
+    (0.03, "almost no chance"), (0.12, "very unlikely"), (0.30, "unlikely"), (0.50, "roughly even chance"),
+    (0.70, "likely"), (0.90, "very likely"), (0.97, "almost certain"),
+    # a posterior on a shared edge takes the word nearer an even chance
+    (0.05, "very unlikely"), (0.20, "unlikely"), (0.45, "roughly even chance"), (0.55, "roughly even chance"),
+    (0.80, "likely"), (0.95, "very likely"),
+    # beyond the scale's ends the outermost word stays
+    (0.001, "almost no chance"), (0.999, "almost certain"),
+])
+def test_the_verdict_is_the_default_scales_word(p, word):
+    assert pt.verdict(p) == word
+
+
+def test_the_verdict_words_that_changed():
+    """Before, five bands of Latris's own: very unlikely to 5%, unlikely to 25%, uncertain to 75%, likely to
+    95%, very likely above. The number is the same; these are the words beside it now."""
+    assert pt.verdict(0.50) == "roughly even chance"  # was "uncertain"
+    assert pt.verdict(0.30) == "unlikely"  # was "uncertain"
+    assert pt.verdict(0.73) == "likely"  # was "uncertain"
+    assert pt.verdict(0.22) == "unlikely"  # was "unlikely", and still is
+    assert pt.verdict(0.10) == "very unlikely"  # was "unlikely"
+    assert pt.verdict(0.90) == "very likely"  # was "likely"
+    assert pt.verdict(0.97) == "almost certain"  # was "very likely"
+    assert pt.verdict(0.03) == "almost no chance"  # was "very unlikely"
+
+
+def test_the_verdict_is_the_word_of_the_percentage_shown():
+    assert f"{0.804:.0%}" == "80%" and pt.verdict(0.804) == pt.verdict(0.80) == "likely"
+    assert f"{0.806:.0%}" == "81%" and pt.verdict(0.806) == "very likely"
+
+
+def test_a_verdict_can_name_another_scale_but_not_one_without_words():
+    assert pt.verdict(0.97, "ipcc") == "extremely likely"
+    with pytest.raises(ValueError, match="no words"):
+        pt.verdict(0.97, "counts")
+
+
 # ── on a project ────────────────────────────────────────────────────
 
 
@@ -221,3 +259,27 @@ def test_cli_and_routes(project):
     assert len(client.get("/api/toc/trace").json()["tests"]) == 2
     r = client.post("/api/toc/trace", json={"record": True})
     assert r.json()["commit_sha"] and r.json()["result"]["pathways"]
+
+
+def test_a_trace_recorded_with_the_old_words_says_so_until_it_is_run_again(project, monkeypatch):
+    """The word beside a posterior changed with the scale; the number didn't. A trace recorded before
+    keeps its old word, the automatic check that results reproduce names it, and a new trace settles it."""
+    from latris.operations import model_tests
+    from latris.operations.project import update_selected_models
+
+    update_selected_models(["theory_of_change"], root=project)
+
+    def reproduces():
+        model_tests.run_tests(root=project)
+        return next(s for s in model_tests.standings(root=project) if s.test.kind == "reproduces")
+
+    pt.set_test("Mentoring -> Engagement", "attendance rises", p_if_true=0.8, p_if_false=0.4, found=True,
+                root=project)
+    with monkeypatch.context() as before:
+        before.setattr(pt, "verdict", lambda p: "uncertain")  # 67%: "uncertain" on the bands used before
+        pt.trace(root=project)
+    stood = reproduces()
+    assert stood.state == "failed"
+    assert "verdict was 'uncertain' and is now 'roughly even chance'" in stood.run.detail  # the untested link, at 50%
+    pt.trace(root=project)
+    assert reproduces().state == "passed"

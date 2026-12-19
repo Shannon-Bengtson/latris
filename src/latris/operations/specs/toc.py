@@ -276,7 +276,6 @@ def tests(inp: NoInput, ctx: OpContext) -> TocJudgements:
     return TocJudgements(priors=pt.get_priors(root=ctx.root).entries, tests=pt.get_tests(root=ctx.root).entries)
 
 
-Verdict = Literal["very likely", "likely", "uncertain", "unlikely", "very unlikely"]
 
 
 class TraceTest(BaseModel):
@@ -311,7 +310,7 @@ class TraceLink(BaseModel):
     prior_source: str | None
     tests: list[TraceTest]
     posterior: float
-    verdict: Verdict
+    verdict: str  # the word for the posterior, from a scale of probability words (operations/reader.py)
     pending: list[TracePending]
 
 

@@ -101,6 +101,12 @@ smallest that does. They cover what examples and replications can't reach: the i
   rise, Latin hypercube fills every stratum, sampling repeats for a seed; Bayesian-network posteriors sum
   to 1 and average back to the prior; options compared on the same draws meet a threshold in the share a
   count gives, and their paired difference is the difference of the shares.
+- `tests/operations/test_reader.py` — the reader's form (`operations/reader.py`): what a reader is shown
+  never contradicts the exact number. A count and its percentage agree and are the nearest to the
+  probability; a word is a band the shown percentage falls in (the narrowest, on the IPCC's scale), and
+  ICD 203 words a probability and its complement alike; a rounded value lies within its rounded range; a
+  change's two counts and its relative figure agree. The scales' band edges are example tests, written
+  out from the published tables.
 - `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
   uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
   quotes, line breaks, other scripts) and whatever floats.
