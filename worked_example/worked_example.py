@@ -2900,17 +2900,25 @@ def build_example(ex: WorkedExample) -> None:
         '    """Each person\'s `column` less the mean of their age band."""\n'
         '    out = table.merge(means, on="age_band", how="left")\n'
         '    out["above_band"] = (out[column] - out["band_mean"]).round(1)\n'
-        "    return out\n",
+        "    return out\n\n\n"
+        "def bands_are_decades(output):\n"
+        '    """A check: every age band starts on a decade. Returns the problems it finds, none when it holds."""\n'
+        '    odd = sorted(set(output.loc[output["age_band"] % 10 != 0, "age_band"]))\n'
+        '    return [f"age bands that don\'t start on a decade: {odd}"] if odd else []\n',
         encoding="utf-8", newline="")
     from latris.operations import recipes as _recipes
     _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative"],
                            root=est_root, steps=[
         {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10},
-         "rationale": "Decades: wide enough that each band holds over a hundred people."},
+         "rationale": "Decades: wide enough that each band holds over a hundred people.",
+         "checks": [{"check": "rows-unchanged"}, {"check": "no-new-missing"}]},
         {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
-         "params": {"column": "Heart health"}, "key": ["age_band"]},
+         "params": {"column": "Heart health"}, "key": ["age_band"], "checks": [{"check": "key-unique"}]},
         {"name": "relative", "run": "steps/survey.py:against_band", "inputs": {"table": "banded", "means": "means"},
-         "params": {"column": "Heart health"}},
+         "params": {"column": "Heart health"},
+         "checks": [{"check": "rows-unchanged", "params": {"against": "table"}},
+                    {"check": "no-new-missing", "params": {"against": "table", "columns": ["band_mean"]}},
+                    {"run": "steps/survey.py:bands_are_decades"}]},
     ])
     ex.run(["data", "recipe", "list"])
     ex.run(["data", "recipe", "show", "heart-by-age"])
@@ -2920,9 +2928,21 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A run hands each step its inputs as tables, stores what it returns in the data store and records "
             "it in data/runs.jsonl: the fingerprint of each input and of the output, the settings, the rows and "
             "each column's statistics. A table's fingerprint is over its names, types and values, so running "
-            "again gives the same ones.")
+            "again gives the same ones. Each step lists checks, conditions held on every run's output: built-in "
+            "ones by name (the join must keep every person and find every band its mean) and one of the "
+            "project's own, a function that returns the problems it finds. The record has each check's result, "
+            "and what Latris saw the step read beyond what it was handed (nothing, here).")
     ex.run(["data", "run", "heart-by-age"])
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
+    ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
+            "don't run. Here the survey is held to ages it doesn't keep to.")
+    _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[
+        {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"},
+         "checks": [{"check": "in-range", "params": {"column": "Age", "minimum": 18, "maximum": 39}}]},
+        {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
+         "params": {"column": "Heart health"}},
+    ])
+    ex.run(["data", "run", "under-forties"], expect_fail=True)
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])

@@ -222,7 +222,7 @@ src/latris/
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
-│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint
+│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits
 │   ├── compose.py     # Gather→Build bridge: node/edge suggestions from data, refs, AI

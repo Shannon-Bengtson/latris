@@ -140,6 +140,15 @@ class Reads(_Shown):
     kind: Literal["dataset", "step", "unknown"]
 
 
+class CheckShown(_Shown):
+    """A check a step lists: ``check`` is its built-in name, or its function as the recipe writes it
+    (``steps/checks.py:name``) when ``built_in`` is False; ``params`` are its settings."""
+
+    check: str
+    built_in: bool
+    params: dict[str, Setting]
+
+
 class StepShown(_Shown):
     """A step as ``data recipe show`` gives it: the function it runs, what it reads and its settings."""
 
@@ -150,6 +159,7 @@ class StepShown(_Shown):
     params: dict[str, Setting]
     key: list[str]
     keep: bool
+    checks: list[CheckShown]  # the conditions held on every run's output
     output: bool  # whether the recipe keeps its result
 
 
@@ -180,7 +190,7 @@ class RecipeProblem(_Shown):
 
     step: str | None
     kind: Literal["duplicate_step", "ambiguous_name", "unknown_name", "cycle", "no_outputs", "step_file",
-                  "unknown_parameter", "wrong_kind", "missing_parameter"]
+                  "unknown_parameter", "wrong_kind", "missing_parameter", "check"]
     message: str
 
 
@@ -196,7 +206,9 @@ class RecipeCheck(_Shown):
 
 class RecipeRun(_Shown):
     """What ``data run`` did: the record of each step it ran, in order, and the fingerprint of each output
-    it produced. When ``succeeded`` is False the last step failed and its record says why."""
+    it produced. When ``succeeded`` is False the last step failed, by raising or by its output failing a
+    check, and its record says why. Each record has the result of each check its step lists (``checks``)
+    and what the runner saw the step read beyond what it was handed (``observed``)."""
 
     recipe: str
     succeeded: bool
@@ -233,6 +245,8 @@ def recipe_show(inp: RecipeInput, ctx: OpContext) -> RecipeShown:
         datasets=[RecipeDataset(name=n, dataset_id=i, dataset=registered.get(i)) for n, i in recipe.datasets.items()],
         steps=[StepShown(id=s.id, name=s.name, run=s.run, params=s.params, key=s.key, keep=s.keep,
                          output=s.name in recipe.outputs,
+                         checks=[CheckShown(check=c.name, built_in=c.check is not None, params=c.params)
+                                 for c in s.checks],
                          reads=[Reads(argument=a, source=src, kind=kind(src)) for a, src in s.inputs.items()])
                for s in (order if order is not None else recipe.steps)],
     )
@@ -243,7 +257,9 @@ def recipe_show(inp: RecipeInput, ctx: OpContext) -> RecipeShown:
 def recipe_check(inp: RecipeInput, ctx: OpContext) -> RecipeCheck:
     """Say whether a recipe can run, running nothing: each way its wiring doesn't fit its functions.
 
-    A step's ordinary parameters are data inputs and its keyword-only parameters are settings. A recipe is
+    A step's ordinary parameters are data inputs and its keyword-only parameters are settings. A check a
+    step lists is held to its settings too (a function check takes the output as its one ordinary
+    parameter). A recipe is
     refused when an input or a setting names no parameter, a required one is given nothing, a name refers to
     nothing, a step name is used twice, or the steps form a cycle. Step files are read, never imported.
     Exits non-zero when anything is wrong."""
@@ -270,7 +286,17 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
     a record of the run is appended to data/runs.jsonl and committed: the step, the fingerprint of each
     input and of the output, the settings, rows, each column's statistics, who ran it and how long it took.
     A recipe whose wiring doesn't fit its functions is refused before anything runs (see `data recipe
-    check`). A step that raises stops the run and exits non-zero; the steps before it keep their records."""
+    check`). A step that raises stops the run and exits non-zero; the steps before it keep their records.
+
+    A step can list checks, conditions held on every run's output: no-new-missing, rows-unchanged,
+    key-unique, columns-present, in-range, or a function under data/steps/ that takes the output and returns
+    a list of problems. The record has each check's result. A check that fails marks the output as failed:
+    the run stops there and exits non-zero, and the steps after it don't run.
+
+    While a step's function runs, Latris notes the files it opens, the processes it starts and the network
+    connections it makes beyond what it was handed, and the record lists them as observed. That is what was
+    seen, not everything: reads through compiled libraries (Parquet through pyarrow, HDF5) and inside child
+    processes aren't seen."""
     from latris.operations import recipes
 
     outcome, sha = recipes.run(inp.recipe, output=inp.output, root=ctx.root)

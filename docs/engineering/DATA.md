@@ -2,8 +2,9 @@
 
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
 issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
-(`latris data recipe`, `latris data run`); a step's fingerprint doesn't cover its code or environment
-yet, and nothing is reused from the store. What it replaces is in "What this replaces". The order of work is
+(`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read; a
+step's fingerprint doesn't cover its code or environment yet, nothing is reused from the store, a failed
+check can't yet be accepted, and a read the runner sees is recorded, not yet refused. What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -109,7 +110,12 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
 
 - **A check** is a condition on every run's output: nothing became missing, the units are as stated,
   every date found its climatology day, no row was duplicated by a join. A failed check stops the
-  step's output being used without a person's say.
+  step's output being used without a person's say. A step lists its checks in its recipe entry: a
+  built-in one by name with its settings (`no-new-missing`, `rows-unchanged`, `key-unique`,
+  `columns-present`, `in-range`), or a function under `data/steps/` that takes the output and returns a
+  list of problems. A run records each check's result. A failed check marks the output as failed: the
+  steps downstream don't run and nothing reads it, until the step or the check changes, or a person
+  accepts the failure as a decision about that run.
 - **A test** is the Test stage applied to a step ([MODEL_TESTING.md](MODEL_TESTING.md)): what to
   give the step, what to read from its output, and a criterion that holds or doesn't. The same kinds
   apply, because a step, like a model, turns inputs into outputs: `direction` and `monotonic` (more

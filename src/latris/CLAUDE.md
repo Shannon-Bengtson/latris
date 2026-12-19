@@ -95,7 +95,12 @@ parameters are data inputs and its keyword-only ones settings. `check` reads a s
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
 is the one operation with `route=None` (`tests/test_operation_parity.py::NO_ROUTE`): don't give it, or
 anything else that executes a step, a route. Each step's output goes to the store as Parquet and a
-`StepRun` is appended to `data/runs.jsonl` (never edited). A table's fingerprint is defined once, in
+`StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
+built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
+and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
+run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
+remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
+nothing in the hook may raise. A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
 fingerprints stop matching. Design: `docs/engineering/DATA.md`.
 
