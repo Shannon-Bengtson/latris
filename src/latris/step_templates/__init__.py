@@ -37,7 +37,9 @@ The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cu
 - Dates and whole numbers in ``order`` match a step exactly; numbers with fractions match within a
   billionth of the largest value, since ``0.2 + 0.1`` isn't exactly ``0.3``, and never more than a
   thousandth of the step, so a missing step is a gap however large the values are; values too large
-  beside the step for floating-point numbers to tell steps apart are refused.
+  beside the step for floating-point numbers to tell steps apart are refused. Steps are taken at
+  full width (float64, int64) whatever number type the column has, so a narrow one neither loses a
+  step to rounding nor wraps round.
 
 Their helpers are written out the same in each of those files, between the ``# --- shared`` markers;
 ``tests/step_templates/test_order_dependent.py`` checks they stay the same.

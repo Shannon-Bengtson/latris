@@ -123,3 +123,24 @@ def test_times_far_from_zero_give_the_answer_small_times_do(tables, run, offset,
     near = run(table, order="t", by="place", every=1)
     moved = run(far, order="t", by="place", every=scale)
     pd.testing.assert_frame_equal(moved.drop(columns="t"), near.drop(columns="t"))
+
+
+@PROPERTY
+@given(
+    tables=_tables(),
+    run=st.sampled_from(_RUNS),
+    dtype=st.sampled_from(["int8", "uint8", "int16", "int32", "float32"]),
+    offset=st.sampled_from([0, 100, 115]),
+    spacing=st.sampled_from(_SPACING),
+)
+def test_a_narrow_number_type_gives_the_answer_a_wide_one_does(tables, run, dtype, offset, spacing):
+    """The order column's number type doesn't change any row's result: steps are taken at full width,
+    so a narrow type neither loses a step to rounding nor wraps round at its end (times here reach 127,
+    the end of int8; the review of #356)."""
+    table, _ = tables
+    wide = table.assign(t=table["t"] + offset)
+    narrow = wide.astype({"t": dtype})
+    as_wide = run(wide, order="t", by="place", **spacing)
+    as_narrow = run(narrow, order="t", by="place", **spacing)
+    assert as_narrow["t"].dtype == dtype
+    pd.testing.assert_frame_equal(as_narrow.drop(columns="t"), as_wide.drop(columns="t"))

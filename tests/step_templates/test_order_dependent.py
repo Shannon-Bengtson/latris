@@ -495,6 +495,52 @@ def test_steps_too_fine_for_the_size_of_the_order_values_are_refused(name):
         TEMPLATES[name](table, **NEEDS[name], order="t")
 
 
+# A narrow number type in the order column (the review of #356, round 3): the step was added in the
+# column's own type, so at a million a float32 plus 0.01 was the same float32 and each row matched
+# itself, and an int8 at 127 plus 1 wrapped round to -128.
+def test_a_float32_order_is_stepped_at_full_width():
+    t = pd.Series([1_000_000.0, 1_000_000.0625, 1_000_000.125], dtype="float32")
+    table = pd.DataFrame({"t": t, "x": [1.0, 2.0, 3.0], "y": [1.0, NAN, NAN]})
+    fine = {"order": "t", "every": 0.01}  # no row is 0.01 before another: every row follows a gap
+    assert _same(list(lag(table, column="x", **fine)["x_lag1"]), [NAN, NAN, NAN])
+    assert _same(list(lag(table, column="x", periods=-1, **fine)["x_lead1"]), [NAN, NAN, NAN])
+    assert _same(list(difference(table, column="x", **fine)["x_diff1"]), [NAN, NAN, NAN])
+    assert _same(list(percent_change(table, column="x", **fine)["x_pct1"]), [NAN, NAN, NAN])
+    assert _same(list(cumulative_sum(table, column="x", **fine)["x_cumsum"]), [1, NAN, NAN])
+    mean = rolling(table, column="x", window=2, statistic="mean", min_periods=1, **fine)
+    assert _same(list(mean["x_rolling2_mean"]), [1, 2, 3])
+    filled = fill_missing(table, column="y", method="forward", limit=1, **fine)
+    assert _same(list(filled["y"]), [1, NAN, NAN])
+    exact = {"order": "t", "every": 0.0625}  # the spacing the rows do have
+    result = lag(table, column="x", **exact)
+    assert _same(list(result["x_lag1"]), [NAN, 1, 2])
+    assert _same(list(cumulative_sum(table, column="x", **exact)["x_cumsum"]), [1, 3, 6])
+    assert result["t"].dtype == "float32" and result["t"].equals(t)  # the column itself is left as it was
+    assert _same(list(lag(table, column="x", order="t")["x_lag1"]), [NAN, 1, 2])  # evenly spaced, by row
+
+
+def test_whole_numbers_in_float32_past_its_exact_range():
+    # Past 16,777,216 float32 holds only even numbers: 20,000,000 + 1 stays 20,000,000 there.
+    t = pd.Series([20_000_000, 20_000_002, 20_000_004], dtype="float32")
+    table = pd.DataFrame({"t": t, "x": [1.0, 2.0, 3.0]})
+    assert _same(list(lag(table, column="x", order="t", every=1)["x_lag1"]), [NAN, NAN, NAN])
+    assert _same(list(cumulative_sum(table, column="x", order="t", every=1)["x_cumsum"]), [1, NAN, NAN])
+    assert _same(list(lag(table, column="x", order="t", every=2)["x_lag1"]), [NAN, 1, 2])
+
+
+@pytest.mark.parametrize("dtype", ["int8", "uint8", "int16", "float32"])
+def test_a_step_past_the_end_of_a_narrow_type_does_not_wrap(dtype):
+    low = 0 if dtype == "uint8" else -128
+    table = pd.DataFrame({"t": pd.Series([126, 127, low], dtype=dtype), "x": [1.0, 2.0, 3.0]})
+    # 127 has no row one step later; in int8, 127 + 1 is -128, which is a row of the table.
+    assert _same(list(lag(table, column="x", order="t", every=1, periods=-1)["x_lead1"]), [2, NAN, NAN])
+    assert _same(list(lag(table, column="x", order="t", every=1)["x_lag1"]), [NAN, 1, NAN])
+    assert _same(list(cumulative_sum(table, column="x", order="t", every=1)["x_cumsum"]), [NAN, NAN, 3])
+    high = pd.DataFrame({"t": pd.Series([254, 255, 0], dtype="uint8"), "x": [1.0, 2.0, 3.0]})
+    assert _same(list(lag(high, column="x", order="t", every=1, periods=-1)["x_lead1"]), [2, NAN, NAN])
+    assert _same(list(difference(high, column="x", order="t", every=1)["x_diff1"]), [NAN, 1, NAN])
+
+
 def test_a_fractional_step_finds_the_row_before_it():
     table = pd.DataFrame({"t": [0.1, 0.2, 0.3], "x": [1.0, 2.0, 3.0]})
     assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, 2])

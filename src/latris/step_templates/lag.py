@@ -105,7 +105,8 @@ def _check(table, columns, order, by, every, gaps, name):
         example = table.loc[twice, keys].iloc[0].to_dict()
         raise ValueError(f"{name}: {int(twice.sum())} rows share their {keys} (one is {example}); each must be one row")
     if every is not None:
-        _tolerance(table[order], _step(table[order], every, 1, order, name), name)
+        wide = _wide(table[order])
+        _tolerance(wide, _step(wide, every, 1, order, name), name)
     elif gaps == "refuse":
         _check_even(table, order, groups, name)
     return groups
@@ -142,7 +143,9 @@ def _check_even(table, order, groups, name):
             f"{name}: {order!r} holds {values.dtype}, so its spacing can't be checked; give "
             "gaps='by-position' to count rows"
         )
-    ordered = table.sort_values([*groups, order], kind="mergesort")
+    ordered = table[[*groups, order]].copy()
+    ordered[order] = values = _wide(values)
+    ordered = ordered.sort_values([*groups, order], kind="mergesort")
     steps = _by_group(ordered, groups, order).diff()
     keys = [ordered[g] for g in groups] if groups else [pd.Series(0, index=ordered.index)]
     spread = steps.groupby(keys, sort=False).agg(lambda s: s.max() - s.min())
@@ -163,6 +166,7 @@ def _back(table, column, order, groups, every, count):
     table's row order and with its index; missing where the group has no such row."""
     keys = [*groups, order]
     work = table[[*keys, column]].reset_index(drop=True)
+    work[order] = _wide(work[order])
     if every is None:
         ordered = work.sort_values(keys, kind="mergesort")
         values = _by_group(ordered, groups, column).shift(count).sort_index()
@@ -191,6 +195,19 @@ def _back(table, column, order, groups, every, count):
             )
             values = matched[column].set_axis(left.index).sort_index()
     return values.set_axis(table.index)
+
+
+def _wide(values):
+    """The ``order`` values at full width, for stepping: a narrow number type (float32, int8) can't hold
+    a value plus a step, so 1,000,000 + 0.01 would stay 1,000,000 and 127 + 1 would wrap to -128. Dates
+    and other types are returned as they are; the table's own column is never changed."""
+    if pd.api.types.is_bool_dtype(values):
+        return values
+    if pd.api.types.is_float_dtype(values):
+        return values.astype("float64")
+    if pd.api.types.is_integer_dtype(values) and values.dtype != "uint64":
+        return values.astype("int64")
+    return values
 
 
 def _tolerance(values, step, name):
@@ -242,6 +259,7 @@ def _gap_before(table, order, groups, every):
         return pd.Series(False, index=table.index)
     keys = [*groups, order]
     work = table[keys].reset_index(drop=True)
+    work[order] = _wide(work[order])
     ordered = work.sort_values(keys, kind="mergesort")
     previous = _by_group(ordered, groups, order).shift(1)
     step = _step(work[order], every, 1, order, "")
