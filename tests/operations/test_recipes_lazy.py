@@ -43,6 +43,10 @@ def one_year_lazily(table: ds.Dataset, *, year):
     return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
 
 
+def one_year_lazily_quoted(table: "ds.Dataset", *, year):
+    return one_year_lazily(table, year=year)
+
+
 def all_of_it_lazily(table: Dataset):
     return table.to_table().to_pandas()
 
@@ -81,6 +85,29 @@ import pyarrow.dataset as ds
 def one_year_lazily(table: ds.Dataset, *, year):
     assert isinstance(table, ds.Dataset), type(table)
     return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
+'''
+
+# In quotes, in a file whose annotations are text already: text twice over.
+QUOTED_AS_TEXT = AS_TEXT.replace("table: ds.Dataset", 'table: "ds.Dataset"')
+
+# In quotes and in full, where the name means nothing while the file runs.
+QUOTED_IN_FULL = '''
+from __future__ import annotations
+
+
+def one_year_lazily(table: "pyarrow.dataset.Dataset", *, year):
+    import pyarrow.dataset as ds
+
+    assert isinstance(table, ds.Dataset), type(table)
+    return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
+
+
+def text_that_names_itself(table: "'table'", *, year):
+    """Text that only ever stands for more text asks for nothing."""
+    import pandas as pd
+
+    assert isinstance(table, pd.DataFrame), type(table)
+    return table.loc[table["year"] == year, ["year", "site", "level"]]
 '''
 
 NAMED_IN_FULL = '''
@@ -134,6 +161,8 @@ def _base(base: Path) -> Path:
     (steps / "river.py").write_text(STEPS, encoding="utf-8")
     (steps / "as_text.py").write_text(AS_TEXT, encoding="utf-8")
     (steps / "in_full.py").write_text(NAMED_IN_FULL, encoding="utf-8")
+    (steps / "quoted_as_text.py").write_text(QUOTED_AS_TEXT, encoding="utf-8")
+    (steps / "quoted_in_full.py").write_text(QUOTED_IN_FULL, encoding="utf-8")
     return root
 
 
@@ -276,15 +305,22 @@ def test_an_annotation_on_a_setting_asks_for_nothing(root: Path) -> None:
     assert _run(root, "setting")["few"].rows == 3
 
 
-@pytest.mark.parametrize("run", ["steps/as_text.py:one_year_lazily", "steps/in_full.py:one_year_lazily"])
+@pytest.mark.parametrize("run", [
+    "steps/as_text.py:one_year_lazily",  # from __future__ import annotations
+    "steps/river.py:one_year_lazily_quoted",  # in quotes
+    "steps/quoted_as_text.py:one_year_lazily",  # both: text twice over
+    "steps/in_full.py:one_year_lazily",  # in full, the import under TYPE_CHECKING
+    "steps/quoted_in_full.py:one_year_lazily",  # in full and in quotes, pyarrow not imported by the file
+])
 def test_the_annotation_written_as_text(root: Path, run: str) -> None:
     lazily, eagerly = _pair(root, lazily=run)  # each function asserts it was handed a dataset
     assert lazily["year"].output == eagerly["year"].output
 
 
-def test_an_annotation_that_names_nothing_asks_for_nothing(root: Path) -> None:
-    _recipe(root, "unnamed", [{"name": "year", "run": "steps/in_full.py:something_else",
-                               "inputs": {"table": "readings"}, "params": {"year": 2007}}], ["year"])
+@pytest.mark.parametrize("run", ["steps/in_full.py:something_else", "steps/quoted_in_full.py:text_that_names_itself"])
+def test_an_annotation_that_names_nothing_asks_for_nothing(root: Path, run: str) -> None:
+    _recipe(root, "unnamed", [{"name": "year", "run": run, "inputs": {"table": "readings"},
+                               "params": {"year": 2007}}], ["year"])
     assert _run(root, "unnamed")["year"].rows == PER_YEAR
 
 

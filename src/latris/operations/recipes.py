@@ -542,27 +542,33 @@ def _lazy_inputs(function: Callable[..., Any]) -> set[str]:
     """The data inputs *function* asks for lazily: its ordinary parameters annotated as a pyarrow dataset
     (``LAZY_ANNOTATION``), whatever name the file imported it under.
 
-    An annotation written as text (``from __future__ import annotations``, or in quotes) is read in the
-    file's own names; one that names nothing there (an import under ``TYPE_CHECKING``) counts when it is
-    written out in full."""
+    An annotation written as text (``from __future__ import annotations``, in quotes, or both) is read in
+    the file's own names; one that names nothing there (an import under ``TYPE_CHECKING``) counts when it
+    is written out in full."""
     import pyarrow.dataset as pads
 
     try:
         written = dict(inspect.get_annotations(function))
     except Exception:  # noqa: BLE001 - an annotation that can't be evaluated asks for nothing
         return set()
-    lazy: set[str] = set()
-    for name in _contract_of(function).data:
-        annotation = written.get(name)
-        if isinstance(annotation, str):
-            text = annotation.strip()
-            try:
-                annotation = eval(text, dict(getattr(function, "__globals__", {})))  # noqa: S307 - the step's own code
-            except Exception:  # noqa: BLE001 - names nothing in the file
-                annotation = pads.Dataset if text == LAZY_ANNOTATION else None
-        if annotation is pads.Dataset:
-            lazy.add(name)
-    return lazy
+    names = dict(getattr(function, "__globals__", {}))
+    return {name for name in _contract_of(function).data if _resolved(written.get(name), names) is pads.Dataset}
+
+
+def _resolved(annotation: Any, names: dict[str, Any]) -> Any:
+    """What *annotation* stands for: text is read in *names* until it is text no longer (a quoted
+    annotation in a file with postponed annotations is text twice over)."""
+    import pyarrow.dataset as pads
+
+    for _ in range(4):  # as written, postponed, quoted, and one to spare; never a loop on text naming itself
+        if not isinstance(annotation, str):
+            return annotation
+        text = annotation.strip()
+        try:
+            annotation = eval(text, dict(names))  # noqa: S307 - the step's own code, which is about to run
+        except Exception:  # noqa: BLE001 - names nothing in the file
+            return pads.Dataset if text == LAZY_ANNOTATION else None
+    return None
 
 
 def _call(function: Callable[..., Any], step: Step, tables: Mapping[str, Any]) -> Any:
