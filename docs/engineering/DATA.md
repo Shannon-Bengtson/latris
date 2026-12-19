@@ -307,8 +307,9 @@ without `every` a group whose spacing isn't constant is refused unless `gaps="by
 counting rows is meant. The result goes in the column `into` (each has a default name); another
 column already in the table is refused there unless `overwrite=True`, and `into` naming the column read
 replaces it. Dates and whole numbers in `order` match a step exactly; numbers with
-fractions match within a billionth of the larger of the step and the largest value, since 0.2 + 0.1
-isn't exactly 0.3.
+fractions match within a billionth of the largest value, since 0.2 + 0.1 isn't exactly 0.3, and never
+more than a thousandth of the step, so a missing step is a gap however large the values are; values
+too large beside the step for floating-point numbers to tell steps apart are refused.
 
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean

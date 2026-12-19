@@ -110,7 +110,7 @@ def _check(table, columns, order, by, every, gaps, name):
         example = table.loc[twice, keys].iloc[0].to_dict()
         raise ValueError(f"{name}: {int(twice.sum())} rows share their {keys} (one is {example}); each must be one row")
     if every is not None:
-        _step(table[order], every, 1, order, name)
+        _tolerance(table[order], _step(table[order], every, 1, order, name), name)
     elif gaps == "refuse":
         _check_even(table, order, groups, name)
     return groups
@@ -151,7 +151,7 @@ def _check_even(table, order, groups, name):
     steps = _by_group(ordered, groups, order).diff()
     keys = [ordered[g] for g in groups] if groups else [pd.Series(0, index=ordered.index)]
     spread = steps.groupby(keys, sort=False).agg(lambda s: s.max() - s.min())
-    tolerance = _tolerance(values, steps.abs().max() if numeric else None)
+    tolerance = _tolerance(values, steps.abs().min() if numeric else None, name)
     wide = spread.notna() & (spread != spread * 0) if tolerance is None else spread > tolerance
     uneven = spread[wide]
     if len(uneven):
@@ -175,7 +175,7 @@ def _back(table, column, order, groups, every, count):
         step = _step(work[order], every, count, order, "")
         earlier = work.copy()
         earlier[order] = earlier[order] + step
-        tolerance = _tolerance(work[order], step)
+        tolerance = _tolerance(work[order], _step(work[order], every, 1, order, ""), "")
         if tolerance is None:
             values = work[keys].merge(earlier, on=keys, how="left", validate="one_to_one")[column]
         else:
@@ -198,16 +198,31 @@ def _back(table, column, order, groups, every, count):
     return values.set_axis(table.index)
 
 
-def _tolerance(values, step):
-    """How far apart two values of the ``order`` column may be and still count as the same step:
-    ``None`` (they must be equal) for dates and whole numbers, and for numbers with fractions a
-    billionth of the larger of the step and the largest value, so that rounding (0.2 + 0.1 is
-    0.30000000000000004) doesn't make a gap."""
+def _tolerance(values, step, name):
+    """How far apart two values of the ``order`` column may be and still count as the same step, for
+    one step of size ``step``.
+
+    ``None`` (they must be equal) for dates and for whole numbers stepping by a whole number, which
+    are exact. For numbers with fractions: a billionth of the largest value, so that rounding (0.2 +
+    0.1 is 0.30000000000000004) doesn't make a gap, and never more than a thousandth of the step, so
+    that a missing step is never taken for one that is there however large the values are. Values
+    so large beside the step that floating-point numbers can't tell one step from the next within
+    that are refused."""
     if pd.api.types.is_datetime64_any_dtype(values) or step is None or pd.isna(step):
         return None
-    if pd.api.types.is_integer_dtype(values) and float(step).is_integer():
+    step = abs(float(step))
+    largest = max(step, float(values.abs().max()))
+    whole = pd.api.types.is_integer_dtype(values) or bool((values % 1 == 0).all())
+    if whole and step.is_integer() and largest < 2**53:
         return None
-    return max(abs(float(step)), float(values.abs().max())) * 1e-9
+    limit = step * 1e-3
+    if largest * 8 * 2.0**-52 > limit:
+        raise ValueError(
+            f"{name}: the order values reach {largest:g}, too large for steps of {step:g} to be told apart "
+            "as floating-point numbers; subtract a starting value from the order column, or use whole "
+            "numbers or dates"
+        )
+    return min(largest * 1e-9, limit)
 
 
 def _same_step(expected, actual, tolerance):
@@ -236,7 +251,7 @@ def _gap_before(table, order, groups, every):
     previous = _by_group(ordered, groups, order).shift(1)
     step = _step(work[order], every, 1, order, "")
     expected = previous + step
-    gap = previous.notna() & ~_same_step(expected, ordered[order], _tolerance(work[order], step))
+    gap = previous.notna() & ~_same_step(expected, ordered[order], _tolerance(work[order], step, ""))
     return gap.sort_index().set_axis(table.index)
 
 

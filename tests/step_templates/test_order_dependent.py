@@ -446,6 +446,55 @@ def test_a_by_naming_no_column_is_refused_whatever_its_type(name):
         TEMPLATES[name](_table(), **NEEDS[name], order="date", by=["station", "sensor"], every="1D")
 
 
+# Large order values (the review of #356, round 2): the tolerance grew with the largest value, so at
+# a billion a step of 1 was "within tolerance" of a step of 2 and a missing row was no gap.
+@pytest.mark.parametrize("offset", [1e9, 1e12, 4e15])
+def test_a_missing_step_is_a_gap_however_large_the_order_values(offset):
+    table = pd.DataFrame({"t": [offset, offset + 1, offset + 3], "x": [1.0, 2.0, 4.0]})
+    assert _same(list(lag(table, column="x", order="t", every=1)["x_lag1"]), [NAN, 1, NAN])
+    assert _same(list(lag(table, column="x", order="t", every=1, periods=-1)["x_lead1"]), [2, NAN, NAN])
+    assert _same(list(difference(table, column="x", order="t", every=1)["x_diff1"]), [NAN, 1, NAN])
+    assert _same(list(percent_change(table, column="x", order="t", every=1)["x_pct1"]), [NAN, 1, NAN])
+    assert _same(list(cumulative_sum(table, column="x", order="t", every=1)["x_cumsum"]), [1, 3, NAN])
+    mean = rolling(table, column="x", order="t", every=1, window=2, statistic="mean")
+    assert _same(list(mean["x_rolling2_mean"]), [NAN, 1.5, NAN])
+    holes = table.assign(x=[1.0, NAN, NAN])
+    filled = fill_missing(holes, column="x", order="t", every=1, method="forward", limit=1)
+    assert _same(list(filled["x"]), [1, 1, NAN])
+    for name, template in TEMPLATES.items():
+        with pytest.raises(ValueError, match="evenly spaced"):
+            template(table.rename(columns={"x": "y"}).assign(x=table["x"]), **NEEDS[name], order="t")
+
+
+def test_the_reviews_two_rows_a_billion_along():
+    table = pd.DataFrame({"t": [1e9, 1e9 + 2], "x": [1.0, 2.0]})
+    assert _same(list(cumulative_sum(table, column="x", order="t", every=1)["x_cumsum"]), [1, NAN])
+    assert _same(list(lag(table, column="x", order="t", every=1)["x_lag1"]), [NAN, NAN])
+
+
+@pytest.mark.parametrize("offset", [1e6, 1e9])
+def test_fractional_steps_at_a_large_offset(offset):
+    # Quarters are exact in binary and tenths are not: both must find each row's neighbour, and the gap.
+    for scale in (0.25, 0.1):
+        table = pd.DataFrame({"t": [offset + n * scale for n in (0, 1, 2, 4)], "x": [1.0, 2.0, 4.0, 8.0]})
+        assert _same(list(lag(table, column="x", order="t", every=scale)["x_lag1"]), [NAN, 1, 2, NAN]), scale
+        assert _same(list(cumulative_sum(table, column="x", order="t", every=scale)["x_cumsum"]), [1, 3, 7, NAN])
+        with pytest.raises(ValueError, match="evenly spaced"):
+            lag(table, column="x", order="t")
+        even = table.iloc[:3]
+        assert _same(list(lag(even, column="x", order="t")["x_lag1"]), [NAN, 1, 2]), scale
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_steps_too_fine_for_the_size_of_the_order_values_are_refused(name):
+    # At 1e13 neighbouring floating-point numbers are 0.002 apart: too coarse to tell a step of 0.1 from a near miss.
+    table = _table().assign(t=[1e13 + n * 0.1 for n in range(9)])
+    with pytest.raises(ValueError, match=f"{name}: the order values reach 1e\\+13, too large for steps of 0.1"):
+        TEMPLATES[name](table, **NEEDS[name], order="t", every=0.1)
+    with pytest.raises(ValueError, match=f"{name}: .*(too large|evenly spaced|share their)"):
+        TEMPLATES[name](table, **NEEDS[name], order="t")
+
+
 def test_a_fractional_step_finds_the_row_before_it():
     table = pd.DataFrame({"t": [0.1, 0.2, 0.3], "x": [1.0, 2.0, 3.0]})
     assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, 2])

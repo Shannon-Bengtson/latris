@@ -105,3 +105,21 @@ def test_two_group_columns_give_what_one_column_of_the_pair_gives(tables, run, s
     by_both = run(shuffled, order="t", by=by, **spacing)
     assert list(by_both.index) == list(shuffled.index)
     pd.testing.assert_frame_equal(by_both.sort_index(), by_pair)
+
+
+@PROPERTY
+@given(
+    tables=_tables(),
+    run=st.sampled_from(_RUNS),
+    offset=st.sampled_from([1e6, 1e9, 1e10]),  # past about 5e10, steps of 0.1 are refused as too fine
+    scale=st.sampled_from([1.0, 0.25, 0.1]),
+)
+def test_times_far_from_zero_give_the_answer_small_times_do(tables, run, offset, scale):
+    """The same times moved a long way from zero, in whole steps or in fractions, give every row the
+    answer the small whole numbers give: a row's neighbour is found, and a missing step is still a gap
+    (the review of #356: at a billion, a tolerance that grew with the values hid the gaps)."""
+    table, _ = tables
+    far = table.assign(t=offset + table["t"] * scale)
+    near = run(table, order="t", by="place", every=1)
+    moved = run(far, order="t", by="place", every=scale)
+    pd.testing.assert_frame_equal(moved.drop(columns="t"), near.drop(columns="t"))
