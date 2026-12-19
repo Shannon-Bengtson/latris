@@ -370,6 +370,23 @@ def test_an_ai_verdict_is_carried_without_a_check(checked: Path, tmp_path: Path)
     assert any("none of them a person's check" in i for i in result.info)
 
 
+def test_a_carried_check_without_a_quote_is_not_said_to_have_one(checked: Path, tmp_path: Path) -> None:
+    """A verdict other than supports may rest on no quote: it is carried, and nothing says a quote was found."""
+    from latris.operations.evidence import set_evidence_support_verdict
+
+    e = _smith(checked)
+    set_evidence_support_verdict(e.target_id, e.attribute, "smith2021", new_verdict="orthogonal",
+                                 rationale="about something else", checked_by="human", root=checked)
+    assert _smith(checked).quote is None
+    result = _open(share_link.make_link(root=checked), tmp_path / "copy")
+    assert (result.carried_checks, result.dropped_checks) == (1, 0)
+    got = _smith(tmp_path / "copy")
+    assert got.support_verdict == "orthogonal" and got.quote is None and got.checked is not None
+    assert "carried over from the original model" in (got.notes or "") and "quote" not in (got.notes or "")
+    info = next(i for i in result.info if "carried over" in i)
+    assert "0 of them with a quote" in info and "each with its quote" not in info
+
+
 def test_an_ai_agents_build_keeps_the_verdict_and_not_the_check(checked: Path, tmp_path: Path) -> None:
     """An agent can write any name into a spec, so its build inherits no check, here as everywhere (#384)."""
     payload = share_link.decode_payload(share_link.make_link(root=checked).url.split("#")[1])

@@ -379,8 +379,11 @@ def build_from_spec(
     if result.carried_checks:
         people = (f"{build.inherited_checks} of them a person's check, kept as made there"
                   if build.inherited_checks else "none of them a person's check")
+        quoted = ("each with its quote found in the source text carried with it"
+                  if build.quoted_checks == result.carried_checks
+                  else f"{build.quoted_checks} of them with a quote, found in the source text carried with it")
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
-                           f"each with its quote found in the source text carried with it ({people})")
+                           f"{quoted} ({people})")
     if result.dropped_checks:
         result.notes.append(f"{result.dropped_checks} source check(s) from the original model left unchecked: "
                             "the quote each rests on isn't in the source text this copy holds")
@@ -448,6 +451,7 @@ class _Build:
         self.keeps_people = False
         self.left_closed = 0  # closed entries an AI agent's own build didn't write
         self.inherited_checks = 0  # carried citation checks a person made in the original, kept as theirs
+        self.quoted_checks = 0  # carried citation checks that rest on a quote, found again here
         self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
@@ -541,6 +545,7 @@ class _Build:
             carry(None)
         self.result.carried_checks += 1
         self.inherited_checks += person is not None
+        self.quoted_checks += quote is not None
 
     def context(self) -> None:
         context = self.spec.context
