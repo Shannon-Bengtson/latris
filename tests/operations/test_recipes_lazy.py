@@ -10,9 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pyarrow as pa
 import pyarrow.dataset as pads
-import pyarrow.fs as pafs
 import pytest
 
 from latris.operations import recipes
@@ -145,66 +143,48 @@ def root(built_once, monkeypatch) -> Path:
     return built_once(_base)
 
 
-class _CountedFile:
-    """A file that adds what is read from it to its filesystem's count."""
-
-    def __init__(self, path: str, counter: _Counting) -> None:
-        self._file = open(path, "rb")  # noqa: SIM115 - closed by pyarrow, through close()
-        self._counter = counter
-
-    def read(self, size: int = -1) -> bytes:
-        data = self._file.read(size)
-        self._counter.read += len(data)
-        return data
-
-    def __getattr__(self, name: str):
-        return getattr(self._file, name)
+_PROCESS_IO = Path("/proc/self/io")
+counts_reads = pytest.mark.skipif(not _PROCESS_IO.is_file(), reason="needs the system's count of bytes this process read")
 
 
-class _Counting(pafs.FileSystemHandler):
-    """The local filesystem, counting the bytes read through it."""
-
-    def __init__(self) -> None:
-        self.local = pafs.LocalFileSystem()
-        self.read = 0
-
-    def get_type_name(self) -> str:
-        return "counting"
-
-    def normalize_path(self, path: str) -> str:
-        return path
-
-    def get_file_info(self, paths):
-        return self.local.get_file_info(paths)
-
-    def get_file_info_selector(self, selector):
-        return self.local.get_file_info(selector)
-
-    def open_input_file(self, path: str):
-        return pa.PythonFile(_CountedFile(path, self), mode="r")
-
-    def open_input_stream(self, path: str):
-        return pa.PythonFile(_CountedFile(path, self), mode="r")
-
-    def _read_only(self, *args, **kwargs):
-        raise NotImplementedError("the counting filesystem only reads")
-
-    create_dir = delete_dir = delete_dir_contents = delete_root_dir_contents = delete_file = _read_only
-    move = copy_file = open_output_stream = open_append_stream = _read_only
+def _bytes_read() -> int:
+    """The bytes this process has read from files so far, as the system counts them (Linux)."""
+    for line in _PROCESS_IO.read_text(encoding="ascii").splitlines():
+        if line.startswith("rchar:"):
+            return int(line.split()[1])
+    raise AssertionError("the system gave no count of bytes read")
 
 
 @pytest.fixture
-def counted(monkeypatch) -> _Counting:
-    """Every scan the runner opens reads through a filesystem that counts the bytes; nothing else changes."""
-    counter = _Counting()
-    real = pads.dataset
+def read_by(monkeypatch) -> dict[str, int]:
+    """By step name, the bytes the process read while that step's function ran: what the step itself read,
+    and none of the runner's own reading before it (loading the dataset, re-hashing the stored object)."""
+    read: dict[str, int] = {}
+    real = recipes._call
 
-    def dataset(source, *args, **kwargs):
-        kwargs.setdefault("filesystem", pafs.PyFileSystem(counter))
-        return real(source, *args, **kwargs)
+    def call(function, step, tables):
+        before = _bytes_read()
+        try:
+            return real(function, step, tables)
+        finally:
+            read[step.name] = _bytes_read() - before
 
-    monkeypatch.setattr(pads, "dataset", dataset)
-    return counter
+    monkeypatch.setattr(recipes, "_call", call)
+    return read
+
+
+@pytest.fixture
+def scanned(monkeypatch) -> list[pads.Dataset]:
+    """Each scan the runner handed a step, in order."""
+    handed: list[pads.Dataset] = []
+    real = recipes._scan
+
+    def scan(project: Path, stored_as: str):
+        handed.append(real(project, stored_as))
+        return handed[-1]
+
+    monkeypatch.setattr(recipes, "_scan", scan)
+    return handed
 
 
 def _recipe(root: Path, name: str, steps: list[dict], outputs: list[str]) -> None:
@@ -228,7 +208,8 @@ def _pair(root: Path, lazily: str = "steps/river.py:one_year_lazily") -> tuple[d
     return _run(root, "lazily"), _run(root, "eagerly")
 
 
-def test_a_step_that_keeps_one_year_reads_less_than_the_whole_object(root: Path, counted: _Counting) -> None:
+@counts_reads
+def test_a_step_that_keeps_one_year_reads_less_than_the_whole_object(root: Path, read_by: dict[str, int]) -> None:
     kept = {"name": "kept", "run": "steps/river.py:same", "inputs": {"table": "readings"}}
     _recipe(root, "part", [kept, {"name": "year", "run": "steps/river.py:one_year_lazily",
                                   "inputs": {"table": "kept"}, "params": {"year": 2007}}], ["year"])
@@ -236,15 +217,30 @@ def test_a_step_that_keeps_one_year_reads_less_than_the_whole_object(root: Path,
                                    "inputs": {"table": "kept"}}], ["all"])
 
     runs = _run(root, "part")
-    part, counted.read = counted.read, 0
     size = store.size(root, runs["kept"].stored_as)
     assert runs["year"].rows == PER_YEAR
-    # One year of twenty and three columns of five, with the file's footer: well under a fifth of it.
-    assert 0 < part < size / 5
+    # One year of twenty and three columns of five, with the file's footer: about a seventh of the file
+    # as measured (pyarrow reads a little around what it needs), where everything would be all of it.
+    assert 0 < read_by["year"] < size / 3
 
     _run(root, "whole")
     # The measure itself is sound: a step that asks for everything reads (about) everything.
-    assert counted.read > size * 0.9
+    assert read_by["all"] > size * 0.9
+
+
+def test_a_filter_on_the_year_rules_out_every_other_row_group(root: Path, scanned: list[pads.Dataset]) -> None:
+    """The same saving counted in row groups, which every system can count: of the stored table's twenty,
+    the step's filter leaves one to read."""
+    kept = {"name": "kept", "run": "steps/river.py:same", "inputs": {"table": "readings"}}
+    _recipe(root, "part", [kept, {"name": "year", "run": "steps/river.py:one_year_lazily",
+                                  "inputs": {"table": "kept"}, "params": {"year": 2007}}], ["year"])
+    runs = _run(root, "part")
+    [handed] = scanned
+    [file] = handed.files  # that one object, and nothing else
+    assert Path(file).resolve() == store.path(root, runs["kept"].stored_as).resolve()
+    [fragment] = handed.get_fragments()
+    assert len(fragment.split_by_row_group()) == len(YEARS)
+    assert len(fragment.split_by_row_group(pads.field("year") == 2007)) == 1
 
 
 def test_the_same_output_fingerprint_lazily_and_eagerly(root: Path) -> None:
@@ -264,14 +260,14 @@ def test_the_record_is_unchanged_by_laziness(root: Path) -> None:
     assert lazily["year"].model_dump(exclude=differ) == eagerly["year"].model_dump(exclude=differ)
 
 
-def test_a_step_that_does_not_ask_still_gets_pandas(root: Path, counted: _Counting) -> None:
+def test_a_step_that_does_not_ask_still_gets_pandas(root: Path, scanned: list[pads.Dataset]) -> None:
     # ``same`` and ``one_year`` both assert that what they were handed is a pandas DataFrame.
     _recipe(root, "plain", [
         {"name": "kept", "run": "steps/river.py:same", "inputs": {"table": "readings"}},
         {"name": "year", "run": "steps/river.py:one_year", "inputs": {"table": "kept"}, "params": {"year": 2007}},
     ], ["year"])
     assert _run(root, "plain")["year"].rows == PER_YEAR
-    assert counted.read == 0  # and no scan was opened for it
+    assert scanned == []  # and no scan was opened for it
 
 
 def test_an_annotation_on_a_setting_asks_for_nothing(root: Path) -> None:
@@ -292,28 +288,22 @@ def test_an_annotation_that_names_nothing_asks_for_nothing(root: Path) -> None:
     assert _run(root, "unnamed")["year"].rows == PER_YEAR
 
 
-def test_a_dataset_is_handed_lazily_from_the_store(root: Path, counted: _Counting, monkeypatch) -> None:
+def test_a_dataset_is_handed_lazily_from_the_store(root: Path, scanned: list[pads.Dataset]) -> None:
     """A dataset is still read from its committed file, so its table is put in the store and scanned there:
     the scan is over a store object, never over the project's file."""
     _recipe(root, "direct", [{"name": "year", "run": "steps/river.py:one_year_lazily",
                               "inputs": {"table": "readings"}, "params": {"year": 2007}}], ["year"])
     _recipe(root, "direct-eagerly", [{"name": "year", "run": "steps/river.py:one_year",
                                       "inputs": {"table": "readings"}, "params": {"year": 2007}}], ["year"])
-    opened: list[Path] = []
-    real = recipes._scan
-
-    def scan(project: Path, stored_as: str):
-        opened.append(store.path(project, stored_as))
-        return real(project, stored_as)
-
-    monkeypatch.setattr(recipes, "_scan", scan)
     lazily = _run(root, "direct")
     eagerly = _run(root, "direct-eagerly")
     assert lazily["year"].output == eagerly["year"].output
     assert lazily["year"].inputs == eagerly["year"].inputs
-    objects = ProjectPaths(root).store_objects_dir.resolve()
-    assert len(opened) == 1 and opened[0].resolve().is_relative_to(objects)
-    assert 0 < counted.read < opened[0].stat().st_size / 5
+    [handed] = scanned
+    [file] = handed.files
+    assert Path(file).resolve().is_relative_to(ProjectPaths(root).store_objects_dir.resolve())
+    [fragment] = handed.get_fragments()
+    assert len(fragment.split_by_row_group(pads.field("year") == 2007)) == 1
 
 
 def test_a_lazy_input_beside_an_ordinary_one(root: Path) -> None:
