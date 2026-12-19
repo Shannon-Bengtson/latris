@@ -1048,7 +1048,7 @@ People rarely know which formalism fits their question. Guide the choice by the 
 - "How likely is each outcome, and what would change my mind?" → BN. Discrete states and probabilities; CPTs elicited, learned (`latris bn learn <dataset>`, or `bn.learn` in a build spec), or mixed.
 - "Which forces dominate, roughly?" → FCM. Signed, weighted links; steady-state tendencies.
 - "How will it behave over time if we intervene?" → SD. Stocks, flows, units, scenarios — the most commitment; sketch a CLD first when the structure is unclear, or go straight to SD with the equations in hand.
-- "How is this programme supposed to work, and which steps are we taking on trust?" → Theory of Change. Levels from activity to impact (`latris toc level <factor> <level>`); `latris toc analyse` lays out every pathway from an activity to an impact and, link by link, whether it is checked, cited, untested or contested, with its stated assumptions. Process tracing weighs the evidence: `latris toc prior "A -> B" 0.6`, `latris toc test "A -> B" <name> --if-true 0.9 --if-false 0.3 --found` (hoop, smoking gun, doubly decisive, straw in the wind), then `latris toc trace` for each link's posterior, each pathway's confidence and the most informative test still to run. With data over time, `latris toc impact <outcome> --dataset D --time COL --at T` gives an interrupted time series (for counts, `--family quasi_poisson --offset POPULATION` gives a rate ratio; `--impact-model level|slope` fixes the form of the effect in advance; `--seasons 2 --period 12` adds seasonal terms; add `--group COL --treated V` for difference-in-differences), with a caution for each validity check that fails.
+- "How is this programme supposed to work, and which steps are we taking on trust?" → Theory of Change. Levels from activity to impact (`latris toc level <factor> <level>`); `latris toc analyse` lays out every pathway from an activity to an impact and, link by link, whether it is checked, cited, untested or contested, with its stated assumptions. Process tracing weighs the evidence: `latris toc prior "A -> B" 0.6`, `latris toc test "A -> B" <name> --if-true 0.9 --if-false 0.3 --found` (hoop, smoking gun, doubly decisive, straw in the wind), then `latris toc trace` for each link's posterior with a word beside it from ICD 203's scale (almost no chance up to 5%, very unlikely to 20%, unlikely to 45%, roughly even chance to 55%, likely to 80%, very likely to 95%, almost certain above), each pathway's confidence and the most informative test still to run. With data over time, `latris toc impact <outcome> --dataset D --time COL --at T` gives an interrupted time series (for counts, `--family quasi_poisson --offset POPULATION` gives a rate ratio; `--impact-model level|slope` fixes the form of the effect in advance; `--seasons 2 --period 12` adds seasonal terms; add `--group COL --treated V` for difference-in-differences), with a caution for each validity check that fails.
 - "What combinations of failures cause this, and how likely is it?" → Fault Tree. `latris ft event <factor> top_event|intermediate_event|basic_event|undeveloped_event`, link inputs to the event they feed (`edge add <input> <event> --kind logical`), `ft gate <event> and|or|vote --k K`, `ft probability <event> <p> --source <where>`; `ft analyse` gives minimal cut sets, single points of failure, the exact top-event probability and importance (Fussell–Vesely, Birnbaum, RAW), flagging important values nobody has verified. Assumes independent basic events. How sure: `range set <event> --median 1e-3 --error-factor 3` on uncertain probabilities, then `analyse uncertainty` (percentiles, mean vs point estimate, which ranges drive the spread; the same pair serves bow-ties and event trees).
 - "What stands between this hazard and harm, and where is it thin?" → Bow-Tie. `latris bowtie element <factor> hazard|top_event|threat|consequence|barrier|escalation_factor`; draw lines with ordinary links (threat → barrier → … → top event → barrier → … → consequence; escalation factor → control → barrier it degrades); `bowtie barrier <b> --type --status --owner --pfd --source`, `bowtie frequency <threat> <per year>`, `bowtie target <consequence> <per year>`; `bowtie analyse` flags lines with no or one effective barrier, shared barriers, uncontrolled escalation and unowned barriers, and with the numbers gives LOPA frequencies, each threat's contribution, the frequencies without the prevention barriers, and whether each target is met (if not, the failure probability a further layer would need).
 - "Once this happens, how does it play out, and how often does it end badly?" → Event Tree. `latris et element <factor> initiating_event|functional_event|end_state`, `et order <heading> …`, `et sequence <end state> "Heading=yes" "Heading=no" …` for each path (the tree must be complete; `check structure --type event_tree`), `et probability <heading> <p_yes> [--given "Heading=no"]`, `et frequency <initiator> <per year>`; `et analyse` gives each sequence's probability and frequency, end-state totals and the dominant sequences.
@@ -7704,24 +7704,25 @@ mentor' on Students mentored → School attendance (63% if not found, 96% if
 found).
 
                                      Links                                      
-┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━┓
-┃ Link                  ┃ Prior ┃ Tests carried out    ┃ Posterior ┃ Verdict   ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━┩
-│ Grades → School       │ 50%   │ completion rises     │ 20%       │ unlikely  │
-│ completion            │       │ with grades in the   │           │           │
-│                       │       │ cohort (hoop,        │           │           │
-│                       │       │ failed)              │           │           │
-│ School attendance →   │ 50%   │ none                 │ 50%       │ uncertain │
-│ Grades                │       │                      │           │           │
-│ Students mentored →   │ 60%   │ attendance up in     │ 73%       │ uncertain │
-│ School attendance     │       │ mentored cohort      │           │           │
-│                       │       │ (hoop, passed)       │           │           │
-│ Students mentored →   │ 50%   │ none                 │ 50%       │ uncertain │
-│ School completion     │       │                      │           │           │
-│ Weekly mentoring      │ 50%   │ none                 │ 50%       │ uncertain │
-│ sessions → Students   │       │                      │           │           │
-│ mentored              │       │                      │           │           │
-└───────────────────────┴───────┴──────────────────────┴───────────┴───────────┘
+┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┓
+┃ Link              ┃ Prior ┃ Tests carried out ┃ Posterior ┃ Verdict          ┃
+┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━┩
+│ Grades → School   │ 50%   │ completion rises  │ 20%       │ unlikely         │
+│ completion        │       │ with grades in    │           │                  │
+│                   │       │ the cohort (hoop, │           │                  │
+│                   │       │ failed)           │           │                  │
+│ School attendance │ 50%   │ none              │ 50%       │ roughly even     │
+│ → Grades          │       │                   │           │ chance           │
+│ Students mentored │ 60%   │ attendance up in  │ 73%       │ likely           │
+│ → School          │       │ mentored cohort   │           │                  │
+│ attendance        │       │ (hoop, passed)    │           │                  │
+│ Students mentored │ 50%   │ none              │ 50%       │ roughly even     │
+│ → School          │       │                   │           │ chance           │
+│ completion        │       │                   │           │                  │
+│ Weekly mentoring  │ 50%   │ none              │ 50%       │ roughly even     │
+│ sessions →        │       │                   │           │ chance           │
+│ Students mentored │       │                   │           │                  │
+└───────────────────┴───────┴───────────────────┴───────────┴──────────────────┘
                                     Pathways                                    
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Pathway                        ┃ Confidence ┃ Weakest link                   ┃
@@ -15391,6 +15392,42 @@ Methods and foundations
 │                         │                         │ from Toulmin (1958) —    │
 │                         │                         │ inspiration, not         │
 │                         │                         │ implemented criteria     │
+│ probability-words-icd2… │ Probability in words:   │ Office of the Director   │
+│                         │ ICD 203 expressions of  │ of National Intelligence │
+│                         │ likelihood              │ (2015), *Intelligence    │
+│                         │                         │ Community Directive 203: │
+│                         │                         │ Analytic Standards*,     │
+│                         │                         │ section D.6.a(2), the    │
+│                         │                         │ table of expressions of  │
+│                         │                         │ likelihood or            │
+│                         │                         │ probability              │
+│ probability-words-ipcc  │ Probability in words:   │ Mastrandrea et al.       │
+│                         │ IPCC likelihood scale   │ (2010), *Guidance Note   │
+│                         │                         │ for Lead Authors of the  │
+│                         │                         │ IPCC Fifth Assessment    │
+│                         │                         │ Report on Consistent     │
+│                         │                         │ Treatment of             │
+│                         │                         │ Uncertainties*, Table 1  │
+│                         │                         │ (the likelihood scale)   │
+│                         │                         │ and its note on the      │
+│                         │                         │ additional terms; used   │
+│                         │                         │ unchanged in the Sixth   │
+│                         │                         │ Assessment Report        │
+│ probability-words-coun… │ Probability in words:   │ Gigerenzer & Hoffrage    │
+│                         │ Counts, with no word    │ (1995), "How to improve  │
+│                         │                         │ Bayesian reasoning       │
+│                         │                         │ without instruction:     │
+│                         │                         │ frequency formats",      │
+│                         │                         │ *Psychological Review*   │
+│                         │                         │ 102(4); Gigerenzer,      │
+│                         │                         │ Gaissmaier, Kurz-Milcke, │
+│                         │                         │ Schwartz & Woloshin      │
+│                         │                         │ (2007), "Helping doctors │
+│                         │                         │ and patients make sense  │
+│                         │                         │ of health statistics",   │
+│                         │                         │ *Psychological Science   │
+│                         │                         │ in the Public Interest*  │
+│                         │                         │ 8(2)                     │
 └─────────────────────────┴─────────────────────────┴──────────────────────────┘
 
 The report's Methods and foundations section and `latris capabilities` are 
@@ -16129,7 +16166,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   straw in the wind: neither), gives each pathway the product of its links'
   posteriors, and ranks tests still to run by how far they could move their
   link. Probabilities are kept open (strictly between 0 and 1), so no single
-  test settles a link outright.
+  test settles a link outright. Each posterior carries a word from a
+  published scale of probability words, ICD 203's (below, "Numbers worded
+  for a reader"), in place of the five bands of Latris's own it used before.
 - **Impact.** `latris toc impact` estimates the change in an outcome from a
   registered dataset. Without a comparison group it is an interrupted time
   series: segmented regression (Wagner et al. 2002; Bernal, Cummins &
@@ -16234,6 +16273,49 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   type, above). Checks are only as good as
   the stored source text — a check against an abstract cannot speak for the
   full text.
+
+## Numbers worded for a reader
+
+A result is first written for someone checking the analysis. What a reader
+who has to decide something is shown comes from one module of deterministic
+code (`latris.operations.reader`), never from a prompt, so prose written from
+a result can only repeat what the result supports. Process tracing's word
+beside a posterior uses it today; the reports do not yet.
+
+- **Counts beside percentages.** A probability is given as a count out of a
+  round number of cases with the group named, beside the percentage ("about
+  84 in 100 patients with both signs (84%)"), following the work on natural
+  frequencies (Gigerenzer & Hoffrage 1995; Gigerenzer et al. 2007): people
+  reason more accurately from counts of a named group than from a
+  probability alone. A change is given as an absolute, with the relative
+  figure only beside it ("from 2 in 100 to 4 in 100 (twice as likely)"),
+  since a relative change alone says nothing about how common the thing is.
+- **Rounding.** Two significant figures, or as many as it takes to tell the
+  ends of an interval apart, never more than six.
+- **Words from a published scale, always with the number.** The scales are
+  data in one registry, each listed by `latris foundations` with its
+  reference:
+  - *ICD 203* (the default): almost no chance (1–5%), very unlikely (5–20%), unlikely (20–45%), roughly even chance (45–55%), likely (55–80%), very likely (80–95%), almost certain (95–99%)
+    (Office of the Director of National Intelligence 2015, section
+    D.6.a(2)). Neighbouring bands share an edge in the source; a number on
+    one takes the word nearer an even chance, so a probability and its
+    complement get matching words. Below 1% and above 99% the outermost
+    word is kept and the number says how far.
+  - *IPCC*: virtually certain (99–100%), extremely likely (95–100%), very
+    likely (90–100%), likely (66–100%), more likely than not (over 50%),
+    about as likely as not (33–66%), unlikely (0–33%), very unlikely
+    (0–10%), extremely unlikely (0–5%), exceptionally unlikely (0–1%)
+    (Mastrandrea et al. 2010, Table 1). The bands overlap, so a number takes
+    the word of the narrowest band it falls in (the nearer an even chance
+    where two are equally narrow); read that way, *more likely than not* is
+    never chosen.
+  - *Counts*: no word at all, only the count and the percentage.
+- **Limits.** A word is that of the whole percentage shown, so 80.4% is
+  worded as 80% is. The words are a convention for communicating a number,
+  not a judgement about it: the IPCC pairs its likelihood terms with a
+  separate statement of confidence in the evidence, and ICD 203 with
+  analytic confidence levels; Latris words the number and leaves how far to
+  trust it to the model's provenance and tests.
 
 ## Where each formalism sits on the ladder of causation
 
@@ -16418,6 +16500,12 @@ the code it describes win, and this page is wrong.
   Prospective*. UNESCO Publishing.
 - Godet, M. (2006). *Creating Futures: Scenario Planning as a Strategic
   Management Tool* (2nd ed.). Economica.
+- Gigerenzer, G., Gaissmaier, W., Kurz-Milcke, E., Schwartz, L. M., &
+  Woloshin, S. (2007). "Helping Doctors and Patients Make Sense of Health
+  Statistics." *Psychological Science in the Public Interest*, 8(2), 53–96.
+- Gigerenzer, G., & Hoffrage, U. (1995). "How to Improve Bayesian Reasoning
+  Without Instruction: Frequency Formats." *Psychological Review*, 102(4),
+  684–704.
 - Guyatt, G., et al. (2008). "GRADE: an emerging consensus on rating quality
   of evidence and strength of recommendations." *BMJ*, 336, 924–926.
 - Harsono, A., Waters, R., Tearle, J., & Harkess, G. (2025). "Applying the
@@ -16469,12 +16557,17 @@ the code it describes win, and this page is wrong.
   *Journal of Econometrics*, 29(3), 305–325.
 - Mayne, J. (2012). "Contribution analysis: Coming of age?" *Evaluation*,
   18(3), 270–280.
+- Mastrandrea, M. D., Field, C. B., Stocker, T. F., et al. (2010). *Guidance
+  Note for Lead Authors of the IPCC Fifth Assessment Report on Consistent
+  Treatment of Uncertainties*. Intergovernmental Panel on Climate Change.
 - McKay, M. D., Beckman, R. J., & Conover, W. J. (1979). "A Comparison of
   Three Methods for Selecting Values of Input Variables in the Analysis of
   Output from a Computer Code." *Technometrics*, 21(2), 239–245.
 - Meadows, D. H. (2008). *Thinking in Systems: A Primer*. Chelsea Green.
 - Morris, M. D. (1991). "Factorial sampling plans for preliminary
   computational experiments." *Technometrics*, 33(2), 161–174.
+- Office of the Director of National Intelligence (2015). *Intelligence
+  Community Directive 203: Analytic Standards*. 2 January 2015.
 - Oliva, R. (2003). "Model calibration as a testing strategy for system
   dynamics models." *European Journal of Operational Research*, 151(3),
   552–568.

@@ -938,7 +938,10 @@ Impact estimates are recorded as `toc-impact` (one per outcome, dataset and
 design) and list a caution for each validity check that fails or can't be
 made. Process tracing is recorded as `toc-process-trace`; tests are classified as
 hoop, smoking gun, doubly decisive or straw in the wind from their two
-probabilities.
+probabilities. Each link's posterior comes with a word (`verdict`) from ICD 203's
+scale: almost no chance, very unlikely, unlikely, roughly even chance, likely,
+very likely or almost certain (the bands are in `latris foundations` and the
+theory-of-change help topic; REPORT-SURFACE.md → "The reader's form").
 
 ## FT (Fault Trees)
 

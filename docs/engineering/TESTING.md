@@ -104,6 +104,12 @@ smallest that does. They cover what examples and replications can't reach: the i
 - `tests/step_templates/test_order_properties.py` — the order-dependent step templates give every row
   the same result whatever order the table's rows are in, times written as tenths the result whole
   times give, and two group columns what one column holding the pair gives.
+- `tests/operations/test_reader.py` — the reader's form (`operations/reader.py`): what a reader is shown
+  never contradicts the exact number. A count and its percentage agree and are the nearest to the
+  probability; a word is a band the shown percentage falls in (the narrowest, on the IPCC's scale), and
+  ICD 203 words a probability and its complement alike; a rounded value lies within its rounded range; a
+  change's two counts and its relative figure agree. The scales' band edges are example tests, written
+  out from the published tables.
 - `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
   uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
   quotes, line breaks, other scripts) and whatever floats.
