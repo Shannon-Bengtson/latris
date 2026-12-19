@@ -2,7 +2,8 @@
 
 Six checkpoints, one closing each stage from Frame to Interpret (``schema/workflow.py``):
 
-- ``framing`` — the decision the model informs, who reads it, what the person expects the answer to be;
+- ``framing`` — the decision the model informs, who reads it, what the person expects the answer to be,
+  and whether there is a number the decision turns on (a decision threshold);
 - ``structure`` — once the map is connected: what's missing, which factors they can change, the
   least-supported link;
 - ``values`` — once values are set: the few estimates the answer is most sensitive to;
@@ -207,6 +208,9 @@ def _findings(m: _Model) -> list[Any]:
 # Each returns None when it isn't reached yet, else the Checkpoint to ask (its questions built from the model).
 
 
+THRESHOLD_QUESTION = "Is there a number this decision turns on?"
+
+
 def _framing(m: _Model) -> Checkpoint | None:
     f = m.foundation
     missing = []
@@ -217,12 +221,18 @@ def _framing(m: _Model) -> Checkpoint | None:
     if not f.predictions.strip():
         question = (f.statement or "the question").strip().rstrip("?")
         missing.append(f"Before I build: what do you expect the answer to '{_quoted(question, 120)}' to be?")
+    if not f.decision_thresholds:
+        missing.append(THRESHOLD_QUESTION)
     if not missing:
-        return None  # all three on record: nothing left to frame
-    return Checkpoint("framing", PHASE["framing"], WHY["framing"], missing[:MAX_QUESTIONS],
+        return None  # all four on record: nothing left to frame
+    # Every one of these is asked once, here: the cap that keeps a later checkpoint short would drop the last.
+    return Checkpoint("framing", PHASE["framing"], WHY["framing"], missing,
                       then="Put the answers in the project too (`latris project set background|audience|predictions "
                            "\"...\"`) — the report opens with them. Once the model runs, what they expect can be "
-                           "a test of it (`latris test add`).")
+                           "a test of it (`latris test add`). A number the decision turns on is recorded as a "
+                           "threshold once the factor it is about is on the map (`latris threshold add <factor> "
+                           "above|below <value>`), with where it comes from (a source, an assumption or a "
+                           "decision about it).")
 
 
 def _structure(m: _Model) -> Checkpoint | None:

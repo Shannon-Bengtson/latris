@@ -71,8 +71,15 @@ SCENARIO = TargetKind(name="scenario", id_kind="scenario", words="a scenario", a
 # failed, which a decision about it accepts (a waiver).
 TEST = TargetKind(name="test", id_kind="test", words="a test", attributes=("statement", "criterion", "failure"))
 
+# A decision threshold (``schema/thresholds.py``): the number a decision turns on. ``value`` is the number
+# and which side of it is meant; ``description`` is what the person says it is.
+THRESHOLD = TargetKind(
+    name="threshold", id_kind="threshold", words="a decision threshold", attributes=("description", "value"),
+)
+
 TARGET_KINDS: tuple[TargetKind, ...] = (
     PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,
+    THRESHOLD,
 )
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Targets"):

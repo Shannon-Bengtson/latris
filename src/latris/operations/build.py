@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ConfigDict, with_config
 
@@ -63,6 +63,7 @@ class BuildResult:
     challenges: int = 0
     decisions: int = 0
     signoffs: int = 0
+    thresholds: int = 0  # decision thresholds recorded
     tests: list[str] = field(default_factory=list)  # ids of the tests recorded
     tests_summary: str = ""  # where they stand once run: "3 tests: 2 passed, 1 failed."
     interpretation: int = 0
@@ -227,6 +228,12 @@ class _SpecCheck:
             for c in _citations(items):
                 if c.key not in self.keys:
                     self.problems.append(f"{where}: no source with key {c.key!r} (add it under sources)")
+        for i, t in enumerate(spec.thresholds, 1):
+            if not self.known_factor(t.factor):
+                self.problems.append(f"thresholds[{i}]: no factor named {t.factor!r}")
+            for c in _citations(t.sources + t.contradicts):
+                if c.key not in self.keys:
+                    self.problems.append(f"thresholds[{i}]: no source with key {c.key!r} (add it under sources)")
 
     def outcome(self, model_type: str | None) -> None:
         spec, problems = self.spec, self.problems
@@ -361,6 +368,7 @@ def build_from_spec(
         build.factors()
         build.links()
         build.outcome_and_model_blocks()
+        build.thresholds()  # once the model has its values: a threshold's units are read against the factor's
         build.tests()  # before the records: an assumption or a decision can be about a test
         build.records()
         if spec.interpretation and model_type:
@@ -455,7 +463,7 @@ class _Build:
         self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
-        # ("tests" or "findings", place in the spec) → what the build recorded there
+        # ("tests", "findings" or "thresholds", place in the spec) → what the build recorded there
         self.placed: dict[tuple[str, int], str] = {}
         self.edge_ids = {
             (next(n.label for n in substrate.entities if n.id == e.from_id).casefold(),
@@ -661,6 +669,35 @@ class _Build:
         if spec.outcome and not plugin and self.model_type:
             set_role(spec.outcome, self.model_type, "outcome", root=self.root)
             result.outcome = spec.outcome
+
+    def thresholds(self) -> None:
+        """The decision thresholds the spec carries, with the sources cited for each; one that can't be
+        written as it stands (its units can't be read against the factor's) is noted."""
+        from latris.operations._actor import written_by_person
+        from latris.operations.thresholds import add_threshold, load
+
+        def same(t: Any) -> tuple:
+            return (t.direction, t.value, t.units or "", t.time)
+
+        here = {(x.factor_id, *same(x)): x.id for x in load(self.paths)} if self.reuse else {}
+        for i, t in enumerate(self.spec.thresholds, 1):
+            already = here.get((self.node_ids.get(t.factor.casefold(), t.factor), *same(t)))
+            if already is not None:
+                self.placed[("thresholds", i)] = already  # reusing: the project's own record of it stands
+                continue
+            try:
+                with stamped_as(t.origin), written_by_person(self._person(t.by)):
+                    made, _ = add_threshold(
+                        t.factor, t.direction, t.value, units=t.units, time=t.time, description=t.description,
+                        checked=formalisms.spec_checked(t, self.verified_by), root=self.root,
+                    )
+            except ValueError as exc:
+                self.result.notes.append(f"thresholds[{i}] not recorded: {exc}")
+                continue
+            self.placed[("thresholds", i)] = made.id
+            self.result.thresholds += 1
+            self._cite(made.id, "value", t.sources)
+            self._cite(made.id, "value", t.contradicts, against=True)
 
     def tests(self) -> None:
         """The tests of the model the spec carries; one that can't be written as it stands is noted."""

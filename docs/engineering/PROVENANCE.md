@@ -96,7 +96,8 @@ hold it to the whole rule.
 `operations/targets.py::resolve` takes what a person types and returns the
 address, or refuses. With nothing named it is the model; it finds a factor
 by label, a link as `A -> B`, a source by its key, a dataset, scenario or test
-by name, and anything else by its id or enough of its start. Where a name is
+by name, and anything else (a decision threshold among them) by its id or
+enough of its start. Where a name is
 two things it asks for the kind (`dataset:Survey`). Every writer of an entry,
 maturity and the AI's element context go through it; nothing stores a target
 it hasn't resolved.

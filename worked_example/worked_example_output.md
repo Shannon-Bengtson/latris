@@ -1013,7 +1013,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 
 - The README's "For AI agents" section has a complete causal-loop-diagram session: git identity, nodes, links by label, polarity with a rationale (`latris view set cld <edge> polarity + --rationale "..."`), sources and evidence, coherence and loop checks, findings (`latris finding add`), and the client report with a Mermaid diagram (`latris export md --pack client --no-ai`).
 - `latris --json <command>` gives machine-readable output for the core commands, analyses (loops, paths, adjustment sets), BN/SD/FCM parameters, inference and simulation.
-- Ask before you build: unless the request already says, ask the person (one message, at most three short questions) for the background and the decision it informs, who will read it, and what they expect the answer to be. Record it with `context:` in a build spec (`background`, `audience`, `boundary`, `intuition`) or `latris project set background|audience|boundary|predictions "..."`; the report opens with it. If they'd rather you just build, record each unanswered point with `latris question add` or `latris assumption add`.
+- Ask before you build: unless the request already says, ask the person (one message, at most four short questions) for the background and the decision it informs, who will read it, what they expect the answer to be, and whether there is a number the decision turns on. Record it with `context:` in a build spec (`background`, `audience`, `boundary`, `intuition`) or `latris project set background|audience|boundary|predictions "..."`; the report opens with it. If they'd rather you just build, record each unanswered point with `latris question add` or `latris assumption add`. If the decision turns on a number ("stock above 30 kt at year 10"), record it once its factor exists: `latris threshold add "<factor>" above|below <value> [--units U] [--time T] [--description "..."]` (or `thresholds:` in a build spec), then say where the number comes from, naming the threshold by its ID: `latris evidence add <id> value <key>`, `latris assumption add "..." --target <id>` or `latris decision add "..." --rationale "..." --target <id>`. Never invent a threshold the person didn't give.
 - Ask at each phase too: `latris checkpoint show` (printed after `build` and `gate communicate` when you're an agent) gives the next checkpoint — framing, structure, values, surprise, testing, audience — with questions built from the model (named factors, the least-supported link, the values sensitivity ranks highest). Ask them in one message and end your turn; record the person's words with `latris checkpoint record <checkpoint> --answers "..."`. Nothing is refused: to carry on without them, `latris checkpoint skip <checkpoint> --rationale "..."`, or `latris checkpoint pace just-build` if they said to just build. The report's "What the person reviewed" section shows each one answered, skipped or never asked.
 - Keep what you read: `extract:` on a source in a build spec (or `latris ref snapshot <key> --url ... --extract "..."`) stores the abstract or passage you read, so a check of that source is grounded in visible text.
 - One model, several views: `latris project select-models cld fcm` (or `bn`, `dag`) adds a quantitative view of the same factors and links — set weights or probability tables on the diagram you have instead of starting again.
@@ -1646,7 +1646,7 @@ logged question question_01KE6PQ8JAMRQD6EM8BEZBR1CG · commit 3e61a76bcd
 ```
 resolve error: nothing matches 'Congestion levels': not a factor, a link, a 
 finding, a mapping, a version, a milestone, a source, a dataset, a result, a 
-scenario or a test
+scenario, a test or a decision threshold
 ```
 
 ### `latris prediction add AQI will improve 15% in areas with new green corridors --horizon 3 years`
@@ -2041,7 +2041,7 @@ _The context opens the report — who it's for, the situation, and the person's 
 ### `latris --json project show`
 
 ```
-{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "schema_version": 8, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
+{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "decision_thresholds": [], "schema_version": 8, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
 ```
 
 
@@ -2445,6 +2445,82 @@ evidence_01KE6P4YM5RE43FA12W3KJM6VE    a citation about Vehicle Emissions (descr
 
 ```
 edited evidence_01KE6P4YM5RE43FA12W3KJM6VE · commit 68b56bfbb0
+```
+
+_A decision threshold is the number the decision turns on: a factor, above or below, a value. It is a target like any other, so where the number comes from is said with the same commands as for a factor's value, naming the threshold by its ID. One with nothing attached is accepted, and listed as having no source or reasoning._
+
+### `latris threshold add Air Quality Index below 50 --time 5 --description The city's own target for the index, five years on.`
+
+```
+added decision threshold Air Quality Index below 50 at time 5 
+(threshold_01KE6S0GAGA4X3V222WV477Z83) · commit 3a3b360782
+  Say where the number comes from, naming it by that ID: `latris evidence add 
+<id> value <key>`, `latris assumption add "…" --target <id>` or `latris decision
+add "…" --target <id>`.
+```
+
+### `latris threshold list`
+
+```
+01KE6S0GAG  Air Quality Index below 50 at time 5  (proposed; no source or 
+reasoning recorded)
+```
+
+### `latris decision add Hold the model to the city's published target --rationale It is the line the health team reports against. --target threshold_01KE6S0GAGA4X3V222WV477Z83`
+
+```
+logged decision decision_01KE6S0GAHA0FSHZKJXJF147HY · commit 7e49160307
+```
+
+### `latris question add Is the target an annual mean or a daily peak? --target threshold_01KE6S0GAGA4X3V222WV477Z83`
+
+```
+logged question question_01KE6S0GAJV5B52JX38H8G5PR1 · commit c7d39a86f1
+```
+
+### `latris threshold show threshold_01KE6S0GAGA4X3V222WV477Z83`
+
+```
+Air Quality Index below 50 at time 5
+  The city's own target for the index, five years on.
+  ID: threshold_01KE6S0GAGA4X3V222WV477Z83
+  Origin: human-direct · proposed
+  Rests on: 1 decision (`latris provenance 
+threshold_01KE6S0GAGA4X3V222WV477Z83`)
+```
+
+### `latris provenance threshold_01KE6S0GAGA4X3V222WV477Z83`
+
+```
+Air Quality Index below 50 at time 5    written by a person
+  Decisions     Hold the model to the city's published target: It is the line the health team reports against.
+  Questions     Is the target an annual mean or a daily peak?
+```
+
+_A threshold names a factor of the model, and one added by mistake is removed._
+
+### `latris threshold add Congestion levels above 10`
+
+```
+resolve error: a threshold is about a factor of the model, and 'Congestion 
+levels' isn't one: no node matches 'Congestion levels'
+```
+
+### `latris threshold add Respiratory Health above -- -1`
+
+```
+added decision threshold Respiratory Health above -1 
+(threshold_01KE6S0GAKRZ7H10VWHTTFD6YT) · commit 44d444fe51
+  Say where the number comes from, naming it by that ID: `latris evidence add 
+<id> value <key>`, `latris assumption add "…" --target <id>` or `latris decision
+add "…" --target <id>`.
+```
+
+### `latris threshold remove threshold_01KE6S0GAKRZ7H10VWHTTFD6YT`
+
+```
+removed decision threshold threshold_01KE6S0GAKRZ7H10VWHTTFD6YT · commit 
+44d4e4cd7f
 ```
 
 
@@ -11108,14 +11184,15 @@ not in the file: 1 check (who checked a factor or link, and when)
 not in the file: context
 not in the file: sources (5)
 not in the file: assumptions (8)
-not in the file: questions (10)
+not in the file: questions (11)
 not in the file: findings (1)
 not in the file: challenges (4)
-not in the file: decisions (3)
+not in the file: decisions (4)
 not in the file: signoffs (2)
 not in the file: fcm
 not in the file: sd
 not in the file: bn
+not in the file: thresholds (1)
 not in the file: tests (1)
 not in the file: analyses (9)
 not in the file: each thing's origin (what is read back from this file arrives as imported)
@@ -15006,7 +15083,7 @@ _To hand the model to a person, `latris link` prints a link that opens it in the
 ### `latris --json link --model-type cld`
 
 ```
-{"result": {"url": "https://app.latris.app/open#7Vzrchs3ln4VFP-MvUtSJCU5ErPZlGPLSXacyLGduHY9Kg3YDZJYdzeYRrcoJuWq-TUPMLtPmCfZ7xygyb6RImVl9lKbKqdsduPg4Fy_cwD0r51Exqoz7kid9n7OZaSzVS82oYo63c7PubKZNgkev5vLTExlkJnUijDVN0rk6UQmAuOEH9cVMgnF3CxFaEQ2Vyshp1MVZCJVdqFTibErMVcyyubC5FlgYmW_xDQ83XW2WijbGb_vBFGIH0M561x1O3ahgs7419I7YMa9EctQXetkC-8m1TN-OM9jmfRCnYIT_D5Z4bfnKjbidZ4kKsVPgUkydZvRNBMZfJilJk9CvPV2rkQAmkJbsVR6NtfJTEgRmWVPxdpaSEb8YhLVBw2Zh1olAUtSxHmiA72QkShxxsJZ5JNIBz0vhEzJmFii-WRKjF0mbsrP8SwRKyVT2_mIxThp4YXXJVF-w1RAwOsFwvu1E8kJ1j_u_KTmOoiUuPCcWpKpskGqF16lb00GDhcmivJMJhmpZJFDyamJRWpkKLJUJnZh0kzoJIiwQCz_1Xej_mlXfH9567T97JJWb02eBsox8EHRQpZzMxqMhiTduQo-kGxvVBpq6GAM3WRzMzOJjDofP3aLIXgxwZhRWXlS9xapWRirws7HK3q3WN9T2N0PXrLfJqG6bazvmYkxUGdKxEraPFXCTIWMJ9BTxmbrlk5ahAUE-BVyxb_6nfI8rQKvTvTKLPKIh_YidaOiir3HJp3osNA__pU5nvFY2epUX6cKSv82mabSZmkeZOAZk33QbI3M4yKrjHi71tArA7tabd4OVaBJ7ZXX36j0RgdKXELhM1WbW4fihdQRzVl-8Gw1Ual4mmXwjOqDSMPKxU-YJrOVJ2wj4iVMqPJzYYmVH59reHhqyRJaXhWvIaX295uPfuR49MabYlWHM03WJmA0VYFADglrTlxwqKoNm6qUnLq5llcKkyAIhlsesWmI5yqSq8rDdxqhJoWO4QwNWZDz_ytcvvIjbDuHNWhwv92VX7U6sd4MXRhMLLybltzZRQ6N3zg6mSWYW0QgZPtb3bDshFls7GKuUhiC1wwx1LDZRuhBZAVB8GLFZCWWCFXzTSSywi5SRQFojlA8m1MuEbKYSokbLcUSE3QFPGSSR6QiF40QQmIdSPJALIxEtdcyXivi0qTi4hYPndc1Ga4ECYolJYbVLdbOCSCkBXHOwfMiLkC8mXB5RXCI2M4Wch4c64OLpaTGLbE8M1uCYCF6mZNXdTvgUqZ4Ab_18E_HvowomXxnSJqeeJHSLEKTtqqUGCKYeFcskWFUQkZD6nj6w7e0Bk6LCOm9Qf8zTqRTHfo0OMeTw1ODzRcUzyyjD5MRIRIHTRuZZNaD98QkbVaTyIwIJIaaG2kDyDplK6iFXxdwkWmuXKpPJc3FUCMsogkYOiG4wRxBDQQFmkBBEod49UlvMOwNTt8Ozsang_Fg0B8MhoPB4N9cNvNKa9MNK601o3itpcoZzG69VQX_pDTplhRyl7G0T_uP26cd9E9Ls7akIZ6xzW5r-ek6hf8estqzPVe7l5RLtO7jY210tqq9mi_rflqi0Mr5YSSqqdCPXuff9cApoGx5WOkNHlFK5FvHVN7hUZuUvnVQ-RWvrVKGvpM_l_u3Lqspjxpq2M5oW9Ssu8FTZE1LWXwdPRjMIdTcII_GxgFNCpIUOCkjC2SjOaP53ZJrwpGdZlJBJ_ch0fbyHZLZyX8NFe0aWwdJB1NYgyU_soGsdozdgqmcu98FaQoLqQKEEklLULmUThUzVsMwlKeABlQ6M4UdkTBmsKE0cSAiVpkyqYnMjCENUhfKiDsxTRGGti3Du1sT8Oxe34aGWMgMC8LCQkXZWEMRDtr46qeCkxj5pMV0kQnk3kvYllXuKJP28GDGPR5pUCdjU-gueCYCyECQFu48o8l6ujIZHsPTsxiL7DcE5UJvjSIB7Gmqfs4xJIJmoX2KGEwc8kpRfFFfhYwiw28OgnO3gUAP3v93CI9qckuQJ4YZzGj8poAtENFOXLkLimU6Y9G8--ZSfB2ZiQvF60z2dQ5ch-yDdfgBMkcNzz2HzjuTRqFPVeIynclE_-LyIiblqDemQZCU0ZhiOOgPh2dPjs4_O-udj3onvcHg-GQ06p2BqrqF5BgIEiMzx0ipxSRmG0YeEdHHIiNoADHCyEwMnYTwHheaSJzfX45EpCExFBpQKMJxghUMBz0MHgh14-CqeBiM2d-s4DpPqbKYZ9nCjo-OlstlH8LuI0gduR6Q84MjfaQzFZMszkcnThBnnUNx6HAEEOpw6OkGhzoVhwqmi3ePS0oua_YNOaqarcSUwkEyg-WFVfU-v3jx-mlFlccb8gZeARsanJTIX-ZZaECt0mMZC2nhULYoIFRyo1OTkBNBxZM8hSIobyIYkudVWbikWbriK5lmZUYGJw7RS01ycTZzUaH71Zruc0dXvKE6zbUHvIAqNUDJExBPSimelE7hq2qOjzSWZznWIY44B3vcKYnqpLW_VczxY72FKrh9GZGQUhinWlbl8AwkuuIl2dk7mcy64k2_opjRDu-H-POYo5SLAK7l2XkJ2cGmQ7zXI6PGYyUmKltSaNokMVo-ar46FFrQFMh6GSW3InpyGvicFwCgKrQDQ7wyaqXm5IZTnw2QLjVFuv4hLVuSqWcfebcwtUKEmIIwF3RuA7NQzWriPvO88tmEF5BosB8jkCdq5jSPxVPbtieTJKc1BZKrmkymM5W1VRei98-irVQos_pGx4tIT32s-FxYZF4CGHPKu2amEkUjE1TJIZwLUepGyax_YO87YgNBnNn0mJc6m4epXCZ1fnLyBYUAO2aNVm2m2CyA8QC2g60lxU3uLWVzzRl_n5L6vK2k9kr4ziSa2lXwDurrwioRn1O1AA_k7qwJD70DH46r8qQxS4JfSLC-VbNp0gDPJNYPu4-JfGWQ_nyrmbRBkhDTnBOSTpgrK2PFdUCdNe4vyYXmjnxEMSGCEK3Q2X25KQPAEsCcGkf4a8Akq6lJFeUxOfxc3miEr37ZareCyIpUM0IzKZlgEWBouamakVwpP7bGt61IZfeyWsNVUYfbuV7s9LoWqbuwxLyTQRESoAnKJBvhUNyYyL1O-13VDa2-uFgAVMR6DdzXIMPmsxl8hPwBrM8NQJPisssRSmj_wM1egI_NEoM8BebsAnwDsjIMiVzK9lCHunTLGvS-p4gd2i5AqnMyZ8ZdCjYwcQgHWnUAiIVZsZo6bqdQtwWzl5XxY-J9ZT1xKnkisB3mAaHuCgg3zqVc6XHQUq82O5uVVPhmbnLoZFkYBQEGbkrcSEpx3rCRBbuCUo4L9Qi6qYRawU-0-vLTgy9kRxEqrGfaltlcFPZJdx1-tfWsHR5xzxoR91tfAdWF7-xWuMWRNGIVEgoIv7xnuKrLvuQMVV8nm6d8QmXofClX953wW8vS05R33e5uVk8I9yX9br4C08pNgAJGJoGrLcxCZPIDTBdaBFgUirz4ExewjkmuB-XST0gqIXuIP0Unz-BZQBo9L2l2_nW2JRDwB4--inD1h754pcwCERe5gnc7beYTMlIAuGF5YwQCGZZvfJ0Aj2KR2IzdvoAWnyMaF1MXO0F6A_eW3mAg0KQiCdvLTLHDTgERAJ13de8VDN_TNsaV-N5swrizwM18NN3THyD6YI7K18Z98dtf_lO8ccGexMSbp3OhannBZnm4ojDmQrhf6n2j9nvywDy-ag213l-BjxLacqMQwQnPR3SAJRU22Q5Df8YDlTWYXkH5vuV4Tx4bJ0ZKBUYJo4DLTBeYrOL8scokMLaMVlbbPyV_SuBqY_G9gsGrGOmoaJShWoxYT2VSQCSaEvSBqWIKm4P7ukzBJkq1ZSXP-RBMm45zylstx10QrtdGXK2qSuJw3SSUs9Q6eEFbuH8G7ylHdFqzYiOxfx7DGBWI07_cVm8j56Y5yNNGaQMDbXI1l5SNLtvVtmDB-2dzAFOVzFRTHOsKKfahAui3pVIiI1tWS2uCyiFsLKfI4YrCjYh4ee5Hv-d4eFH1iSk5VdxhCHtUGPVcmVVLz98Xyyu6jqIYxGbYqA0PKOb2S-HHPoUfb1J4WTnr_h2wTJQXoG6DYpA3EuuCwQIR1R5cdVQcg1rdLr5s9L4WzCPeIVFlnfHWctkRHrMRTaj5ZlDqURmMZBb0BTdl1g1odp9SjRLrW0q0-9pTEy1_gmntEQX_X0Z3R9tiX7gZX37E8l_kv_yyEs_MLNEssO_kolGNIkHNECQhHZKA24_LkJkhoxl4pN2X_kPEhBvuhdTjAFBNwj1jRW3_jIGCQ5dOrPt69Nn4xHv0qN2jL27pDI8qH_KpKZCmfjWnnuewtRP2wgS55TJqnQK4oHRDPi9TLg4OydA3M9xLo08KE39UakGhjlrCER2vKY7rOUwOVue8b0ZNCkKhxXmU2jJelZ8hrML0YNkAKgSDoYgSq5vGxu-RJFoN4rX_2ddqLbwiu1OvDEJlJR1etRUhn3Z4YOJmOvXOwzqnrhkVVLFciJtBfzim_SYA9HIVbpjVl3TkyvVneErKRda5lEeRktq9Nz6nWSplqImhUt-r3p_1qm1DMdQWce7Df-XNnBS25g5I7tRbscy2ZwcJcrgHNwc2TKEOKirV1AWhdbkpiSaMlADCwQoflhTujNbpe0mhjY9QTXhHQh0hAqZ6kmMRR6VNSttfyTgqu8OW_fD1cN5G2mxy7ti6vT8PW3uNf1cu2jbG_64MtKmC8-r_CPG0c0H8_bcL7oCu4yfwRWHOHi1kKul0RmqPJkkvWGR3clObNeAzsevZQomyFnGUDr4cMt0nE1jzu4ekHojnJJt3xsOH5L2ty7-DcZfeHTy7B-ujhyN1_CCkdibH30uBJw9F6PShCD15KEKfPaRttp7l_P2M8-zhSJ0_HKnh4AFpDR-Q1gP68vATnDkx2q6uTdqwntp9narlFKM6DzfxQ9FpxPhD6AVR2CsaIQ-V5ddnAe-T4m3YC5BVqGRr8FM_kVxxbT_ofkF316yN48x3TXuI_DGxpvaKjK65V9iYvXLutzxzZdi9V53JSdSctO2ocnluHrVrySiW-ITwghqz7qwm1cgq8Oc2C9MB_zaPY7qO2e3AQCxRfxSb4IOojhf88LGgTt5msCh2J4Sd0zkL2upXYqpUSFdLeQ_Qdul0BwpAnaAu5K3BTU9ABkEeFwdS_KkRObG88eSuHLnzqeCE9zbcxtYSxp2p5FrOJKrBjPr6rur3p-OsGJ3SOWTox59aGB1XjjhwZ2-04XO9mfXIPh6LYZnZLv653tSkYS8N7Qdkbn_z0bFIMDPW-BoDN6Yifvvr30RDifzrxprpX5shRPv32GO54l2dIKYa3qosc5s7v3ZieXsNW_GtTj5f-PFjt2PD-ou0kXmdJ5qbBCt3Bh2lPCyHnlC-6yPjhXxNZnD60TVYXI1Osqm7kG-_2Mz4G5b-pdLFBv_K-j6Ef6N8TH_LK_UA5V9bB4k2anu8W79gUqyBf7i2OqmspHa7Y_fLbZ7uR8j8VkeaXLNCvHYPYgfbjesFuwi33FFokKaeG-nNabc94HVbte6CJIyMbKUwpswkieIByXWxK9AZI7gof3mNp91rsrri_XzDlgmP1jdTtkXP7lYbKZZRJjrcSnDdVN2mO0_utEUqe5Br0Vix7LMywdgQQiGRKkSFzTmgO8iXHFLd0jEI61JHEWuuUyeT_YRbp95m95Vp3j796uXFo0U8uj695ptFR5sNef7hcWnuEJEooYGIPHaf6cuxpDJtacJ_2Gza8lrxg11zfa0Kru-3_oZvVrh4893l5dtvSqvvUjPda_s6JG0_7jRM5qrrgEGrepvW3aYCvjlN49-TTQ77g6vue_y_O-if4W8j_tvpFSa6vW6Xfbez2vKE2MuhvJRSNF1U2d8EC_eDPhwGclKixmFC5y4pzDKscpmNKJ6zT8VMx0cBZDz8_QR__1htXNMtqoRza6r4Oq44H_z2l__AqyI7WqUH2dMWViMzS0wau6s6G06VTHw0obw76J_UOKPNzR4ow0z4VN5Eu29rBABjtvhgBkXlQCV4bnzadd84eRap8t0c2jxQDJYqYv3iCaK0s10XKK7qd3wuIiw11VNNzf3cekg1Td0t1dr2lMMtDsiOaXewl811Googz7buOnEWcjzThqbK-FqQ3TBcle4Xo_6J8FH3qjr9M5mYRTG9u9ltS0cvJhCdmOop9yXu5KUmv_V9pX0ZU7cAqaFt1USZ6epJ6syA9blKd-zRHXxdZlQ78XgFM5skDPT4EFoZrLX0ctcvdSLJe1CwBjByVUIPW6rS0khDlzv4ljxv5IR86tMl-w2ZtubmoTRad83WNGbGhP4jPD5_LYxJd9FrbWo1CDoqZWBX72ZshqzYhBJTk2DpkyR3vl35TsmWt7ekgxqAcriUj-K6Uq6X5sn1YPjHiydvf7g4OX79L6OL85_ePL8Ynbw-fvfi-SbmtVgKisSJC1Kap0Wy4IRRiaAPxsAWo9uLiUZSXLOxuSW4wygRw1Wy_UhZk4XjLn0zAmkUf0a_kzzaLL_EaNs6WkXYvoDaf93_az9d7VUStEaDkpDbdLC_kM_B1xB_zonBAdnLZ2S7o9PCcvDnhK15_b-TVsOu45NadGnOPCBa53vRqsWeFlrE5vkZR6B133Y_SFoPmnS_2QcwJ-TmWiSf9L3mEMgdClthakW4ij-jsSZQW8A-BJ7wl2qU_MBdjmExyL9-D2jbakdJ0U0pw4MLLyV3zInOWwX8YQxg332QaZtB0jxnjYleArckxTx4LuLNBbTULHcgzRpqW2edVsv_wpnx2RbsBsHPgI9jNXYH6h2QDvhcCp0rp_TfekvjUHjpUKyOqBPbKaO1ratpiPJ9I6R-wQfov3Ap55j-NzytL_Q13WzXoSomH_OaNh_Zszy_FQRhuSGKac20-iE-mIHdvmDCd_5YD11-99-g4Yd-539iqaPK7b3tG6of-QT0-vjzzi3oifvyAHcZbheKL7WHyn9XoO2DBEDD06kOxJSulnU3Bz4PO2RHN33dYXHHIx0E74yfUEGlCMsNR8cn-Luk86LJjAqxuYfv6_5m0cd33Uz2iu3tzW5rOzQGYjckY5VHfPRv80WwmKJOp-o3LfVAxeauqJFD1V7U6KNhJjgDl_yZ-55McbmOCZc60P8khqcDV9g55Pi_VTTby7D95cSHMe-_MCtv1ILu3HOpvt8y5WIRra4zcy2jqKVUHPaflEpFLxOreTPkTqGwPouvBgXxNd3ZKL4CWPl5GuX8fbLag0Rl8LcPLe9zBdm2NdD-ZhDBfEigDRA8HnKbZX9SXiXtxAAn2omR5GNDHxOlqo2bxjcKYYqahGvXADOqhwz-8eN_AQ", "chars": 7402, "factors": 25, "links": 23, "long": false, "left_out": [], "note": "A `latris link` link IS the shareable report: send it as it is — no wrapper page or separate document needed. Opening it shows the interactive report with charts; saving it to a free account gives a short link and the editor, Word, review pack and story."}}
+{"result": {"url": "https://app.latris.app/open#7VzrktvGcn6VKf6xlJBckrsr79JxXLK0spUjWbIkW5XobO0BgSE5EYChMcByaZeqzq88QJIn9JPk657BHeSSq_XJpeIquSQCM93T1697ZvBbL_Yi2Zv2PJUMfsm8UKWbQaQDGfb6vV8yaVKlYzx-v_RSMff8VCdGBIm6liJLZl4sME64cX3hxYFY6rUItEiXciO8-Vz6qUikWanEw9iNWEovTJdCZ6mvI2m-ARkmd5VuVtL0ph96fhjgx8Bb9C77PbOSfm_6W-UdMGPfiLxAXql4C-86UQt-uMwiLx4EKgEn-H22wW9PZaTFmyyOZYKffB2n8iYlMjPP_7hIdBYHeOvdUgofcwplxFqqxVLFC-GJUK8HMlLGQDLiVx3LIebwskDJ2GdJiiiLla9WXigqnLFwVtksVP7ACSGVXkQsET0vIcZexZbkV3gWi430EtP7hMVYaeGFNxVRfs-zYAKnFwjvt17ozbD-ae9nuVR-KMWF49SQTKXxE7VyKn2nU3C40mGYpV6ckkpWGZSc6Egk2gtEmnixWekkFSr2QywQy3_9cjI87YsfXt1YbT95Ras3Okt8aRn4KGkh66WejCZjku5S-h9JttcyCRR0MIVu0qVe6NgLe58-9fMheDHGmElVeZ4arBK90kYGvU-X9G6-vsewux-dZJ_Hgbxpre-JjjBQpVJE0jNZIoWeCy-aQU8pm61dOmkRFuDjV8gV_xr2qnQ6BV4n9FqvspCHDkJ5LcOavUc6makg1z_-lVqe8ViaOqnvEgmlP4_niWfSJPNT8AxiHxVbI_O4Smsj3hUaeq1hV5vy7UD6itRee_2tTK6VL8UrKHwhG7RVIJ55KiSa1QdPNjOZiMdpCs-oPwgVrFz8DDKpqT1hGxEvYEK1n3NLrP34VMHDE0OW0PGqeAMpdb_ffvQTx6O3zhTrOlwosjYBo6kLBHKIWXPigkNVY9hcJuTU7bW8liCCIBhsecSmIZ7K0NvUHr5XCDUJdAxnaMmCnP-f4fK1H2HbGaxBgfvtrvy604lVOXSlQVg4N624s40cCr9xdNJrMLcKMZEZbnXDqhOmkTarpUxgCE4zxFDLZluhB5EVE4IXI2YbsUaoWpaRyAizSiQFoCVC8WJJuUR4OSkprpUn1iDQF_CQWRaSimw0QgiJlO-RB2JhJKq9lvFGEpc6ERc3eGi9rs1wLUhQLKkwLG-wdk4AAS2Icw6e53EB4k2FzSuCQ8R2tpDz4FgfbSwlNW6J5aneEgRz0XsZeVW_By69BC_gtwH-adn3QkomLzVJ002epzSD0KSMrCSGECbeF2tkGBmT0ZA6Hv_4nNbAaREhfTAafsmJdK4ClwaXeHJ4ajDZiuKZYfShU5qIxEFkQx0vBvCeiKTNahKpFr6HofraMz5knbAVNMKvDbjINJc21Sce0WKoEeTRBAydENxgjqAGggJtoOARh3j10WA0HoxO343Opqej6Wg0HI3Go9HoX2w2c0rr0g0rrTOjOK0l0hrMbr3VBf-oQnRLCrnNWLrJ_v12sqPhaYVqRxpiil1228hPVwn895DVnu252r2kXJnrLj7WNc9WtdfzZdNPKzN0cn7YFPVU6EYX-bcYOAeUrQ6rvMEjKol865jaOzyqTOlbB1VfcdqqZOhb-bO5f-uy2vJooIbtjHZFzaYbPEbWNJTFi-jBYA6h5hp5NNIWaFKQpMBJGVkgGy0Zze-WXBuO7DSTGjq5yxRdL98imZ38N1DRrrFNkHTwDAVYciNbyGrH2C2Yyrr7bZAmt5A6QKhMaQgqV9KpZMYaGIbyFNCATBY6tyMSxgI2lMQWREQylTrRoV4wpEHqQhlxK6bJw9C2ZTh3awOe3esr5xArL8WCsLBAUjZWUISFNq76qeEkRj5JTi7Uvrf3ErZllVvKpD08mHGPQxrUySgL3RVTIoAMBGngzgsiNlA1YngMT08jLHLYEpQNvY0ZCWDPE_lLhiEhNAvtU8TgySGvBMUX9VXIKFL8ZiE4dxsI9OD9f4XwqCY3BHkimMGCxpcFbI6IduLKXVAsVSmL5v33r8R3oZ7ZUFxksu8y4DpkH6zDDfAy1PDcc-i910kYuFQlXiULL1a_2rwIohz1pjQIktIKJMaj4Xh89ujo_MuzwflkcDIYjY5PJpPBGWaVN5AcA0FiZGEZqbSYxKJk5AFN-lCkBA0gRhiZjqCTAN5jQxOJ84dXExEqSAyFBhSKcBxjBePRAINHQl5buCruB2MOyxVcZQlVFss0XZnp0dF6vR5C2EMEqSPbA7J-cKSOVCojksX55MQK4qx3KA4dTwBCLQ49LXGoVXEgYbp497ii5Kpm35KjysVGzCkcxAtYXlBX79OLZ28e11R5XE6v4RWwodFJZfpXWRpozFbrsUyFZ-BQJi8gZHytEh2TE0HFsyyBIihvIhiS59VZeEVU-uJbL0mrjIxOLKL3FMnF2sxFbd5vi3mf2nnFW6rTbHvACahWA1Q8AfGkkuJJ6RS-6ub4QGF5hmMd4oh1sIe9iqhOOvtbOY2fmi1Uwe3LkISUwDjlui6HJ5iiL16Qnb334kVfvB3WFDPZ4f0QfxZxlLIRwLY8ey8gO9h0gPcGZNR4LMVMpmsKTWUSo-Wj5mtCoRWRQNZLKbnl0ZPTwFe8AABVoSwY4pVRKzUjN5y7bIB0qSjSDQ9p2ZJMHfvIu7mp5SIECcJc0Lnx9Uq2q4m70HntsgkvIFZgP0Igj-XCah6Lp7btwIvjjNbke1zVpF6ykGlXdSEG_yi6SoUqq29VtArV3MWKr4RB5iWAsaS8qxcyljQyRpUcwLkQpa6llw4P7H2HbCCIM2WPea3SZZB467jJT0a-IBFgp6zRus3kmwUwHsB2sLWmuMm9pXSpOOPvU1Kfd5XUTgkvdayoXQXvoL4urBLxOZEr8EDuzppw0Nt34bguTxqzJviFBOtaNWWTBngmNm7YXUzkW43051rNpA2ShJhnnJBUzFwZL5JcBzRZ4_6St1LckQ8pJoQQohEqvSs3VQBYAZhzbSf-DjDJKGpShVlEDr_0rhXC17BqtVtBZE2qKaGZhEwwDzC03EQuSK6UHzvj21aksntZneEqr8PNUq12el2H1G1YYt7JoAgJEIHqlK1wKK51aF-n_a76htZQXKwAKiJVAPcCZJhssYCPkD-A9aUGaJJcdtmJYto_sNRz8FEu0c8SYM4-wDcgK8OQ0KZsB3WoS7duQO87itii7RykWiezZtynYAMTh3CgVQuAWJg1q2nidgp1WzB7VRk_xc5XCsKJx4TAdpD5hLprIFxbl7Klx0FLvSx3Nmup8O1SZ9DJOjcKAgzclLj2KMU5w0YW7AtKOTbUI-gmHtQKfsLNN58ffCE7ilBBM9N2ULNR2CXdIvwq41g7POKetSLuc1cBNYVv7VbYxZE0IhkQCgi-uWO4asq-4gx1Xyebp3xCZehy7W3uSvC5Yekpyrt2dzdtJoTPnNo6hKBgbpWH3BCz5YjAU2TY0vt4VxrvlxsIRlpKKJK82Lf1i16B8Ee4BywFgFRIihSfuZIi7tk-l01xAS2FbC76HL0_gfcCzQycNjnAFBmdgMYXDuHlIfGLoXgt9QpRHfmId1RN6pI-0gy4YZ1iBIIllq9dLQKvZZGYlENLDl--gjJy0vlukyoh5doZJQQa1yRhBqnOd_Ep6KII4J3jOwXcD7RVcil-0GWqsFZe0iNyj3-E6P0lqmsTDcXvf_1P8dYmFBITb9AuhWzkHpNmwYZCpU0Tbql3zQwfyMuz6LIznLuYAAwW07YehSFOqi5rAJDJoM12ELhzJKjewfQGyndtzTvy2DqVUiliKjgIXKYqx321ABPJ1AOO98KNUebP8Z9juNpU_CBh8DJCysubcahIQ9ZTdSqgHkUg4MB0NIfNwX1tNmITpfq1lktdmKeNzSXlxo4jNUgJhRHXK7eKOGzHCiUztSee0TbxX8B7wlmD1izZSMxfpjBGicnpX3Y7uZXXkwzT02ZsC2eVeIDL1lYn73JbsOA9uiXAr4wXsi2OogqLXKgAwu6oxsjI1vXyneB4ABvLKHLYwrMUES_P_uj2NQ8v3D4z7SeSuxjBgIqvgS3lGhDgh3x5eWdT5IPYDFv15wEF434w4djBhOMSJlSVU_QIgZfCLAeOJVKi9GdsMKDMZw6ubGqOQe10G19KvReCecC7MLKqM96-rjrCQzaiGTX4NMpJKrWRzPyh4MZP0eRm96nUQZG6oUS7rz21EflnmNYeUfD_ZXR7tM33ntvx5Scs_1n2668b8UQvYsUCe-mtWhUvEtQCQRLSIQnYPb8UmRkyWoBH2uEZ3kdMuOZ-SzMOANXE3JeWtLWQMlCwCNaKdV-PPpueOI-edHv0xQ2dE5LVg0QNBRLp10vqq447u23PtJ8ZLtWKFMBFqx3yVXXm_HCSF7iGiX1p8llh4k9SrijUUds5pCM8-ZFAi_vB6pL35qgRQig0P_PSWMbr6jOEVZgeLBtAhWAwFFFhtWye_BFJotMg3rifXT3YwSuyO_XjIFRW0uGV4ZaQ_z31MMrmbqqL3tsXxp51NUuSkJVJnevnzBZvk1POoL9UjsVSEUDngIS3QIozaU20Rf_EfBhfHmQetAsGF9XzuXN-tlnqLBL_kbcS16PheEp7cigwqp0KzUy_oGNptofFIqNcamxIcCjYo5b4tcvJhkoxYlQmrp-_v-jrvonVU-vIuj__lTe8EviKPUS60-7yZXY9O8gQxntwc2BTGeqgwlvObRAtSnKP5oSTEcA52GDHucEWSNPqe02hmY-ZzXjXRh4hgidqlmERR5WNXDPceFFYtbktZwaK4bzVVm4E79jevjsPW_uxf1Muug4P_E0Z6FIF44L_EeLp5oL4-28X3AGd2c_gi8KcOVp5iUcnWBJzNIsH_iq9lZsGVZ_PDRfUAg9lOeIoHQ46hNxnT1Dwu4ek7onnOF32puP75L1rJ2QH4zaPWnh5B9Yn9zfV8b1MtTM5_lEKPLmviU7va6JH9zXRl_dpm53nXf844zy7v6nO72-q8ege5xrf41z36Mvjz3DmWCuzudJJy3oad5rqlpOP6t0f4fuapxXjD5nPD4NB3si5ryxfnJe8S4o3wcBHVqGSs8VP89R2zbXdoLsF3V1UW0e-byN7iPxBWFF7yAuvuNfZol47G12lXBt251Wn3ixsE-06zl2lzaN2LRnFEp-iXlFj2Z5npRpZ-u5sa2464N9kUURXVvs9GIih2R9E2v8o6uMFP3woqBNZDhb57opAEb-2xyGkmEsZ0PVb3sM0fToBgwJQxagLeWuz7Gl4vp9F-aEdd7LGmxneOLPXsuwZXnDCezN2Y24N405lfOUaCrQvYat-d4LQiMkpndWGftzJjslx7RgIdyYnJZ_FZtwD83AqxlVm-_hnsSlLw15o2s9I7f7sg2MRgzLW-AYDS1MRv__bv4uWEvnX0prpX-UQmvuP2CO65F0pP6Ia3sg0tZtTv_Ui7-YKtuJatXwG89Onfs8EzRdpI_YqixU3CTb2nD5KeVgOPaF8N0TGC_gq0ej0k22w2BqdZNN0Idd-Mal2t1DdS5XLH-6V4s6Ie6N6lWHLK80A5V4rgkTXbHu827yEk6-Bf7gyKq6tpHEDZvfLXZ7uRnjZjQoVuWZt8sZdkR1st65g7Jq44x5Ha2rquZHerHa7A16_U-s2SMLIyFZyY0p1HEseEF_luxq9KYKLdBf8mOxexJqKd_TGHQSPits726Jnf6uN5MuoTjreOmHRvdymOzfdaYdU9piuQ2P5ss-qE0aaEAqJVCIqlGelbpm-4pDyho5xGJs68lhzlViZ7Cfc5uxddl8j8-7xty8uHqyiydXpFd--OioPFPAPDyu0A0SimAYi8ph9yFdjSY1sheDflZvOvFb8YAqur2TO9d3W3_LNGhdvX7569e77yur7tBngtH0VkLYf9lomc9m3wKBTvW3r7lIB3y6n8R_IJsfD0WX_A_7fHw3P8LcJ_-30EoRurrpl3-9ttjwh9jIoL6EUTZd59jfB3P2gD4uBrJSocRjT2VQKswyrbGajGc_ZpyKex0UBZDz8_QR__9TYv4gJXFBuzbcqzke___U_8KpIjzbJQfa0hdVQL2KdRPY6U8mp9GIXTSjvjoYnDc5oc3aAmWEmfHJxpuz3R3yAMZN_VISisi9jPNcu7drvwDwJZfX-Em0eSAZLNbF-_QhR2tquDRSXzXtQFyGWmqi5ouZ-Zhykmif2Jm9je83iFgtkp7S7OUiXKgmEn6Vbt3c4C1meaUNWpnx1ypQM16X79WR4IlzUvayTf-LFepWTt7ffTeXoyAyiE3M1577Erbw05Ffc6dqXMXkDkBqYTk1Uma6fNk81WF_KZMdm2MFXiiaNU6GXMLNZzECPD9FVwVpHL7d4qRd6vAcFawAjlxX0sKUqrYzUdAGGvyTAGzkBn4y1yb6cpqu5eegcnbtmxRwLrQP3oSKXv1ZaJ7vm62xqtSa0s1SBXbObUQ7ZsAnFuiHBymdbbn279i2XLW9vSQcNAGVxKR9XtqXcIMniq9H4TxeP3v14cXL85p8mF-c_v316MTl5c_z-2dMy5nVYCorEmQ1SiskiWXDCqEXQe2Ngi9HtxUQrKRZslDcpdxglYriMtx-Ja7Nw3KfvaiCN4s_kD5JHl-VXGO1aR6cIuxfQ-K__f-2ny71Kgs5oUBFylw72F_I5-BrjzzkxOCJ7-ZJsd3KaWw7-nLA1F_876TTsJj5pRJc25RHNdb7XXI3Y0zEXsXl-xhGo6NvuB0mbQZPugLsAZoXcXovHJ5WvOARyh8LUmNoQruJPjRQTNBawzwSP-Gs-0vvIXY5xPsi9fgdo22lHcd5NqcKDCycle0yLzov5_PEQYN99kGmXQRKdsxahF8AtcU4Hz0VUXtJL9HoH0mygtiLrdFr-19aMz7ZgNwh-AXwcyam9EGCBtM_nUuhcPKX_zpssh8JLi2JVSJ3YXhWtbV1NS5QfWiH1a74A8LVNOcf0v_Fpc6Fv6Pa_CmROfMprKj9EaJi-EQRhuSEKsnpe_1ghzMBsXzDhu_Jklf3-FH8ebNvX9nicRft857PZm7CdvlNu9LW_pmUPiel1nAPv_M4Dn__pY53X9q4knR8cHnrKy51Poi8duA8OFdxippmh1jD3KbfvDH_io-jFOfSde-kz-5kJbpfcrCR_wSCQ7iMSXV-fAKyfz5Uv5nSPsF-evD14oe7UvuWRTuT3po-oMpQESseT4xP83aODu_GCKsqlq0OKRm2-IWGVxXrb3qftd_Z1I5QemmQss5DPYJaff4sofPbqAaCjsKk5zyWZEZWtYashCErwau5dpPbjQVV7rbwr_kGMT0e2QrUQ-H-raLbXk_vLiY9t3n1hxruWK_rAwiT36tuX6a1W4eYq1VdeGHbUvOPho0rN62RiFO_q3CoU1mf-iSg_uqLLM_knH2s_zxGM6GN0jQexTOFvHzve51K4a4-j-00_hPmQQFtofjrmftH-UzmVdE8GXNQ9GUk-0vTlWCo_uft9LRGmqNtZuAaYkQNAkU-f_gs", "chars": 7567, "factors": 25, "links": 23, "long": false, "left_out": [], "note": "A `latris link` link IS the shareable report: send it as it is — no wrapper page or separate document needed. Opening it shows the interactive report with charts; saving it to a free account gives a short link and the editor, Word, review pack and story."}}
 ```
 
 ### `latris export dot --view cld --output reports/cld-view.dot`
@@ -16675,6 +16752,12 @@ Model boundary: One city; ten years
 
 _Last updated 5 Jan 2026, 16:00 UTC_
 
+## What the decision turns on
+
+- **Air Quality Index below 50 at time 5.** The city's own target for the index, five years on.
+  - Decisions: Hold the model to the city's published target: It is the line the health team reports against.
+  - Open questions: Is the target an annual mean or a daily peak?
+
 ## Summary
 
 ### The answer
@@ -17360,6 +17443,7 @@ verdict unverified → supports (checked by an AI): The cited WHO guideline dire
 ### Decisions
 
 - **Exclude industrial emissions from the Phase 1 scope** — _Focus on transport for Phase 1; industrial sources added in Phase 2._
+- **Hold the model to the city's published target** (about _Air Quality Index below 50 at time 5_) — _It is the line the health team reports against._
 
 ### Methods and foundations
 
@@ -18065,13 +18149,17 @@ expectation with the model's answer.
   2. Who will read the result — a board, a funder, your team?
   3. Before I build: what do you expect the answer to 'Why are food bank 
 volunteers leaving' to be?
+  4. Is there a number this decision turns on?
   Ask the person these in one message and end your turn. Record their answers, 
 in their words, with `latris checkpoint record`. If they'd rather you carry on 
 without them, skip it with `latris checkpoint skip` (say why), or `latris 
 checkpoint pace just-build` for the rest of the model. Put the answers in the 
 project too (`latris project set background|audience|predictions "..."`) — the 
 report opens with them. Once the model runs, what they expect can be a test of 
-it (`latris test add`).
+it (`latris test add`). A number the decision turns on is recorded as a 
+threshold once the factor it is about is on the map (`latris threshold add 
+<factor> above|below <value>`), with where it comes from (a source, an 
+assumption or a decision about it).
 ```
 
 _It asks, the person answers in chat; the agent records their words and puts them in the project:_
@@ -18153,7 +18241,7 @@ pace: just-build · commit 26cba5261f
 ### `latris --json checkpoint show`
 
 ```
-{"result": {"pace": "just_build", "open": null, "checkpoints": [{"id": "framing", "phase": "Frame → Build", "state": "answered", "entry": {"id": "person-input_01KE7HKVM9AEQ705QQ6GBYEVKG", "checkpoint": "framing", "outcome": "answered", "questions": ["What's happening, and what decision will this model inform?", "Who will read the result — a board, a funder, your team?", "Before I build: what do you expect the answer to 'Why are food bank volunteers leaving' to be?"], "answers": "We're deciding whether to shorten shifts. It's for the volunteer committee. I think it's burnout.", "rationale": null, "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-01-05T17:00:00.010000Z"}}, {"id": "structure", "phase": "Build → Formalise", "state": "answered", "entry": {"id": "person-input_01KE7HKVMBV86FG1YCJ8EMZ76F", "checkpoint": "structure", "outcome": "answered", "questions": ["I've mapped 4 factors and 4 links around 'Volunteers', mainly 'Volunteers', 'Burnout', 'Shift length' and 'Recognition'. Is anything important missing, or anything here that shouldn't be?", "Which of 'Burnout' and 'Recognition' can you actually change or influence?", "Is 'Burnout → Volunteers' (more Burnout, less Volunteers) right? It has no source yet."], "answers": "Add travel time — people come from far. We can change shift length, not recognition budgets.", "rationale": null, "covers": ["node_01KE7HKVM1J0H13YQCTMA8XS6G", "node_01KE7HKVM272HCK5KJEJ6P98N9", "node_01KE7HKVM3T03XBPQ1AXWKGH4F", "node_01KE7HKVM4E98KTQA4TJMYAHP7"], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-01-05T17:00:00.012000Z"}}, {"id": "values", "phase": "Formalise → Analyse", "state": "not_reached", "entry": null}, {"id": "surprise", "phase": "Analyse → Test", "state": "not_reached", "entry": null}, {"id": "testing", "phase": "Test → Interpret", "state": "not_reached", "entry": null}, {"id": "audience", "phase": "Interpret → Communicate", "state": "skipped", "entry": {"id": "person-input_01KE7HKVMD4SR06WCWTR0T2SBF", "checkpoint": "audience", "outcome": "skipped", "questions": [], "answers": null, "rationale": "The person said the committee knows the context.", "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-01-05T17:00:00.014000Z"}}]}}
+{"result": {"pace": "just_build", "open": null, "checkpoints": [{"id": "framing", "phase": "Frame → Build", "state": "answered", "entry": {"id": "person-input_01KE7HKVM9AEQ705QQ6GBYEVKG", "checkpoint": "framing", "outcome": "answered", "questions": ["What's happening, and what decision will this model inform?", "Who will read the result — a board, a funder, your team?", "Before I build: what do you expect the answer to 'Why are food bank volunteers leaving' to be?", "Is there a number this decision turns on?"], "answers": "We're deciding whether to shorten shifts. It's for the volunteer committee. I think it's burnout.", "rationale": null, "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-01-05T17:00:00.010000Z"}}, {"id": "structure", "phase": "Build → Formalise", "state": "answered", "entry": {"id": "person-input_01KE7HKVMBV86FG1YCJ8EMZ76F", "checkpoint": "structure", "outcome": "answered", "questions": ["I've mapped 4 factors and 4 links around 'Volunteers', mainly 'Volunteers', 'Burnout', 'Shift length' and 'Recognition'. Is anything important missing, or anything here that shouldn't be?", "Which of 'Burnout' and 'Recognition' can you actually change or influence?", "Is 'Burnout → Volunteers' (more Burnout, less Volunteers) right? It has no source yet."], "answers": "Add travel time — people come from far. We can change shift length, not recognition budgets.", "rationale": null, "covers": ["node_01KE7HKVM1J0H13YQCTMA8XS6G", "node_01KE7HKVM272HCK5KJEJ6P98N9", "node_01KE7HKVM3T03XBPQ1AXWKGH4F", "node_01KE7HKVM4E98KTQA4TJMYAHP7"], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-01-05T17:00:00.012000Z"}}, {"id": "values", "phase": "Formalise → Analyse", "state": "not_reached", "entry": null}, {"id": "surprise", "phase": "Analyse → Test", "state": "not_reached", "entry": null}, {"id": "testing", "phase": "Test → Interpret", "state": "not_reached", "entry": null}, {"id": "audience", "phase": "Interpret → Communicate", "state": "skipped", "entry": {"id": "person-input_01KE7HKVMD4SR06WCWTR0T2SBF", "checkpoint": "audience", "outcome": "skipped", "questions": [], "answers": null, "rationale": "The person said the committee knows the context.", "covers": [], "agent": "demo-agent", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "at": "2026-01-05T17:00:00.014000Z"}}]}}
 ```
 
 _The report says what the person reviewed, what was skipped and why, and what was never asked:_
