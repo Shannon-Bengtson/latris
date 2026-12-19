@@ -34,8 +34,9 @@ from typing import Any
 
 COUNT = 2  # values a week
 LABEL = "decision"  # so it is listed with the questions waiting on a person, and its answer is taken as work
-MARK = "library-spot-check"  # the comment at the top of the issue that names its values
+MARK = "library-spot-check"  # the comment at the end of the issue that names its values
 DAYS_APART = 6  # a second run in the same week (started by hand, or twice) opens nothing
+PER_PAGE, MAX_PAGES = 100, 50  # how the issues are listed: every page, up to a number no repository reaches
 OPENER = "github-actions[bot]"  # who opens it; a marker in anyone else's issue (bar the owner's) counts for nothing
 
 DOC = Path(__file__).resolve().parents[1] / "docs" / "engineering" / "REPLICATIONS.md"
@@ -136,11 +137,11 @@ def issue_title(today: dt.date) -> str:
 
 
 def issue_body(values: list[Value]) -> str:
-    """The spot-check issue's text: what to do in one sentence, then each value with all a person needs."""
+    """The spot-check issue's text: what to do in one sentence, then each value with all a person needs, and
+    last the marker that names the values."""
     n = len(values)
     these = "the value below" if n == 1 else f"each of the {n} values below"
     lines = [
-        marker(values),
         "## In short",
         "",
         f"For {these}, open the source at the place named, compare the number printed there with the one "
@@ -172,6 +173,8 @@ def issue_body(values: list[Value]) -> str:
         "disagrees with the source, a bug is opened for the engine, linking this issue. The steps are in "
         '`docs/engineering/REPLICATIONS.md` → "Spot-checks by a person". An unanswered spot-check can be '
         "closed: its values are offered again in a later week.",
+        "",
+        marker(values),
     ]
     return "\n".join(lines) + "\n"
 
@@ -210,6 +213,17 @@ def _gh(args: list[str], stdin: str | None = None) -> str:
     return out.stdout
 
 
+def _listed(query: str) -> list[dict[str, Any]]:
+    """Every issue ``query`` (an issues listing of GitHub's API) gives, page after page."""
+    found: list[dict[str, Any]] = []
+    for page in range(1, MAX_PAGES + 1):
+        batch = json.loads(_gh(["api", f"{query}&per_page={PER_PAGE}&page={page}"]))
+        found += batch
+        if len(batch) < PER_PAGE:
+            break
+    return found
+
+
 def spot_checks(issues: Iterable[dict[str, Any]], owner: str) -> list[dict[str, Any]]:
     """Those of ``issues`` (as GitHub's API lists them) that are spot-checks: not pull requests, carrying the
     marker, and opened by the workflow or the repository's owner. Anyone can open an issue on a public
@@ -235,10 +249,10 @@ def open_issue(repo: str, *, dry_run: bool = False, now: dt.datetime | None = No
 
     now = now or dt.datetime.now(dt.UTC)
     owner = repo.split("/")[0]
-    listing = f"repos/{repo}/issues?labels={LABEL}&per_page=100&sort=created&direction=desc"
-    still_open = spot_checks(json.loads(_gh(["api", f"{listing}&state=open"])), owner)
-    every = spot_checks(json.loads(_gh(["api", f"{listing}&state=all"])), owner)
-    recent = opened_recently(every, now)
+    listing = f"repos/{repo}/issues?labels={LABEL}&sort=created&direction=desc"
+    still_open = spot_checks(_listed(f"{listing}&state=open"), owner)
+    since = (now - dt.timedelta(days=DAYS_APART + 1)).strftime("%Y-%m-%dT%H:%M:%SZ")  # touched since: a superset
+    recent = opened_recently(spot_checks(_listed(f"{listing}&state=all&since={since}"), owner), now)
     if recent and not dry_run:
         return f"Nothing opened: #{recent['number']} was opened within the last {DAYS_APART} days."
     named = {pair for i in still_open for pair in named_in(i["body"])}

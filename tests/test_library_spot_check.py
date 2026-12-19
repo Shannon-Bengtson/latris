@@ -9,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
+from urllib.parse import parse_qs
 
 import pytest
 
@@ -122,7 +123,8 @@ def test_fewer_than_two_left_gives_what_there_is():
 def test_the_marker_names_the_values_and_reads_back():
     values = sc.choose(_library())
     body = sc.issue_body(values)
-    assert body.startswith("<!-- library-spot-check\ngamma g2\nalpha a2\n-->\n## In short\n")
+    assert body.startswith("## In short\n")  # a decision issue starts with what to do
+    assert body.endswith("\n<!-- library-spot-check\ngamma g2\nalpha a2\n-->\n")
     assert sc.named_in(body) == {("gamma", "g2"), ("alpha", "a2")}
     assert sc.named_in("An issue about something else") == set()
     assert sc.named_in(None) == set()
@@ -146,6 +148,7 @@ def test_the_issue_gives_a_person_all_they_need_for_each_value():
     second = body.split("## 2. ")[1]
     assert "- **Link:** https://doi.org/10.1/alpha" in second and '"2 matches"' in second
     assert "## What happens next" in second
+    assert body.index("## In short") < body.index("## 1. ") < body.index("## What happens next") < body.index("<!--")
 
 
 @pytest.mark.parametrize(
@@ -208,14 +211,19 @@ class _Gh:
     """Stands in for `gh`: lists ``open_`` and ``closed`` issues, and keeps what is posted."""
 
     def __init__(self, open_: list | None = None, closed: list | None = None):
-        self.open, self.closed, self.posted = open_ or [], closed or [], []
+        self.open, self.closed, self.posted, self.asked = open_ or [], closed or [], [], []
 
     def __call__(self, args: list[str], stdin: str | None = None) -> str:
         if "POST" in args:
             self.posted.append(json.loads(stdin or ""))
             return json.dumps({"number": 77})
-        assert "labels=decision" in args[1]
-        return json.dumps(self.open if "state=open" in args[1] else self.open + self.closed)
+        query = args[1]
+        assert "labels=decision" in query
+        self.asked.append(query)
+        found = self.open if "state=open" in query else self.open + self.closed
+        asked = parse_qs(query.split("?", 1)[1])
+        size, page = int(asked["per_page"][0]), int(asked["page"][0])
+        return json.dumps(found[(page - 1) * size : page * size])
 
 
 @pytest.fixture
@@ -256,6 +264,25 @@ def test_values_in_an_open_spot_check_are_left_out_and_a_closed_ones_come_back(m
     assert sc.open_issue("Owner/repo", now=NOW) == "Opened #77: gamma g2, alpha a2"
 
 
+def test_an_open_spot_check_beyond_the_first_page_still_holds_its_values_back(monkeypatch, library):
+    """More open decisions than one page lists: the oldest, a spot-check, is on the second."""
+    old = _issue(1, sc.marker([(NS(id="gamma"), NS(id="g2")), (NS(id="alpha"), NS(id="a2"))]),
+                 created="2026-10-04T19:30:00Z")  # fmt: skip
+    others = [_issue(n, "Should X be Y?", login="Owner") for n in range(2, sc.PER_PAGE + 2)]
+    gh = _Gh(open_=[*others, old])  # newest first, as GitHub lists them
+    monkeypatch.setattr(sc, "_gh", gh)
+    assert sc.open_issue("Owner/repo", now=NOW) == "Opened #77: gamma g1, alpha a3"
+    assert [q for q in gh.asked if "state=open" in q and "page=2" in q]
+
+
+def test_the_listing_reads_every_page(monkeypatch):
+    issues = [_issue(n, "x") for n in range(1, 2 * sc.PER_PAGE + 4)]
+    gh = _Gh(open_=issues)
+    monkeypatch.setattr(sc, "_gh", gh)
+    assert sc._listed("repos/Owner/repo/issues?labels=decision&state=open") == issues
+    assert len(gh.asked) == 3
+
+
 def test_nothing_left_opens_nothing(monkeypatch, library):
     for model in library:
         for check in model.checks:
@@ -282,7 +309,10 @@ def test_the_real_library_offers_two_published_values_no_person_has_checked():
 
     models = list_replications()
     values = sc.choose(models)
-    assert len(values) == sc.COUNT
+    eligible = sum(c.basis == "published" and c.checked != "person" for m in models for c in m.checks)
+    assert len(values) == min(sc.COUNT, eligible)  # fewer once the library is nearly all checked
+    if not values:
+        return
     assert all(c.basis == "published" and c.checked != "person" for _, c in values)
     body = sc.issue_body(values)
     assert sc.named_in(body) == set(_ids(values))

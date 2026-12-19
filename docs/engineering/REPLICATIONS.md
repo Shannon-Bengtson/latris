@@ -378,7 +378,8 @@ fewest person-checked values first, a value nobody has read (`no`) before one an
 that an open spot-check already names. A value named in an open spot-check counts for its model type as
 though it were checked, so the model types take turns. For each value the issue gives the library model
 and its id, the check's id and claim, the expected value and tolerance, the source's citation and link,
-and where in the source to look. A second run within the week opens nothing, and so does a run with
+and where in the source to look (a source whose manifest records neither a link nor a DOI, a book for
+the most part, is asked about all the same, and the issue says none is recorded). A second run within the week opens nothing, and so does a run with
 nothing left to ask. An unanswered spot-check can simply be closed: its values are offered again later.
 `--dry-run` prints the issue and opens nothing. The values `exact` and `closed_form` are never asked
 about: there is no printed number to compare.
@@ -389,14 +390,18 @@ about: there is no printed number to compare.
 answered decision is work"), built as a piece like any other:
 
 1. For a value that **matches**, set `checked: person` on that check in the model's `replication.yaml`.
-2. For a value that **differs**, set `expected` to what the person says the source prints, and
-   `checked: person`; correct the independent recomputation in `tests/operations/test_replications.py`
-   where it holds the old number, and say what was wrong under "Errors found in the sources" above
-   (here the error was in the transcription). Then run `latris replicate check <id>`. If Latris no
-   longer passes that check, the engine disagrees with the source: reproduce it and open a bug for the
-   engine that links the spot-check. The suite has to stay green meanwhile, so in that case the manifest
-   keeps the value Latris passes, with `checked` as it was, and the model's `notes` and the bug give the
-   source's number; the bug's fix sets the value and `checked: person`.
+2. For a value that **differs**, set `expected` to what the person says the source prints, and correct
+   the independent recomputation in `tests/operations/test_replications.py` where it holds the old
+   number. Then run `latris replicate check <id>` and that model's tests there.
+   - **Both pass**: keep the change with `checked: person`, and say what was wrong under "Errors found
+     in the sources" above (here the error was in the transcription).
+   - **Latris fails the check**, or the recomputation can't reach the source's number: the engine, the
+     recomputation or the model's inputs disagree with the source, and that isn't settled here. Undo
+     both edits, so the manifest's value, its `checked` and the recomputation are exactly as they were
+     and still agree with each other; add a line to the model's `notes` giving the number the person
+     read and the spot-check's link; reproduce the failure and open a bug that links the spot-check
+     (`issue_gate.py propose`, `bug`, `agent:found`). The bug's fix changes the manifest, the
+     recomputation and `checked: person` together, and takes the note out.
 3. An answer that is neither (the person couldn't open the source, or isn't sure) changes nothing in the
    manifest: say so on the issue.
 4. Run `python scripts/library_spot_check.py table` to rewrite the table below, and
