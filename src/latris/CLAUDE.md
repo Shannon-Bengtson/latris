@@ -102,7 +102,11 @@ run. `operations/_observe.py` is the one place that listens to Python's audit ev
 remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
 nothing in the hook may raise. A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
-fingerprints stop matching. Design: `docs/engineering/DATA.md`.
+fingerprints stop matching. `operations/step_view.py` is a step's view (`data view`): it reads a run's
+record and the stored tables and never loads a step's file, which is why it has a route. Counts,
+statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
+added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same
+view as one page and works nothing out. Design: `docs/engineering/DATA.md`.
 
 ## Public Python API
 

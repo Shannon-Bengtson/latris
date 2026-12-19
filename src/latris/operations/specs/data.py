@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema import Dataset, StepRun
 from latris.schema._base import SchemaModel
 from latris.schema.recipes import Setting
@@ -302,3 +303,49 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
     outcome, sha = recipes.run(inp.recipe, output=inp.output, root=ctx.root)
     return Done(RecipeRun(recipe=outcome.recipe.name, succeeded=outcome.succeeded, steps=outcome.runs,
                           outputs=outcome.outputs), sha)
+
+
+# ── Seeing a step (docs/engineering/DATA.md → "Seeing each step") ──────────────────────────────────────
+
+EXAMPLE_STEP = "sorted"  # a step of the recipe the parity fixture writes and runs: no key, so side by side
+EXAMPLE_KEYED_STEP = "capped"  # one with a key, which changes cells and drops a row: a change
+
+
+class ViewInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    step: str = Arg(help="Step name or ID.")
+    sample: int = Opt(SAMPLE_ROWS, "--sample", ge=0, le=MOST,
+                      help="How many rows of each table to show. A sample: no count or statistic is worked "
+                      "out from it.")
+    listed: int = Opt(LISTED, "--listed", ge=0, le=MOST,
+                      help="How many of the largest changes, and of the added and removed rows, to list.")
+    html: str | None = Opt(None, "--html", help="Also write the view to this file as one self-contained "
+                           "page (command line only).")
+
+
+@operation("data.view", cli="data view", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/view"), step=STEP,
+           output=StepView, examples=[{"recipe": EXAMPLE_RECIPE, "step": EXAMPLE_STEP},
+                                      {"recipe": EXAMPLE_RECIPE, "step": EXAMPLE_KEYED_STEP}])
+def view(inp: ViewInput, ctx: OpContext) -> StepView:
+    """Show what a step did in its newest successful run: its output, and what it changed.
+
+    The output: its columns and types, how many rows, each column's statistics, and a sample of rows. When
+    the step reads one table and has a key that identifies a row in both, the change: rows added and
+    removed, cells changed per column, each column's statistics before and after, and the largest changes
+    with their keys. Without a key, input and output are side by side and it is not called a change. Counts,
+    statistics and the lists of changes are over the whole table; only the rows shown are a sample, and are
+    labelled so. A key that names more than one row of the output is refused, naming the duplicates.
+    When a newer run of the step failed, the view is of the run before it and says so. Reads the run's
+    record and the stored tables; runs no step."""
+    from pathlib import Path
+
+    from latris.operations import step_view
+
+    if inp.html is not None and ctx.surface == "server":
+        raise ValueError("html is for the command line; the view is the response")
+    shown = step_view.view_step(inp.recipe, inp.step, sample=inp.sample, listed=inp.listed, root=ctx.root)
+    if inp.html is not None:
+        from latris.exporters.step_view import to_html
+
+        Path(inp.html).write_text(to_html(shown), encoding="utf-8", newline="\n")
+    return shown

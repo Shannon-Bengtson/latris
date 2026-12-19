@@ -223,6 +223,7 @@ src/latris/
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
 │   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read
+│   ├── step_view.py   # what a step did, from its run's record and stored tables: its output, and what it changed
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits
 │   ├── compose.py     # Gather→Build bridge: node/edge suggestions from data, refs, AI

@@ -93,6 +93,22 @@ A step is meant to read only what it is handed. While a step's function runs, La
 
 This is what was seen, not everything the step read. Reads made through compiled libraries (a Parquet file through pyarrow, HDF5) and reads inside a process the step starts aren't seen, and the record says so. An empty list is evidence, not a guarantee. The record also has `isolated`, true only when whatever ran the recipe did so with nothing but the recipe's data present and no network; `latris data run` never sets it.
 
+## Seeing what a step did
+
+`latris data view <recipe> <step>` shows what a step did the last time it ran successfully. You don't need to read its code to use it. If the step has failed since, the view is of the run before the failure and says so.
+
+It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at.
+
+If the step has a `key` (the columns that identify a row, such as `id`, or `station` and `day`), it also shows what the step changed: how many rows it added and removed, how many cells it changed in each column, each column's statistics before and after, and the largest changes, each with the key of its row. A change to one cell in a million rows is at the top of that list.
+
+Without a key, the input and the output are shown side by side, and Latris doesn't call it a change: when a table is only sorted, every row has moved and nothing has changed, and without a key the two can't be told apart. The same happens when the step reads several tables, or when the key doesn't single out one row of the input; the view says which.
+
+The counts, the statistics and the lists of changes are worked out from every row. Only the rows shown are a sample, and they are labelled as one. `--sample` and `--listed` set how many rows and changes are shown; they never change a count.
+
+If more than one row of the output has the same key, the view is refused and names those keys: correct the step's key, or take it out to see the tables side by side. If the dataset has changed since the step ran, the view shows the output alone and says so; run the recipe again.
+
+`--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
+
 ## Fingerprints
 
 A table's fingerprint is worked out from its column names, types and values, in row and column order. The same table has the same fingerprint whether it was read from CSV, built in memory or read back from the store, and any change gives another. So two runs can be compared: the same recipe on the same data gives the same fingerprints.

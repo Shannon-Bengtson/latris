@@ -1,4 +1,5 @@
-"""``/api/data/recipes`` (list, show, check) and the ``latris data recipe`` and ``data run`` commands (#358).
+"""``/api/data/recipes`` (list, show, check, a step's view) and the ``latris data recipe``, ``data run`` and
+``data view`` commands (#358, #364).
 
 Running a recipe has a command and no route: no server route runs a project's step code.
 """
@@ -31,6 +32,20 @@ def keep(table, *, above=0):
 
 def count(table):
     return table.groupby("team").size().to_frame("people")
+
+
+def numbered(table):
+    table.insert(0, "row", range(1, len(table) + 1))
+    return table
+
+
+def capped(table, *, most):
+    """Hours above ``most`` become ``most``; row 1 is dropped and a row 9 added."""
+    table["hours"] = table["hours"].clip(upper=most)
+    table.loc[table["row"] == 3, "team"] = None
+    table = table[table["row"] != 1]
+    table.loc[len(table) + 1] = [9, "green", 10]
+    return table
 '''
 
 
@@ -108,7 +123,9 @@ def test_check_says_what_does_not_fit_and_imports_nothing(client: TestClient, ro
 def test_no_route_runs_a_recipe(client: TestClient, root: Path) -> None:
     paths = set(client.get("/openapi.json").json()["paths"])
     assert {p for p in paths if p.startswith("/api/data/recipes")} == {
-        "/api/data/recipes", "/api/data/recipes/{recipe}", "/api/data/recipes/{recipe}/check"}
+        "/api/data/recipes", "/api/data/recipes/{recipe}", "/api/data/recipes/{recipe}/check",
+        "/api/data/recipes/{recipe}/steps/{step}/view"}  # the view reads a run's record and tables; it runs nothing
+    assert set(client.get("/openapi.json").json()["paths"]["/api/data/recipes/{recipe}/steps/{step}/view"]) == {"get"}
     assert not [p for p in paths if "run" in p.split("/") and p.startswith("/api/data")]
     for method in ("post", "put"):
         for url in ("/api/data/run", "/api/data/recipes/long-hours/run", "/api/data/recipes/long-hours"):
@@ -253,3 +270,146 @@ def test_data_run_prints_what_a_step_was_seen_to_read(root: Path, monkeypatch: p
     steps = json.loads(runner.invoke(cli, ["--json", "data", "run", "watched"]).output)["result"]["steps"]
     assert steps[0]["observed"]["seen"] == [{"kind": "file", "what": "data/steps/imported.txt", "mode": "read"}]
     assert steps[1]["observed"]["seen"] == []
+
+
+# ── Seeing a step (#364) ───────────────────────────────────────────────────────────────────────────────
+
+VIEW = "/api/data/recipes/long-hours/steps/{step}/view"
+
+
+@pytest.fixture
+def ran(root: Path) -> Path:
+    assert recipes.run("long-hours", root=root)[0].succeeded
+    return root
+
+
+def test_view_route_is_side_by_side_when_the_key_cannot_match_the_input(ran: Path) -> None:
+    r = TestClient(create_app(project_root=ran)).get(VIEW.format(step="long"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["recipe"], body["step"], body["comparison"], body["key"]) == ("long-hours", "long", "side_by_side",
+                                                                                ["team"])
+    # The roster has two red rows, so `team` can't match the input's rows: said, and not called a change.
+    assert "doesn't identify a row of the input" in body["explanation"] and "team='red' (2 rows)" in body["explanation"]
+    assert body["change"] is None
+    assert body["output"]["rows"] == 2 and body["inputs"][0]["table"]["rows"] == 3
+    assert body["output"]["sample"]["sampled"] is True
+    assert body["output"]["sample"]["rows"] == [{"team": "red", "hours": 55}, {"team": "blue", "hours": 60}]
+
+
+def test_view_route_and_command_give_the_whole_change(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A keyed step that changes cells, drops a row and adds one: every part of the change, as the route
+    and the command's JSON give it. The roster is (red, 40), (red, 55), (blue, 60), numbered 1 to 3."""
+    recipes.create_recipe("capped", datasets={"roster": "roster"}, outputs=["capped"], root=root, steps=[
+        {"name": "numbered", "run": "steps/roster.py:numbered", "inputs": {"table": "roster"}},
+        {"name": "capped", "run": "steps/roster.py:capped", "inputs": {"table": "numbered"}, "params": {"most": 50},
+         "key": ["row"]}])
+    assert recipes.run("capped", root=root)[0].succeeded
+    r = TestClient(create_app(project_root=root)).get("/api/data/recipes/capped/steps/capped/view")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["comparison"], body["key"]) == ("change", ["row"])
+    assert "matched by row" in body["explanation"]
+    change = dict(body["change"])
+    columns = {c["name"]: c for c in change.pop("columns")}
+    assert change == {
+        "input": "table", "key": ["row"], "rows_before": 3, "rows_after": 3, "rows_matched": 2, "rows_added": 1,
+        "rows_removed": 1, "row_order_changed": False, "cells_compared": 4, "cells_changed": 3, "listed": 10,
+        "largest": [  # 60 → 50 before 55 → 50
+            {"key": {"row": 3}, "column": "hours", "before": 60, "after": 50, "difference": -10},
+            {"key": {"row": 2}, "column": "hours", "before": 55, "after": 50, "difference": -5}],
+        "other_changes": [{"key": {"row": 3}, "column": "team", "before": "blue", "after": None, "difference": None}],
+        "added_keys": [{"row": 9}], "removed_keys": [{"row": 1}],
+    }
+    assert list(columns) == ["row", "team", "hours"]
+    assert {n: (c["status"], c["is_key"], c["cells_changed"]) for n, c in columns.items()} == {
+        "row": ("in_both", True, 0), "team": ("in_both", False, 1), "hours": ("in_both", False, 2)}
+    hours = columns["hours"]
+    assert (hours["type_before"], hours["type_after"]) == ("int64", "int64")
+    assert (hours["before"]["minimum"], hours["before"]["maximum"], hours["before"]["mean"]) == (40, 60, 155 / 3)
+    assert (hours["after"]["minimum"], hours["after"]["maximum"], hours["after"]["mean"]) == (10, 50, 110 / 3)
+    assert (columns["team"]["before"]["missing"], columns["team"]["after"]["missing"]) == (0, 1)
+    assert {"change.largest", "change.cells_changed", "change.columns"} <= set(body["whole_table"])
+    assert body["inputs"][0]["table"]["rows"] == 3 and body["output"]["rows"] == 3
+
+    monkeypatch.chdir(root)
+    as_json = json.loads(runner.invoke(cli, ["--json", "data", "view", "capped", "capped"]).output)
+    assert as_json["result"] == body
+    one = json.loads(runner.invoke(cli, ["--json", "data", "view", "capped", "capped", "--listed", "1"]).output)
+    assert [c["difference"] for c in one["result"]["change"]["largest"]] == [-10]
+    assert one["result"]["change"]["cells_changed"] == 3  # the count doesn't follow what is listed
+    shown = " ".join(runner.invoke(cli, ["data", "view", "capped", "capped"]).output.split())
+    assert "3 rows before, 3 after · 1 added · 1 removed · 3 of 4 cells changed" in shown
+    assert "Largest changes (every row)" in shown and "rows added (1; the first 1): row=9" in shown
+
+
+def test_view_route_takes_sample_and_listed_and_holds_them_to_their_range(ran: Path) -> None:
+    client = TestClient(create_app(project_root=ran))
+    r = client.get(VIEW.format(step="per_team"), params={"sample": 1, "listed": 0})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["comparison"] == "side_by_side" and "has no key" in body["explanation"]
+    assert body["output"]["sample"] == {"sampled": True, "how": "the first 1 of 2 rows, in the table's order",
+                                        "shown": 1, "of": 2, "complete": False,
+                                        "rows": [{"team": "blue", "people": 1}]}
+    assert body["inputs"][0]["kind"] == "step" and body["inputs"][0]["source"] == "long"
+    assert client.get(VIEW.format(step="long"), params={"sample": 1001}).status_code == 422
+    assert client.get(VIEW.format(step="long"), params={"listed": -1}).status_code == 422
+
+
+def test_view_route_refusals(root: Path, ran: Path) -> None:
+    client = TestClient(create_app(project_root=ran))
+    assert client.get(VIEW.format(step="nope")).status_code == 404
+    assert client.get("/api/data/recipes/nope/steps/long/view").status_code == 404
+    never = client.get("/api/data/recipes/misspelt/steps/long/view")
+    assert never.status_code == 422 and "has no run to show" in never.text
+    file = client.get(VIEW.format(step="long"), params={"html": str(ran / "page.html")})
+    assert file.status_code == 422 and "html is for the command line" in file.text
+    assert not (ran / "page.html").exists()
+
+
+def test_view_route_runs_no_step_code(ran: Path) -> None:
+    marker = ProjectPaths(ran).data_steps_dir / "imported.txt"
+    marker.unlink()
+    assert TestClient(create_app(project_root=ran)).get(VIEW.format(step="long")).status_code == 200
+    assert not marker.exists()
+
+
+def test_view_command_reads_as_a_summary_and_as_the_same_json(ran: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(ran)
+    shown = runner.invoke(cli, ["data", "view", "long-hours", "per_team"])
+    assert shown.exit_code == 0, shown.output
+    text = " ".join(shown.output.split())
+    assert "per_team of long-hours" in text and "has no key" in text
+    assert "Output — 2 rows, 2 columns (every row)" in text and "Input table (from step long) — 2 rows" in text
+    assert "rows (every row): every row (2)" in text
+    few = " ".join(runner.invoke(cli, ["data", "view", "long-hours", "per_team", "--sample", "1"]).output.split())
+    assert "rows (a sample): the first 1 of 2 rows" in few
+    as_json = json.loads(runner.invoke(cli, ["--json", "data", "view", "long-hours", "per_team"]).output)
+    route = TestClient(create_app(project_root=ran)).get(VIEW.format(step="per_team")).json()
+    assert as_json["result"] == route and "commit_sha" not in as_json
+
+
+def test_view_command_writes_one_self_contained_page(ran: Path, monkeypatch: pytest.MonkeyPatch,
+                                                      tmp_path: Path) -> None:
+    monkeypatch.chdir(ran)
+    page = tmp_path / "out" / "step.html"
+    page.parent.mkdir()
+    assert runner.invoke(cli, ["data", "view", "long-hours", "long", "--html", str(page)]).exit_code == 0
+    html = page.read_text(encoding="utf-8")
+    assert html.startswith("<!doctype html>") and html.rstrip().endswith("</html>")
+    for outside in ("http://", "https://", "<script", "<link", "<img", "src=", "@import", "url("):
+        assert outside not in html
+    assert "<style>" in html and "Step long" in html and "side by side" in html
+
+
+def test_view_command_refuses_a_key_that_is_not_unique(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(root)
+    recipes.create_recipe("by-team", datasets={"roster": "roster"}, outputs=["all"], root=root, steps=[
+        {"name": "all", "run": "steps/roster.py:keep", "inputs": {"table": "roster"}, "key": ["team"]}])
+    assert recipes.run("by-team", root=root)[0].succeeded
+    refused = runner.invoke(cli, ["data", "view", "by-team", "all"])
+    said = " ".join(refused.output.split())
+    assert refused.exit_code == 2 and "doesn't identify a row of the step's output" in said
+    assert "team='red' (2 rows)" in said
+    assert TestClient(create_app(project_root=root)).get("/api/data/recipes/by-team/steps/all/view").status_code == 422
