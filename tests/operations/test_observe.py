@@ -3,7 +3,9 @@ guaranteed"). The table there of what is and isn't seen is measured here."""
 
 from __future__ import annotations
 
+import os
 import socket
+import subprocess
 import sys
 from pathlib import Path
 
@@ -233,6 +235,28 @@ def test_one_hook_serves_every_run(root: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(sys, "addaudithook", added.append)
     _run(root, "opens_twice")
     assert added == []
+
+
+def test_coverage_can_stop_after_a_step_was_observed(tmp_path: Path) -> None:
+    """Coverage stopping one tracer and resuming another (as pytest-cov does at the end of a worker) raises
+    audit events while it holds its own lock. A hook that let itself be traced waited on that lock forever on
+    Python 3.14 with ``COVERAGE_CORE=sysmon``, and CI's coverage job ran out of time at 99%."""
+    script = (
+        "import pathlib, sys, coverage\n"
+        "from latris.operations import _observe\n"
+        "outer = coverage.Coverage(data_file=None, include=['*_observe.py']); outer.start()\n"
+        "inner = coverage.Coverage(data_file=None, include=['*_observe.py']); inner.start()\n"
+        "with _observe.listening(pathlib.Path(sys.argv[1])) as seen:\n"
+        "    (pathlib.Path(sys.argv[1]) / 'x.txt').write_text('x')\n"
+        "inner.stop(); outer.stop()\n"
+        "print([s.what for s in seen().seen])\n"
+    )
+    env = {**os.environ, "COVERAGE_CORE": "sysmon"}
+    env.pop("COVERAGE_PROCESS_START", None)
+    done = subprocess.run([sys.executable, "-c", script, str(tmp_path)], env=env, capture_output=True, text=True,
+                          timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "['x.txt']"
 
 
 def test_listening_clears_itself_when_the_block_raises(tmp_path: Path) -> None:

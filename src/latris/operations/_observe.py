@@ -12,12 +12,16 @@ step is observed, and it does nothing unless a listener is set: ``listening`` se
 ``with`` and clears it on the way out, whatever happened inside. One listener at a time: a run is one
 writer of one project (``operations/write_lock``), and steps run one after another.
 
-A hook that raises would stop the very call it was told about, so nothing here may raise: an event that
-can't be read is dropped.
+A hook that raises would stop the very call it was told about, so the hook does no more than keep the
+events the listener reads; the listener reads them outside it, when the observation is asked for, and drops
+an event that can't be read. Python doesn't trace a hook, so this also keeps the listener's own lines
+visible to a coverage run. The hook mustn't be marked traceable (``__cantrace__``): coverage on Python 3.14
+raises audit events while holding its own lock, and tracing the hook then waits on that lock for ever.
 """
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import importlib.machinery
 import os
@@ -33,7 +37,7 @@ from latris.schema.recipes import Observation, Seen
 
 LIMIT = 100  # how many distinct things one step's record lists; the rest are counted
 
-_listener: Callable[[str, tuple[Any, ...]], None] | None = None
+_listener: _Listener | None = None
 _installed = False
 _install_lock = threading.Lock()
 
@@ -54,19 +58,18 @@ _FORK_EVENTS = ("os.fork", "os.forkpty")
 _NETWORK_EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.getaddrinfo": None}
 
 
+# The events the listener reads; the hook keeps no others.
+_WANTED = frozenset({"open", *_PROCESS_EVENTS, *_FORK_EVENTS, *_NETWORK_EVENTS})
+
+
 def _hook(event: str, args: tuple[Any, ...]) -> None:
+    # Only keeps the event; the listener reads it outside the hook. Python doesn't trace an audit hook, so the
+    # less that runs in here, the less a coverage run can't see. Don't mark it ``__cantrace__``: on Python 3.14
+    # coverage restarts its tracer at the end of a run while holding its own lock, that raises audit events,
+    # and tracing this hook then waits on the same lock forever.
     listener = _listener
-    if listener is None:
-        return
-    try:
-        listener(event, args)
-    except Exception:  # noqa: BLE001 - a hook that raises stops the call it was told about
-        return
-
-
-# Python doesn't trace an audit hook unless the hook says it may: said, so that a coverage run or a debugger
-# sees the listener's own lines like any others.
-_hook.__cantrace__ = True  # type: ignore[attr-defined]
+    if listener is not None and event in _WANTED:
+        listener.pending.append((event, args))
 
 
 def _install() -> None:
@@ -156,6 +159,7 @@ class _Listener:
         self._own = _pythons_own_folders()
         self.seen: dict[tuple[str, str, str | None], Seen] = {}
         self._beyond: set[tuple[str, str, str | None]] = set()  # seen past the limit: counted, once each
+        self.pending: collections.deque[tuple[str, tuple[Any, ...]]] = collections.deque()  # kept by the hook
 
     def _note(self, kind: str, what: str, mode: str | None = None) -> None:
         key = (kind, what, mode)
@@ -198,7 +202,17 @@ class _Listener:
             address = _address(args[:2] if place is None else args[place] if len(args) > place else None)
             self._note("network", address or "(an address)")
 
+    def read_pending(self) -> None:
+        """Read what the hook kept, in order. An event that can't be read is dropped."""
+        while self.pending:
+            event, args = self.pending.popleft()
+            try:
+                self(event, args)
+            except Exception:  # noqa: BLE001 - a malformed event is no reason to fail the step's run
+                continue
+
     def observation(self) -> Observation:
+        self.read_pending()
         return Observation(seen=list(self.seen.values()), more=len(self._beyond))
 
 
