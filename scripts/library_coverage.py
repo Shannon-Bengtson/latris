@@ -132,28 +132,31 @@ def capability_map(
       ``basis`` and a ``measure`` that has ``kind`` and, when it reads an analysis, ``analysis``: its
       index). Only checks whose ``basis`` is ``published`` count.
     - ``analyses_of(id)``: the model's analyses in order, each a mapping with ``kind`` (and ``method``).
-    - ``recorded``: analysis kind → the parts its recorded results hold, when the library was run.
-    - ``figures``: analysis kind → those of the parts that hold figures (``recorded_parts``).
+    - ``recorded``: capability key → the parts its recorded results hold, when the library was run.
+    - ``figures``: capability key → those of the parts that hold figures (``recorded_parts``).
 
     A map measure belongs to no model type by registry, so it is listed under each model type whose
-    library models use it, and under "any model map" when none does. An analysis that offers several
-    methods is credited to the method the model's analysis names; one that names none is credited to
-    no method, and noted.
+    library models read it in any check (never checked there when none of those is published), and
+    under "any model map" when none does. An analysis that offers several methods is credited to the
+    method the model's analysis names; one that names none is credited to no method, and noted. The
+    parts of a result read and recorded are kept per capability, so one method's are never another's.
     """
     by_key = {c.key: c for c in capabilities}
     several = {c.key.split(":")[0] for c in capabilities if ":" in c.key}
     checked: dict[tuple[str, str], set[str]] = {}
-    read: dict[str, set[str]] = {}
+    used_maps: set[tuple[str, str]] = set()  # (model type, map measure) a library model's check reads, of any basis
+    read: dict[str, set[str]] = {}  # capability key → the parts of its result a published check reads
     notes: list[str] = []
     for model in models:
         analyses = analyses_of(model.id)
         for check in model.checks:
-            if check.basis != "published":  # an exact or closed-form value is the engine's own, not a source's
-                continue
+            published = check.basis == "published"  # an exact or closed-form value is worked out, not a source's
             measure = check.measure
             index = getattr(measure, "analysis", None)
             if index is None:
-                checked.setdefault((model.model_type, f"map:{measure.kind}"), set()).add(model.id)
+                used_maps.add((model.model_type, f"map:{measure.kind}"))
+                if published:
+                    checked.setdefault((model.model_type, f"map:{measure.kind}"), set()).add(model.id)
                 continue
             if index >= len(analyses):
                 notes.append(f"{model.id}: a check reads analysis {index}, which it doesn't have.")
@@ -169,36 +172,38 @@ def capability_map(
             if key not in by_key:
                 notes.append(f"{model.id}: a check reads `{key}`, which no model type registers.")
                 continue
+            if not published:
+                continue
             checked.setdefault((by_key[key].model_type, key), set()).add(model.id)
             part = _part_read(measure)
             if part:
-                read.setdefault(kind, set()).add(part)
+                read.setdefault(key, set()).add(part)
+
+    def map_rows(model_type: str) -> list[Row]:
+        return [
+            Row(
+                Capability(model_type, f"map:{m}", _measure_words(m)), sorted(checked.get((model_type, f"map:{m}"), ()))
+            )
+            for m in measures
+            if (model_type, f"map:{m}") in used_maps
+        ]
 
     rows: list[Row] = []
     measures = list(map_measures)
     for model_type in dict.fromkeys(c.model_type for c in capabilities):
         for cap in (c for c in capabilities if c.model_type == model_type):
-            kind = cap.key.split(":")[0]
             models_ = sorted(checked.get((model_type, cap.key), ()))
-            parts = read.get(kind, set()) if models_ else set()
-            held = (recorded or {}).get(kind, set()) if models_ else set()
+            parts = read.get(cap.key, set()) if models_ else set()
+            held = (recorded or {}).get(cap.key, set()) if models_ else set()
             unread = held - parts
             rows.append(
-                Row(cap, models_, sorted(parts), sorted(unread), sorted(unread & (figures or {}).get(kind, set())))
+                Row(cap, models_, sorted(parts), sorted(unread), sorted(unread & (figures or {}).get(cap.key, set())))
             )
-        rows += [
-            Row(Capability(model_type, f"map:{m}", _measure_words(m)), sorted(checked[(model_type, f"map:{m}")]))
-            for m in measures
-            if (model_type, f"map:{m}") in checked
-        ]
-    used = {key for _, key in checked}
-    extra_types = sorted({mt for mt, key in checked if key.startswith("map:")} - {c.model_type for c in capabilities})
+        rows += map_rows(model_type)
+    used = {key for _, key in used_maps}
+    extra_types = sorted({mt for mt, _ in used_maps} - {c.model_type for c in capabilities})
     for model_type in extra_types:  # a model type with library models and no registered analysis
-        rows += [
-            Row(Capability(model_type, f"map:{m}", _measure_words(m)), sorted(checked[(model_type, f"map:{m}")]))
-            for m in measures
-            if (model_type, f"map:{m}") in checked
-        ]
+        rows += map_rows(model_type)
     rows += [Row(Capability(ANY_MAP, f"map:{m}", _measure_words(m))) for m in measures if f"map:{m}" not in used]
     return CapabilityMap(rows, list(dict.fromkeys(notes)))
 
@@ -276,8 +281,10 @@ def _holds_figures(value: Any) -> bool:
 
 
 def recorded_parts(kept: Path, model_ids: Iterable[str]) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    """(analysis kind → the top-level keys of the results the kept projects recorded for it,
-    analysis kind → those of them that hold figures)."""
+    """(capability key → the top-level keys of the results the kept projects recorded for it,
+    capability key → those of them that hold figures). The key is the analysis kind, with the result's
+    ``method`` after a colon where the analysis offers several (``tree_gsa:sobol``); such a result that
+    names no method is placed nowhere."""
     from latris.operations import formalisms
     from latris.operations.analysis_results import list_results, load_payload
 
@@ -291,8 +298,13 @@ def recorded_parts(kept: Path, model_ids: Iterable[str]) -> tuple[dict[str, set[
             owner = formalisms.result_kind(run.result_kind)
             payload = load_payload(run, root=root)
             if owner and isinstance(payload, dict):
-                parts.setdefault(owner[1].analysis, set()).update(payload)
-                figures.setdefault(owner[1].analysis, set()).update(k for k, v in payload.items() if _holds_figures(v))
+                key = owner[1].analysis
+                if len(owner[1].methods) > 1:  # one capability per method: the result says which it is
+                    if not payload.get("method"):
+                        continue
+                    key = f"{key}:{payload['method']}"
+                parts.setdefault(key, set()).update(payload)
+                figures.setdefault(key, set()).update(k for k, v in payload.items() if _holds_figures(v))
     return parts, figures
 
 
