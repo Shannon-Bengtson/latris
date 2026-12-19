@@ -77,7 +77,9 @@ TARGET_KINDS: tuple[TargetKind, ...] = (
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Targets"):
 # each needs its provenance shown where the thing is shown before entries may be written about it.
-NOT_YET_TARGETS: dict[IDKind, str] = {}
+NOT_YET_TARGETS: dict[IDKind, str] = {
+    "step": "a step of a recipe (DATA.md → \"Trust\"): reviewed, decided about and challenged once #366 lands",
+}
 
 _ENTRY = "an entry: entries are about parts of the model, never about each other"
 _ORIGIN = "a record of what produced a thing (a `source_id` points at it), not a part of the model"
@@ -102,6 +104,8 @@ NOT_TARGETS: dict[IDKind, str] = {
     "view": _PLUMBING,
     "data-action": _PLUMBING,
     "data-version": _PLUMBING,
+    "recipe": "a file that wires steps together: its steps are what is reviewed and decided about",
+    "data-run": "one run of a step: a fact of that run, kept on its record",
     "interpret-section": "written interpretation: what it claims is a finding, and the finding is the target",
     "missing-var": "a suggestion not yet in the model",
     "story": _PLUMBING,

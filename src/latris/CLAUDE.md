@@ -87,6 +87,18 @@ and how it reads. A new kind is one registration; the register, CLI (`latris tes
 tests run; nobody writes one), and a model type has it by declaring `Formalism.verification[kind]`: the
 gap types of its own structure check that the test reads, or a function that runs the model (`reproduces` and `convergence` are the exception: every type with result kinds has them, declared in the kind's module; they re-run recorded results through `analysis_replay.compute`, which records nothing). A behaviour kind reads the type's predictor; a type with none that declares `Formalism.signs_propagate` has `direction` alone, read from its links' signs. A test can start from a saved scenario (`Setup.scenario`; each scenario store's `inputs` says what it sets). A kind whose criterion is a source's result `cites`: the test names a reference, recorded as evidence on its `criterion`, never as a field of the test. A model type can have tests against data by declaring `Formalism.data_tester`: a module with `MEASURES`, `observations`, `check` and `evaluate(paths, data, target_id, held_out)` (its outputs at a dataset's held-out rows; fitting for a test happens inside it and writes nothing; `operations/test_kinds/data.py` owns the splits, the measures and the interval). `refutation` is structural too (`add_test(refutation=…)`). What test results feed (the report's untested outputs and tested range, `predict`'s `testing` block, a sign-off's `tests`, a finding's failed tests) is `operations/test_state.py`. A kind that reads the model's structure, not an output, is `structural` (`implied-independence`, for a type declaring `Formalism.implies_independences`): its test names factors through `add_test(independence=…)`. A kind nobody writes says where it comes from instead (`Kind.comes_with`): `library-check`, a library model's checks added to the project started from it (`model_tests.add_library_checks`), each reading the latest recorded result of its analysis and never running one. Tests against outcomes are the prediction register (`provenance/predictions.yaml`); `operations/outcomes.py` records an outcome and scores it. Design: `docs/engineering/MODEL_TESTING.md`.
 
+## Recipes and the runner
+
+A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Python functions under
+`data/steps/`, into a graph; `operations/recipes.py` checks one and runs it. A function's ordinary
+parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
+file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
+is the one operation with `route=None` (`tests/test_operation_parity.py::NO_ROUTE`): don't give it, or
+anything else that executes a step, a route. Each step's output goes to the store as Parquet and a
+`StepRun` is appended to `data/runs.jsonl` (never edited). A table's fingerprint is defined once, in
+`operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
+fingerprints stop matching. Design: `docs/engineering/DATA.md`.
+
 ## Public Python API
 
 `src/latris/api.py` (`latris.load`, `latris.Model`) is the only supported

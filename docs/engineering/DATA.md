@@ -1,7 +1,9 @@
 # Data — design
 
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
-issues. What it replaces is in "What this replaces". The order of work is
+issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
+(`latris data recipe`, `latris data run`); a step's fingerprint doesn't cover its code or environment
+yet, and nothing is reused from the store. What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -124,22 +126,28 @@ A recipe is a committed file that names each step, the function it runs, where e
 inputs comes from, and its settings. The CLI, the chat and an app write it; nobody has to by hand.
 
 ```yaml
+id: recipe_01J…
+name: regional-anomaly
 datasets:
-  temperature: era5_t2m_daily          # a registered dataset, by its name
-  basins: basin_outlines
+  temperature: dataset_01J…            # a registered dataset, by its ID, under the name steps use
+  basins: dataset_01J…
 steps:
-  climatology:
+  - id: step_01J…
+    name: climatology
     run: steps/climatology.py:daily_climatology
     inputs: {temperature: temperature}
     params: {baseline: [1991, 2020], feb29: own-day}
-  anomaly:
+  - id: step_01J…
+    name: anomaly
     run: steps/anomaly.py:anomaly
     inputs: {temperature: temperature, climatology: climatology}
-  regional:
+  - id: step_01J…
+    name: regional
     run: steps/zonal.py:area_weighted_mean
     inputs: {field: anomaly, zones: basins}
     key: [basin, time]
-  regional_lag3:
+  - id: step_01J…
+    name: regional_lag3
     run: steps/lag.py:lag
     inputs: {table: regional}
     params: {column: anomaly, by: basin, order: time, periods: 3, gap: refuse}
@@ -147,10 +155,15 @@ steps:
 outputs: [regional, regional_lag3]
 ```
 
+- **One file per recipe**, `data/recipes/<name>.yaml`; step code is under `data/steps/`, and `run`
+  names a file there and a function in it. The recipe and each step have an ID, and each step carries
+  the provenance fields every authored thing does.
 - **A step has a name, unique in its recipe**: what other steps, bindings, tests and reviews refer
   to. One function can serve several steps.
-- **`inputs` are data and `params` are settings.** Every argument of the function is one or the
-  other, or has a default; a recipe whose wiring doesn't fit the function is refused.
+- **`inputs` are data and `params` are settings.** The function's signature is the contract: its
+  ordinary parameters are data inputs and its keyword-only parameters are settings. Every argument of
+  the function is one or the other, or has a default; a recipe whose wiring doesn't fit the function
+  is refused before anything runs, and `latris data recipe check` says why without running anything.
 - **`key`** says what identifies a row (`id`, a feature). A view of what changed needs it.
 - **`outputs`** are the steps whose results a full run keeps, and the ones that can be bound.
 - A recipe is a graph: steps branch and join. A list is how one output's lineage is shown.
