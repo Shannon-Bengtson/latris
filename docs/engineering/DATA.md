@@ -210,7 +210,16 @@ states one of two things, and which:
   not have read anything else.
 
 The design makes the declared route the easy one: a step is handed loaded data and has no reason to
-open a file.
+open a file. It is also the only one. **A step reads only what it is handed:** data comes in at the top
+of a recipe, under `datasets:`, and reaches a step as an argument (a large table lazily, so only the
+part a step uses is read). When the runner sees a step open a file for reading, connect to the network
+or start a process, it stops the run there and says what to add at the top. Reads the runner makes for
+the step (its declared inputs, read lazily), its code and imports, and what libraries read for
+themselves (the Python installation, its packages, the system's shared data) are allowed. On a machine
+where the run isn't isolated the rule catches what the runner sees, which is not every read (the table
+above); in an isolated run nothing else is there to read. Tracked in
+[#395](https://github.com/Shannon-Bengtson/latris/issues/395) and, for lazy tables,
+[#396](https://github.com/Shannon-Bengtson/latris/issues/396).
 
 ### The record
 
@@ -223,7 +232,14 @@ follows OpenLineage where that fits.
 ### Where it runs
 
 Running a recipe is the command line's: no server route runs a project's step code, so a server that
-hosts Latris for other people runs none unless whoever hosts it adds a way to, isolated.
+hosts Latris for other people runs none unless whoever hosts it adds a way to, isolated. The way to is
+a **runner the host supplies** through a server plugin: it is given a recipe run and its inputs, runs it
+in a sandbox of its own (only the recipe's declared data, no network), and returns the records and
+outputs, which the server checks (types, fingerprints, only the declared outputs) before storing. Only
+when one is supplied do the routes to run a recipe and try a draft step exist. One sandbox serves a
+whole run, so `isolated` in its records means the run, not each step, could see nothing but the recipe's
+data; the read rule still stops a step reaching for anything it wasn't handed
+([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
 
 Wherever the CLI does: a laptop over a small working extent, a cluster over everything (dask inside
 the steps). Same recipe, same record. A **working run** computes, keeps and shows every step; a
