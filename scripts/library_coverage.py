@@ -9,8 +9,10 @@ results. This measures how far that reaches, two ways:
    analyses (``operations/formalisms``: every ``ResultKind``, one per method where an analysis offers
    several) and the measures a replication can read from the map itself (the members of
    ``schema/replication.ReplicationMeasure`` that name no analysis). A library model checks an analysis
-   when one of its checks reads a result of that kind (``checks[].measure.analysis`` is an index into
-   its ``spec.json``'s ``analyses``).
+   when one of its checks whose ``basis`` is ``published`` reads a result of that kind
+   (``checks[].measure.analysis`` is an index into its ``spec.json``'s ``analyses``). A check whose
+   expected value is ``exact`` or ``closed_form`` is worked out, not taken from a source, so it credits
+   nothing here, and the parts of a result it reads count as unread.
 2. **Code coverage of the library alone.** ``latris replicate check`` run under coverage, per module of
    ``operations/formalisms/`` and of the ``operations`` modules those import.
 
@@ -127,7 +129,8 @@ def capability_map(
     - ``capabilities``: the analyses (``analysis_capabilities``).
     - ``map_measures``: the kinds of measure that read the map itself, not an analysis's result.
     - ``models``: the library's models; each needs ``id``, ``model_type`` and ``checks`` (each with a
-      ``measure`` that has ``kind`` and, when it reads an analysis, ``analysis``: its index).
+      ``basis`` and a ``measure`` that has ``kind`` and, when it reads an analysis, ``analysis``: its
+      index). Only checks whose ``basis`` is ``published`` count.
     - ``analyses_of(id)``: the model's analyses in order, each a mapping with ``kind`` (and ``method``).
     - ``recorded``: analysis kind → the parts its recorded results hold, when the library was run.
     - ``figures``: analysis kind → those of the parts that hold figures (``recorded_parts``).
@@ -145,6 +148,8 @@ def capability_map(
     for model in models:
         analyses = analyses_of(model.id)
         for check in model.checks:
+            if check.basis != "published":  # an exact or closed-form value is the engine's own, not a source's
+                continue
             measure = check.measure
             index = getattr(measure, "analysis", None)
             if index is None:
@@ -420,7 +425,8 @@ def write_map(rep: Any, found: CapabilityMap) -> None:
     rep.add(f"**{len(never)} of {len(found.rows)} capabilities are never checked** against a published result. "
             "A capability is an analysis a model type records (one per method where it offers several), or a "
             "measure a library model reads from the map itself; a library model checks an analysis when one "
-            "of its checks reads a result of that kind.")  # fmt: skip
+            "of its checks against a published value reads a result of that kind (a check whose value is "
+            "exact or worked out in closed form doesn't count).")  # fmt: skip
     gaps = gap_sentences(found)
     if gaps:
         rep.add("", *(f"- {g}" for g in gaps))

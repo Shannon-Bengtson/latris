@@ -40,13 +40,13 @@ OWNED = [
 MEASURES = ["loop_count", "centrality"]
 
 
-def _check(kind: str, analysis: int | None = None, path: str | None = None):
+def _check(kind: str, analysis: int | None = None, path: str | None = None, basis: str = "published"):
     measure = NS(kind=kind)
     if analysis is not None:
         measure.analysis = analysis
     if path is not None:
         measure.path = path
-    return NS(measure=measure)
+    return NS(measure=measure, basis=basis)
 
 
 MODELS = [
@@ -136,6 +136,33 @@ def test_an_analysis_checked_only_in_part_is_a_gap_sentence(found):
     assert lc.part_sentences(bare) == []
 
 
+@pytest.mark.parametrize("basis", ["exact", "closed_form"])
+def test_only_a_check_against_a_published_value_counts(basis: str):
+    """An analysis whose only checks are exact or closed-form stays never checked against a published result,
+    and what those checks read is not counted as read."""
+    models = [
+        NS(id="worked-out", model_type="tree",
+           checks=[_check("result_value", 0, "best.value", basis), _check("result_value", 0, "evpi", basis),
+                   _check("loop_count", basis=basis)]),
+        NS(id="from-a-source", model_type="tree",
+           checks=[_check("result_value", 0, "options[name=drill].ev"), _check("result_value", 1, "x", basis)]),
+    ]  # fmt: skip
+    analyses = {"worked-out": [{"kind": "tree_analyse"}],
+                "from-a-source": [{"kind": "tree_analyse"}, {"kind": "tree_tornado"}]}  # fmt: skip
+    found = lc.capability_map(
+        lc.analysis_capabilities(OWNED), MEASURES, models, analyses.__getitem__, RECORDED, FIGURES
+    )
+    assert _row(found, "tree_tornado").models == []  # its only check is worked out
+    assert "worked-out" not in _row(found, "tree_analyse").models
+    assert _row(found, "tree_analyse").models == ["from-a-source"]
+    assert _row(found, "tree_analyse").read == ["options"]  # not ``best`` or ``evpi``, read only by worked-out checks
+    assert _row(found, "tree_analyse").unread_figures == ["best", "evpi"]
+    never = {r.capability.key for r in found.never_checked}
+    assert {"tree_tornado", "map:loop_count"} <= never
+    assert "tree_analyse" not in never
+    assert any("`tree_tornado`" in g for g in lc.gap_sentences(found))
+
+
 def test_a_part_holds_figures_when_a_decimal_number_is_in_it():
     assert lc._holds_figures(0.5) and lc._holds_figures({"a": [{"b": 1.5}]}) and lc._holds_figures([1, 2.0])
     for no in ("text", 7, True, None, {"seed": 1234, "names": ["a"]}, [], {}):
@@ -191,7 +218,10 @@ def test_the_map_of_the_real_library():
     assert {r.analysis for r in formalisms.result_kinds()} <= keys
     assert len({(r.capability.model_type, r.capability.key) for r in found.rows}) == len(found.rows)
     checking = {m for r in found.rows for m in r.models}
-    assert checking == {m.id for m in list_replications()}  # a library model is there to check something
+    # a library model credits a capability exactly when one of its checks is against a published value
+    published = {m.id for m in list_replications() if any(c.basis == "published" for c in m.checks)}
+    assert checking == published
+    assert published < {m.id for m in list_replications()}  # some check only exact or closed-form values
     assert _row(found, "bn_query").models and "asia" in _row(found, "bn_query").models
     assert 0 < len(found.never_checked) < len(found.rows)
     rep = health_report.Report()
