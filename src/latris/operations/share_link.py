@@ -162,7 +162,8 @@ def _spec_map(paths: ProjectPaths, substrate: Substrate, labels: dict[str, str],
             by = e.author.name if e.author.name != spec_by else None
             if e.support_verdict != "unverified" and not isinstance(out.get(e.bibkey), SpecCitation):
                 out[e.bibkey] = SpecCitation(key=e.bibkey, origin=own(e), by=by,
-                                             check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
+                                             check=SpecCheck(verdict=e.support_verdict, quote=e.quote,
+                                                             checked=formalisms.spec_check_of(e)))
             else:
                 out.setdefault(e.bibkey, SpecCitation(key=e.bibkey, origin=own(e), by=by) if own(e) or by
                                else e.bibkey)

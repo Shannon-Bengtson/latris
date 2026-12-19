@@ -5,8 +5,10 @@ link that is a faithful copy of the model, or one that says plainly what it
 left behind. Built (payload v2, 2026-11-29): checks and extracts travel and
 are re-verified on import (parts 1 and 2, for checks), prose is marked stale
 where the copy's claims differ (part 3), and a link too large for its source
-texts says what it left out (part 6). See "What's built" below; the rest
-stays open.*
+texts says what it left out (part 6). A copy inherits every check a person
+made, as made in the original model
+([#384](https://github.com/Shannon-Bengtson/latris/issues/384)). See "What's
+built" below; the rest stays open.*
 
 ## The issue
 
@@ -71,7 +73,9 @@ carried is never silently claimed.
    - label carried checks as *carried over from the original model*, not as
      checked by whoever opened the link, and say so in the report;
    - never import a check or sign-off as one: record "signed off in the
-     original" for a person to confirm.
+     original" for a person to confirm. (Superseded, #384: a copy inherits
+     its checks and sign-offs as made in the original, and a change clears
+     them as in any model. See "What's built".)
 3. **Mark prose stale when its evidence changed.** Carry with each
    interpretation section a fingerprint of the facts it was written against
    (citations checked, findings checked, open challenges; the inputs to its
@@ -105,15 +109,25 @@ label carried checks, never import approvals, and run the same prose checks.
 ## What's built
 
 - **Checks and extracts travel.** A citation with a check is exported as
-  `{key, check: {verdict, quote}}` (`SpecCheck`), and each source carries its
+  `{key, check: {verdict, quote, checked}}` (`SpecCheck`; `checked` is the
+  person who made it, when one did), and each source carries its
   stored extract (`SpecSource.extract`, already read by `build`). Full texts
   (`ref fetch`) don't travel, so a quote found only there is dropped in the copy.
 - **Nothing carried is trusted.** `build._carry_check` looks each quote up
   again in the text the build holds. A `supports` with no quote, or any check
   whose quote isn't found, goes back to unchecked (`BuildResult.dropped_checks`,
   with a note). A kept check is recorded through
-  `set_evidence_support_verdict` with a note saying it was carried over and no
-  one has checked it here (`BuildResult.carried_checks`, and an info line).
+  `set_evidence_support_verdict` with a note saying it was carried over
+  (`BuildResult.carried_checks`, and an info line).
+- **A citation's check is inherited like every other** (#384). When a person
+  made the check, the copy keeps it as theirs, on its date, in the original
+  model (the citation's `checked`, with `Check.given_in`): the same stored
+  mark as on a factor, a link, a source or a finding, and the record of the
+  citation reads "checked by … on …, in <the original model>". No field of
+  its own says "carried". It counts as a check, and changing the verdict in
+  the copy clears it, as in any model. A verdict an AI recorded arrives as
+  that, with no check; an AI agent's build keeps the verdict and no check; a
+  link made before checks named their person opens as before.
 - **Prose carries what it was written against.** `SpecInterpretation.written_against`
   is the section's `claims_at_generation`; `update_prose(written_against=…)`
   keeps it in place of the copy's claims. Where they differ, `is_stale` is true.
@@ -144,10 +158,7 @@ label carried checks, never import approvals, and run the same prose checks.
   as for every other thing. A sign-off on a finding travels with the
   sign-offs.
 
-Still open: a structured "carried" label on the evidence link and in the
-report (today it's in the check's note; it needs a stored field, so it waits
-on a decision, linked from #93);
-parts 4 and 5; and the app's `/open` import and connector, if they don't go
+Still open: parts 4 and 5; and the app's `/open` import and connector, if they don't go
 through `build_from_spec`.
 
 ## Results and model types in a link (built)
@@ -173,7 +184,9 @@ selects them all. Single-type links leave it empty and stay as they were.
 
 ## Until it's fixed
 
-- Treat a `latris link` copy as unchecked. Re-check sources in the copy, or
-  share the original with `latris sync share` and `latris sync link on`, which
-  shares the project itself rather than a copy.
+- A `latris link` copy holds the checks people made in the original, each
+  marked with the model it was made in; nobody has checked anything in the
+  copy itself. To work on one project together, share the original with
+  `latris sync share` and `latris sync link on`, which shares the project
+  itself rather than a copy.
 - Don't publish a link copy whose prose mentions checks or approvals.

@@ -506,7 +506,9 @@ way is recorded as AI-proposed, and findings arrive unapproved.
 
 Source checks (verdict and quote) and source extracts travel too, and are
 re-verified on opening: a check whose quote isn't found in the copy's text
-goes back to unchecked. Prose about the evidence shows as out of date where
+goes back to unchecked. A check a person made is kept as theirs, in the
+original model, like the check of a factor or a link; changing the verdict in
+the copy clears it. Prose about the evidence shows as out of date where
 the copy's claims differ from those it was written against. A link too large
 for its source texts leaves them out and says so (`left_out` in the JSON).
 Closed entries (a resolved challenge, a withdrawn assumption) and sign-offs
