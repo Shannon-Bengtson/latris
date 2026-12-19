@@ -35,7 +35,7 @@ from typing import Any
 COUNT = 2  # values a week
 LABEL = "decision"  # so it is listed with the questions waiting on a person, and its answer is taken as work
 MARK = "library-spot-check"  # the comment at the top of the issue that names its values
-DAYS_APART = 6  # a second run in the same week (the clock and the schedule both start one) opens nothing
+DAYS_APART = 6  # a second run in the same week (started by hand, or twice) opens nothing
 OPENER = "github-actions[bot]"  # who opens it; a marker in anyone else's issue (bar the owner's) counts for nothing
 
 DOC = Path(__file__).resolve().parents[1] / "docs" / "engineering" / "REPLICATIONS.md"
