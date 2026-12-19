@@ -1,0 +1,218 @@
+"""What the runner saw a step read (docs/engineering/DATA.md → "What a step read: observed, not guaranteed").
+
+While a step's function runs, the runner listens to Python's audit events (``sys.addaudithook``) and notes
+each file opened, process started and network connection made, other than code being loaded and Python's
+own files (its library, its installed packages, the time zone database its ``zoneinfo`` reads). What it
+notes is evidence and no more: a read made through a compiled library (Parquet through pyarrow, HDF5) or
+inside a child process raises no event here, so it isn't seen. DATA.md keeps the table of what is and
+isn't, as measured; ``tests/operations/test_observe.py`` measures it.
+
+**Python can't take an audit hook away once added.** So one hook is added to the process, the first time a
+step is observed, and it does nothing unless a listener is set: ``listening`` sets one for the length of a
+``with`` and clears it on the way out, whatever happened inside. One listener at a time: a run is one
+writer of one project (``operations/write_lock``), and steps run one after another.
+
+A hook that raises would stop the very call it was told about, so nothing here may raise: an event that
+can't be read is dropped.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.machinery
+import os
+import site
+import sys
+import sysconfig
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+from latris.schema.recipes import Observation, Seen
+
+LIMIT = 100  # how many distinct things one step's record lists; the rest are counted
+
+_listener: Callable[[str, tuple[Any, ...]], None] | None = None
+_installed = False
+_install_lock = threading.Lock()
+
+# Opening any of these for writing, or with a mode that can write.
+_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
+# Files that are code being loaded, wherever they are: the step's own file, a helper beside it, a package
+# installed for development outside Python's folders.
+_CODE_SUFFIXES = (*importlib.machinery.all_suffixes(), ".pth")
+# Not files in the sense meant: devices and the kernel's own views (a library asking how many processors
+# there are reads one).
+_PSEUDO = ("/dev", "/proc", "/sys")
+
+# Each audit event that starts a process, and where in its arguments the program is.
+_PROCESS_EVENTS = {"subprocess.Popen": 0, "os.system": 0, "os.exec": 0, "os.posix_spawn": 0, "os.spawn": 1,
+                   "os.startfile": 0}
+_FORK_EVENTS = ("os.fork", "os.forkpty")
+# Each that reaches for the network, and where its address is.
+_NETWORK_EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.getaddrinfo": None}
+
+
+def _hook(event: str, args: tuple[Any, ...]) -> None:
+    listener = _listener
+    if listener is None:
+        return
+    try:
+        listener(event, args)
+    except Exception:  # noqa: BLE001 - a hook that raises stops the call it was told about
+        return
+
+
+# Python doesn't trace an audit hook unless the hook says it may: said, so that a coverage run or a debugger
+# sees the listener's own lines like any others.
+_hook.__cantrace__ = True  # type: ignore[attr-defined]
+
+
+def _install() -> None:
+    global _installed
+    with _install_lock:
+        if not _installed:
+            sys.addaudithook(_hook)
+            _installed = True
+
+
+def is_listening() -> bool:
+    """Whether a listener is set now (none is, outside ``listening``)."""
+    return _listener is not None
+
+
+def _pythons_own_folders() -> tuple[str, ...]:
+    """Where Python and its installed packages live: reads there are the interpreter's own."""
+    places: set[str] = set()
+    for key in ("stdlib", "platstdlib", "purelib", "platlib"):
+        with contextlib.suppress(KeyError):
+            places.add(sysconfig.get_path(key))
+    with contextlib.suppress(Exception):
+        places.update(site.getsitepackages())
+    with contextlib.suppress(Exception):
+        places.add(site.getusersitepackages())
+    places.add(os.path.dirname(os.__file__))
+    with contextlib.suppress(Exception):  # where Python's zoneinfo looks up a time zone
+        import zoneinfo
+
+        places.update(zoneinfo.TZPATH)
+    places.update(p for p in sys.path if p and os.path.basename(p.rstrip("/\\")) in ("site-packages", "dist-packages"))
+    out: set[str] = set()
+    for place in places:
+        if place:
+            out.add(os.path.abspath(place))
+            out.add(os.path.realpath(place))
+    return tuple(sorted(out))
+
+
+def _under(path: str, folders: tuple[str, ...]) -> bool:
+    """Whether *path* is one of *folders* or inside one (compared as the platform compares file names)."""
+    path = os.path.normcase(path)
+    return any(path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+               for folder in map(os.path.normcase, folders))
+
+
+def _text(value: Any) -> str | None:
+    """A path, a program or a host as text; None for what isn't one (a file descriptor, None)."""
+    if isinstance(value, bytes):
+        return os.fsdecode(value)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, os.PathLike):
+        return _text(os.fspath(value))
+    return None
+
+
+def _opened_to(mode: Any, flags: Any) -> str:
+    if isinstance(flags, int):
+        return "write" if flags & _WRITE_FLAGS else "read"
+    return "write" if isinstance(mode, str) and any(letter in mode for letter in "wax+") else "read"
+
+
+def _program(value: Any) -> str | None:
+    """The program a process event names, without its arguments: a command line can carry a password, and
+    the record is committed."""
+    if isinstance(value, list | tuple):
+        value = value[0] if value else None
+    text = _text(value)
+    if not text or not text.strip():
+        return None
+    return text.strip().split()[0]
+
+
+def _address(value: Any) -> str | None:
+    if isinstance(value, tuple) and len(value) >= 2:
+        host = _text(value[0])
+        return f"{host}:{value[1]}" if host else None
+    return _text(value)
+
+
+class _Listener:
+    """Notes what the events say, once each, in the order first seen."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = os.path.realpath(root)
+        self._own = _pythons_own_folders()
+        self.seen: dict[tuple[str, str, str | None], Seen] = {}
+        self._beyond: set[tuple[str, str, str | None]] = set()  # seen past the limit: counted, once each
+
+    def _note(self, kind: str, what: str, mode: str | None = None) -> None:
+        key = (kind, what, mode)
+        if key in self.seen:
+            return
+        if len(self.seen) >= LIMIT:
+            self._beyond.add(key)
+            return
+        self.seen[key] = Seen(kind=kind, what=what, mode=mode)  # type: ignore[arg-type]
+
+    def _file(self, path: str) -> str | None:
+        """*path* as the record writes it (from the project's folder when inside it); None for code being
+        loaded, one of Python's own files, or a device."""
+        absolute = os.path.abspath(path)
+        if absolute.lower().endswith(_CODE_SUFFIXES) or "__pycache__" in Path(absolute).parts:
+            return None
+        real = os.path.realpath(absolute)
+        if _under(absolute, self._own) or _under(real, self._own) or _under(real, _PSEUDO):
+            return None
+        if _under(real, (self._root,)):
+            return Path(os.path.relpath(real, self._root)).as_posix()
+        return Path(real).as_posix()
+
+    def __call__(self, event: str, args: tuple[Any, ...]) -> None:
+        if event == "open":
+            path = _text(args[0]) if args else None
+            if path is not None:
+                shown = self._file(path)
+                if shown is not None:
+                    mode, flags = (*args[1:3], None, None)[:2]
+                    self._note("file", shown, _opened_to(mode, flags))
+        elif event in _PROCESS_EVENTS:
+            index = _PROCESS_EVENTS[event]
+            program = _program(args[index]) if len(args) > index else None
+            self._note("process", program or "(a process)")
+        elif event in _FORK_EVENTS:
+            self._note("process", "(a copy of this process)")
+        elif event in _NETWORK_EVENTS:
+            place = _NETWORK_EVENTS[event]
+            address = _address(args[:2] if place is None else args[place] if len(args) > place else None)
+            self._note("network", address or "(an address)")
+
+    def observation(self) -> Observation:
+        return Observation(seen=list(self.seen.values()), more=len(self._beyond))
+
+
+@contextlib.contextmanager
+def listening(root: Path) -> Iterator[Callable[[], Observation]]:
+    """Listen while the block runs; what it yields gives the observation so far. The listener is cleared
+    on the way out, whatever the block did."""
+    global _listener
+    if _listener is not None:
+        raise RuntimeError("a step is already being observed: steps run one at a time")
+    listener = _Listener(root)
+    _install()
+    _listener = listener
+    try:
+        yield listener.observation
+    finally:
+        _listener = None

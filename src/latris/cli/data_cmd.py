@@ -148,6 +148,9 @@ def _recipe(r: Any) -> None:
             console.print(f"     {escape(name)} = {escape(repr(value))}")
         if s.key:
             console.print(f"     key: {escape(', '.join(s.key))}")
+        for c in s.checks:
+            settings = ", ".join(f"{name}={value!r}" for name, value in c.params.items())
+            console.print(f"     check: {escape(c.check)}" + (f" ({escape(settings)})" if settings else ""))
     console.print(f"[dim]outputs: {escape(', '.join(r.outputs)) or 'none'} · {r.id}[/dim]")
 
 
@@ -162,18 +165,32 @@ def _recipe_check(c: Any) -> None:
         console.print(f"  ({p.kind}) {escape(p.message)}")
 
 
+def _seen(s: Any) -> str:
+    return f"{s.kind} {s.what}" + (f" ({s.mode})" if s.mode else "")
+
+
 def _ran(r: Any, sha: str | None) -> None:
     for s in r.steps:
+        held = f" · {len(s.checks)} check{'' if len(s.checks) == 1 else 's'} held" if s.checks else ""
         if s.succeeded:
             console.print(f"[green]ran[/green] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
-                          f"{s.output[:19]}… · {s.duration_seconds}s")
+                          f"{s.output[:19]}… · {s.duration_seconds}s{held}")
         else:
             console.print(f"[red]failed[/red] {escape(s.step)}: {escape(s.error or '')}")
+            for c in s.checks:
+                for problem in c.problems:
+                    console.print(f"     [red]{escape(c.check)}[/red]: {escape(problem)}")
+        if s.observed is not None and s.observed.seen:
+            console.print("     [yellow]observed[/yellow] beyond what it was handed: "
+                          + escape("; ".join(_seen(x) for x in s.observed.seen))
+                          + (f"; and {s.observed.more} more" if s.observed.more else ""))
+            console.print(f"     [dim]{escape(s.observed.note)}[/dim]")
     if r.succeeded:
         console.print(f"[green]done[/green] {escape(r.recipe)}: {escape(', '.join(r.outputs))} stored"
                       + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
     else:
-        console.print(f"[red]stopped[/red] {escape(r.recipe)}: the steps before it keep their records"
+        console.print(f"[red]stopped[/red] {escape(r.recipe)}: the steps before it keep their records, and the "
+                      "steps after it didn't run"
                       + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
 
 

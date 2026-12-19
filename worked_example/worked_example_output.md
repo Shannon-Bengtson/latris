@@ -1034,7 +1034,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written: `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, rows, each column's statistics). A record says what ran, not that it is right: test a step against a case with a known answer.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -9839,14 +9839,20 @@ heart-by-age — 3 steps
 1. banded — steps/survey.py:banded
      table ← dataset survey
      width = 10
+     check: rows-unchanged
+     check: no-new-missing
 2. means (output) — steps/survey.py:band_means
      table ← step banded
      column = 'Heart health'
      key: age_band
+     check: key-unique
 3. relative (output) — steps/survey.py:against_band
      table ← step banded
      means ← step means
      column = 'Heart health'
+     check: rows-unchanged (against='table')
+     check: no-new-missing (against='table', columns=['band_mean'])
+     check: steps/survey.py:bands_are_decades
 outputs: means, relative · recipe_01KE78EWMBCZFME7EJTRSF2N68
 ```
 
@@ -9858,23 +9864,35 @@ _Before running, the wiring is held to the functions: every input and setting mu
 ok — heart-by-age: 3 steps fit their functions
 ```
 
-_A run hands each step its inputs as tables, stores what it returns in the data store and records it in data/runs.jsonl: the fingerprint of each input and of the output, the settings, the rows and each column's statistics. A table's fingerprint is over its names, types and values, so running again gives the same ones._
+_A run hands each step its inputs as tables, stores what it returns in the data store and records it in data/runs.jsonl: the fingerprint of each input and of the output, the settings, the rows and each column's statistics. A table's fingerprint is over its names, types and values, so running again gives the same ones. Each step lists checks, conditions held on every run's output: built-in ones by name (the join must keep every person and find every band its mean) and one of the project's own, a function that returns the problems it finds. The record has each check's result, and what Latris saw the step read beyond what it was handed (nothing, here)._
 
 ### `latris data run heart-by-age`
 
 ```
-ran banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · 0.001s
-ran means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · 0.001s
-ran relative: 1000 rows, 7 columns · sha256:c18466bfcaf6… · 0.001s
+ran banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · 0.001s · 2 checks held
+ran means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · 0.001s · 1 check held
+ran relative: 1000 rows, 7 columns · sha256:c18466bfcaf6… · 0.001s · 3 checks 
+held
 done heart-by-age: means, relative stored · commit 6e05427e62
 ```
 
 ### `latris data run heart-by-age --output means`
 
 ```
-ran banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · 0.001s
-ran means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · 0.001s
+ran banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · 0.001s · 2 checks held
+ran means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · 0.001s · 1 check held
 done heart-by-age: means stored · commit 7420e74e27
+```
+
+_A check that fails marks the step's output as failed: the run stops there, and the steps after it don't run. Here the survey is held to ages it doesn't keep to._
+
+### `latris data run under-forties`
+
+```
+failed banded: 1 check failed on the output: in-range
+     in-range: 670 values of 'Age' are above 39; the highest is 79.9
+stopped under-forties: the steps before it keep their records, and the steps 
+after it didn't run · commit 4e80d739c2
 ```
 
 _The tables are now objects in the store, outside git; the records are committed._
@@ -10035,18 +10053,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWMV5GP02Z1T8WZKS7FV · commit
+recorded, not yet checked · run analysis-run_01KE78EWN0A6EMJ3PDEEZ7FEAC · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWMV5GP02Z1T8WZKS7FV
+analysis-run_01KE78EWN0A6EMJ3PDEEZ7FEAC
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWMV5GP02Z1T8WZKS7FV`
+### `latris mature review analysis-run_01KE78EWN0A6EMJ3PDEEZ7FEAC`
 
 ```
-checked analysis-run_01KE78EWMV5GP02Z1T8WZKS7FV · commit ddaa3cb668
+checked analysis-run_01KE78EWN0A6EMJ3PDEEZ7FEAC · commit 73799321c2
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -10070,7 +10088,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWN394HQ7J8G4ERH2HQ0 · 
+assumptions_limitations (dag) · interpret-section_01KE78EWN871TK5EDEP72SQWMM · 
 state=claims_only
 
 Claims
@@ -10091,14 +10109,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWNHMT0Z8RPS6H3XS36K) · commit 
+added variable Grip strength (node_01KE78EWNP2YEHTHTRS2EZ1DYR) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWNJBRH4CQXC5G5RJA0H (causal) · commit fc12750662
+added edge edge_01KE78EWNQE2R17NB2GDR8WDHW (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -10116,7 +10134,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWNKKTHRKD8K4Q3FN833
+correlation at most 0.1 in size  test_01KE78EWNR2DQ7PEYNDRVG0J2F
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -10124,7 +10142,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWNKKTHRKD8K4Q3FN833`
+test_01KE78EWNR2DQ7PEYNDRVG0J2F`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -10143,7 +10161,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWNQE2R17NB2GDR8WDHW
+partial rank correlation at most 0.1 in size  test_01KE78EWNW8DNS5M24V9993BDG
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -10159,32 +10177,32 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWNSYWGDR499FXY3CC8D
+health vanishes  test_01KE78EWNYXQ5T09K7A870P8YY
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWNSYWGDR499FXY3CC8D`
+test_01KE78EWNYXQ5T09K7A870P8YY`
 ```
 
 ### `latris test run`
 
 ```
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWNKKTHRKD8K4Q3FN833
+correlation at most 0.1 in size  test_01KE78EWNR2DQ7PEYNDRVG0J2F
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWNQE2R17NB2GDR8WDHW
+test_01KE78EWNW8DNS5M24V9993BDG
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWNSYWGDR499FXY3CC8D
+Heart health vanishes  test_01KE78EWNYXQ5T09K7A870P8YY
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -10197,19 +10215,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWP1Y51VY45Y78MPMEK5) · commit 6732b4744a
+added variable Income (node_01KE78EWP64CYNFN5BX3KXGGEP) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWP256869K3JPNEP3R9M (causal) · commit b263d5e3a7
+added edge edge_01KE78EWP7VPXJ1SJTK566H0KQ (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWP3PYKWCCZMFXZVS7XY (causal) · commit 190f70fc86
+added edge edge_01KE78EWP8JCNXZ1MSSWZND2A8 (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`

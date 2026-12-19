@@ -304,9 +304,9 @@ or leaves out one it can.
 | Committed dataset files | *(arbitrary content)* | `data/files/<name>` |
 | Dataset action log | `DataActionLog` | `data/actions/{dataset_id}.yaml` |
 | Dataset versions | `DatasetVersionLibrary` | `data/versions.yaml` |
-| Recipes | `Recipe` (its `Step`s inside; one file per recipe) | `data/recipes/<name>.yaml` |
+| Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s; one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
-| Step runs | `StepRun` (one per line; appended, never edited) | `data/runs.jsonl` |
+| Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read) | `data/runs.jsonl` |
 | Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`) | `analysis/runs.jsonl` |
 | Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` |
 | Results hidden from reports | `ReportSelection` | `analysis/report.yaml` |
