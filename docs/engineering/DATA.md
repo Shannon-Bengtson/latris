@@ -234,9 +234,48 @@ rule. Allowed: the store objects of the step's own declared inputs, by their exa
 its code and imports; and what libraries read for themselves (the Python installation, its packages,
 the system's shared data). The rule catches what the runner sees, which is not every read (the table
 above). An isolated run adds a wall around the whole run: nothing from outside the recipe's data is
-there to read. Tracked in
-[#395](https://github.com/Shannon-Bengtson/latris/issues/395) and, for lazy tables,
-[#396](https://github.com/Shannon-Bengtson/latris/issues/396).
+there to read. The rule is tracked in
+[#395](https://github.com/Shannon-Bengtson/latris/issues/395); lazy tables are below.
+
+### A large table, lazily
+
+A table read whole only to keep one year, one region or two columns wastes memory and time, and on a
+machine with a memory limit it fails. So a step can be handed a table **lazily**. It asks in its
+signature, where the rest of its contract is: the data input is annotated as a pyarrow dataset.
+
+```python
+import pyarrow.dataset as ds
+
+
+def one_year(table: ds.Dataset, *, year):
+    """One year's levels, read without the rest."""
+    return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
+```
+
+- **What it is handed** is a scan over the input's Parquet object in the store, and over nothing
+  else: that one file, by its exact path. Only the columns the step selects and the row groups its
+  filter can't rule out are read. A row group is skipped by the smallest and largest value it holds
+  of each column, so a filter saves most on a table stored in the order it filters by.
+- **What asks** is the annotation `pyarrow.dataset.Dataset` on an ordinary parameter, under whatever
+  name the file imports it. An input with any other annotation, or none, is a pandas table of the
+  step's own, as before. An annotation on a setting asks for nothing. The recipe file says nothing
+  about it: its format is unchanged.
+- **What it returns** is a table, like every step: the step turns what it read into pandas.
+- **The record is unchanged by laziness.** An input's fingerprint is the whole table's, however
+  little of it was read, and the output is fingerprinted and stored as any other. A step gives the
+  same output fingerprint lazily and eagerly.
+- **The object is checked first**, like any read from the store: its bytes are re-hashed against
+  their fingerprint before the scan is opened. That reads the file in blocks and keeps none of it.
+- **A dataset** is still read from its committed file
+  ([#363](https://github.com/Shannon-Bengtson/latris/issues/363)), so when a step asks for one lazily
+  its table is put in the store first, once a run, and scanned there. Until datasets live in the
+  store, laziness saves the most on what a step reads from another step.
+- **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
+  stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
+  already used (`operations/recipes.py::ROW_GROUP_ROWS`), now written out, so their bytes are as
+  they were.
+
+Grids are lazy by another route (dask, above); lazy outputs aren't built.
 
 ### The record
 

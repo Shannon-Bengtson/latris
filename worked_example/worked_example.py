@@ -2888,7 +2888,8 @@ def build_example(ex: WorkedExample) -> None:
     _steps_dir = est_root / "data" / "steps"
     _steps_dir.mkdir(parents=True, exist_ok=True)
     (_steps_dir / "survey.py").write_text(
-        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n\n\n'
+        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n'
+        "import pyarrow.dataset as ds\n\n\n"
         "def banded(table, *, width=10):\n"
         '    """Each person\'s age band: the lower edge of a band `width` years wide."""\n'
         '    table["age_band"] = (table["Age"] // width * width).astype("int64")\n'
@@ -2900,10 +2901,14 @@ def build_example(ex: WorkedExample) -> None:
         '    """Each person\'s `column` less the mean of their age band."""\n'
         '    out = table.merge(means, on="age_band", how="left")\n'
         '    out["above_band"] = (out[column] - out["band_mean"]).round(1)\n'
-        "    return out\n",
+        "    return out\n\n\n"
+        "def from_band(table: ds.Dataset, *, lowest, column):\n"
+        '    """`column` for the age bands from `lowest` up. The table is handed lazily: only what is asked for is read."""\n'
+        '    part = table.to_table(columns=["Age", "age_band", column], filter=ds.field("age_band") >= lowest)\n'
+        "    return part.to_pandas()\n",
         encoding="utf-8", newline="")
     from latris.operations import recipes as _recipes
-    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative"],
+    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative", "oldest"],
                            root=est_root, steps=[
         {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10},
          "rationale": "Decades: wide enough that each band holds over a hundred people."},
@@ -2911,6 +2916,8 @@ def build_example(ex: WorkedExample) -> None:
          "params": {"column": "Heart health"}, "key": ["age_band"]},
         {"name": "relative", "run": "steps/survey.py:against_band", "inputs": {"table": "banded", "means": "means"},
          "params": {"column": "Heart health"}},
+        {"name": "oldest", "run": "steps/survey.py:from_band", "inputs": {"table": "banded"},
+         "params": {"lowest": 60, "column": "Heart health"}},
     ])
     ex.run(["data", "recipe", "list"])
     ex.run(["data", "recipe", "show", "heart-by-age"])
@@ -2920,7 +2927,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A run hands each step its inputs as tables, stores what it returns in the data store and records "
             "it in data/runs.jsonl: the fingerprint of each input and of the output, the settings, the rows and "
             "each column's statistics. A table's fingerprint is over its names, types and values, so running "
-            "again gives the same ones.")
+            "again gives the same ones. The last step asks for its table lazily, by annotating the input as a "
+            "pyarrow dataset: it is handed a scan over the stored table and reads only the columns and rows it "
+            "keeps. Its record is like any other, and its input's fingerprint is the whole table's.")
     ex.run(["data", "run", "heart-by-age"])
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
     ex.note("The tables are now objects in the store, outside git; the records are committed.")

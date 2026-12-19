@@ -94,7 +94,9 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
 is the one operation with `route=None` (`tests/test_operation_parity.py::NO_ROUTE`): don't give it, or
-anything else that executes a step, a route. Each step's output goes to the store as Parquet and a
+anything else that executes a step, a route. A data input annotated as a pyarrow dataset is handed lazily,
+as a scan over its one object in the store (`_lazy_inputs`, `_scan`); the record is the same either way, so
+never record or fingerprint anything by how an input was handed. Each step's output goes to the store as Parquet and a
 `StepRun` is appended to `data/runs.jsonl` (never edited). A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
 fingerprints stop matching. Design: `docs/engineering/DATA.md`.
