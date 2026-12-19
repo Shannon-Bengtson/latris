@@ -181,3 +181,108 @@ command(recipe_app, "data.recipe.list", human=_recipes)
 command(recipe_app, "data.recipe.show", human=_recipe)
 command(recipe_app, "data.recipe.check", human=_recipe_check)
 command(app, "data.run", human=_ran)
+
+
+# ---------- seeing a step ----------
+
+
+def _short(value: Any) -> str:
+    """A statistic to four significant figures, as the report writes one (``--json`` has it in full)."""
+    from latris.exporters.md import fmt
+    from latris.exporters.step_view import number
+
+    return fmt(value) if isinstance(value, float) else number(value)
+
+
+def _stats_table(columns: list[Any]) -> Table:
+    t = Table(show_header=True, header_style="bold")
+    for col in ("Column", "Type", "Missing", "Distinct", "Min", "Max", "Mean", "Spread"):
+        t.add_column(col, overflow="fold")  # a narrow terminal wraps a number; it never cuts one short
+    for c in columns:
+        t.add_row(escape(c.name), escape(c.type), str(c.missing), str(c.distinct),
+                  *(escape(_short(v)) for v in (c.minimum, c.maximum, c.mean, c.std)))
+    return t
+
+
+def _table_shown(title: str, table: Any) -> None:
+    from latris.exporters.step_view import number
+
+    console.print(f"[bold]{escape(title)}[/bold] — {table.rows} rows, {len(table.columns)} columns "
+                  f"[green](every row)[/green] [dim]{table.fingerprint[:19]}…[/dim]")
+    console.print(_stats_table(table.columns))
+    sample = table.sample
+    if not sample.rows:
+        return
+    label = "every row" if sample.complete else "a sample"
+    console.print(f"  rows [yellow]({label})[/yellow]: {escape(sample.how)}")
+    t = Table(show_header=True, header_style="bold")
+    names = [c.name for c in table.columns]
+    for name in names:
+        t.add_column(escape(name), overflow="fold")
+    for row in sample.rows:
+        t.add_row(*(escape(number(row.get(name))) for name in names))
+    console.print(t)
+
+
+def _cell_changes(title: str, cells: list[Any], key: list[str]) -> None:
+    from latris.exporters.step_view import number
+
+    if not cells:
+        return
+    console.print(f"[bold]{title}[/bold] [green](every row)[/green]")
+    t = Table(show_header=True, header_style="bold")
+    for col in (*key, "Column", "Before", "After", "Difference"):
+        t.add_column(escape(col), overflow="fold")
+    for c in cells:
+        t.add_row(*(escape(number(c.key.get(k))) for k in key), escape(c.column),
+                  *(escape(number(v)) for v in (c.before, c.after, c.difference)))
+    console.print(t)
+
+
+def _view(v: Any) -> None:
+    from latris.exporters.step_view import number
+
+    console.print(f"[bold]{escape(v.step)}[/bold] of {escape(v.recipe)} — run [dim]{v.run_id}[/dim], "
+                  f"{v.ran_at.isoformat()}")
+    console.print(escape(v.explanation))
+    if v.failed_since:
+        console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
+                      f"{escape(v.failed_since)}")
+    change = v.change
+    if change is not None:
+        console.print(f"[bold]What changed[/bold] [green](every row)[/green]: {change.rows_before} rows before, "
+                      f"{change.rows_after} after · {change.rows_added} added · {change.rows_removed} removed · "
+                      f"{change.cells_changed} of {change.cells_compared} cells changed"
+                      + (" · the rows are in a different order" if change.row_order_changed else ""))
+        _cell_changes("Largest changes", change.largest, change.key)
+        _cell_changes("Other changes (no size: to or from a missing value, text, dates)", change.other_changes,
+                      change.key)
+        t = Table(show_header=True, header_style="bold")
+        for col in ("Column", "", "Cells changed", "Missing", "Min", "Max", "Mean"):
+            t.add_column(col, overflow="fold")
+
+        def pair(before: Any, after: Any, name: str) -> str:
+            was = _short(getattr(before, name, None))
+            now = _short(getattr(after, name, None))
+            return escape(was if was == now else f"{was} → {now}")
+
+        for c in change.columns:
+            what = c.status if c.status != "in_both" else "key" if c.is_key else ""
+            t.add_row(escape(c.name), what, number(c.cells_changed),
+                      *(pair(c.before, c.after, name) for name in ("missing", "minimum", "maximum", "mean")))
+        console.print("[bold]Columns, before → after[/bold] [green](every row)[/green]")
+        console.print(t)
+        for title, keys, count in (("added", change.added_keys, change.rows_added),
+                                   ("removed", change.removed_keys, change.rows_removed)):
+            if keys:
+                shown = "; ".join(", ".join(f"{k}={number(val)}" for k, val in key.items()) for key in keys)
+                console.print(f"  rows {title} ({count}; the first {len(keys)}): {escape(shown)}")
+    for i in v.inputs:
+        if i.table is None:
+            console.print(f"[bold]Input {escape(i.argument)}[/bold]: [yellow]{escape(i.unavailable or '')}[/yellow]")
+        else:
+            _table_shown(f"Input {i.argument} (from {i.kind} {i.source})", i.table)
+    _table_shown("Output", v.output)
+
+
+command(app, "data.view", human=_view)

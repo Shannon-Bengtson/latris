@@ -1,0 +1,497 @@
+"""A view of what a step did, for tables (#364; docs/engineering/DATA.md → "Seeing each step").
+
+Every expected number here is worked out from the table the test writes, not by the code under test.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from latris.operations import recipes, step_view
+from latris.operations.errors import NotFoundError
+from latris.operations.step_view import KeyNotUniqueError, view_step
+from latris.repo import store
+from latris.repo.layout import ProjectPaths
+
+ROWS = 5000  # "a large table": far more rows than a sample shows
+
+STEPS = '''
+"""Steps for the readings table. Plain functions: nothing here knows about Latris."""
+import pandas as pd
+
+
+def by_value(table):
+    """Largest value first."""
+    return table.sort_values("value", ascending=False)
+
+
+def alter(table, *, row, to):
+    """One cell: the value of reading ``row`` becomes ``to``."""
+    table.loc[table["id"] == row, "value"] = to
+    return table
+
+
+def twice(table):
+    """The first two readings again, at the end."""
+    return pd.concat([table, table.head(2)])
+
+
+def reshape(table):
+    """Drop readings 2 and 3, add reading 9001, blank one note, change one station, add a column."""
+    out = table[~table["id"].isin([2, 3])].copy()
+    out.loc[out["id"] == 10, "note"] = None
+    out.loc[out["id"] == 11, "station"] = "z"
+    out.loc[out["id"] == 12, "value"] = float("nan")
+    extra = pd.DataFrame({"id": [9001], "station": ["new"], "value": [1.5], "note": ["added"]})
+    out = pd.concat([out, extra], ignore_index=True)
+    out["double"] = out["value"] * 2
+    return out.drop(columns=["count"])
+
+
+def renamed(table):
+    return table.rename(columns={"id": "reading"})
+
+
+def as_text(table):
+    table["id"] = table["id"].astype(str)
+    return table
+
+
+def first_of_each(table):
+    return table.drop_duplicates("station")
+
+
+def joined(table, other):
+    return table.merge(other[["id"]], on="id")
+
+
+def made():
+    return pd.DataFrame({"id": [1, 2], "value": [0.5, float("inf")]})
+
+
+def counts_up(table, *, row):
+    table.loc[table["id"] == row, "count"] += 1
+    return table
+
+
+def broken(table):
+    raise KeyError("no column 'snow'")
+'''
+
+
+def _readings() -> pd.DataFrame:
+    """Readings 1..ROWS: the station cycles a, b, c, d; the value is the id times 0.5; the count is big
+    whole numbers, past where a float holds each one exactly."""
+    ids = np.arange(1, ROWS + 1)
+    return pd.DataFrame({
+        "id": ids,
+        "station": np.array(["a", "b", "c", "d"])[(ids - 1) % 4],
+        "value": ids * 0.5,
+        "note": ["n" + str(i) for i in ids],
+        "count": 2**60 + ids,
+    })
+
+
+def _base(base: Path) -> Path:
+    from latris.operations import datasets
+    from latris.operations.init import init_project
+
+    root = base / "proj"
+    init_project(root, statement="What did each step do?")
+    csv = base / "readings.csv"
+    _readings().to_csv(csv, index=False)
+    datasets.upload_dataset(csv, name="readings", root=root)
+    steps = ProjectPaths(root).data_steps_dir
+    steps.mkdir(parents=True)
+    (steps / "readings.py").write_text(STEPS, encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def root(built_once) -> Path:
+    return built_once(_base)
+
+
+def _recipe(root: Path, name: str, *steps: dict[str, Any], output: str | None = None) -> None:
+    recipes.create_recipe(name, datasets={"readings": "readings"}, outputs=[output or steps[-1]["name"]],
+                          root=root, steps=list(steps))
+    outcome, _ = recipes.run(name, root=root)
+    assert outcome.succeeded, [r.error for r in outcome.runs]
+
+
+def _one(root: Path, function: str, *, key: list[str] | None = None, **params: Any) -> step_view.StepView:
+    _recipe(root, "r", {"name": "s", "run": f"steps/readings.py:{function}", "inputs": {"table": "readings"},
+                        "params": params, "key": key or []})
+    return view_step("r", "s", root=root)
+
+
+# ── The output ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_the_output_has_columns_types_rows_statistics_and_a_labelled_sample(root: Path) -> None:
+    view = _one(root, "by_value")
+    out = view.output
+    assert out.rows == ROWS
+    assert [(c.name, c.type) for c in out.columns] == [
+        ("id", "int64"), ("station", "string"), ("value", "float64"), ("note", "string"), ("count", "int64")]
+    value = next(c for c in out.columns if c.name == "value")
+    # 0.5, 1.0, … 2500.0: the mean of 1..5000 is 2500.5, halved.
+    assert (value.minimum, value.maximum, value.mean, value.missing, value.distinct) == (0.5, 2500.0, 1250.25, 0, ROWS)
+    assert out.fingerprint.startswith("sha256:")
+    sample = out.sample
+    assert sample.sampled is True and (sample.shown, sample.of, sample.complete) == (10, ROWS, False)
+    assert "first 10 of 5000 rows" in sample.how
+    assert [row["id"] for row in sample.rows] == list(range(ROWS, ROWS - 10, -1))  # sorted: largest first
+    assert sample.rows[0] == {"id": 5000, "station": "d", "value": 2500.0, "note": "n5000", "count": 2**60 + 5000}
+    assert (view.run_id.startswith("data-run_"), view.step, view.recipe) == (True, "s", "r")
+
+
+def test_a_sample_never_changes_a_count_or_a_statistic(root: Path) -> None:
+    _recipe(root, "r", {"name": "s", "run": "steps/readings.py:alter", "inputs": {"table": "readings"},
+                        "params": {"row": 4321, "to": -1.0}, "key": ["id"]})
+    few = view_step("r", "s", sample=0, listed=1, root=root)
+    many = view_step("r", "s", sample=1000, listed=1000, root=root)
+    assert few.output.sample.rows == [] and len(many.output.sample.rows) == 1000
+    assert few.output.columns == many.output.columns and few.output.rows == many.output.rows
+    assert few.change is not None and many.change is not None
+    counts = {"rows_added", "rows_removed", "rows_matched", "cells_changed", "cells_compared", "columns"}
+    assert few.change.model_dump(include=counts) == many.change.model_dump(include=counts)
+    assert few.change.largest == many.change.largest  # one change: the list of one holds it
+    with pytest.raises(ValueError, match="sample is 1001"):
+        view_step("r", "s", sample=1001, root=root)
+    with pytest.raises(ValueError, match="listed is -1"):
+        view_step("r", "s", listed=-1, root=root)
+
+
+def test_it_says_which_parts_are_exact_and_which_a_sample(root: Path) -> None:
+    view = _one(root, "alter", key=["id"], row=7, to=0.0)
+    assert view.sampled == ["output.sample", "inputs[].table.sample"]
+    assert {"output.rows", "output.columns", "change.cells_changed", "change.largest",
+            "change.rows_added"} <= set(view.whole_table)
+    assert not set(view.sampled) & set(view.whole_table)
+    side = _one_more(root, "by_value")
+    assert not [part for part in side.whole_table if part.startswith("change.")]
+
+
+def _one_more(root: Path, function: str) -> step_view.StepView:
+    recipes.create_recipe("r2", datasets={"readings": "readings"}, outputs=["s"], root=root, steps=[
+        {"name": "s", "run": f"steps/readings.py:{function}", "inputs": {"table": "readings"}}])
+    assert recipes.run("r2", root=root)[0].succeeded
+    return view_step("r2", "s", root=root)
+
+
+# ── Change, or side by side ────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_sorted_table_shows_no_change_with_a_key(root: Path) -> None:
+    view = _one(root, "by_value", key=["id"])
+    change = view.change
+    assert view.comparison == "change" and change is not None
+    assert (change.rows_added, change.rows_removed, change.cells_changed) == (0, 0, 0)
+    assert (change.rows_before, change.rows_after, change.rows_matched) == (ROWS, ROWS, ROWS)
+    assert change.cells_compared == ROWS * 4  # every column but the key
+    assert change.largest == [] and change.other_changes == []
+    assert change.row_order_changed is True  # every row moved, and that is all
+    assert all(c.cells_changed == 0 and c.before == c.after for c in change.columns)
+
+
+def test_a_sorted_table_is_side_by_side_without_a_key_and_not_called_a_change(root: Path) -> None:
+    view = _one(root, "by_value")
+    assert view.comparison == "side_by_side" and view.change is None
+    assert "has no key" in view.explanation and "not a view of what changed" in view.explanation
+    (only,) = view.inputs
+    assert (only.argument, only.source, only.kind) == ("table", "readings", "dataset")
+    assert only.table is not None and only.table.rows == view.output.rows == ROWS
+    assert only.table.sample.rows[0]["id"] == 1 and view.output.sample.rows[0]["id"] == ROWS
+    assert only.table.fingerprint != view.output.fingerprint  # same rows, another order: another table
+
+
+def test_one_altered_cell_in_a_large_table_is_first_in_the_largest_changes(root: Path) -> None:
+    # Reading 4321 is far past any sample; its value was 2160.5.
+    view = _one(root, "alter", key=["id"], row=4321, to=-1.0)
+    change = view.change
+    assert change is not None
+    assert (change.cells_changed, change.rows_added, change.rows_removed) == (1, 0, 0)
+    first = change.largest[0]
+    assert (first.key, first.column, first.before, first.after, first.difference) == (
+        {"id": 4321}, "value", 2160.5, -1.0, -2161.5)
+    assert len(change.largest) == 1
+    assert {c.name: c.cells_changed for c in change.columns} == {
+        "id": 0, "station": 0, "value": 1, "note": 0, "count": 0}
+    assert 4321 not in [row["id"] for row in view.output.sample.rows]  # the sample would have missed it
+    value = next(c for c in change.columns if c.name == "value")
+    assert value.before is not None and value.after is not None
+    assert (value.before.minimum, value.after.minimum) == (0.5, -1.0)
+    assert change.row_order_changed is False
+
+
+def test_the_largest_changes_are_ranked_over_the_whole_table(root: Path) -> None:
+    _recipe(root, "r",
+            {"name": "one", "run": "steps/readings.py:alter", "inputs": {"table": "readings"},
+             "params": {"row": 5, "to": 3.5}},  # was 2.5: a change of 1
+            {"name": "two", "run": "steps/readings.py:alter", "inputs": {"table": "one"},
+             "params": {"row": 4000, "to": 0.0}},  # was 2000: a change of 2000
+            {"name": "three", "run": "steps/readings.py:alter", "inputs": {"table": "two"},
+             "params": {"row": 2000, "to": 1100.0}, "key": ["id"]})  # was 1000: a change of 100
+    last = view_step("r", "three", root=root).change
+    assert last is not None and [c.key for c in last.largest] == [{"id": 2000}]  # against its own input alone
+    assert view_step("r", "three", root=root).inputs[0].kind == "step"
+    recipes.create_recipe("whole", datasets={"readings": "readings"}, outputs=["all"], root=root, steps=[
+        {"name": "all", "run": "steps/readings.py:reshape", "inputs": {"table": "readings"}, "key": ["id"]}])
+    assert recipes.run("whole", root=root)[0].succeeded
+    listed = view_step("whole", "all", listed=1, root=root).change
+    assert listed is not None and listed.cells_changed == 3 and len(listed.other_changes) == 1
+
+
+def test_rows_added_and_removed_columns_and_changes_with_no_size(root: Path) -> None:
+    change = _one(root, "reshape", key=["id"]).change
+    assert change is not None
+    assert (change.rows_before, change.rows_after) == (ROWS, ROWS - 1)
+    assert (change.rows_added, change.rows_removed, change.rows_matched) == (1, 2, ROWS - 2)
+    assert change.added_keys == [{"id": 9001}] and change.removed_keys == [{"id": 2}, {"id": 3}]
+    assert change.cells_compared == (ROWS - 2) * 3  # station, value, note: in both, and not the key
+    assert change.cells_changed == 3
+    assert change.largest == []  # a value that went missing has no size
+    assert [(c.key, c.column, c.before, c.after, c.difference) for c in change.other_changes] == [
+        ({"id": 10}, "note", "n10", None, None),
+        ({"id": 11}, "station", "c", "z", None),
+        ({"id": 12}, "value", 6.0, None, None),
+    ]
+    by_name = {c.name: c for c in change.columns}
+    assert (by_name["double"].status, by_name["double"].cells_changed, by_name["double"].before) == ("added", None, None)
+    assert (by_name["count"].status, by_name["count"].after) == ("removed", None)
+    assert by_name["id"].is_key and by_name["id"].cells_changed == 0
+    assert by_name["value"].after is not None and by_name["value"].after.missing == 1
+
+
+def test_a_whole_number_past_what_a_float_holds_is_compared_exactly(root: Path) -> None:
+    change = _one(root, "counts_up", key=["id"], row=77).change
+    assert change is not None and change.cells_changed == 1
+    (only,) = change.largest
+    assert (only.key, only.before, only.after, only.difference) == ({"id": 77}, 2**60 + 77, 2**60 + 78, 1)
+
+
+# ── A key that doesn't fit ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_key_that_is_not_unique_is_refused_with_the_duplicates_named(root: Path) -> None:
+    _recipe(root, "r", {"name": "s", "run": "steps/readings.py:twice", "inputs": {"table": "readings"},
+                        "key": ["id"]})
+    with pytest.raises(KeyNotUniqueError) as refused:
+        view_step("r", "s", root=root)
+    assert refused.value.duplicates == [({"id": 1}, 2), ({"id": 2}, 2)]
+    said = str(refused.value)
+    assert "doesn't identify a row of the step's output" in said
+    assert "id=1 (2 rows); id=2 (2 rows)" in said
+
+
+def test_a_key_of_several_columns_names_each_duplicate_once(root: Path) -> None:
+    _recipe(root, "r", {"name": "s", "run": "steps/readings.py:twice", "inputs": {"table": "readings"},
+                        "key": ["station", "value"]})
+    with pytest.raises(KeyNotUniqueError, match=r"station='a', value=0\.5 \(2 rows\); station='b', value=1\.0"):
+        view_step("r", "s", root=root)
+
+
+def test_a_key_the_output_does_not_have_is_refused(root: Path) -> None:
+    _recipe(root, "r", {"name": "s", "run": "steps/readings.py:by_value", "inputs": {"table": "readings"},
+                        "key": ["reading"]})
+    with pytest.raises(ValueError, match="the key names 'reading', which the step's output doesn't have"):
+        view_step("r", "s", root=root)
+
+
+@pytest.mark.parametrize(("function", "key", "why"), [
+    ("renamed", "reading", "the input has no column 'reading'"),
+    ("as_text", "id", "the key's type differs between input and output: id (int64 in the input, string in the"),
+    ("first_of_each", "station", "doesn't identify a row of the input: more than one row has station='a' (1250 rows)"),
+])
+def test_a_key_that_cannot_match_the_input_is_side_by_side_saying_why(root: Path, function: str, key: str,
+                                                                    why: str) -> None:
+    view = _one(root, function, key=[key])
+    assert view.comparison == "side_by_side" and view.change is None
+    assert why in view.explanation and "rows not matched" in view.explanation
+
+
+def test_a_missing_key_value_matches_a_missing_one() -> None:
+    before = pd.DataFrame({"k": ["a", None, "c"], "v": [1.0, 2.0, 3.0]})
+    after = pd.DataFrame({"k": [None, "c", "d"], "v": [2.0, 30.0, 4.0]})
+    change = step_view._change("table", before, after, ["k"], 10)
+    assert (change.rows_matched, change.rows_added, change.rows_removed, change.cells_changed) == (2, 1, 1, 1)
+    assert [(c.key, c.difference) for c in change.largest] == [({"k": "c"}, 27.0)]
+    assert change.added_keys == [{"k": "d"}] and change.removed_keys == [{"k": "a"}]
+
+
+def test_values_are_compared_as_values_whatever_holds_them() -> None:
+    before = pd.DataFrame({
+        "k": [1, 2, 3, 4],
+        "n": pd.array([1, 2, None, 4], dtype="Int64"),
+        "f": [1.0, np.nan, np.inf, 4.0],
+        "c": pd.Categorical(["u", "v", "u", "v"]),
+        "t": pd.to_datetime(["2020-01-01", "2020-01-02", "2020-01-03", None]),
+        "b": [True, False, True, False],
+    })
+    after = pd.DataFrame({
+        "k": [1, 2, 3, 4],
+        "n": [1.0, 2.5, np.nan, 4.0],  # whole numbers became fractions: 2 → 2.5 is the one change
+        "f": [1.0, np.nan, -np.inf, 5.0],
+        "c": ["u", "v", "w", "v"],  # a category is its value
+        "t": pd.to_datetime(["2020-01-01", "2020-01-02", "2021-01-03", None]),
+        "b": [True, False, False, False],
+    })
+    change = step_view._change("table", before, after, ["k"], 10)
+    assert {c.name: c.cells_changed for c in change.columns} == {"k": 0, "n": 1, "f": 2, "c": 1, "t": 1, "b": 1}
+    assert {c.name: (c.type_before, c.type_after) for c in change.columns}["c"] == ("category[string]", "string")
+    # f: 4 → 5 has a size; +inf → -inf is infinitely far, so it is first, with no finite difference to give.
+    assert [(c.key["k"], c.column, c.before, c.after, c.difference) for c in change.largest] == [
+        (3, "f", "inf", "-inf", None), (4, "f", 4.0, 5.0, 1.0), (2, "n", 2, 2.5, 0.5)]
+    assert [(c.key["k"], c.column) for c in change.other_changes] == [(3, "c"), (3, "t"), (3, "b")]
+    assert change.other_changes[1].before == "2020-01-03T00:00:00"
+
+
+# ── Other shapes of step ───────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_step_reading_two_tables_is_side_by_side_with_both(root: Path) -> None:
+    _recipe(root, "r",
+            {"name": "sorted", "run": "steps/readings.py:by_value", "inputs": {"table": "readings"}},
+            {"name": "both", "run": "steps/readings.py:joined", "inputs": {"table": "readings", "other": "sorted"},
+             "key": ["id"]})
+    view = view_step("r", "both", root=root)
+    assert view.comparison == "side_by_side" and view.change is None and "reads 2 tables" in view.explanation
+    assert [(i.argument, i.kind, i.table is not None) for i in view.inputs] == [
+        ("table", "dataset", True), ("other", "step", True)]
+
+
+def test_a_step_reading_nothing_shows_its_output_alone(root: Path) -> None:
+    recipes.create_recipe("r", outputs=["s"], root=root, steps=[{"name": "s", "run": "steps/readings.py:made"}])
+    assert recipes.run("r", root=root)[0].succeeded
+    view = view_step("r", "s", root=root)
+    assert view.comparison == "output_only" and view.inputs == [] and view.change is None
+    assert view.output.sample.complete and view.output.sample.how == "every row (2)"
+    assert view.output.sample.rows == [{"id": 1, "value": 0.5}, {"id": 2, "value": "inf"}]  # not a missing value
+
+
+def test_a_step_is_found_by_its_id_and_an_unknown_one_says_what_there_is(root: Path) -> None:
+    view = _one(root, "by_value")
+    assert view_step("r", view.step_id, root=root).run_id == view.run_id
+    with pytest.raises(NotFoundError, match=r"recipe 'r' has no step 'nope' \(steps: s\)"):
+        view_step("r", "nope", root=root)
+    with pytest.raises(NotFoundError, match="no recipe 'nope'"):
+        view_step("nope", "s", root=root)
+
+
+# ── Which run, and when its tables aren't there ────────────────────────────────────────────────────────
+
+
+def test_a_step_that_never_ran_says_to_run_the_recipe(root: Path) -> None:
+    recipes.create_recipe("r", datasets={"readings": "readings"}, outputs=["s"], root=root, steps=[
+        {"name": "s", "run": "steps/readings.py:broken", "inputs": {"table": "readings"}}])
+    with pytest.raises(ValueError, match=r"has no run to show: run the recipe first \(latris data run r\)"):
+        view_step("r", "s", root=root)
+    assert not recipes.run("r", root=root)[0].succeeded
+    with pytest.raises(ValueError, match=r"has no run to show \(its last run failed: KeyError"):
+        view_step("r", "s", root=root)
+
+
+def test_the_newest_successful_run_is_shown_and_a_later_failure_is_said(root: Path) -> None:
+    first = _one(root, "alter", key=["id"], row=1, to=9.0)
+    assert first.failed_since is None
+    assert recipes.run("r", root=root)[0].succeeded
+    second = view_step("r", "s", root=root)
+    assert second.run_id != first.run_id and second.ran_at >= first.ran_at
+    file = ProjectPaths(root).data_steps_dir / "readings.py"
+    file.write_text(file.read_text(encoding="utf-8").replace('table["id"] == row, "value"', 'table["idd"] == row, "v"'),
+                    encoding="utf-8")
+    assert not recipes.run("r", root=root)[0].succeeded
+    after = view_step("r", "s", root=root)
+    assert after.run_id == second.run_id and after.failed_since == "KeyError: 'idd'"
+
+
+def test_a_dataset_changed_since_the_run_is_not_passed_off_as_what_the_step_read(root: Path) -> None:
+    from latris.operations import datasets
+
+    view = _one(root, "alter", key=["id"], row=1, to=9.0)
+    assert view.comparison == "change"
+    file = root / datasets.get_dataset("readings", root=root).location
+    file.write_text(file.read_text(encoding="utf-8").replace("n5000", "edited"), encoding="utf-8")
+    after = view_step("r", "s", root=root)
+    assert after.comparison == "output_only" and after.change is None
+    assert "has changed since this run" in after.explanation
+    assert after.inputs[0].table is None and "has changed since this run" in (after.inputs[0].unavailable or "")
+    assert after.output == view.output
+
+
+def test_an_output_the_store_does_not_hold_or_no_longer_matches_is_refused(root: Path) -> None:
+    _one(root, "by_value")
+    stored_as = recipes.list_runs(root=root)[-1].stored_as
+    assert stored_as is not None
+    target = store.path(root, stored_as)
+    kept = target.read_bytes()
+    target.chmod(0o644)
+    target.write_bytes(kept[:-1] + bytes([kept[-1] ^ 1]))
+    with pytest.raises(ValueError, match="no longer match their fingerprint"):
+        view_step("r", "s", root=root)
+    target.unlink()
+    with pytest.raises(ValueError, match=r"the data store doesn't hold it .* Run the recipe again \(latris data run r\)"):
+        view_step("r", "s", root=root)
+
+
+def test_a_view_runs_no_step_and_changes_nothing(root: Path) -> None:
+    import subprocess
+
+    _one(root, "alter", key=["id"], row=1, to=9.0)
+    file = ProjectPaths(root).data_steps_dir / "readings.py"
+    file.write_text("raise SystemExit('a view must not import a step')\n", encoding="utf-8")
+    subprocess.run(["git", "commit", "-qam", "break the step"], cwd=root, check=True)
+    before = (len(recipes.list_runs(root=root)), store.status(root).objects)
+    view = view_step("r", "s", root=root)
+    assert view.comparison == "change"
+    assert (len(recipes.list_runs(root=root)), store.status(root).objects) == before
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True)
+    assert status.stdout == ""
+
+
+# ── A property: the change agrees with a row-by-row reading ────────────────────────────────────────────
+
+from hypothesis import given  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+
+from tests.properties import PROPERTY  # noqa: E402
+
+_VALUE = st.one_of(st.none(), st.sampled_from([0.0, 1.0, -2.5, 1e12, float("inf")]))
+_TEXT = st.one_of(st.none(), st.sampled_from(["a", "b", ""]))
+_ROW = st.tuples(_VALUE, _TEXT)
+
+
+@PROPERTY
+@given(before=st.dictionaries(st.integers(0, 12), _ROW, max_size=10),
+       after=st.dictionaries(st.integers(0, 12), _ROW, max_size=10), seed=st.integers(0, 5))
+def test_the_change_agrees_with_reading_the_two_tables_row_by_row(
+        before: dict[int, tuple[float | None, str | None]], after: dict[int, tuple[float | None, str | None]],
+        seed: int) -> None:
+    """Whatever the rows and their order: the counts are those of a plain loop over the keys, and the
+    largest changes are in order of size."""
+    def table(rows: dict[int, tuple[float | None, str | None]], order: int) -> pd.DataFrame:
+        keys = sorted(rows, key=lambda k: (k * (order + 1)) % 7)  # some other order each time
+        return pd.DataFrame({"k": pd.array(keys, dtype="int64"),
+                             "v": pd.array([rows[k][0] for k in keys], dtype="float64"),
+                             "t": pd.array([rows[k][1] for k in keys], dtype="object")})
+
+    change = step_view._change("table", table(before, seed), table(after, seed + 1), ["k"], 1000)
+    both = sorted(set(before) & set(after))
+    assert (change.rows_added, change.rows_removed, change.rows_matched) == (
+        len(set(after) - set(before)), len(set(before) - set(after)), len(both))
+    changed_v = [k for k in both if before[k][0] != after[k][0]]
+    changed_t = [k for k in both if before[k][1] != after[k][1]]
+    assert {c.name: c.cells_changed for c in change.columns} == {"k": 0, "v": len(changed_v), "t": len(changed_t)}
+    assert change.cells_changed == len(changed_v) + len(changed_t) and change.cells_compared == 2 * len(both)
+    sized = [k for k in changed_v if before[k][0] is not None and after[k][0] is not None]
+    assert sorted(c.key["k"] for c in change.largest) == sorted(sized)
+    sizes = [abs(after[c.key["k"]][0] - before[c.key["k"]][0]) for c in change.largest]  # type: ignore[operator]
+    assert sizes == sorted(sizes, reverse=True)
+    assert len(change.largest) + len(change.other_changes) == change.cells_changed
+    assert sorted(k["k"] for k in change.added_keys) == sorted(set(after) - set(before))

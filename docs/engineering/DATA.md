@@ -2,7 +2,8 @@
 
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
 issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
-(`latris data recipe`, `latris data run`); a step's fingerprint doesn't cover its code or environment
+(`latris data recipe`, `latris data run`), and a table step's view (`latris data view`: its output, and what
+it changed where its key matches rows); a step's fingerprint doesn't cover its code or environment
 yet, and nothing is reused from the store. What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
@@ -292,6 +293,27 @@ Views go by data type, not by operation.
 
 The library computes what a view shows and writes it as a file anyone can open; an app draws it its
 own way.
+
+**For tables this is `latris data view <recipe> <step>`** (`operations/step_view.py`; the route
+`GET /api/data/recipes/{recipe}/steps/{step}/view`; `--html` for the file). It reads the newest successful
+run's record and the tables that run stored, and runs nothing. What it settles that the list above leaves
+open:
+
+- **The change is against one input.** A step that reads several tables has them side by side with its
+  output.
+- **A key must identify a row of the output**, since that is what a step's `key` says: a key that names
+  more than one is refused, with the duplicated keys named. A key that can't match the *input's* rows (no
+  such column there, another type, more than one row with one key, as before a step that removes
+  duplicates) gives side by side, saying why.
+- **A cell is changed when its value is**: a missing value equals a missing one and nothing else; two
+  numbers of one type are compared exactly at that type; a category is its value. A column's type
+  changing is said on the column, not counted as a change to each cell.
+- **Largest means the largest absolute difference between two numbers**, ranked over every changed cell
+  of the whole table. A change with no size (to or from a missing value, text, a date) is listed apart, in
+  row order.
+- **The input must be the table the run read**: a step's stored output with the recorded fingerprint, or
+  the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
+- **The sample is the first rows**, in the table's order.
 
 ## Trust
 

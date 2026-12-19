@@ -1,0 +1,655 @@
+"""A view of what a step did, for tables (docs/engineering/DATA.md → "Seeing each step").
+
+``view_step`` reads the newest successful run of a step from ``data/runs.jsonl`` and the table that run
+stored, and says:
+
+- **the output**: its columns and types, how many rows, each column's statistics, and a sample of rows;
+- **the change**, when the step reads one table and has a ``key`` that identifies a row in both: rows added
+  and removed, cells changed (how many, per column), each column's statistics before and after, and the
+  largest changes with their keys;
+- otherwise the input and the output **side by side**, which is not called a change: a sorted table has the
+  same shape and every row has moved.
+
+**Exact and sampled are kept apart.** Counts, statistics and the lists of changes are computed over every
+row. Only the rows shown (``TableSample``) are a sample, and they say so. ``StepView.whole_table`` and
+``StepView.sampled`` name which parts are which.
+
+Nothing here runs a step's code or imports a step's file: a view reads records and stored tables, so a
+server can give one. The models are what the command prints as JSON and the route answers.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+
+from pydantic import Field
+
+from latris.schema._base import SchemaModel
+from latris.schema.recipes import ColumnSummary
+
+if TYPE_CHECKING:
+    import numpy as np
+    import pandas as pd
+
+    from latris.repo.layout import ProjectPaths
+    from latris.schema.recipes import Recipe, Step, StepRun
+
+SAMPLE_ROWS = 10  # rows shown of each table, unless asked otherwise
+LISTED = 10  # changes listed, unless asked otherwise
+MOST = 1000  # the most of either that can be asked for
+_NAMED = 5  # duplicated keys named in a refusal
+
+# One value of a table as JSON holds it: a missing value is None, a date or a duration its ISO text, and an
+# infinite number the text "inf" or "-inf" (JSON has no infinity, and it isn't a missing value).
+Cell = bool | int | float | str | None
+
+Comparison = Literal["change", "side_by_side", "output_only"]
+
+
+class _Shown(SchemaModel):
+    """A response-only shape: strict, and its fields with a default are always sent."""
+
+
+class TableSample(_Shown):
+    """Some rows of a table, for a person to look at. Never what a count or a statistic is computed from.
+
+    ``rows`` are the first ``shown`` of the table's ``of`` rows, in the table's order; ``complete`` is True
+    when that is every row."""
+
+    sampled: Literal[True] = True
+    how: str
+    shown: int
+    of: int
+    complete: bool
+    rows: list[dict[str, Cell]]
+
+
+class StepTable(_Shown):
+    """A table: its fingerprint, how many rows, each column's type and statistics over every row, and a
+    sample of its rows."""
+
+    fingerprint: str
+    rows: int
+    columns: list[ColumnSummary]
+    sample: TableSample
+
+
+class InputView(_Shown):
+    """One table the step read: the function's argument, the dataset or step it came from, its fingerprint
+    as the run recorded it, and the table. ``table`` is None when the table as the run read it can't be
+    shown, and ``unavailable`` says why."""
+
+    argument: str
+    source: str
+    kind: Literal["dataset", "step"]
+    fingerprint: str
+    table: StepTable | None = None
+    unavailable: str | None = None
+
+
+class ColumnChange(_Shown):
+    """What happened to one column. ``cells_changed`` counts, over the rows in both tables, the cells whose
+    value differs (None for a column only one table has; a key column is 0, rows being matched on it).
+    ``before`` and ``after`` are the column's statistics over every row of the input and of the output."""
+
+    name: str
+    status: Literal["in_both", "added", "removed"]
+    is_key: bool
+    type_before: str | None = None
+    type_after: str | None = None
+    cells_changed: int | None = None
+    before: ColumnSummary | None = None
+    after: ColumnSummary | None = None
+
+
+class CellChange(_Shown):
+    """One changed cell: the key of its row, its column, and its value before and after. ``difference`` is
+    after less before for two numbers (None when either is missing, isn't a number, or is infinite)."""
+
+    key: dict[str, Cell]
+    column: str
+    before: Cell
+    after: Cell
+    difference: int | float | None = None
+
+
+class TableChange(_Shown):
+    """What a step changed in a table, rows matched by ``key``. Every count is over the whole table.
+
+    ``largest`` lists the changes between two numbers, the largest absolute difference first, and
+    ``other_changes`` the first changes that have no size (to or from a missing value, text, dates), in the
+    output's row order; each holds at most ``listed`` and ``cells_changed`` is how many there are in all.
+    ``added_keys`` and ``removed_keys`` are the first ``listed`` of each, in their table's order."""
+
+    input: str  # the argument the change is against
+    key: list[str]
+    rows_before: int
+    rows_after: int
+    rows_matched: int
+    rows_added: int
+    rows_removed: int
+    row_order_changed: bool  # the rows in both are in a different order
+    cells_compared: int
+    cells_changed: int
+    columns: list[ColumnChange]
+    listed: int
+    largest: list[CellChange]
+    other_changes: list[CellChange]
+    added_keys: list[dict[str, Cell]]
+    removed_keys: list[dict[str, Cell]]
+
+
+class StepView(_Shown):
+    """What a step did in its newest successful run (``run_id``).
+
+    ``comparison`` says what is shown beside the output: ``change`` (rows matched by the step's key),
+    ``side_by_side`` (the inputs beside the output, not matched) or ``output_only``; ``explanation`` says why, in
+    words. ``failed_since`` holds the error of a newer run of the step that failed, when there is one: the
+    view is then of the run before it. ``whole_table`` names the parts computed over every row and
+    ``sampled`` the parts that are a sample."""
+
+    recipe: str
+    step: str
+    step_id: str
+    run_id: str
+    ran_at: datetime
+    recipe_commit: str
+    key: list[str]
+    comparison: Comparison
+    explanation: str
+    failed_since: str | None = None
+    output: StepTable
+    inputs: list[InputView] = Field(default_factory=list)
+    change: TableChange | None = None
+    whole_table: list[str]
+    sampled: list[str]
+
+
+class KeyNotUniqueError(ValueError):
+    """A step's key names more than one row of its output. ``duplicates`` are the first few such keys, each
+    with how many rows have it."""
+
+    def __init__(self, message: str, duplicates: list[tuple[dict[str, Cell], int]]) -> None:
+        self.duplicates = duplicates
+        super().__init__(message)
+
+
+# ── Values as JSON holds them ──────────────────────────────────────────────────────────────────────────
+
+
+def _cell(value: Any) -> Cell:
+    import math
+
+    import numpy as np
+    import pandas as pd
+
+    if value is None or value is pd.NA or value is pd.NaT:
+        return None
+    if isinstance(value, bool | np.bool_):
+        return bool(value)
+    if isinstance(value, int | np.integer):
+        return int(value)
+    if isinstance(value, float | np.floating):
+        number = float(value)
+        if math.isnan(number):
+            return None
+        return number if math.isfinite(number) else ("inf" if number > 0 else "-inf")
+    if isinstance(value, pd.Timestamp | pd.Timedelta):
+        return value.isoformat()
+    return value if isinstance(value, str) else str(value)
+
+
+def _values(column: pd.Series) -> list[Any]:
+    """The column's values as Python objects, a missing one as it comes (``_cell`` makes it None)."""
+    return column.astype(object).tolist()
+
+
+def _rows(table: pd.DataFrame) -> list[dict[str, Cell]]:
+    columns = {name: [_cell(v) for v in _values(table[name])] for name in table.columns}
+    return [{name: values[i] for name, values in columns.items()} for i in range(len(table))]
+
+
+def _plain(table: pd.DataFrame) -> pd.DataFrame:
+    """*table* with each category column as a column of its values: a category is its value."""
+    import pandas as pd
+
+    from latris.operations._table_identity import _category_values
+
+    out = table.copy(deep=False)
+    for name in table.columns:
+        if isinstance(table[name].dtype, pd.CategoricalDtype):
+            out[name] = _category_values(table[name]).set_axis(table.index)
+    return out
+
+
+def _table_view(table: pd.DataFrame, fingerprint: str, sample: int) -> StepTable:
+    from latris.operations.recipes import summarise
+
+    shown = min(sample, len(table))
+    every = shown == len(table)
+    how = (f"every row ({len(table)})" if every
+           else f"the first {shown} of {len(table)} rows, in the table's order")
+    return StepTable(
+        fingerprint=fingerprint, rows=len(table), columns=summarise(table),
+        sample=TableSample(how=how, shown=shown, of=len(table), complete=every,
+                           rows=_rows(_plain(table.head(shown)))),
+    )
+
+
+# ── Finding the run and its tables ─────────────────────────────────────────────────────────────────────
+
+
+def _step(recipe: Recipe, name: str) -> Step:
+    from latris.operations.errors import NotFoundError
+
+    for match in (lambda s: s.id == name, lambda s: s.name == name):
+        found = [s for s in recipe.steps if match(s)]
+        if found:
+            return found[0]
+    names = ", ".join(s.name for s in recipe.steps) or "none"
+    raise NotFoundError(f"recipe {recipe.name!r} has no step {name!r} (steps: {names})")
+
+
+def _newest_run(runs: list[StepRun], recipe: Recipe, step: Step) -> tuple[StepRun, str | None]:
+    """The newest successful run of *step*, and the error of a failed run after it (None: none failed since)."""
+    own = [r for r in runs if r.step_id == step.id]
+    done = [r for r in own if r.succeeded and r.stored_as and r.output]
+    if not done:
+        raise ValueError(
+            f"step {step.name!r} of recipe {recipe.name!r} has no run to show"
+            + (f" (its last run failed: {own[-1].error})" if own else "")
+            + f": run the recipe first (latris data run {recipe.name})"
+        )
+    newest = done[-1]
+    later = own[own.index(newest) + 1:]
+    return newest, (later[-1].error or "it failed") if later and not later[-1].succeeded else None
+
+
+def _stored(paths: ProjectPaths, stored_as: str) -> pd.DataFrame:
+    """A stored table; ``LookupError`` or ``ValueError`` in words when the store can't give it."""
+    from latris.operations.recipes import _from_store
+    from latris.repo import store
+
+    try:
+        return _from_store(paths.root, stored_as)
+    except store.MissingObjectError:
+        raise LookupError(f"the data store doesn't hold it ({stored_as}): it was stored on another "
+                          "machine, or removed") from None
+    except store.CorruptObjectError:
+        raise ValueError(f"its bytes in the data store no longer match their fingerprint ({stored_as})") from None
+
+
+def _input_table(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], source: str,
+                 fingerprint: str) -> tuple[pd.DataFrame | None, str | None]:
+    """The table a run read from *source*, as it was then (its fingerprint is *fingerprint*); or why it
+    can't be shown."""
+    from latris.operations._table_identity import TableTypeError, table_fingerprint
+    from latris.operations.recipes import _dataset_table
+
+    if source in recipe.datasets:
+        try:
+            table = _dataset_table(paths, recipe.datasets[source])
+            now = table_fingerprint(table)
+        except (LookupError, OSError, ValueError, TableTypeError) as exc:
+            return None, f"dataset {source!r} can't be read ({exc})"
+        if now != fingerprint:
+            return None, (f"dataset {source!r} has changed since this run, so the table the step read isn't "
+                          "there to compare; run the recipe again")
+        return table, None
+    made = [r for r in runs if r.recipe_id == recipe.id and r.succeeded and r.output == fingerprint and r.stored_as
+            and r.step == source]
+    if not made:
+        return None, f"no record of step {source!r} producing the table this run read"
+    try:
+        return _stored(paths, made[-1].stored_as or ""), None
+    except (LookupError, ValueError) as exc:
+        return None, f"the output of step {source!r} that this run read can't be shown: {exc}"
+
+
+# ── The change ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _key_text(key: dict[str, Cell]) -> str:
+    return ", ".join(f"{name}={'(missing)' if value is None else repr(value)}" for name, value in key.items())
+
+
+def _duplicates(table: pd.DataFrame, key: list[str]) -> list[tuple[dict[str, Cell], int]]:
+    """The first few keys more than one row of *table* has, each with how many rows have it. A missing key
+    value counts as a value: two rows with none have the same key."""
+    twice = table.duplicated(subset=key, keep=False).to_numpy()
+    if not twice.any():
+        return []
+    counts = table.loc[twice, key].groupby(key, dropna=False, sort=False).size().head(_NAMED)
+    keys = counts.index.to_frame(index=False)
+    keys.columns = key
+    return list(zip(_rows(keys), (int(n) for n in counts.to_numpy()), strict=True))
+
+
+def _named(duplicates: list[tuple[dict[str, Cell], int]]) -> str:
+    return "; ".join(f"{_key_text(key)} ({count} rows)" for key, count in duplicates)
+
+
+def _base_type(kind: str) -> str:
+    return kind.removeprefix("category[").removesuffix("]")
+
+
+def _is_number(kind: str) -> bool:
+    return _base_type(kind).startswith(("int", "uint", "float"))
+
+
+def _missing(column: pd.Series) -> np.ndarray:
+    """Which rows hold no value; in a float column ``NaN`` is one (as a table's fingerprint has it)."""
+    import numpy as np
+    from pandas.api import types as t
+
+    missing = column.isna().to_numpy(dtype=bool)
+    if t.is_float_dtype(column.dtype):
+        missing = missing | np.isnan(column.to_numpy(dtype="float64", na_value=np.nan))
+    return missing
+
+
+def _exact(column: pd.Series, kind: str, missing: np.ndarray) -> np.ndarray:
+    """A number or true/false column's values at their own type, a missing one as zero."""
+    import numpy as np
+
+    out = np.zeros(len(column), dtype=np.dtype(kind))
+    out[~missing] = column[~missing].to_numpy(dtype=np.dtype(kind))
+    return out
+
+
+def _differs(before: pd.Series, after: pd.Series, kind_before: str, kind_after: str) -> np.ndarray:
+    """Which rows of two aligned columns hold a different value. Missing equals missing; a value never
+    equals a missing one. Two numbers of one type are compared exactly at that type, anything else as the
+    Python values (so 1 equals 1.0, and never the text "1")."""
+    import numpy as np
+
+    gone_before, gone_after = _missing(before), _missing(after)
+    both = ~gone_before & ~gone_after
+    changed = gone_before != gone_after
+    if not both.any():
+        return changed
+    simple = kind_before == kind_after and (_is_number(kind_before) or kind_before == "bool")
+    if simple:
+        differs = _exact(before, kind_before, gone_before) != _exact(after, kind_after, gone_after)
+    else:
+        left = np.asarray(_values(before), dtype=object)[both]
+        right = np.asarray(_values(after), dtype=object)[both]
+        differs = np.zeros(len(before), dtype=bool)
+        differs[both] = np.fromiter((_unequal(x, y) for x, y in zip(left, right, strict=True)),
+                                    dtype=bool, count=len(left))
+    return changed | (both & differs)
+
+
+def _unequal(x: Any, y: Any) -> bool:
+    try:
+        return bool(x != y)
+    except (TypeError, ValueError):  # two values that can't be compared aren't the same value
+        return True
+
+
+def _sizes(before: pd.Series, after: pd.Series, where: np.ndarray, missing: np.ndarray) -> np.ndarray:
+    """The absolute difference of two aligned number columns at the rows *where*, for ranking; ``NaN``
+    where there is none (a missing side, or infinity less infinity)."""
+    import numpy as np
+
+    size = np.full(len(before), np.nan)
+    rows = where & ~missing
+    if rows.any():
+        with np.errstate(invalid="ignore", over="ignore"):
+            size[rows] = np.abs(after[rows].to_numpy(dtype="float64") - before[rows].to_numpy(dtype="float64"))
+    return size
+
+
+def _difference(before: Any, after: Any) -> int | float | None:
+    """After less before, exactly for two whole numbers; None when the result isn't a finite number."""
+    import math
+
+    import numpy as np
+
+    if isinstance(before, bool | np.bool_) or isinstance(after, bool | np.bool_):
+        return None
+    if isinstance(before, int | np.integer) and isinstance(after, int | np.integer):
+        return int(after) - int(before)
+    if isinstance(before, int | float | np.number) and isinstance(after, int | float | np.number):
+        with np.errstate(invalid="ignore", over="ignore"):
+            out = float(after) - float(before)
+        return out if math.isfinite(out) else None
+    return None
+
+
+def _hold_key_to_output(output: pd.DataFrame, key: list[str]) -> None:
+    """Refuse a key that doesn't identify a row of the step's output, which is what a step's key says it
+    does: a column the output doesn't have (``ValueError``), or more than one row with one key
+    (``KeyNotUniqueError``, naming them)."""
+    absent = [name for name in key if name not in output.columns]
+    if absent:
+        raise ValueError(f"the key names {_quoted(absent)}, which the step's output doesn't have (its columns: "
+                         f"{', '.join(map(str, output.columns))}); correct the step's key")
+    duplicates = _duplicates(output, key)
+    if duplicates:
+        raise KeyNotUniqueError(
+            f"the key ({', '.join(key)}) doesn't identify a row of the step's output: more than one row has "
+            f"{_named(duplicates)}. Give the step a key that names one row, or take its key out to see "
+            "input and output side by side", duplicates)
+
+
+def _unmatchable(before: pd.DataFrame, after: pd.DataFrame, key: list[str]) -> str | None:
+    """Why *key* (which identifies a row of the output) can't match the input's rows to the output's, in
+    words; None when it can."""
+    from latris.operations._table_identity import column_type
+
+    absent = [name for name in key if name not in before.columns]
+    if absent:
+        return f"the input has no column {_quoted(absent)}, so the key can't match its rows to the output's"
+    kinds = [(name, _base_type(column_type(before[name])), _base_type(column_type(after[name]))) for name in key]
+    other = [f"{name} ({was} in the input, {now} in the output)" for name, was, now in kinds if was != now]
+    if other:
+        return f"the key's type differs between input and output: {'; '.join(other)}"
+    duplicates = _duplicates(before, key)
+    if duplicates:
+        return (f"the key ({', '.join(key)}) doesn't identify a row of the input: more than one row has "
+                f"{_named(duplicates)}")
+    return None
+
+
+def _quoted(names: list[str]) -> str:
+    return ", ".join(repr(n) for n in names)
+
+
+def _match(before: pd.DataFrame, after: pd.DataFrame,
+           key: list[str]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Row positions: (in the input, in the output) of the rows in both, in the output's order; of the rows
+    only the output has; of the rows only the input has. A missing key value matches a missing one."""
+    import numpy as np
+    import pandas as pd
+
+    def keys(table: pd.DataFrame, position: str) -> pd.DataFrame:
+        out = pd.DataFrame({f"k{i}": _for_matching(table[name]) for i, name in enumerate(key)})
+        out[position] = np.arange(len(table))
+        return out
+
+    merged = keys(before, "b").merge(keys(after, "a"), on=[f"k{i}" for i in range(len(key))], how="outer",
+                                     indicator=True)
+    in_both = merged[merged["_merge"] == "both"].sort_values("a")
+    added = merged.loc[merged["_merge"] == "right_only", "a"].to_numpy(dtype="int64")
+    removed = merged.loc[merged["_merge"] == "left_only", "b"].to_numpy(dtype="int64")
+    return (in_both["b"].to_numpy(dtype="int64"), in_both["a"].to_numpy(dtype="int64"),
+            np.sort(added), np.sort(removed))
+
+
+def _for_matching(column: pd.Series) -> pd.Series:
+    """A key column in one form whatever holds it, so equal keys match: text as Python text, anything else
+    as it is. The index is dropped: rows are matched by position."""
+    from pandas.api import types as t
+
+    plain = column.reset_index(drop=True)
+    if t.is_string_dtype(plain.dtype) or t.is_object_dtype(plain.dtype):
+        return plain.astype(object).where(plain.notna(), None)
+    return plain
+
+
+def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[str], listed: int) -> TableChange:
+    """What changed between two tables whose rows *key* matches (``_unmatchable`` said it can)."""
+    import numpy as np
+
+    from latris.operations._table_identity import column_type
+    from latris.operations.recipes import summarise
+
+    stats_before = {c.name: c for c in summarise(before)}
+    stats_after = {c.name: c for c in summarise(after)}
+    types_before = {name: column_type(before[name]) for name in before.columns}
+    types_after = {name: column_type(after[name]) for name in after.columns}
+    before, after = _plain(before), _plain(after)
+    in_before, in_after, added, removed = _match(before, after, key)
+    was = before.iloc[in_before].reset_index(drop=True)
+    now = after.iloc[in_after].reset_index(drop=True)
+    row_keys = now[key]
+
+    columns: list[ColumnChange] = []
+    sized: list[tuple[float, int, int, str]] = []  # (-size, row, column's place, column)
+    unsized: list[tuple[int, int, str]] = []  # (row, column's place, column)
+    total = compared = 0
+    for place, name in enumerate(after.columns):
+        kind_after = types_after[name]
+        if name not in before.columns:
+            columns.append(ColumnChange(name=name, status="added", is_key=False, type_after=kind_after,
+                                        after=stats_after[name]))
+            continue
+        kind_before = types_before[name]
+        entry = ColumnChange(name=name, status="in_both", is_key=name in key, type_before=kind_before,
+                             type_after=kind_after, cells_changed=0, before=stats_before[name],
+                             after=stats_after[name])
+        columns.append(entry)
+        if name in key:
+            continue
+        compared += len(now)
+        differs = _differs(was[name], now[name], kind_before, kind_after)
+        entry.cells_changed = int(differs.sum())
+        total += entry.cells_changed
+        if not entry.cells_changed or not listed:
+            continue
+        size = np.full(len(now), np.nan)
+        if _is_number(kind_before) and _is_number(kind_after):
+            size = _sizes(was[name], now[name], differs, _missing(was[name]) | _missing(now[name]))
+        with_size = np.flatnonzero(differs & ~np.isnan(size))
+        if len(with_size) > listed:  # the largest of this column: all the whole table's largest can hold of it
+            order = np.lexsort((with_size, -size[with_size]))[:listed]
+            with_size = with_size[order]
+        sized.extend((-float(size[row]), int(row), place, name) for row in with_size)
+        without = np.flatnonzero(differs & np.isnan(size))[:listed]
+        unsized.extend((int(row), place, name) for row in without)
+    for name in before.columns:
+        if name not in after.columns:
+            columns.append(ColumnChange(name=name, status="removed", is_key=False,
+                                        type_before=types_before[name], before=stats_before[name]))
+
+    def cell_change(row: int, name: str) -> CellChange:
+        old = was[name].iloc[[row]].astype(object).iloc[0]
+        new = now[name].iloc[[row]].astype(object).iloc[0]
+        return CellChange(key=_rows(row_keys.iloc[[row]])[0], column=name, before=_cell(old), after=_cell(new),
+                          difference=None if _cell(old) is None or _cell(new) is None else _difference(old, new))
+
+    order_changed = bool(len(in_before) > 1 and (np.diff(in_before) < 0).any())
+    return TableChange(
+        input=argument, key=key, rows_before=len(before), rows_after=len(after), rows_matched=len(in_after),
+        rows_added=len(added), rows_removed=len(removed), row_order_changed=order_changed,
+        cells_compared=compared, cells_changed=total, columns=columns, listed=listed,
+        largest=[cell_change(row, name) for _, row, _, name in sorted(sized)[:listed]],
+        other_changes=[cell_change(row, name) for row, _, name in sorted(unsized)[:listed]],
+        added_keys=_rows(after.iloc[added[:listed]][key]),
+        removed_keys=_rows(before.iloc[removed[:listed]][key]),
+    )
+
+
+# ── The view ───────────────────────────────────────────────────────────────────────────────────────────
+
+_WHOLE = ["output.rows", "output.columns", "inputs[].table.rows", "inputs[].table.columns"]
+_WHOLE_CHANGE = ["change.rows_before", "change.rows_after", "change.rows_matched", "change.rows_added",
+                 "change.rows_removed", "change.row_order_changed", "change.cells_compared", "change.cells_changed",
+                 "change.columns", "change.largest", "change.other_changes", "change.added_keys",
+                 "change.removed_keys"]
+_SAMPLED = ["output.sample", "inputs[].table.sample"]
+
+
+def view_step(recipe: str, step: str, *, sample: int = SAMPLE_ROWS, listed: int = LISTED,
+              root: Path | None = None) -> StepView:
+    """What *step* of *recipe* did in its newest successful run (the module's docstring says what that is).
+
+    *sample* is how many rows of each table to show and *listed* how many changes to list; neither changes
+    a count or a statistic. ``NotFoundError`` for a recipe or step that isn't there; ``ValueError`` when the
+    step has no run to show, its stored output can't be read, or its key doesn't fit its output
+    (``KeyNotUniqueError`` names the duplicates)."""
+    from latris.operations import recipes
+    from latris.repo.project import require_project
+
+    for name, value in (("sample", sample), ("listed", listed)):
+        if not 0 <= value <= MOST:
+            raise ValueError(f"{name} is {value}: give a number from 0 to {MOST}")
+    paths = require_project(root)
+    found = recipes.get_recipe(recipe, paths.root)
+    wanted = _step(found, step)
+    runs = recipes.list_runs(root=paths.root)
+    run, failed_since = _newest_run(runs, found, wanted)
+    recipes._require_table_libraries()
+    try:
+        output = _stored(paths, run.stored_as or "")
+    except (LookupError, ValueError) as exc:
+        raise ValueError(f"the output of step {wanted.name!r} can't be shown: {exc}. Run the recipe again "
+                         f"(latris data run {found.name})") from None
+
+    tables: dict[str, pd.DataFrame] = {}
+    inputs: list[InputView] = []
+    for argument, fingerprint in run.inputs.items():
+        source = wanted.inputs.get(argument)
+        if source is None or (source not in found.datasets and source not in {s.name for s in found.steps}):
+            inputs.append(InputView(argument=argument, source=source or "", kind="step", fingerprint=fingerprint,
+                                    unavailable=f"the recipe no longer says where {argument!r} comes from"))
+            continue
+        table, why = _input_table(paths, found, runs, source, fingerprint)
+        if table is not None:
+            tables[argument] = table
+        inputs.append(InputView(
+            argument=argument, source=source, kind="dataset" if source in found.datasets else "step",
+            fingerprint=fingerprint, unavailable=why,
+            table=None if table is None else _table_view(table, fingerprint, sample),
+        ))
+
+    key = list(wanted.key)
+    comparison, explanation, change = _compare(wanted.name, key, inputs, tables, output, listed)
+    return StepView(
+        recipe=found.name, step=wanted.name, step_id=wanted.id, run_id=run.id, ran_at=run.started_at,
+        recipe_commit=run.recipe_commit, key=key, comparison=comparison, explanation=explanation,
+        failed_since=failed_since,
+        output=_table_view(output, run.output or "", sample), inputs=inputs, change=change,
+        whole_table=[*_WHOLE, *(_WHOLE_CHANGE if change is not None else [])], sampled=list(_SAMPLED),
+    )
+
+
+def _compare(step: str, key: list[str], inputs: list[InputView], tables: dict[str, pd.DataFrame],
+             output: pd.DataFrame, listed: int) -> tuple[Comparison, str, TableChange | None]:
+    """Which comparison the view makes, why in words, and the change when it is one."""
+    if key:
+        _hold_key_to_output(_plain(output), key)
+    if not inputs:
+        return "output_only", "The step reads no table, so there is nothing to set its output against.", None
+    hidden = "; ".join(i.unavailable or "" for i in inputs if i.table is None)
+    if len(hidden) and len(tables) == 0:
+        return "output_only", f"What the step read can't be shown: {hidden}.", None
+    if len(inputs) > 1:
+        return ("side_by_side",
+                f"The step reads {len(inputs)} tables, and a change is worked out against one: its inputs and "
+                "its output are side by side, rows not matched." + (f" Not shown: {hidden}." if hidden else ""), None)
+    only = inputs[0]
+    if not key:
+        return ("side_by_side",
+                f"Step {step!r} has no key, so nothing says which row of the input is which row of the output: "
+                "they are side by side, and this is not a view of what changed. Give the step a key (the "
+                "columns that identify a row) to see rows added, rows removed and cells changed.", None)
+    why = _unmatchable(_plain(tables[only.argument]), _plain(output), key)
+    if why is not None:
+        return "side_by_side", f"Input and output are side by side, rows not matched: {why}.", None
+    return ("change", f"Rows of the input ({only.argument}) and of the output are matched by "
+                      f"{', '.join(key)}; every count is over the whole table.",
+            _change(only.argument, tables[only.argument], output, key, listed))

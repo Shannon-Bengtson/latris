@@ -208,7 +208,8 @@ def _provenance(root: Path) -> None:
 
 
 def _recipe(root: Path) -> None:
-    """A recipe over the roster, with the name the data examples use: one step, which sorts it by hours."""
+    """A recipe over the roster, with the name the data examples use: one step, which sorts it by hours,
+    run once."""
     from latris.operations import recipes
     from latris.operations.specs.data import EXAMPLE_RECIPE
     from latris.repo.layout import ProjectPaths
@@ -221,6 +222,7 @@ def _recipe(root: Path) -> None:
     recipes.create_recipe(EXAMPLE_RECIPE, datasets={"roster": "roster"}, outputs=["sorted"], root=root, steps=[
         {"name": "sorted", "run": "steps/tidy.py:by_hours", "inputs": {"table": "roster"},
          "params": {"ascending": False}}])
+    assert recipes.run(EXAMPLE_RECIPE, root=root)[0].succeeded  # a run to look at (`data view`)
 
 
 def _mock_network(monkeypatch) -> None:

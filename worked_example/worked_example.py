@@ -2925,6 +2925,40 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
+    ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
+            "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
+            "as a sample. This step has no key, so nothing says which row of its input is which row of its "
+            "output: the two are side by side, and it isn't called a change.")
+    ex.run(["data", "view", "heart-by-age", "banded", "--sample", "3"])
+    ex.note("A step with a key (the columns that identify a row) gets a view of what it changed. Here a second "
+            "recipe rounds each band's mean to a whole number, keyed by age band: the view counts the rows "
+            "added and removed and the cells changed, gives each column's statistics before and after, and "
+            "lists the largest changes with their keys. Those are worked out over the whole table, never the "
+            "sample.")
+    (_steps_dir / "rounding.py").write_text(
+        '"""A step that rounds. A plain function: nothing here needs Latris."""\n\n\n'
+        "def whole(table, *, column):\n"
+        '    """`column` rounded to a whole number."""\n'
+        "    table[column] = table[column].round(0)\n"
+        "    return table\n",
+        encoding="utf-8", newline="")
+    _recipes.create_recipe("heart-rounded", datasets={"survey": "survey"}, outputs=["rounded"],
+                           root=est_root, steps=[
+        {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10}},
+        {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
+         "params": {"column": "Heart health"}, "key": ["age_band"]},
+        {"name": "rounded", "run": "steps/rounding.py:whole", "inputs": {"table": "means"},
+         "params": {"column": "band_mean"}, "key": ["age_band"]},
+    ])
+    ex.run(["data", "run", "heart-rounded"])
+    ex.run(["data", "view", "heart-rounded", "rounded"])
+    ex.note("`means` has a key too, but its input has many people in each age band, so the key can't match the "
+            "input's rows to the output's: side by side again, and the view says why.")
+    ex.run(["data", "view", "heart-rounded", "means", "--sample", "2"])
+    ex.note("--html writes the same view as one self-contained page, to open in a browser or send to someone; "
+            "--json (and the route) gives the same numbers for an app to draw its own way.")
+    _step_page = Path(_tempfile.gettempdir()) / "latris_demo_step.html"
+    ex.run(["data", "view", "heart-rounded", "rounded", "--listed", "2", "--html", str(_step_page)])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

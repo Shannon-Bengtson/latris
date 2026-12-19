@@ -1,4 +1,5 @@
-"""``/api/data/recipes`` (list, show, check) and the ``latris data recipe`` and ``data run`` commands (#358).
+"""``/api/data/recipes`` (list, show, check, a step's view) and the ``latris data recipe``, ``data run`` and
+``data view`` commands (#358, #364).
 
 Running a recipe has a command and no route: no server route runs a project's step code.
 """
@@ -108,7 +109,9 @@ def test_check_says_what_does_not_fit_and_imports_nothing(client: TestClient, ro
 def test_no_route_runs_a_recipe(client: TestClient, root: Path) -> None:
     paths = set(client.get("/openapi.json").json()["paths"])
     assert {p for p in paths if p.startswith("/api/data/recipes")} == {
-        "/api/data/recipes", "/api/data/recipes/{recipe}", "/api/data/recipes/{recipe}/check"}
+        "/api/data/recipes", "/api/data/recipes/{recipe}", "/api/data/recipes/{recipe}/check",
+        "/api/data/recipes/{recipe}/steps/{step}/view"}  # the view reads a run's record and tables; it runs nothing
+    assert set(client.get("/openapi.json").json()["paths"]["/api/data/recipes/{recipe}/steps/{step}/view"]) == {"get"}
     assert not [p for p in paths if "run" in p.split("/") and p.startswith("/api/data")]
     for method in ("post", "put"):
         for url in ("/api/data/run", "/api/data/recipes/long-hours/run", "/api/data/recipes/long-hours"):
@@ -163,3 +166,100 @@ def test_a_failed_step_exits_non_zero(root: Path, monkeypatch: pytest.MonkeyPatc
     assert "failed long: KeyError: 'minutes'" in ran.output and "stopped long-hours" in ran.output
     as_json = json.loads(runner.invoke(cli, ["--json", "data", "run", "long-hours"]).output)
     assert as_json["result"]["succeeded"] is False and as_json["result"]["steps"][0]["error"] == "KeyError: 'minutes'"
+
+
+# ── Seeing a step (#364) ───────────────────────────────────────────────────────────────────────────────
+
+VIEW = "/api/data/recipes/long-hours/steps/{step}/view"
+
+
+@pytest.fixture
+def ran(root: Path) -> Path:
+    assert recipes.run("long-hours", root=root)[0].succeeded
+    return root
+
+
+def test_view_route_gives_the_change_for_a_step_with_a_key(ran: Path) -> None:
+    r = TestClient(create_app(project_root=ran)).get(VIEW.format(step="long"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["recipe"], body["step"], body["comparison"], body["key"]) == ("long-hours", "long", "side_by_side",
+                                                                                ["team"])
+    # The roster has two red rows, so `team` can't match the input's rows: said, and not called a change.
+    assert "doesn't identify a row of the input" in body["explanation"] and "team='red' (2 rows)" in body["explanation"]
+    assert body["change"] is None
+    assert body["output"]["rows"] == 2 and body["inputs"][0]["table"]["rows"] == 3
+    assert body["output"]["sample"]["sampled"] is True
+    assert body["output"]["sample"]["rows"] == [{"team": "red", "hours": 55}, {"team": "blue", "hours": 60}]
+
+
+def test_view_route_takes_sample_and_listed_and_holds_them_to_their_range(ran: Path) -> None:
+    client = TestClient(create_app(project_root=ran))
+    r = client.get(VIEW.format(step="per_team"), params={"sample": 1, "listed": 0})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["comparison"] == "side_by_side" and "has no key" in body["explanation"]
+    assert body["output"]["sample"] == {"sampled": True, "how": "the first 1 of 2 rows, in the table's order",
+                                        "shown": 1, "of": 2, "complete": False,
+                                        "rows": [{"team": "blue", "people": 1}]}
+    assert body["inputs"][0]["kind"] == "step" and body["inputs"][0]["source"] == "long"
+    assert client.get(VIEW.format(step="long"), params={"sample": 1001}).status_code == 422
+    assert client.get(VIEW.format(step="long"), params={"listed": -1}).status_code == 422
+
+
+def test_view_route_refusals(root: Path, ran: Path) -> None:
+    client = TestClient(create_app(project_root=ran))
+    assert client.get(VIEW.format(step="nope")).status_code == 404
+    assert client.get("/api/data/recipes/nope/steps/long/view").status_code == 404
+    never = client.get("/api/data/recipes/misspelt/steps/long/view")
+    assert never.status_code == 422 and "has no run to show" in never.text
+    file = client.get(VIEW.format(step="long"), params={"html": str(ran / "page.html")})
+    assert file.status_code == 422 and "html is for the command line" in file.text
+    assert not (ran / "page.html").exists()
+
+
+def test_view_route_runs_no_step_code(ran: Path) -> None:
+    marker = ProjectPaths(ran).data_steps_dir / "imported.txt"
+    marker.unlink()
+    assert TestClient(create_app(project_root=ran)).get(VIEW.format(step="long")).status_code == 200
+    assert not marker.exists()
+
+
+def test_view_command_reads_as_a_summary_and_as_the_same_json(ran: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(ran)
+    shown = runner.invoke(cli, ["data", "view", "long-hours", "per_team"])
+    assert shown.exit_code == 0, shown.output
+    text = " ".join(shown.output.split())
+    assert "per_team of long-hours" in text and "has no key" in text
+    assert "Output — 2 rows, 2 columns (every row)" in text and "Input table (from step long) — 2 rows" in text
+    assert "rows (every row): every row (2)" in text
+    few = " ".join(runner.invoke(cli, ["data", "view", "long-hours", "per_team", "--sample", "1"]).output.split())
+    assert "rows (a sample): the first 1 of 2 rows" in few
+    as_json = json.loads(runner.invoke(cli, ["--json", "data", "view", "long-hours", "per_team"]).output)
+    route = TestClient(create_app(project_root=ran)).get(VIEW.format(step="per_team")).json()
+    assert as_json["result"] == route and "commit_sha" not in as_json
+
+
+def test_view_command_writes_one_self_contained_page(ran: Path, monkeypatch: pytest.MonkeyPatch,
+                                                      tmp_path: Path) -> None:
+    monkeypatch.chdir(ran)
+    page = tmp_path / "out" / "step.html"
+    page.parent.mkdir()
+    assert runner.invoke(cli, ["data", "view", "long-hours", "long", "--html", str(page)]).exit_code == 0
+    html = page.read_text(encoding="utf-8")
+    assert html.startswith("<!doctype html>") and html.rstrip().endswith("</html>")
+    for outside in ("http://", "https://", "<script", "<link", "<img", "src=", "@import", "url("):
+        assert outside not in html
+    assert "<style>" in html and "Step long" in html and "side by side" in html
+
+
+def test_view_command_refuses_a_key_that_is_not_unique(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(root)
+    recipes.create_recipe("by-team", datasets={"roster": "roster"}, outputs=["all"], root=root, steps=[
+        {"name": "all", "run": "steps/roster.py:keep", "inputs": {"table": "roster"}, "key": ["team"]}])
+    assert recipes.run("by-team", root=root)[0].succeeded
+    refused = runner.invoke(cli, ["data", "view", "by-team", "all"])
+    said = " ".join(refused.output.split())
+    assert refused.exit_code == 2 and "doesn't identify a row of the step's output" in said
+    assert "team='red' (2 rows)" in said
+    assert TestClient(create_app(project_root=root)).get("/api/data/recipes/by-team/steps/all/view").status_code == 422
