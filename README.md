@@ -401,6 +401,8 @@ latris build --spec model.yaml
 latris project set background "Food bank lost a third of its volunteers since 2023."
 latris project set audience "The food bank's board"
 latris project set predictions "Rostering changes pushed people out."   # their prior, in their words
+#   a number the decision turns on, once its factor exists (then cite or explain it, by the ID it prints):
+#   latris threshold add "Volunteers" above 40 --description "Enough to open every day"
 latris node add "Workload" --kind variable
 latris node add "Burnout" --kind state
 latris attr set "Workload" description "Hours asked of each volunteer."

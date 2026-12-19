@@ -50,8 +50,9 @@ def _show(t: Any) -> None:
 
 def _added(t: Any, sha: str | None) -> None:
     console.print(f"[green]added[/green] decision threshold [bold]{escape(t.statement)}[/bold] ({t.id}){_sha(sha)}")
-    console.print(f"  [dim]Say where the number comes from: `latris evidence add {t.id} value <key>`, "
-                  f"`latris assumption add \"…\" --target {t.id}` or `latris decision add \"…\" --target {t.id}`.[/dim]")
+    console.print("  [dim]Say where the number comes from, naming it by that ID: `latris evidence add <id> value "
+                  "<key>`, `latris assumption add \"…\" --target <id>` or `latris decision add \"…\" --target "
+                  "<id>`.[/dim]")
 
 
 def _removed(t: Any, sha: str | None) -> None:

@@ -309,9 +309,10 @@ def run_completeness_gate(
 
 def gate_items(model_types: list[str], *, root: Path | None = None) -> list[GateItem]:
     """The required variables still open, one item per model type, and the decision thresholds nothing on
-    record supports (``unsupported_thresholds``), for the gate into Interpret (``operations/gates``). They block where the project's ``ai_config`` sets
-    ``completeness_gate_blocking`` (off by default: worth doing, never refused, until the check is
-    calibrated); prose generation refuses while one blocks."""
+    record supports (``unsupported_thresholds``), for the gate into Interpret (``operations/gates``). The
+    variables block where the project's ``ai_config`` sets ``completeness_gate_blocking`` (off by default:
+    worth doing, never refused, until the check is calibrated); prose generation refuses while one blocks.
+    A threshold never blocks."""
     from latris.ai import config as ai_config
     from latris.operations.gates import GateItem
 
@@ -353,7 +354,7 @@ def unsupported_thresholds(paths: ProjectPaths) -> list[GateItem]:
         f"{n} decision threshold{'s have' if n != 1 else ' has'} no source or reasoning recorded: nothing says "
         "where the number comes from.",
         fix="Cite a source for each, or record the assumption or the decision behind it.",
-        command="latris evidence add <threshold> value <key>; latris assumption add \"...\" --target <threshold>; "
-                "latris decision add \"...\" --target <threshold>",
+        command="latris evidence add <threshold> value <key>; latris assumption add \"...\" --target "
+                "<threshold>; latris decision add \"...\" --target <threshold>",
         area="frame", count=n, examples=[names[t.id] for t in bare[:5]], target_ids=[t.id for t in bare],
     )]

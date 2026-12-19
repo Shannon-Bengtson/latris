@@ -22,7 +22,7 @@ one are by command group.
 | Place | Commands |
 |---|---|
 | **Frame** | `project set`, `project show`, `project update` |
-| Frame: Question and scope | `project set-question` |
+| Frame: Question and scope | `project set-question`, `threshold add`, `threshold list`, `threshold remove`, `threshold show` |
 | Frame: Model type selection | `project choose`, `project retire`, `project revise`, `project select-models` |
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `edge retype`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node remove-many`, `node rename`, `node retype`, `node show`, `view attributes`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
@@ -165,9 +165,27 @@ latris project update [--name ...] [--question ...] [--background ...] [--audien
 latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen
 latris project retire <model-type> [--rationale "..."] # stop using it; the decision is closed, kept on record
+latris threshold add <factor> above|below <value> [--units U] [--time T] [--description "..."]   # a number the decision turns on
+latris threshold list                    # each one, where it stands, and how much is recorded about it
+latris threshold show <id>               # one; `latris provenance <id>` lists what is recorded about it
+latris threshold remove <id>             # its citations go with it; what was argued about it stays
 latris build --spec model.yaml [--verified-by human|ai] [--reuse] [--dry-run]   # '-' reads stdin
 latris import links.csv --format links-csv [--name NAME] [--reuse] [--dry-run]   # another tool's file; '-' reads stdin
 ```
+
+A **decision threshold** is the number the decision turns on: a factor, above or below, a value with
+units, optionally a time on the model's clock ("Fish stock above 30 kt at time 10"). `threshold add`
+refuses a factor the model doesn't have, and units that don't convert to the factor's own where a model
+type gives it units (put `--` before a negative value). It is stored with the project and has the routes
+`GET` and `POST /api/thresholds`, and `GET` and `DELETE /api/thresholds/{threshold}`. A threshold has no reason field of its own: it is a target like a
+factor's value, so where the number comes from is said with the ordinary commands, naming it by its ID:
+`latris evidence add <id> value <key>` (or `description`), `latris assumption add "..." --target <id>`,
+`latris decision add "..." --rationale "..." --target <id>`, and likewise a question, a challenge or a
+sign-off; `latris mature review <id>` records a person's check. One with no source, assumption or
+decision about it is accepted: `latris gate interpret` lists it (`unsourced_thresholds`, never blocking)
+and the report says no source or reasoning is recorded for it. The report states each threshold at its
+top, under "What the decision turns on". When the factor a threshold is about is removed, the threshold
+is kept and `latris check integrity` lists it.
 
 `build` is one operation with a route (`operations/specs/build.py`): `POST /api/build` takes the spec as
 data (`spec`) or as written in a file (`text`), with `verified_by`, `reuse` and `dry_run` (what it would add,
@@ -186,7 +204,10 @@ rationale, weight, description, confidence, sources, contradicts), `sources` (ke
 year, container, doi, url, notes), `assumptions` (text, or text + target +
 rationale), `questions`, `findings` (statement, category, detail, targets;
 recorded as proposed), `challenges` (statement, target), `interpretation`
-(section, prose, by), `decisions` (statement, rationale, target), `outcome`
+(section, prose, by), `decisions` (statement, rationale, target), `thresholds`
+(factor, direction, value, units, time, description, sources, contradicts: the
+decision thresholds; an assumption, a decision or a challenge names one by its
+place, `thresholds[1]`), `outcome`
 and an optional `model_type` — as **one commit**. Links and citations refer to
 factors by label and to sources by key, from the spec or already in the
 project. The whole spec is checked first and nothing changes if anything
@@ -401,6 +422,9 @@ latris checkpoint pace just-build          # the person said carry on alone: sto
 
 Checkpoints: framing, structure, values, surprise, testing, audience. An agent
 driving the CLI also sees the open one after `build` and `gate communicate`.
+Framing also asks "Is there a number this decision turns on?" while the project
+has no decision threshold; the answer is recorded with `latris threshold add`
+once the factor it is about is on the map.
 
 ## Challenges
 
@@ -1334,7 +1358,9 @@ required variables the completeness check found missing, where the project's `ai
 ## Completeness
 
 Variables the modelling question needs that the model lacks, found by an AI check; the open required ones
-are items of the gate into Interpret (`latris gate interpret`).
+are items of the gate into Interpret (`latris gate interpret`). The same gate lists the decision thresholds
+with no source, assumption or decision about them (`latris threshold list` shows which); that needs no AI
+and never blocks.
 
 ```bash
 latris completeness check [TYPE] [--claim "..."]…        # run the AI gate (default: the project's first type)

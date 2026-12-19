@@ -358,7 +358,9 @@ in the schema review backlog, not something a local CLI can provide.
 An agent that knows the sources but not the person's situation builds
 confidently and asks nothing. `operations/checkpoints.py` gives it six
 places to stop, one per phase — **framing** (decision, reader, expected
-answer), **structure** (once the map is connected: what's missing, which
+answer, and whether there is a number the decision turns on: asked while
+the project has no decision threshold, and recorded as one with `latris
+threshold add`), **structure** (once the map is connected: what's missing, which
 factors the person can change, the least-supported link), **values**
 (once values are set: the estimates a recorded sensitivity result ranks
 highest that nobody has checked, and, while the model has no test, what

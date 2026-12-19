@@ -92,7 +92,7 @@ class ThresholdRemoveInput(BaseModel):
     threshold: str = Arg(help="The threshold's ID, or the start of it.")
 
 
-@operation("threshold.remove", cli="threshold remove", route=("POST", f"{BASE}/{{threshold}}/remove"), step=STEP,
+@operation("threshold.remove", cli="threshold remove", route=("DELETE", f"{BASE}/{{threshold}}"), step=STEP,
            mutates=True, output=DecisionThreshold, examples=[{"threshold": EXAMPLE_REMOVED}])
 def remove(inp: ThresholdRemoveInput, ctx: OpContext) -> Done[DecisionThreshold]:
     """Remove a decision threshold. The sources cited for it go with it; the assumptions, decisions,

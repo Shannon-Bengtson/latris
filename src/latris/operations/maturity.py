@@ -258,7 +258,8 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone, a version, a source, a dataset, a result, a scenario, a test or a decision threshold (a sign-off about the whole model is "
+    "a milestone, a version, a source, a dataset, a result, a scenario, a test or a decision threshold "
+    "(a sign-off about the whole model is "
     "`latris signoff add`)"
 )
 
