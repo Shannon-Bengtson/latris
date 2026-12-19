@@ -271,6 +271,18 @@ def test_a_spec_naming_an_unknown_factor_or_source_changes_nothing(root: Path) -
     assert git.head_sha(root) == before
 
 
+def test_building_a_spec_again_with_reuse_adds_no_second_threshold(root: Path) -> None:
+    spec = BuildSpec.model_validate({
+        "thresholds": [{"factor": "Fish stock", "direction": "above", "value": 30, "units": "kt", "time": 10}],
+        "assumptions": [{"text": "The 2020 plan still applies.", "target": "thresholds[1]"}]})
+    build_from_spec(spec, root=root, verified_by="human", existing="reuse")
+    [first] = thresholds.list_thresholds(root=root)
+    again = build_from_spec(spec, root=root, verified_by="human", existing="reuse")
+    [still] = thresholds.list_thresholds(root=root)
+    assert again.thresholds == 0 and still["id"] == first["id"]
+    assert still["assumptions"] == 2  # what the spec says about it is about the one already here
+
+
 def test_a_threshold_whose_factor_is_gone_stays_out_of_a_spec(root: Path) -> None:
     made = _add(root)
     provenance.add_entry("decision", "Use the council's minimum.", rationale="R", target=made.id, root=root)

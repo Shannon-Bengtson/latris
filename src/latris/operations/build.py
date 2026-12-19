@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ConfigDict, with_config
 
@@ -657,9 +657,17 @@ class _Build:
         """The decision thresholds the spec carries, with the sources cited for each; one that can't be
         written as it stands (its units can't be read against the factor's) is noted."""
         from latris.operations._actor import written_by_person
-        from latris.operations.thresholds import add_threshold
+        from latris.operations.thresholds import add_threshold, load
 
+        def same(t: Any) -> tuple:
+            return (t.direction, t.value, t.units or "", t.time)
+
+        here = {(x.factor_id, *same(x)): x.id for x in load(self.paths)} if self.reuse else {}
         for i, t in enumerate(self.spec.thresholds, 1):
+            already = here.get((self.node_ids.get(t.factor.casefold(), t.factor), *same(t)))
+            if already is not None:
+                self.placed[("thresholds", i)] = already  # reusing: the project's own record of it stands
+                continue
             try:
                 with stamped_as(t.origin), written_by_person(self._person(t.by)):
                     made, _ = add_threshold(
