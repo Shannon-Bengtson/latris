@@ -85,6 +85,7 @@ def _fixture(base: Path) -> Path:
     _dag(root)
     _lineage(root)
     _interpret(root)
+    _thresholds(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
 
@@ -407,6 +408,18 @@ def _eq(root: Path) -> None:
     eq.set_value("Width", 8, "m", role="parameter", root=root)
     eq.set_formula("Area", "width * depth", "m**2", role="computed", root=root)
     eq.set_scenario("Shallow", ["Depth=0.5 m"], root=root)
+
+
+def _thresholds(root: Path) -> None:
+    """threshold: two decision thresholds on Burnout, with the IDs the examples name (one read, one removed)."""
+    from unittest import mock
+
+    from latris.operations import thresholds
+    from latris.operations.specs.threshold import EXAMPLE_REMOVED, EXAMPLE_THRESHOLD
+
+    for threshold_id, value in ((EXAMPLE_THRESHOLD, 3), (EXAMPLE_REMOVED, 9)):
+        with mock.patch.object(thresholds, "new_id", lambda kind, _id=threshold_id: _id):
+            thresholds.add_threshold("Burnout", "below", value, description="A line the board set.", root=root)
 
 
 def _tests(root: Path) -> None:

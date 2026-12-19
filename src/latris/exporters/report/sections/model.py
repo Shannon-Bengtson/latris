@@ -46,6 +46,7 @@ def section_foundation(rep: ReportContext) -> None:
         except git_repo.GitError:
             pass
         rep.out.append("")
+        _decision_thresholds(rep)
         # Pre-modelling intuition (foundation.predictions) — surfaced near
         # the top so readers can compare the person's own expectation with
         # the model's answer (a parted pack places it beside the answer).
@@ -61,6 +62,43 @@ def section_foundation(rep: ReportContext) -> None:
             rep.out.append("")
             rep.out.append(rep.foundation.predictions.strip())
             rep.out.append("")
+
+
+NO_THRESHOLD_SUPPORT = "No source or reasoning is recorded for this threshold."
+
+
+def _decision_thresholds(rep: ReportContext) -> None:
+    """The numbers the decision turns on, each in a sentence with what the person says it is and what it
+    rests on. A pack for a reader names its sources, assumptions, decisions and open questions; the record
+    lists every entry about it, in the words ``latris provenance`` uses. A threshold with nothing about it
+    says so."""
+    thresholds = list(rep.foundation.decision_thresholds)
+    if not thresholds:
+        return
+    from latris.operations import provenance_view as pv
+    from latris.operations.thresholds import words
+
+    labels = {e.id: e.label for e in rep.substrate.entities}
+    rep.out += ["## What the decision turns on", ""]
+    blocks = pv.blocks(thresholds, "threshold", root=rep.paths.root)
+    for t, block in zip(thresholds, blocks, strict=True):
+        said = f"- **{md_escape(words(t, labels.get(t.factor_id)))}.**"
+        if t.description.strip():
+            said += f" {md_escape(t.description.strip())}"
+        rep.out.append(said)
+        standing = {kind: [v for v in block.entries.get(kind, []) if v.stands]
+                    for kind in ("evidence", "assumption", "decision", "question")}
+        if not any(standing[kind] for kind in ("evidence", "assumption", "decision")):
+            rep.out.append(f"  - {NO_THRESHOLD_SUPPORT}")
+        if rep.reader:
+            for kind, heading in (("evidence", "Sources"), ("assumption", "Assumptions"),
+                                  ("decision", "Decisions"), ("question", "Open questions")):
+                if standing[kind]:
+                    rep.out.append(f"  - {heading}: " + "; ".join(
+                        md_escape(pv.entry_words(v, tracking=False)) for v in standing[kind]))
+    rep.out.append("")
+    if not rep.reader:
+        recorded_about(rep, thresholds, "threshold", "What is recorded about each decision threshold")
 
 
 def section_structure(rep: ReportContext) -> None:

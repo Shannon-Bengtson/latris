@@ -148,17 +148,21 @@ def unsupported(paths: ProjectPaths) -> list[DecisionThreshold]:
 # ── units ────────────────────────────────────────────────────────────
 
 
-def factor_units(paths: ProjectPaths, factor_id: str, model_types: list[str]) -> dict[str, str]:
-    """The units each of the project's model types holds the factor in: model type → units. Empty when no
-    type gives it units (a model map alone, a type without units, a model not yet able to run)."""
-    from latris.operations import contract
+def factor_units(paths: ProjectPaths, factor_id: str, model_types: list[str] | None = None) -> dict[str, str]:
+    """The units each model type holds the factor in: model type → units. Every type that computes
+    outputs from inputs is asked (or ``model_types`` alone), whether or not the project has selected it:
+    a factor has units as soon as a type's values give it some. Empty when none does (a model map alone,
+    a type without units, a model not yet able to run)."""
+    from latris.operations import contract, formalisms
 
+    asked = model_types if model_types is not None else [
+        f.model_type for f in formalisms.all_formalisms() if f.predictor]
     found: dict[str, str] = {}
-    for model_type in model_types:
+    for model_type in asked:
         try:
             predictor = contract.predictor_for(model_type, paths)
             candidates = [*predictor.outputs(), *predictor.inputs()]
-        except Exception:  # noqa: BLE001, S112: a half-built model has no units to hold a threshold to yet
+        except Exception:  # noqa: S112: a half-built model has no units to hold a threshold to yet
             continue
         for c in candidates:
             if c.target_id == factor_id and c.units and model_type not in found:
@@ -208,7 +212,7 @@ def add_threshold(
     if direction not in ("above", "below"):
         raise ValueError(f"a threshold says which side of the value is meant: above or below, not {direction!r}")
     units = (units or "").strip()
-    _check_units(units, entity.label, factor_units(paths, entity.id, list(foundation.selected_model_types)))
+    _check_units(units, entity.label, factor_units(paths, entity.id))
     threshold = DecisionThreshold(
         id=new_id("threshold"), factor_id=entity.id, direction=direction, value=value, units=units,  # type: ignore[arg-type]
         time=time, description=(description or "").strip(), checked=_actor.check(paths.root, checked),

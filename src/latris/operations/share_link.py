@@ -307,6 +307,8 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
               for f in formalisms.all_formalisms() if f.spec_field and f.spec_export is not None}
     carried: list[str] = []  # the ids of the tests the spec carries, in its order
     tests = _export_tests(paths, model_type, labels, carried)
+    kept: list[str] = []  # the ids of the decision thresholds it carries, in its order
+    thresholds = _export_thresholds(paths, foundation, labels, spec_origin, spec_by, kept)
     from latris.operations.spec_carried import stated_origins
 
     spec = BuildSpec(
@@ -314,12 +316,49 @@ def export_spec(*, model_type: str | None = None, root: Path | None = None) -> t
         context=_spec_context(foundation),
         outcome=_spec_outcome(paths, model_type, labels), factors=factors, links=links, sources=sources,
         **_spec_records(paths, model_type, _namer(substrate, labels, {
-            **{t: f"tests[{i}]" for i, t in enumerate(carried, 1)}, **_carried_names(paths, model_type)})),
-        tests=tests, origins=stated_origins(paths, _namer(substrate, labels), spec_origin),
+            **{t: f"tests[{i}]" for i, t in enumerate(carried, 1)},
+            **{t: f"thresholds[{i}]" for i, t in enumerate(kept, 1)}, **_carried_names(paths, model_type)})),
+        thresholds=thresholds, tests=tests, origins=stated_origins(paths, _namer(substrate, labels), spec_origin),
         analyses=_export_analyses(paths), carried_results=_export_carried(paths),
         **blocks,
     )
     return foundation, spec
+
+
+def _export_thresholds(paths: ProjectPaths, foundation: ProjectFoundation, labels: dict[str, str],
+                       spec_origin: str | None, spec_by: str | None, kept: list[str]) -> list[Any]:
+    """The decision thresholds, naming each one's factor by its label, with the sources cited for it. One
+    whose factor is no longer in the model stays behind: a spec has no factor to say it is about."""
+    from latris.schema.build_spec import SpecThreshold
+
+    evidence = load_model_or_default(EvidenceLog, paths.evidence_yaml).citations
+
+    def cites(target_id: str, *, against: bool) -> list[str | SpecCitation]:
+        out: dict[str, str | SpecCitation] = {}
+        for e in evidence:
+            if e.target_id != target_id or e.is_against != against:
+                continue
+            origin = e.origin if e.origin != spec_origin else None
+            by = e.author.name if e.author.name != spec_by else None
+            if e.support_verdict != "unverified":
+                out[e.bibkey] = SpecCitation(key=e.bibkey, origin=origin, by=by,
+                                             check=SpecCheck(verdict=e.support_verdict, quote=e.quote))
+            else:
+                out.setdefault(e.bibkey, SpecCitation(key=e.bibkey, origin=origin, by=by) if origin or by
+                               else e.bibkey)
+        return list(out.values())
+
+    out = []
+    for t in foundation.decision_thresholds:
+        if t.factor_id not in labels:
+            continue
+        out.append(SpecThreshold(
+            factor=labels[t.factor_id], direction=t.direction, value=t.value, units=t.units or None, time=t.time,
+            description=t.description or None, sources=cites(t.id, against=False),
+            contradicts=cites(t.id, against=True), origin=t.origin, by=t.author.name, **formalisms.spec_checks(t),
+        ))
+        kept.append(t.id)
+    return out
 
 
 def _carried_names(paths: ProjectPaths, model_type: str | None) -> dict[str, str]:
