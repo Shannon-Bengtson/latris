@@ -737,11 +737,24 @@ def _tornado_types() -> list[str]:
 
 SCALE_PREFIX = "probability-words-"
 
-# The result kinds whose words come from a scale, each with how to read the words out of its recorded
-# payload. Every one uses the reader's form's default scale until a project can choose its own.
-_WORDS_OF_KIND: dict[str, Callable[[dict[str, Any]], list[str]]] = {
-    "toc-process-trace": lambda payload: [lk.get("verdict") for lk in payload.get("links") or []],
+# The result kinds whose words come from a scale, each with how to read out of its recorded payload every
+# probability and the word recorded beside it. Every one uses the reader's form's default scale until a
+# project can choose its own.
+_WORDS_OF_KIND: dict[str, Callable[[dict[str, Any]], list[tuple[Any, Any]]]] = {
+    "toc-process-trace": lambda payload: [(lk.get("posterior"), lk.get("verdict"))
+                                          for lk in payload.get("links") or []],
 }
+
+
+def _worded_by(scale_id: str, worded: list[tuple[Any, Any]]) -> bool:
+    """Whether every recorded word is the one this scale gives its probability. The word alone isn't
+    enough: "likely" is a word of ICD 203 and was one of the bands used before it, for other numbers."""
+    from latris.operations import reader
+
+    try:
+        return bool(worded) and all(said == reader.word(p, scale_id) for p, said in worded)
+    except ValueError:  # a recorded probability that isn't one
+        return False
 
 
 def _scale_entries() -> tuple[Foundation, ...]:
@@ -758,17 +771,15 @@ def _scale_entries() -> tuple[Foundation, ...]:
 
 def _scales_shown(results: Iterable[Any]) -> set[str]:
     """The ids of the scale entries a report showing these results relies on: a scale is cited only when
-    every word a shown result carries is one of its own. A result recorded before its kind took its words
-    from a scale still shows the words it was recorded with, and brings no citation for them."""
+    a shown result's every word is the one that scale gives the number beside it. A result recorded before
+    its kind took its words from a scale still shows the words it was recorded with, and brings no
+    citation for them."""
     from latris.operations import reader
 
-    scale = reader.scale(reader.DEFAULT_SCALE)
-    own = {band.word for band in scale.bands}
     for res in results:
         read = _WORDS_OF_KIND.get(res.run.result_kind)
-        words = read(res.payload) if read and isinstance(res.payload, dict) else []
-        if words and set(words) <= own:
-            return {f"{SCALE_PREFIX}{scale.id}"}
+        if read and isinstance(res.payload, dict) and _worded_by(reader.DEFAULT_SCALE, read(res.payload)):
+            return {f"{SCALE_PREFIX}{reader.DEFAULT_SCALE}"}
     return set()
 
 

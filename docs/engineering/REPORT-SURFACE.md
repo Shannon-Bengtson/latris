@@ -141,7 +141,9 @@ The rules, each a constant or a few lines in the module:
   million it is a bound ("fewer than 1 in 1,000,000").
 - **A change** puts both counts over the same number, the smallest at which
   the counts stand in the ratio the relative figure states. No relative
-  figure when either probability is 0; a bound past a thousand times.
+  figure when either probability is 0, or when even counts out of a million
+  don't bear it out (two probabilities of a few in a million); a bound past a
+  thousand times.
 - **A word** comes from a scale in the module's registry (`SCALES`): its
   bands in whole percent, its definition, its reference, which band a number
   in two bands takes, and what happens outside every band. The band is looked
@@ -152,9 +154,10 @@ The rules, each a constant or a few lines in the module:
   `counts` (no word: the count and the percentage). **Adding a scale is one
   entry there**: the methods registry lists each scale from it
   (`probability-words-<id>` in `latris foundations`), and a report's Methods
-  section cites a scale only when it shows a result whose words are all that
-  scale's: a trace recorded before the scale keeps the words it was recorded
-  with, and brings no citation for them. The band
+  section cites a scale only when it shows a result whose every word is the
+  one that scale gives the number beside it: a trace recorded before the
+  scale keeps the words it was recorded with, and brings no citation for
+  them, even where an old word is also one of the scale's. The band
   edges are tested against the published tables, written out in the test.
 
 **What uses it.** Process tracing's `verdict` (the word beside a link's

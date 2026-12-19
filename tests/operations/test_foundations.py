@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from latris.operations.foundations import FOUNDATIONS, foundations_for_report
 from latris.repo.project import require_project
 from latris.schema.model_types import MODEL_TYPE_REGISTRY
@@ -106,3 +108,26 @@ def test_a_trace_recorded_with_the_old_words_brings_no_citation_for_them(empty_p
     pt.trace(root=root)
     assert "probability-words-icd203" in ids()
     assert "Directive 203" in "\n".join(render_methods_section(require_project(root)))
+
+
+def test_an_old_word_the_scale_also_uses_brings_no_citation_either(empty_project_root, monkeypatch):
+    """Four of the five words used before are words of ICD 203 too, for other numbers: 90% was "likely" and
+    is "very likely". The citation goes by the word and its number together, not by the word alone."""
+    from latris.operations import edges, nodes, toc
+    from latris.operations import process_tracing as pt
+
+    root = empty_project_root
+    for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
+        nodes.add_node(label, kind="variable", root=root)
+        toc.set_level(label, level, root=root)
+    edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
+    pt.set_prior("Mentoring -> Attainment", 0.9, root=root)
+    with monkeypatch.context() as before:
+        before.setattr(pt, "verdict", lambda p: "likely")  # what 90% read on the bands used before
+        payload, _ = pt.trace(root=root)
+    assert payload["links"][0]["posterior"] == pytest.approx(0.9) and payload["links"][0]["verdict"] == "likely"
+    scales = lambda: [f.id for f in foundations_for_report(require_project(root))  # noqa: E731
+                      if f.id.startswith("probability-words-")]
+    assert scales() == []
+    pt.trace(root=root)
+    assert scales() == ["probability-words-icd203"]

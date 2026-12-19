@@ -170,6 +170,17 @@ def test_a_change_is_an_absolute_with_the_relative_beside_it(before, after, said
     assert reader.change(before, after) == said
 
 
+def test_a_change_never_states_a_ratio_its_counts_do_not_bear_out():
+    """A few in a million, where no count in the ladder can show the ratio: the counts, and no ratio."""
+    assert reader.change(0.000001, 0.0000014) == "from 1 in 1,000,000 to about 1 in 1,000,000"
+    assert reader.change(0.0000014, 0.0000026) == "from about 1 in 1,000,000 to about 3 in 1,000,000"
+    # where the counts out of a million do bear it out, it is said
+    assert reader.change(0.000001, 0.000002) == "from 1 in 1,000,000 to 2 in 1,000,000 (twice as likely)"
+    # below a count of one in a million both are bounds, which contradict no ratio
+    assert (reader.change(1e-9, 2e-9)
+            == "from fewer than 1 in 1,000,000 to fewer than 1 in 1,000,000 (twice as likely)")
+
+
 def test_a_change_names_its_group():
     assert reader.change(0.02, 0.04, "patients") == "from 2 in 100 to 4 in 100 patients (twice as likely)"
 
@@ -348,6 +359,8 @@ def test_property_rounding_keeps_two_figures_of_the_number(value):
 @given(probabilities, probabilities)
 @example(0.0204, 0.0396)
 @example(0.5, 0.5001)
+@example(0.000001, 0.0000014)
+@example(0.0000014, 0.0000026)
 def test_property_a_change_agrees_with_itself_and_with_the_numbers(before, after):
     said = reader.change(before, after)
     b, a = Decimal(repr(before)), Decimal(repr(after))
@@ -355,10 +368,17 @@ def test_property_a_change_agrees_with_itself_and_with_the_numbers(before, after
     assert found, said
     assert found[2] == found[4]  # both counts out of the same number
     relative = found[5]
-    assert (relative is None) == (b == 0 or a == 0)
+    if b == 0 or a == 0:
+        assert relative is None
     if relative is None:
         return
     assert relative == reader.relative(before, after)
+    counts = [re.fullmatch(r"(about )?([\d,]+)", shown) for shown in (found[1], found[3])]
+    if all(counts):  # two counts, not bounds: they bear the relative figure out
+        cb, ca = (_number(c[2]) for c in counts)
+        assert cb > 0 and ca > 0
+        assert reader._to_figures(ca / cb, reader.FIGURES) == reader._to_figures(a / b, reader.FIGURES)  # noqa: SLF001
+        assert (cb == ca) == (a == b)
     assert (relative == "no change") == (a == b)
     if "than" in relative:  # past a thousand times: said as a bound, and the bound is true
         assert a / b > reader.MOST_TIMES if relative.startswith("more") else a / b * reader.MOST_TIMES < 1

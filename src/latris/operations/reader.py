@@ -379,10 +379,10 @@ def change(before: float, after: float, group: str | None = None) -> str:
 
     Both counts are out of the same number, the smallest that says each closely enough (:func:`count`)
     and whose two counts stand in the ratio the relative figure states, so the sentence agrees with
-    itself.
+    itself. Where no number up to a million does both (two probabilities of a few in a million), the
+    counts are out of a million and the relative figure is given only if those counts bear it out.
     """
     b, a = _probability(before, "the probability before"), _probability(after, "the probability after")
-    said = relative(before, after)
 
     def agrees(denominator: int) -> bool:
         cb, ca = _counted(b, denominator), _counted(a, denominator)
@@ -390,8 +390,9 @@ def change(before: float, after: float, group: str | None = None) -> str:
             return True
         return _ratio(cb, ca) == _ratio(b, a) and (cb == ca) == (b == a)
 
-    denominator = next((d for d in DENOMINATORS if _close_enough(b, d) and _close_enough(a, d) and agrees(d)),
-                       DENOMINATORS[-1])
+    found = next((d for d in DENOMINATORS if _close_enough(b, d) and _close_enough(a, d) and agrees(d)), None)
+    denominator = found or DENOMINATORS[-1]
+    said = relative(before, after) if agrees(denominator) else None
     named = f" {group.strip()}" if group and group.strip() else ""
     text = f"from {_count_text(b, denominator)} to {_count_text(a, denominator)}{named}"
     return f"{text} ({said})" if said else text
