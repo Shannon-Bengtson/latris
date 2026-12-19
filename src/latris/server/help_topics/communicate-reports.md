@@ -37,6 +37,19 @@ The **client** report is for the person deciding, so its Summary starts with fou
 
 Each is the text written for that section in Interpret, placed first; none of the four appears again further down the report. A part that hasn't been written keeps its heading, with one line saying so (for example "No recommendation has been written for this model yet."): nothing is written to fill the gap, so write the section in Interpret before sending the report. When none of the interpretation has been written, the report says that once instead. The **publication** pack doesn't have this opening: its Summary has the answer, and the other three sections sit with the analysis and the confidence, under their own names.
 
+### What the client report keeps for the appendix
+
+A board reads the client report from the top, so what only a modeller needs is in its **Technical appendix**, and the parts above it say the same thing in plain words:
+
+- **Links nobody has reviewed.** Each link's own marks ("proposed by an AI", and which claim a source or a decision is about) are in the appendix, under *What is recorded about each link*. Above it, one sentence under **How sure we are** counts them, for example "14 of 20 links were proposed by an AI and have not been reviewed by a person." It is there whether or not the confidence section has been written, and goes once every link has been reviewed.
+- **Feedback loops.** The list under the diagram names each loop and its factors, and says when a loop also runs by other routes. How many routes is in the appendix, under *Feedback loops and their routes*.
+- **Network measures** (betweenness, closeness and the rest). The table and how each measure is computed are in the appendix, under *Results for the modeller*. Above it, one sentence names the factors the shortest routes most often pass through.
+- **What the person reviewed.** For an AI-built model, the report names the checkpoints the person answered or had skipped and counts the rest; when they were asked at none it says so in one line. What happened at every checkpoint is in the appendix.
+- **Links in decisions and results.** A link written the way a command takes it, `From -> To`, reads "the link from From to To" throughout the client report.
+- **Methods and their sources** are in the appendix, under *Methods and foundations*.
+
+Nothing is left out: everything moved is in the appendix. The other packs print all of it where they always have.
+
 ## Export formats
 
 Use Markdown for transparent text output and Word for stakeholder-ready documents. Both hold the same report — the same sections, findings and results for the pack you choose — and Word draws the diagrams and charts as pictures. The Markdown report opens with a Mermaid sketch of the model, which GitHub and most chat tools draw as a diagram. **Build spec (.json)** exports the model itself — factors, links, sources, the model type's values and its analyses — as `latris export spec` does; `latris build --spec` (or a chat with the Latris connector) rebuilds it elsewhere. `latris export model --format links-csv` writes the model map as a link list (a CSV with one row per link) for a spreadsheet or another graph tool, and says what the file doesn't carry; `latris import <file> --format links-csv` reads one in. `matrix-csv` is the same map as an adjacency matrix (a square table with a sign or a weight in each cell, the form fuzzy-cognitive-map tools exchange), and `graphml` as a GraphML graph for graph tools. `latris export formats` lists the formats.
